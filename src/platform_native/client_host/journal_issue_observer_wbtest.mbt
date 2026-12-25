@@ -21,6 +21,7 @@ fn test_observe_adoption(
     UninstalledBootstrapProfile => emit(104)
     LegacyHostRootFormat => emit(132)
     MockProjectInput(_) => emit(133)
+    ProjectSourceConnection(_) => emit(135)
     CustodyLost => emit(105)
     SourceChanged | AccountChangedInPlace => emit(106)
     AmbiguousInitialization => emit(107)

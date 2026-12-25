@@ -4,6 +4,7 @@
 fn policy_upgrade_host_fixture(
   name : String,
   existing~ : Bool = false,
+  crypto? : @crypto.Library,
 ) -> NativeLocalHostConnection {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let names = [name + ".read", name + ".run", name + ".keep", name + ".store"]
@@ -37,14 +38,14 @@ fn policy_upgrade_host_fixture(
     root,
     account,
     "local-cli",
-    epoch_test_crypto(),
+    crypto.unwrap_or_else(epoch_test_crypto),
     existing_only=existing,
     configuration_files=names,
   )
   .unwrap()
   .open_journal(
     local_journal_test_library(),
-    epoch_test_crypto(),
+    crypto.unwrap_or_else(epoch_test_crypto),
     100.0,
     8,
     8388608L,

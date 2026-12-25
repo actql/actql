@@ -261,6 +261,7 @@ fn relation_return_adoption_label(
       "Adoption.ConfigurationLimit; original custody retained"
     Configuration(_) => "Adoption.Configuration; original custody retained"
     HttpSourceConfiguration(_) => "Adoption.HttpSourceConfiguration"
+    ProjectSourceConnection(_) => "Adoption.ProjectSourceConnection"
     AccountChangedInPlace => "AccountChangedInPlace"
     ForeignAccount => "Adoption.ForeignAccount; original custody retained"
     UninstalledBootstrapProfile => "Adoption.UninstalledBootstrapProfile"

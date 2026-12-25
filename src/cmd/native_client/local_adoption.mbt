@@ -48,6 +48,8 @@ fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
     InstallationReadTransactionFailure(Journal(RuntimeBinding(cause)), _) =>
       local_runtime_binding_issue(cause)
     ForeignAccount => "ForeignLocalAccount"
+    ProjectSourceConnection(issue) =>
+      @local_host.local_project_source_connection_code(issue)
     Fenced => "LocalHostFenced"
     _ => "LocalHostAdoptionRefused"
   }

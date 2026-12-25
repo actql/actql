@@ -290,7 +290,7 @@ fn installed_source_reader_retained_inventory(
   columns : Int32,
   secret_bytes : Int32,
   track_row_identity~ : Bool = true,
-  fund_row_keys~ : Bool = false,
+  measure_read_progress~ : Bool = false,
   received~ : (Int64, Int32)? = None,
   streamed~ : Bool = false,
   cursor_progress~ : Bool = false,
@@ -305,12 +305,12 @@ fn installed_source_reader_retained_inventory(
   // JSON page decoding owns its id/cursor duplicate-tracking state. A native
   // managed sequence never constructs it; its selected codec owns and quotes
   // the original protocol's actual identity/locator material instead.
-  let ids = if track_row_identity && !fund_row_keys {
+  let ids = if track_row_identity && !measure_read_progress {
     limits.max_rows.to_int64()
   } else {
     0L
   }
-  let cursors = if track_row_identity {
+  let cursors = if track_row_identity && !measure_read_progress {
     if cursor_progress {
       pages - 1L
     } else {
@@ -548,7 +548,7 @@ fn installed_json_source_reader_capacity_for_limits(
   cursor_progress~ : Bool = false,
   codec_identities~ : Bool = false,
   streamed~ : (Int64, Int32, Int32)? = None,
-  fund_row_keys~ : Bool = false,
+  measure_read_progress~ : Bool = false,
   observed_response_nodes~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   let received = streamed.map(sample => (sample.0, sample.1))
@@ -567,7 +567,7 @@ fn installed_json_source_reader_capacity_for_limits(
       secret_bytes,
       cursor_progress~,
       codec_identities~,
-      fund_row_keys~,
+      measure_read_progress~,
       received~,
       streamed=streamed is Some(_),
     )
@@ -578,7 +578,7 @@ fn installed_json_source_reader_capacity_for_limits(
   let response_nodes = match observed_response_nodes {
     Some(nodes) => Int32::min(limits.response_nodes, nodes)
     None =>
-      if fund_row_keys {
+      if measure_read_progress {
         Int32::min(limits.response_nodes, response_bytes)
       } else {
         limits.response_nodes
@@ -1026,7 +1026,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
   received : Int64,
   responses : Int32,
   body : Int32,
-  fund_row_keys~ : Bool = false,
+  measure_read_progress~ : Bool = false,
   observed_response_nodes~ : Int32? = None,
   response_workspace~ : (Int32, Int32, Int32) -> @execution.PreparationRepresentationUnits? = installed_source_response_workspace,
 ) -> @execution.ExecutionCapacity? {
@@ -1036,7 +1036,7 @@ fn installed_streamed_source_sequence_capacity_for_limits(
       secret_bytes,
       response_workspace,
       streamed=Some((received, responses, body)),
-      fund_row_keys~,
+      measure_read_progress~,
       observed_response_nodes~,
     )
     is Some(reader) &&

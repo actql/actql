@@ -762,15 +762,13 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
   )
   let source : @http_sources.InstalledHttpSourceRegistration = {
     name: "service",
-    fixed_origin: None,
-    declared_list: None,
     site_version: "fixture-site/0.1",
     site_fields: ["tenant", "revision"],
     connection: SiteField("tenant"),
     keyless_resource: None,
     node_discovery: false,
     selected_files: None,
-    admit: (_, _) => Err(Profile),
+    reader: Custom(Configured, (_, _) => Err(Profile)),
   }
   let site =
     #|{"version":"fixture-site/0.1","apiOrigin":"https://example.invalid","revision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","tenant":"tenant-a","siteGeneration":1,"siteKey":"service-site"}

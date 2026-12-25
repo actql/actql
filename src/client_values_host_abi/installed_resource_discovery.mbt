@@ -63,7 +63,7 @@ fn InstalledLocalRuntime::resource_discovery_authority(
       Https(_, account) =>
         journal
         .configured_https_check_subject_in_original_read(principal, account())
-        .map(subject => (subject.3)(connection, resource))
+        .map(subject => (subject.visible)(connection, resource))
         .map_err(_ => "ResourceDiscoveryDenied")
     }
   }

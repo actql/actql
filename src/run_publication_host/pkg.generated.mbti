@@ -389,7 +389,7 @@ pub fn[Store, E] bind_client_local_combined_adopted_host_material(Store, () -> R
 
 pub fn bind_client_local_node_values_policy(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
-pub fn bind_client_local_run_policy_original(ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
+pub fn bind_client_local_run_policy_original(ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, project_source_selection? : String?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn bind_client_local_run_policy_upgrade(ClientLocalRunPolicyProfile, String, String, String, String, Array[(String, String)], Array[ClientLocalLegacyPolicyRun]) -> Result[ClientLocalRunPolicyUpgrade, ClientLocalRunPolicyProfileIssue]
 
@@ -1719,6 +1719,8 @@ pub fn client_local_product_default_environment(String, ordinary~ : Bool, model_
 
 pub fn client_local_product_finite_originals(String, String, String, String, ClientLocalProductAssets, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
+pub fn client_local_product_has_automatic_account(@execution_authorization.AdmittedAccountConfiguration) -> Bool
+
 pub fn client_local_product_originals(String, String, String, String, ClientLocalProductAssets) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_python_worker_bootstrap_originals(String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
@@ -1776,6 +1778,8 @@ pub fn client_local_run_policy_original_read_expires_at(ClientLocalRunPolicyOrig
 pub fn client_local_run_policy_original_retention(ClientLocalRunPolicyOriginal) -> @run_publication.PublicationContract
 
 pub fn client_local_run_policy_original_run_dependencies(ClientLocalRunPolicyOriginal, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[(String, String), ClientLocalRunPolicyProfileIssue]
+
+pub fn client_local_run_policy_original_source_selection(ClientLocalRunPolicyOriginal, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[String?, ClientLocalRunPolicyProfileIssue]
 
 pub fn client_local_run_policy_profile(ClientLocalProductCommonOriginals) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue]
 
@@ -2346,6 +2350,10 @@ pub fn client_saved_run_id_locator_matches_successor(ClientSavedRunIdLocatorPlan
 pub fn client_saved_run_id_locator_point(String, String) -> ClientJournalPhysicalBodyTarget
 
 pub fn client_saved_run_originals(ClientSavedRunOriginal) -> (ClientRunJournalEncoding, Int64, ClientRunObservationOriginals)
+
+pub fn client_saved_run_policy_read_references(Bytes) -> Result[ClientLocalRunPolicyReadReferences, ClientLocalRunPolicyProfileIssue]
+
+pub fn client_saved_run_project_source_selection(Bytes, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[String?, ClientLocalRunPolicyProfileIssue]
 
 pub fn client_saved_run_reference_locator(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[(String, Bytes), ClientJournalEncodingIssue]
 
@@ -3876,6 +3884,8 @@ pub fn prepare_client_whole_local_unit_publication(ClientLocalUnitInvocation[Cli
 pub fn prepare_effect_free_client_program(String, @stage_syntax.Format, @program_check.CheckEnvironment, @decode_core.Cursor?, ClientProgramPreparationLimits, source_catalog? : @program_check.PreparedSourceCatalog?) -> Result[PreparedClientProgram, ClientProgramPreparationIssue]
 
 pub fn[E] prepare_funded_client_project_local_file_check(@program_check.CheckEnvironment, Array[ClientProjectLocalFileCatalog], @execution_authorization.AdmittedAccountConfiguration, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFileCheckIssue) -> E, visible? : (String, String) -> Bool, prepare_working? : ((@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E])?) -> Result[ClientProjectLocalFileCheck, E]
+
+pub fn[T, E] prepare_funded_client_project_read_check(@program_check.CheckEnvironment, Array[T], (T) -> ClientProjectReadSource, (T) -> @execution_authorization.AdmittedAccountConfiguration, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFileCheckIssue) -> E, visible? : (String, String) -> Bool, prepare_working? : ((@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E])?) -> Result[ClientProjectReadCheck, E]
 
 pub fn[E] prepare_indexed_client_run_journal_append(ClientRequestIdentity, @run_publication.PublicationContract, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals, String?, String?) -> Result[ClientRunJournalAppendPlan, ClientRunJournalAppendIssue[E]]
 
@@ -7921,6 +7931,11 @@ pub(all) enum ClientLocalRunPolicyProfileIssue {
   Encoding
 }
 
+pub struct ClientLocalRunPolicyReadReferences {
+  submission_reference : ClientSubmissionReferenceRecord
+  read_selection_cid : String
+}
+
 type ClientLocalRunPolicyUpgrade
 
 type ClientLocalRuntimePolicyUpgrade
@@ -8560,11 +8575,33 @@ pub(all) enum ClientProjectConfigurationIssue {
 type ClientProjectConnections
 pub fn ClientProjectConnections::at(Self, Int32) -> (String, String, String)?
 pub fn ClientProjectConnections::count(Self) -> Int32
+pub fn[E] ClientProjectConnections::funded_http_connection(Self, Int32, @connector_io.RestHttpsOriginPolicy, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectHttpConnectionIssue) -> E) -> Result[ClientProjectHttpConnection, E]
 pub fn[E] ClientProjectConnections::funded_local_files(Self, Int32, Int32, Int32, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFilesIssue) -> E, working? : ((@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E])?) -> Result[ClientProjectLocalFiles, E]
 pub fn ClientProjectConnections::local_files(Self, Int32, Int32, Int32) -> Result[ClientProjectLocalFiles, ClientProjectLocalFilesIssue]
 pub fn ClientProjectConnections::original_wire(Self) -> String
 pub fn ClientProjectConnections::retained_inventory(Self) -> @execution_relation.PreparationRepresentationUnits?
 pub fn ClientProjectConnections::salesforce_mock(Self, Int32) -> Result[ClientProjectSalesforceMockEntry, Unit]
+
+pub struct ClientProjectHttpConnection {
+  connection_alias : String
+  origin : String
+  ca_path : String?
+  token : ClientProjectTokenReference
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ClientProjectHttpConnectionIssue {
+  path : String
+  reason : ClientProjectHttpConnectionRefusal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientProjectHttpConnectionRefusal {
+  Required
+  Unexpected
+  Invalid
+  Capacity
+}
 
 pub struct ClientProjectLocalCsvSelection {
   // private fields
@@ -8689,6 +8726,21 @@ pub fn ClientProjectProfileSelection::mock_catalog_file(Self) -> Result[String?,
 pub fn ClientProjectProfileSelection::mock_data_file(Self) -> Result[String?, ClientProjectProfileIssue]
 pub fn ClientProjectProfileSelection::selected_profile(Self) -> Result[String?, ClientProjectProfileIssue]
 
+pub struct ClientProjectReadCheck {
+  environment : @program_check.CheckEnvironment
+  publication : String
+  scope_cid : String
+  prepared : @client_source_publication.PreparedPublishedQueryEnvironment
+  retained_bytes : Int64
+}
+
+pub(all) struct ClientProjectReadSource {
+  query_alias : String
+  connection : String
+  declaration : @client_row_source_host.RowDeclaration
+  short_listing_alias : Bool
+}
+
 type ClientProjectSalesforceMockAliases
 pub fn ClientProjectSalesforceMockAliases::select(Self, ClientProjectSalesforceMockEntry, @client_row_source_host.RowDeclaration) -> Result[Array[(String, String)], Unit]
 
@@ -8697,6 +8749,11 @@ pub struct ClientProjectSalesforceMockEntry {
   publication_path : String
   resources : Array[String]
   // private fields
+}
+
+pub(all) enum ClientProjectTokenReference {
+  Environment(String)
+  File(String)
 }
 
 #derive(Eq, @debug.Debug)

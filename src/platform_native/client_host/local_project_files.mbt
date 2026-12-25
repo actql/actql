@@ -120,17 +120,16 @@ let project_file_listing_limits : @rows.LocalFileSourceDeclarationLimits = {
 }
 
 ///|
-fn NativeLocalJournalCapture::prepare_project_listings(
-  journal : Self,
-  original : NativeLocalProjectFiles,
-  environment : @checked.CheckEnvironment,
-  principal : String,
-  scope : String,
-  visible : (String, String) -> Bool,
-  physical_workspace~ : Int64 = 0L,
-) -> Result[NativeLocalProjectListings?, Unit] {
-  guard journal.check_original_read_lifetime() is Ok(_) &&
-    journal.opening is JournalAcquired(host) else {
+fn NativeLocalJournalCapture::read_project_connections_in_original_read(
+  self : Self,
+  fund : (@execution.PreparationRepresentationUnits) -> Result[Unit, Unit],
+  working : (@execution.PreparationRepresentationUnits) -> Result[Unit, Unit],
+) -> Result[
+  (@host.ClientProjectConnections, NativeLocalAdoptedProjectFiles)?,
+  Unit,
+] {
+  guard self.check_original_read_lifetime() is Ok(_) &&
+    self.opening is JournalAcquired(host) else {
     return Err(())
   }
   let installation = host.session.settings.files
@@ -140,7 +139,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     is Some(project_original) else {
     return Ok(None)
   }
-  guard journal.owner_project_text(project_original) is Ok(project_text) &&
+  guard self.owner_project_text(project_original) is Ok(project_text) &&
     native_local_select_project_metadata(project_text, None)
     is Ok((project, profile, named_profile)) else {
     return Err(())
@@ -157,7 +156,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
   guard registered_project_installation_file(path) is Some(name) &&
     installation.iter().find_first(file => file.name == name)
     is Some(connector_original) &&
-    journal.owner_project_text(connector_original) is Ok(connections) else {
+    self.owner_project_text(connector_original) is Ok(connections) else {
     return Err(())
   }
   let selected : NativeLocalAdoptedProjectFiles = {
@@ -165,11 +164,6 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     project: project_original,
     connectors: connector_original,
   }
-  let fund_metadata = (units, retain_output) => {
-    journal.fund_project_listing_construction(units, retain_output)
-  }
-  let fund = units => fund_metadata(units, true)
-  let working = units => fund_metadata(units, false)
   guard @host.client_project_connections_admission_construction_inventory(
       connections,
     )
@@ -179,6 +173,30 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     connections.retained_inventory() is Some(retained) &&
     fund(retained) is Ok(_) else {
     return Err(())
+  }
+  Ok(Some((connections, selected)))
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_project_listings(
+  journal : Self,
+  original : NativeLocalProjectFiles,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  scope : String,
+  visible : (String, String) -> Bool,
+  physical_workspace~ : Int64 = 0L,
+) -> Result[NativeLocalProjectListings?, Unit] {
+  let fund_metadata = (units, retain_output) => {
+    journal.fund_project_listing_construction(units, retain_output)
+  }
+  let fund = units => fund_metadata(units, true)
+  let working = units => fund_metadata(units, false)
+  let (connections, selected) = match
+    journal.read_project_connections_in_original_read(fund, working) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   let catalogs : Array[NativeLocalProjectListingCatalog] = []
   for index in 0..<connections.count() {
@@ -324,6 +342,7 @@ fn native_project_listing_sources(
         account: None,
         declaration: binding.catalog.declaration,
         provider: None,
+        standard_account: None,
         listing_report: Some(report),
         input_limits: @local.installed_row_input_policy(
           limits.max_files,

@@ -30,6 +30,7 @@ pub struct NativeLocalHttpSourceOriginal {
   priv listing_resource : String?
   priv keyed_content : @local.InstalledHttpKeyedContent?
   priv collection : @source_publication.AdoptedPublishedStoreCommand?
+  priv project_signer : NativeLocalProjectSourceSigner?
   priv keyless_resource : String?
 }
 
@@ -212,9 +213,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           access,
           grant_original=Some(grant),
           metadata=metadata_resource.map(resource => {
-            connection: self.describe.connection,
             resource,
-            account: self.describe.account,
+            authority: self.describe.source_authority(),
           }),
           native_local_http_source_send(physical, scope, access, credential),
         )
@@ -575,12 +575,16 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   guard site_path == host.session.source_path + "/" + document.site_file else {
     return Err(HttpSourceConfiguration(Site))
   }
+  let reader = match registration.reader.prepare() {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
   let site = match
     @local.admit_installed_http_source_site_with_fields(
       site_cursor,
       registration.site_version,
       registration.site_fields,
-      fixed_origin?=registration.fixed_origin,
+      origin=reader.origin,
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
@@ -653,7 +657,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     }
   }
   let admitted = match
-    (registration.admit)(
+    (reader.admit)(
       {
         profile,
         origin: site.origin,
@@ -675,6 +679,69 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
+  finish_native_local_http_source_preparation(admitted, {
+    registration,
+    site,
+    profile,
+    profile_cursor,
+    project_signer: None,
+    principal: document.principal,
+    revision: registration.name + version[version_separator:].to_owned(),
+    max_ca_bytes,
+    site_fields,
+    discovery_files,
+    account: () => {
+      match
+        @authorization.admit_account_configuration_json_prepared(account_wire, construction => {
+          local_account_construction_cost(construction.retained)
+          is Some(retained) &&
+          local_account_construction_cost(construction.execution)
+          is Some(execution) &&
+          self.fund_saved_result_read_metadata(retained, execution)
+        }) {
+        Some(Ok(value)) => Ok(value)
+        Some(Err(issue)) => Err(Configuration(issue))
+        None => Err(ConfigurationLimit)
+      }
+    },
+  })
+}
+
+///|
+priv struct NativeLocalHttpSourcePreparation {
+  registration : @http_sources.InstalledHttpSourceRegistration
+  site : @local.InstalledHttpSourceSite
+  profile : @local.InstalledHttpSourceProfile
+  profile_cursor : @decode.Cursor
+  project_signer : NativeLocalProjectSourceSigner?
+  principal : String
+  revision : String
+  max_ca_bytes : Int64?
+  site_fields : Map[String, @decode.Cursor]
+  discovery_files : Array[NativeLocalHttpSourceSelectedDocument]
+  account : () -> Result[
+    @authorization.AdmittedAccountConfiguration,
+    NativeLocalAdoptionIssue,
+  ]
+}
+
+///|
+/// Bind the already admitted connector declaration to its adopted Site.
+/// Both read and publication use these same budgets and authority.
+fn finish_native_local_http_source_preparation(
+  admitted : @local.InstalledHttpSourceAdmission,
+  input : NativeLocalHttpSourcePreparation,
+) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
+  let {
+    registration,
+    site,
+    profile,
+    profile_cursor,
+    max_ca_bytes,
+    site_fields,
+    discovery_files,
+    ..
+  } = input
   guard profile.dimensions is Some(dimensions) &&
     profile.secret_bytes() is Some(max_secret_bytes) else {
     return Err(HttpSourceConfiguration(Limits))
@@ -699,15 +766,9 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(metadata_resources) else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  let account = match
-    @authorization.admit_account_configuration_json_prepared(account_wire, construction => {
-      local_account_construction_cost(construction.retained) is Some(retained) &&
-      local_account_construction_cost(construction.execution) is Some(execution) &&
-      self.fund_saved_result_read_metadata(retained, execution)
-    }) {
-    Some(Ok(value)) => value
-    Some(Err(issue)) => return Err(Configuration(issue))
-    None => return Err(ConfigurationLimit)
+  let account = match (input.account)() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   guard native_local_http_source_credential_capacity(
       max_secret_bytes,
@@ -729,6 +790,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   let describe : NativeLocalSiteProfile = {
     connection: registration.name + ":" + connection_subject,
     account: Some(account),
+    standard_account: None,
     declaration: definition.declaration,
     provider: Some(provider),
     listing_report: admitted.listing.map(listing => listing.1),
@@ -740,10 +802,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     return Err(issue)
   }
   Ok({
-    principal: document.principal,
+    principal: input.principal,
     site,
     registration: registration.name,
-    revision: registration.name + version[version_separator:].to_owned(),
+    revision: input.revision,
     max_secret_bytes,
     max_ca_bytes,
     budget,
@@ -760,6 +822,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     listing_resource: admitted.listing.map(listing => listing.0),
     keyed_content: admitted.keyed_content,
     collection: admitted.collection,
+    project_signer: input.project_signer,
     keyless_resource: match admitted.keyless_resource {
       Some(_) as selected => selected
       None => registration.keyless_resource

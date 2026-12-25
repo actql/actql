@@ -82,7 +82,7 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
   )
   assert_eq(
     @publication.local_sdk_result_read_selection_cid(fresh.read),
-    "sha256:7bc51236b2720b4f1a33df8bb152d5d04482d1a6857254b3adc2a32625339dba",
+    "sha256:d43d3f7fd92a6df814c534d0f96cb25939b58e47217f61a5d5473e218f276448",
   )
   assert_eq(
     @publication.local_sdk_result_read_selection_parameters(fresh.read).5,
@@ -626,12 +626,39 @@ test "installed SDK Mock uses the exact adopted original Result role" {
     ),
     Ok(live_project.read),
   )
+  let ordinary_read = @publication.local_sdk_result_read_selection_wire(
+    ordinary.read,
+  )
   assert_true(
+    @publication.local_sdk_result_read_selection_uses_accepted_run_policy(
+      ordinary.read,
+    ),
+  )
+  assert_true(
+    ordinary.file_read.unwrap().contains("\"accepted_run_policy\":true"),
+  )
+  assert_false(ordinary.file_read.unwrap().contains("\"data_policy_cids\""))
+  assert_eq(
     admit_client_local_product_installed_sdk_read(
       install(ordinary.original.common.account),
-      live_read,
-      profile,
-      policy,
+      ordinary_read,
+      client_local_run_policy_profile_cid(ordinary.profile),
+      ordinary.profile.result_policy_cid,
+    ),
+    Ok(ordinary.read),
+  )
+  let no_role = @utf8.encode(
+    (@utf8.decode(ordinary.original.common.account) catch { _ => panic() }).replace(
+      old="local-result-original-read",
+      new="local-result-explicit-read",
+    ),
+  )
+  assert_true(
+    admit_client_local_product_installed_sdk_read(
+      install(no_role),
+      ordinary_read,
+      client_local_run_policy_profile_cid(ordinary.profile),
+      ordinary.profile.result_policy_cid,
     )
     is Err(UnsupportedAsset),
   )

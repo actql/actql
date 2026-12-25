@@ -375,15 +375,13 @@ fn NativeLocalHostConnection::validate_read_evidence(
             // Duration/custody comes from the exact original Run admission;
             // the independent Material file never replaces its read CID.
             guard record.local_run_policy_originals is Some(wire) &&
-              @host.client_local_original_record_fields(@utf8.encode(wire), [
-                "host_adoption_cid", "issued_at", "profile_wire", "read_selection_cid",
-                "request_wire", "retention_policy_wire", "run_definition_cid", "submission_reference_wire",
-                "version",
-              ])
-              is Ok(fields) &&
+              @host.client_saved_run_policy_read_references(@utf8.encode(wire))
+              is Ok(references) &&
               self.session.settings.files
               .iter()
-              .find_first(candidate => candidate.content_cid == fields[3])
+              .find_first(candidate => {
+                candidate.content_cid == references.read_selection_cid
+              })
               is Some(original_read) else {
               return Err(CustodyLost)
             }

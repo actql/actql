@@ -61,9 +61,8 @@ pub struct NativeLocalSiteReadScope {
 
 ///|
 pub struct NativeLocalSiteReadMetadata {
-  connection : String
   resource : String
-  account : @authorization.AdmittedAccountConfiguration?
+  authority : NativeLocalSiteSourceAuthority
 }
 
 ///|

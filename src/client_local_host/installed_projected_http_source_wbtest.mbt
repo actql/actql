@@ -240,6 +240,22 @@ test "an adopted projected reader funds received data without prepaying its key 
     ).unwrap().execution_bytes,
     first.execution_bytes,
   )
+  // Cursor capacity follows admitted progress, so a large page count and
+  // cursor ceiling do not multiply into a reservation before the first GET.
+  let many_pages = {
+    ..limits,
+    quoted_responses: 100000,
+    cursor_bytes: 4000000L,
+  }
+  let unopened = installed_projected_http_capacity(
+    many_pages, 3, 0, 0L, 0, 0, empty_projected_response_structure,
+  ).unwrap()
+  assert_eq(unopened.retained_bytes, first.retained_bytes)
+  assert_eq(unopened.execution_bytes, first.execution_bytes)
+  let cursors = empty_http_source_text_inventory.append("opaque/+ =")
+  let next_page = cursors.add_capacity(received).unwrap()
+  assert_true(next_page.retained_bytes > received.retained_bytes)
+  assert_true(next_page.execution_bytes > received.execution_bytes)
   assert_true(first.execution_bytes < received.execution_bytes)
   assert_true(received.execution_bytes < client_local_execution_byte_ceiling())
   let text = "long text 「\u{1F4C5}」 [,:] ".repeat(10000)

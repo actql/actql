@@ -3,6 +3,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/client_local_host" @local,
+  "actql/actql/connector_io" @http,
   "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/connectors/bigquery/host" @bigquery,
   "actql/actql/connectors/calendar/catalog" @calendar,

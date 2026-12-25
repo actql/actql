@@ -1,11 +1,6 @@
 ///|
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
-  fixed_origin : String?
-  declared_list : (() -> Result[
-    @list.RestListDefinition,
-    @local.InstalledHttpSourceInstallationIssue,
-  ])?
   site_version : String
   site_fields : Array[String]
   connection : @local.InstalledHttpSiteConnection
@@ -15,13 +10,54 @@ pub(all) struct InstalledHttpSourceRegistration {
     Array[String],
     @local.InstalledHttpSourceInstallationIssue,
   ])?
-  admit : (
-    @local.InstalledHttpSourceAdoption,
-    @local.InstalledHttpSourceSiteRead,
-  ) -> Result[
-    @local.InstalledHttpSourceAdmission,
-    @local.InstalledHttpSourceInstallationIssue,
-  ]
+  reader : InstalledHttpSourceReader
+}
+
+///|
+pub type InstalledHttpSourceAdmitter = (
+  @local.InstalledHttpSourceAdoption,
+  @local.InstalledHttpSourceSiteRead,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  @local.InstalledHttpSourceInstallationIssue,
+]
+
+///|
+pub(all) enum InstalledHttpSourceReader {
+  Custom(@http.RestHttpsOriginPolicy, InstalledHttpSourceAdmitter)
+  Rest(
+    () -> Result[
+      @list.RestListDefinition,
+      @local.InstalledHttpSourceInstallationIssue,
+    ],
+  )
+}
+
+///|
+pub struct PreparedHttpSourceReader {
+  origin : @http.RestHttpsOriginPolicy
+  admit : InstalledHttpSourceAdmitter
+}
+
+///|
+pub fn InstalledHttpSourceReader::prepare(
+  self : Self,
+) -> Result[
+  PreparedHttpSourceReader,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  match self {
+    Custom(origin, admit) => Ok({ origin, admit, })
+    Rest(read) =>
+      read().map(definition => {
+        let admit = (adoption, _) => {
+          @local.admit_installed_rest_list(adoption, definition).map(
+            @local.installed_http_source_admission,
+          )
+        }
+        { origin: Default(definition.origin), admit, }
+      })
+  }
 }
 
 ///|
@@ -41,21 +77,13 @@ fn declared_rest_source_registration(
   let id = name.replace_all(old="_", new="-")
   {
     name,
-    fixed_origin: None,
-    declared_list: Some(definition),
     site_version: "actql-installed-\{id}-site/0.1",
     site_fields: [],
     connection: ConnectorId,
     keyless_resource: None,
     node_discovery: false,
     selected_files: None,
-    admit: (adoption, _) => {
-      definition().bind(value => {
-        @local.admit_installed_rest_list(adoption, value).map(
-          @local.installed_http_source_admission,
-        )
-      })
-    },
+    reader: Rest(definition),
   }
 }
 

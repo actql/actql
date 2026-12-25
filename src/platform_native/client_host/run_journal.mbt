@@ -316,15 +316,6 @@ fn read_run_record_in_mode(
     decoded.cancellation_head
   }
   let physical_start_claimed = decoded.physical_start_claimed
-  if local_run_policy_originals is Some(wire) &&
-    @host.validate_client_local_run_policy_original_run(
-      @utf8.encode(wire),
-      request,
-      definition,
-    )
-    is Err(_) {
-    return Err(CustodyLost)
-  }
   match mode {
     @host.ValidatePublication =>
       if decoded.publication_policy_originals is Some(wire) {

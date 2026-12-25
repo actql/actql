@@ -102,21 +102,6 @@ fn mock_check_codec_inventory(
 }
 
 ///|
-fn local_file_check_assembly_inventory(
-  base : @checked.CheckEnvironment,
-  catalogs : Array[ClientProjectLocalFileCatalog],
-) -> @execution.PreparationRepresentationUnits? {
-  project_check_assembly_inventory(
-    base,
-    catalogs,
-    catalog => catalog.declaration,
-    _ => "{}",
-    _ => Iter::empty(),
-    true,
-  )
-}
-
-///|
 fn[T] project_check_assembly_inventory(
   base : @checked.CheckEnvironment,
   sources : Array[T],

@@ -542,7 +542,7 @@ fn InstalledLocalSubmission::prepare(
         use_supplied_runtime_budget=true,
         source_free_max_work=owner.source_free_max_work,
         site~,
-        project_listing=self.file.has_project_listings(),
+        project_sources=self.file.has_project_source_inputs(),
       ) {
       Ok(value) => (Some(value), None)
       Err(
@@ -2078,6 +2078,7 @@ async fn run_installed_local_submission(
               policy,
               scope,
               original.project_files,
+              project_http=original.project_http,
             )
             .map_err(issue => FilePreparation(issue))
           }),

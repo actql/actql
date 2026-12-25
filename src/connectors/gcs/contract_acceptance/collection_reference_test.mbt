@@ -324,7 +324,7 @@ test "GCS collection issuance borrows the same adopted Environment and current S
     cursor(site_wire),
     "actql-installed-gcs-site/0.1",
     [],
-    fixed_origin=@gcs.gcs_source_origin,
+    origin=Fixed(@gcs.gcs_source_origin),
   ).unwrap()
   let profile =
     #|{"version":"actql-installed-gcs-source/0.1","connectorId":"storage","project":"fixture-project","bucket":"actql-fixture","prefix":"test/é/","mediaType":"application/pdf","siteProfilePath":"/adopted/site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":8192,"maxTotalResponseBytes":32768,"maxNodes":512,"maxDepth":16,"maxRows":3,"maxPages":4,"maxRequests":4,"perPage":9,"maxTargetBytes":4096,"maxRequestBytes":4096,"maxIdentityBytes":1024,"maxCursorBytes":1024,"maxValueNodes":128,"maxValueTextBytes":8192,"maxRowsWireBytes":8192,"maxRowsWireNodes":512,"maxRowsWireDepth":16,"maxDeclarationBytes":65536,"maxDeclarationNodes":4096,"maxSecretBytes":128,"maxListingDurationMs":10000}}

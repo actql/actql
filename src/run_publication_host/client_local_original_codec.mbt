@@ -33,6 +33,17 @@ pub fn client_local_original_record_fields(
   body : Bytes,
   keys : Array[String],
 ) -> Result[Array[String], ClientLocalOriginalCodecIssue] {
+  client_local_original_record_fields_with_optional(body, keys, None).map(pair => {
+    pair.0
+  })
+}
+
+///|
+fn client_local_original_record_fields_with_optional(
+  body : Bytes,
+  keys : Array[String],
+  optional_key : String?,
+) -> Result[(Array[String], String?), ClientLocalOriginalCodecIssue] {
   let value = match
     @source.parse_json_bytes_preserving(body, {
       max_input_bytes: 8192,
@@ -52,7 +63,15 @@ pub fn client_local_original_record_fields(
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
-  let object = match @decode.closed_object(cursor, keys) {
+  let allowed = match optional_key {
+    None => keys
+    Some(key) => {
+      let allowed = keys.copy()
+      allowed.push(key)
+      allowed
+    }
+  }
+  let object = match @decode.closed_object(cursor, allowed) {
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
@@ -64,15 +83,23 @@ pub fn client_local_original_record_fields(
     }
     fields.push(text)
   }
-  let encoded = match
-    client_local_original_record_body(keys.mapi((i, key) => (key, fields[i]))) {
+  let pairs = keys.mapi((i, key) => (key, fields[i]))
+  let optional = match optional_key {
+    Some(key) if @decode.lookup(object, key) is Some(value) => {
+      guard @decode.text(value) is Ok(text) else { return Err(InvalidOriginal) }
+      pairs.push((key, text))
+      Some(text)
+    }
+    _ => None
+  }
+  let encoded = match client_local_original_record_body(pairs) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   if encoded != body {
     return Err(InvalidOriginal)
   }
-  Ok(fields)
+  Ok((fields, optional))
 }
 
 ///|

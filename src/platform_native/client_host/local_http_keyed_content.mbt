@@ -118,9 +118,8 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
     }
     let close = () => stop() && @rows.close_accounted_row_run(run) is Ok(_)
     let metadata = NativeLocalSiteReadMetadata::{
-      connection: self.describe.connection,
       resource,
-      account: self.describe.account,
+      authority: self.describe.source_authority(),
     }
     let reference_issuer = @values.bind_reference_domains(
       reference,

@@ -450,6 +450,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
           location,
           configuration_root,
           selected_child,
+          first,
           mock=sdk_mock,
         )
       }
@@ -638,6 +639,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
   location : LocalProductLocation,
   parent : String,
   child : @argparse.Matches,
+  first : Bool,
   mock~ : @authorization.LocalMockAccountSubjects? = None,
 ) -> String raise ClientStop {
   guard self.native_storage.publication_snapshot_bytes is Some(_) &&
@@ -645,12 +647,14 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
     stop("LocalPublicationOriginalStorageUnavailable")
   }
   let source_path = parent + "/source"
-  self.stage_fresh_sdk_product(location, source_path, mock~)
+  if first {
+    self.stage_fresh_sdk_product(location, source_path, mock~)
+  }
   self.prepare_sdk_product_journal(
     parent,
     source_path,
     @run_host.client_local_product_sdk_settings(),
-    true,
+    first,
   )
   command_preparation_result(
     self.read_command(fn(host, capture) {
@@ -658,15 +662,32 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
         let account = local_host_result(
           capture.configuration_in_original_read(),
         )
-        Ok(
-          local_adoption_metadata_reply(
-            true,
-            account.account_id(),
-            account.configuration_cid(),
-            host.adoption_cid(),
-            child,
-          ),
+        let reply = local_adoption_metadata_reply(
+          true,
+          account.account_id(),
+          account.configuration_cid(),
+          host.adoption_cid(),
+          child,
         )
+        if self.project is Some(project) &&
+          project.source_adoption is Some(connections) {
+          let (principal, _) = @run_host.client_local_product_default_control()
+          local_host_result(
+            capture.adopt_project_sources_in_original_read(
+              project.directory,
+              connections,
+              principal,
+              standard_account=if @run_host.client_local_product_has_automatic_account(
+                  account,
+                ) {
+                Some(account.configuration_cid())
+              } else {
+                None
+              },
+            ),
+          )
+        }
+        Ok(reply)
       } catch {
         ClientStop(message) => Err(message)
       }
@@ -1002,6 +1023,33 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         configuration
       },
     )
+  }
+  if operation == "adopt" &&
+    self.project is Some(project) &&
+    project.source_adoption is Some(connections) {
+    let journal = self
+      .command_journal()
+      .unwrap_or_else(() => stop("LocalHostAdoptionRefused"))
+    let written = local_host_result(
+      self.with_command_journal_read(journal, (_, capture) => {
+        try {
+          require_configuration(capture)
+          local_host_result(
+            capture.adopt_project_sources_in_original_read(
+              project.directory,
+              connections,
+              settings.principal,
+            ),
+          )
+          Ok(())
+        } catch {
+          ClientStop(message) => Err(message)
+        }
+      }),
+    )
+    if written is Err(message) {
+      stop(message)
+    }
   }
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {

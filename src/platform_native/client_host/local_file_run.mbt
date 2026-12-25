@@ -49,6 +49,7 @@ priv enum NativeLocalPendingTransferCleanup {
 /// Own the original File input and its cleanup until the Local execution returns.
 pub struct NativeLocalFileRun {
   mut project_site : NativeLocalSiteSources?
+  priv mut project_source_selection : NativeLocalProjectHttpSources?
   mut declarations : NativeLocalDeclaredFileSources?
   mut sources : NativeLocalManagedFileSources?
   priv mut compute : NativeLocalFileCompute?
@@ -66,6 +67,7 @@ pub struct NativeLocalFileRun {
 pub fn NativeLocalFileRun::new() -> Self {
   {
     project_site: None,
+    project_source_selection: None,
     declarations: None,
     sources: None,
     compute: None,
@@ -77,6 +79,49 @@ pub fn NativeLocalFileRun::new() -> Self {
     model_recovery: None,
     model_terminal: None,
     pending_placed_transfer_cleanup: None,
+  }
+}
+
+///|
+/// Associate the Check and physical Site originals until first Run admission.
+pub fn NativeLocalFileRun::retain_project_source_selection(
+  self : Self,
+  source : NativeLocalProjectHttpSources,
+) -> Unit {
+  self.project_source_selection = Some(source)
+}
+
+///|
+fn NativeLocalFileRun::project_source_selection_cid(self : Self) -> String? {
+  guard self.project_source_selection is Some(project) &&
+    self.sources is Some(sources) else {
+    return None
+  }
+  let includes = source_ref => {
+    project.originals.any(original => {
+      @rows.row_declaration_view(original.definition.declaration, source_ref)
+      is Some(_)
+    })
+  }
+  let selected = match sources {
+    Query(values) =>
+      values.any(source => {
+        if source.physical is SiteRow(reference, _, _, keyed) {
+          includes(reference) ||
+          keyed.map(right => includes(right.source)).unwrap_or(false)
+        } else {
+          false
+        }
+      })
+    WholeSet(values) =>
+      values.any(source => {
+        source.physical is SiteInput(reference, _, _, _) && includes(reference)
+      })
+  }
+  if selected {
+    Some(project.selection_cid)
+  } else {
+    None
   }
 }
 
@@ -161,6 +206,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   checking~ : Bool = false,
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  project_http~ : NativeLocalProjectHttpSources? = None,
+  https_subject~ : NativeLocalConfiguredHttpsCheckSubject? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -241,6 +288,33 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         ).map(pair => (environment, pair.0, pair.1))
       })
   }
+  if project_http is Some(original) {
+    let authored = match
+      original.prepare_request_check_in_original_read(
+        journal,
+        context.environment,
+        policy,
+        https_subject,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Authority(issue))
+    }
+    self.retain_project_source_selection(original)
+    return native_local_request_source_publication(
+      authored.environment,
+      self.declared_sources(),
+      installed=context.source,
+      journal=Some(journal),
+      checking=if checking {
+        Some((journal, principal, connection))
+      } else {
+        None
+      },
+      https_visibility~,
+      describe_site~,
+      project_http=authored,
+    ).map(pair => (authored.environment, pair.0, pair.1))
+  }
   if context.source is None && project is Some(original) {
     let visibility = https_visibility.unwrap_or(
       policy.source_diagnostic_visibility(journal),
@@ -273,8 +347,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
 }
 
 ///|
-pub fn NativeLocalFileRun::has_project_listings(self : Self) -> Bool {
-  self.project_site is Some(_)
+pub fn NativeLocalFileRun::has_project_source_inputs(self : Self) -> Bool {
+  self.project_site is Some(_) || self.project_source_selection is Some(_)
 }
 
 ///|
@@ -686,6 +760,7 @@ pub fn NativeLocalFileRun::close_work(self : Self) -> Bool {
 ///|
 pub fn NativeLocalFileRun::retire_declarations(self : Self) -> Unit {
   self.project_site = None
+  self.project_source_selection = None
   if self.declarations is Some(declarations) {
     declarations.retire()
     self.declarations = None

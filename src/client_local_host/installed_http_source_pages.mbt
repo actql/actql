@@ -932,24 +932,21 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   }
   let mut provider_capacity = initial_capacity
   let funded_capacity = Ref(initial_capacity)
-  let mut retained_keys = 0L
-  let mut retained_key_units = 0L
+  let mut retained_keys = empty_http_source_text_inventory
+  let mut retained_cursors = empty_http_source_text_inventory
   let mut remaining_observed_rows = bounds.max_rows.to_int64()
   let mut received_bytes = 0L
   let mut largest_received_body = 0
   let fund = fn(
     provider : @execution.ExecutionCapacity,
-    count : Int64,
-    units : Int64,
+    keys : InstalledHttpSourceTextInventory,
+    cursors : InstalledHttpSourceTextInventory,
   ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] {
-    let required = if count == 0L {
-      provider
-    } else {
-      guard retained_http_row_keys(count, units) is Some(keys) &&
-        @execution.add_execution_capacity(provider, keys) is Some(required) else {
-        return Err(Row(Physical(InvalidLimits)))
-      }
-      required
+    guard keys
+      .add_capacity(provider)
+      .bind(capacity => cursors.add_capacity(capacity))
+      is Some(required) else {
+      return Err(Row(Physical(InvalidLimits)))
     }
     // A later response can retain more keys while needing less parser scratch.
     // Keep the original reservation's peak on each axis until the reader closes.
@@ -966,6 +963,38 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     @row_source_host.grow_row_run_response_capacity(borrow, capacity)
     .map(_ => funded_capacity.val = Some(capacity))
     .map_err(issue => Row(issue))
+  }
+  let retain_progress = fn(
+    row_keys : Array[String]?,
+    cursor : String?,
+  ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] {
+    guard response_capacity is Some(_) &&
+      ((row_keys is Some(keys) && !keys.is_empty()) || cursor is Some(_)) else {
+      return Ok(())
+    }
+    guard provider_capacity is Some(provider) else {
+      return Err(Row(InvalidState))
+    }
+    let keys = match row_keys {
+      Some(keys) =>
+        {
+          count: retained_keys.count + keys.length().to_int64(),
+          units: keys
+          .iter()
+          .fold(init=retained_keys.units, (units, key) => {
+            units + key.length().to_int64()
+          }),
+        }
+      None => retained_keys
+    }
+    let cursors = match cursor {
+      Some(value) => retained_cursors.append(value)
+      None => retained_cursors
+    }
+    fund(provider, keys, cursors).map(_ => {
+      retained_keys = keys
+      retained_cursors = cursors
+    })
   }
   let decode_body = fn(
     response : @http.Response,
@@ -992,7 +1021,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     guard required is Some(required) else {
       return Err(Row(Physical(InvalidLimits)))
     }
-    match fund(required, retained_keys, retained_key_units) {
+    match fund(required, retained_keys, retained_cursors) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -1163,7 +1192,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         guard working is Some(working) else {
           return Err(Row(Physical(InvalidLimits)))
         }
-        match fund(working, retained_keys, retained_key_units) {
+        match fund(working, retained_keys, retained_cursors) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
@@ -1192,6 +1221,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           guard projected is FileListing(page) else {
             return Err(ForeignResponse)
           }
+          match retain_progress(None, page.next_token) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
           let wire = @reader.file_listing_page_wire(page, position.cursor)
           guard wire.length() <= bounds.page.max_bytes else {
             return Err(Row(Source(InvalidPage)))
@@ -1216,27 +1249,17 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           return Err(RowLimit)
         }
         remaining_observed_rows -= count
-        let keys = match projected {
-          TypedRows(page) if response_capacity is Some(_) => page.row_keys
-          Rows(page) if response_capacity is Some(_) => page.row_keys
-          _ => None
+        let (keys, next) = match projected {
+          TypedRows(page) =>
+            (page.row_keys, http_source_position_cursor(page.position))
+          Rows(page) =>
+            (page.row_keys, http_source_position_cursor(page.position))
+          Followups(_, next) => (None, http_source_position_cursor(next))
+          _ => (None, None)
         }
-        if keys is Some(keys) && !keys.is_empty() {
-          let count = retained_keys + keys.length().to_int64()
-          let units = keys
-            .iter()
-            .fold(init=retained_key_units, (total, key) => {
-              total + key.length().to_int64()
-            })
-          guard provider_capacity is Some(provider) else {
-            return Err(Row(InvalidState))
-          }
-          match fund(provider, count, units) {
-            Ok(_) => ()
-            Err(issue) => return Err(issue)
-          }
-          retained_keys = count
-          retained_key_units = units
+        match retain_progress(keys, next) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
         }
         match projected {
           FileListing(_) => Err(ForeignResponse)
@@ -1484,23 +1507,57 @@ async fn[CodecIssue, ExchangeIssue] receive_installed_http_listing(
 }
 
 ///|
-/// Typed page strings may be released while their identities remain in the
-/// shared reader's duplicate set. Grow the same response reservation before
-/// that set acquires the keys. The JSON workspace already funds its key set.
-fn retained_http_row_keys(
-  count : Int64,
-  units : Int64,
+fn http_source_position_cursor(
+  position : InstalledHttpSourcePosition,
+) -> String? {
+  match position {
+    Cursor(cursor) | EmptyTail(cursor) => Some(cursor)
+    Verify(_, NextAfterVerification(next)) => next
+    _ => None
+  }
+}
+
+///|
+// The shared reader's duplicate sets retain keys and cursors from accepted
+// pages. Meter each set before giving it a new string.
+priv struct InstalledHttpSourceTextInventory {
+  count : Int64
+  units : Int64
+}
+
+///|
+let empty_http_source_text_inventory : InstalledHttpSourceTextInventory = {
+  count: 0L,
+  units: 0L,
+}
+
+///|
+fn InstalledHttpSourceTextInventory::append(
+  self : Self,
+  value : String,
+) -> Self {
+  { count: self.count + 1L, units: self.units + value.length().to_int64(), }
+}
+
+///|
+fn InstalledHttpSourceTextInventory::add_capacity(
+  self : Self,
+  provider : @execution.ExecutionCapacity,
 ) -> @execution.ExecutionCapacity? {
-  guard @shape.map_construction_extent(1L, count) is Some(set) &&
+  if self.count == 0L {
+    return Some(provider)
+  }
+  guard @shape.map_construction_extent(1L, self.count) is Some(set) &&
     @execution.preparation_representation_cost({
-      record_headers: set.record_headers + count,
+      record_headers: set.record_headers + self.count,
       reference_slots: set.reference_slots,
       scalar_words: set.scalar_words,
-      owned_utf16_units: units,
+      owned_utf16_units: self.units,
       owned_wire_bytes: 0L,
     })
-    is Some(bytes) else {
+    is Some(bytes) &&
+    @execution.execution_capacity(bytes, bytes) is Some(capacity) else {
     return None
   }
-  @execution.execution_capacity(bytes, bytes)
+  @execution.add_execution_capacity(provider, capacity)
 }

@@ -113,6 +113,8 @@ fn relation_initial_open_adoption_issue(
     UninstalledBootstrapProfile => "UninstalledBootstrapProfile"
     LegacyHostRootFormat => "LegacyHostRootFormat"
     MockProjectInput(reason) => "MockProjectInput: " + reason.code()
+    ProjectSourceConnection(_) =>
+      "unexpected during initial open: ProjectSourceConnection"
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
     AmbiguousInitialization => "AmbiguousInitialization"

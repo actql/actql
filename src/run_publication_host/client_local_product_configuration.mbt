@@ -142,6 +142,85 @@ fn product_asset_value(
 }
 
 ///|
+fn product_default_account_wire(
+  principal : String,
+  connection : String,
+  original_result_read : Bool,
+) -> String raise ProductConfigurationFailure {
+  product_require(
+    product_wire(
+      product_object([
+        ("version", Json::string("actql-execution-account-config/0.1")),
+        ("account_id", Json::string(principal)),
+        (
+          "entries",
+          Json::array([
+            product_object([
+              (
+                "entry_id",
+                Json::string(
+                  if original_result_read {
+                    @authorization.local_original_result_read_entry_id
+                  } else {
+                    "local-result-read"
+                  },
+                ),
+              ),
+              ("principal", product_selector(principal)),
+              ("connection", product_selector(connection)),
+              (
+                "resource",
+                product_selector(
+                  if original_result_read {
+                    @authorization.local_original_result_read_resource
+                  } else {
+                    "result/answer"
+                  },
+                ),
+              ),
+              ("operation", product_selector("read")),
+              ("outcome", Json::string("allow")),
+              ("exclusions", Json::array([])),
+            ]),
+            product_object([
+              ("entry_id", Json::string("local-run-control")),
+              ("principal", product_selector(principal)),
+              ("connection", product_selector(connection)),
+              ("resource", product_selector("run")),
+              (
+                "operation",
+                product_object([
+                  (
+                    "any_of",
+                    product_texts(["cancel", "publish", "read", "submit"]),
+                  ),
+                ]),
+              ),
+              ("outcome", Json::string("allow")),
+              ("exclusions", Json::array([])),
+            ]),
+          ]),
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+/// Exact prototype for the automatic CLI Product Account. A provenance check
+/// at the explicit Project setter must also select that Product entrance.
+pub fn client_local_product_has_automatic_account(
+  account : @authorization.AdmittedAccountConfiguration,
+) -> Bool {
+  let (principal, connection) = client_local_product_default_control()
+  account.retains_original_bytes(
+    @utf8.encode(product_default_account_wire(principal, connection, true)),
+  ) catch {
+    _ => false
+  }
+}
+
+///|
 fn product_object(fields : Array[(String, Json)]) -> Json {
   Json::object(Map::from_array(fields))
 }
@@ -365,62 +444,8 @@ fn product_assemble_common(
     }
     (None, None, None, Some(_)) => return Err(UnsupportedAsset)
     (None, None, None, None) => {
-      let account = product_require(
-        product_wire(
-          product_object([
-            ("version", Json::string("actql-execution-account-config/0.1")),
-            ("account_id", Json::string(principal)),
-            (
-              "entries",
-              Json::array([
-                product_object([
-                  (
-                    "entry_id",
-                    Json::string(
-                      if original_result_read {
-                        @authorization.local_original_result_read_entry_id
-                      } else {
-                        "local-result-read"
-                      },
-                    ),
-                  ),
-                  ("principal", product_selector(principal)),
-                  ("connection", product_selector(connection)),
-                  (
-                    "resource",
-                    product_selector(
-                      if original_result_read {
-                        @authorization.local_original_result_read_resource
-                      } else {
-                        "result/answer"
-                      },
-                    ),
-                  ),
-                  ("operation", product_selector("read")),
-                  ("outcome", Json::string("allow")),
-                  ("exclusions", Json::array([])),
-                ]),
-                product_object([
-                  ("entry_id", Json::string("local-run-control")),
-                  ("principal", product_selector(principal)),
-                  ("connection", product_selector(connection)),
-                  ("resource", product_selector("run")),
-                  (
-                    "operation",
-                    product_object([
-                      (
-                        "any_of",
-                        product_texts(["cancel", "publish", "read", "submit"]),
-                      ),
-                    ]),
-                  ),
-                  ("outcome", Json::string("allow")),
-                  ("exclusions", Json::array([])),
-                ]),
-              ]),
-            ),
-          ]),
-        ),
+      let account = product_default_account_wire(
+        principal, connection, original_result_read,
       )
       if @authorization.admit_account_configuration_json(account) is Err(_) {
         return Err(ConfigurationLimit)

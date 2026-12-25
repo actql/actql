@@ -2,9 +2,10 @@
 fn http_source_site_fixture(
   site_generation : String,
   extra_fields : String,
+  origin_fields~ : String = "\"apiOrigin\":\"https://service.example\",",
 ) -> @decode.Cursor {
   let prefix =
-    #|{"version":"test-site/0.1","apiOrigin":"https://service.example","credentialAuthorityId":"authority","credentialKeyId":"key","credentialPrivateKeyPath":"/original/key","environment":"test","journalRoot":"/original/journal","namespaceId":"ns","siteKey":"site","siteGeneration":
+    $|{"version":"test-site/0.1",\{origin_fields}"credentialAuthorityId":"authority","credentialKeyId":"key","credentialPrivateKeyPath":"/original/key","environment":"test","journalRoot":"/original/journal","namespaceId":"ns","siteKey":"site","siteGeneration":
   @decode.admit(
     @source.parse_json_bytes(
       @utf8.encode(prefix + site_generation + extra_fields + "}"),
@@ -17,6 +18,36 @@ fn http_source_site_fixture(
       max_total_string_bytes: 2048,
     },
   ).unwrap()
+}
+
+///|
+test "HTTP Source origin accepts the declared default or a valid explicit override" {
+  let default = "https://declared.example"
+  let absent = http_source_site_fixture("0", "", origin_fields="")
+  let explicit = http_source_site_fixture("0", "")
+  let invalid = http_source_site_fixture(
+    "0",
+    "",
+    origin_fields="\"apiOrigin\":null,",
+  )
+  let admit = (site, origin) => {
+    admit_installed_http_source_site_with_fields(
+      site,
+      "test-site/0.1",
+      [],
+      origin~,
+    )
+  }
+  assert_eq(admit(absent, Default(default)).unwrap().origin, default)
+  assert_eq(
+    admit(explicit, Default(default)).unwrap().origin,
+    "https://service.example",
+  )
+  assert_eq(admit(absent, Fixed(default)).unwrap().origin, default)
+  assert_true(admit(explicit, Fixed(default)) is Err(Site))
+  assert_true(admit(invalid, Fixed(default)) is Err(Site))
+  assert_true(admit(invalid, Default(default)) is Err(Site))
+  assert_true(admit(absent, Configured) is Err(Site))
 }
 
 ///|

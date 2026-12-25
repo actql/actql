@@ -5,6 +5,8 @@ priv struct LocalProjectConfiguration {
   metadata : @run_host.ClientProjectConfiguration
   directory : String
   source_free_bindings : @run_host.ClientSourceFreeProjectBindings?
+  source_adoption : @run_host.ClientProjectConnections?
+  source_observation : LocalProjectSourceInput?
   portable_model : LocalProjectPortableModel?
   mock_declarations : LocalProjectMockDeclarations?
   state_directory : String
@@ -65,6 +67,8 @@ fn local_project_select_loaded(
     metadata,
     directory,
     source_free_bindings: None,
+    source_adoption: None,
+    source_observation: None,
     portable_model: None,
     mock_declarations: None,
     state_directory,
@@ -358,12 +362,9 @@ fn local_project_require_execution_bindings(
     }
     return
   }
-  if metadata.connectors_file() is Some(_) ||
-    metadata.model_tasks_file() is Some(_) {
+  if metadata.model_tasks_file() is Some(_) {
     guard selected.source_free_bindings is Some(bindings) &&
-      bindings.has_connectors_file() == (metadata.connectors_file() is Some(_)) &&
-      bindings.has_model_tasks_file() ==
-      (metadata.model_tasks_file() is Some(_)) else {
+      bindings.has_model_tasks_file() else {
       stop("LocalProjectBindingsUnavailable")
     }
   }
@@ -448,21 +449,32 @@ fn local_project_read_execution_bindings(
     }
     return Ok(selected)
   }
-  // Ordinary adoption does not intake execution declarations. Only the
-  // explicitly selected closed Mock branch above needs first-install subjects.
   if operation == "adopt" {
     if project.profile == Some("mock") {
       stop("LocalProjectBindingsUnavailable")
     }
-    return Ok(selected)
+    let wire = match
+      local_project_read_declaration(project, metadata.connectors_file()) {
+      Ok(None) => return Ok(selected)
+      Ok(Some(value)) => value
+      Err(issue) => return Err(issue)
+    }
+    guard @run_host.client_project_connections_admission_construction_inventory(
+        wire,
+      ).bind(@execution.preparation_representation_cost)
+      is Some(bytes) else {
+      stop("InvalidProjectBindings")
+    }
+    local_host_metadata_prepare(bytes, bytes)
+    let connections = @run_host.admit_client_project_connections(wire).unwrap_or_else(() => {
+        stop("InvalidProjectBindings")
+      },
+    )
+    return Ok(Some({ ..project, source_adoption: Some(connections), }))
   }
   // Other unsupported profiles still refuse before declaration IO.
   local_project_require_supported_profile(project, operation)
-  let connectors = match
-    local_project_read_declaration(project, project.metadata.connectors_file()) {
-    Ok(value) => value
-    Err(original) => return Err(original)
-  }
+  // HTTP connections come from the admitted Store selection.
   let model_tasks = match
     local_project_read_declaration(project, project.metadata.model_tasks_file()) {
     Ok(value) => value
@@ -475,7 +487,7 @@ fn local_project_read_execution_bindings(
   }
   let bindings = match
     @run_host.admit_client_source_free_project_bindings(
-      connectors,
+      None,
       if registry is None {
         model_tasks
       } else {
@@ -486,9 +498,7 @@ fn local_project_read_execution_bindings(
     Ok(value) => value
     Err(@run_host.BindingsUnavailable) => {
       guard metadata.model_tasks_file() is Some(path) &&
-        registry is Some(original) &&
-        @run_host.admit_client_source_free_project_bindings(connectors, None)
-        is Ok(_) else {
+        registry is Some(original) else {
         stop("LocalProjectBindingsUnavailable")
       }
       return local_project_read_portable_model(project, path, original).map(model => {
@@ -647,6 +657,58 @@ fn local_project_report_connections(
 }
 
 ///|
+priv enum LocalProjectSourceInput {
+  NoSourceFile
+  SourceFileMissing
+  SourceFileRead(String)
+}
+
+///|
+fn local_project_source_change_notice(
+  observed : LocalProjectSourceInput,
+  adopted : String?,
+) -> String? {
+  match (observed, adopted) {
+    (NoSourceFile, None) => None
+    (NoSourceFile, Some(_)) =>
+      Some(
+        "No connections file is selected. Select a connections file and run actql adopt.",
+      )
+    (SourceFileMissing, _) =>
+      Some("The connections file is missing. Restore it and run actql adopt.")
+    (SourceFileRead(wire), Some(original)) if wire == original => None
+    (SourceFileRead(_), None) =>
+      Some("The connections file has not been adopted. Run actql adopt.")
+    (SourceFileRead(_), Some(_)) =>
+      Some(
+        "The connections file has changed. Run actql adopt to use the changes.",
+      )
+  }
+}
+
+///|
+fn local_project_observe_source_input(
+  project : LocalProjectConfiguration,
+) -> Result[LocalProjectSourceInput, @files.NativeBoundedTextFailure] raise ClientStop {
+  match
+    local_project_read_declaration(project, project.metadata.connectors_file()) {
+    Ok(None) => Ok(NoSourceFile)
+    Ok(Some(wire)) => Ok(SourceFileRead(wire))
+    Err(failure) =>
+      if failure.issue() is @files.Missing && failure.retry_cleanup() is Ok(_) {
+        if command_preparation_invocation.val is Some(owner) &&
+          owner.read_failure is Some(pending) &&
+          physical_equal(pending, failure) {
+          owner.read_failure = None
+        }
+        Ok(SourceFileMissing)
+      } else {
+        Err(failure)
+      }
+  }
+}
+
+///|
 async fn execute_native_project_selection(
   matches : @argparse.Matches,
 ) -> Result[String, @files.NativeBoundedTextFailure] raise ClientStop {
@@ -657,7 +719,7 @@ async fn execute_native_project_selection(
     Ok(value) => value
     Err(original) => return Err(original)
   }
-  let (operation, _) = matches.subcommand.unwrap_or_else(() => {
+  let (operation, child) = matches.subcommand.unwrap_or_else(() => {
     stop("LocalOperationUnavailable")
   })
   if selected is Some(project) && local_project_execution_operation(operation) {
@@ -667,6 +729,19 @@ async fn execute_native_project_selection(
     local_project_read_execution_bindings(selected, operation) {
     Ok(value) => value
     Err(original) => return Err(original)
+  }
+  let selected = if selected is Some(project) &&
+    project.profile is None &&
+    (
+      operation == "check" ||
+      (operation == "explain" && optional(child, "run") is None)
+    ) {
+    match local_project_observe_source_input(project) {
+      Ok(observed) => Some({ ..project, source_observation: Some(observed), })
+      Err(original) => return Err(original)
+    }
+  } else {
+    selected
   }
   // Retain the original Project in the existing command BEFORE assembling
   // cyclic Model originals. Pending retirement remains on that same carrier.

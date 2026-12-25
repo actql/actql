@@ -242,7 +242,30 @@ and supplies the required claims. Account allows and denies apply directly.
 A JSON document listing the connections a Host offers, keyed by the name
 Programs use (`salesforce` in `salesforce.accounts`). Each entry names the
 Connector, the account or endpoint, and where its credentials come from.
-Credentials are referenced, never written into the file.
+Store credentials in an environment variable or a separate file.
+
+Run `actql adopt` from the project directory to adopt a Calendar connection.
+The CLI, Local SDK, and configured HTTPS Host use the selection saved in
+the Host's Store. After editing the connections file, run `actql adopt` again
+and open a new SDK connection to use the updated selection. CLI `check` and
+`explain` report changes that are waiting for adoption. An accepted Run keeps
+the selection it used. Re-adoption reclaims superseded selections that no
+retained Run references.
+
+The following Calendar entry exposes `work_calendar.calendars`. For a private
+HTTPS endpoint, set `api_origin` and supply its CA file with `ca_path`.
+
+```json
+{
+  "version": "actql-connectors/0.1",
+  "connections": {
+    "work_calendar": {
+      "connector": "calendar",
+      "credentials": {"token": {"env": "CALENDAR_ACCESS_TOKEN"}}
+    }
+  }
+}
+```
 
 ```json
 {

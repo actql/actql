@@ -483,10 +483,20 @@ pub fn native_local_request_source_publication(
   checking~ : (NativeLocalJournalCapture, String, String)? = None,
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  project_http? : @host.ClientProjectReadCheck,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
 ] {
+  if project_http is Some(project) {
+    guard physical_equal(project.environment, environment) else {
+      return Err(Environment)
+    }
+    if sources is None &&
+      installed.map(source => source.originals.is_empty()).unwrap_or(true) {
+      return Ok((project.prepared, project.publication))
+    }
+  }
   let visible = https_visibility.unwrap_or((connection, resource) => {
     guard checking is Some((capture, principal, _)) else { return true }
     capture.authorize_in_original_read({
@@ -510,6 +520,16 @@ pub fn native_local_request_source_publication(
     }
   } else {
     []
+  }
+  if project_http is Some(project) {
+    aliases.append(
+      native_local_file_environment_array(
+        native_local_file_environment_json(project.publication),
+        "aliases",
+      ),
+    ) catch {
+      FilePreparationStop(issue) => return Err(issue)
+    }
   }
   let mut updates = sources.map(files => {
     native_local_file_effect_update_aliases(files.effect_writes, file_visible)

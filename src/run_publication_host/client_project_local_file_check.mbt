@@ -12,6 +12,23 @@ pub struct ClientProjectLocalFileCheck {
 }
 
 ///|
+pub(all) struct ClientProjectReadSource {
+  query_alias : String
+  connection : String
+  declaration : @row_host.RowDeclaration
+  short_listing_alias : Bool
+}
+
+///|
+pub struct ClientProjectReadCheck {
+  environment : @checked.CheckEnvironment
+  publication : String
+  scope_cid : String
+  prepared : @source_publication.PreparedPublishedQueryEnvironment
+  retained_bytes : Int64
+}
+
+///|
 #derive(Debug)
 pub(all) enum ClientProjectLocalFileCheckIssue {
   InvalidCatalog
@@ -27,22 +44,28 @@ pub(all) enum ClientProjectLocalFileCheckIssue {
 /// Quote generated aliases before projecting any Account-visible member. This
 /// includes the extra short listing alias and repeated names and references in
 /// the publication wire and in its independent audience preimage.
-fn local_file_check_alias_inventory(
-  catalogs : Array[ClientProjectLocalFileCatalog],
+fn[T] project_read_check_alias_inventory(
+  catalogs : Array[T],
+  bind : (T) -> ClientProjectReadSource,
 ) -> @execution.PreparationRepresentationUnits? {
   let mut aliases = 0L
   let mut bytes = 256L
-  for catalog in catalogs {
-    let connection_units = catalog.project_files.connection.length().to_int64()
+  for original in catalogs {
+    let catalog = bind(original)
+    let alias_units = catalog.query_alias.length().to_int64()
     for view in catalog.declaration.views {
-      let copies = if view.resource == "files" { 2L } else { 1L }
+      let copies = if catalog.short_listing_alias && view.resource == "files" {
+        2L
+      } else {
+        1L
+      }
       aliases += copies
       bytes += copies *
         (
           256L +
           6L *
           (
-            connection_units +
+            alias_units +
             view.resource.length().to_int64() +
             view.source_ref.length().to_int64()
           )
@@ -57,15 +80,18 @@ fn local_file_check_alias_inventory(
 ///|
 /// The visibility decision names the same connection and declared resource.
 /// Resource aliases, roots, and other connections supply no Account fact.
-fn local_file_check_aliases(
-  catalogs : Array[ClientProjectLocalFileCatalog],
-  account : @authorization.AdmittedAccountConfiguration,
+fn[T] project_read_check_aliases(
+  catalogs : Array[T],
+  bind : (T) -> ClientProjectReadSource,
+  account_for : (T) -> @authorization.AdmittedAccountConfiguration,
   principal : String,
   visible : (String, String) -> Bool,
 ) -> Array[Json] {
   let aliases : Array[Json] = []
-  for catalog in catalogs {
-    let connection = catalog.project_files.connection
+  for original in catalogs {
+    let catalog = bind(original)
+    let account = account_for(original)
+    let connection = catalog.connection
     for view in catalog.declaration.views {
       guard @authorization.evaluate_account(account, {
           principal,
@@ -77,10 +103,10 @@ fn local_file_check_aliases(
         visible(connection, view.resource) else {
         continue
       }
-      let name = connection + "." + view.resource
+      let name = catalog.query_alias + "." + view.resource
       aliases.push(local_file_check_alias(name, view))
-      if view.resource == "files" {
-        aliases.push(local_file_check_alias(connection, view))
+      if catalog.short_listing_alias && view.resource == "files" {
+        aliases.push(local_file_check_alias(catalog.query_alias, view))
       }
     }
   }
@@ -117,6 +143,54 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     E,
   ])? = None,
 ) -> Result[ClientProjectLocalFileCheck, E] {
+  prepare_funded_client_project_read_check(
+    base,
+    catalogs,
+    catalog => {
+      let connection = catalog.project_files.connection
+      {
+        query_alias: connection,
+        connection,
+        declaration: catalog.declaration,
+        short_listing_alias: true,
+      }
+    },
+    _ => account,
+    principal,
+    prepare,
+    invalid,
+    visible~,
+    prepare_working~,
+  ).map(check => {
+    environment: check.environment,
+    publication: check.publication,
+    scope_cid: check.scope_cid,
+    prepared: check.prepared,
+    retained_bytes: check.retained_bytes,
+    catalogs: catalogs.copy(),
+    account,
+    principal,
+  })
+}
+
+///|
+/// Assemble the exact accepted declarations and their Account-visible aliases.
+/// Query aliases and the physical grant connection come from separate inputs.
+/// The adopted Source lends the Account that controls its read audience.
+pub fn[T, E] prepare_funded_client_project_read_check(
+  base : @checked.CheckEnvironment,
+  catalogs : Array[T],
+  bind : (T) -> ClientProjectReadSource,
+  account_for : (T) -> @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
+  invalid : (ClientProjectLocalFileCheckIssue) -> E,
+  visible~ : (String, String) -> Bool = (_, _) => true,
+  prepare_working~ : ((@execution.PreparationRepresentationUnits) -> Result[
+    Unit,
+    E,
+  ])? = None,
+) -> Result[ClientProjectReadCheck, E] {
   guard !catalogs.is_empty() else { return Err(invalid(InvalidCatalog)) }
   guard @execution.preparation_array_representation(
       1L,
@@ -137,9 +211,16 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     is Some(source_custody) &&
     @execution.preparation_representation_cost(source_custody)
     is Some(source_custody_bytes) &&
-    local_file_check_assembly_inventory(base, catalogs)
+    project_check_assembly_inventory(
+      base,
+      catalogs,
+      catalog => bind(catalog).declaration,
+      _ => "{}",
+      _ => Iter::empty(),
+      true,
+    )
     is Some(environment_inventory) &&
-    local_file_check_alias_inventory(catalogs) is Some(alias_inventory) &&
+    project_read_check_alias_inventory(catalogs, bind) is Some(alias_inventory) &&
     @execution.compose_preparation_representation([
       alias_inventory, source_custody,
     ])
@@ -154,7 +235,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
       base,
       catalogs,
       () => None,
-      catalog => catalog.declaration,
+      catalog => bind(catalog).declaration,
       (_, _) => Iter::empty(),
       _ => Iter::empty(),
     )
@@ -181,7 +262,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     Err(cause) => return Err(cause)
   }
   let aliases = Json::array(
-    local_file_check_aliases(catalogs, account, principal, visible),
+    project_read_check_aliases(catalogs, bind, account_for, principal, visible),
   )
   guard client_project_mock_wire({
       "environmentCid": Json::string(cid),
@@ -265,14 +346,5 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     is Some(retained_bytes) else {
     return Err(invalid(ConstructionQuote))
   }
-  Ok({
-    environment,
-    publication,
-    scope_cid,
-    prepared,
-    retained_bytes,
-    catalogs: catalogs.copy(),
-    account,
-    principal,
-  })
+  Ok({ environment, publication, scope_cid, prepared, retained_bytes, })
 }

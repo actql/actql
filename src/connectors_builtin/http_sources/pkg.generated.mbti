@@ -3,6 +3,7 @@ package "actql/actql/connectors_builtin/http_sources"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/connector_io",
   "actql/actql/connector_sdk/read_sequence/declared_list",
 }
 
@@ -14,19 +15,29 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 // Errors
 
 // Types and methods
+pub(all) enum InstalledHttpSourceReader {
+  Custom(@connector_io.RestHttpsOriginPolicy, (@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue])
+  Rest(() -> Result[@declared_list.RestListDefinition, @client_local_host.InstalledHttpSourceInstallationIssue])
+}
+pub fn InstalledHttpSourceReader::prepare(Self) -> Result[PreparedHttpSourceReader, @client_local_host.InstalledHttpSourceInstallationIssue]
+
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
-  fixed_origin : String?
-  declared_list : (() -> Result[@declared_list.RestListDefinition, @client_local_host.InstalledHttpSourceInstallationIssue])?
   site_version : String
   site_fields : Array[String]
   connection : @client_local_host.InstalledHttpSiteConnection
   keyless_resource : String?
   node_discovery : Bool
   selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
+  reader : InstalledHttpSourceReader
+}
+
+pub struct PreparedHttpSourceReader {
+  origin : @connector_io.RestHttpsOriginPolicy
   admit : (@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
 }
 
 // Type aliases
+pub type InstalledHttpSourceAdmitter = (@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 // Traits

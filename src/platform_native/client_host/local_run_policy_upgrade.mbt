@@ -659,27 +659,11 @@ fn NativeLocalHostConnection::upgrade_run_policy_with_operations(
       return Err(AuthorizationDenied)
     }
     match
-      insert_client_journal_value(
-        self.database,
-        "client_local_installation_originals",
-        local_policy_upgrade_key,
-        packet,
-        operations,
+      self.append_installation_record_locked(
+        local_policy_upgrade_key, packet, count, revision, operations,
       ) {
       Ok(_) => ()
-      Err(issue) => return Err(Physical(issue))
-    }
-    match
-      compare_exchange_client_journal_value(
-        self.database,
-        "client_local_installation_custody",
-        "issued",
-        revision,
-        @utf8.encode((count + 1).to_string()),
-        operations,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(Physical(issue))
+      Err(issue) => return Err(issue)
     }
     if !current() {
       return Err(AuthorizationDenied)

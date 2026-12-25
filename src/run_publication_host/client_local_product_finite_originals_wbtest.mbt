@@ -158,7 +158,7 @@ test "finite install profile is stable across adoption time without renewing ori
 }
 
 ///|
-test "default stdout uses the same finite policy for an SDK-created installation" {
+test "SDK defaults use the accepted Run policy and preserve explicit finite selections" {
   let sdk = client_local_product_sdk_bootstrap_originals(
     "/Users/operator/.actql-local/source", "2026-10-12T00:00:00.000Z",
   ).unwrap()
@@ -182,11 +182,30 @@ test "default stdout uses the same finite policy for an SDK-created installation
     @publication.local_sdk_result_read_selection_parameters(sdk.read).2,
     "python-local-read",
   )
-  let file = finite_file_selection_fixture
-    .replace(
-      old="\"run_file\":\"run.json\"",
-      new="\"run_file\":\"compute.json\"",
+  let stdout = client_local_default_stdout_read_original(
+    sdk.profile,
+    "compute.json",
+    sdk_read=Some(sdk.read),
+  ).unwrap()
+  let file = sdk.file_read.unwrap()
+  for
+    (wire, sink, purpose) in [
+      (stdout, "stdout", "cli-read"),
+      (file, "file", "cli-file"),
+    ] {
+    let read = product_test_field(product_asset_value(wire).unwrap(), [
+      "native", "result_read",
+    ])
+    assert_true(
+      @canonical.object_field(read, "accepted_run_policy")
+      is Some(@canonical.Bool(true)),
     )
-    .replace(old="\"max_bytes\":65536", new="\"max_bytes\":536870912")
-  assert_eq(sdk.file_read, Some(file))
+    assert_true(@canonical.object_field(read, "data_policy_cids") is None)
+    assert_eq(
+      product_test_text(product_test_field(read, ["run_file"])),
+      "compute.json",
+    )
+    assert_eq(product_test_text(product_test_field(read, ["sink"])), sink)
+    assert_eq(product_test_text(product_test_field(read, ["purpose"])), purpose)
+  }
 }

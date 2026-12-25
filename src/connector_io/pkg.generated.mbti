@@ -451,6 +451,13 @@ pub(all) enum RestCursorTokenForm {
   PresentText(empty_ends~ : Bool)
 }
 
+pub(all) enum RestHttpsOriginPolicy {
+  Configured
+  Default(String)
+  Fixed(String)
+}
+pub fn RestHttpsOriginPolicy::select(Self, String?) -> String?
+
 pub(all) enum RestOffsetEnd {
   ShortPage
   TotalAt(Array[String])
