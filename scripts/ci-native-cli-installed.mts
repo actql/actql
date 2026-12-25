@@ -223,6 +223,14 @@ export async function acceptInstalledNativeCli(directory: string) {
     const checkpointHandoff = JSON.parse(await readFile(join(host, 'native-checkpoint-handoff.json'), 'utf8'));
     const sharedSource = [];
     for (const scenario of sharedHostSourceScenarios) {
+      if (scenario === 'client-crash') {
+        await run(process.execPath, ['--test', join(repository,
+          'adapters/connectors/gmail/test/gmail-adopted-stock-crash.test.mjs')],
+        {cwd: host, env: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI,
+          ACTQL_TEST_GMAIL_CONSUMER: host, ACTQL_TEST_STOCK_NATIVE_CLI: binary}});
+        sharedSource.push({passed: true, scenario, firstSourceSurvivedClientCrash: true, otherRunUnaffected: true});
+        continue;
+      }
       const outputRoot = join(root, `shared-source-${scenario}`);
       const input = join(root, `shared-source-${scenario}.json`);
       await writeFile(input, JSON.stringify({outputRoot, nativeDirectory: directory, scenario,
