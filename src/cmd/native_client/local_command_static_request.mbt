@@ -190,10 +190,63 @@ fn LocalCheckContext::project_request(
       environment,
     ),
   )
+  let selected_sources = local_host_result(
+    capture.project_source_selection_in_original_read(),
+  )
+  if original.project.bind(project => project.source_observation)
+    is Some(observed) &&
+    local_project_source_change_notice(
+      observed,
+      selected_sources.map(selection => selection.connections.original_wire()),
+    )
+    is Some(notice) {
+    let bytes = @utf8.encode(notice)
+    report_failure_ffi(bytes, bytes.length())
+  }
+  let authored_http = match selected_sources {
+    Some(selection) =>
+      local_host_result(
+        capture.prepare_selected_project_http_sources_in_original_read(
+          selection,
+          environment,
+          self.audience,
+        ),
+      )
+    None => None
+  }
   let (environment, publication, publication_wire) = match
-    (project, http, original.runtime) {
-    (Some((publication, wire)), _, _) => (environment, publication, wire)
-    (None, Some(context), Some(runtime)) if context.source.bind(source => {
+    (authored_http, project, http, original.runtime) {
+    (Some(authored), _, context, _) => {
+      let installed = context
+        .map(context => {
+          local_host_result(
+            capture.prepare_shared_http_sources_in_original_read(context),
+          )
+        })
+        .unwrap_or([])
+      let describe = reference => {
+        installed
+        .iter()
+        .filter_map(source => source.describe_source(reference))
+        .next()
+      }
+      let pair = @local_host.native_local_request_source_publication(
+        authored.check.environment,
+        original.file.declared_sources(),
+        installed=Some(configuration.sources),
+        journal=Some(capture),
+        checking=if explain {
+          None
+        } else {
+          Some((capture, self.audience, self.connection))
+        },
+        describe_site=Some(describe),
+        project_http=authored.check,
+      ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
+      (authored.check.environment, pair.0, pair.1)
+    }
+    (None, Some((publication, wire)), _, _) => (environment, publication, wire)
+    (None, None, Some(context), Some(runtime)) if context.source.bind(source => {
         source.https_site()
       })
       is Some(_) => {

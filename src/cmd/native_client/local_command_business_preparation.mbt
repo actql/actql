@@ -165,8 +165,39 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       settings,
       environment,
     ).environment
-  let source_publication = match http_context {
-    Some(context) if http_ports is Some(_) =>
+  let authored_http = local_host_result(
+    capture.prepare_project_http_sources_in_original_read(
+      environment,
+      settings.principal,
+    ),
+  )
+  let (environment, http_ports) = match authored_http {
+    Some(original) => {
+      let ports = local_host_result(
+        self.prepare_http_source_ports(capture, runtime, original.originals),
+      )
+      (
+        original.check.environment,
+        @local_host.combine_native_local_site_sources(
+          ports.map(value => [value]).unwrap_or([]),
+          http_ports,
+        ),
+      )
+    }
+    None => (environment, http_ports)
+  }
+  let source_publication = match (authored_http, http_context) {
+    (Some(original), _) =>
+      Some(
+        @local_host.native_local_request_source_publication(
+          environment,
+          self.file.declared_sources(),
+          installed=Some(configuration.sources),
+          journal=Some(capture),
+          project_http=original.check,
+        ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
+      )
+    (None, Some(context)) if http_ports is Some(_) =>
       Some(
         @local_host.native_local_request_source_publication(
           environment,

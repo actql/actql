@@ -154,3 +154,29 @@ pub fn local_project_source_connection_code(
   }
   issue.path + reason
 }
+
+///|
+// File connections keep their existing local acquisition. Other entries use
+// the same HTTP registry at adoption and when restoring the selection.
+fn native_local_project_http_connection_indices(
+  connections : @host.ClientProjectConnections,
+) -> Iter[(Int32, String)] {
+  let mut next = 0
+  Iter(
+    () => {
+      guard connections.at(next) is Some((name, connector, _)) else {
+        return None
+      }
+      let index = next
+      next += 1
+      Some((index, name, connector))
+    },
+    size_hint=connections.count(),
+  ).filter_map(entry => {
+    if entry.2 == "local" {
+      None
+    } else {
+      Some((entry.0, entry.1))
+    }
+  })
+}

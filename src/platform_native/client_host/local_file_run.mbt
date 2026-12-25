@@ -241,6 +241,30 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         ).map(pair => (environment, pair.0, pair.1))
       })
   }
+  let authored_http = match
+    journal.prepare_project_http_sources_in_original_read(
+      context.environment,
+      principal,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Authority(issue))
+  }
+  if authored_http is Some(original) {
+    return native_local_request_source_publication(
+      original.check.environment,
+      self.declared_sources(),
+      installed=context.source,
+      journal=Some(journal),
+      checking=if checking {
+        Some((journal, principal, connection))
+      } else {
+        None
+      },
+      https_visibility~,
+      describe_site~,
+      project_http=original.check,
+    ).map(pair => (original.check.environment, pair.0, pair.1))
+  }
   if context.source is None && project is Some(original) {
     let visibility = https_visibility.unwrap_or(
       policy.source_diagnostic_visibility(journal),

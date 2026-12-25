@@ -561,7 +561,7 @@ test "explicit operator File Effect selection requires a retained read-side File
 }
 
 ///|
-test "plain project execution reads both selected empty declarations before changing the route" {
+test "plain project execution leaves Source selection to the adopted Store" {
   let project = project_bindings_fixture(
     "plain", "{\"version\":\"actql-config/0.1\",\"connectors\":\"connectors.json\",\"model_tasks\":\"model-tasks.json\"}",
   )
@@ -570,7 +570,7 @@ test "plain project execution reads both selected empty declarations before chan
     .unwrap()
     .unwrap()
   let facts = selected.source_free_bindings.unwrap()
-  assert_true(facts.has_connectors_file())
+  assert_false(facts.has_connectors_file())
   assert_true(facts.has_model_tasks_file())
   assert_eq(selected.state_directory, project.state_directory)
   let matches = command().parse(argv=["check", "never-read.aql"])
@@ -586,18 +586,16 @@ test "project declaration paths use the selected project directory rather than p
   let project = project_bindings_fixture(
     "plain", "{\"version\":\"actql-config/0.1\",\"connectors\":\"./nested/../connectors.json\"}",
   )
-  let selected = local_project_read_execution_bindings(Some(project), "explain")
+  let selected = local_project_read_execution_bindings(Some(project), "adopt")
     .unwrap()
     .unwrap()
-  let facts = selected.source_free_bindings.unwrap()
-  assert_true(facts.has_connectors_file())
-  assert_false(facts.has_model_tasks_file())
-  local_project_require_execution_bindings(selected, "explain")
+  assert_eq(selected.source_adoption.unwrap().count(), 0)
+  assert_true(selected.source_free_bindings is None)
 }
 
 ///|
-test "nonempty selected declarations cannot fall back to the packaged empty environment" {
-  for directory in ["connector", "model", "provider"] {
+test "nonempty Model declarations cannot fall back to the packaged empty environment" {
+  for directory in ["model", "provider"] {
     let project = project_bindings_fixture(
       directory, "{\"version\":\"actql-config/0.1\",\"connectors\":\"connectors.json\",\"model_tasks\":\"model-tasks.json\"}",
     )
@@ -635,13 +633,18 @@ test "an undeclared default Model provider refuses before changing project route
 
 ///|
 test "malformed and duplicate selected project declarations remain refusals" {
-  for directory in ["bad-connectors", "bad-model", "duplicate-connectors"] {
+  for
+    (directory, operation) in [
+      ("bad-connectors", "adopt"),
+      ("bad-model", "check"),
+      ("duplicate-connectors", "adopt"),
+    ] {
     let project = project_bindings_fixture(
       directory, "{\"version\":\"actql-config/0.1\",\"connectors\":\"connectors.json\",\"model_tasks\":\"model-tasks.json\"}",
     )
     assert_true(
       try {
-        ignore(local_project_read_execution_bindings(Some(project), "check"))
+        ignore(local_project_read_execution_bindings(Some(project), operation))
         false
       } catch {
         ClientStop(reason) => reason == "InvalidProjectBindings"
@@ -660,7 +663,7 @@ test "a refused declaration Reader retains original cleanup and never substitute
     let project = project_bindings_fixture(
       directory, "{\"version\":\"actql-config/0.1\",\"connectors\":\"connectors.json\"}",
     )
-    guard local_project_read_execution_bindings(Some(project), "check")
+    guard local_project_read_execution_bindings(Some(project), "adopt")
       is Err(original) else {
       fail("declaration physical refusal became source-free facts")
     }
@@ -1820,4 +1823,39 @@ test "project command selects flag then environment then named default" {
     ClientStop(issue) => issue == "InvalidProjectProfile"
   }
   assert_true(rejected)
+}
+
+///|
+test "check and explain report drift from the adopted connections input" {
+  assert_eq(local_project_source_change_notice(NoSourceFile, None), None)
+  assert_eq(
+    local_project_source_change_notice(
+      SourceFileRead("original"),
+      Some("original"),
+    ),
+    None,
+  )
+  assert_true(
+    local_project_source_change_notice(
+      SourceFileRead("replacement"),
+      Some("original"),
+    )
+    .unwrap()
+    .contains("Run actql adopt"),
+  )
+  assert_true(
+    local_project_source_change_notice(SourceFileRead("unadopted"), None)
+    .unwrap()
+    .contains("has not been adopted"),
+  )
+  assert_true(
+    local_project_source_change_notice(SourceFileMissing, Some("original"))
+    .unwrap()
+    .contains("is missing"),
+  )
+  assert_true(
+    local_project_source_change_notice(NoSourceFile, Some("original"))
+    .unwrap()
+    .contains("No connections file"),
+  )
 }

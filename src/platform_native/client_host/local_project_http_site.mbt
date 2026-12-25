@@ -176,14 +176,27 @@ pub fn NativeLocalJournalCapture::prepare_project_http_sources_in_original_read(
   environment : @checked.CheckEnvironment,
   principal : String,
 ) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue] {
-  guard self.opening is JournalAcquired(host) &&
-    self.check_current_in_original_read() is Ok(_) else {
-    return Err(CustodyLost)
-  }
   let selection = match self.project_source_selection_in_original_read() {
     Ok(None) => return Ok(None)
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
+  }
+  self.prepare_selected_project_http_sources_in_original_read(
+    selection, environment, principal,
+  )
+}
+
+///|
+/// Restore one already selected Project under the same adopted Store.
+pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_original_read(
+  self : Self,
+  selection : NativeLocalProjectSourceSelection,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    selection.adoption_cid == host.adoption_cid else {
+    return Err(CustodyLost)
   }
   let account = host.session.configuration
   let count = selection.connections.count()
@@ -200,10 +213,10 @@ pub fn NativeLocalJournalCapture::prepare_project_http_sources_in_original_read(
   let inputs : Array[(String, NativeLocalHttpSourceOriginal)] = Array(
     capacity=count,
   )
-  for index in 0..<count {
-    guard selection.connections.at(index) is Some((query_name, _, _)) else {
-      return Err(CustodyLost)
-    }
+  for
+    (index, query_name) in native_local_project_http_connection_indices(
+      selection.connections,
+    ) {
     match
       self.prepare_project_http_source(
         host, selection, index, principal, account,
@@ -211,6 +224,9 @@ pub fn NativeLocalJournalCapture::prepare_project_http_sources_in_original_read(
       Ok(original) => inputs.push((query_name, original))
       Err(issue) => return Err(issue)
     }
+  }
+  if inputs.is_empty() {
+    return Ok(None)
   }
   @host.prepare_funded_client_project_read_check(
     environment,

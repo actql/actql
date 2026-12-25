@@ -8,6 +8,7 @@ priv struct NativeLocalProjectSourceDocument {
 ///|
 priv struct NativeLocalProjectSourceOriginal {
   document : NativeLocalProjectSourceDocument
+  adoption_cid : String
   signer : NativeLocalProjectSourceSigner
 }
 
@@ -16,6 +17,7 @@ pub struct NativeLocalProjectSourceSelection {
   directory : String
   connections : @host.ClientProjectConnections
   selection_cid : String
+  priv adoption_cid : String
   priv signer : NativeLocalProjectSourceSigner
 }
 
@@ -85,6 +87,7 @@ fn local_project_source_original_data(
           cid,
           bytes,
         },
+        adoption_cid: fields[0],
         signer: { projection, public_key: fields[5], },
       })
     })
@@ -317,6 +320,7 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   self : Self,
   directory : String,
   connections : @host.ClientProjectConnections,
+  principal : String,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let wire = connections.original_wire()
   guard directory.has_prefix("/") &&
@@ -335,6 +339,39 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   guard @execution.preparation_representation_cost(units) is Some(quote) &&
     self.fund_saved_result_read_metadata(quote, quote) else {
     return Err(ConfigurationLimit)
+  }
+  guard self.opening is JournalAcquired(host) &&
+    self.check_current_in_original_read() is Ok(_) else {
+    return Err(CustodyLost)
+  }
+  let fund = (retained, execution) => {
+    self.fund_saved_result_read_metadata(retained, execution)
+  }
+  for (index, _) in native_local_project_http_connection_indices(connections) {
+    let configuration = match
+      prepare_native_local_project_http_configuration(
+        connections, index, directory, fund,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue.adoption_issue())
+    }
+    let site = match configuration.site_for_adoption(host, fund) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    match
+      configuration.admit(
+        {
+          principal,
+          site: site.original,
+          managed_root: host.session.managed_root_path(),
+        },
+        site.connector_id,
+        fund,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue.adoption_issue())
+    }
   }
   let body = local_project_source_body(directory, wire)
   let written = Ref(false)
@@ -398,9 +435,12 @@ fn local_project_source_selection(
     @decode.nonempty_text_field(fields, "directory") is Some(directory) &&
     directory.has_prefix("/") &&
     !directory.contains("\u{0000}") &&
-    @decode.nonempty_text_field(fields, "connections") is Some(connections) else {
+    @decode.required(fields, "connections").bind(@decode.text)
+    is Ok(connections) else {
     return Err(CustodyLost)
   }
+  // The retained JSON text can contain structural whitespace after decoding
+  // the envelope. The connections reader validates that exact original.
   guard @host.client_project_connections_admission_construction_inventory(
       connections,
     ).bind(@execution.preparation_representation_cost)
@@ -414,6 +454,7 @@ fn local_project_source_selection(
     directory,
     connections,
     selection_cid: original.document.cid,
+    adoption_cid: original.adoption_cid,
     signer: original.signer,
   })
 }

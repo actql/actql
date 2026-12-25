@@ -1,7 +1,18 @@
 ///|
+fn project_source_test_crypto() -> @crypto.Library {
+  @crypto.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+    diagnostic_ceiling=Some(256),
+  ).unwrap()
+}
+
+///|
 test "explicit project source adoption selects new bytes in the same Store" {
   let name = "project-source-readoption"
-  let host = policy_upgrade_host_fixture(name)
+  let host = policy_upgrade_host_fixture(
+    name,
+    crypto=project_source_test_crypto(),
+  )
   let original_adoption = host.adoption_body
   let original_account = host.session.source_body
   let key = local_project_source_selection_key
@@ -46,7 +57,11 @@ test "explicit project source adoption selects new bytes in the same Store" {
   assert_eq(host.adoption_body, original_adoption)
   assert_eq(host.session.source_body, original_account)
   host.close().unwrap()
-  let reopened = policy_upgrade_host_fixture(name, existing=true)
+  let reopened = policy_upgrade_host_fixture(
+    name,
+    existing=true,
+    crypto=project_source_test_crypto(),
+  )
   let usage = reopened.database.capacity_usage("client_local_settings").unwrap()
   assert_eq(usage.reserved_bytes, 65536L)
   assert_eq(usage.reserved_objects, 8L)
@@ -73,7 +88,10 @@ test "explicit project source adoption selects new bytes in the same Store" {
 ///|
 test "explicit project adoption retries an interrupted stage at the original input limit" {
   let name = "project-source-interrupted"
-  let host = policy_upgrade_host_fixture(name)
+  let host = policy_upgrade_host_fixture(
+    name,
+    crypto=project_source_test_crypto(),
+  )
   let wire = "\n".repeat(40000) +
     (
       #|{"version":"actql-connectors/0.1","connections":{}}
@@ -95,7 +113,11 @@ test "explicit project adoption retries an interrupted stage at the original inp
   writer.close_retaining_files().unwrap()
   assert_true(host.session.root.inspect_generation(stage) is Ok(Some(_)))
   host.close().unwrap()
-  let reopened = policy_upgrade_host_fixture(name, existing=true)
+  let reopened = policy_upgrade_host_fixture(
+    name,
+    existing=true,
+    crypto=project_source_test_crypto(),
+  )
   let operations = standalone_journal_access(reopened.database)
   reopened.adopt_project_source_document(body, operations).unwrap()
   let row = reopened.database
@@ -115,5 +137,71 @@ test "explicit project adoption retries an interrupted stage at the original inp
   assert_eq(selected.connections.original_wire(), wire)
   assert_eq(selected.selection_cid, cid)
   assert_true(reopened.session.root.inspect_generation(stage) is Ok(None))
+  reopened.close().unwrap()
+}
+
+///|
+test "explicit project adoption recovers a sealed key after the selection Write rolls back" {
+  let name = "project-source-key-rollback"
+  let host = policy_upgrade_host_fixture(
+    name,
+    crypto=project_source_test_crypto(),
+  )
+  let wire =
+    #|{"version":"actql-connectors/0.1","connections":{}}
+  let body = local_project_source_body("/project", wire)
+  let cid = local_adoption_digest(host.epoch.crypto, body).unwrap()
+  let document : NativeLocalProjectSourceDocument = {
+    path: "project-source-" + cid[7:].to_owned() + ".json",
+    cid,
+    bytes: body.length().to_int64(),
+  }
+  let operations = standalone_journal_access(host.database)
+  let result = host.journal.transaction_with_reads(
+    () => {
+      host.select_project_source_original_locked(
+        document,
+        _ => Err(CustodyLost),
+        () => {
+          host.session
+          .create_project_source_signer(host.epoch.crypto)
+          .map_err(_ => CustodyLost)
+        },
+        operations,
+      )
+    },
+    reads=Some(operations.reads),
+  )
+  assert_true(result is Err(CustodyLost))
+  assert_true(
+    host.database.read(
+      "client_local_settings", local_project_source_selection_key,
+    )
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    host.session.root.inspect_generation(local_project_source_signing_file)
+    is Ok(Some(_)),
+  )
+  host.close().unwrap()
+
+  let reopened = policy_upgrade_host_fixture(
+    name,
+    existing=true,
+    crypto=project_source_test_crypto(),
+  )
+  reopened
+  .adopt_project_source_document(
+    body,
+    standalone_journal_access(reopened.database),
+  )
+  .unwrap()
+  let row = reopened.database
+    .read("client_local_settings", local_project_source_selection_key)
+    .unwrap()
+  let selected = local_project_source_original_data(reopened, row, None).unwrap()
+  assert_eq(row.revision, 0L)
+  assert_eq(selected.document.cid, cid)
+  assert_true(selected.signer.restore(reopened.session) is Ok(_))
   reopened.close().unwrap()
 }

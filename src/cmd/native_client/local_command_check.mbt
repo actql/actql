@@ -658,15 +658,25 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
         let account = local_host_result(
           capture.configuration_in_original_read(),
         )
-        Ok(
-          local_adoption_metadata_reply(
-            true,
-            account.account_id(),
-            account.configuration_cid(),
-            host.adoption_cid(),
-            child,
-          ),
+        let reply = local_adoption_metadata_reply(
+          true,
+          account.account_id(),
+          account.configuration_cid(),
+          host.adoption_cid(),
+          child,
         )
+        if self.project is Some(project) &&
+          project.source_adoption is Some(connections) {
+          let (principal, _) = @run_host.client_local_product_default_control()
+          local_host_result(
+            capture.adopt_project_sources_in_original_read(
+              project.directory,
+              connections,
+              principal,
+            ),
+          )
+        }
+        Ok(reply)
       } catch {
         ClientStop(message) => Err(message)
       }
@@ -1002,6 +1012,33 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         configuration
       },
     )
+  }
+  if operation == "adopt" &&
+    self.project is Some(project) &&
+    project.source_adoption is Some(connections) {
+    let journal = self
+      .command_journal()
+      .unwrap_or_else(() => stop("LocalHostAdoptionRefused"))
+    let written = local_host_result(
+      self.with_command_journal_read(journal, (_, capture) => {
+        try {
+          require_configuration(capture)
+          local_host_result(
+            capture.adopt_project_sources_in_original_read(
+              project.directory,
+              connections,
+              settings.principal,
+            ),
+          )
+          Ok(())
+        } catch {
+          ClientStop(message) => Err(message)
+        }
+      }),
+    )
+    if written is Err(message) {
+      stop(message)
+    }
   }
   let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
     "lookup-preparation-raw" {

@@ -15,18 +15,19 @@ fn NativeLocalAdoptionSession::create_project_source_signer(
   crypto : @crypto.Library,
 ) -> Result[NativeLocalProjectSourceSigner, NativeLocalAdoptionIssue] {
   let name = local_project_source_signing_file
-  guard self.root.inspect_generation(name) is Ok(None) else {
-    return Err(InterruptedInitialization)
-  }
-  let stage = name + ".stage"
-  match self.root.inspect_generation(stage) {
-    Ok(Some(interrupted)) =>
-      match self.root.reclaim_generation(stage, interrupted) {
-        Ok(_) => ()
-        Err(issue) => return Err(Filesystem(issue))
-      }
-    Ok(None) => ()
-    Err(issue) => return Err(Filesystem(issue))
+  // The selection Write is exclusive and has confirmed there is no
+  // committed selection. Neither a sealed file nor its stage can have lent
+  // a grant until a selection retaining that exact projection is committed.
+  for abandoned in [name, name + ".stage"] {
+    match self.root.inspect_generation(abandoned) {
+      Ok(Some(generation)) =>
+        match self.root.reclaim_generation(abandoned, generation) {
+          Ok(_) => ()
+          Err(issue) => return Err(Filesystem(issue))
+        }
+      Ok(None) => ()
+      Err(issue) => return Err(Filesystem(issue))
+    }
   }
   self
   .create_initial_signing_file(crypto, name)

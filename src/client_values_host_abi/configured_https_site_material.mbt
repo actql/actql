@@ -395,13 +395,19 @@ async fn InstalledLocalRuntime::initialize_site_material(
     original.site_material is None else {
     return Err("InstalledSourceInitializationUnavailable")
   }
-  if !original.retained
+  let configured = original.retained
     .map(owner => owner.has_operator_site() || owner.has_operator_http_effect())
-    .unwrap_or(false) {
-    return Ok(false)
-  }
+    .unwrap_or(false)
   journal
   .with_original_installation_read(async fn(_) noraise {
+    let project_selection = match
+      journal.project_source_selection_in_original_read() {
+      Ok(value) => value
+      Err(_) => return Err("InstalledSourceInitializationUnavailable")
+    }
+    if !configured && project_selection is None {
+      return Ok(false)
+    }
     guard journal.adopted_sdk_source_in_original_read(site_material=true)
       is Ok(context) else {
       return Err("InstalledSourceInitializationUnavailable")
@@ -415,7 +421,46 @@ async fn InstalledLocalRuntime::initialize_site_material(
     let effects = effects.filter(document => !document.uses_installed_create())
     let sources = context.bind(adopted => adopted.https_sites).unwrap_or([])
     let effect = effects.get(0)
-    if sources.is_empty() && effect is None {
+    let authored = if project_selection is Some(selection) {
+      guard journal.bind_adopted_sdk_run_policy_in_original_read() is Ok(policy) &&
+        journal.bind_adopted_sdk_runtime_in_original_read(
+          runtime,
+          policy,
+          capacity_policy=original.capacity_policy,
+        )
+        is Ok(_) else {
+        return Err("InstalledSourceInitializationUnavailable")
+      }
+      let environment = match context {
+        Some(value) => value.environment
+        None =>
+          match
+            journal.adopted_sdk_request_environment_in_original_read(policy) {
+            Ok(value) => value.environment
+            Err(_) => return Err("InstalledSourceInitializationUnavailable")
+          }
+      }
+      let (principal, _) = policy.subjects()
+      match
+        journal.prepare_selected_project_http_sources_in_original_read(
+          selection, environment, principal,
+        ) {
+        Ok(value) => value
+        Err(ProjectSourceConnection(issue)) =>
+          return Err(
+            @installed_host.local_project_source_connection_code(issue),
+          )
+        Err(HttpSourceConfiguration(issue)) =>
+          return Err(
+            @installed_host.local_http_source_configuration_code(issue),
+          )
+        Err(ConfigurationLimit) => return Err("ConfigurationLimit")
+        Err(_) => return Err("InstalledSourceInitializationUnavailable")
+      }
+    } else {
+      None
+    }
+    if sources.is_empty() && effect is None && authored is None {
       if has_registered_effect {
         original.site_close = Some(close)
       }
@@ -434,6 +479,9 @@ async fn InstalledLocalRuntime::initialize_site_material(
           Err(_) => return Err("InstalledSourceInitializationUnavailable")
         }
       None => []
+    }
+    if authored is Some(project) {
+      shared.append(project.originals)
     }
     if !shared.is_empty() {
       original.site_close = Some(close)
@@ -465,7 +513,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
       if has_registered_effect {
         original.site_close = Some(close)
       }
-      return Ok(has_registered_effect)
+      return Ok(has_registered_effect || authored is Some(_))
     }
     let runtime_cid = match
       original.observe_configured_https_runtime(runtime_window, observe_runtime) {
