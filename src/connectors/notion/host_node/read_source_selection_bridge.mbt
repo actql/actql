@@ -7,14 +7,6 @@ pub fn notion_read_database_declaration_source_cid(
 }
 
 ///|
-#export_name("notionReadDatabaseDeclarationSourceBytes")
-pub fn notion_read_database_declaration_source_bytes(
-  declaration : @catalog.NotionDatabaseReadDeclaration,
-) -> Int32 {
-  @catalog.notion_database_read_declaration_source_bytes(declaration)
-}
-
-///|
 #export_name("notionSelectReadSource")
 pub fn notion_select_read_source(
   declaration : @catalog.NotionDatabaseReadDeclaration,
@@ -25,26 +17,6 @@ pub fn notion_select_read_source(
   @catalog.NotionReadContractIssue,
 ] {
   @catalog.select_notion_read_source(declaration, database, max_work)
-}
-
-///|
-#export_name("notionReadSourceSelectionMatches")
-pub fn notion_read_source_selection_matches(
-  selection : @catalog.NotionReadSourceSelection,
-  declaration : @catalog.NotionDatabaseReadDeclaration,
-  database : @catalog.NotionDatabaseCatalog,
-) -> Bool {
-  @catalog.notion_read_source_selection_matches(
-    selection, declaration, database,
-  )
-}
-
-///|
-#export_name("notionReadSourceSelectionId")
-pub fn notion_read_source_selection_id(
-  selection : @catalog.NotionReadSourceSelection,
-) -> String {
-  @catalog.notion_read_source_selection_id(selection)
 }
 
 ///|
