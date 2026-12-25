@@ -34,6 +34,8 @@ pub fn result_set_column_count(ResultSet) -> Int32
 
 pub fn result_set_column_name(ResultSet, Int32) -> String?
 
+pub fn result_set_first_page(ResultSet) -> (ResultSet, Array[Array[@value_admission.CheckedValue]])
+
 pub fn result_set_handle(ResultSet) -> String
 
 pub fn result_set_partition_count(ResultSet) -> Int32

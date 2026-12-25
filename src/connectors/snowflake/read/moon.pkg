@@ -11,4 +11,6 @@ import {
   "actql/actql/physical_resources" @resources,
   "actql/actql/encode_core" @encode,
   "actql/actql/decode_scalar" @scalar,
+  "actql/actql/sha256" @sha,
+  "moonbitlang/core/encoding/utf8",
 }

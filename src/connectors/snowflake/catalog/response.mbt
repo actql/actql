@@ -387,6 +387,13 @@ pub fn result_set_row_count(result : ResultSet) -> Int32 {
 }
 
 ///|
+pub fn result_set_first_page(
+  result : ResultSet,
+) -> (ResultSet, Array[Array[@admitted.CheckedValue]]) {
+  ({ ..result, rows: [], }, result.rows)
+}
+
+///|
 pub fn result_set_total_rows(result : ResultSet) -> Int64 {
   result.total_rows
 }

@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/snowflake/host"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/connectors/snowflake/catalog",
+  "actql/actql/connectors/snowflake/read",
+  "actql/actql/value_contract",
+}
+
+// Values
+pub let snowflake_sql_read_operation : String
+
+pub fn snowflake_statement_codec(@read.StatementRequestMaterial, Array[(String, @value_contract.Contract)], @catalog.ResponseLimits, Int32, Int64) -> @client_local_host.InstalledHttpAsyncQueryCodec[@client_local_host.InstalledHttpSourceCodecIssue]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

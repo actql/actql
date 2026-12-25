@@ -3,10 +3,13 @@ package "actql/actql/connectors/snowflake/read"
 
 import {
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
   "actql/actql/connectors/snowflake/catalog",
   "actql/actql/connectors/snowflake/description",
   "actql/actql/physical_resources",
   "actql/actql/query_planning",
+  "actql/actql/value_admission",
+  "actql/actql/value_contract",
 }
 
 // Values
@@ -48,9 +51,17 @@ pub fn prepare_declared_read(@description.TableDescription, @client_row_source_h
 
 pub fn prepare_statement_read(Read, String, String, String, Int32, Int32, Int32) -> Result[StatementRead, StatementIssue]
 
+pub fn prepare_statement_request_material(@description.ReadProjection, (Int32) -> @value_contract.Contract?, StatementRequestId, String, String, Int32, Int32) -> Result[StatementRequestMaterial, StatementIssue]
+
 pub fn prepared_read_acquisition(PreparedRead) -> @client_row_source_host.RowAcquisition
 
 pub fn prepared_read_projection(PreparedRead) -> @description.ReadProjection
+
+pub fn project_statement_first_result(Bytes, @catalog.ResponseLimits, Array[(String, @value_contract.Contract)], Int32, String?) -> Result[(@catalog.ResultSet, Array[Array[@value_admission.CheckedValue]]), ReadIssue]
+
+pub fn project_statement_partition(Bytes, @catalog.ResultSet, Int32, @catalog.ResponseLimits) -> Result[Array[Array[@value_admission.CheckedValue]], ReadIssue]
+
+pub fn project_statement_reply(@connector_io.AsyncQueryPhase[Int32], Int32, Bytes, @catalog.ResponseLimits, String?) -> Result[StatementReply, StatementIssue]
 
 pub fn read_start_failure_cleanup(ReadStartFailure) -> Read?
 
@@ -68,6 +79,8 @@ pub fn retire_managed_read(Read) -> Bool
 
 pub fn start_accounted_read(PreparedRead, String, (@client_row_source_host.RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, @catalog.ResponseLimits, Int32) -> Result[Read, ReadStartFailure]
 
+pub let statement_collection_path : String
+
 pub fn statement_read_complete(StatementRead) -> Bool
 
 pub fn statement_read_handle(StatementRead) -> String?
@@ -75,6 +88,10 @@ pub fn statement_read_handle(StatementRead) -> String?
 pub fn statement_read_request_id(StatementRead) -> String
 
 pub fn statement_request_body(StatementRequest) -> String?
+
+pub fn statement_request_id_for_invocation(String) -> StatementRequestId
+
+pub fn statement_request_material(StatementRequestMaterial, @connector_io.AsyncQueryPhase[Int32], String?) -> Result[StatementHttpRequest, StatementIssue]
 
 pub fn statement_request_method(StatementRequest) -> String
 
@@ -112,6 +129,11 @@ pub struct ReadStartFailure {
   // private fields
 }
 
+pub(all) enum StatementHttpRequest {
+  Submit(String, String)
+  Observe(String)
+}
+
 pub(all) enum StatementIssue {
   InvalidSettings
   AlreadyBound
@@ -135,8 +157,24 @@ pub struct StatementRead {
   // private fields
 }
 
+pub(all) enum StatementReply {
+  Running(String)
+  Results
+}
+
 pub struct StatementRequest {
   // private fields
+}
+
+pub struct StatementRequestId {
+  // private fields
+}
+
+pub struct StatementRequestMaterial {
+  request_id : StatementRequestId
+  submit_path : String
+  body : String
+  max_request_bytes : Int32
 }
 
 pub struct StatementResponse {
