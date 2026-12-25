@@ -12,9 +12,14 @@ import sys
 import tarfile
 import time
 
-import native_dependency_cache as dependency_cache
-
 ROOT = Path(__file__).resolve().parents[1]
+cache_spec = importlib.util.spec_from_file_location(
+    'native_dependency_cache', ROOT / 'scripts/native_dependency_cache.py')
+if cache_spec is None or cache_spec.loader is None:
+    raise ValueError('Native dependency cache implementation is unavailable')
+dependency_cache = importlib.util.module_from_spec(cache_spec)
+cache_spec.loader.exec_module(dependency_cache)
+
 spec = importlib.util.spec_from_file_location('native_inputs', ROOT / 'scripts/produce-native-remote-scoped-runtime.py')
 NATIVE = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(NATIVE)

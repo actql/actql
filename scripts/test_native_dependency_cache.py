@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-import native_dependency_cache as cache
+from scripts import native_dependency_cache as cache
 
 
 class NativeDependencyCacheTest(unittest.TestCase):

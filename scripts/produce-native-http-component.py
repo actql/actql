@@ -20,8 +20,6 @@ import tarfile
 from tempfile import TemporaryDirectory
 import time
 
-import native_dependency_cache as dependency_cache
-
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / 'scripts/native-http-component-source.json'
 MODEL_RESOLVER_RECIPE = ROOT / 'scripts/native-model-http-resolver-source.json'
@@ -35,6 +33,7 @@ tls_spec = importlib.util.spec_from_file_location('native_http_tls_recipe',
     ROOT / 'scripts/produce-native-http-tls.py')
 TLS = importlib.util.module_from_spec(tls_spec)
 tls_spec.loader.exec_module(TLS)
+dependency_cache = TLS.dependency_cache
 
 CURL_EXPORTS = frozenset(('curl_global_init', 'curl_global_cleanup',
     'curl_version', 'curl_version_info', 'curl_easy_init', 'curl_easy_setopt',
