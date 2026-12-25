@@ -739,7 +739,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
   }
   let profile = decode(
     (
-      #|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"crm","siteProfilePath":"/install/site.json","publicationPath":"/install/publication.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[{"resource":"Account","kind":"update","fields":["Name"]}]}
+      #|{"version":"fixture-effect/0.1","connectorId":"crm","siteProfilePath":"/install/site.json","publicationPath":"/install/publication.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[{"resource":"Account","kind":"update","fields":["Name"]}]}
     ),
   )
   let original = local_published_effect_profile(profile).unwrap()
@@ -760,26 +760,30 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
       profile, b"{\"account\":\"other\"}",
     ),
   )
-  assert_eq(local_sdk_https_effect_registration(profile), Some("salesforce"))
-  let registration = @http_effects.installed_published_effect_mutation(
-    "salesforce",
-  ).unwrap()
-  let source = @http_sources.installed_http_source_registration(
-    registration.source_profile,
-  ).unwrap()
+  let source : @http_sources.InstalledHttpSourceRegistration = {
+    name: "service",
+    fixed_origin: None,
+    site_version: "fixture-site/0.1",
+    site_fields: ["tenant", "revision"],
+    connection: SiteField("tenant"),
+    keyless_resource: None,
+    node_discovery: false,
+    selected_files: None,
+    admit: (_, _) => Err(Profile),
+  }
   let site =
-    #|{"version":"actql-installed-salesforce-site/0.1","apiVersion":"v62.0","apiOrigin":"https://example.invalid","cliAlias":"actql-test","cliUsername":"user@example.invalid","connectionRevision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","orgId":"00D000000000001EAA","siteGeneration":1,"siteKey":"salesforce-site"}
+    #|{"version":"fixture-site/0.1","apiOrigin":"https://example.invalid","revision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","tenant":"tenant-a","siteGeneration":1,"siteKey":"service-site"}
   let admitted = admit_local_registered_effect_site(
     source,
     original.connector_id,
     profile,
     decode(site),
   ).unwrap()
-  assert_eq(admitted.connection, "salesforce:00D000000000001EAA")
+  assert_eq(admitted.connection, "service:tenant-a")
   assert_eq(admitted.site.origin, "https://example.invalid")
   assert_eq(admitted.site.credential.issuer, "issuer-a")
   assert_true(admitted.site.secret is Resolver)
-  assert_eq(admitted.fields.length(), 5)
+  assert_eq(admitted.fields.length(), 2)
   assert_false(admitted.fields.contains("credentialPrivateKeyPath"))
   assert_false(admitted.fields.contains("credentialAuthorityId"))
   let legacy = site.replace(old="\"apiOrigin\"", new="\"instanceOrigin\"")
