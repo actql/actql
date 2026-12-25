@@ -534,6 +534,7 @@ fn NativeLocalStoreOperation::return_for_model_wait(
   }
   guard !read.returned &&
     receiver.waiting_model_read is None &&
+    receiver.domain is StoreBusinessDomain(execution) &&
     capture.opening is JournalAcquired(host) &&
     receiver.original is Some(resources) &&
     resources.waiting_model_controls.get(control.key) is None else {
@@ -543,7 +544,15 @@ fn NativeLocalStoreOperation::return_for_model_wait(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  if resources.host.resize_retained_request_waiting_holdings(execution, true)
+    is Err(issue) {
+    let _ = self.enter_business_from_original_read()
+    return Err(StoreOperationExecution(issue))
+  }
   if self.return_idle_pinned_journal_route() is Err(issue) {
+    let _ = resources.host.resize_retained_request_waiting_holdings(
+      execution, false,
+    )
     let _ = self.enter_business_from_original_read()
     return Err(issue)
   }
@@ -584,6 +593,7 @@ async fn NativeLocalStoreOperation::enter_after_model_wait(
   guard receiver.waiting_model_read is Some(read) else { return Ok(()) }
   let capture = receiver.capture
   guard receiver.source_control is Some(control) &&
+    receiver.domain is StoreBusinessDomain(execution) &&
     receiver.original is Some(resources) &&
     resources.waiting_model_controls.get(control.key) is Some(waiting) &&
     physical_equal(waiting, control) else {
@@ -603,6 +613,10 @@ async fn NativeLocalStoreOperation::enter_after_model_wait(
     }
     if self.bind_idle_pinned_journal_route() is Err(issue) {
       return Err(issue)
+    }
+    if resources.host.resize_retained_request_waiting_holdings(execution, false)
+      is Err(issue) {
+      return Err(StoreOperationExecution(issue))
     }
     self.enter_business_from_original_read()
   }) catch {

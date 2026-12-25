@@ -12,6 +12,7 @@ struct ExecutionDelegation {
   mut live_reservations : Int32
   mut live_delegations : Int32
   mut holdings : Int32
+  mut waiting_holdings_ceiling : Int32?
   mut transferred : Int64
   mut uncertain : Int64
 }
@@ -109,6 +110,7 @@ pub fn reserve_execution_delegation(
     live_reservations: 0,
     live_delegations: 0,
     holdings: 0,
+    waiting_holdings_ceiling: None,
     transferred: 0L,
     uncertain: 0L,
   }
@@ -137,6 +139,50 @@ pub fn consume_execution_delegation_attempt(
 ///|
 pub fn execution_delegation_limits(value : ExecutionDelegation) -> LedgerLimits {
   value.limits
+}
+
+///|
+/// The installed in-process child is between physical scopes. Return its
+/// spare live slots while it waits and borrow available slots on reentry.
+/// Consumed counters, held allocations and subordinate loans stay charged.
+fn resize_waiting_execution_holdings(
+  value : ExecutionDelegation,
+  child : Ledger,
+  waiting : Bool,
+) -> Result[Unit, LedgerIssue] {
+  let parent = value.owner
+  let current = child.limits.holdings
+  guard !physical_equal(child, parent) && current == value.limits.holdings else {
+    return Err(ForeignOwner)
+  }
+  reservation_check_current(parent, value.reservation)
+  .bind(_ => check_original_resources_mutable_current(child))
+  .map(_ => {
+    let target = if waiting {
+      if value.waiting_holdings_ceiling is None {
+        value.waiting_holdings_ceiling = Some(current)
+      }
+      Int32::max(
+        value.holdings,
+        child.usage.holdings + child.delegated_holdings,
+      )
+    } else {
+      let ceiling = value.waiting_holdings_ceiling.unwrap_or(current)
+      let available = parent.limits.holdings -
+        parent.delegated_holdings -
+        parent.usage.holdings
+      let next = current + Int32::min(ceiling - current, available)
+      if next == ceiling {
+        value.waiting_holdings_ceiling = None
+      }
+      next
+    }
+    if target != current {
+      parent.delegated_holdings += target - current
+      value.limits = { ..value.limits, holdings: target, }
+      child.limits = { ..child.limits, holdings: target, }
+    }
+  })
 }
 
 ///|

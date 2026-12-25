@@ -14,6 +14,37 @@ fn[P, C, R] backed_original_child_ready(
 }
 
 ///|
+/// The same Native Request's owner has left its physical scope for a wait.
+/// Keep the imported ledger and both parent reports on its original ticket.
+pub fn[P, C, R] resize_backed_original_child_waiting_holdings(
+  projection : BackedExecutionLiveProjection[P, C, R],
+  runtime : R,
+  waiting : Bool,
+) -> Result[Unit, BackedExecutionIssue] {
+  let access = match backed_live_projection_original(projection, runtime) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  guard !access.closing &&
+    access.region is Some(region) &&
+    region.working is None &&
+    access.ticket is Some(ticket) &&
+    ticket.logical is Some(logical) &&
+    access.child_origin is Some(origin) &&
+    !origin.stopping &&
+    !origin.unavailable &&
+    origin.ledger is Some(ledger) &&
+    ledger.imported_child is Some(imported) &&
+    physical_equal(imported, origin) &&
+    ledger.limits == ticket.limits else {
+    return Err(ForeignOriginal)
+  }
+  resize_waiting_execution_holdings(logical, ledger, waiting)
+  .map_err(issue => BackedExecutionIssue::Resource(issue))
+  .map(_ => ticket.limits = ledger.limits)
+}
+
+///|
 /// Prepare exactly one original child from the same nominal live admission.
 /// Limit DATA and bootstrap amounts cannot supply this original association.
 /// Its physical issuer may attach one actual pool-acquisition callback to a

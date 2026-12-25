@@ -117,6 +117,46 @@ pub fn client_local_preparation_initial_limits(
 }
 
 ///|
+/// A source-free managed Values run needs planning and its first attempt and
+/// output holding on this ledger. Distinguish exhausted admission from a
+/// later, input-dependent reservation refusal during execution.
+pub fn client_local_values_start_capacity(
+  ledger : @resources.Ledger,
+) -> Result[Unit, @resources.LedgerIssue] {
+  let limits = @resources.ledger_admission_limits(ledger)
+  let usage = @resources.ledger_usage(ledger)
+  if usage.holdings >= limits.holdings {
+    Err(@resources.HoldingLimit)
+  } else if usage.reserved_attempts >= limits.attempts - usage.attempts {
+    Err(@resources.AttemptLimit)
+  } else if usage.planning_work >= limits.planning_work {
+    Err(@resources.PlanningLimit)
+  } else {
+    Ok(())
+  }
+}
+
+///|
+/// Confirmed quota exhaustion has the same terminal meaning whether a
+/// reserve reports the original LedgerIssue alone or with its exact quote.
+pub fn client_local_capacity_refusal(
+  issue : @local_driver.LocalDispatchIssue,
+) -> Bool {
+  match issue {
+    Execution(@strategy.Physical(resource))
+    | ExecutionCapacityRefusal(resource, _, _, _) =>
+      resource
+      is (@resources.PlanningLimit
+      | @resources.AttemptLimit
+      | @resources.HoldingLimit
+      | @resources.TransferLimit
+      | @resources.RetentionLimit
+      | @resources.ExecutionLimit)
+    _ => false
+  }
+}
+
+///|
 // Installed source-free Compute work policy. This is a finite counter limit,
 // not physical backing, currentness, permission or a replacement Ledger.
 fn client_local_source_free_max_work(selected : Int32?) -> Int32? {

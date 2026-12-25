@@ -647,6 +647,8 @@ pub fn reserve_shared_workspace_capacity(Ledger, Int64, Int64) -> Result[SharedC
 
 pub fn[I, P] reserve_working_preparation_phase(PreparationCapacity[I, P], I, Int64, Int64) -> Result[Unit, PreparationCapacityIssue]
 
+pub fn[P, C, R] resize_backed_original_child_waiting_holdings(BackedExecutionLiveProjection[P, C, R], R, Bool) -> Result[Unit, BackedExecutionIssue]
+
 pub fn[P, E] resize_node_managed_run_operation_control_construction(NodeManagedRunAdmission[P], P, Ledger, () -> Result[Unit, E], CapacityReservation, Int64, Int64) -> Result[Unit, NodeManagedRunOperationIssue[E]]
 
 pub fn[P, E] resize_prepared_run_operation_control_construction(PreparedRunAdmission[P], P, Ledger, () -> Result[Unit, E], CapacityReservation, Int64, Int64) -> Result[Unit, NodeManagedRunOperationIssue[E]]

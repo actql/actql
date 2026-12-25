@@ -83,7 +83,7 @@ async ({root, directory, run, recordTarball}) => {
       modes.push('settled-cancel', 'settled-cancel-replay');
     }
     if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-unstarted', 'replay-unstarted',
-      'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign');
+      'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign', 'concurrent-capacity');
     if (transport === 'http' && (withAcquired || cancellationOnly)) {
       modes.push('concurrent-admission', 'concurrent-admission-replay',
         'concurrent-carrier-return', 'concurrent-carrier-replay');
@@ -109,7 +109,8 @@ async ({root, directory, run, recordTarball}) => {
         ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
-      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted', 'decision-allow', 'decision-permit');
+      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted',
+        'decision-allow', 'decision-permit', 'concurrent-capacity', 'concurrent-capacity');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }

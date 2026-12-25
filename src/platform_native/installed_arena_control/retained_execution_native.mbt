@@ -22,6 +22,10 @@ struct InstalledArenaRetainedExecution {
     Unit,
     @bootstrap.NativeBackedInitializationIssue,
   ])?
+  mut resize_waiting_holdings : ((Bool) -> Result[
+    Unit,
+    @bootstrap.NativeBackedExecutionIssue,
+  ])?
   mut owns_read : Bool
   mut nonmodel_prepared_work_selected : Bool
   mut child_started : Bool
@@ -92,6 +96,7 @@ fn InstalledArenaHost::prepare_domain_retained_execution_record(
     frame: None,
     ledger: None,
     initialization_cleanup: None,
+    resize_waiting_holdings: None,
     owns_read: false,
     nonmodel_prepared_work_selected: false,
     child_started: false,
@@ -177,6 +182,9 @@ pub fn[I] InstalledArenaHost::prepare_domain_retained_request_execution(
     Ok(value) => value
   }
   record.ledger = Some(ledger)
+  record.resize_waiting_holdings = Some(waiting => {
+    domain.backing.resize_request_waiting_holdings(self, live, input, waiting)
+  })
   record.ready = true
   Ok(ReadyRequestExecution(record, initial))
 }
@@ -358,6 +366,23 @@ pub fn InstalledArenaHost::leave_domain_retained_execution(
 }
 
 ///|
+/// Change only the live holding allowance between original Request scopes.
+pub fn InstalledArenaHost::resize_retained_request_waiting_holdings(
+  self : InstalledArenaHost,
+  record : InstalledArenaRetainedExecution,
+  waiting : Bool,
+) -> Result[Unit, InstalledArenaRetainedExecutionIssue] {
+  self
+  .require_domain_retained_execution_current(record)
+  .bind(_ => {
+    guard !record.active && record.resize_waiting_holdings is Some(resize) else {
+      return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
+    }
+    resize(waiting).map_err(issue => Domain(issue))
+  })
+}
+
+///|
 /// Complete only a failed entry's original flight after actual non-entry (or
 /// its recorded owned-scope unwind) is confirmed. An entered frame still needs
 /// the ordinary original leave. Failure stays sticky and normal use is spent.
@@ -512,6 +537,7 @@ pub fn InstalledArenaHost::close_domain_retained_execution(
       Ok(_) => ()
     }
     record.initialization_cleanup = None
+    record.resize_waiting_holdings = None
     record.physical_retired = true
     record.reported = true
     record.ledger = None

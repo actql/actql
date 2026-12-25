@@ -204,67 +204,59 @@ fn NativeLocalPreparedValuesTasks::finish(
     @local.LocalValuesExecutionFailure,
   ],
 ) -> Result[NativeClientValuesWork, NativeClientValuesWorkFailure] {
-  let access = self.work.original_access
   match execution {
     Ok(value) => {
       self.work.execution = Some(value)
       Ok(self.work)
     }
-    Err(failure) => {
-      let execution_issue = @local.local_values_execution_failure_issue(failure)
-      let carrier_start = match (self.work.start, execution_issue) {
-        (FirstValuesStart(start), Driver(CarrierSnapshot(_))) => Some(start)
-        _ => None
-      }
-      let issue = values_original_issue(access, Execution(execution_issue))
-      // These failures come from the entered kernel or an exhausted managed
-      // limit. The publication owner still has to confirm cleanup.
-      // Some providers use InputSet for an unclassified failure.
-      let definite = issue is Execution(Driver(Configuration(cause))) &&
+    Err(failure) => Err(self.work.execution_failure(failure))
+  }
+}
+
+///|
+fn NativeClientValuesWork::execution_failure(
+  self : Self,
+  failure : @local.LocalValuesExecutionFailure,
+) -> NativeClientValuesWorkFailure {
+  let access = self.original_access
+  let execution_issue = @local.local_values_execution_failure_issue(failure)
+  let carrier_start = match (self.start, execution_issue) {
+    (FirstValuesStart(start), Driver(CarrierSnapshot(_))) => Some(start)
+    _ => None
+  }
+  let issue = values_original_issue(access, Execution(execution_issue))
+  // Only an entered kernel rejection or a confirmed quota refusal can
+  // terminalize this Run after the publication owner acknowledges cleanup.
+  let definite = match issue {
+    Execution(ModelActivationRefused | ModelDispatchRefused(_)) => true
+    Execution(Driver(driver)) =>
+      @local.client_local_capacity_refusal(driver) ||
+      driver
+      is (CaptureWorkRefusal(_, _, _, _)
+      | Configuration(
+        Execution(InputLimit | Rows(_, RowLimit | Evaluation(_, _, _))),
+      )
+      | Configuration(ModelItemLimit)) ||
+      (
+        driver is Configuration(cause) &&
         !(cause is @connector.Execution(@execution.InputSet)) &&
         cause.is_data_rejection()
-      let failed_start = if definite ||
-        issue
-        is Execution(
-          ModelActivationRefused
-          | ModelDispatchRefused(_)
-          | Driver(
-            CaptureWorkRefusal(_, _, _, _)
-            | Configuration(
-              Execution(InputLimit | Rows(_, RowLimit | Evaluation(_, _, _))),
-            )
-            | Configuration(ModelItemLimit)
-            | ExecutionCapacityRefusal(
-              @resources.RetentionLimit
-              | @resources.ExecutionLimit,
-              _,
-              _,
-              _,
-            ),
-          ),
-        ) {
-        match self.work.start {
-          FirstValuesStart(start) => Some(start)
-          ResumedModelValuesStart(_) => None
-        }
-      } else {
-        None
-      }
-      Err(
-        local_values_work_failure(
-          issue,
-          task=@local.local_values_execution_failure_task(failure),
-          cleanup=() => {
-            @local.retry_local_values_execution_failure_cleanup(failure)
-          },
-          original_access=access,
-          requires_execution_scope=access is Some(_),
-          failed_start~,
-          carrier_start~,
-        ),
       )
-    }
+    _ => false
   }
+  let failed_start = match self.start {
+    FirstValuesStart(start) if definite => Some(start)
+    _ => None
+  }
+  local_values_work_failure(
+    issue,
+    task=@local.local_values_execution_failure_task(failure),
+    cleanup=() => @local.retry_local_values_execution_failure_cleanup(failure),
+    original_access=access,
+    requires_execution_scope=access is Some(_),
+    failed_start~,
+    carrier_start~,
+  )
 }
 
 ///|
@@ -456,6 +448,22 @@ fn prepare_native_client_local_values_work(
     relation_snapshots,
   )
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
+  if resumed is None &&
+    @local.client_local_values_start_capacity(
+      @strategy.captured_dag_ledger(run),
+    )
+    is Err(issue) {
+    return Err(
+      values_unstarted_failure(
+        run,
+        original_access,
+        values_original_issue(
+          original_access,
+          Execution(Driver(Execution(Physical(issue)))),
+        ),
+      ),
+    )
+  }
   // Claim only the accepted immutable Run through its existing journal.
   if !current() {
     return Err(
@@ -534,20 +542,7 @@ fn prepare_native_client_local_values_work(
   }
   match tasks {
     Ok(tasks) => Ok({ work, tasks, })
-    Err(failure) =>
-      Err(
-        local_values_work_failure(
-          values_original_issue(
-            original_access,
-            Execution(@local.local_values_execution_failure_issue(failure)),
-          ),
-          cleanup=() => {
-            @local.retry_local_values_execution_failure_cleanup(failure)
-          },
-          original_access~,
-          requires_execution_scope=original_access is Some(_),
-        ),
-      )
+    Err(failure) => Err(work.execution_failure(failure))
   }
 }
 
@@ -773,6 +768,12 @@ fn original_values_terminal_failure(
         ),
       )
     }
+    _ if @local.client_local_capacity_refusal(issue) =>
+      ValuesCapacityExceeded(
+        "Run ended before publication: cause=" +
+        @local_driver.local_managed_failure_cause(issue).unwrap() +
+        ".",
+      )
     _ => UnpublishedValues(None)
   }
 }

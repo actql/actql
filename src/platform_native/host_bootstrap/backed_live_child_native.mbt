@@ -406,6 +406,27 @@ pub fn[T, C, R] NativeHostBootstrap::report_backed_live_child(
 }
 
 ///|
+pub fn[T, C, R] NativeHostBootstrap::resize_request_waiting_holdings(
+  self : NativeHostBootstrap[T],
+  original : T,
+  record : NativeBackedLiveChild[T, C, R],
+  runtime : R,
+  waiting : Bool,
+) -> Result[Unit, NativeBackedExecutionIssue] {
+  self
+  .original_live_child(original, record, runtime)
+  .bind(_ => {
+    guard record.purpose == Initialization &&
+      record.projection is Some(projection) else {
+      return Err(Bootstrap(Unavailable))
+    }
+    @resources.resize_backed_original_child_waiting_holdings(
+      projection, runtime, waiting,
+    ).map_err(issue => Accounting(issue))
+  })
+}
+
+///|
 pub fn[T, C, R] NativeHostBootstrap::stop_backed_live_child(
   self : NativeHostBootstrap[T],
   original : T,

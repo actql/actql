@@ -25,6 +25,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
+  'concurrent-capacity',
   'capture-multi', 'replay-multi',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
@@ -64,13 +65,15 @@ const metadataPoll = mode === 'metadata-poll';
 const metadataRuns = 26;
 const concurrentAdmission = mode === 'concurrent-admission';
 const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
+const concurrentCapacity = mode === 'concurrent-capacity';
 const concurrentReplay = mode === 'concurrent-admission-replay' || mode === 'concurrent-carrier-replay';
 assert(!(concurrentAdmission || concurrentCarrierReturn || concurrentReplay) || transport === 'http');
 const physicalStarts: RunReference[] = [];
 const observeStarts: LocalRunObserver = (event, {ref}) => {
   if (event === 'physical_start_reserved') physicalStarts.push(ref);
 };
-const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll || concurrentAdmission || concurrentCarrierReturn;
+const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll ||
+  concurrentAdmission || concurrentCarrierReturn || concurrentCapacity;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
 const captureMode = multiSlot ? 'capture-multi' : 'capture';
@@ -121,12 +124,13 @@ const save = (name: string, value: unknown) => writeFileSync(join(directory, nam
   {flag: 'wx', mode: 0o600});
 const priorCertificates = getCACertificates('default');
 const peerEntered = Promise.withResolvers<void>();
+const secondPeerEntered = Promise.withResolvers<void>();
 const releasePeer = Promise.withResolvers<void>();
 let calls = 0;
 let decisions = 0;
 let decisionArtifact: string | null | undefined;
 const peer = packedInferHttpPeer(tls, async input => {
-  const slot = slots[metadataPoll ? 0 : calls];
+  const slot = slots[metadataPoll || concurrentCapacity ? 0 : calls];
   calls++;
   assert.ok(!waiting && !cold && !captureUnstarted, 'Provider dispatch requires a live Model attempt');
   assert.ok(slot, 'a call must match an authored slot');
@@ -135,6 +139,7 @@ const peer = packedInferHttpPeer(tls, async input => {
     JSON.stringify({mode, transport, ...(acquired ? {input} : {})}) + '\n');
   if (held) {
     peerEntered.resolve();
+    if (calls === 2) secondPeerEntered.resolve();
     await releasePeer.promise;
   }
   return {id: multiSlot ? `packed-request-${slot.id}` : 'packed-request',
@@ -183,6 +188,7 @@ try {
       ...(database === undefined ? [] : ['--acquired-duckdb=' + database]),
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
       ...(metadataPoll ? [`--retained-model-runs=${metadataRuns}`] : []),
+      ...(concurrentCapacity ? ['--retained-model-runs=2'] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
@@ -194,7 +200,7 @@ try {
   try {
     await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
-      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay) ? {observe: observeStarts} : {}),
+      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity) ? {observe: observeStarts} : {}),
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
         assert.equal(view.boundary, 'activation');
@@ -248,6 +254,10 @@ async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
   const submissionRef = reopening ? read<SubmissionRef>('submission.json') : client.newSubmission({nonce: 'packed-single-infer'});
   if (!reopening) save('submission.json', submissionRef);
+  if (concurrentCapacity) {
+    await verifyCapacityWhileModelsWait(client, submissionRef, signal);
+    return;
+  }
   if (concurrentReplay) {
     const original = read<ConcurrentRuns>('concurrent-runs.json');
     assert.notEqual(original.producerPid, process.pid);
@@ -640,6 +650,62 @@ async function exercise(client: Client) {
   assert.equal(calls, cold ? 0 : slots.length);
   console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
     calls, ref: run.ref, runId: terminal.run_id}));
+}
+
+async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: SubmissionRef, signal: AbortSignal) {
+  const start = (input: typeof valuesProgram, submissionRef: SubmissionRef) =>
+    client.start(input, {submissionRef, signal}).then(run => ({run}), error => ({error}));
+  const awaitEntry = (entered: Promise<void>, outcome: ReturnType<typeof start>) =>
+    Promise.race([entered, outcome.then(completed => {
+      if ('error' in completed) throw completed.error;
+      assert.fail('Model submit returned before provider entry');
+    })]);
+  const first = start(valuesProgram, firstSubmission);
+  let second: ReturnType<typeof start> | undefined;
+  try {
+    await awaitEntry(peerEntered.promise, first);
+    const secondInput = structuredClone(valuesProgram);
+    const steps = secondInput.stages[0]!.steps;
+    const secondId = 'second-model';
+    steps[0]!.values!.rows[0]!.id = secondId;
+    const predicate = steps.find(step => step.filter !== undefined)!.filter!.eq[1];
+    assert(predicate && 'literal' in predicate);
+    predicate.literal = secondId;
+    const secondSubmission = client.newSubmission({nonce: secondId});
+    second = start(secondInput, secondSubmission);
+    await awaitEntry(secondPeerEntered.promise, second);
+
+    for (const submission of [firstSubmission, secondSubmission]) {
+      const accepted = await client.lookupSubmission(submission, {signal});
+      assert.equal(accepted.kind, 'ready');
+      const run = await client.attach(accepted.admission.ref, {signal});
+      assert.equal((await run.status({signal})).status, 'running');
+    }
+    const querySubmission = client.newSubmission({nonce: 'query-while-two-models-wait'});
+    const submitQuery = () => client.startSource('SELECT 17 AS id |> RESULT answer',
+      {format: 'aql-text', submissionRef: querySubmission, signal});
+    const query = await submitQuery();
+    const state = await query.wait({until: 'terminal', signal});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await query.result('answer').all({signal}), [{id: 17}]);
+
+    releasePeer.resolve();
+    for (const completion of await Promise.all([first, second])) {
+      if ('error' in completion) throw completion.error;
+      assert.equal((await completion.run.wait({until: 'terminal', signal})).status, 'succeeded');
+    }
+    const replay = await submitQuery();
+    assert.equal(getSubmissionAttempt(replay)?.kind, 'already_satisfied');
+    assert.deepEqual(replay.ref, query.ref);
+    assert.deepEqual(await replay.status({signal}), state);
+    assert.deepEqual(physicalStarts.filter(ref => ref.runDefinitionCid === query.ref.runDefinitionCid), [query.ref]);
+    assert.equal(calls, 2);
+    console.log(JSON.stringify({mode, transport, calls, query: state.status, replay: replay.ref}));
+  } finally {
+    releasePeer.resolve();
+    await Promise.all([first, second]);
+  }
 }
 
 async function admitWhileModelIsHeld(client: Client, model: Awaited<ReturnType<Client['attach']>>,

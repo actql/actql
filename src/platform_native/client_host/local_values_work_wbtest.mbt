@@ -221,6 +221,37 @@ test "Values terminal preserves the original memory and Capture work diagnostics
 }
 
 ///|
+test "Values terminal identifies confirmed physical quota refusals" {
+  for
+    (resource, cause) in [
+      (@resources.PlanningLimit, "planning_limit"),
+      (@resources.AttemptLimit, "attempt_limit"),
+      (@resources.HoldingLimit, "holding_limit"),
+      (@resources.TransferLimit, "transfer_limit"),
+    ] {
+    for
+      issue in [
+        @local_driver.LocalDispatchIssue::Execution(Physical(resource)),
+        ExecutionCapacityRefusal(resource, 2L, 1L, 1L),
+      ] {
+      assert_eq(
+        original_values_terminal_failure(Execution(Driver(issue))).diagnostic(),
+        (
+          Some("ACTQL_E_EXECUTION_LIMIT"),
+          Some("Run ended before publication: cause=resource." + cause + "."),
+        ),
+      )
+    }
+  }
+  assert_eq(
+    original_values_terminal_failure(
+      Execution(Driver(Execution(Physical(@resources.ForeignOwner)))),
+    ).diagnostic(),
+    (None, None),
+  )
+}
+
+///|
 test "Native Local Values returns the original failed start at the scalar work boundary" {
   let database = epoch_test_database("values-input-limit")
   defer database.close_checked().unwrap()

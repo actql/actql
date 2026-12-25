@@ -36,6 +36,59 @@ test "delegated holding slots cannot be consumed by an existing parent reservati
 }
 
 ///|
+test "two waiting executions return spare holdings on the same parent ledger" {
+  let limits = {
+    planning_work: 10,
+    attempts: 3,
+    holdings: 4,
+    transfer_bytes: 0L,
+    retained_bytes: 8L,
+    execution_bytes: 0L,
+  }
+  let parent = create_ledger({
+    ..limits,
+    planning_work: 30,
+    attempts: 12,
+    holdings: 5,
+    retained_bytes: 24L,
+  }).unwrap()
+  let first = reserve_execution_delegation(parent, limits, 8L, 0L).unwrap()
+  let first_ledger = create_ledger(limits).unwrap()
+  let allocation = reserve_attempt(first_ledger, 0L, 1L, 0L).unwrap()
+  let holding = retain_allocation(first_ledger, allocation, 1L).unwrap()
+  charge_planning(first_ledger, 2).unwrap()
+  resize_waiting_execution_holdings(first, first_ledger, true).unwrap()
+  assert_eq(ledger_limits(first_ledger).holdings, 1)
+  assert_eq(ledger_limits(first_ledger).attempts, limits.attempts)
+  assert_eq(ledger_usage(first_ledger).planning_work, 2)
+  assert_true(holding_available(first_ledger, holding))
+
+  let second = reserve_execution_delegation(parent, limits, 8L, 0L).unwrap()
+  let second_ledger = create_ledger(limits).unwrap()
+  assert_true(
+    reserve_execution_delegation(parent, limits, 8L, 0L) is Err(HoldingLimit),
+  )
+  resize_waiting_execution_holdings(second, second_ledger, true).unwrap()
+  let query = reserve_execution_delegation(parent, limits, 8L, 0L).unwrap()
+  resize_waiting_execution_holdings(first, first_ledger, false).unwrap()
+  assert_eq(ledger_limits(first_ledger).holdings, 1)
+
+  settle_execution_delegation(parent, query, Some(initial_ledger_usage)).unwrap()
+  resize_waiting_execution_holdings(second, second_ledger, false).unwrap()
+  assert_eq(ledger_limits(second_ledger).holdings, 4)
+  settle_execution_delegation(parent, second, Some(ledger_usage(second_ledger))).unwrap()
+  resize_waiting_execution_holdings(first, first_ledger, true).unwrap()
+  resize_waiting_execution_holdings(first, first_ledger, false).unwrap()
+  assert_eq(ledger_limits(first_ledger).holdings, 4)
+  release_allocation(first_ledger, holding).unwrap()
+  settle_reservation(first_ledger, allocation).unwrap()
+  settle_execution_delegation(parent, first, Some(ledger_usage(first_ledger))).unwrap()
+  assert_eq(ledger_admission_limits(parent).holdings, 5)
+  assert_eq(ledger_usage(parent).planning_work, 2)
+  assert_eq(ledger_usage(parent).live_delegations, 0)
+}
+
+///|
 test "large cumulative checkpoints add deltas without integer wraparound" {
   let limits = {
     planning_work: 2147483647,
