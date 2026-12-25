@@ -43,7 +43,7 @@ async function sampleProvider(t: TestContext, scratchPath: string, token: string
   };
 }
 
-async function restProject(t: TestContext) {
+async function restProject() {
   const installation = process.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER;
   assert(installation, 'Select the installed CLI and SDK assembled with the sample_http definition');
   const consumer = resolve(installation);
@@ -56,7 +56,6 @@ async function restProject(t: TestContext) {
     prefix: 'rest-project-',
     label: 'Independent REST project adoption',
   });
-  t.after(() => scratch.close());
   const directory = join(scratch.path, 'store');
   await writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
     version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
@@ -120,8 +119,9 @@ async function restProject(t: TestContext) {
 }
 
 test('a definition-only REST connection reads two pages through Native CLI and Local SDK', async t => {
-  const project = await restProject(t);
+  const project = await restProject();
   const provider = await sampleProvider(t, project.scratch.path, 'sample-rest-fixture-token', rows);
+  t.after(() => project.scratch.close());
   const query = entriesQuery('sample_api');
   await project.select('sample_api', provider.connection);
   await writeFile(join(project.scratch.path, 'entries.sql'), query, {flag: 'wx'});
@@ -145,10 +145,11 @@ test('a definition-only REST connection reads two pages through Native CLI and L
 });
 
 test('explicit REST readoption preserves the old Run for a cold CLI and acquires only from the new Site', async t => {
-  const project = await restProject(t);
+  const project = await restProject();
   const replacementRows = [{id: 'three', label: 'third'}, {id: 'four', label: 'fourth'}];
   const originalSite = await sampleProvider(t, project.scratch.path, 'sample-rest-original', rows);
   const nextSite = await sampleProvider(t, project.scratch.path, 'sample-rest-replacement', replacementRows);
+  t.after(() => project.scratch.close());
   const originalQuery = entriesQuery('sample_api');
   const nextQuery = entriesQuery('next_api');
   await project.select('sample_api', originalSite.connection);
