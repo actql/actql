@@ -114,7 +114,7 @@ fn NativeRegisteredCreateSubmission::with_direct_effect_operation_authority(
       .bind_read_key(
         capture,
         site,
-        None,
+        Installed(None),
         policy.crypto,
         self.diagnostic_ceiling,
         primitives?,
