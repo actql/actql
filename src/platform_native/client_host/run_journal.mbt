@@ -1730,12 +1730,12 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   self
   .claim_physical_start_action(request, current_authorization, operations~)
-  .map(action => action is PhysicalStartClaimed)
+  .map(action => action is PhysicalStartClaimed(_))
 }
 
 ///|
 priv enum NativeClientPhysicalStartAction {
-  PhysicalStartClaimed
+  PhysicalStartClaimed(Int64)
   PhysicalStartCancelled
   PhysicalStartUnavailable
 }
@@ -1799,7 +1799,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
         { ..record, physical_start_claimed: true, },
         operations~,
       )
-      .map(_ => PhysicalStartClaimed)
+      .map(saved => PhysicalStartClaimed(saved.revision))
     },
     reads~,
   )

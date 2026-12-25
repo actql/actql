@@ -85,6 +85,38 @@ test "Work original routing retains first-start order and does not replace the p
 }
 
 ///|
+test "First start retains its committed revision across a later Run write" {
+  let name = "work-original-start-revision"
+  let (database, journal, request) = journal_start_operation_fixture(name)
+  defer database.close_checked().unwrap()
+  let independent = epoch_test_database(name)
+  defer independent.close_checked().unwrap()
+  let key = @host.client_request_scope_cid(request)
+  let before = database.read("client_runs", key).unwrap()
+  let callbacks = Ref(0)
+  let start = claim_native_client_retained_work_first_start(journal, request, () => {
+    callbacks.val += 1
+    if callbacks.val == 3 {
+      let row = independent.read("client_runs", key).unwrap()
+      guard read_run_record(row).unwrap().physical_start_claimed else {
+        abort("Expected the original physical start")
+      }
+      independent.begin_immediate().unwrap()
+      independent
+      .compare_exchange("client_runs", key, row.revision, row.body)
+      .unwrap()
+      |> ignore
+      independent.commit().unwrap()
+    }
+    true
+  }).unwrap()
+  let after = independent.read("client_runs", key).unwrap()
+  assert_eq(start._retained_physical_start_revision, Some(before.revision + 2L))
+  assert_eq(start.observed_revision, after.revision)
+  assert_eq(after.revision, before.revision + 3L)
+}
+
+///|
 test "First start reads an independent cancellation committed after dispatch reservation" {
   let name = "cancel-after-dispatch-reservation"
   let (database, journal, request) = journal_start_operation_fixture(name)
