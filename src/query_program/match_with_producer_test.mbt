@@ -92,7 +92,7 @@ test "MATCH WITH still rejects implicit Graph element and star exports" {
         projection +
         ") FROM chosen |> SELECT *",
       )
-      is Err(UnsupportedProjection),
+      is Err(UnsupportedGraphElementProjection),
     )
   }
 }

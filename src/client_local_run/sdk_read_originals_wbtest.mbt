@@ -13,6 +13,18 @@ priv struct SDKReadFixture {
 }
 
 ///|
+fn memory_fixture_finite_result_read(
+  bootstrap : @host.ClientLocalProductSDKBootstrapOriginals,
+) -> @publication.LocalSDKResultReadSelection {
+  @publication.issue_local_sdk_result_read_selection(
+    @host.client_local_run_policy_profile_cid(bootstrap.profile),
+    "sha256:" + @sha.hex(bootstrap.original.common.result_policy),
+    scope=RequestedOriginal,
+    capacity=FullStream,
+  ).unwrap()
+}
+
+///|
 // Actual Common checked Source-free task/export/Receipt and full stored-chain
 // validation. Epoch/adoption and physical binding literals are metadata fixtures,
 // not authenticated Host custody, Store ACK, real Wasm or product admission.
@@ -25,6 +37,7 @@ fn sdk_read_fixture(
   let bootstrap = @host.client_local_product_sdk_bootstrap_originals(
     "/private/local", at,
   ).unwrap()
+  let selection = memory_fixture_finite_result_read(bootstrap)
   let current = @authorization.admit_account_configuration_json(
     @utf8.decode(bootstrap.original.common.account),
   ).unwrap()
@@ -115,7 +128,7 @@ fn sdk_read_fixture(
     retention,
     at,
     "sha256:" + "a".repeat(64),
-    @publication.local_sdk_result_read_selection_cid(bootstrap.read),
+    @publication.local_sdk_result_read_selection_cid(selection),
   ).unwrap()
   let intent = prepare_local_publication_intent(
     plan,
@@ -449,7 +462,7 @@ fn sdk_read_fixture(
     reference_wire,
     account: current,
     original,
-    selection: bootstrap.read,
+    selection,
     owner,
     view,
     result,

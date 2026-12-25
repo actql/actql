@@ -918,6 +918,7 @@ fn s7_memory_publish_sdk_original(
   let bootstrap = @host.client_local_product_sdk_bootstrap_originals(
     "/private/local", at,
   ).unwrap()
+  let selection = memory_fixture_finite_result_read(bootstrap)
   let account = @authorization.admit_account_configuration_json(
     @utf8.decode(bootstrap.original.common.account),
   ).unwrap()
@@ -939,7 +940,7 @@ fn s7_memory_publish_sdk_original(
     authority~,
   )
   let selection_cid = @publication.local_sdk_result_read_selection_cid(
-    bootstrap.read,
+    selection,
   )
   let request_id = @host.client_submission_reference_record_request_id(
     reference,
@@ -949,7 +950,7 @@ fn s7_memory_publish_sdk_original(
   let saved : S7MemorySDKSavedScope = {
     account_wire: bootstrap.original.common.account,
     profile: bootstrap.profile,
-    selection: bootstrap.read,
+    selection,
     adoption,
     reference,
     policy: policy_original,
