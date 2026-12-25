@@ -6,6 +6,7 @@ import {join, resolve} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
+import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
 
@@ -23,6 +24,7 @@ async function sampleProvider(t: TestContext, scratchPath: string, token: string
   const provider = await openHttpsExchangeFixture(t, {
     credential: {name: 'authorization', value: `Bearer ${token}`},
     routes: [{method: 'GET', pathname: listPath, handle(request) {
+      assert(request.authorized);
       assert.equal(request.query.limit, '1');
       assert.equal(request.body, '');
       if (request.query.after === undefined) {
@@ -78,25 +80,46 @@ async function restProject(t: TestContext) {
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
     assert.deepEqual(await execution.result('entries').all(), expected);
-    return {submission, run: execution.ref};
+    return {submission, run: execution.ref, pid: process.pid};
   };
-  const readCold = async ({submission, run}: Awaited<ReturnType<typeof submit>>) => {
+  const submitViaCli = async (file: string) => {
+    const requestId = 'independent-rest-native';
+    const submissionFile = 'native-submission.json';
+    const original = await native('new-submission', '--request-id', requestId);
+    const submission: SubmissionReference = JSON.parse(original.stdout);
+    await writeFile(join(scratch.path, submissionFile), original.stdout, {flag: 'wx'});
+    const started = native('run', '--program-file', file, '--format', 'sql', '--json',
+      '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
+    const pid = started.child.pid;
+    assert(pid !== undefined);
+    const state: RunState = JSON.parse((await started).stdout);
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    const saved = await native('lookup-submission', '--submission-ref-file', submissionFile);
+    const {ref}: {ref: RunReference} = JSON.parse(saved.stdout);
+    assert(ref);
+    return {submission, run: ref, pid};
+  };
+  const readCold = async ({submission, run, pid}: Awaited<ReturnType<typeof submit>>,
+    attempt = 'independent-rest-cold') => {
+    const runFile = `${attempt}-run.json`;
+    const submissionFile = `${attempt}-submission.json`;
     await Promise.all([
-      writeFile(join(scratch.path, 'run.json'), JSON.stringify(run), {flag: 'wx'}),
-      writeFile(join(scratch.path, 'submission.json'), JSON.stringify(submission), {flag: 'wx'}),
+      writeFile(join(scratch.path, runFile), JSON.stringify(run), {flag: 'wx'}),
+      writeFile(join(scratch.path, submissionFile), JSON.stringify(submission), {flag: 'wx'}),
     ]);
-    const cold = native('read', '--ref-file', 'run.json', '--submission-ref-file', 'submission.json',
-      '--result-name', 'entries', '--attempt-id', 'independent-rest-cold', '--purpose', 'inspection',
+    const cold = native('read', '--ref-file', runFile, '--submission-ref-file', submissionFile,
+      '--result-name', 'entries', '--attempt-id', attempt, '--purpose', 'inspection',
       '--format', 'jsonl', '--max-output-bytes', '65536');
     assert(cold.child.pid);
-    assert.notEqual(cold.child.pid, process.pid);
+    assert.notEqual(cold.child.pid, pid);
     return (await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
   };
 
-  return {scratch, directory, native, openLocal, select, submit, readCold};
+  return {scratch, directory, native, openLocal, select, submit, submitViaCli, readCold};
 }
 
-test('a definition-only REST connection is adopted by CLI and read by Local SDK and a cold CLI', async t => {
+test('a definition-only REST connection reads two pages through Native CLI and Local SDK', async t => {
   const project = await restProject(t);
   const provider = await sampleProvider(t, project.scratch.path, 'sample-rest-fixture-token', rows);
   const query = entriesQuery('sample_api');
@@ -112,6 +135,12 @@ test('a definition-only REST connection is adopted by CLI and read by Local SDK 
   assert.deepEqual(provider.targetsSeen(), targets);
   assert.deepEqual(await project.readCold(original), rows);
   assert.deepEqual(provider.targetsSeen(), targets, 'Cold Result read issues no additional Source requests');
+
+  const native = await project.submitViaCli('entries.sql');
+  assert.notDeepEqual(native.run, original.run);
+  assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
+  assert.deepEqual(await project.readCold(native, 'independent-rest-native-cold'), rows);
+  assert.deepEqual(provider.targetsSeen(), [...targets, ...targets], 'Cold Native Result read issues no additional Source requests');
   project.scratch.passed();
 });
 

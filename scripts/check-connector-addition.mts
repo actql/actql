@@ -2,13 +2,13 @@
 // extensibility from names or a successful test against an already-built core.
 import assert from 'node:assert/strict';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, symlinkSync} from 'node:fs';
-import {dirname, join, relative} from 'node:path';
+import {dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import type {BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
+import {assertTestExecution, nodeTestArguments, parseTestExecution} from './test-execution.mjs';
 import {buildNodeDirectoryNative} from './build-node-directory-native.mjs';
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
@@ -27,8 +27,12 @@ import {
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
-assert(args.length === 0 || args.length === 1 && args[0] === '--rest-only', 'Expected only --rest-only');
-const restOnly = args.length === 1;
+assert(new Set(args).size === args.length && args.every(arg => arg === '--rest-only' || arg === '--public-rest'),
+  'Expected --rest-only and/or --public-rest');
+const restOnly = args.includes('--rest-only');
+const publicRest = args.includes('--public-rest');
+const consumer = process.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER;
+assert(!publicRest || consumer, 'Select the installed CLI and SDK assembled with the sample_http definition');
 const git = (args: readonly string[]) => {
   const result = spawnSync('git', args, {cwd: root, encoding: 'utf8'});
   if (result.error || result.status !== 0) throw result.error ?? new Error('Cannot identify source revision');
@@ -77,6 +81,8 @@ for (const tool of ['native-cxx-link-driver.sh', 'native-sqlite-link-driver.sh',
 // The standard Host's Graph oracle and the original runtime preparation it uses.
 const nodeFixturePaths = ['scripts/fixtures/graph-delta-application.mjs',
   'scripts/check-canonical-json.mjs', 'scripts/build-sdk-package.mjs', 'scripts/stage-node-runtime.mjs'];
+const publicRestFixture = 'scripts/fixtures/independent-rest/project-connection.test.mjs';
+if (publicRest) nodeFixturePaths.push(publicRestFixture, 'scripts/owned-scratch.mjs');
 for (const path of nodeFixturePaths) {
   mkdirSync(dirname(join(isolated, path)), {recursive: true});
   cpSync(join(root, path), join(isolated, path));
@@ -232,7 +238,15 @@ try {
   const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path)).sort();
   assert.deepEqual(changed, [...restRegistry, addedRestDefinition].sort(), 'REST addition changed common sources');
   assertConnectorAdditionHostSource(isolated, commonHostInputs.filter(({path}) => !restRegistry.includes(path)));
-  writeFileSync(join(isolated, 'rest-addition.json'), JSON.stringify({sourceHead, changed, totals}, null, 2) + '\n');
+  const publicScore = publicRest ? run('rest-public', ['--test', publicRestFixture], process.execPath, {
+    ...process.env, ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER: resolve(consumer!),
+  }) : undefined;
+  const publicCounts = publicScore && parseTestExecution('node', publicScore.stdout).counts;
+  if (publicCounts) {
+    assert.equal(publicCounts.tests, 2);
+    assert.equal(publicCounts.passed, 2);
+  }
+  writeFileSync(join(isolated, 'rest-addition.json'), JSON.stringify({sourceHead, changed, totals, publicCounts}, null, 2) + '\n');
 } finally {
   rmSync(dirname(join(isolated, addedRestDefinition)), {recursive: true});
   restRegistry.forEach((path, index) => writeFileSync(join(isolated, path), originalRegistry[index]));
