@@ -459,10 +459,10 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       )
     // A declared parameter is caller input even when a resident Source
     // appears in the Program. Host-owned requirements remain unresolved.
-    Request(CheckOutcome(NeedsInputs(requests))) if environment.source.bind(source => {
-        source.resident()
-      })
-      is Some(_) &&
+    Request(CheckOutcome(NeedsInputs(requests))) if (
+        environment.source is None ||
+        environment.source.bind(source => source.resident()) is Some(_)
+      ) &&
       @checked.input_request_at(requests, 0)
       is Some({ kind: ParameterValue(_), .. }) =>
       Some(("ClientProgramNeedsInputs", "requirements"))
@@ -479,6 +479,16 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       )
       is Some(_) =>
       Some((@host.client_authored_query_parameter_problem, "invalid_input"))
+    Request(CheckOutcome(Rejected(diagnostic))) if environment.source is None &&
+      @checked.diagnostic_supplied_parameter_undeclared(diagnostic) =>
+      Some(
+        (
+          @host.client_authored_query_refusal_code(
+            "ClientSuppliedParameterUndeclared",
+          ),
+          "invalid_input",
+        ),
+      )
     Request(CheckOutcome(Rejected(diagnostic))) =>
       match @checked.diagnostic_cause(diagnostic) {
         // These SQL regex checks use only literals or bound parameters.

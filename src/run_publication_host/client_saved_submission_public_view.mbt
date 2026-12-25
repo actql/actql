@@ -267,6 +267,10 @@ let authored_query_refusal_codes : ReadOnlyArray[(String, String, String)] = [
   (
     "ClientAuthoredOrderUnresolved", "ClientProgramOrderUnresolved", "operation_failed",
   ),
+  (
+    "ClientAuthoredSuppliedParameterUndeclared", "ClientSuppliedParameterUndeclared",
+    "invalid_input",
+  ),
 ]
 
 ///|
