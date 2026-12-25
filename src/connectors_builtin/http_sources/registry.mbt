@@ -1,6 +1,7 @@
 ///|
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
+  fixed_origin : String?
   site_version : String
   site_fields : Array[String]
   connection : @local.InstalledHttpSiteConnection
@@ -25,6 +26,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @calendar.calendar_source_profile_version,
       {
         name: "calendar",
+        fixed_origin: None,
         site_version: "actql-installed-calendar-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -44,6 +46,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @gmail.gmail_source_profile_version,
       {
         name: "gmail",
+        fixed_origin: None,
         site_version: "actql-installed-gmail-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -58,9 +61,24 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       },
     ),
     (
+      @gcs.gcs_source_profile_version,
+      {
+        name: "gcs",
+        fixed_origin: Some(@gcs.gcs_source_origin),
+        site_version: "actql-installed-gcs-site/0.1",
+        site_fields: [],
+        connection: ProfilePair("project", "bucket"),
+        keyless_resource: None,
+        node_discovery: false,
+        selected_files: None,
+        admit: @gcs.admit_gcs_registered_http_source,
+      },
+    ),
+    (
       @github.github_source_profile_version,
       {
         name: "github",
+        fixed_origin: None,
         site_version: "actql-installed-github-site/0.1",
         site_fields: ["owner", "repo"],
         connection: ConnectorId,
@@ -78,6 +96,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @hubspot.hubspot_source_profile_version,
       {
         name: "hubspot",
+        fixed_origin: None,
         site_version: "actql-installed-hubspot-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -95,6 +114,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @kintone.kintone_source_profile_version,
       {
         name: "kintone",
+        fixed_origin: None,
         site_version: "actql-installed-kintone-site/0.1",
         site_fields: ["guestSpaceId"],
         connection: ConnectorId,
@@ -112,6 +132,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @notion.notion_source_profile_version,
       {
         name: "notion",
+        fixed_origin: None,
         site_version: "actql-installed-notion-site/0.1",
         site_fields: [],
         connection: ConnectorId,
@@ -131,6 +152,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @salesforce.salesforce_source_profile_version,
       {
         name: "salesforce",
+        fixed_origin: None,
         site_version: "actql-installed-salesforce-site/0.1",
         site_fields: [
           "apiVersion", "cliAlias", "cliUsername", "connectionRevision", "orgId",
@@ -146,6 +168,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @sheets.sheets_source_profile_version,
       {
         name: "sheets",
+        fixed_origin: None,
         site_version: "actql-installed-sheets-site/0.1",
         site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
         connection: HttpsAuthorityAndSiteFields(["spreadsheetId"]),
@@ -159,6 +182,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       @slack.slack_source_profile_version,
       {
         name: "slack",
+        fixed_origin: None,
         site_version: "actql-installed-slack-site/0.1",
         site_fields: [],
         connection: ConnectorId,

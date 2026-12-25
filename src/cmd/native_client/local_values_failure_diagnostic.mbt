@@ -51,7 +51,7 @@ fn local_values_failure_tags(
 ) -> Unit {
   emit(10, 9L)
   let family = match issue {
-    AuthorizationDenied => 1L
+    AuthorizationDenied | SourceAccountDenied => 1L
     SourceDelegationUnavailable => 10L
     UnsupportedProfile => 2L
     Configuration => 3L

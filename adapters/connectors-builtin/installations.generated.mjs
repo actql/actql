@@ -42,29 +42,14 @@ export const installedConnectors = Object.freeze([
     name: "gcs", registration: "gcs",
     revision: "gcs/0.1",
     implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/gcs/host/gcs-collection-target.mjs", href: new URL("../connectors/gcs/host/gcs-collection-target.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/gcs/host/gcs-delete-driver.mjs", href: new URL("../connectors/gcs/host/gcs-delete-driver.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/gcs/host/gcs-delete-recipe.mjs", href: new URL("../connectors/gcs/host/gcs-delete-recipe.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/host/gcs-source-declaration.mjs", href: new URL("../connectors/gcs/host/gcs-source-declaration.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/host/gcs-upload-declaration.mjs", href: new URL("../connectors/gcs/host/gcs-upload-declaration.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/gcs/host/installed-gcs-effect.mjs", href: new URL("../connectors/gcs/host/installed-gcs-effect.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/gcs/host/installed-gcs-site.mjs", href: new URL("../connectors/gcs/host/installed-gcs-site.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/host/installed-gcs-source.mjs", href: new URL("../connectors/gcs/host/installed-gcs-source.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/site/gcs-file-listing.mjs", href: new URL("../connectors/gcs/site/gcs-file-listing.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/site/gcs-keyed-content.mjs", href: new URL("../connectors/gcs/site/gcs-keyed-content.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/site/gcs-object-listing.mjs", href: new URL("../connectors/gcs/site/gcs-object-listing.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/gcs/site/gcs-owned-object-request.mjs", href: new URL("../connectors/gcs/site/gcs-owned-object-request.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/site/gcs-owned-upload-request.mjs", href: new URL("../connectors/gcs/site/gcs-owned-upload-request.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/gcs/site/gcs-versioned-content.mjs", href: new URL("../connectors/gcs/site/gcs-versioned-content.mjs", import.meta.url).href}),
     ]),
     providerBundle: "connectors/gcs/host_node",
     responseHeaders: Object.freeze(["content-encoding","content-range","x-goog-generation","x-goog-metageneration"]),
-    source: Object.freeze({
-      profileVersion: "actql-installed-gcs-source/0.1",
-      effectCapture: "row",
-      load: () => import("../connectors/gcs/host/installed-gcs-source.mjs")
-        .then(module => Object.freeze({check: module.checkInstalledGcsSourceProfile, identityParts: module.installedGcsSourceIdentityParts, load: module.loadInstalledGcsSource})),
-    }),
     effect: Object.freeze({
       profileVersion: "actql-installed-gcs-effect/0.1",
       load: () => import("../connectors/gcs/host/installed-gcs-effect.mjs")

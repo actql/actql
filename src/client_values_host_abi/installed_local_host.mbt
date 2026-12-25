@@ -331,6 +331,7 @@ struct InstalledLocalRuntime {
   mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
   site_limits : @resources.LedgerLimits?
   http_sources : Array[@installed_host.NativeLocalSiteSources]
+  http_discoveries : Array[@installed_host.NativeLocalHttpDiscoverySite]
   http_source_cleanup : @installed_host.NativeLocalHttpSourceCleanup
   mut site_close : (() -> @js_async.Promise[Bool])?
   mut host_component_cid : String?
@@ -464,6 +465,7 @@ fn open_installed_local_runtime(
       https_runtime_material: None,
       site_limits,
       http_sources: [],
+      http_discoveries: [],
       http_source_cleanup: @installed_host.NativeLocalHttpSourceCleanup::new(),
       site_close: None,
       host_component_cid: None,
@@ -666,15 +668,17 @@ async fn InstalledLocalRuntime::close_runtime(
     }
     self.https_runtime_material = None
   }
-  if !self.http_source_cleanup.close() {
-    return Err(Adoption(OriginalResourceScopePending))
-  }
-  self.http_sources.clear()
+  // The Site returns active Discovery flights before their key and CA are returned.
   if self.site_close is Some(close) {
     let stopped = close().wait() catch { _ => false }
     guard stopped else { return Err(Adoption(OriginalResourceScopePending)) }
     self.site_close = None
   }
+  if !self.http_source_cleanup.close() {
+    return Err(Adoption(OriginalResourceScopePending))
+  }
+  self.http_sources.clear()
+  self.http_discoveries.clear()
   if self.site_material is Some(material) {
     guard material.close() else {
       return Err(Adoption(OriginalResourceScopePending))

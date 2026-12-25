@@ -1,3 +1,4 @@
+import type {ResourceDiscoveryPeek} from './installed-site-initialization.mjs';
 import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {checked, requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {effectWriteValueRefusal, isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
@@ -193,18 +194,25 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
     },
     async discover(input: ResourceDiscoveryRequest,
       select: (connection: string, members: readonly (string | undefined)[]) => number,
-      visible: ResourceDiscoveryVisibility) {
+      visible: ResourceDiscoveryVisibility, peek: ResourceDiscoveryPeek) {
       const members = source === undefined ? [] : 'sources' in source ? source.sources : [source];
       const selected = select(input.request.resourceConnection, members.map(member => member.sourceAccess?.connection));
       const discovery = members[selected]?.discovery;
-      if (closing || discovery === undefined) {
+      if (closing || (input.operation !== 'resource-peek' && discovery === undefined)) {
         throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
       }
       const signal = input.request.signal === undefined ? discoveryLifetime.signal
         : AbortSignal.any([discoveryLifetime.signal, input.request.signal]);
       signal.throwIfAborted();
-      const pending = Promise.resolve(discovery(
-        {...input, request: {...input.request, signal}} as ResourceDiscoveryRequest, visible));
+      const pending = input.operation === 'resource-peek'
+        ? peek({...input.request, signal}).then(reply => {
+          if (reply.ok) return reply.value;
+          const {code, violation} = reply;
+          throw Object.assign(new Error(code), {code,
+            ...(violation === undefined ? {} : {violation: Object.freeze(JSON.parse(violation))})});
+        })
+        : Promise.resolve(discovery!(
+          {...input, request: {...input.request, signal}} as ResourceDiscoveryRequest, visible));
       discoveryReads.add(pending);
       try {
         const reply = await pending;

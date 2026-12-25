@@ -125,7 +125,7 @@ fn restore_installed_http_relation(
 }
 
 ///|
-fn admit_installed_projected_http_source_with_layout(
+pub fn admit_installed_projected_http_source_with_layout(
   adoption : InstalledHttpSourceAdoption,
   definition : InstalledProjectedHttpSource,
   codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[

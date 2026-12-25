@@ -461,7 +461,8 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
 
 declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {
   type EffectSite = import('../../adapters/connectors/gcs/host/installed-gcs-site.mjs').GcsInstalledSiteFieldValidator;
-  type Installation = NonNullable<Parameters<typeof import('../../adapters/connectors/gcs/host/installed-gcs-source.mjs').loadInstalledGcsSource>[1]['providerMoon']>;
+  type Installation = Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-collection-target.mjs').prepareGcsCollectionTarget>[0] &
+    Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-upload-declaration.mjs').gcsUploadCatalogDeclaration>[0];
   type ObjectMutation = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareOwnedGcsObjectDelete>[0]['moon'];
   type ObjectBinding = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareGcsObjectBinding>[0];
   type ObjectMetadata = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').admitGcsObjectMetadata>[0];
@@ -487,9 +488,6 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsComposePrepare: Compose['gcsComposePrepare'];
   export const gcsComposeBinding: ComposeBinding['gcsComposeBinding'];
   export const gcsComposeFailureCode: Compose['gcsComposeFailureCode'];
-  export const gcsContentMetadataFailureCode: Installation['gcsContentMetadataFailureCode'];
-  export const gcsContentMetadataJson: Installation['gcsContentMetadataJson'];
-  export const gcsObjectTimestamp: Installation['gcsObjectTimestamp'];
   export const gcsObjectRecheck: ObjectMutation['gcsObjectRecheck'];
   export const gcsObjectRequestChanges: ObjectMutation['gcsObjectRequestChanges'];
   export const gcsObjectDeleteEffectTarget: ObjectMutation['gcsObjectDeleteEffectTarget'];
@@ -501,11 +499,6 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsObjectPrepareEffectPatch: ObjectMutation['gcsObjectPrepareEffectPatch'];
   export const gcsObjectPreparePatch: ObjectMutation['gcsObjectPreparePatch'];
   export const gcsObjectMutationBinding: ObjectBinding['gcsObjectMutationBinding'];
-  export const gcsObjectListingPrefix: Installation['gcsObjectListingPrefix'];
-  export const gcsObjectMetadataPageRowJson: Installation['gcsObjectMetadataPageRowJson'];
-  export const gcsObjectMetadataPageNextToken: Installation['gcsObjectMetadataPageNextToken'];
-  export const gcsObjectMetadataPageCount: Installation['gcsObjectMetadataPageCount'];
-  export const gcsObjectMetadataPage: Installation['gcsObjectMetadataPage'];
   export const gcsObjectMetadataJson: RawMetadata['gcsObjectMetadataJson'];
   export const gcsObjectMetadata: ObjectMetadata['gcsObjectMetadata'];
   export const gcsObjectTargetObservation: ObjectMutation['gcsObjectTargetObservation'];
@@ -517,12 +510,10 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export function gcsObjectMutationMappingJson(binding: unknown, declared_wire: string, connector_id: string,
     max_bytes: number, max_nodes: number, max_depth: number): unknown;
   export const gcsObjectMutationKind: ObjectMutation['gcsObjectMutationKind'];
-  export const gcsObjectFailureCode: Installation['gcsObjectFailureCode'];
+  export const gcsObjectFailureCode: RawMetadata['gcsObjectFailureCode'];
   export const gcsObjectResponseProjection: ObjectMutation['gcsObjectResponseProjection'];
   export const gcsObjectResponseMatches: ObjectMutation['gcsObjectResponseMatches'];
   export const gcsObjectRestoreMutationValue: ObjectMutation['gcsObjectRestoreMutationValue'];
-  export const gcsCollectionIssueReference: Installation['gcsCollectionIssueReference'];
-  export const gcsCollectionReferenceFailureCode: Installation['gcsCollectionReferenceFailureCode'];
   export const gcsUploadMappingJson: Installation['gcsUploadMappingJson'];
   export const gcsUploadCatalogJson: Installation['gcsUploadCatalogJson'];
   export const gcsUploadCommandJson: Installation['gcsUploadCommandJson'];

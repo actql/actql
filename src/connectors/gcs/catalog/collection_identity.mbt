@@ -75,6 +75,22 @@ fn object_collection_scope_cid(
 }
 
 ///|
+fn gcs_object_provider_cid(
+  project : String,
+  bucket : String,
+  limits : ObjectCollectionLimits,
+) -> Result[String, ObjectCollectionIssue] {
+  collection_json(
+    {
+      "version": "actql-gcs-provider/0.1",
+      "project": Json(project),
+      "bucket": Json(bucket),
+    },
+    limits,
+  ).map(collection_cid)
+}
+
+///|
 // target_ref is an explicitly selected Catalog/Mapping target, never a Source
 // alias. The installed Common owner must separately prove the original pair,
 // target and installation and supply currentness when issuing the reference.
@@ -107,16 +123,8 @@ pub fn prepare_object_collection_binding(
   }
   // Provider/scope domains match the existing installed GCS Source. Exact
   // opaque prefix text is not normalized, decoded or resolved as a URL path.
-  let provider = match
-    collection_json(
-      {
-        "version": "actql-gcs-provider/0.1",
-        "project": Json(project),
-        "bucket": Json(bucket),
-      },
-      limits,
-    ) {
-    Ok(value) => collection_cid(value)
+  let provider = match gcs_object_provider_cid(project, bucket, limits) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   let scope = match

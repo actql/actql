@@ -260,6 +260,7 @@ extern "C" fn client_request_with_bearer_ffi(
   operand_length : Int32,
   material : Int32,
   max_secret_bytes : Int32,
+  max_response_bytes : Int32,
   ca : Bytes,
   ca_length : Int32,
   direct_origin : Bool,
@@ -1026,6 +1027,7 @@ pub fn Client::request_with_bearer(
   request_target~ : @io.CredentialRequestTarget? = None,
   response_headers~ : @io.CredentialResponseHeaderNames? = None,
   max_secret_bytes~ : Int32 = 8192,
+  max_response_bytes~ : Int32? = None,
   before_send~ : () -> Bool = () => true,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
@@ -1035,6 +1037,7 @@ pub fn Client::request_with_bearer(
     url.length() > 8192 ||
     url.contains("\u{0}") ||
     max_secret_bytes <= 0 ||
+    (max_response_bytes is Some(maximum) && maximum <= 0) ||
     (credential is BearerFile(_) && max_secret_bytes > 8192) ||
     expires_at_milliseconds < 1L ||
     (verb == Get && body.length() != 0) {
@@ -1081,6 +1084,7 @@ pub fn Client::request_with_bearer(
       operand.length(),
       material,
       max_secret_bytes,
+      max_response_bytes.unwrap_or(0),
       ca,
       ca.length(),
       direct_origin,

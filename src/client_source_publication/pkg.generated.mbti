@@ -2,6 +2,7 @@
 package "actql/actql/client_source_publication"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/client_host_buffers",
   "actql/actql/decode_core",
   "actql/actql/parameter_binding",
@@ -12,6 +13,7 @@ import {
   "actql/actql/query_syntax",
   "actql/actql/source_frontend",
   "actql/actql/source_value",
+  "actql/actql/value_admission",
   "moonbitlang/core/ref",
 }
 
@@ -37,6 +39,8 @@ pub fn lower_prepared_published_query(PreparedPublishedQueryEnvironment, @progra
 pub fn lower_prepared_query_with_declarations(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, @query_syntax.Query, @parameter_binding.Declarations?, public_primary? : Bool, calls_out? : @ref.Ref[Int64]?, limits? : @query_program.Limits?) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), PreparedPublicationIssue]
 
 pub fn[Binding] new_source_declaration_publication(String) -> SourceDeclarationPublication[Binding]
+
+pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, AdoptedStoreCommandDeclaration) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub fn[T] prepare_installation_preparation_read(@client_host_buffers.OriginalWorkspaceRead[T], T, @client_host_buffers.WorkspaceLoan, Int64, Int64) -> Result[InstallationPreparationRead[T], @physical_resources.OriginalReadIssue]
 
@@ -75,6 +79,27 @@ pub fn source_publication_input_limits() -> (@source_value.ParseLimits, @decode_
 // Errors
 
 // Types and methods
+pub struct AdoptedPublishedStoreCommand {
+  // private fields
+}
+pub fn AdoptedPublishedStoreCommand::issue(Self, () -> Bool) -> AdoptedPublishedStoreReference?
+
+pub struct AdoptedPublishedStoreReference {
+  reference : @value_admission.ReferenceValue
+  // private fields
+}
+pub fn AdoptedPublishedStoreReference::borrow(Self, @value_admission.ReferenceValue) -> @check_environment.StoreCommandBinding?
+
+pub(all) struct AdoptedStoreCommandDeclaration {
+  target_ref : String
+  mapping_ref : String
+  command_ref : String
+  mapping_member_cid : String
+  catalog_member_cid : String
+  resource_kind : String
+  resource_wire : String
+}
+
 pub struct InstallationPreparationRead[T] {
   // private fields
 }

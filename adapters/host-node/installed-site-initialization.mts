@@ -17,7 +17,12 @@ type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareIns
 const sourceProfiles = installedConnectors.flatMap(({source, registration}) =>
   source === undefined || registration === undefined ? [] : [{profile_version: source.profileVersion, registration}]);
 
+export type ResourceDiscoveryPeek = (request: Extract<ResourceDiscoveryRequest,
+  {operation: 'resource-peek'}>['request']) => Promise<Readonly<{ok: true; value: unknown}> |
+    Readonly<{ok: false; code: string; violation?: string}>>;
+
 type ResourceDiscoveryAuthority = Readonly<{principal: string;
+  peek: ResourceDiscoveryPeek;
   select(connection: string, members: readonly (string | undefined)[]): number;
   visible(connection: string, resource: string):
     Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>}>;
@@ -28,14 +33,14 @@ export async function discoverInstalledSite(site: ReturnType<typeof configuredHt
   operation: ResourceDiscoveryRequest['operation'], request: object, admission: ResourceDiscoveryAdmission) {
   if (admission.$tag === 0) throw new ClientError(admission._0);
   if (site === undefined) throw new ClientError('ClientOperationUnavailable');
-  const {principal, visible, select} = admission._0;
+  const {principal, visible, select, peek} = admission._0;
   try {
     return await site.discover({operation, request: {...request, principalId: principal}} as ResourceDiscoveryRequest, select,
       (connection, resource) => {
         const decision = visible(connection, resource);
         if (decision.$tag === 0) throw new ClientError(decision._0);
         return decision._0;
-      });
+      }, peek);
   } catch (cause) {
     if (cause instanceof ClientError) throw cause;
     if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') {

@@ -40,6 +40,7 @@ type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resol
   rejectWrites?: number[]; writeReplies?: Record<number, WriteReply>; statefulRecords?: boolean;
   loseReplyAfterApply?: number[]; collectionOutcomes?: CollectionOutcome[];
   onQuery?: (records: ProviderRecord[] | undefined) => unknown;
+  onDescribe?: (resource: string) => void;
   onTargetRead?: (id: string) => void | Promise<void>;
   holdWrites?: number[]; onHeldWrite?: (sequence: number, loseReply: () => void) => unknown;
   certificateDirectory?: string; port?: number; certificateDays?: number;
@@ -187,6 +188,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   collectionOutcomes,
   // Called after each query reply is sent, with the org's records.
   onQuery,
+  onDescribe,
   onTargetRead,
   // With `statefulRecords`: 1-based single-record write sequences the org
   // reads and then holds open, neither applying nor answering them;
@@ -373,6 +375,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     const described = writable.find(name => request.method === 'GET' &&
       request.url === `${prefix}sobjects/${name}/describe`);
     if (described !== undefined) {
+      onDescribe?.(described);
       if (loseNextDescribe) {
         loseNextDescribe = false;
         request.socket.destroy();

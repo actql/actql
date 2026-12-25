@@ -29,12 +29,12 @@ pub fn salesforce_source_selected_files(
 ///|
 /// Supply the common reader with the original Catalog and the provider's
 /// accepted Describe projection. The caller lends the selected Site binding.
-pub fn admit_salesforce_source_definition(
+fn admit_salesforce_source_definition(
   adoption : @local.InstalledHttpSourceAdoption,
   site : InstalledSalesforceSite,
   api_version : String,
 ) -> Result[
-  @local.InstalledHttpSourceDefinition,
+  (@local.InstalledHttpSourceDefinition, @catalog.DescribeLimits, Int32),
   @local.InstalledHttpSourceInstallationIssue,
 ] {
   let (fields, path) = match salesforce_query_profile(adoption.profile) {
@@ -88,7 +88,7 @@ pub fn admit_salesforce_source_definition(
         original, routes, selection, api_version, describe_limits, 4096,
       )
     },
-  )
+  ).map(definition => (definition, describe_limits, size.declaration_bytes))
 }
 
 ///|
@@ -135,8 +135,21 @@ pub fn admit_installed_salesforce_http_source(
     }
     _ => return Err(Site)
   }
-  admit_salesforce_source_definition(adoption, binding, api_version).map(definition => {
-    ..@local.installed_http_source_admission(definition),
-    command,
+  admit_salesforce_source_definition(adoption, binding, api_version).map(original => {
+    let (definition, describe_limits, observation_bytes) = original
+    let discovery : @local.InstalledDiscoveryQueryDefinition = {
+      describe_bytes: describe_limits.max_bytes,
+      display_bytes: salesforce_peek_max_display_bytes,
+      prepare: (input, subject) => {
+        installed_salesforce_peek_codec(
+          binding, api_version, describe_limits, observation_bytes, input, subject,
+        )
+      },
+    }
+    {
+      ..@local.installed_http_source_admission(definition),
+      command,
+      discovery: Some(discovery),
+    }
   })
 }

@@ -228,8 +228,6 @@ pub fn salesforce_query_page_response_sha256(@catalog.QueryPage) -> String
 
 pub fn salesforce_query_page_row_count(@catalog.QueryPage) -> Int32
 
-pub fn salesforce_query_page_rows_json(@catalog.QueryPage, Int32, Int32) -> String raise SalesforceCatalogBridgeIssue
-
 pub fn salesforce_query_read_accept_page(@catalog.QueryRead, String, Bytes) -> @catalog.QueryPage raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_query_read_acknowledge_page(@catalog.QueryRead, @catalog.QueryPage) -> Unit raise SalesforceCatalogBridgeIssue
@@ -248,15 +246,9 @@ pub fn salesforce_query_read_value_violation(@catalog.ReadProjection, Salesforce
 
 pub fn salesforce_read_projection_observation_cid(@catalog.ReadProjection) -> String raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_read_projection_ordered_by_id(@catalog.ReadProjection) -> Bool
-
 pub fn salesforce_read_projection_scope_matches(@catalog.ReadProjection, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
 pub fn salesforce_read_projection_soql(@catalog.ReadProjection) -> String
-
-pub fn salesforce_read_projection_with_id_order_if_sortable(@catalog.ReadProjection) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
-
-pub fn salesforce_read_projection_with_row_limit(@catalog.ReadProjection, Int32) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_recheck_collection_write_request(@catalog.WriteCollectionRequest, @catalog.CatalogObservation) -> Bool raise SalesforceCatalogBridgeIssue
 
@@ -370,7 +362,6 @@ pub(all) suberror SalesforceCatalogBridgeIssue {
   WriteCollectionResponse(@catalog.WriteCollectionResponseIssue)
   QueryRead(@catalog.QueryReadIssue)
   InvalidResource
-  PreviewRows
 }
 
 pub(all) suberror SalesforceDeclarationBridgeIssue {

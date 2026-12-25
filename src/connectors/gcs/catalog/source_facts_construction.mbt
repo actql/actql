@@ -10,9 +10,9 @@ fn source_facts_decimal_digits(value : Int64) -> Int64 {
 }
 
 ///|
-/// The fixed deriveFinalViews producer in gcs-source-declaration.mjs, not a
-/// generic declaration projection. It copies every initial view, then creates
-/// file_listing and file_content/lookup_capacity facts and canonical strings.
+/// Quote the File Listing and Content facts of the adopted GCS Catalog.
+/// The construction retains the original views while creating the facts and
+/// their canonical strings.
 /// The existing Common owner separately funds its snapshot and stringify.
 /// Original CID strings are only measured; this grants no identity authority.
 /// limits is the same eight original safe integers: listing items, examined

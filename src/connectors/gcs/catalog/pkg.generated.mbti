@@ -3,13 +3,24 @@ package "actql/actql/connectors/gcs/catalog"
 
 import {
   "actql/actql/check_environment",
+  "actql/actql/client_local_host",
+  "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
+  "actql/actql/connector_read",
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub fn admit_gcs_content_metadata(Bytes, String, String, String, Int64, ObjectMetadataLimits) -> Result[GcsContentMetadata, ContentMetadataIssue]
+
+pub fn admit_gcs_file_listing_page(@decode_core.Cursor, String, String, Int32, (String) -> @json.Json?, exact_timestamp? : Bool) -> Result[@connector_read.FileListingPage, ObjectMetadataIssue]
+
+pub fn admit_gcs_registered_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
+
 pub fn admit_installed_gcs_saved_effect(@decode_core.Cursor, Bytes, @installed_effect.InstalledHttpEffectOriginalDocument, @installed_effect.InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledHttpEffectSavedOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn admit_object_metadata(Bytes, String, String, String?, ObjectMetadataLimits) -> Result[ObjectMetadata, ObjectMetadataIssue]
@@ -33,6 +44,12 @@ pub fn classify_object_mutation_response(ObjectMutationBinding, ObjectMutationRe
 pub fn classify_object_upload_response(ObjectUploadBinding, ObjectUploadRequest, Int32, Bytes) -> Result[ObjectUploadOutcome, ObjectUploadIssue]
 
 pub fn content_metadata_json(Bytes, String, String, String, Int64, ObjectMetadataLimits) -> Result[String, ContentMetadataIssue]
+
+pub fn gcs_file_generation(String) -> Bool
+
+pub let gcs_source_origin : String
+
+pub let gcs_source_profile_version : String
 
 pub let installed_gcs_effect_profile_version : String
 
@@ -61,6 +78,8 @@ pub fn object_delete_construction_capacity(String, Int32, Int32, Int32, Int32, I
 pub fn object_delete_effect_target_json(ObjectMutationBinding, ObjectMutationRequest, Int32) -> Result[String, ObjectRequestIssue]
 
 pub fn object_listing_prefix(String, Bytes, ObjectMetadataLimits) -> Result[String, ObjectMetadataIssue]
+
+pub fn object_metadata_failure_code(ObjectMetadataIssue) -> String
 
 pub fn object_metadata_fields(ObjectMetadata) -> ObjectMetadataFields
 
@@ -142,6 +161,8 @@ pub fn object_upload_response_matches(ObjectUploadBinding, ObjectUploadRequest, 
 
 pub fn object_upload_response_projection_json(ObjectUploadBinding, ObjectUploadRequest, Int32, Bytes, Int32) -> Result[String, ObjectUploadIssue]
 
+pub fn prepare_gcs_versioned_content_target(String, String, String, String, Int32) -> GcsVersionedContentTarget?
+
 pub fn prepare_object_collection_binding(String, String, String, String, String, String, String, ObjectCollectionLimits) -> Result[ObjectCollectionBinding, ObjectCollectionIssue]
 
 pub fn prepare_object_compose(ObjectComposeBinding, ObjectUploadObservation, Array[ObjectMetadata], String) -> Result[ObjectComposeRequest, ObjectUploadIssue]
@@ -170,11 +191,15 @@ pub fn recheck_object_mutation(ObjectMutationBinding, ObjectMutationRequest, Obj
 
 pub fn recheck_object_upload(ObjectUploadBinding, ObjectUploadRequest, ObjectUploadObservation) -> Result[Unit, ObjectUploadIssue]
 
+pub fn restore_gcs_read_catalog(GcsSourceScope, GcsSourceReadLimits, Bool, (Int64, Int64) -> Bool) -> GcsAdoptedReadCatalog?
+
 pub fn restore_object_delete_recovery_wire(ObjectMutationBinding, String, Int32) -> Result[ObjectMutationRequest, ObjectRequestIssue]
 
 pub fn restore_object_mutation_value_wire(ObjectMutationBinding, String, Int32, Array[(String, String)], Bytes, String, Bytes, String, String) -> Result[ObjectMutationRequest, ObjectRequestIssue]
 
 pub fn source_facts_construction_capacity(Int32, String, String, String, String, Array[Int64]) -> @execution_relation.ExecutionCapacity?
+
+pub async fn[Cause] verify_gcs_stored_content(GcsContentMetadata, Bytes, (Int32) -> Result[Unit, Cause], () -> Bool, async () -> Bool noraise) -> Result[String, GcsStoredContentIssue[Cause]] noraise
 
 // Errors
 
@@ -183,9 +208,40 @@ pub fn source_facts_construction_capacity(Int32, String, String, String, String,
 pub(all) enum ContentMetadataIssue {
   InvalidMetadata
   MetadataMismatch
+  VersionMismatch
   RepresentationUnsupported
   InvalidDigest
 }
+
+pub struct GcsAdoptedReadCatalog {
+  scope : GcsSourceScope
+  declaration : @client_row_source_host.RowDeclaration
+  catalog_cid : String
+  // private fields
+}
+pub fn GcsAdoptedReadCatalog::check_file_locator(Self, @connector_read.KeyedFileContentKey, String) -> Bool
+pub fn GcsAdoptedReadCatalog::file_reference(Self, String) -> @json.Json?
+pub fn GcsAdoptedReadCatalog::prepare_upload_collection(Self, String, (Int64, Int64) -> Bool) -> GcsAdoptedUploadCollection?
+
+pub struct GcsAdoptedUploadCollection {
+  binding : ObjectCollectionBinding
+  connector : String
+  catalog : String
+  mapping : String
+}
+
+pub struct GcsContentMetadata {
+  bucket : String
+  object_name : String
+  generation : String
+  metageneration : String
+  size_bytes : Int64
+  media_type : String
+  gzip : Bool
+  crc32c : String
+  md5 : String?
+}
+pub fn GcsContentMetadata::check_media_response(Self, @connector_io.Receipt) -> Result[Unit, GcsStoredResponseIssue]
 
 pub struct GcsInstalledEffectMember {
   kind : ObjectMutationKind
@@ -217,6 +273,50 @@ pub(all) enum GcsInstalledEffectOriginalIssue {
   ForeignMapping
   ConstructionLimit
 }
+
+pub(all) struct GcsSourceReadLimits {
+  listing_items : Int32
+  examined_items : Int32
+  pages : Int32
+  attempts : Int32
+  listing_bytes : Int64
+  duration_ms : Int32
+  path_bytes : Int32
+  page_bytes : Int32
+}
+
+pub(all) struct GcsSourceScope {
+  connector : String
+  project : String
+  bucket : String
+  prefix : String
+  media_type : String
+}
+
+pub(all) enum GcsStoredContentIssue[Cause] {
+  SizeMismatch
+  DigestMismatch
+  Interrupted
+  VerificationCharge(Cause)
+}
+
+pub(all) enum GcsStoredResponseIssue {
+  Rejected
+  UnexpectedHeader
+  RepresentationMismatch
+  VersionMismatch
+  Metadata(ContentMetadataIssue)
+}
+
+pub struct GcsVersionedContentTarget {
+  bucket : String
+  object_name : String
+  generation : String
+  // private fields
+}
+pub fn GcsVersionedContentTarget::admit_metadata_response(Self, @connector_io.Receipt, Int64, ObjectMetadataLimits) -> Result[GcsContentMetadata, GcsStoredResponseIssue]
+pub fn GcsVersionedContentTarget::media_request(Self, GcsContentMetadata) -> @connector_io.Request?
+pub fn GcsVersionedContentTarget::metadata_request(Self, Int32) -> @connector_io.Request?
 
 pub struct ObjectCollectionBinding {
   installation_cid : String

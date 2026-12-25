@@ -24,9 +24,6 @@ type Core = Parameters<typeof gcsUploadResult>[0] & {
   gcsUploadMappingJson(binding: unknown, declaredWire: string, connectorId: string,
     maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   gcsUploadDeclarationFailureCode(cause: unknown): string;
-  gcsCollectionIssueReference(binding: unknown, pair: unknown, declaredWire: string, connectorId: string,
-    issuer: unknown, maxBytes: number, maxNodes: number, maxDepth: number, maxWork: number): unknown;
-  gcsCollectionReferenceFailureCode(cause: unknown): string;
   gcsUploadBinding(binding: unknown, commandCid: string, permissions: readonly string[],
     maxBytes: number, maxNodes: number, maxDepth: number, maxEntries: number, maxContentBytes: number,
     maxBodyBytes: number, maxPathBytes: number, maxIdentityBytes: number): unknown;
@@ -90,28 +87,6 @@ export function gcsCollectionUploadMapping(original: unknown, declaredWire: unkn
   } catch (failure) {
     if ((failure as {code?: unknown} | null | undefined)?.code !== 'MoonBitHostFailure') throw failure;
     const code = owner.moon.gcsUploadDeclarationFailureCode((failure as Error).cause);
-    throw Object.assign(new Error(code, {cause: (failure as Error).cause}), {code});
-  }
-}
-
-// Called only with the existing installed Host's original issuer. Possessing
-// the DATA frame or equal wire cannot replace that issuer or its currentness.
-export function issueGcsCollectionReference(original: unknown, pair: unknown, declaredWire: unknown, connectorId: unknown,
-  issuer: unknown, {maxBytes, maxNodes, maxDepth, maxWork}: Limits & Readonly<{maxWork: number}>) {
-  const owner = originals.get(original as CollectionTarget);
-  if (owner === undefined) fail('ForeignGcsCollectionTarget');
-  if (typeof declaredWire !== 'string' || typeof connectorId !== 'string') {
-    fail('GcsForeignCollectionSelection');
-  }
-  if (![maxBytes, maxNodes, maxDepth, maxWork].every(integer)) {
-    fail('GcsCollectionReferenceInvalidLimits');
-  }
-  try {
-    return checked(owner.moon.gcsCollectionIssueReference(owner.binding, pair,
-      declaredWire, connectorId, issuer, maxBytes, maxNodes, maxDepth, maxWork));
-  } catch (failure) {
-    if ((failure as {code?: unknown} | null | undefined)?.code !== 'MoonBitHostFailure') throw failure;
-    const code = owner.moon.gcsCollectionReferenceFailureCode((failure as Error).cause);
     throw Object.assign(new Error(code, {cause: (failure as Error).cause}), {code});
   }
 }

@@ -33,7 +33,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   const credential = await physical.resolve({$tag: 2}, 128, expires, scope, grant);
   assert.equal(credential.kind, 'acquired');
   const transport = await physical.prepare(server.ca, 4096, requestBytes, server.origin,
-    server.origin + target, credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 'POST',
+    server.origin + target, credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 30000, 'POST',
     ['accept', 'content-type', 'user-agent', 'x-api-version'],
     ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body);
 
@@ -99,7 +99,7 @@ test('an adopted Source resolves its named environment only when no Host resolve
   const environment = {$tag: 1, _0: variable} as const;
   const send = async (bytes: Uint8Array) => {
     const connection = await physical.prepare(ca, 4096, 0, origin, origin + '/page', bytes,
-      {name: 'x-cybozu-api-token', prefix: ''}, expires, 'GET', [], [], [], '');
+      {name: 'x-cybozu-api-token', prefix: ''}, expires, 30000, 'GET', [], [], [], '');
     try {
       const response = await connection.invoke();
       assert.equal(response.status, 200);

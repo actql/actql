@@ -9,7 +9,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {sourceEnvironmentConstructionGeometry, sourceEnvironmentRetainedGeometry, sourceAuthoredViewConstructionGeometry}
   from '../../../host-node/installed-source-construction-geometry.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
-import {prepareGcsSourceDeclarationInputs} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, prepareGcsSourceDeclarationInputs} from './gcs-source-declaration.fixture.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {contentCid} from '../../../host-node/local-account-config.mjs';
 import {prepareGcsCollectionTarget, gcsCollectionUploadMapping} from '../host/gcs-collection-target.mjs';
@@ -45,9 +45,7 @@ test('GCS complete three-view source measures original declaration quantity with
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'gcs1',
     project: 'fixture-project', bucket: 'actql-fixture', prefix: 'test/', mediaType: 'application/pdf',
     siteProfilePath: '/not-opened/site.json', accountConfigurationWire: '{}',
-    limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-      maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
-      maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096}};
+    limits: {...gcsFixtureReadLimits}};
   const base = readFileSync(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8').trimEnd();
   const inputs = prepareGcsSourceDeclarationInputs(profile, {includeObjects: true});
   const initialUnits = BigInt(profile.connectorId.length + base.length) + inputs.initialViews.reduce((n, view) =>
@@ -88,8 +86,9 @@ test('GCS complete three-view source measures original declaration quantity with
     inputs.scopeCid, inputs.versionCid,
     (JSON.parse(preliminaryWire) as PreliminaryViews).views.find(view => view.resource === 'files')!.carrier_schema_cid,
     (JSON.parse(preliminaryWire) as PreliminaryViews).views.find(view => view.resource === 'contents')!.carrier_schema_cid,
-    ['maxListingItems', 'maxExaminedItems', 'maxPages', 'maxAttempts', 'maxListingBytes',
-      'maxDurationMs', 'maxPathBytes', 'maxPageBytes'].map(name => BigInt(profile.limits[name as keyof typeof profile.limits])));
+    [profile.limits.maxRows, Math.max(profile.limits.maxRows, profile.limits.perPage),
+      profile.limits.maxPages, profile.limits.maxRequests, profile.limits.maxTotalResponseBytes,
+      10000, 1024, profile.limits.maxResponseBytes].map(BigInt));
   const exactTotal = checked(moon.clientProgramComposeInstalledSourceConstructionCapacity(actualCommon,
     [facts, checked(moon.clientProgramInstalledSourceRetainedConstructionCapacity(quantity))]));
   console.log(`GCS actual-shape constructor authored_nodes=${authored.nodes} environment_nodes=${assembled.nodes} environment_text=${assembled.text} facts_peak_bytes=${bytes(facts)} common_final_peak_bytes=${runtimeField(moon.clientProgramSerializationCapacityBytes(actualCommon), 1)} combined_pre_site_peak_bytes=${runtimeField(moon.clientProgramSerializationCapacityBytes(exactTotal), 1)}`);

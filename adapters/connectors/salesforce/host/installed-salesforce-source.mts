@@ -31,7 +31,6 @@ type RecoveryArgs = [observationJson: string, runInvocationCid: string, dispatch
   outcomes: number[], useCids: (string | undefined)[],
   responseDigests: (string | undefined)[], bytes: number, nodes: number, depth: number,
   fields: number, nameUnits: number, observationBytes: number];
-type Peek = NonNullable<Parameters<Site['peek']>[0]>;
 type DiscoveryReply = Readonly<
   {kind: 'reply'; value: object} |
   {kind: 'refused'; code: string; cause?: unknown} |
@@ -39,9 +38,7 @@ type DiscoveryReply = Readonly<
 type Runtime = Readonly<{
   clientProgramDiscoverSalesforceResources(catalog: object, request: ResourceDiscoveryRequest,
     authorize: (resource: string, subjectCid: string) => ReturnType<Authorization['authorize']>,
-    visible: (resource: string) => boolean, current: () => void,
-    peek: (decision: Peek['decision'], resource: string, fields: Peek['fields'], maxRows: number,
-      maxBytes: number) => ReturnType<Site['peek']>): Promise<DiscoveryReply>;
+    visible: (resource: string) => boolean, current: () => void): Promise<DiscoveryReply>;
   clientProgramSalesforceSite(namespace: string, principal: string, environment: string,
     revision: string, org: string, key: string, generation: number, origin: string): unknown;
   clientProgramSalesforceRecoverObservation(site: unknown, ...args: [...recovery: RecoveryArgs,
@@ -265,9 +262,7 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
       (resource, subjectCid) => site.authorization.authorize('acquisition',
         {connection: site.connection, resource, operation: 'read'}, {subjectCid, signal}),
       resource => visible?.(site.connection, resource) ?? true,
-      () => signal?.throwIfAborted(),
-      (decision, resource, fields, maxRows, maxBytes) =>
-        site.peek({decision, resource, fields, maxRows, maxBytes, signal}));
+      () => signal?.throwIfAborted());
     if (reply.kind === 'rethrow') throw reply.cause;
     if (reply.kind === 'refused') fail(reply.code, reply.cause);
     return reply.value;

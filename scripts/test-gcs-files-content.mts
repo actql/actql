@@ -6,20 +6,19 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {isAbsolute, join} from 'node:path';
-import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect as connectLocal} from '@actql/node';
-import {loadInstalledSource} from '../adapters/host-node/installed-source.mjs';
+import * as provider from '../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {selectInstalledHostEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
-import {createInstalledLoaderParent} from '../adapters/host-node/fixtures/installed-loader-parent.fixture.mjs';
+import {gcsSourceFixtureEnvironment} from './fixtures/gcs-source-environment.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.d.ts';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
-import {restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
@@ -49,9 +48,6 @@ type ContentEvidence = {
 };
 
 const runtimeUrl = new URL('../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-const runtime = moon as typeof moon & Parameters<typeof createInstalledLoaderParent>[0]['moon'] &
-  Parameters<typeof loadInstalledSource>[1]['moon'];
-
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const configurationPath = process.argv[2];
 assert.ok(isAbsolute(configurationPath ?? ''), 'Explicit absolute authorized environment manifest required');
@@ -84,7 +80,6 @@ const save = () => writeFile(join(scratch.path, 'acceptance.json'), JSON.stringi
 await save();
 const credential = createGcsAcceptanceCredential(configuration, {maxResponseBytesPerCall: pageBytes});
 const signal = AbortSignal.timeout(configuration.limits.maxDurationMs);
-const principalId = userInfo().username;
 const keys = generateKeyPairSync('ed25519');
 const privateKeyPath = join(scratch.path, 'site-key.pem');
 await writeFile(privateKeyPath, keys.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
@@ -115,10 +110,8 @@ try {
       mediaType: configuration.expectedObjects[0].mediaType, siteProfilePath,
       accountConfigurationWire: account('gcs-read',
         {any_of: [`gcs:${configuration.project}/${configuration.bucket}`]}, ['read']),
-      limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-        maxListingBytes: 32768, maxDurationMs: 30000, maxPathBytes: 1024,
-        maxPageBytes: pageBytes, maxPageItems: 1, maxRequestBytes: 4096,
-        maxContentBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes)}};
+      limits: {...gcsFixtureReadLimits,
+      maxResponseBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes), perPage: 1}};
     const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
     const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
       sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {readonly view_cid: string}).view_cid,
@@ -143,18 +136,7 @@ try {
       const realization = 'row-source-acquired';
       const base = selectInstalledHostEnvironment(moon, baseEnvironmentWire.trimEnd(), undefined,
         hostLookupExecutionPolicy);
-      const parent = createInstalledLoaderParent({root, principalId, moon: runtime});
-      parent.open();
-      let environment: string;
-      try {
-        const declared = await parent.load(loadInstalledSource, sourceProfilePath, {
-          root, principalId, moon: runtime, runtimeUrl, baseEnvironmentWire: base,
-        });
-        assert(declared);
-        environment = declared.environmentWire;
-      } finally {
-        await parent.close();
-      }
+      const environment = gcsSourceFixtureEnvironment(provider, base, declared, profile, site).wire;
       const adoptedAccount = await adoptHttpsSiteForTest({directory,
         profile: {...profile, queryAliases}, site, environment, realization,
         sourceConnection: `gcs:${profile.project}/${profile.bucket}`, resources: ['contents', 'files'],

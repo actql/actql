@@ -32,11 +32,14 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
   yield_turn : async () -> Bool noraise,
   describe_source? : (String) -> NativeLocalSiteProfile?,
   keyless_resource? : String,
+  file_listing? : (String, @local.InstalledHttpFileListingReceiver),
+  reference_issuer? : @values.ReferenceIssuer,
 ) -> NativeLocalSiteSources {
   let describe = describe_source.unwrap_or(source => {
     @rows.row_declaration_view(profile.declaration, source).map(_ => profile)
   })
   {
+    collections: [],
     describe,
     read: async fn(input) noraise {
       let { source, occurrence, identity, owner, ledger, live, current, .. } = input
@@ -91,6 +94,13 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         }
         transport_closed.val
       }
+      let listing = match file_listing {
+        Some((resource, receiver)) if @local.installed_http_source_read_selection(
+            selected, source, "",
+          ).target_resource() ==
+          Some(resource) => Some(receiver)
+        _ => None
+      }
       let capture = @local.capture_installed_http_source(
         selected,
         ledger,
@@ -104,6 +114,8 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         reader.wait,
         yield_turn,
         keyless_resource?,
+        file_listing?=listing,
+        reference_issuer?,
       )
       {
         failure: match capture {
@@ -131,7 +143,12 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         stopped: close_transport(),
       }
     },
-    read_keyed: _ => { capture: None, close: () => true, stopped: true, },
+    read_keyed: _ => {
+      capture: None,
+      close: () => true,
+      stopped: true,
+      failure: None,
+    },
   }
 }
 
@@ -153,9 +170,8 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
     DuplicateKey => Some(HttpDuplicateKey)
     Codec(issue) => Some(codec(issue))
     Exchange(issue) => Some(exchange(issue))
-    Row(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
-      Some(HttpResponseLimit)
+    Row(issue) => Some(native_local_http_source_charge_failure(issue))
     ForeignResponse => Some(HttpInvalidResponse)
-    Read(_) | Row(_) => Some(SourceUnavailable)
+    Read(_) => Some(SourceUnavailable)
   }
 }

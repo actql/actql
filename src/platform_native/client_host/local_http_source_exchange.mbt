@@ -24,26 +24,90 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
   resolve : async (
     @credential_resource.NativeCredentialScope,
-    NativeLocalSiteReadRequest,
+    NativeLocalHttpSourceAccess,
     @credential_resource.NativeLocalCredentialExchangeRequest,
   ) -> Result[NativeLocalHttpSourceToken, Issue] noraise
   exchange : (
     @credential_resource.NativeCredentialScope,
-    NativeLocalSiteReadRequest,
+    NativeLocalHttpSourceAccess,
   ) -> async (
     @credential_resource.NativeLocalCredentialExchangeRequest,
     Bytes,
+    Int32,
     () -> Bool,
   ) -> Result[@http.NativeHttpResponse, @effect.EffectSendFailure[Issue]] noraise
   close : () -> Bool
+  finish : async () -> Bool noraise
   wait : async (Int64) -> Result[Unit, Issue] noraise
   failure : (Issue) -> NativeLocalHttpPhysicalFailure
 }
 
 ///|
-priv struct NativeLocalHttpSourceOperationExchange[Issue] {
-  exchange : @local.InstalledHttpSourceExchange[
+type NativeBoundedSourceHttpExchange[Issue] = async (
+  @credential_resource.NativeLocalCredentialExchangeRequest,
+  Int32,
+  () -> Bool,
+) -> Result[@http.NativeHttpResponse, @effect.EffectSendFailure[Issue]] noraise
+
+///|
+fn[Issue] native_local_http_source_send(
+  physical : NativeLocalHttpSourceTransport[Issue],
+  scope : @credential_resource.NativeCredentialScope,
+  access : NativeLocalHttpSourceAccess,
+  credential : Ref[NativeLocalHttpSourceToken?],
+  deadline_ms? : Int64,
+) -> NativeBoundedSourceHttpExchange[Issue] {
+  let send = (physical.exchange)(scope, access)
+  async fn(original, bound, permitted) noraise {
+    let request = match deadline_ms {
+      None => original
+      Some(deadline) =>
+        {
+          ..original,
+          expires_at_milliseconds: Int64::min(
+            original.expires_at_milliseconds,
+            deadline,
+          ),
+        }
+    }
+    let token = match credential.val {
+      Some(token) => token
+      None =>
+        match (physical.resolve)(scope, access, request) {
+          Err(issue) => return Err(@effect.DefinitelyNotSent(issue))
+          Ok(token) => {
+            credential.val = Some(token)
+            token
+          }
+        }
+    }
+    send(request, token.bytes, bound, permitted)
+  }
+}
+
+///|
+fn clear_native_local_http_source_token(
+  credential : Ref[NativeLocalHttpSourceToken?],
+) -> Unit {
+  if credential.val is Some(token) {
+    (token.clear)()
+    credential.val = None
+  }
+}
+
+///|
+type NativeLocalObservedHttpSourceExchange[Issue, Observation] = async (
+  @connector_io.Request,
+  Int32,
+  () -> Bool,
+  (Bytes) -> Observation,
+) -> Result[(@local.InstalledHttpSourceObservation, Observation), Issue] noraise
+
+///|
+priv struct NativeLocalHttpSourceOperationExchange[Issue, Observation] {
+  exchange : NativeLocalObservedHttpSourceExchange[
     NativeLocalHttpSourceExchangeIssue[Issue],
+    Observation,
   ]
   returned_grant : () -> @credential_resource.NativeReturnedSourceReadGrant?
 }
@@ -51,17 +115,17 @@ priv struct NativeLocalHttpSourceOperationExchange[Issue] {
 ///|
 /// Allocate one signed grant lazily, after the RowRun has admitted capacity
 /// for its first response. The same grant owns all pages and retry ordinals.
-fn[PhysicalIssue] prepare_native_local_http_source_exchange(
+fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
   journal : NativeLocalJournalCapture,
   issuer : @credential_resource.NativeSourceReadCredentialIssuer,
   operation : @credential_resource.NativeCredentialOperation,
   scope : @credential_resource.NativeCredentialScope,
   route : @connector_io.CredentialReadRoute,
   max_requests : Int32,
-  request : NativeLocalSiteReadRequest,
+  request : NativeLocalHttpSourceAccess,
   metadata~ : NativeLocalSiteReadMetadata? = None,
-  physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
-) -> NativeLocalHttpSourceOperationExchange[PhysicalIssue] {
+  physical : NativeBoundedSourceHttpExchange[PhysicalIssue],
+) -> NativeLocalHttpSourceOperationExchange[PhysicalIssue, Observation] {
   let original = Ref(None)
   let issuer_grant = Ref(None)
   let current = () => {
@@ -70,13 +134,21 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
       Some(original) => request.metadata_current(journal, original)
     }
   }
-  let exchange = async fn(http, ordinal, enter, meter) noraise {
+  let exchange = async fn(
+    http : @connector_io.Request,
+    ordinal,
+    enter,
+    meter,
+  ) noraise {
+    guard http.max_response_bytes > 0 else { return Err(InvalidSourceRequest) }
     if original.val is None {
       guard (request.live)() else { return Err(InvalidSourceRequest) }
       // The adopted key belongs to the original Read. Return that loan
       // before resuming the same Source execution and sending its request.
       let prepare = () => issuer.prepare(scope, max_requests)
-      let prepared = if request.read_scope is Some(_) || metadata is Some(_) {
+      let prepared = if request.read_scope is Some(_) ||
+        request.discovery is Some(_) ||
+        metadata is Some(_) {
         match
           request.with_original_read_authorization(
             journal,
@@ -141,16 +213,17 @@ fn[PhysicalIssue] prepare_native_local_http_source_exchange(
 /// Bind the original authorised Source grant to the existing credential
 /// takeover and HTTP accounting. The selected physical port owns the send
 /// and keeps any unreturned resources on that same attempt.
-fn[PhysicalIssue] native_local_http_source_exchange(
+fn[PhysicalIssue, Observation] native_local_http_source_exchange(
   service : @credential_resource.NativeCredentialResourceService,
   grant : @credential.RemoteCredentialGrant,
   scope : @credential_resource.NativeCredentialScope,
   operation : @credential_resource.NativeCredentialOperation,
   route : @connector_io.CredentialReadRoute,
   current : () -> Bool,
-  physical : @credential_resource.NativeLocalCredentialExchange[PhysicalIssue],
-) -> @local.InstalledHttpSourceExchange[
+  physical : NativeBoundedSourceHttpExchange[PhysicalIssue],
+) -> NativeLocalObservedHttpSourceExchange[
   NativeLocalHttpSourceExchangeIssue[PhysicalIssue],
+  Observation,
 ] {
   async fn(request, attempt, enter, meter) noraise {
     guard (match (operation.verb, request.verb) {
@@ -172,28 +245,86 @@ fn[PhysicalIssue] native_local_http_source_exchange(
       { route, target, },
       request.body,
       current,
-      (request, guarded) => physical(request, () => guarded() && enter()),
+      (selected, guarded) => {
+        physical(selected, request.max_response_bytes, () => {
+          guarded() && enter()
+        })
+      },
       meter,
     )
     response
     .map_err(issue => NativeLocalHttpSourceExchangeIssue::Credential(issue))
-    .bind(pair => {
-      pair.1
-      .map_err(issue => Charge(issue))
-      .map(charge => {
-        (
-          @local.InstalledHttpSourceObservation::{
-            response: pair.0.http_receipt(),
-            retry_after: pair.0.headers
-            .iter()
-            .find_first(header => header.name == "retry-after"),
-            observed_at_ms: @env.now().reinterpret_as_int64(),
-            authorised_until_ms: expiry,
-          },
-          charge,
-        )
-      })
+    .map(pair => {
+      (
+        @local.InstalledHttpSourceObservation::{
+          response: pair.0.http_receipt(),
+          retry_after: pair.0.headers
+          .iter()
+          .find_first(header => header.name == "retry-after"),
+          observed_at_ms: @env.now().reinterpret_as_int64(),
+          authorised_until_ms: expiry,
+        },
+        pair.1,
+      )
     })
+  }
+}
+
+///|
+/// Row acquisition uses the adopted RowRun charge. Discovery supplies its
+/// own observation to the same exchange and has no RowRun.
+fn[Issue] native_local_http_source_row_charge(
+  observed : Result[
+    (
+      @local.InstalledHttpSourceObservation,
+      Result[@rows.RowPageCharge, @rows.RowHostIssue],
+    ),
+    NativeLocalHttpSourceExchangeIssue[Issue],
+  ],
+) -> Result[
+  (@local.InstalledHttpSourceObservation, @rows.RowPageCharge),
+  NativeLocalHttpSourceExchangeIssue[Issue],
+] {
+  observed.bind(pair => {
+    pair.1.map_err(issue => Charge(issue)).map(charge => (pair.0, charge))
+  })
+}
+
+///|
+/// Both the Source page and keyed reads meter the original returned body
+/// through their RowRun and invalidate only a confirmed refused credential.
+async fn[Issue] observe_native_local_http_source_row(
+  operation : NativeLocalHttpSourceOperationExchange[
+    Issue,
+    Result[@rows.RowPageCharge, @rows.RowHostIssue],
+  ],
+  request : @connector_io.Request,
+  ordinal : Int32,
+  enter : () -> Bool,
+  charge : (Bytes) -> Result[@rows.RowPageCharge, @rows.RowHostIssue],
+  credential : Ref[NativeLocalHttpSourceToken?],
+) -> Result[
+  (@local.InstalledHttpSourceObservation, @rows.RowPageCharge),
+  NativeLocalHttpSourceExchangeIssue[Issue],
+] noraise {
+  let returned = native_local_http_source_row_charge(
+    (operation.exchange)(request, ordinal, enter, charge),
+  )
+  if returned is Err(issue) {
+    invalidate_confirmed_http_source_token(issue, credential.val)
+  }
+  returned
+}
+
+///|
+fn native_local_http_source_charge_failure(
+  issue : @rows.RowHostIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
+      HttpResponseLimit
+    Physical(DurationLimit) => HttpDurationLimit
+    _ => SourceUnavailable
   }
 }
 
@@ -205,9 +336,8 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
   match self {
     InvalidSourceRequest => HttpInvalidResponse
     Wait(_) => HttpRetryWaitFailed
-    Charge(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
-      HttpResponseLimit
-    Charge(_) => SourceUnavailable
+    Charge(issue) => native_local_http_source_charge_failure(issue)
+    ReadScope(SourceAccountDenied) => AccountDenied
     ReadScope(SourceDelegationUnavailable) => DelegationUnavailable
     ReadScope(AuthorizationDenied)
     | Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))

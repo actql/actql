@@ -91,3 +91,57 @@ async test "a returned HTTP 401 only refreshes the originating credential" {
   assert_eq(commands.val, 9)
   assert_eq(clear_count.val, 9)
 }
+
+///|
+async test "shared HTTP RowRun observation preserves the original body charge refusal" {
+  let entered = Ref(false)
+  let exchange : NativeLocalHttpSourceOperationExchange[
+    String,
+    Result[@rows.RowPageCharge, @rows.RowHostIssue],
+  ] = {
+    exchange: (_, _, enter, charge) => {
+      entered.val = enter()
+      let body = b"original body"
+      Ok(
+        (
+          {
+            response: {
+              use_cid: "original-use",
+              response: { accepted: true, status: 200, body, headers: [], },
+            },
+            retry_after: None,
+            observed_at_ms: 0L,
+            authorised_until_ms: 1L,
+          },
+          charge(body),
+        ),
+      )
+    },
+    returned_grant: () => None,
+  }
+  let observed : Array[Bytes] = []
+  let request : @connector_io.Request = {
+    operation: "read",
+    path: "/body",
+    verb: Get,
+    headers: [],
+    response_headers: [],
+    body: b"",
+    max_request_bytes: 0,
+    max_response_bytes: 128,
+  }
+  let refused = observe_native_local_http_source_row(
+    exchange,
+    request,
+    0,
+    () => true,
+    body => {
+      observed.push(body)
+      Err(@rows.Physical(TransferLimit))
+    },
+    Ref(None),
+  )
+  assert_true(refused is Err(Charge(Physical(TransferLimit))))
+  assert_true(entered.val)
+  assert_eq(observed, [b"original body"])
+}

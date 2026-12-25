@@ -80,13 +80,82 @@ pub(all) struct NativeLocalSiteReadRequest {
 }
 
 ///|
+/// Physical HTTP borrows the original authorization and stop boundary.
+/// Discovery has an adopted Journal and caller but no Run or task slot.
+pub struct NativeLocalHttpSourceAccess {
+  live : () -> Bool
+  current : () -> Bool
+  priv read_scope : NativeLocalSiteReadScope?
+  priv retain_returned_credential : ((
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ) -> Unit)?
+  priv discovery : NativeLocalHttpDiscoveryAccess?
+}
+
+///|
+priv struct NativeLocalHttpDiscoveryAccess {
+  journal : NativeLocalJournalCapture
+  authorize : () -> Bool
+  entered : Ref[Bool]
+  on_stop : (() -> Unit) -> () -> Unit
+}
+
+///|
+fn NativeLocalSiteReadRequest::http_access(
+  self : Self,
+) -> NativeLocalHttpSourceAccess {
+  {
+    live: self.live,
+    current: self.current,
+    read_scope: self.read_scope,
+    discovery: None,
+    retain_returned_credential: self.retain_returned_credential,
+  }
+}
+
+///|
+fn NativeLocalRelationOriginalAccess::http_source_access(
+  self : Self,
+  start : NativeValuesWorkStart,
+  current : () -> Bool,
+  retain : (@credential_resource.NativeReturnedSourceReadGrant) -> Unit,
+) -> NativeLocalHttpSourceAccess {
+  let scope : NativeLocalSiteReadScope = {
+    access: self,
+    phase: SourceExecution,
+  }
+  {
+    live: () => {
+      scope.phase is OriginalReadBorrowed ||
+      self.base.require_execution_scope() is Ok(_)
+    },
+    current: () => {
+      if scope.phase is OriginalReadBorrowed {
+        guard start is FirstValuesStart(first) else { return false }
+        self.require_start_current(first, observe_fresh_run=true) is Ok(_)
+      } else {
+        current()
+      }
+    },
+    read_scope: Some(scope),
+    discovery: None,
+    retain_returned_credential: Some(retain),
+  }
+}
+
+///|
 /// Lend the active Source's existing cancellation callback to the physical
 /// flight. The callback requests return. Only the flight can confirm it.
-pub async fn[T] NativeLocalSiteReadRequest::with_physical_stop(
+pub async fn[T] NativeLocalHttpSourceAccess::with_physical_stop(
   self : Self,
   stop : () -> Unit,
   drive : async () -> T noraise,
 ) -> T noraise {
+  if self.discovery is Some(discovery) {
+    let unregister = (discovery.on_stop)(stop)
+    defer unregister()
+    return drive()
+  }
   guard self.read_scope is Some(scope) else { return drive() }
   scope.access.base.operation.with_physical_stop(stop, drive)
 }
@@ -125,7 +194,7 @@ pub fn NativeLocalStoreOperation::request_work_return(self : Self) -> Unit {
 
 ///|
 /// Lend only this Source Work's Read for a synchronous physical operation.
-pub fn[T] NativeLocalSiteReadRequest::with_original_read(
+pub fn[T] NativeLocalHttpSourceAccess::with_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : (() -> Bool) -> T,
@@ -139,12 +208,33 @@ pub fn[T] NativeLocalSiteReadRequest::with_original_read(
 }
 
 ///|
-fn[T] NativeLocalSiteReadRequest::with_original_read_authorization(
+fn[T] NativeLocalHttpSourceAccess::with_original_read_authorization(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : (() -> Result[Unit, NativeClientValuesWorkIssue]) -> T,
   metadata~ : NativeLocalSiteReadMetadata?,
 ) -> Result[T, NativeClientValuesWorkIssue] {
+  if self.discovery is Some(discovery) {
+    guard physical_equal(discovery.journal, journal) && metadata is None else {
+      return Err(AuthorizationDenied)
+    }
+    return journal
+      .with_original_read(_ => {
+        discovery.entered.val = true
+        defer {
+          discovery.entered.val = false
+        }
+        let authorize = fn() -> Result[Unit, NativeClientValuesWorkIssue] {
+          if (discovery.authorize)() {
+            Ok(())
+          } else {
+            Err(AuthorizationDenied)
+          }
+        }
+        operation(authorize)
+      })
+      .map_err(_ => AuthorizationDenied)
+  }
   guard self.read_scope is Some(scope) &&
     scope.phase is SourceExecution &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
@@ -166,7 +256,7 @@ fn[T] NativeLocalSiteReadRequest::with_original_read_authorization(
 ///|
 /// Native physical sends may already be borrowing this exact Source Read.
 /// Check metadata within that flight without reentering the physical port.
-fn NativeLocalSiteReadRequest::metadata_current(
+fn NativeLocalHttpSourceAccess::metadata_current(
   self : Self,
   journal : NativeLocalJournalCapture,
   metadata : NativeLocalSiteReadMetadata,
@@ -175,33 +265,32 @@ fn NativeLocalSiteReadRequest::metadata_current(
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return false
   }
-  let check = authorized => {
-    match authorized() {
-      Ok(_) => (self.current)()
-      Err(NativeClientValuesWorkIssue::AuthorizationDenied as issue) => {
-        // The physical guard only sees false. Keep this Read's Account denial
-        // on the original Work so its terminal report preserves the cause.
-        scope.access.base.retain(issue) |> ignore
-        false
-      }
-      Err(_) => false
-    }
+  let check = (authorized : () -> Result[Unit, NativeClientValuesWorkIssue]) => {
+    authorized().map(_ => (self.current)())
   }
   match scope.phase {
     SourceExecution =>
-      self.with_original_read_authorization(
-        journal,
-        check,
-        metadata=Some(metadata),
-      )
-      is Ok(true)
+      match
+        self.with_original_read_authorization(
+          journal,
+          check,
+          metadata=Some(metadata),
+        ) {
+        Ok(Ok(current)) => current
+        Ok(Err(SourceAccountDenied as issue)) => {
+          // Keep the Account outcome only after the original Read returned.
+          scope.access.base.retain(issue) |> ignore
+          false
+        }
+        _ => false
+      }
     OriginalReadBorrowed =>
       scope.access.base.in_original_read_with_authorization(
         (_, authorized) => Ok(check(authorized)),
         source=scope.access.source,
         metadata=Some(metadata),
       )
-      is Ok(true)
+      is Ok(Ok(true))
   }
 }
 
@@ -228,6 +317,7 @@ pub(all) struct NativeLocalSiteKeyedRequest {
   request_identity : @host.ClientRequestIdentity
   declaration : @rows.RowDeclaration
   page_bytes : Int32
+  http_access : NativeLocalHttpSourceAccess
   managed : @local.ClientInstalledManagedRun
   ledger : @resources.Ledger
   current : () -> Bool
@@ -242,6 +332,7 @@ pub(all) struct NativeLocalSiteKeyedOutcome {
   capture : @rows.RowKeyedSourceCapture?
   close : () -> Bool
   stopped : Bool
+  failure : NativeLocalSourceReadFailure?
 }
 
 ///|

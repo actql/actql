@@ -187,26 +187,6 @@ export async function boundConstructionActualFixture(t) {
     return {path, value, registration: 'salesforce', role, journalPath, publication,
       exchanges: () => api.seen().length};
   }
-  async function gcsProfile() {
-    const name = `gcs${++serial}`, siteProfilePath = join(root, `${name}-site.json`);
-    const path = join(root, `${name}-profile.json`), journalRoot = join(root, `${name}-journal`);
-    await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-gcs-site/0.1',
-      credentialAuthorityId: name, credentialKeyId: 'key', credentialPrivateKeyPath: keyPath,
-      environment: 'test', journalRoot, namespaceId: name, siteGeneration: 1,
-      siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN'}));
-    const value = {version: 'actql-installed-gcs-source/0.1', connectorId: name,
-      project: 'fixture-project', bucket: 'actql-fixture', prefix: 'test/', mediaType: 'application/pdf',
-      siteProfilePath, accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
-        account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
-          connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}),
-      limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-        maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
-        maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096}};
-    await writeFile(path, JSON.stringify(value));
-    const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'source', value);
-    assert.equal(entry.registration, 'gcs');
-    return {path, value, registration: 'gcs', journalPath: join(journalRoot, 'credential-journal.sqlite3')};
-  }
   async function githubProfile() {
     const {graphqlRoute} = await import('../../connectors/github/test/github-graphql.fixture.mjs');
     const world = {repositories: new Map([['R_original', {databaseId: 1296269,
@@ -339,7 +319,7 @@ export async function boundConstructionActualFixture(t) {
       throw failure;
     }
   }
-  return {profile, salesforceProfile, gcsProfile, githubProfile, metadataSourceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
+  return {profile, salesforceProfile, githubProfile, metadataSourceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
     baseEnvironmentWire,
     failCurrentBeforeNextConstruction() {
       assert.equal(currentFault, undefined);

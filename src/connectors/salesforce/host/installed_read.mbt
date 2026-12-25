@@ -111,21 +111,9 @@ pub fn recover_installed_salesforce_observation(
       return Err(ForeignBinding)
     _ => ()
   }
-  let binding : @catalog.CatalogObservationBinding = {
-    namespace_id: site.namespace_id,
-    principal: site.principal,
-    environment: site.environment,
-    connection_revision: site.connection_revision,
-    org_id: site.org_id,
-    site_key: site.site_key,
-    site_generation: site.site_generation,
-    connector_registration,
-    connector_revision,
-    resource_origin: site.resource_origin,
-    run_invocation_cid,
-    dispatch_request_cid,
-    sync_occurrence,
-  }
+  let binding = installed_salesforce_catalog_binding(
+    site, run_invocation_cid, dispatch_request_cid, sync_occurrence,
+  )
   // The retained bytes must reproduce the exact observation text, which
   // carries its binding: another Site's observation cannot match `binding`.
   @catalog.recover_named_catalog_observation(
@@ -375,4 +363,28 @@ pub fn prepare_installed_salesforce_row_acquisition(
   recheck_installed_salesforce_row_projection(
     declaration, acquisition, current, max_soql_bytes,
   ).map(plan => (plan, acquisition))
+}
+
+///|
+fn installed_salesforce_catalog_binding(
+  site : InstalledSalesforceSite,
+  run_invocation_cid : String,
+  dispatch_request_cid : String,
+  sync_occurrence : String,
+) -> @catalog.CatalogObservationBinding {
+  {
+    namespace_id: site.namespace_id,
+    principal: site.principal,
+    environment: site.environment,
+    connection_revision: site.connection_revision,
+    org_id: site.org_id,
+    site_key: site.site_key,
+    site_generation: site.site_generation,
+    connector_registration,
+    connector_revision,
+    resource_origin: site.resource_origin,
+    run_invocation_cid,
+    dispatch_request_cid,
+    sync_occurrence,
+  }
 }

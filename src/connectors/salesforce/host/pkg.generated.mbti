@@ -22,8 +22,6 @@ pub fn admit_installed_salesforce_effect_target(@installed_effect.InstalledHttpE
 
 pub fn admit_installed_salesforce_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
 
-pub fn admit_salesforce_source_definition(@client_local_host.InstalledHttpSourceAdoption, InstalledSalesforceSite, String) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
-
 pub fn decode_salesforce_effect_site(@decode_core.Cursor, String) -> (InstalledSalesforceSite, String, String)?
 
 pub fn effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, @source_value.ParseLimits, @catalog.ListLimits, @catalog.DescribeLimits, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, recovery_input_bytes? : Int32, recovery_source_nodes? : Int32?, recovery_preflight? : Bool, named_source_geometry? : @source_value.JsonSourceGeometry?) -> Array[@execution_relation.ExecutionCapacity]?
@@ -55,6 +53,8 @@ pub fn initialization_observation_construction_capacity(Array[String?], Int32, A
 pub fn initialization_original_construction_capacity(Array[String?], Int32, Array[Int32], Int32, Int32, Int32, @catalog.DescribeLimits, Int32, @catalog.DeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_catalog_connection(@catalog.CatalogObservationBinding) -> String?
+
+pub fn installed_salesforce_peek_codec(InstalledSalesforceSite, String, @catalog.DescribeLimits, Int32, @client_local_host.InstalledDiscoveryQueryRequest, @client_local_host.InstalledDiscoveryQuerySubject) -> Result[@client_local_host.InstalledDiscoveryQueryCodec, @client_local_host.InstalledDiscoveryQueryCodecIssue]
 
 pub fn installed_salesforce_query_preparation(InstalledSalesforceDeclaration, InstalledSalesforceQueryRoutes, @client_local_host.InstalledHttpSourceReadSelection, String, @catalog.DescribeLimits, Int32) -> Result[@client_local_host.InstalledHttpListPreparation, @client_local_host.InstalledHttpSourceCodecIssue]
 
@@ -109,8 +109,6 @@ pub fn salesforce_read_plan(SalesforceReadPreparation) -> @catalog.ReadProjectio
 pub fn salesforce_read_requirement(SalesforceReadPreparation) -> @query_planning.QueryRequirement
 
 pub fn salesforce_resource_inspection_request(String, Int32) -> Bool
-
-pub fn salesforce_resource_peek_subject(String, String, String, FixedArray[String], Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn salesforce_row_declaration(@catalog.StaticDeclaration) -> Result[@client_row_source_host.RowDeclaration, InstalledSalesforceIssue]
 

@@ -55,6 +55,7 @@ pub type JsPrepareInstalledHttpSource = (
   Bytes,
   JsInstalledSourceCredentialHeader,
   Double,
+  Int32,
   String,
   FixedArray[String],
   FixedArray[String],
@@ -96,6 +97,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
       )
     },
     sources=self.http_sources,
+    discoveries=self.http_discoveries,
     host_resolver=true,
     primitives=self.root_primitives,
   )
@@ -140,9 +142,6 @@ fn configured_http_source_transport(
       )
     _ => None
   }
-  let max_response = physical.max_response_bytes
-  let quantum = Int32::min(4096, max_response)
-  let reads = (max_response - 1) / quantum + 2
   let (name, prefix) = physical.authentication.header()
   let credential_header = js_installed_source_credential_header(name, prefix)
   () => {
@@ -150,7 +149,7 @@ fn configured_http_source_transport(
     let failed_credential : Ref[JsInstalledSourceCredentialResolution?] = Ref(
       None,
     )
-    let close = retry_site_physical_close(() => {
+    let return_physical = () => {
       @js_async.Promise::from_async(() => {
         if failed_credential.val is Some(resolution) {
           if !(js_return_failed_source_credential(resolution).wait() catch {
@@ -162,10 +161,15 @@ fn configured_http_source_transport(
         }
         match pending.val {
           None => true
-          Some(transport) => transport.stop()
+          Some(transport) if transport.stop() => {
+            pending.val = None
+            true
+          }
+          Some(_) => false
         }
       })
-    })
+    }
+    let close = retry_site_physical_close(return_physical)
     @installed_host.NativeLocalHttpSourceTransport::{
       resolve: async fn(scope, _, request) noraise {
         if command is Some(resolve) {
@@ -198,19 +202,27 @@ fn configured_http_source_transport(
         })
       },
       exchange: (_, source) => {
-        async fn(request, token, current) noraise {
+        async fn(request, token, response_bound, current) noraise {
+          guard response_bound <= physical.max_response_bytes else {
+            return Err(
+              @effect.DefinitelyNotSent(@js_http.InvalidOriginalHttpRequest),
+            )
+          }
+          let quantum = Int32::min(4096, response_bound)
+          let reads = (response_bound - 1) / quantum + 2
           let active : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
           let dispatch = original_credential_http_exchange(
             (request, verb, names, values, body) => {
               prepare(
                 physical.ca,
-                max_response,
+                response_bound,
                 request.max_request_bytes,
                 physical.origin,
                 request.url,
                 token,
                 credential_header,
                 request.expires_at_milliseconds.to_double(),
+                @client.INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS,
                 verb,
                 names,
                 values,
@@ -221,7 +233,7 @@ fn configured_http_source_transport(
               )
             },
             transport => pending.val = Some(transport),
-            max_response,
+            response_bound,
             quantum,
             reads,
             prepared=transport => active.val = Some(transport),
@@ -235,6 +247,7 @@ fn configured_http_source_transport(
       close: () => {
         (pending.val is None && failed_credential.val is None) || close()
       },
+      finish: () => return_physical().wait() catch { _ => false },
       failure: issue => {
         match issue {
           OriginalHttpBody(BodyByteLimit | BodyReadLimit) => ResponseLimit

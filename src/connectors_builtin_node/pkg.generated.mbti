@@ -1951,7 +1951,7 @@ pub fn client_program_direct_values_result_root_wire(@run_publication_host.Clien
 
 pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRequestEffectRunExplanation[ClientLocalPreparationInputOriginal], @run_publication.PublicationContract, Bool) -> Result[Unit, @client_local_host.ClientRequestStaticContextIssue]
 
-pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], (String) -> Bool, () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
+pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], (String) -> Bool, () -> Unit) -> @js_async.Promise[SalesforceDiscoveryReply]
 
 pub fn client_program_drain_duckdb_ordered_read(@native_engine.ClientDuckDBOrderedRead, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @client_row_source_host.RowHostIssue]]
 
@@ -11360,9 +11360,6 @@ pub type SalesforceDiscoveryDecision
 pub type SalesforceDiscoveryInput
 
 type SalesforceDiscoveryReply
-
-#external
-pub type SalesforcePeekOutput
 
 #external
 pub type SalesforceResourceInstallation

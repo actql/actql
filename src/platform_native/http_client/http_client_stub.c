@@ -240,6 +240,7 @@ typedef struct {
   size_t response_length;
   size_t response_capacity;
   int64_t max_response_bytes;
+  int32_t request_response_limit;
   long connect_timeout_ms;
   long operation_timeout_ms;
   long status;
@@ -613,22 +614,24 @@ static size_t actql_receive_response(
   if (size != 0 && count > SIZE_MAX / size) return 0;
   size_t length = size * count;
   if (length == 0) return 0;
-  if (client->response_length > (size_t)client->max_response_bytes ||
-      length > (size_t)client->max_response_bytes - client->response_length) {
+  size_t limit = client->request_response_limit > 0
+    ? (size_t)client->request_response_limit : (size_t)client->max_response_bytes;
+  if (client->response_length > limit ||
+      length > limit - client->response_length) {
     client->capacity_exceeded = true;
     return 0;
   }
   size_t required = client->response_length + length;
   if (required > client->response_capacity) {
     size_t capacity = client->response_capacity == 0
-      ? ((size_t)client->max_response_bytes < 4096
-        ? (size_t)client->max_response_bytes
+      ? (limit < 4096
+        ? limit
         : 4096)
       : client->response_capacity;
     while (capacity < required) {
       size_t next = capacity > SIZE_MAX / 2 ? required : capacity * 2;
-      if (next > (size_t)client->max_response_bytes) {
-        next = (size_t)client->max_response_bytes;
+      if (next > limit) {
+        next = limit;
       }
       if (next <= capacity) {
         next = required;
@@ -2176,7 +2179,7 @@ int32_t actql_native_http_client_request_with_bearer(
   moonbit_bytes_t headers, int32_t headers_length,
   moonbit_bytes_t body, int32_t body_length,
   moonbit_bytes_t operand, int32_t operand_length, int32_t material,
-  int32_t max_secret_bytes,
+  int32_t max_secret_bytes, int32_t max_response_bytes,
   moonbit_bytes_t ca, int32_t ca_length, bool direct_origin,
   int64_t expires_at_milliseconds,
   bool capture_headers, void *header_state, actql_http_header_feed feed_header,
@@ -2193,6 +2196,7 @@ int32_t actql_native_http_client_request_with_bearer(
     .ca = {(void *)ca, ca_length > 0 ? (size_t)ca_length : 0, 0}, .direct_origin = direct_origin,
   };
   if (!before_send || !authorize_send || max_secret_bytes <= 0 ||
+      max_response_bytes < 0 || max_response_bytes > client->max_response_bytes ||
       client->authentication == ACTQL_HTTP_AUTH_PROJECTED_BEARER || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
     return 6;
@@ -2211,10 +2215,12 @@ int32_t actql_native_http_client_request_with_bearer(
   }
   char *path = resolved ? NULL : actql_copy_text(operand, operand_length);
   char *request_target = target_length > 0 ? actql_copy_text(target, target_length) : NULL;
+  client->request_response_limit = max_response_bytes;
   int32_t result = (resolved || path) && (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, path, NULL, &selected,
       true, expires_at_milliseconds, capture_headers ? &capture : NULL, false, NULL, &guard) : 6;
+  client->request_response_limit = 0;
   free(request_target);
   free(path);
   actql_http_end_request(client);

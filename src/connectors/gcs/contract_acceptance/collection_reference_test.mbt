@@ -198,3 +198,150 @@ test "GCS equal collection bytes never replace the original issuer authorization
     is Err(@original.ReferenceRejected(@admitted.IssuerRejected)),
   )
 }
+
+///|
+test "GCS collection issuance borrows the same adopted Environment and current Site issuer" {
+  let source = @gcs.restore_gcs_read_catalog(
+    {
+      connector: "storage",
+      project: "fixture-project",
+      bucket: "actql-fixture",
+      prefix: "test/e\u0301/",
+      media_type: "application/pdf",
+    },
+    {
+      listing_items: 3,
+      examined_items: 9,
+      pages: 4,
+      attempts: 4,
+      listing_bytes: 32768,
+      duration_ms: 10000,
+      path_bytes: 1024,
+      page_bytes: 8192,
+    },
+    true,
+    (_, _) => true,
+  ).unwrap()
+  let original = source
+    .prepare_upload_collection("sha256:" + "a".repeat(64), (_, _) => true)
+    .unwrap()
+  let catalog = @json.parse(original.catalog)
+  guard catalog is Object(fields) &&
+    fields["commands"] is Array(commands) &&
+    fields["contracts"] is Array(contracts) else {
+    abort("adopted command Catalog")
+  }
+  let (schemas, capabilities) = @row.row_declaration_evidence_members(
+    source.declaration,
+  )
+  let read_members = (members : Array[String]) => {
+    members.map(wire => @json.parse(wire))
+  }
+  let environment_fields : Map[String, Json] = Map([
+    ("version", Json("actql-check-environment/0.1")),
+    ("schema_snapshots", Json::array(body_sorted(read_members(schemas)))),
+    (
+      "connector_capabilities",
+      Json::array(body_sorted(read_members(capabilities))),
+    ),
+    ("mapping_contracts", Json::array([@json.parse(original.mapping)])),
+    (
+      "source_views",
+      Json::array(body_sorted(read_members(source.declaration.view_bodies))),
+    ),
+    ("command_contracts", Json::array(body_sorted(commands))),
+    ("model_task_contracts", Json::array([])),
+    ("contract_registry", Json::array(body_sorted(contracts))),
+    ("connector_catalogs", Json::array([catalog])),
+    ("host_policy_profile", Json::object(Map([]))),
+    (
+      "connector_manifest",
+      {
+        "version": "actql-connectors/0.1",
+        "connectors": [@json.parse(source.declaration.manifest_entry)],
+      },
+    ),
+  ])
+  let expected = cid(Json::object(environment_fields))
+  environment_fields["evidence_bundle_cid"] = Json(expected)
+  let bytes = @utf8.encode(canonical(Json::object(environment_fields)))
+  let read = () => @environment.read(bytes, expected, caps()).unwrap()
+  let environment = read()
+  let pair = collection_pair(environment)
+  let wire = @gcs.object_collection_resource_json(original.binding)
+  let invokes = Ref(0)
+  let active = Ref(true)
+  let issuer = @admitted.bind_reference_issuer(
+    (contract, value) => {
+      invokes.val += 1
+      @value.nonnull_resource_ref_kind(contract) == Some("file_collection") &&
+      value == wire
+    },
+    value => active.val && value == wire,
+  )
+  assert_true(
+    @original.issue_adopted_collection_reference(
+      original,
+      collection_pair(read()),
+      environment,
+      issuer,
+      reference_limits(),
+    )
+    is Err(ForeignSelection),
+  )
+  assert_eq(invokes.val, 0)
+  let checked = @original.issue_adopted_collection_reference(
+    original,
+    pair,
+    environment,
+    issuer,
+    reference_limits(),
+  ).unwrap()
+  assert_eq(invokes.val, 1)
+  let check_environment = @checked.checking_environment(
+    environment,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  )
+  let declaration : @publication.AdoptedStoreCommandDeclaration = {
+    target_ref: "connector://storage/objects",
+    mapping_ref: "mapping:storage.gcs.objects.upload.v1",
+    command_ref: "command:storage.gcs.upload.v1",
+    mapping_member_cid: "sha256:" + @sha.hex(@utf8.encode(original.mapping)),
+    catalog_member_cid: "sha256:" + @sha.hex(@utf8.encode(original.catalog)),
+    resource_kind: "file_collection",
+    resource_wire: wire,
+  }
+  let published = @publication.prepare_adopted_published_store_command(
+    check_environment, declaration,
+  ).unwrap()
+  let retained = published.issue(() => active.val).unwrap()
+  let unrelated = published.issue(() => true).unwrap()
+  assert_true(retained.borrow(unrelated.reference) is None)
+  let selected = retained.borrow(retained.reference).unwrap()
+  assert_true(
+    physical_equal(
+      @environment.member_environment(
+        @environment.mapping_shape_member(
+          @environment.store_command_mapping(selected),
+        ),
+      ),
+      environment,
+    ),
+  )
+  assert_true(
+    @publication.prepare_adopted_published_store_command(check_environment, {
+      ..declaration,
+      mapping_member_cid: "sha256:" + "f".repeat(64),
+    })
+    is Err(Publication),
+  )
+  guard checked.value is @admitted.Reference(reference) else {
+    abort("collection")
+  }
+  assert_eq(@admitted.reference_wire(reference), wire)
+  assert_true(@admitted.reference_available(reference))
+  active.val = false
+  assert_false(@admitted.reference_available(reference))
+  assert_true(retained.borrow(retained.reference) is None)
+}

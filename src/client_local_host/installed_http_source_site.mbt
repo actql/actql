@@ -2,6 +2,7 @@
 pub(all) enum InstalledHttpSiteConnection {
   ConnectorId
   SiteField(String)
+  ProfilePair(String, String)
   HttpsAuthorityAndSiteFields(Array[String])
 }
 
@@ -52,6 +53,7 @@ pub fn admit_installed_http_source_site_with_fields(
   site : @decode.Cursor,
   version : String,
   connector_fields : Array[String],
+  fixed_origin? : String,
 ) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue] {
   let text = @credential.installed_credential_site_text
   let fields = [
@@ -62,7 +64,7 @@ pub fn admit_installed_http_source_site_with_fields(
   fields.append(connector_fields)
   guard @decode.closed_object(site, fields) is Ok(fields) &&
     text(fields, "version") == Some(version) &&
-    text(fields, "apiOrigin") is Some(origin) &&
+    installed_source_site_origin(fields, fixed_origin) is Some(origin) &&
     canonical_installed_http_source_origin(origin) &&
     @credential.InstalledCredentialSite::admit(fields, path => {
       path.has_prefix("/")
@@ -99,5 +101,19 @@ fn installed_http_source_environment_secret(
       }
       Ok(Some(name))
     }
+  }
+}
+
+///|
+fn installed_source_site_origin(
+  fields : @decode.ObjectView,
+  fixed : String?,
+) -> String? {
+  match @decode.field(fields, "apiOrigin") {
+    Missing => fixed
+    _ =>
+      @credential.installed_credential_site_text(fields, "apiOrigin").filter(actual => {
+        fixed.map_or(true, expected => actual == expected)
+      })
   }
 }

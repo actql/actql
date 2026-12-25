@@ -1,4 +1,8 @@
 ///|
+/// The shared transport request ceiling, also used by HTTP File Listing declarations.
+pub const INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS : Int32 = 30000
+
+///|
 pub(all) enum InstalledHttpSourceCodecIssue {
   ProviderQuotaExhausted
   RowBound
@@ -69,6 +73,17 @@ pub fn InstalledHttpSourceReadSelection::columns(self : Self) -> Array[String]? 
       Some(@row_source_host.row_acquisition_columns(acquisition))
     OriginalWholeRead(_, _, acquisition, _) =>
       Some(@row_source_host.row_input_acquisition_columns(acquisition))
+    SourceOccurrenceMismatch => None
+  }
+}
+
+///|
+pub fn InstalledHttpSourceReadSelection::request_wire(self : Self) -> String? {
+  match self.selected {
+    OriginalQueryRead(_, _, acquisition, _) =>
+      @row_source_host.row_acquisition_request_wire(acquisition).to_option()
+    OriginalWholeRead(_, _, acquisition, _) =>
+      @row_source_host.row_input_acquisition_request_wire(acquisition).to_option()
     SourceOccurrenceMismatch => None
   }
 }
@@ -182,7 +197,7 @@ pub struct InstalledHttpSourceProfile {
 
 ///|
 /// Admitted dimensions for sizing the codec and projecting the provider page.
-pub struct InstalledHttpSourceDimensions {
+pub(all) struct InstalledHttpSourceDimensions {
   response_bytes : Int32
   response_nodes : Int32
   response_depth : Int32
@@ -343,7 +358,10 @@ pub fn InstalledHttpSourceProfile::limits(
   @decode.closed_object_without(
     limits,
     names,
-    installed_http_source_dimension_fields + ["maxSecretBytes", "maxCaBytes"],
+    (installed_http_source_dimension_fields + ["maxSecretBytes", "maxCaBytes"]).filter(field => {
+        !names.contains(field)
+      },
+    ),
   ).map_err(_ => Limits)
 }
 
@@ -460,6 +478,7 @@ pub(all) enum InstalledHttpSourceProjection {
     InstalledHttpSourcePosition,
   )
   ContinueFollowup(InstalledHttpSourceRequest)
+  FileListing(@reader.FileListingPage)
   Rows(InstalledHttpSourcePage)
   TypedRows(InstalledHttpSourceTypedPage)
 }
@@ -480,6 +499,7 @@ pub fn installed_http_source_consumed(
 
 ///|
 priv enum InstalledHttpSourceRows {
+  ListingRows(Bytes)
   JsonRows(InstalledHttpSourcePage)
   ValueRows(InstalledHttpSourceTypedPage)
 }
@@ -586,6 +606,12 @@ pub(all) struct InstalledHttpSourceReadBounds {
 }
 
 ///|
+pub(all) struct InstalledHttpFileListingReceiver {
+  issuer : @admitted.ReferenceIssuer
+  monotonic_ms : () -> Int64
+}
+
+///|
 /// The caller retains the original Read for cleanup on either outcome.
 /// Both shapes admit the same response loop and bounded residual capture.
 pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
@@ -601,6 +627,8 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise,
   yield_turn : async () -> Bool noraise,
   keyless_resource? : String,
+  file_listing? : InstalledHttpFileListingReceiver,
+  reference_issuer? : @admitted.ReferenceIssuer,
 ) -> Result[
   @row_source_host.RowSourceCapture,
   InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
@@ -612,22 +640,42 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   let (read, started, borrow, provider) = match selected {
     OriginalQueryRead(read, _, acquisition, capacity) => {
       let provider = capacity.provider.map(selected => selected.1)
+      let started = match file_listing {
+        Some(_) =>
+          start_installed_source_read_listing_rows(
+            read,
+            acquisition,
+            provider,
+            nonce,
+            stop,
+            bounds.transfer_bytes,
+            bounds.execution_bytes,
+          )
+        None =>
+          start_installed_source_read_provider_rows(
+            read,
+            acquisition,
+            provider,
+            nonce,
+            stop,
+            bounds.transfer_bytes,
+            bounds.execution_bytes,
+          )
+      }
       (
         read,
-        start_installed_source_read_provider_rows(
-          read,
-          acquisition,
-          provider,
-          nonce,
-          stop,
-          bounds.transfer_bytes,
-          bounds.execution_bytes,
-        ),
+        started,
         run => @row_source_host.borrow_row_run_responses(run, acquisition),
         provider,
       )
     }
-    OriginalWholeRead(read, _, acquisition, capacity) =>
+    OriginalWholeRead(read, _, acquisition, capacity) => {
+      // Whole and ordinary reads share a constructor. Match the selected
+      // receiver before the codec is allowed to dispatch.
+      guard @row_source_host.row_input_acquisition_is_listing(acquisition) ==
+        (file_listing is Some(_)) else {
+        return Err(Read(ForeignOriginal))
+      }
       (
         read,
         start_installed_whole_source_read_rows(
@@ -642,17 +690,23 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
         run => @row_source_host.borrow_row_input_run_responses(run, acquisition),
         capacity.provider,
       )
+    }
     SourceOccurrenceMismatch => return Err(Read(ForeignOriginal))
   }
   let run = match started {
     Ok(value) => value
     Err(issue) => return Err(Read(issue))
   }
+  let issuer = match file_listing {
+    Some(listing) => Some(listing.issuer)
+    None => reference_issuer
+  }
   let responses = match
     @row_source_host.begin_row_run_with_page_limits(
       run,
       bounds.page,
       bounds.max_rows,
+      reference_issuer=issuer,
     )
     .bind(_ => borrow(run))
     .bind(borrow => {
@@ -669,7 +723,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   match
     drive_installed_http_source_pages(
       responses, codec, bind_request, exchange, bounds, provider, current, wait,
-      keys_required,
+      keys_required, file_listing, yield_turn,
     ) {
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
@@ -713,12 +767,26 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   current : () -> Bool,
   wait : async (Int64) -> Result[Unit, ExchangeIssue] noraise,
   keys_required : Bool,
+  file_listing : InstalledHttpFileListingReceiver?,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
   let (run, _) = match @row_source_host.row_run_response_original(borrow) {
     Ok(value) => value
     Err(issue) => return Err(Row(issue))
   }
   let check = () => if current() { Ok(()) } else { Err(SourceNotCurrent) }
+  let listing_start = file_listing.map(listing => (listing.monotonic_ms)())
+  let elapsed = () => {
+    guard file_listing is Some(listing) && listing_start is Some(start) else {
+      return -1L
+    }
+    let now = (listing.monotonic_ms)()
+    if start >= 0L && now >= start {
+      now - start
+    } else {
+      -1L
+    }
+  }
   let mut provider_capacity = initial_capacity
   let funded_capacity = Ref(initial_capacity)
   let mut retained_keys = 0L
@@ -832,6 +900,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     exhausted: remaining => remaining is Some(0L),
     keys: page => {
       match page {
+        ListingRows(_) => None
         JsonRows(page) => page.row_keys
         ValueRows(page) => page.row_keys
       }
@@ -895,6 +964,21 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       .map_err(issue => Codec(issue))
       .bind(consumed => {
         let projected = consumed.projection
+        if file_listing is Some(_) {
+          guard projected is FileListing(page) else {
+            return Err(ForeignResponse)
+          }
+          let wire = @reader.file_listing_page_wire(page, position.cursor)
+          guard wire.length() <= bounds.page.max_bytes else {
+            return Err(Row(Source(InvalidPage)))
+          }
+          let next = match page.next_token {
+            Some(cursor) => @reader.Position::Cursor(cursor)
+            None => @reader.Position::Done
+          }
+          // The original listing owns both examined and selected row counts.
+          return Ok(@reader.Rows(ListingRows(wire), 0, next, receipt.use_cid))
+        }
         let has_keys = match projected {
           Rows(page) => page.row_keys is Some(_)
           TypedRows(page) => page.row_keys is Some(_)
@@ -929,6 +1013,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           retained_key_units = units
         }
         match projected {
+          FileListing(_) => Err(ForeignResponse)
           Observation => Ok(@reader.Observation)
           ContinuePage => Ok(@reader.ContinuePage)
           Verified => Ok(@reader.Verified)
@@ -974,27 +1059,44 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     },
     async fn(
       request,
+      position,
       attempt,
     ) -> Result[
       (@http.Receipt, InstalledHttpSourceResponseEvidence),
       InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
     ] noraise {
-      match
-        @row_source_host.ensure_row_run_response_transfer_capacity(
-          borrow,
-          request.max_response_bytes.to_int64(),
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Row(issue))
+      if file_listing is None {
+        match
+          @row_source_host.ensure_row_run_response_transfer_capacity(
+            borrow,
+            request.max_response_bytes.to_int64(),
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(Row(issue))
+        }
       }
       exchange(
         request,
         attempt,
         () => {
           current() &&
-          @row_source_host.begin_row_run_response_attempt(borrow) is Ok(_)
+          @row_source_host.begin_row_run_response_attempt(borrow) is Ok(_) &&
+          (
+            file_listing is None ||
+            @row_source_host.begin_row_run_listing_request(
+              run,
+              position.cursor,
+              elapsed(),
+            )
+            is Ok(_)
+          )
         },
-        body => @row_source_host.charge_row_run_response_body(run, body),
+        body => {
+          match file_listing {
+            Some(_) => @row_source_host.charge_row_run_page(run, body)
+            None => @row_source_host.charge_row_run_response_body(run, body)
+          }
+        },
       )
       .map(evidence => {
         let (observation, charge) = evidence
@@ -1011,6 +1113,15 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       current: check,
       consume: (projected, evidence, _) => {
         let (accepted, expected) = match projected {
+          ListingRows(wire) =>
+            return receive_installed_http_listing(
+              run,
+              evidence.charge,
+              wire,
+              elapsed,
+              current,
+              yield_turn,
+            )
           JsonRows(page) =>
             (
               @row_source_host.accept_charged_row_run_page(
@@ -1052,7 +1163,11 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
       },
     },
-    max_pages=Some(bounds.max_pages),
+    max_pages=if file_listing is Some(_) {
+      None
+    } else {
+      Some(bounds.max_pages)
+    },
     retain_accepted=false,
   )
   match outcome {
@@ -1075,6 +1190,35 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: Allowance(RequestLimit), .. }) => Err(RequestLimit)
     Err({ issue: RateLimited(_), .. }) => Err(ProviderQuotaExhausted)
   }
+}
+
+///|
+async fn[CodecIssue, ExchangeIssue] receive_installed_http_listing(
+  run : @row_source_host.RowRun,
+  charge : @row_source_host.RowPageCharge,
+  wire : Bytes,
+  elapsed : () -> Int64,
+  current : () -> Bool,
+  yield_turn : async () -> Bool noraise,
+) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
+  match
+    @row_source_host.begin_charged_row_run_listing_page(
+      run,
+      charge,
+      wire,
+      elapsed(),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Row(issue))
+  }
+  while current() {
+    match @row_source_host.advance_row_run_listing_page(run, 64, elapsed()) {
+      Ok(ListingPageComplete(_)) => return Ok(())
+      Ok(ListingPageContinue(_)) => if !yield_turn() { break }
+      Err(issue) => return Err(Row(issue))
+    }
+  }
+  Err(SourceNotCurrent)
 }
 
 ///|

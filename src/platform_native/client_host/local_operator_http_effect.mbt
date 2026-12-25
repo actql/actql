@@ -548,6 +548,7 @@ fn select_native_registered_create_site(
       admitted,
       fields,
       connector_id,
+      profile,
     )
     is Some(subject) else {
     return Err(HttpSourceConfiguration(Site))

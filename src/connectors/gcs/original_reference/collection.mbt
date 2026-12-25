@@ -140,6 +140,55 @@ pub fn issue_collection_reference(
     declared.get("catalog") is Some(String(expected_catalog)) else {
     return Err(ForeignSelection)
   }
+  issue_collection_from_original_bodies(
+    original, selected, connector_id, expected_mapping, expected_catalog, issuer,
+    limits,
+  )
+}
+
+///|
+/// The adopted Read lends the exact Environment that supplied the original
+/// Mapping and Command. Only its Site's current issuer can issue the resource.
+pub fn issue_adopted_collection_reference(
+  original : @gcs.GcsAdoptedUploadCollection,
+  selected : @environment.StoreCommandBinding,
+  environment : @environment.WireEnvironment,
+  issuer : @admitted.ReferenceIssuer,
+  limits : CollectionReferenceLimits,
+) -> Result[@admitted.CheckedValue, CollectionReferenceIssue] {
+  if limits.max_bytes < 1 ||
+    limits.max_nodes < 1 ||
+    limits.max_depth < 1 ||
+    limits.max_work < 1 {
+    return Err(InvalidLimits)
+  }
+  let mapping = @environment.mapping_shape_member(
+    @environment.store_command_mapping(selected),
+  )
+  guard physical_equal(@environment.member_environment(mapping), environment) else {
+    return Err(ForeignSelection)
+  }
+  issue_collection_from_original_bodies(
+    original.binding,
+    selected,
+    original.connector,
+    original.mapping,
+    original.catalog,
+    issuer,
+    limits,
+  )
+}
+
+///|
+fn issue_collection_from_original_bodies(
+  original : @gcs.ObjectCollectionBinding,
+  selected : @environment.StoreCommandBinding,
+  connector_id : String,
+  expected_mapping : String,
+  expected_catalog : String,
+  issuer : @admitted.ReferenceIssuer,
+  limits : CollectionReferenceLimits,
+) -> Result[@admitted.CheckedValue, CollectionReferenceIssue] {
   let mapping = @environment.mapping_shape_member(
     @environment.store_command_mapping(selected),
   )

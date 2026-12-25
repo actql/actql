@@ -71,19 +71,12 @@ pub fn installed_http_list_catalog(
   for operation in related_operations {
     operations.push(operation)
   }
-  @row_source_host.generate_funded_relation_row_declaration(
+  prepare_installed_http_relation_declaration(
     connector_id,
     first.registration,
     first.revision,
     views,
-    units => {
-      guard @execution.preparation_representation_cost(units) is Some(bytes) &&
-        (adoption.fund)(bytes, bytes) else {
-        return Err(InstalledHttpSourceInstallationIssue::Limits)
-      }
-      Ok(())
-    },
-    _ => Profile,
+    adoption.fund,
   ).map(declaration => {
     catalog: AdoptedDeclaration(declaration),
     authentication: first.authentication,
@@ -194,4 +187,44 @@ fn installed_http_identity_observation(
       .bind(matches => if matches { Ok(()) } else { Err(IdentityMismatch) })
     },
   })
+}
+
+///|
+pub using @row_source_host {type RowDeclaration, type RowRelationViewSpec}
+
+///|
+/// Build the original declared views under the adopted configuration Read.
+pub fn prepare_installed_http_relation_declaration(
+  connector_id : String,
+  registration : String,
+  revision : String,
+  views : Array[RowRelationViewSpec],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[RowDeclaration, InstalledHttpSourceInstallationIssue] {
+  @row_source_host.generate_funded_relation_row_declaration(
+    connector_id,
+    registration,
+    revision,
+    views,
+    units => {
+      guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+        fund(bytes, bytes) else {
+        return Err(InstalledHttpSourceInstallationIssue::Limits)
+      }
+      Ok(())
+    },
+    _ => Profile,
+  )
+}
+
+///|
+/// Quote the reports retained by the existing File Listing receiver.
+pub fn installed_http_listing_report_capacity(
+  max_items : Int64,
+  report_text_bytes : Int64,
+  page_text_bytes : Int64,
+) -> @execution.ExecutionCapacity? {
+  @row_source_host.row_listing_report_inventory(
+    max_items, report_text_bytes, page_text_bytes,
+  )
 }

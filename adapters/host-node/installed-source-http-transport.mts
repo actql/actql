@@ -131,7 +131,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
   };
   const prepare = async (ca: Uint8Array | undefined, maxResponseBytes: number,
     maxRequestBytes: number, origin: string, url: string, credential: Uint8Array,
-    authentication: Readonly<{name: string; prefix: string}>, expiresAt: number, verb: string,
+    authentication: Readonly<{name: string; prefix: string}>, expiresAt: number, requestTimeoutMs: number, verb: string,
     names: readonly string[], values: readonly string[], observedHeaders: readonly string[],
     body: string): Promise<PreparedSourceTransport> => {
     if ((verb !== 'GET' && verb !== 'POST') || !url.startsWith(origin + '/') ||
@@ -155,8 +155,8 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
         maxBorrowedBackingBytes: Math.max(maxResponseBytes + httpsCredentialResponseHeaderByteLimit, maxBorrowedBackingBytes),
         maxReads: Math.max(2 * maxReads, parserReads),
       },
-      transportTimeouts: {connectMs: 5000, headersMs: 30000, bodyMs: 30000,
-        callMs: Math.max(1, Math.min(30000, expiresAt - Date.now()))},
+      transportTimeouts: {connectMs: 5000, headersMs: requestTimeoutMs, bodyMs: requestTimeoutMs,
+        callMs: Math.max(1, Math.min(requestTimeoutMs, expiresAt - Date.now()))},
     }, controller, async (bytes, expires) => {
       if (Date.now() >= expires) throw new TypeError('SourceCredentialExpired');
       const token = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('ascii');

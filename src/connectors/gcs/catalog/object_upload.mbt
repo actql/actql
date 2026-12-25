@@ -217,17 +217,7 @@ pub fn admit_object_upload_observation(
 
 ///|
 fn upload_crc32c(bytes : Bytes) -> String {
-  let mut crc : UInt32 = 0xffffffff
-  for byte in bytes {
-    crc = crc ^ byte.to_uint()
-    for _ in 0..<8 {
-      crc = (crc >> 1) ^ (if (crc & 1) == 1 { 0x82f63b78 } else { 0 })
-    }
-  }
-  crc = crc ^ 0xffffffff
-  @base64.encode(
-    Bytes::makei(4, index => (crc >> (24 - 8 * index)).to_byte()).exact_view(),
-  )
+  gcs_content_crc32c_text(gcs_content_crc32c_update(0xffffffff, bytes[:]))
 }
 
 ///|

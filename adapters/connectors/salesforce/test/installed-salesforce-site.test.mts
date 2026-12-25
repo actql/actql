@@ -226,28 +226,6 @@ test('metadata grants retain each original decision across the preceding Provide
     ['/services/data/v62.0/sobjects/Test_Record__c/describe']);
 });
 
-test('peek cannot sign a query grant after its original issuer closes during plan metadata', async t => {
-  let site: Site;
-  let grants = 0;
-  const setup = await installed(t, {async secret() {
-    await new Promise(resolve => setImmediate(resolve));
-    site.authorization.close();
-    return 'test-only-secret';
-  }});
-  site = await setup.load({openCredentialJournal(root, options) {
-    const journal = openSqliteCredentialJournal(root, options);
-    return {...journal, acceptGrant(...args) { grants++; return journal.acceptGrant(...args); }};
-  }});
-  const decision = await site.authorization.authorize('acquisition', {
-    connection: site.connection, resource: 'Test_Record__c', operation: 'read'}, {subjectCid: cid('5')});
-  const before = setup.org.seen.length;
-  await assert.rejects(site.peek({decision, resource: 'Test_Record__c',
-    fields: ['Id', 'Name'], maxRows: 1}), {code: 'AuthorizationDecisionScopeClosed'});
-  assert.equal(grants, 1);
-  assert.deepEqual(setup.org.seen.slice(before).map(item => item.path),
-    ['/services/data/v62.0/sobjects/Test_Record__c/describe']);
-});
-
 test('installed Salesforce Site syncs its Catalog under Host-issued grants',
   async t => {
     const setup = await installed(t);
@@ -539,114 +517,14 @@ test('installed Salesforce profile refuses incomplete or foreign settings',
       setup.org.orgId);
   });
 
-test('installed Salesforce peek reads a bounded prefix under its own grant',
-  async t => {
-    const setup = await installed(t);
-    const site = await setup.load();
-    const read = {connection: site.connection, resource: 'Test_Record__c',
-      operation: 'read'};
-    const decision = await site.authorization.authorize('acquisition', read,
-      {subjectCid: cid('8')});
-    const queries = () => setup.org.seen.filter(item =>
-      item.path!.startsWith('/services/data/v62.0/query'));
-    const preview = await site.peek({decision, resource: 'Test_Record__c',
-      fields: ['Id', 'Name'], maxRows: 2});
-    assert.equal(preview.rowsJson, JSON.stringify([
-      {Id: 'a00000000000001', Name: 'record-1'},
-      {Id: 'a00000000000002', Name: 'record-2'},
-    ]));
-    assert.equal(preview.limited, true);
-    // Id is not described as sortable here, so no order is imposed.
-    assert.equal(preview.order, 'provider');
-    assert.match(preview.observationCid, /^sha256:[0-9a-f]{64}$/u);
-    assert.deepEqual(queries().map(item => decodeURIComponent(item.path!)), [
-      '/services/data/v62.0/query?q=SELECT Id,Name FROM Test_Record__c LIMIT 2',
-    ]);
-    const all = await site.peek({decision, resource: 'Test_Record__c',
-      fields: ['Id'], maxRows: 5});
-    assert.equal(JSON.parse(all.rowsJson).length, 3);
-    assert.equal(all.limited, false);
-    // Only the installed gate's read dispatch for this Resource reads rows.
-    const sent = queries().length;
-    for (const forged of [undefined, {...decision}]) {
-      await assert.rejects(site.peek({decision: forged as NonNullable<Parameters<Site['peek']>[0]>['decision'],
-        resource: 'Test_Record__c', fields: ['Id'], maxRows: 1}),
-      {code: 'SalesforcePeekNotAuthorized'});
-    }
-    await assert.rejects(site.peek({decision, resource: 'Account',
-      fields: ['Id'], maxRows: 1}), {code: 'SalesforcePeekNotAuthorized'});
-    await assert.rejects(site.peek({decision, resource: 'Test_Record__c',
-      fields: ['Missing__c'], maxRows: 1}));
-    await assert.rejects(site.peek({decision, resource: 'Test_Record__c',
-      fields: ['Id'], maxRows: 201}), {code: 'InvalidSalesforcePeek'});
-    assert.equal(queries().length, sent);
-  });
-
-test('installed Salesforce peek states a typed value violation', async t => {
-  // A text field answered with a number.
-  const setup = await installed(t, {storedRecords: [
-    {Id: 'a00000000000001', Name: 12345} as unknown as NonNullable<FixtureOptions['storedRecords']>[number]]});
+test('whole-Catalog sync describes every selected Resource in a larger org', async t => {
+  const extraObjects = ['Account', 'Contact', 'Lead', 'Opportunity', 'Case'];
+  const setup = await installed(t, {extraObjects});
   const site = await setup.load();
-  const decision = await site.authorization.authorize('acquisition',
-    {connection: site.connection, resource: 'Test_Record__c',
-      operation: 'read'}, {subjectCid: cid('8')});
-  const failure = await site.peek({decision, resource: 'Test_Record__c',
-    fields: ['Id', 'Name'], maxRows: 2}).then(() => undefined, error => error);
-  assert.equal(failure?.code, 'SalesforceValueViolation', String(failure?.code));
-  assert.deepEqual(failure.violation, {expected_type: 'string',
-    field: 'Name', kind: 'type', resource: 'Test_Record__c'});
-  assert.equal(JSON.stringify(failure.violation).includes('12345'), false);
+  const full = await site.refreshCatalog({occurrence: 'full-sync'});
+  assert.equal(full.status, 'complete');
+  assert.equal(setup.org.seen.filter(item => item.path!.endsWith('/describe')).length, extraObjects.length + 1);
 });
-
-test('installed Salesforce peek describes only its Resource in a larger org',
-  async t => {
-    const extraObjects = ['Account', 'Contact', 'Lead', 'Opportunity',
-      'Case'];
-    const setup = await installed(t, {extraObjects});
-    const site = await setup.load();
-    const decision = await site.authorization.authorize('acquisition', {
-      connection: site.connection, resource: 'Test_Record__c',
-      operation: 'read'}, {subjectCid: cid('9')});
-    const before = setup.org.seen.length;
-    const preview = await site.peek({decision, resource: 'Test_Record__c',
-      fields: ['Id'], maxRows: 2});
-    assert.equal(JSON.parse(preview.rowsJson).length, 2);
-    // The plan and the recheck each describe only the previewed Resource,
-    // then one query; the sObject listing is never read.
-    assert.deepEqual(setup.org.seen.slice(before).map(item =>
-      decodeURIComponent(item.path!)), [
-      '/services/data/v62.0/sobjects/Test_Record__c/describe',
-      '/services/data/v62.0/sobjects/Test_Record__c/describe',
-      '/services/data/v62.0/query?q=SELECT Id FROM Test_Record__c LIMIT 2',
-    ]);
-    // A whole-Catalog sync still describes every selected object.
-    const fullStart = setup.org.seen.length;
-    const full = await site.refreshCatalog({occurrence: 'full-sync'});
-    assert.equal(full.status, 'complete');
-    assert.equal(setup.org.seen.slice(fullStart).filter(item =>
-      item.path!.endsWith('/describe')).length, extraObjects.length + 1);
-  });
-
-test('installed Salesforce peek orders by Id only where Id is sortable',
-  async t => {
-    const setup = await installed(t, {idSortable: true,
-      storedOrder: [3, 1, 2]});
-    const site = await setup.load();
-    const decision = await site.authorization.authorize('acquisition', {
-      connection: site.connection, resource: 'Test_Record__c',
-      operation: 'read'}, {subjectCid: cid('a')});
-    const preview = await site.peek({decision, resource: 'Test_Record__c',
-      fields: ['Id'], maxRows: 2});
-    assert.equal(preview.order, 'id');
-    assert.equal(preview.rowsJson, JSON.stringify([{Id: 'a00000000000001'},
-      {Id: 'a00000000000002'}]));
-    assert.equal(preview.limited, true);
-    assert.deepEqual(setup.org.seen.filter(item =>
-      item.path!.startsWith('/services/data/v62.0/query'))
-      .map(item => decodeURIComponent(item.path!)), [
-      '/services/data/v62.0/query?q=SELECT Id FROM Test_Record__c ORDER BY Id LIMIT 2',
-    ]);
-  });
 
 test('a targeted Catalog sync is never a complete Catalog', async t => {
   const setup = await installed(t, {extraObjects: ['Account']});

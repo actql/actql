@@ -1,13 +1,13 @@
-import {runtimeField, runtimeIsError} from '../../../host-common/compiler-binding.generated.mjs';
-import {checked} from '../../../host-common/runtime-result.mjs';
-import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import {syncSalesforceCatalog} from './salesforce-catalog-sync.mjs';
+import {runtimeField, runtimeIsError} from '../../../../host-common/compiler-binding.generated.mjs';
+import {checked} from '../../../../host-common/runtime-result.mjs';
+import {callHttpsCredentialResource} from '../../../../site-node/https-credential-resource.mjs';
+import {syncSalesforceCatalog} from '../../site/salesforce-catalog-sync.mjs';
 import {invocationBindingsMatch, invokeScopedCredentialOperation,
   ownInvocationAuthorization, ownInvocationContext} from
-  '../../../host-common/owned-invocation-context.mjs';
+  '../../../../host-common/owned-invocation-context.mjs';
 
 import type {SalesforceCatalogRequest, SalesforceCatalogRuntime, SalesforceCatalogScope, SalesforceReadAuthorization,
-  SalesforceReadCall} from './salesforce-catalog-sync.mjs';
+  SalesforceReadCall} from '../../site/salesforce-catalog-sync.mjs';
 
 type QueryLimits = Readonly<{maxBytes: number; maxNodes: number; maxDepth: number; maxRows: number;
   maxLocatorUnits: number; maxPages: number; maxTotalRows: number}>;

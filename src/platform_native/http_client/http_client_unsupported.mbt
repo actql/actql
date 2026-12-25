@@ -150,6 +150,7 @@ pub fn Client::request_with_bearer(
   request_target~ : @io.CredentialRequestTarget? = None,
   response_headers~ : @io.CredentialResponseHeaderNames? = None,
   max_secret_bytes~ : Int32 = 8192,
+  max_response_bytes~ : Int32? = None,
   before_send~ : () -> Bool = () => true,
   adopted_ca~ : Bytes? = None,
   direct_origin~ : Bool = false,
@@ -158,6 +159,7 @@ pub fn Client::request_with_bearer(
   ignore(request_target)
   ignore(response_headers)
   ignore(max_secret_bytes)
+  ignore(max_response_bytes)
   ignore(before_send)
   ignore(adopted_ca)
   ignore(direct_origin)

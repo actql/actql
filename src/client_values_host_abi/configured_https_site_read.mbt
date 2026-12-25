@@ -195,33 +195,6 @@ fn configured_https_keyed_target(
 }
 
 ///|
-fn configured_https_keyed_row_acquisition(
-  input : @installed_host.NativeLocalSiteKeyedRequest,
-) -> Result[@rows.RowKeyedAcquisition, @rows.RowHostIssue] {
-  guard @host.client_keyed_request_value(input.request, input.acquisition)
-    is Some(original) else {
-    return Err(InvalidState)
-  }
-  @rows.prepare_keyed_row_acquisition(
-    @host.client_keyed_acquisition_owner(input.acquisition),
-    @host.client_keyed_acquisition_facts(input.acquisition),
-    original,
-    input.declaration,
-    @client.installed_keyed_row_limits(
-      input.page_bytes,
-      input.page_bytes,
-      1000000,
-    ),
-    input_available=Some(() => {
-      @host.client_keyed_request_matches_acquisition(
-        input.request,
-        input.acquisition,
-      )
-    }),
-  )
-}
-
-///|
 extern "js" fn NodeConfiguredHttpsSite::read_keyed_original(
   self : Self,
   source : String,
@@ -391,6 +364,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
 ) -> @installed_host.NativeLocalSiteSources? {
   guard self.supplied() else { return None }
   Some({
+    collections: [],
     describe: source => {
       let original = self.describe_original(source)
       guard original.supplied() else { return None }
@@ -506,7 +480,7 @@ fn NodeConfiguredHttpsSite::physical_ports(
           input.current,
           configured_https_keyed_source_facts,
           () => configured_https_keyed_target(input),
-          () => configured_https_keyed_row_acquisition(input),
+          () => input.row_acquisition(),
           configured_https_original_keyed_rows(),
           () => @js_async.Promise::from_async(async fn() { (input.locate)() }),
           input.charge_verification,
@@ -514,20 +488,33 @@ fn NodeConfiguredHttpsSite::physical_ports(
           input.issuer,
         )
         .wait() catch {
-          _ => return { capture: None, close: () => false, stopped: false, }
+          _ =>
+            return {
+              capture: None,
+              close: () => false,
+              stopped: false,
+              failure: None,
+            }
         }
       original.read_fields(
-        (capture, close) => { capture: Some(capture), close, stopped: false, },
+        (capture, close) => {
+          capture: Some(capture),
+          close,
+          stopped: false,
+          failure: None,
+        },
         (capture, close) => {
           capture: Some(capture),
           close: retry_site_physical_close(close),
           stopped: false,
+          failure: None,
         },
-        (close, stopped) => { capture: None, close, stopped, },
+        (close, stopped) => { capture: None, close, stopped, failure: None, },
         recover => {
           capture: None,
           close: retry_site_physical_close(recover),
           stopped: false,
+          failure: None,
         },
       )
     },
