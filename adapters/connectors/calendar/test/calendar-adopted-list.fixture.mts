@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import fs, {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import {createRequire} from 'node:module';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -372,32 +373,75 @@ async function testProjectCalendarReadoption(t: TestContext) {
   await native('adopt', '--json');
   const accountPath = join(directory, 'source', 'account.json');
   const account = await readFile(accountPath);
-  const {connect} = await connectInstalled();
-  const reference = await (async () => {
-    await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory}});
-    const submission = client.newSubmission({nonce: 'calendar-project-before'});
-    const execution = await client.startSource(oldQuery, {format: 'sql', submissionRef: submission});
-    assertClean(await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)}));
-    assert.deepEqual(await execution.result(resultName).all(), rows);
-    return {submission, run: execution.ref};
-  })();
+  const {ClientError, connect} = await connectInstalled();
+  const credentialPaths = new Set([join(scratch.path, 'calendar.token'),
+    join(await realpath(scratch.path), 'calendar.token')]);
+  const open = fs.open;
+  let credentialOpens = 0;
+  const credentials = t.mock.method(fs, 'open', (...args: Parameters<typeof open>) => {
+    const [path] = args;
+    if (typeof path === 'string' && credentialPaths.has(path)) credentialOpens++;
+    return open(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    credentials.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const runRecords = () => {
+    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('client_runs', 'client_run_execution_decisions')
+        ORDER BY namespace, record_key`).all();
+    } finally {
+      journal.close();
+    }
+  };
   const oneRead = [null, cursor];
-  assert.deepEqual(requests(), oneRead);
-
-  await connections('new_calendar');
-  const before = await native('check', 'old.sql', '--format', 'sql', '--json');
-  assert.equal(JSON.parse(before.stdout).report.verdict, 'verified');
-  assert.match(before.stderr, /connections file has changed.*actql adopt/u);
-  {
+  const reference = await (async () => {
     await using oldSelection = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory}});
+    const submission = oldSelection.newSubmission({nonce: 'calendar-project-before'});
+    const execution = await oldSelection.startSource(oldQuery, {format: 'sql', submissionRef: submission});
+    const completed = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    assertClean(completed);
+    await assertSdkResult(execution);
+    assert.deepEqual(requests(), oneRead);
+    assert(credentialOpens > 0, 'The completed Run exercises the counted credential file');
+
+    await connections('new_calendar');
+    const before = await native('check', 'old.sql', '--format', 'sql', '--json');
+    assert.equal(JSON.parse(before.stdout).report.verdict, 'verified');
+    assert.match(before.stderr, /connections file has changed.*actql adopt/u);
     const pending = await oldSelection.check(newQuery, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert(pending.outcome !== 'completed' || pending.report.verdict !== 'verified');
-  }
-  assert.deepEqual(requests(), oneRead);
+    assert.deepEqual(requests(), oneRead);
 
-  await native('adopt', '--json');
+    const adopted = native('adopt', '--json');
+    assert.notEqual(adopted.child.pid, process.pid);
+    await adopted;
+    const saved = runRecords();
+    assert(saved.some(record => record.namespace === 'client_runs'));
+    const credentialBaseline = credentialOpens;
+    const stale = oldSelection.newSubmission({nonce: 'calendar-project-stale'});
+    await assert.rejects(oldSelection.startSource(oldQuery, {format: 'sql', submissionRef: stale}), error => {
+      assert(error instanceof ClientError);
+      t.diagnostic(`Stale selection submission: ${error.code}`);
+      return true;
+    });
+    assert.deepEqual(runRecords(), saved, 'The stale submission creates no Run or execution decision');
+
+    const retained = await oldSelection.attach(execution.ref);
+    assert.deepEqual(retained.ref, execution.ref);
+    const status = await retained.status();
+    assertClean(status);
+    assert.equal(status.run_id, completed.run_id);
+    await assertSdkResult(retained);
+    assert.equal(credentialOpens, credentialBaseline, 'The stale submission and retained read borrow no credential');
+    assert.deepEqual(requests(), oneRead);
+    return {submission, run: execution.ref};
+  })();
   assert.deepEqual(await readFile(accountPath), account, 'The adopted Account original is unchanged');
   const after = await native('check', 'new.sql', '--format', 'sql', '--json');
   assert.equal(JSON.parse(after.stdout).report.verdict, 'verified');
