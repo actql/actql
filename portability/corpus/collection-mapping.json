@@ -35,8 +35,7 @@
       "write_fields": ["text"], "permissions": ["fixture:append"]
     }],
     "required_permissions": [],
-    "minimum_approval": "required",
     "row_mapping": {"text": {"field": "text", "null_behavior": "reject"}},
-    "mapping_contract_cid": "sha256:fb15dda7caef48734eb9d0a2c74256f7da999e92199c70ed076703801df59cb7"
+    "mapping_contract_cid": "sha256:a9f30ac14bbc60a338f8c49d5efd1be981c22e2bc1da61d2a10682257550166d"
   }
 }

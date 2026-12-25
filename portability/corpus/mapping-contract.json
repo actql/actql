@@ -42,14 +42,13 @@
       }
     ],
     "required_permissions": [],
-    "minimum_approval": "none",
     "row_mapping": {
       "Name": {
         "field": "name",
         "null_behavior": "reject"
       }
     },
-    "mapping_contract_cid": "sha256:07267191c48e2a8492eabdd29aa77f4ffbc00ade1878980bf5c2d30d004dea2e"
+    "mapping_contract_cid": "sha256:14cbbd94fb917d7dd57a0cba8f9f4791e3a4e4794d4a3e1119bf9346b23e6966"
   },
   "connector_manifest_entry": {
     "connector": "crm",
