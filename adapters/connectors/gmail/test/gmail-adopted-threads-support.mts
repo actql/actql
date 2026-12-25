@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import type {TestContext} from 'node:test';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {RunState} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -20,6 +20,7 @@ assert(installedConsumer);
 export const consumer = installedConsumer;
 export const resolveInstalled = createRequire(join(consumer, 'package.json')).resolve;
 const local = new URL('.', pathToFileURL(resolveInstalled('@actql/local-node')));
+export const installedLocalRuntime = fileURLToPath(new URL('_build/local-runtime', local));
 const {connect}: typeof import('@actql/node') = await import(pathToFileURL(resolveInstalled('@actql/node')).href);
 const mailbox = 'support+box@example.test';
 const item = 'a/+';
@@ -71,16 +72,20 @@ async function sourceEnvironment() {
 }
 
 export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
-  onFirstList?: () => Promise<void>) {
+  onFirstList?: () => Promise<void>, artifactDirectory?: string) {
   const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(binary);
-  const runtime = dirname(dirname(binary));
-  const [nativeArtifact, sdkArtifact] = await Promise.all([
-    readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
-    readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
-  ]);
-  assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
-  assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
+  const runtime = artifactDirectory ?? dirname(dirname(binary));
+  const nativeArtifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  if (artifactDirectory === undefined) {
+    const sdkArtifact = JSON.parse(await readFile(join(installedLocalRuntime, 'artifact.json'), 'utf8'));
+    assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
+    assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
+  } else {
+    // The staged adopter is a standalone executable. Match it to the supplied runtime.
+    const executable = await readFile(binary);
+    assert.equal(createHash('sha256').update(executable).digest('hex'), nativeArtifact.binarySha256);
+  }
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-gmail-adopted-', label: 'Adopted Gmail threads'});
   const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: [
     {method: 'GET', pathname: collection, async handle(request) {

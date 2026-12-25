@@ -12,7 +12,7 @@ import {promisify} from 'node:util';
 import type {RunReference, RunState} from '@actql/sdk';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {unorderedSourceTarget} from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
-import {adoptGmail, assertTerminal, connect, continuation, list, metadata, resolveInstalled, rows, sdkSql}
+import {adoptGmail, assertTerminal, connect, continuation, installedLocalRuntime, list, metadata, resolveInstalled, rows, sdkSql}
   from './gmail-adopted-threads-support.mjs';
 
 const invoke = promisify(execFile);
@@ -40,7 +40,7 @@ test('stock Native wait SIGKILL leaves both adopted Gmail Runs intact', async t 
     firstPage = false;
     held.resolve();
     await release.promise;
-  });
+  }, installedLocalRuntime);
   t.after(() => scratch.close());
   const requests = () => provider.seen().map(request => unorderedSourceTarget(request.path ?? ''));
   const tls = await fixtureCertificates(scratch.path);
