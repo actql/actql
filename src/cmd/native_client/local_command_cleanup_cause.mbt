@@ -663,6 +663,8 @@ fn command_preparation_cleanup_cause(
       match cause {
         InvalidInput => "InvalidInput"
         MockProjectInput(refusal) => refusal.code()
+        ProjectSourceConnection(issue) =>
+          @local_host.local_project_source_connection_code(issue)
         ConfigurationLimit => "ConfigurationLimit"
         Configuration(_) => "Configuration"
         HttpSourceConfiguration(issue) =>

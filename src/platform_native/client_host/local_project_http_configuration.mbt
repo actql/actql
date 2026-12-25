@@ -61,14 +61,12 @@ pub fn prepare_native_local_project_http_configuration(
 }
 
 ///|
-/// The installed reader sees the same Site and profile as other Host Sources.
-pub fn NativeLocalProjectHttpConfiguration::admit(
+fn NativeLocalProjectHttpConfiguration::prepare_profile(
   self : Self,
-  site : @local.InstalledHttpSourceSiteRead,
   connector_id : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  @local.InstalledHttpSourceAdmission,
+  (@local.InstalledHttpSourceProfile, @decode.Cursor),
   NativeLocalProjectHttpConfigurationIssue,
 ] {
   let connection = self.connection
@@ -94,13 +92,32 @@ pub fn NativeLocalProjectHttpConfiguration::admit(
       return Err(ProjectHttpConstructionCapacity)
     _ => return Err(RegisteredReader(Profile))
   }
-  (self.reader.admit)(
-    {
-      profile: @local.installed_http_source_profile(
+  Ok(
+    (
+      @local.installed_http_source_profile(
         profile_cursor,
         origin_units=connection.origin.length(),
       ),
-      origin: connection.origin,
+      profile_cursor,
+    ),
+  )
+}
+
+///|
+/// The installed reader sees the same Site and profile as other Host Sources.
+fn NativeLocalProjectHttpConfiguration::admit_with_profile(
+  self : Self,
+  site : @local.InstalledHttpSourceSiteRead,
+  profile : @local.InstalledHttpSourceProfile,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  NativeLocalProjectHttpConfigurationIssue,
+] {
+  (self.reader.admit)(
+    {
+      profile,
+      origin: self.connection.origin,
       site_fields: Map([]),
       files: Map([]),
       project_store_command: None,
@@ -108,4 +125,32 @@ pub fn NativeLocalProjectHttpConfiguration::admit(
     },
     site,
   ).map_err(issue => RegisteredReader(issue))
+}
+
+///|
+pub fn NativeLocalProjectHttpConfiguration::admit(
+  self : Self,
+  site : @local.InstalledHttpSourceSiteRead,
+  connector_id : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  NativeLocalProjectHttpConfigurationIssue,
+] {
+  self
+  .prepare_profile(connector_id, fund)
+  .bind(pair => self.admit_with_profile(site, pair.0, fund))
+}
+
+///|
+pub fn local_project_source_connection_code(
+  issue : @host.ClientProjectHttpConnectionIssue,
+) -> String {
+  let reason = match issue.reason {
+    Required => " is required"
+    Unexpected => " is unexpected"
+    Invalid => " is invalid"
+    Capacity => " exceeds the configuration capacity"
+  }
+  issue.path + reason
 }

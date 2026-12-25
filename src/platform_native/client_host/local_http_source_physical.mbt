@@ -114,7 +114,10 @@ fn NativeLocalHttpSourceCleanup::bind_key(
   self.bind_read_key(
     journal,
     original.site.credential,
-    original.site.public_key_path,
+    match original.project_signer {
+      Some(signer) => AdoptedProject(signer)
+      None => Installed(original.site.public_key_path)
+    },
     crypto,
     diagnostic_ceiling,
     primitives?,
@@ -122,11 +125,17 @@ fn NativeLocalHttpSourceCleanup::bind_key(
 }
 
 ///|
+priv enum NativeLocalHttpReadSigningMaterial {
+  Installed(String?)
+  AdoptedProject(NativeLocalProjectSourceSigner)
+}
+
+///|
 fn NativeLocalHttpSourceCleanup::bind_read_key(
   self : Self,
   journal : NativeLocalJournalCapture,
   site : @credential.InstalledCredentialSite,
-  public_key_path : String?,
+  material : NativeLocalHttpReadSigningMaterial,
   crypto : @crypto.Library,
   diagnostic_ceiling : Int32,
   primitives? : @filesystem.LocalRootPrimitives,
@@ -138,32 +147,48 @@ fn NativeLocalHttpSourceCleanup::bind_read_key(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let expected = match public_key_path {
-    None => None
-    Some(path) =>
-      match
-        self.read_configured_file(
-          journal,
-          path,
-          Some(8192L),
-          diagnostic_ceiling,
-          primitives?,
-        ) {
-        Ok(bytes) =>
-          Some(@utf8.decode(bytes)) catch {
-            _ => return Err(InvalidInput)
+  let key_and_public = match material {
+    AdoptedProject(signer) => {
+      guard journal.opening is JournalAcquired(host) else { return Err(Closed) }
+      signer.restore(host.session).map(key => (key, Some(signer.public_key)))
+    }
+    Installed(public_key_path) => {
+      let expected = match public_key_path {
+        None => None
+        Some(path) =>
+          match
+            self.read_configured_file(
+              journal,
+              path,
+              Some(8192L),
+              diagnostic_ceiling,
+              primitives?,
+            ) {
+            Ok(bytes) =>
+              Some(@utf8.decode(bytes)) catch {
+                _ => return Err(InvalidInput)
+              }
+            Err(issue) => return Err(issue)
           }
-        Err(issue) => return Err(issue)
       }
+      self
+      .open_named_file(
+        site.signing_key_path,
+        diagnostic_ceiling,
+        true,
+        primitives,
+      )
+      .bind(pair => {
+        pair.0
+        .adopt_private_file_projection(pair.1)
+        .map_err(issue => Filesystem(issue))
+      })
+      .map(key => (key, expected))
+    }
   }
-  self
-  .open_named_file(site.signing_key_path, diagnostic_ceiling, true, primitives)
+  key_and_public
   .bind(pair => {
-    pair.0
-    .adopt_private_file_projection(pair.1)
-    .map_err(issue => Filesystem(issue))
-  })
-  .bind(key => {
+    let (key, expected) = pair
     crypto
     .project_original_ed25519_public_spki(key, expected, close => {
       self.retain(close)

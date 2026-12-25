@@ -686,7 +686,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
     .bind_read_key(
       journal,
       site,
-      None,
+      Installed(None),
       policy.crypto,
       self.diagnostic_ceiling,
       primitives?,

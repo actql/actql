@@ -30,6 +30,7 @@ pub struct NativeLocalHttpSourceOriginal {
   priv listing_resource : String?
   priv keyed_content : @local.InstalledHttpKeyedContent?
   priv collection : @source_publication.AdoptedPublishedStoreCommand?
+  priv project_signer : NativeLocalProjectSourceSigner?
   priv keyless_resource : String?
 }
 
@@ -684,6 +685,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     site,
     profile,
     profile_cursor,
+    project_signer: None,
     principal: document.principal,
     revision: registration.name + version[version_separator:].to_owned(),
     max_ca_bytes,
@@ -712,6 +714,7 @@ priv struct NativeLocalHttpSourcePreparation {
   site : @local.InstalledHttpSourceSite
   profile : @local.InstalledHttpSourceProfile
   profile_cursor : @decode.Cursor
+  project_signer : NativeLocalProjectSourceSigner?
   principal : String
   revision : String
   max_ca_bytes : Int64?
@@ -819,6 +822,7 @@ fn finish_native_local_http_source_preparation(
     listing_resource: admitted.listing.map(listing => listing.0),
     keyed_content: admitted.keyed_content,
     collection: admitted.collection,
+    project_signer: input.project_signer,
     keyless_resource: match admitted.keyless_resource {
       Some(_) as selected => selected
       None => registration.keyless_resource

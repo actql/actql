@@ -70,6 +70,8 @@ fn local_publisher_adoption_issue_code(
   match issue {
     InvalidInput => "InvalidInput"
     MockProjectInput(refusal) => refusal.code()
+    ProjectSourceConnection(issue) =>
+      @local_host.local_project_source_connection_code(issue)
     ConfigurationLimit => "ConfigurationLimit"
     Configuration(_) => "Configuration"
     HttpSourceConfiguration(issue) =>

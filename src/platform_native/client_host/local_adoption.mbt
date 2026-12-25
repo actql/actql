@@ -56,6 +56,7 @@ struct NativeLocalAdoptionSession {
 pub(all) enum NativeLocalAdoptionIssue {
   InvalidInput
   MockProjectInput(NativeLocalMockProjectRefusal)
+  ProjectSourceConnection(@host.ClientProjectHttpConnectionIssue)
   ConfigurationLimit
   Configuration(@authorization.ConfigurationIssue)
   HttpSourceConfiguration(@local.InstalledHttpSourceInstallationIssue)

@@ -53,13 +53,18 @@ test "explicit project source adoption selects new bytes in the same Store" {
   let saved = reopened.database.read("client_local_settings", key).unwrap()
   let current = local_project_source_original_data(reopened, saved, None).unwrap()
   assert_eq(
-    local_project_source_original_wire(reopened, current, _ => true).unwrap(),
+    local_project_source_original_wire(reopened, current.document, _ => true).unwrap(),
     second,
   )
   assert_eq(
-    local_project_source_original_wire(reopened, first_original, _ => true).unwrap(),
+    local_project_source_original_wire(reopened, first_original.document, _ => {
+      true
+    }).unwrap(),
     first,
   )
+  assert_eq(current.signer.public_key, first_original.signer.public_key)
+  assert_eq(current.signer.projection, first_original.signer.projection)
+  assert_true(current.signer.restore(reopened.session) is Ok(_))
   assert_eq(reopened.adoption_body, original_adoption)
   assert_eq(reopened.session.source_body, original_account)
   reopened.close().unwrap()
@@ -97,11 +102,15 @@ test "explicit project adoption retries an interrupted stage at the original inp
     .read("client_local_settings", local_project_source_selection_key)
     .unwrap()
   let original = local_project_source_original_data(reopened, row, None).unwrap()
-  let document = local_project_source_original_wire(reopened, original, _ => {
+  let document = local_project_source_original_wire(
+    reopened,
+    original.document,
+    _ => true,
+  ).unwrap()
+  assert_eq(@utf8.encode(document), body)
+  let selected = local_project_source_selection(document, original, (_, _) => {
     true
   }).unwrap()
-  assert_eq(@utf8.encode(document), body)
-  let selected = local_project_source_selection(document, cid, (_, _) => true).unwrap()
   assert_eq(selected.directory, "/project")
   assert_eq(selected.connections.original_wire(), wire)
   assert_eq(selected.selection_cid, cid)
