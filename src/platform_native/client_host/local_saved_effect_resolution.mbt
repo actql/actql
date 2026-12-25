@@ -158,9 +158,17 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
     Err(issue) => return Err(issue)
   }
   let decided_at = match
-    @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()) {
-    Some(value) => value
-    None => return Err(SavedResolutionUnavailable)
+    self.initial_effect_signing_time(
+      original.checkpoint.artifact.checkpoint_cid,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(Some(value)) => value
+    Ok(None) =>
+      match
+        @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()) {
+        Some(value) => value
+        None => return Err(SavedResolutionUnavailable)
+      }
   }
   let initial = match
     host.restore_initial_signing_original(capture=Some(self.capture)) {

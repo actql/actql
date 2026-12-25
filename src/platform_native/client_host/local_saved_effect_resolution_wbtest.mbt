@@ -171,3 +171,34 @@ test "Native saved decision construction measures actual escaped originals witho
     assert_true(bytes < limits.max_wire_bytes)
   }
 }
+
+///|
+test "saved Effect signer borrows the original decision clock field" {
+  let original = "2026-10-10T04:00:00.123Z"
+  let resolution = "{\"decision\":\"rejected\",\"decided_at\":\"" +
+    original +
+    "\"}"
+  let approval = "{\"compatibility_approval\":{\"approved_at\":\"" +
+    original +
+    "\"}}"
+  assert_eq(
+    read_saved_effect_signing_time(resolution, None, "decided_at").unwrap(),
+    original,
+  )
+  assert_eq(
+    read_saved_effect_signing_time(
+      approval,
+      Some("compatibility_approval"),
+      "approved_at",
+    ).unwrap(),
+    original,
+  )
+  assert_true(
+    read_saved_effect_signing_time(approval, None, "decided_at")
+    is Err(CustodyLost),
+  )
+  assert_true(
+    read_saved_effect_signing_time("{\"decided_at\":42}", None, "decided_at")
+    is Err(CustodyLost),
+  )
+}
