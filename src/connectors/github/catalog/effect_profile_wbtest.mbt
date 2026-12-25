@@ -45,18 +45,15 @@ test "profiles sharing one GitHub repository only own their authored Mapping" {
       $|{"target_ref":"connector://gh-shared/issue_comments","row_mapping":{"body":{"field":"\{body}","null_behavior":"reject"},"subject_id":{"field":"node_id","null_behavior":"reject"}}}
     cursor(wire)
   }
-  let site = cursor(
-    (
-      #|{"version":"actql-installed-github-site/0.1","apiOrigin":"https://api.github.com","owner":"example","repo":"project","namespaceId":"workspace","environment":"test","siteKey":"site","siteGeneration":1,"credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/test/key","journalRoot":"/test/journal","tokenEnvironment":"GITHUB_TOKEN"}
-    ),
-  )
   let target : @installed_effect.InstalledHttpEffectTargetInput = {
     profile: profile("comment"),
-    site,
-    account: b"{}",
-    authority: "issuer",
-    connection: "github:api.github.com/example/project",
-    origin: "https://api.github.com",
+    site: {
+      origin: "https://api.github.com",
+      fields: {
+        "owner": cursor(Json("example").stringify()),
+        "repo": cursor(Json("project").stringify()),
+      },
+    },
     resource: "issue_comments",
   }
   let first = admit_installed_comment_target(target).unwrap()
@@ -72,16 +69,10 @@ test "profiles sharing one GitHub repository only own their authored Mapping" {
   assert_eq(resource, "issues")
   assert_eq(read.operation, "github:graphql:read")
   assert_true(
-    admit_installed_comment_target({ ..target, account: b"[]", }) is None,
-  )
-  assert_true(
-    admit_installed_comment_target({ ..target, authority: "other", }) is None,
-  )
-  assert_true(
-    admit_installed_comment_target({ ..target, connection: "other", }) is None,
-  )
-  assert_true(
-    admit_installed_comment_target({ ..target, origin: "https://other.test", })
+    admit_installed_comment_target({
+      ..target,
+      site: { ..target.site, fields: {}, },
+    })
     is None,
   )
 }

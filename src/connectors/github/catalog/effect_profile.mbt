@@ -137,22 +137,6 @@ fn original_comment_profile_write(
 }
 
 ///|
-/// Admit the authored mapping and check the exact current Account original.
-/// The caller still owns selecting and checking the two configuration paths.
-pub fn read_installed_comment_profile(
-  cursor : @decode.Cursor,
-  current_account : Bytes,
-) -> InstalledCommentProfile? {
-  guard installed_repository_field_text(cursor, "accountConfigurationWire")
-    is Some(account) &&
-    !account.is_empty() &&
-    @utf8.encode(account) == current_account else {
-    return None
-  }
-  read_comment_profile(cursor)
-}
-
-///|
 fn read_comment_profile(cursor : @decode.Cursor) -> InstalledCommentProfile? {
   guard @decode.closed_object(cursor, [
       "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
@@ -216,66 +200,48 @@ pub fn InstalledCommentProfile::owns_create_mapping(
 }
 
 ///|
-fn selected_installed_comment_site(
-  profile : @decode.Cursor,
-  site : @decode.Cursor,
-  account : Bytes,
-) -> (InstalledSiteIdentity, InstalledCommentProfile)? {
-  guard read_installed_site(
-      site,
-      origin => @credential.valid_origin(origin) && !origin.contains("\\"),
-      path => path.has_prefix("/"),
-    )
-    is Ok(site) &&
-    read_installed_comment_profile(profile, account) is Some(profile) else {
-    return None
-  }
-  Some((site, profile))
+pub fn admit_installed_comment_originals(
+  cursor : @decode.Cursor,
+) -> @installed_effect.InstalledHttpEffectOriginals? {
+  read_comment_profile(cursor).map(profile => {
+    site_path: profile.site_path,
+    publication_path: profile.publication_path,
+    publication_matches: (site, published) => {
+      guard installed_comment_repository(site) is Some((owner, repo)) else {
+        return false
+      }
+      read_installed_repository_publication(
+        published,
+        site.origin,
+        owner,
+        repo,
+        profile.connector_id,
+      )
+      is Ok(_)
+    },
+  })
 }
 
 ///|
-pub fn admit_installed_comment_originals(
-  cursor : @decode.Cursor,
-  account : Bytes,
-) -> @installed_effect.InstalledHttpEffectOriginals? {
-  read_installed_comment_profile(cursor, account).map(profile => {
-    site_path: profile.site_path,
-    publication_path: profile.publication_path,
-    credential_authority: (site, published) => {
-      guard read_installed_site(
-          site,
-          origin => @credential.valid_origin(origin) && !origin.contains("\\"),
-          path => path.has_prefix("/"),
-        )
-        is Ok(identity) &&
-        read_installed_repository_publication(
-          published,
-          identity.origin,
-          identity.owner,
-          identity.repo,
-          profile.connector_id,
-        )
-        is Ok(_) else {
-        return None
-      }
-      Some(identity.authority)
-    },
-  })
+fn installed_comment_repository(
+  site : @installed_effect.InstalledHttpEffectCreateSite,
+) -> (String, String)? {
+  guard site.fields.get("owner").bind(value => @decode.text(value).to_option())
+    is Some(owner) &&
+    site.fields.get("repo").bind(value => @decode.text(value).to_option())
+    is Some(repo) &&
+    repository_access_valid(owner, repo) else {
+    return None
+  }
+  Some((owner, repo))
 }
 
 ///|
 pub fn admit_installed_comment_target(
   input : @installed_effect.InstalledHttpEffectTargetInput,
 ) -> @installed_effect.InstalledHttpEffectTarget? {
-  guard selected_installed_comment_site(
-      input.profile,
-      input.site,
-      input.account,
-    )
-    is Some((site, profile)) &&
-    site.authority == input.authority &&
-    site.connection == input.connection &&
-    site.origin == input.origin else {
+  guard installed_comment_repository(input.site) is Some(_) &&
+    read_comment_profile(input.profile) is Some(profile) else {
     return None
   }
   Some({
@@ -299,30 +265,27 @@ fn installed_repository_field_text(
 ///|
 pub fn installed_comment_declaration(
   profile : @decode.Cursor,
-  site : @decode.Cursor,
+  site : @installed_effect.InstalledHttpEffectCreateSite,
   publication : @decode.Cursor,
-  account : Bytes,
-  visible : (String, String) -> Bool,
+  visible : (String) -> Bool,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   (@rows.RowDeclaration, Array[@rows.RowMapping])?,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard selected_installed_comment_site(profile, site, account)
-    is Some((site, profile)) &&
+  guard read_comment_profile(profile) is Some(profile) &&
+    installed_comment_repository(site) is Some((owner, repo)) &&
     read_installed_repository_publication(
       publication,
       site.origin,
-      site.owner,
-      site.repo,
+      owner,
+      repo,
       profile.connector_id,
     )
     is Ok(publication) else {
     return Err(InvalidConfiguration)
   }
-  let writes = profile.writes.filter(write => {
-    visible(site.connection, write.resource)
-  })
+  let writes = profile.writes.filter(write => visible(write.resource))
   if writes.is_empty() {
     return Ok(None)
   }

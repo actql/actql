@@ -395,9 +395,10 @@ fn select_local_operator_http_effect_originals(
         ).map(linked => { ..original, custody: LinkedSourceEffect(linked), })
       })
   }
-  if registration.bind(@http_effects.installed_create_registration)
-    is Some(create) {
-    guard (create.originals)(cursor, account) is Some(admitted) &&
+  if registration is Some(registration) &&
+    @http_effects.installed_create_registration(registration) is Some(create) {
+    guard registered_create_profile_account_matches(cursor, account) &&
+      (create.originals)(cursor) is Some(admitted) &&
       admitted.site_path == source_path + "/" + effect.site &&
       admitted.publication_path == source_path + "/" + effect.publication else {
       return Err(CustodyLost)
@@ -412,14 +413,26 @@ fn select_local_operator_http_effect_originals(
       }
     }
     return local_operator_http_effect_cursor(site.body, fund).bind(site => {
-      local_operator_http_effect_cursor(publication.body, fund, max_nodes=1024).bind(published => {
-          guard (admitted.credential_authority)(site, published)
-            is Some(authority) else {
-            return Err(CustodyLost)
-          }
-          check_local_http_effect_issuer(
-            issuer, authority, fund, issuer_subject,
-          ).map(_ => original)
+      select_native_registered_create_site(create, registration, cursor, site).bind(selected => {
+          let (site, fields) = selected
+          local_operator_http_effect_cursor(
+            publication.body,
+            fund,
+            max_nodes=1024,
+          ).bind(published => {
+            guard (admitted.publication_matches)(
+              { origin: site.origin, fields, },
+              published,
+            ) else {
+              return Err(CustodyLost)
+            }
+            check_local_http_effect_issuer(
+              issuer,
+              site.credential.issuer,
+              fund,
+              issuer_subject,
+            ).map(_ => original)
+          })
         },
       )
     })
