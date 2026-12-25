@@ -7,6 +7,14 @@ let hubspot_metadata_limit_fields : Array[String] = [
 ]
 
 ///|
+priv struct HubSpotSourceReadLimits {
+  max_properties : Int32
+  max_name_units : Int32
+  max_columns : Int32
+  max_objects : Int32
+}
+
+///|
 pub struct HubSpotInstalledProfile {
   connector_id : String
   portal_id : String
@@ -49,10 +57,15 @@ pub fn read_hubspot_source_profile(
     return Err(Profile)
   }
   guard original.dimensions is Some(size) else { return Err(Limits) }
-  let (max_properties, max_name_units, max_columns, max_objects) = match
+  let source_limits : HubSpotSourceReadLimits = match
     original.reader_defaults() {
     Some(policy) =>
-      (policy.catalog_fields, policy.name_bytes, policy.columns, policy.members)
+      {
+        max_properties: policy.catalog_fields,
+        max_name_units: policy.name_bytes,
+        max_columns: policy.columns,
+        max_objects: policy.members,
+      }
     None => {
       guard original.list_limits(hubspot_metadata_limit_fields) is Ok(limits) else {
         return Err(Limits)
@@ -68,10 +81,10 @@ pub fn read_hubspot_source_profile(
         positive("maxObjects") is Some(max_objects) else {
         return Err(Limits)
       }
-      (max_properties, max_name_units, max_columns, max_objects)
+      { max_properties, max_name_units, max_columns, max_objects, }
     }
   }
-  guard resource_count <= max_objects else { return Err(Limits) }
+  guard resource_count <= source_limits.max_objects else { return Err(Limits) }
   let resources : Map[String, String] = Map([])
   for index in 0..<resource_count {
     guard @decode.element_at(resource_list, index) is Some(entry) &&
@@ -90,15 +103,15 @@ pub fn read_hubspot_source_profile(
     portal_id,
     metadata_path,
     resources,
-    max_columns,
+    max_columns: source_limits.max_columns,
     declaration_bytes: size.declaration_bytes,
     declaration_nodes: size.declaration_nodes,
     metadata_limits: {
       max_bytes: size.response_bytes,
       max_nodes: size.response_nodes,
       max_depth: size.response_depth,
-      max_properties,
-      max_name_units,
+      max_properties: source_limits.max_properties,
+      max_name_units: source_limits.max_name_units,
     },
   })
 }

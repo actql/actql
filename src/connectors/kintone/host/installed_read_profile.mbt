@@ -8,6 +8,17 @@ let kintone_source_metadata_limits : Array[String] = [
 ]
 
 ///|
+priv struct KintoneSourceReadLimits {
+  max_fields : Int32
+  max_name_units : Int32
+  max_columns : Int32
+  max_cells : Int32
+  max_table_rows : Int32
+  max_value_depth : Int32
+  max_contract_pairs : Int32
+}
+
+///|
 priv struct KintoneSourceReadProfile {
   connector_id : String
   app_id : String
@@ -75,25 +86,17 @@ fn kintone_source_read_profile(
     cursor.dimensions is Some(size) else {
     return Err(Profile)
   }
-  let (
-    max_fields,
-    max_name_units,
-    max_columns,
-    max_cells,
-    max_table_rows,
-    max_value_depth,
-    max_contract_pairs,
-  ) = match cursor.reader_defaults() {
+  let source_limits : KintoneSourceReadLimits = match cursor.reader_defaults() {
     Some(policy) =>
-      (
-        policy.catalog_fields,
-        policy.name_bytes,
-        policy.columns,
-        policy.catalog_fields,
-        policy.limits.response_nodes,
-        policy.limits.wire_depth,
-        policy.limits.response_nodes,
-      )
+      {
+        max_fields: policy.catalog_fields,
+        max_name_units: policy.name_bytes,
+        max_columns: policy.columns,
+        max_cells: policy.catalog_fields,
+        max_table_rows: policy.limits.response_nodes,
+        max_value_depth: policy.limits.wire_depth,
+        max_contract_pairs: policy.limits.response_nodes,
+      }
     None => {
       guard cursor.list_limits(kintone_source_metadata_limits) is Ok(limits) else {
         return Err(Profile)
@@ -110,10 +113,15 @@ fn kintone_source_read_profile(
         positive("maxContractPairs") is Some(max_contract_pairs) else {
         return Err(Limits)
       }
-      (
-        max_fields, max_name_units, max_columns, max_cells, max_table_rows, max_value_depth,
+      {
+        max_fields,
+        max_name_units,
+        max_columns,
+        max_cells,
+        max_table_rows,
+        max_value_depth,
         max_contract_pairs,
-      )
+      }
     }
   }
   guard size.page_size <= 500 && size.request_bytes > 0 else {
@@ -129,23 +137,23 @@ fn kintone_source_read_profile(
       max_bytes: size.response_bytes,
       max_nodes: size.response_nodes,
       max_depth: size.response_depth,
-      max_fields,
-      max_name_units,
+      max_fields: source_limits.max_fields,
+      max_name_units: source_limits.max_name_units,
     },
     page: {
       max_bytes: size.response_bytes,
       max_nodes: size.response_nodes,
       max_depth: size.response_depth,
       max_rows: Int32::min(size.rows, size.page_size),
-      max_columns,
-      max_cells,
-      max_table_rows,
+      max_columns: source_limits.max_columns,
+      max_cells: source_limits.max_cells,
+      max_table_rows: source_limits.max_table_rows,
     },
     values: {
-      max_columns,
-      max_name_bytes: max_name_units,
+      max_columns: source_limits.max_columns,
+      max_name_bytes: source_limits.max_name_units,
       max_nodes: size.value_nodes,
-      max_depth: max_value_depth,
+      max_depth: source_limits.max_value_depth,
       max_text_bytes: size.value_text_bytes,
     },
     declaration: {
@@ -153,9 +161,9 @@ fn kintone_source_read_profile(
       max_nodes: size.declaration_nodes,
       max_depth: size.response_depth,
       max_views: 1,
-      max_fields: max_columns,
+      max_fields: source_limits.max_columns,
     },
-    max_contract_pairs,
+    max_contract_pairs: source_limits.max_contract_pairs,
     max_request_bytes: size.request_bytes,
   })
 }
