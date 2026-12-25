@@ -11,6 +11,7 @@ test "native HTTP gzip bounds concatenated members and checks their trailers" {
     return
   }
   let http = load_library(path).unwrap()
+  let has_tls_cleanup = retirement_fixture_has_tls_cleanup(http)
   let left = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x4b\x4c\x4a\x06\x00\xc2\x41\x24\x35\x03\x00\x00\x00"
   let right = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x4b\x49\x4d\x03\x00\x61\xe1\xc4\x0c\x03\x00\x00\x00"
   let joined = left + right
@@ -27,7 +28,7 @@ test "native HTTP gzip bounds concatenated members and checks their trailers" {
   assert_true(
     http.decode_gzip(Bytes::from_array(altered), 6) is Err(InvalidRequest),
   )
-  http.close_checked().unwrap()
+  require_constructor_library_retirement(http, has_tls_cleanup)
 }
 
 ///|
