@@ -410,7 +410,7 @@ test(`public ${entrance} LIST_FILES ${outcome}`, {timeout: 20000}, async t => {
   const terminal = await run.wait({signal});
   if (exceedsEvidence) {
     assert.equal(terminal.status, 'failed', inspect(terminal, {depth: 8}));
-    assert.equal(terminal.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.equal(terminal.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
     assert.equal(terminal.control?.physical_stop, 'confirmed');
     assert.equal(terminal.result_availability.files?.state, 'unavailable');
     assert.deepEqual(requests, [null, 'next'], 'the advertised third page is never requested');

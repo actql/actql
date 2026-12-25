@@ -330,8 +330,8 @@ fn native_local_http_source_charge_failure(
   issue : @rows.RowHostIssue,
 ) -> NativeLocalSourceReadFailure {
   match issue {
-    Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
-      HttpResponseLimit
+    Physical(RetentionLimit | ExecutionLimit | TransferLimit)
+    | Source(ListingLimit("source_evidence")) => HttpResponseLimit
     Physical(DurationLimit) | Source(ListingLimit("max_listing_duration_ms")) =>
       HttpDurationLimit
     _ => SourceUnavailable

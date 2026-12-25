@@ -42,3 +42,21 @@ test "a refused Source identity keeps the published unpublished-run diagnostic" 
     ("ACTQL_E_UNPUBLISHED_RUN", "Run ended before publication"),
   )
 }
+
+///|
+test "a File Listing evidence limit keeps the public Source capacity diagnostic" {
+  let issue : @local.InstalledHttpSourceIssue[
+    @local.InstalledHttpSourceCodecIssue,
+    Unit,
+  ] = Row(Source(ListingLimit("source_evidence")))
+  let failure = installed_http_source_failure(
+    issue,
+    installed_http_source_codec_failure,
+    _ => NativeLocalSourceReadFailure::SourceUnavailable,
+  ).unwrap()
+  assert_true(failure is HttpResponseLimit)
+  assert_eq(
+    failure.diagnostic(),
+    ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its response capacity"),
+  )
+}
