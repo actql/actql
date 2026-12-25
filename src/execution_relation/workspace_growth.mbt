@@ -152,6 +152,35 @@ fn workspace_already_funded(
 }
 
 ///|
+fn grow_workspace_slots(
+  growth : WorkspaceGrowth,
+  slots : Int32,
+  after_reservation : (() -> Bool)?,
+) -> Bool {
+  // This changes only the count backed by the task's prepaid structural
+  // slots. The new and previous structural contributions are both zero.
+  // Initial scalar usage is zero. Other live usage can increase only through
+  // grow_workspace and release can only make the exact request smaller.
+  if !growth.failed &&
+    !growth.busy &&
+    growth.slots >= 0 &&
+    growth.slots <= growth.initial_slots &&
+    slots >= 0 &&
+    slots <= growth.initial_slots &&
+    growth.initial_live >= 0L &&
+    growth.initial_live <= workspace_funding_safe_count &&
+    growth.logical >= 0L &&
+    growth.value_nodes >= 0L &&
+    growth.text >= 0L &&
+    growth.measured >= 0L {
+    growth.slots = slots
+    true
+  } else {
+    grow_workspace(growth, slots, growth.logical, after_reservation~)
+  }
+}
+
+///|
 fn grow_workspace(
   growth : WorkspaceGrowth,
   slots : Int32,

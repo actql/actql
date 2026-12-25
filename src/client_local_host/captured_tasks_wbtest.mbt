@@ -449,3 +449,117 @@ test "captured Common requirements refuse extra Sources Model and Effect profile
     is Err(EffectNotSupported("acquire")),
   )
 }
+
+///|
+test "whole file finalization observes actual work and fences before committing" {
+  for
+    (whole, cancel, expected) in [
+      (true, false, [0L, 1035L, 1200L]),
+      (true, true, [0L, 1035L]),
+      (false, false, [0L, 1200L]),
+    ] {
+    let completed_work = Ref(0L)
+    let committed = Ref(false)
+    let observations : Array[Int64] = []
+    let task : LocalValuesPreparedTask = {
+      advance_compute_original: _ => Ok(ComputeFinished),
+      finalization: Some({
+        rounds: 80,
+        observe_between_rounds: whole,
+        prepare: () => Ok(true),
+        advance: fn() {
+          completed_work.val += 15L
+          Ok({
+            complete: completed_work.val == 1200L,
+            waiting: false,
+            await_io: false,
+            settlement: None,
+            progress: completed_work.val,
+            work: 15L,
+          })
+        },
+      }),
+      current: fn() {
+        observations.push(completed_work.val)
+        !cancel || completed_work.val < 100L
+      },
+      complete_original: fn() {
+        committed.val = true
+        Ok(())
+      },
+      refuse: issue => {
+        issue,
+        task: Some(0),
+        cleanup: () => true,
+        cleaned: false,
+      },
+    }
+    let result = task.finalize()
+    assert_eq(observations, expected)
+    assert_eq(committed.val, !cancel)
+    if cancel {
+      guard result is Err(failure) else {
+        fail("retired finalization was committed")
+      }
+      assert_true(local_values_execution_failure_issue(failure) is Fenced)
+      assert_true(retry_local_values_execution_failure_cleanup(failure))
+    } else {
+      assert_true(result is Ok(_))
+    }
+  }
+}
+
+///|
+test "whole file task finalization observations follow work across ten times as many rows" {
+  let quantum = 16
+  let interval = whole_file_current_work()
+  let stages = 2
+  for rows in [3200, 32000] {
+    let observed = Ref(0)
+    let completed = Ref(0)
+    for _ in 0..<stages {
+      let work = Ref(0)
+      let last_observation = Ref(0)
+      let task : LocalValuesPreparedTask = {
+        advance_compute_original: _ => Ok(ComputeFinished),
+        finalization: Some({
+          rounds: rows / quantum,
+          observe_between_rounds: true,
+          prepare: () => Ok(true),
+          advance: fn() {
+            work.val += quantum
+            Ok({
+              complete: work.val == rows,
+              waiting: false,
+              await_io: false,
+              settlement: None,
+              progress: work.val.to_int64(),
+              work: quantum.to_int64(),
+            })
+          },
+        }),
+        current: fn() {
+          if work.val - last_observation.val > interval {
+            abort("a finalization observation exceeded its work interval")
+          }
+          last_observation.val = work.val
+          observed.val += 1
+          true
+        },
+        complete_original: fn() {
+          completed.val += 1
+          Ok(())
+        },
+        refuse: issue => {
+          issue,
+          task: None,
+          cleanup: () => true,
+          cleaned: false,
+        },
+      }
+      assert_true(task.finalize() is Ok(_))
+    }
+    assert_eq(completed.val, stages)
+    assert_eq(observed.val, stages * (2 + (rows - 1) / interval))
+  }
+}

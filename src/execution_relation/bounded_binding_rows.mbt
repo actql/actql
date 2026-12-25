@@ -875,6 +875,7 @@ priv struct BoundedBindingRowsState {
   input : FixedRelationRead
   available : () -> Bool
   scoped_projection : Bool
+  scoped_scalar_projection : Bool
   retired_after_reservation : Ref[Bool]
   bindings : @lower.PreparedBindings?
   predicate : @lower.Expression?
@@ -3745,7 +3746,7 @@ fn bounded_binding_rows_step(
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
         if state.scoped_projection {
-          if !(state.available)() {
+          if !state.scoped_scalar_projection && !(state.available)() {
             return fail_bounded_binding_rows(InvalidExecution, progress, used)
           }
           if @bounded.stop_requested(reader) is Some(reason) {
@@ -3983,6 +3984,9 @@ fn bounded_binding_rows_step(
       Terminal =>
         return fail_bounded_binding_rows(InvalidExecution, progress, used)
     }
+  }
+  if state.scoped_scalar_projection && !(state.available)() {
+    return fail_bounded_binding_rows(InvalidExecution, progress, used)
   }
   @bounded.Continue(progress, used)
 }
@@ -4707,6 +4711,11 @@ fn start_bounded_binding_rows_with_input(
     input,
     available,
     scoped_projection,
+    // Flat values cannot invoke a reference verifier. Keep the existing
+    // checks after reservation callbacks and before publishing the table.
+    scoped_scalar_projection: scoped_projection &&
+    flat_projection_storage_schema(input_schema) &&
+    flat_projection_storage_schema(output_schema),
     retired_after_reservation,
     bindings,
     predicate,

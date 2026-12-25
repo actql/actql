@@ -42,12 +42,7 @@ fn reserve_slots(w : RowWorkspace, count : Int32) -> Bool {
   }
   if w.growth is Some(growth) {
     if count > 2147483647 - growth.slots ||
-      !grow_workspace(
-        growth,
-        growth.slots + count,
-        growth.logical,
-        after_reservation=w.after_reservation,
-      ) {
+      !grow_workspace_slots(growth, growth.slots + count, w.after_reservation) {
       return false
     }
   }

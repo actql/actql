@@ -815,10 +815,16 @@ fn LocalValuesPreparedTask::finalize(
     }
     if pending {
       let mut complete = false
-      // Whole File work observes durable cancellation between physical slices.
-      for round in 0..<work.rounds {
-        if work.observe_between_rounds && round > 0 && !(self.current)() {
-          return Err((self.refuse)(Fenced))
+      // Keep the physical slices and bound; observe durable cancellation
+      // at the same work interval as the preceding Whole File handoff.
+      let interval = whole_file_current_work().to_int64()
+      let mut remaining = interval
+      for _ in 0..<work.rounds {
+        if work.observe_between_rounds && remaining <= 0L {
+          if !(self.current)() {
+            return Err((self.refuse)(Fenced))
+          }
+          remaining = interval
         }
         let progress = match (work.advance)() {
           Ok(value) => value
@@ -830,6 +836,9 @@ fn LocalValuesPreparedTask::finalize(
         }
         if progress.work <= 0L {
           break
+        }
+        if work.observe_between_rounds {
+          remaining -= progress.work
         }
       }
       if !(self.current)() {

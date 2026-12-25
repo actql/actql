@@ -808,3 +808,23 @@ test "restricted Source read wrappers keep opaque binding without granting avail
   assert_false(supplied_relation_read_available(second))
   assert_false(supplied_relation_read_available(original))
 }
+
+///|
+test "flat supplied projection refuses revoked input before publishing the table" {
+  let live = Ref(true)
+  let (_, execution, _) = long_supplied_projection_fixture(4098, current=() => {
+    live.val
+  })
+  assert_true(execution.state.scoped_scalar_projection)
+  assert_true(
+    advance_bounded_binding_rows(execution, 1).unwrap()
+    is BoundedBindingRowsContinue(..),
+  )
+  live.val = false
+  assert_true(
+    advance_bounded_binding_rows(execution, 1024).unwrap()
+    is BoundedBindingRowsFailed(InvalidExecution, ..),
+  )
+  assert_true(execution.state.rows.val is None)
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+}

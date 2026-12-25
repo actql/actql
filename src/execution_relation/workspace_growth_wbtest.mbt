@@ -639,3 +639,35 @@ test "workspace roots share prepayment without charging the same backing twice" 
   release_logical_root(budget, incremental).unwrap()
   assert_eq((budget.live, current_workspace_requirement(growth)), (0L, 0L))
 }
+
+///|
+test "workspace prepaid slot growth retains exact capacity and refusal" {
+  let requested : Array[Int64] = []
+  let growth = working_growth_fixture(bytes => {
+    requested.push(bytes)
+    Err(WorkspaceBudgetUnavailable)
+  })
+  let workspace = { ..row_workspace(10), growth: Some(growth), }
+  assert_true(reserve_slots(workspace, 4))
+  release_slots(workspace, 1)
+  assert_true(reserve_slots(workspace, 1))
+  assert_eq(requested, [])
+  assert_eq(current_workspace_requirement(growth), 0L)
+  assert_false(reserve_slots(workspace, 1))
+  assert_eq(requested, [execution_capacity_unit_bytes(CursorRootSlots)])
+  assert_eq(workspace.live, 4)
+  assert_eq(growth.slots, 4)
+  assert_true(growth.failed)
+}
+
+///|
+test "workspace prepaid slot growth refuses reentry without mutating slots" {
+  let growth = working_growth_fixture(_ => abort("already prepaid"))
+  let workspace = { ..row_workspace(10), growth: Some(growth), }
+  assert_true(reserve_slots(workspace, 1))
+  growth.busy = true
+  assert_false(reserve_slots(workspace, 1))
+  assert_eq(workspace.live, 1)
+  assert_eq(growth.slots, 1)
+  assert_true(growth.failed)
+}
