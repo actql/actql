@@ -131,6 +131,13 @@ pub type JsRunSourceCredentialCommand = (
 ) -> @js_async.Promise[Bytes?]
 
 ///|
+fn configured_http_source_body_reads(max_response_bytes : Int32) -> Int32 {
+  // Each successful data pull makes at least one byte of progress. The same
+  // response needs one final pull to observe EOF or prove a byte overflow.
+  Int64::min(max_response_bytes.to_int64() + 1L, 2147483647L).to_int()
+}
+
+///|
 fn InstalledLocalRuntime::bind_configured_http_sources(
   self : Self,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -283,7 +290,7 @@ fn configured_http_source_transport(
             )
           }
           let quantum = Int32::min(4096, response_bound)
-          let reads = (response_bound - 1) / quantum + 2
+          let reads = configured_http_source_body_reads(response_bound)
           let active : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
           let dispatch = original_credential_http_exchange(
             (request, verb, names, values, body) => {

@@ -1,0 +1,69 @@
+///|
+extern "js" fn fragmented_source_body(
+  overflow : Bool,
+  on_read : () -> Unit,
+  on_release : () -> Unit,
+) -> @js_http.JsPrepareOriginalHttp =
+  #| (overflow, onRead, onRelease) => async () => {
+  #|   const chunks = [[1, 2], [3, 4, 5, 6], [7, 8, 9]];
+  #|   if (overflow) chunks.push([10]);
+  #|   let next = 0;
+  #|   let released = false;
+  #|   return {
+  #|     async invoke() {
+  #|       return {status: 200, body: {getReader: () => ({
+  #|         async read() {
+  #|           onRead();
+  #|           if (next === chunks.length) return {done: true};
+  #|           return {done: false, value: Uint8Array.from(chunks[next++])};
+  #|         },
+  #|         releaseLock() { released = true; onRelease(); },
+  #|       })}};
+  #|     },
+  #|     async cleanup() { return released; },
+  #|   };
+  #| }
+
+///|
+async test "configured Source HTTP accepts short fragments at its exact body bound" {
+  let body_limit = 9
+  let request : @connector_io.Request = {
+    operation: "read",
+    path: "/resource",
+    verb: Get,
+    headers: [],
+    response_headers: [],
+    body: b"",
+    max_request_bytes: 0,
+    max_response_bytes: body_limit,
+  }
+  for overflow in [false, true] {
+    let reads = Ref(0)
+    let releases = Ref(0)
+    let observed = @js_http.observe_guarded_js_original_http(
+      request,
+      "original-use",
+      body_limit,
+      configured_http_source_body_reads(body_limit),
+      fragmented_source_body(overflow, () => reads.val += 1, () => {
+        releases.val += 1
+      }),
+      () => true,
+    )
+    assert_true(observed.entered)
+    assert_eq(reads.val, 4)
+    assert_eq(releases.val, 1)
+    assert_true(observed.observation.stopped)
+    if overflow {
+      assert_eq(observed.observation.received_body_bytes, 10L)
+      assert_true(
+        observed.observation.result is Err(OriginalHttpBody(BodyByteLimit)),
+      )
+    } else {
+      assert_eq(observed.observation.received_body_bytes, 9L)
+      let receipt = observed.observation.result.unwrap()
+      assert_eq(receipt.use_cid, "original-use")
+      assert_eq(receipt.response.body, b"\x01\x02\x03\x04\x05\x06\x07\x08\x09")
+    }
+  }
+}
