@@ -112,8 +112,7 @@ test "HTTP Source metadata operations require their own adopted resources" {
       operation("rows", NoMetadataAuthorization),
       operation("selected", SelectedMetadataResource),
     ],
-    codec: _ => Err(InvalidResponse),
-    async_query: None,
+    reader: Pages(_ => Err(InvalidResponse)),
   }
   let accepted = native_local_operator_settings_cursor(
     None,

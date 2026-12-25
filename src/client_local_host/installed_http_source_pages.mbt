@@ -436,20 +436,38 @@ pub fn installed_http_source_route_component(
 }
 
 ///|
+pub type InstalledHttpSourceResponseCapacity[Issue] = (
+  InstalledHttpSourceRequest,
+  InstalledHttpSourceAcceptedReply,
+) -> Result[@execution.ExecutionCapacity, Issue]
+
+///|
+pub(all) enum InstalledHttpSourceReaderFactory {
+  Pages(
+    (InstalledHttpSourceReadSelection) -> Result[
+      InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+      InstalledHttpSourceCodecIssue,
+    ],
+  )
+  AsyncQuery(
+    (InstalledHttpSourceReadSelection) -> Result[
+      (
+        InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue],
+        InstalledHttpSourceResponseCapacity[InstalledHttpSourceCodecIssue],
+      ),
+      InstalledHttpSourceCodecIssue,
+    ],
+  )
+}
+
+///|
 pub(all) struct InstalledHttpSourceDefinition {
   connector_id : String
   authentication : @http.RestAuth
   declaration : @row_source_host.RowDeclaration
   capacity : @execution.ExecutionCapacity
   operations : FixedArray[InstalledHttpSourceOperation]
-  codec : (InstalledHttpSourceReadSelection) -> Result[
-    InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
-    InstalledHttpSourceCodecIssue,
-  ]
-  async_query : ((InstalledHttpSourceReadSelection) -> Result[
-    InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue],
-    InstalledHttpSourceCodecIssue,
-  ])?
+  reader : InstalledHttpSourceReaderFactory
 }
 
 ///|
@@ -601,10 +619,7 @@ pub(all) struct InstalledHttpSourceCodec[Issue] {
   retire : (() -> Bool)?
   quota_refusal : InstalledHttpQuotaRefusal?
   // Price this response from the charged body before projecting it into rows.
-  response_capacity : ((
-    InstalledHttpSourceRequest,
-    InstalledHttpSourceAcceptedReply,
-  ) -> Result[@execution.ExecutionCapacity, Issue])?
+  response_capacity : InstalledHttpSourceResponseCapacity[Issue]?
   consume : (
     InstalledHttpSourceRequest,
     InstalledHttpSourceAcceptedReply,
@@ -615,6 +630,45 @@ pub(all) struct InstalledHttpSourceCodec[Issue] {
 ///|
 /// The credential owner calls enter at physical entry and gives receive the
 /// actual body before the original response's disclosure is checked.
+pub(all) enum InstalledHttpSourceReader[Issue] {
+  Pages(InstalledHttpSourceCodec[Issue])
+  AsyncQuery(
+    InstalledHttpAsyncQueryCodec[Issue],
+    InstalledHttpAsyncQueryRecord,
+    InstalledHttpSourceResponseCapacity[Issue],
+  )
+}
+
+///|
+pub fn[Issue] InstalledHttpSourceReader::map_response_capacity(
+  self : Self[Issue],
+  map : (InstalledHttpSourceResponseCapacity[Issue]) -> InstalledHttpSourceResponseCapacity[
+    Issue,
+  ],
+) -> Self[Issue] {
+  match self {
+    Pages(codec) =>
+      Pages({ ..codec, response_capacity: codec.response_capacity.map(map), })
+    AsyncQuery(codec, record, capacity) =>
+      AsyncQuery(codec, record, map(capacity))
+  }
+}
+
+///|
+pub fn[Issue] InstalledHttpSourceReader::retire(self : Self[Issue]) -> Bool {
+  match self {
+    Pages(codec) => codec.retire.map_or(true, retire => retire())
+    AsyncQuery(_) => true
+  }
+}
+
+///|
+priv enum InstalledHttpSourceDriver[Issue] {
+  Pages(InstalledHttpSourceCodec[Issue])
+  AsyncQuery(InstalledHttpAsyncQuery[Issue])
+}
+
+///|
 pub type InstalledHttpSourceExchange[Issue] = async (
   @http.Request,
   Int32,
@@ -652,7 +706,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   ledger : @resources.Ledger,
   nonce : String,
   bounds : InstalledHttpSourceReadBounds,
-  codec : InstalledHttpSourceCodec[CodecIssue],
+  reader : InstalledHttpSourceReader[CodecIssue],
   bind_request : (InstalledHttpSourceRequest) -> @http.Request?,
   exchange : InstalledHttpSourceExchange[ExchangeIssue],
   transport_closed : () -> Bool,
@@ -663,10 +717,6 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   file_listing? : InstalledHttpFileListingReceiver,
   reference_issuer? : @admitted.ReferenceIssuer,
   gzip? : InstalledHttpSourceGzip,
-  async_query? : (
-    InstalledHttpAsyncQueryCodec[CodecIssue],
-    InstalledHttpAsyncQueryRecord,
-  ),
 ) -> Result[
   @row_source_host.RowSourceCapture,
   InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
@@ -761,7 +811,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   match
     drive_installed_http_source_pages(
       responses,
-      codec,
+      reader,
       bind_request,
       exchange,
       bounds,
@@ -771,7 +821,6 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
       keys_required,
       file_listing,
       yield_turn,
-      async_query?,
       gzip?,
     ) {
     Ok(_) => settled.val = true
@@ -808,7 +857,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
 /// request and page codec, and the supplied exchange owns the physical send.
 async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   borrow : @row_source_host.RowRunResponseBorrow,
-  codec : InstalledHttpSourceCodec[CodecIssue],
+  reader : InstalledHttpSourceReader[CodecIssue],
   bind_request : (InstalledHttpSourceRequest) -> @http.Request?,
   exchange : InstalledHttpSourceExchange[ExchangeIssue],
   bounds : InstalledHttpSourceReadBounds,
@@ -819,22 +868,28 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   file_listing : InstalledHttpFileListingReceiver?,
   yield_turn : async () -> Bool noraise,
   gzip? : InstalledHttpSourceGzip,
-  async_query? : (
-    InstalledHttpAsyncQueryCodec[CodecIssue],
-    InstalledHttpAsyncQueryRecord,
-  ),
 ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
   let (run, _) = match @row_source_host.row_run_response_original(borrow) {
     Ok(value) => value
     Err(issue) => return Err(Row(issue))
   }
-  let query = async_query.map(value => {
-    InstalledHttpAsyncQuery::new(value.0, value.1, bounds.max_responses)
-  })
+  let (driver, response_capacity) : (
+    InstalledHttpSourceDriver[CodecIssue],
+    InstalledHttpSourceResponseCapacity[CodecIssue]?,
+  ) = match reader {
+    Pages(codec) => (Pages(codec), codec.response_capacity)
+    AsyncQuery(codec, record, capacity) =>
+      (
+        AsyncQuery(
+          InstalledHttpAsyncQuery::new(codec, record, bounds.max_responses),
+        ),
+        Some(capacity),
+      )
+  }
   let check = () => {
     if current() {
       Ok(())
-    } else if query is Some(job) && job.unresolved() {
+    } else if driver is AsyncQuery(job) && job.unresolved() {
       Err(AsyncQueryUnknown)
     } else {
       Err(SourceNotCurrent)
@@ -844,7 +899,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     match issue {
       State => ForeignResponse
       AttemptsExhausted =>
-        if query is Some(job) && job.unresolved() {
+        if driver is AsyncQuery(job) && job.unresolved() {
           AsyncQueryUnknown
         } else {
           RequestLimit
@@ -903,14 +958,13 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     .map(_ => funded_capacity.val = Some(capacity))
     .map_err(issue => Row(issue))
   }
-  let decode_body = fn(response : @http.Response) -> Result[
-    Bytes?,
-    InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
-  ] {
-    guard query is Some(_) else { return Ok(None) }
-    let encoding = response.headers.iter().find_first(header => {
-      header.0 == "content-encoding"
-    })
+  let decode_body = fn(
+    response : @http.Response,
+  ) -> Result[Bytes?, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] {
+    guard driver is AsyncQuery(_) else { return Ok(None) }
+    let encoding = response.headers
+      .iter()
+      .find_first(header => header.0 == "content-encoding")
     guard encoding is Some((_, encoding)) else { return Ok(None) }
     match @http.http_read_coding(encoding) {
       Some(Identity) => return Ok(None)
@@ -977,23 +1031,24 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           position.remaining_rows,
           remaining_observed_rows,
         )
-        if query is Some(job) {
-          return job.next(bind_request, remaining).map_err(query_issue)
+        match driver {
+          AsyncQuery(job) =>
+            job.next(bind_request, remaining).map_err(query_issue)
+          Pages(codec) =>
+            (codec.request)(position.cursor, remaining)
+            .map_err(issue => Codec(issue))
+            .bind(request => {
+              match request {
+                Some(request) => bind(request).map(request => Some(request))
+                None => Ok(None)
+              }
+            })
         }
-        (codec.request)(position.cursor, remaining)
-        .map_err(issue => Codec(issue))
-        .bind(request => {
-          match request {
-            Some(request) => bind(request).map(request => Some(request))
-            None => Ok(None)
-          }
-        })
       })
     },
     inspect: response => {
-      match (query, codec.quota_refusal) {
-        (Some(_), _) | (_, None) => Ok(None)
-        (None, Some(policy)) => {
+      match driver {
+        Pages({ quota_refusal: Some(policy), .. }) => {
           let remaining = @http.observed_http_unsigned_header(
             response.headers,
             policy.remaining_header,
@@ -1015,6 +1070,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             Ok(remaining)
           }
         }
+        _ => Ok(None)
       }
     },
     exhausted: remaining => remaining is Some(0L),
@@ -1036,7 +1092,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       } else {
         0L
       }
-      if query is None && observed.retry_after is Some(header) {
+      if driver is Pages(_) && observed.retry_after is Some(header) {
         if @http.choose_http_retry(
             ReadOnly,
             Received(receipt.response.status),
@@ -1055,7 +1111,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
       }
       guard (
-          query is Some(_) &&
+          driver is AsyncQuery(_) &&
           receipt.response.accepted &&
           receipt.response.status == 202
         ) ||
@@ -1064,7 +1120,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           () => receipt.response.status.to_double(),
           false,
         ) else {
-        if query is Some(job) && !job.refuse(receipt) {
+        if driver is AsyncQuery(job) && !job.refuse(receipt) {
           return Err(AsyncQueryUnknown)
         }
         return Err(HttpStatus(receipt.response.status))
@@ -1082,7 +1138,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         received_responses: bounds.max_responses - remaining,
         largest_received_body,
       }
-      if codec.response_capacity is Some(quote) {
+      if response_capacity is Some(quote) {
         let required = match quote(evidence.request, reply) {
           Ok(capacity) => capacity
           Err(issue) => return Err(Codec(issue))
@@ -1104,8 +1160,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
         provider_capacity = Some(required)
       }
-      let consumed = match query {
-        Some(job) =>
+      let consumed = match driver {
+        AsyncQuery(job) =>
           job
           .consume(reply, position.remaining_rows)
           .map_err(issue => {
@@ -1115,7 +1171,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
               _ => AsyncQueryUnknown
             }
           })
-        None =>
+        Pages(codec) =>
           (codec.consume)(evidence.request, reply, position.remaining_rows).map_err(issue => {
               Codec(issue)
             },
@@ -1152,8 +1208,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
         remaining_observed_rows -= count
         let keys = match projected {
-          TypedRows(page) if codec.response_capacity is Some(_) => page.row_keys
-          Rows(page) if codec.response_capacity is Some(_) => page.row_keys
+          TypedRows(page) if response_capacity is Some(_) => page.row_keys
+          Rows(page) if response_capacity is Some(_) => page.row_keys
           _ => None
         }
         if keys is Some(keys) && !keys.is_empty() {
@@ -1236,7 +1292,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           Err(issue) => return Err(Row(issue))
         }
       }
-      if query is Some(job) && !job.prepare_attempt(request) {
+      if driver is AsyncQuery(job) && !job.prepare_attempt(request) {
         return Err(AsyncQueryOriginalUnavailable)
       }
       exchange(
@@ -1245,7 +1301,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         () => {
           current() &&
           @row_source_host.begin_row_run_response_attempt(borrow) is Ok(_) &&
-          query.map_or(true, job => job.enter()) &&
+          (match driver {
+            Pages(_) => true
+            AsyncQuery(job) => job.enter()
+          }) &&
           (
             file_listing is None ||
             @row_source_host.begin_row_run_listing_request(
@@ -1273,8 +1332,8 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         (observation.response, { request, observation, charge, })
       })
       .map_err(issue => {
-        match query {
-          Some(job) if job.unresolved() => AsyncQueryUnknown
+        match driver {
+          AsyncQuery(job) if job.unresolved() => AsyncQueryUnknown
           _ => Exchange(issue)
         }
       })
@@ -1329,7 +1388,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             match delay {
               Some(delay) =>
                 wait(delay).map_err(issue => {
-                  if query is Some(job) && job.unresolved() {
+                  if driver is AsyncQuery(job) && job.unresolved() {
                     AsyncQueryUnknown
                   } else {
                     Exchange(issue)
@@ -1365,7 +1424,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: NestedFollowups | VerificationMismatch, .. }) =>
       Err(ForeignResponse)
     Err({ issue: Allowance(RequestLimit), .. }) =>
-      if query is Some(job) && job.unresolved() {
+      if driver is AsyncQuery(job) && job.unresolved() {
         Err(AsyncQueryUnknown)
       } else {
         Err(RequestLimit)

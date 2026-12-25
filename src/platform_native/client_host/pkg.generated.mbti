@@ -2968,9 +2968,8 @@ pub(all) struct NativeLocalHttpSourcePhysical {
 }
 
 pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
-  codec : @client_local_host.InstalledHttpSourceCodec[CodecIssue]
+  reader : @client_local_host.InstalledHttpSourceReader[CodecIssue]
   gzip : (Bytes, Int32) -> Result[Bytes, @client_local_host.InstalledHttpSourceCodecIssue]
-  async_query : (@client_local_host.InstalledHttpAsyncQueryCodec[CodecIssue], (@client_local_host.InstalledHttpAsyncQueryObservation) -> Bool)?
   bind_request : (@client_local_host.InstalledHttpSourceRequest) -> @connector_io.Request?
   exchange : async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(@client_local_host.InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise
   close : () -> Bool

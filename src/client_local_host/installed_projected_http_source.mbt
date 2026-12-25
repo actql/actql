@@ -36,6 +36,25 @@ pub struct InstalledProjectedHttpRead {
 }
 
 ///|
+priv enum InstalledProjectedHttpReaderFactory {
+  Pages(
+    (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[
+      (
+        InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+        @execution.ExecutionCapacity?,
+      ),
+      InstalledHttpSourceCodecIssue,
+    ],
+  )
+  AsyncQuery(
+    (InstalledHttpSourceReadSelection) -> Result[
+      InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue],
+      InstalledHttpSourceCodecIssue,
+    ],
+  )
+}
+
+///|
 fn installed_projected_read_bounds(
   limits : InstalledJsonSourceReaderLimits,
   request_bytes : Int32,
@@ -78,21 +97,12 @@ pub fn admit_installed_projected_http_async_query(
   ],
   metadata_limit_fields~ : Array[String],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  admit_installed_projected_http_source_with_layout(
+  admit_installed_projected_http_reader(
     adoption,
     definition,
-    (_, _) => Ok((
-      {
-        request: (_, _) => Err(InvalidResponse),
-        retire: None,
-        quota_refusal: None,
-        response_capacity: None,
-        consume: (_, _, _) => Err(InvalidResponse),
-      },
-      None,
-    )),
-    metadata_limit_fields~,
-  ).map(original => { ..original, async_query: Some(prepare), })
+    AsyncQuery(prepare),
+    metadata_limit_fields,
+  )
 }
 
 ///|
@@ -165,6 +175,21 @@ pub fn admit_installed_projected_http_source_with_layout(
     InstalledHttpSourceCodecIssue,
   ],
   metadata_limit_fields~ : Array[String] = [],
+) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  admit_installed_projected_http_reader(
+    adoption,
+    definition,
+    Pages(codec),
+    metadata_limit_fields,
+  )
+}
+
+///|
+fn admit_installed_projected_http_reader(
+  adoption : InstalledHttpSourceAdoption,
+  definition : InstalledProjectedHttpSource,
+  reader : InstalledProjectedHttpReaderFactory,
+  metadata_limit_fields : Array[String],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
   let limits = match
@@ -253,40 +278,64 @@ pub fn admit_installed_projected_http_source_with_layout(
     is Some(capacity) else {
     return Err(Limits)
   }
+  let project = fn(
+    selection : InstalledHttpSourceReadSelection,
+  ) -> Result[(Array[String], Int32), InstalledHttpSourceCodecIssue] {
+    guard selection.columns() is Some(columns) &&
+      selection.source_identity() is Some((source_ref, _)) &&
+      @row_source_host.row_declaration_view(declaration, source_ref)
+      is Some(view) else {
+      return Err(InvalidResponse)
+    }
+    // Acquisition projection may omit keys that the checked physical
+    // view still decodes. Reserve that view's width alongside key storage.
+    Ok((columns, view.fields.length()))
+  }
+  let reader : InstalledHttpSourceReaderFactory = match reader {
+    Pages(prepare) =>
+      Pages(selection => {
+        project(selection).bind(selected => {
+          let (columns, physical_columns) = selected
+          let projection = {
+            columns,
+            column_contract: index => selection.column_contract(index),
+            limits,
+            bounds: installed_projected_read_bounds(limits, size.request_bytes),
+          }
+          prepare(selection, projection).map(prepared => {
+            let (codec, layout) = prepared
+            installed_with_projected_response_accounting(
+              { ..codec, quota_refusal: definition.quota_refusal, },
+              limits,
+              physical_columns,
+              size.request_bytes,
+              (_, _) => Ok(layout),
+            )
+          })
+        })
+      })
+    AsyncQuery(prepare) =>
+      AsyncQuery(selection => {
+        project(selection).bind(selected => {
+          prepare(selection).map(codec => {
+            let quote = installed_projected_response_accountant(
+              limits,
+              selected.1,
+              size.request_bytes,
+              (_, _) => Ok(None),
+            )
+            (codec, quote)
+          })
+        })
+      })
+  }
   Ok({
     connector_id: declaration.connector_id,
     authentication: definition.authentication,
     declaration,
     capacity,
     operations: definition.operations,
-    async_query: None,
-    codec: selection => {
-      guard selection.columns() is Some(columns) &&
-        selection.source_identity() is Some((source_ref, _)) &&
-        @row_source_host.row_declaration_view(declaration, source_ref)
-        is Some(view) else {
-        return Err(InvalidResponse)
-      }
-      // Acquisition projection may omit keys that the checked physical
-      // view still decodes. Reserve that view's width alongside key storage.
-      let physical_columns = view.fields.length()
-      let projection = {
-        columns,
-        column_contract: index => selection.column_contract(index),
-        limits,
-        bounds: installed_projected_read_bounds(limits, size.request_bytes),
-      }
-      codec(selection, projection).map(prepared => {
-        let (codec, layout) = prepared
-        installed_with_projected_response_accounting(
-          { ..codec, quota_refusal: definition.quota_refusal, },
-          limits,
-          physical_columns,
-          size.request_bytes,
-          (_, _) => Ok(layout),
-        )
-      })
-    },
+    reader,
   })
 }
 
@@ -301,26 +350,43 @@ fn installed_with_projected_response_accounting(
     InstalledProjectedResponseStructure,
   ) -> Result[@execution.ExecutionCapacity?, InstalledHttpSourceCodecIssue],
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
-  let mut structure = empty_projected_response_structure
   {
     ..codec,
-    response_capacity: Some((_, reply) => {
-      structure = structure.observe(
-        reply.body(),
-        limits.response_nodes,
-        limits.response_depth,
+    response_capacity: Some(
+      installed_projected_response_accountant(
+        limits, columns, request_bytes, layout,
+      ),
+    ),
+  }
+}
+
+///|
+fn installed_projected_response_accountant(
+  limits : InstalledJsonSourceReaderLimits,
+  columns : Int32,
+  request_bytes : Int32,
+  layout : (
+    InstalledHttpSourceAcceptedReply,
+    InstalledProjectedResponseStructure,
+  ) -> Result[@execution.ExecutionCapacity?, InstalledHttpSourceCodecIssue],
+) -> InstalledHttpSourceResponseCapacity[InstalledHttpSourceCodecIssue] {
+  let mut structure = empty_projected_response_structure
+  (_, reply) => {
+    structure = structure.observe(
+      reply.body(),
+      limits.response_nodes,
+      limits.response_depth,
+    )
+    layout(reply, structure).bind(layout => {
+      installed_projected_http_response_capacity(
+        limits,
+        columns,
+        request_bytes,
+        reply,
+        structure,
+        layout~,
       )
-      layout(reply, structure).bind(layout => {
-        installed_projected_http_response_capacity(
-          limits,
-          columns,
-          request_bytes,
-          reply,
-          structure,
-          layout~,
-        )
-      })
-    }),
+    })
   }
 }
 

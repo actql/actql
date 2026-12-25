@@ -1,11 +1,7 @@
 ///|
 pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
-  codec : @local.InstalledHttpSourceCodec[CodecIssue]
+  reader : @local.InstalledHttpSourceReader[CodecIssue]
   gzip : @local.InstalledHttpSourceGzip
-  async_query : (
-    @local.InstalledHttpAsyncQueryCodec[CodecIssue],
-    @local.InstalledHttpAsyncQueryRecord,
-  )?
   bind_request : (@local.InstalledHttpSourceRequest) -> @connector_io.Request?
   exchange : @local.InstalledHttpSourceExchange[ExchangeIssue]
   close : () -> Bool
@@ -111,7 +107,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         ledger,
         "http-source-" + occurrence.index().to_string(),
         bounds,
-        reader.codec,
+        reader.reader,
         reader.bind_request,
         reader.exchange,
         close_transport,
@@ -121,7 +117,6 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         keyless_resource?,
         file_listing?=listing,
         reference_issuer?,
-        async_query?=reader.async_query,
         gzip=reader.gzip,
       )
       {

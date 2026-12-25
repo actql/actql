@@ -106,7 +106,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
       transfer_bytes,
       execution_bytes: page.max_bytes.to_int64(),
     },
-    {
+    Pages({
       request: (_, _) => {
         Ok(Some({ operation: "read", path: "/read", body: b"", }))
       },
@@ -144,7 +144,7 @@ async test "shared HTTP Source materializes more than one hundred thousand cells
           ),
         )
       },
-    },
+    }),
     request => {
       Some({
         operation: request.operation,
@@ -292,7 +292,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
         transfer_bytes: 1024L,
         execution_bytes: 2048L,
       },
-      {
+      Pages({
         request: (_, _) => {
           Ok(Some({ operation: "read", path: "/read", body: b"", }))
         },
@@ -393,7 +393,7 @@ async test "shared HTTP Source holds its real RowRun until the original transpor
             _ => Err("unexpected disclosure")
           }).map(installed_http_source_consumed)
         },
-      },
+      }),
       request => {
         Some({
           operation: request.operation,
@@ -668,7 +668,7 @@ async test "original RowRun settles sequential continuations before sending sibl
         transfer_bytes: 1024L,
         execution_bytes: 2048L,
       },
-      {
+      Pages({
         request: (cursor, _) => {
           Ok(
             Some(
@@ -712,7 +712,7 @@ async test "original RowRun settles sequential continuations before sending sibl
           }
           Ok({ projection, observed_rows: observed, })
         },
-      },
+      }),
       request => {
         Some({
           operation: request.operation,

@@ -119,14 +119,16 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         invocation_cid,
         reference~,
       )
-      let codec = match (self.definition.codec)(selection) {
-        Ok(value) => value
-        Err(issue) =>
-          return Err(Some(installed_http_source_codec_failure(issue)))
-      }
-      let async_query = match self.definition.async_query {
-        None => None
-        Some(prepare) => {
+      let reader : @local.InstalledHttpSourceReader[
+        @local.InstalledHttpSourceCodecIssue,
+      ] = match self.definition.reader {
+        Pages(prepare) =>
+          match prepare(selection) {
+            Ok(codec) => Pages(codec)
+            Err(issue) =>
+              return Err(Some(installed_http_source_codec_failure(issue)))
+          }
+        AsyncQuery(prepare) => {
           let record = match
             prepare_original_http_async_query(input, invocation_cid) {
             Ok(record) => record
@@ -135,7 +137,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           match prepare(selection) {
             Err(issue) =>
               return Err(Some(installed_http_source_codec_failure(issue)))
-            Ok(codec) => Some((codec, record))
+            Ok((codec, capacity)) => AsyncQuery(codec, record, capacity)
           }
         }
       }
@@ -166,27 +168,25 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         }
         routes.push((operation, path, route, metadata_resource))
       }
-      let codec = {
-        ..codec,
-        response_capacity: codec.response_capacity.map(quote => {
-          (request, response) => {
-            quote(request, response).bind(capacity => {
-              match
-                add_http_source_credential_capacity(
-                  capacity,
-                  self.credential_capacity,
-                ) {
-                Some(required) => Ok(required)
-                None => Err(@local.ResponseCapacity)
-              }
-            })
-          }
-        }),
-      }
+      let reader = reader.map_response_capacity(quote => {
+        (request, response) => {
+          quote(request, response).bind(capacity => {
+            match
+              add_http_source_credential_capacity(
+                capacity,
+                self.credential_capacity,
+              ) {
+              Some(required) => Ok(required)
+              None => Err(@local.ResponseCapacity)
+            }
+          })
+        }
+      })
       let physical = transport()
       let credential : Ref[NativeLocalHttpSourceToken?] = Ref(None)
       let exchanges = []
-      let grants : Map[String, Ref[@credential_resource.NativeSourceReadGrant?]] = Map([])
+      let grants : Map[String, Ref[@credential_resource.NativeSourceReadGrant?]] = Map([],
+      )
       for selected_route in routes {
         let (operation, path, route, metadata_resource) = selected_route
         let scope = self.read_scope(
@@ -227,18 +227,22 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         guard @connector_io.credential_request_target(path) is Some(target) else {
           return None
         }
-        exchanges.iter().find_first(entry => {
+        exchanges
+        .iter()
+        .find_first(entry => {
           let (operation, route, _) = entry
           operation.operation == name &&
-          @connector_io.CredentialReadTarget::{ route, target, }.matches_path(operation.path)
+          @connector_io.CredentialReadTarget::{ route, target, }.matches_path(
+            operation.path,
+          )
         })
       }
       Ok({
-        codec,
-        async_query,
+        reader,
         gzip: physical.gzip,
         bind_request: request => {
-          guard for_request(request.operation, request.path) is Some((operation, _, _)) else {
+          guard for_request(request.operation, request.path)
+            is Some((operation, _, _)) else {
             return None
           }
           let verb = match operation.verb {
@@ -258,7 +262,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           })
         },
         exchange: async fn(request, ordinal, enter, charge) noraise {
-          guard for_request(request.operation, request.path) is Some((_, _, exchange)) else {
+          guard for_request(request.operation, request.path)
+            is Some((_, _, exchange)) else {
             return Err(InvalidSourceRequest)
           }
           observe_native_local_http_source_row(
@@ -266,10 +271,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           )
         },
         close: () => {
-          guard (physical.close)() &&
-            codec.retire.map_or(true, retire => retire()) else {
-            return false
-          }
+          guard (physical.close)() && reader.retire() else { return false }
           clear_native_local_http_source_token(credential)
           true
         },
@@ -333,7 +335,8 @@ fn NativeLocalHttpSourceOriginal::bind_operations(
   credential_material : @credential_resource.NativeCredentialMaterial,
 ) -> Result[Array[NativeLocalHttpSourceOperation], NativeLocalAdoptionIssue] {
   let operations : Array[NativeLocalHttpSourceOperation] = []
-  let declarations : Map[String, Array[@local.InstalledHttpSourceOperation]] = Map([])
+  let declarations : Map[String, Array[@local.InstalledHttpSourceOperation]] = Map([],
+  )
   let (credential_header, _) = self.definition.authentication.header()
   guard !declared_operations.is_empty() else {
     return Err(HttpSourceConfiguration(Profile))
@@ -346,7 +349,7 @@ fn NativeLocalHttpSourceOriginal::bind_operations(
     }
     let prior = declarations.get(declared.name).unwrap_or([])
     if prior.any(original => {
-        self.definition.async_query is None ||
+        self.definition.reader is Pages(_) ||
         !disjoint_installed_http_query_routes(original, declared)
       }) {
       return Err(HttpSourceConfiguration(Profile))
