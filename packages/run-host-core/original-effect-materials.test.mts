@@ -17,7 +17,7 @@ const document = read('completion-free-effect.program.json');
 const environmentWire = read('completion-free-effect.environment.json');
 const profiles = {rela: true};
 const environment = admitEnvironment(environmentWire,
-  'sha256:cd4aeacdc39164df2cf7e7cb74faf349a157677a5927d9e84379d0d8df2d91e7', profiles);
+  'sha256:198856ce55d068d5605ea01bb39a00f1b825ba2cf8b2be577d8af42053272756', profiles);
 const fixed = (character: string) => 'sha256:' + character.repeat(64);
 const catalogCid = 'sha256:ea21a2a2ab522cbf960c5e97120648e351db7c127768101502210ed7d8fcfb38';
 const journalCid = 'sha256:849788c9eede8ad674223eb06775c2dba2cf0ed1d02ceb0a5de6ccfeec2cb087';

@@ -8,7 +8,7 @@ test "public full and logical UPDATE preparation retain one concrete selection" 
     false, false, true, false, false, false, false,
   ).unwrap()
   let publication =
-    #|{"aliases":[],"environmentCid":"sha256:ef3c11ecddf6d35749bb98df9820c0459b72190354495ffb87e877a5e5ae7d97","updateTargets":[{"installationBindingCid":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","installationOwnerCid":"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","name":"salesforce.Account","targetRef":"connector://crm/account"}]}
+    #|{"aliases":[],"environmentCid":"sha256:549122a05bcdc876a57214e18c3dd31cf682cba02dd34a5a03d3b40e8eef307b","updateTargets":[{"installationBindingCid":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","installationOwnerCid":"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","name":"salesforce.Account","targetRef":"connector://crm/account"}]}
   assert_true(client_program_source_publication_valid(environment, publication))
   let prefix = "SELECT 'id' AS id, 'name' AS name |> RESULT updates |> EFFECT UPDATE "
   let suffix = " FROM RESULT updates ID id SET (Name = name)"
@@ -50,7 +50,7 @@ test "public full and logical UPDATE preparation retain one concrete selection" 
   for
     invalid in [
       publication.replace(
-        old="ef3c11ecddf6d35749bb98df9820c0459b72190354495ffb87e877a5e5ae7d97",
+        old="549122a05bcdc876a57214e18c3dd31cf682cba02dd34a5a03d3b40e8eef307b",
         new="a".repeat(64),
       ),
       publication.replace(old="installationOwnerCid", new="unknownOwnerCid"),

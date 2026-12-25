@@ -415,7 +415,7 @@ fn static_native_effect_publication(
 ///|
 test "static Native DELETE verifies only the visible original scalar Mapping" {
   // These canonical fixture CIDs cover the substituted DELETE permission.
-  let evidence = "sha256:7c42845ce6295042c2602628d35236f29789c2b14d1a3f85428e15b1a2cc55fc"
+  let evidence = "sha256:847397a2328ccb582145da3d58067115b5233bc1841dc1bf386597331eab0c92"
   let original_rule =
     #|{"effect_kind":"update","permissions":["scope:update"],"selector_class":"id","write_fields":["Name"]}
   let delete_rule =
@@ -423,8 +423,8 @@ test "static Native DELETE verifies only the visible original scalar Mapping" {
   let environment_wire = source_query_original_environment
     .replace(old=original_rule, new=delete_rule)
     .replace(
-      old="sha256:f6a45e666ca86c60fe3ce8ec72cb43dff5757740391cd2e8a883834baa681d1f",
-      new="sha256:8ddc594ef3b5fcea7eaed387560505db4b9a5e74e97fd56fc1814a1e168b752c",
+      old="sha256:6b7f55c5a13eb57ce8c6b54d8b77abd5854b47ec29c461530bd0ad4274d097d8",
+      new="sha256:1c7f03bddf94aaade98b9ff160424151de9475877a79294d4f2d1b671cb2afa8",
     )
     .replace(
       old="sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
