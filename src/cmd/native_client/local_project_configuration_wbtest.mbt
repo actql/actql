@@ -923,8 +923,9 @@ test "Native writable Mock selects its Account without a Model registry" {
     .unwrap()
   assert_eq(subjects.model_tasks, [])
   assert_eq(targets.length(), 2)
-  assert_true(targets.contains(("salesforce", "Account")))
-  assert_true(targets.contains(("salesforce", "Contact")))
+  let connection = original._retained_connections.at(0).unwrap().0
+  assert_true(targets.contains((connection, "Account")))
+  assert_true(targets.contains((connection, "Contact")))
   assert_false(original.model_started)
 }
 
