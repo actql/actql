@@ -14,9 +14,9 @@ const canonical = (value: unknown) => JSON.stringify(sorted(value));
 test('current Values publication fixture follows the complete normative Unit preimage', () => {
   const expected = valuesDependencyOracle();
   assert.equal(expected.unit,
-    'sha256:0ad6011017b27d1dee6a3edddefb993983d8d5f745999b9fa98425f02ca75610');
+    'sha256:cb5edb648542f9592745aa0ad1d9dfb3df478bda09c112653dfc217697d24a7f');
   assert.equal(expected.resultPlan,
-    'sha256:9e7fad8022c04c0d5a6cae6c1bbc31b4678e6443ff36834bcd07cc33fd2a0085');
+    'sha256:2af6898c9046b5bd258886a9998ed1265fadb76d09f3d5e865319346227b3a59');
   const plan = valuesResultPlan(expected.unit);
   assert.equal(plan.result_plan_logical_cid, expected.resultPlan);
   const document = source.split('\n').find(line => line.includes('#|{"version":"actql/0.1"'));

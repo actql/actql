@@ -226,7 +226,7 @@ test "acquired Effect run materials retain the original two-task graph" {
     #|{"version":"actql/0.1","id":"acquired-effect-materials","stages":[{"id":"source","inputs":{"table":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"apply","inputs":{"input":{"result":{"stage":"source","result":"rows"}}},"steps":[{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"answer":{"from":{"stage":"apply","result":"out"}}}}
   let environment = admit_client_check_environment(
     local_normalization_environment_wire,
-    "sha256:75951231ef9aee635b97739c0d11aba2a8b8b511972fa9d5c2f136436f2d4c67",
+    "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

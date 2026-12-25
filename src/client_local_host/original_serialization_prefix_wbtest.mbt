@@ -41,7 +41,7 @@ fn original_prefix_execution_fixture(
       _ => abort("fixture environment object")
     }
   } else if source {
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5"
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d"
   } else {
     "sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904"
   }

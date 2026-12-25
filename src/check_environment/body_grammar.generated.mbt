@@ -2,7 +2,7 @@
 
 ///|
 fn catalog_body_grammar_cid() -> String {
-  "sha256:b1765b7143e028cfd091811c877455fb9b7280bbb5e99cf2fce1af2ac3f1978f"
+  "sha256:ea4a35e5711d0a3775d776a214056a08d06114020b7b9eebf1def69a67641f83"
 }
 
 ///|

@@ -3,7 +3,7 @@
 ///|
 pub fn catalog_grammar_cid(body : CatalogGrammar) -> String {
   match body {
-    EnvironmentBody => "sha256:b1765b7143e028cfd091811c877455fb9b7280bbb5e99cf2fce1af2ac3f1978f"
+    EnvironmentBody => "sha256:ea4a35e5711d0a3775d776a214056a08d06114020b7b9eebf1def69a67641f83"
     ValueGrammarBody =>
       "sha256:0d5ed4927156362554b6ac4fe442158f28063afad953c27755c0f5b5e4c3c7c1"
     GraphLawBody =>
