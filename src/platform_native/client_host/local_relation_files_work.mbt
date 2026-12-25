@@ -509,9 +509,8 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     ledger : @resources.Ledger,
   ) noraise {
     let requested = (source, current) => {
-      let http = access.http_source_access(
-        start, current, retain_source_credential,
-      )
+      let scope = access.source_read_scope(retain_source_credential)
+      let http = scope.values_http_access(start, current)
       NativeLocalSiteReadRequest::{
         source,
         occurrence: QuerySourceRead(prepared, slot),
@@ -521,8 +520,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         ledger,
         live: http.live,
         current: http.current,
-        read_scope: http.read_scope,
-        retain_returned_credential: http.retain_returned_credential,
+        read_scope: scope,
       }
     }
     let read : (async (() -> Bool) -> NativeLocalSiteReadOutcome noraise)? = match
@@ -1059,9 +1057,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           access.base.require_execution_scope() is Ok(_) &&
           current(true) is Ok(_)
         }
-        let http = access.http_source_access(
-          start, keyed_current, retain_source_credential,
-        )
+        let http = access
+          .source_read_scope(retain_source_credential)
+          .values_http_access(start, keyed_current)
         let result = owner.receive_site_keyed_input(
           plan, managed, publisher, capture, ledger, quantum, keyed_current, http,
           yield_turn, retain_physical_child,

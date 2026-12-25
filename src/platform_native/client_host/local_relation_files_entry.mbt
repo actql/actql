@@ -53,6 +53,9 @@ priv enum NativeLocalSiteReadPhase {
 ///|
 pub struct NativeLocalSiteReadScope {
   priv access : NativeLocalRelationOriginalAccess
+  priv retain_returned_credential : (
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ) -> Unit
   priv mut phase : NativeLocalSiteReadPhase
 }
 
@@ -73,10 +76,7 @@ pub(all) struct NativeLocalSiteReadRequest {
   ledger : @resources.Ledger
   live : () -> Bool
   current : () -> Bool
-  read_scope : NativeLocalSiteReadScope?
-  retain_returned_credential : ((
-    @credential_resource.NativeReturnedSourceReadGrant,
-  ) -> Unit)?
+  read_scope : NativeLocalSiteReadScope
 }
 
 ///|
@@ -85,11 +85,13 @@ pub(all) struct NativeLocalSiteReadRequest {
 pub struct NativeLocalHttpSourceAccess {
   live : () -> Bool
   current : () -> Bool
-  priv read_scope : NativeLocalSiteReadScope?
-  priv retain_returned_credential : ((
-    @credential_resource.NativeReturnedSourceReadGrant,
-  ) -> Unit)?
-  priv discovery : NativeLocalHttpDiscoveryAccess?
+  priv owner : NativeLocalHttpSourceOwner
+}
+
+///|
+priv enum NativeLocalHttpSourceOwner {
+  SourceRun(NativeLocalSiteReadScope)
+  Discovery(NativeLocalHttpDiscoveryAccess)
 }
 
 ///|
@@ -104,42 +106,38 @@ priv struct NativeLocalHttpDiscoveryAccess {
 fn NativeLocalSiteReadRequest::http_access(
   self : Self,
 ) -> NativeLocalHttpSourceAccess {
-  {
-    live: self.live,
-    current: self.current,
-    read_scope: self.read_scope,
-    discovery: None,
-    retain_returned_credential: self.retain_returned_credential,
-  }
+  { live: self.live, current: self.current, owner: SourceRun(self.read_scope), }
 }
 
 ///|
-fn NativeLocalRelationOriginalAccess::http_source_access(
+fn NativeLocalRelationOriginalAccess::source_read_scope(
+  self : Self,
+  retain : (@credential_resource.NativeReturnedSourceReadGrant) -> Unit,
+) -> NativeLocalSiteReadScope {
+  { access: self, retain_returned_credential: retain, phase: SourceExecution, }
+}
+
+///|
+fn NativeLocalSiteReadScope::values_http_access(
   self : Self,
   start : NativeValuesWorkStart,
   current : () -> Bool,
-  retain : (@credential_resource.NativeReturnedSourceReadGrant) -> Unit,
 ) -> NativeLocalHttpSourceAccess {
-  let scope : NativeLocalSiteReadScope = {
-    access: self,
-    phase: SourceExecution,
-  }
   {
     live: () => {
-      scope.phase is OriginalReadBorrowed ||
-      self.base.require_execution_scope() is Ok(_)
+      self.phase is OriginalReadBorrowed ||
+      self.access.base.require_execution_scope() is Ok(_)
     },
     current: () => {
-      if scope.phase is OriginalReadBorrowed {
+      if self.phase is OriginalReadBorrowed {
         guard start is FirstValuesStart(first) else { return false }
-        self.require_start_current(first, observe_fresh_run=true) is Ok(_)
+        self.access.require_start_current(first, observe_fresh_run=true)
+        is Ok(_)
       } else {
         current()
       }
     },
-    read_scope: Some(scope),
-    discovery: None,
-    retain_returned_credential: Some(retain),
+    owner: SourceRun(self),
   }
 }
 
@@ -151,13 +149,15 @@ pub async fn[T] NativeLocalHttpSourceAccess::with_physical_stop(
   stop : () -> Unit,
   drive : async () -> T noraise,
 ) -> T noraise {
-  if self.discovery is Some(discovery) {
-    let unregister = (discovery.on_stop)(stop)
-    defer unregister()
-    return drive()
+  match self.owner {
+    Discovery(discovery) => {
+      let unregister = (discovery.on_stop)(stop)
+      defer unregister()
+      drive()
+    }
+    SourceRun(scope) =>
+      scope.access.base.operation.with_physical_stop(stop, drive)
   }
-  guard self.read_scope is Some(scope) else { return drive() }
-  scope.access.base.operation.with_physical_stop(stop, drive)
 }
 
 ///|
@@ -214,7 +214,7 @@ fn[T] NativeLocalHttpSourceAccess::with_original_read_authorization(
   operation : (() -> Result[Unit, NativeClientValuesWorkIssue]) -> T,
   metadata~ : NativeLocalSiteReadMetadata?,
 ) -> Result[T, NativeClientValuesWorkIssue] {
-  if self.discovery is Some(discovery) {
+  if self.owner is Discovery(discovery) {
     guard physical_equal(discovery.journal, journal) && metadata is None else {
       return Err(AuthorizationDenied)
     }
@@ -235,7 +235,7 @@ fn[T] NativeLocalHttpSourceAccess::with_original_read_authorization(
       })
       .map_err(_ => AuthorizationDenied)
   }
-  guard self.read_scope is Some(scope) &&
+  guard self.owner is SourceRun(scope) &&
     scope.phase is SourceExecution &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return Err(AuthorizationDenied)
@@ -261,7 +261,7 @@ fn NativeLocalHttpSourceAccess::metadata_current(
   journal : NativeLocalJournalCapture,
   metadata : NativeLocalSiteReadMetadata,
 ) -> Bool {
-  guard self.read_scope is Some(scope) &&
+  guard self.owner is SourceRun(scope) &&
     physical_equal(scope.access.base.operation.receiver.capture, journal) else {
     return false
   }

@@ -208,9 +208,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
       let access : NativeLocalHttpSourceAccess = {
         live,
         current,
-        read_scope: None,
-        retain_returned_credential: None,
-        discovery: Some({ journal, authorize, entered, on_stop, }),
+        owner: Discovery({ journal, authorize, entered, on_stop, }),
       }
       let remaining = Ref(
         2L * definition.describe_bytes.to_int64() + input.max_bytes.to_int64(),
@@ -343,12 +341,7 @@ fn NativeLocalJournalCapture::retire_discovery_credential(
   self.with_original_read(host => {
     self.with_original_journal_queries((_, queries) => {
       let operations = queries.operation_access()
-      let access : @credential_resource.NativeSourceReadRetirementAccess = {
-        database: host.database,
-        read: operations.reads.read,
-        lookup_claim: operations.lookup_claim,
-        remove_exact: operations.remove_exact,
-      }
+      let access = host.journal.source_read_retirement_access(operations)
       host.journal
       .transaction_with_reads(
         () => {

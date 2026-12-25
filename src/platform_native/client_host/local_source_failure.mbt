@@ -791,7 +791,11 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     execution_unknown~,
     effect_failure~,
     model_failure~,
-    returned_source_credentials=[],
+    returned_source_credentials=if execution_unknown {
+      []
+    } else {
+      self.acquisition.returned_source_credentials
+    },
   )
   .map_err(issue => Journal(issue))
 }

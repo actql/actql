@@ -89,6 +89,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
       return refused
     }
     let access = input.http_access
+    guard access.owner is SourceRun(scope) else { return refused }
     let current = () => (access.current)() && (input.current)()
     let cleanup = NativeLocalHttpSourceCleanup::new()
     let stop = () => cleanup.close()
@@ -177,11 +178,9 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
       cleanup.retain(() => {
         guard (physical.close)() else { return false }
         clear_native_local_http_source_token(credential)
-        if access.retain_returned_credential is Some(retain) {
-          for grant in grants {
-            if grant() is Some(original) {
-              retain(original)
-            }
+        for grant in grants {
+          if grant() is Some(original) {
+            (scope.retain_returned_credential)(original)
           }
         }
         true

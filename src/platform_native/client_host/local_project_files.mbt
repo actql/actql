@@ -344,11 +344,9 @@ fn native_project_listing_sources(
         owner: managed,
         ledger,
         current,
-        read_scope,
         ..
       } = input
       guard occurrence is QuerySourceRead(prepared, slot) &&
-        read_scope is Some(_) &&
         select(source) is Some(binding) &&
         current() else {
         return project_listing_refused()

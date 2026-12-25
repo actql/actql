@@ -259,6 +259,16 @@ function stopAfterFirstResponse(input: UpdateReceiptCut) {
   };
 }
 
+function assertReturnedSourceGrantsRetired(directory: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const row = database.prepare(`SELECT count(*) AS count FROM actql_records
+      WHERE namespace = 'credential-source-read-grants-v1'`).get();
+    assert.equal(row?.count, 0, 'the returned Source keeps no active grant row');
+  } finally {database.close();}
+}
+
 // Fault injection selects the single sealed upstream Result owned by this Run.
 async function damageRetainedEffectResult(directory: string, runDefinitionCid: string, damage: 'missing' | 'altered') {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
@@ -2110,6 +2120,7 @@ export function registerSalesforceAuthorizationTests() {
         item.path?.startsWith('/services/data/v62.0/query')).length, 1);
       assert.equal(requests.filter(item => item.method === 'PATCH' || item.method === 'POST').length, 0);
       await first.close();
+      assertReturnedSourceGrantsRetired(fixture.directory);
 
       const reopened = await open();
       const found = await reopened.client.lookupSubmission(submissionRef);
@@ -2224,6 +2235,7 @@ export function registerSalesforceAuthorizationTests() {
       assert.notDeepEqual(captured, before);
       const queries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
       assert.equal(queries().length, 1);
+      assertReturnedSourceGrantsRetired(directory);
       const target = 'a00000000000003';
       const name = changedBeforeApproval ? 'changed-after-preview' : 'changed-after-approval';
       const expectedRecords = storedRecords.map(record => record.Id === target ? {...record, Name: name} : record);

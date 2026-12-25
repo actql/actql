@@ -2572,6 +2572,7 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 pub struct NativeLocalFileEffectSources {
   sources : Array[@row_source.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
+  returned_source_credentials : Array[@credential_resource.NativeReturnedSourceReadGrant]
   source_failures : Array[@row_source.NativeRelationFileFailure]
   source_reads : Array[@checkpoint_runtime.EffectReadGate[@client_local_host.ClientInstalledSourceRead]]
   captured_inputs : Array[@client_row_source_host.RowCapturedInput]
@@ -4372,8 +4373,7 @@ pub(all) struct NativeLocalSiteReadRequest {
   ledger : @physical_resources.Ledger
   live : () -> Bool
   current : () -> Bool
-  read_scope : NativeLocalSiteReadScope?
-  retain_returned_credential : ((@credential_resource.NativeReturnedSourceReadGrant) -> Unit)?
+  read_scope : NativeLocalSiteReadScope
 }
 
 pub struct NativeLocalSiteReadScope {

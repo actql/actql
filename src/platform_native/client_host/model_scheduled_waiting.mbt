@@ -175,6 +175,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
             policy.bind(value => {
               value.configured_https_write().map(pair => pair.1)
             }),
+            [],
           )
         })
       }),

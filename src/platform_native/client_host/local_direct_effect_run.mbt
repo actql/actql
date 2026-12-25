@@ -170,6 +170,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
           start,
           waiting,
           policy,
+          self.acquisition.returned_source_credentials,
         )
       })
     }

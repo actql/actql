@@ -174,7 +174,11 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
   let producer = waiting_effect_test_producer(start, waiting)
   let retain = current => {
     journal.retain_waiting_checkpoint_stop(
-      reference, producer, current, operations,
+      reference,
+      producer,
+      current,
+      operations,
+      [],
     )
   }
   assert_true(retain(() => false) is Err(AuthorizationDenied))

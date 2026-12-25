@@ -72,14 +72,75 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
         fail("waiting review: " + selected_policy_journal_issue(issue))
     }
     if stopped {
+      let crypto = @crypto.load_library(
+        @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+        diagnostic_ceiling=Some(4096),
+      ).unwrap()
+      let (private_key, public_key_pem) = crypto
+        .generate_ed25519_key_pair()
+        .unwrap()
+      let issuer : @credential_resource.NativeSourceReadCredentialIssuer = {
+        database: host.database,
+        library: crypto,
+        authority: {
+          issuer_authority: "source-stop-authority",
+          key_id: "source-stop-key",
+          public_key_pem,
+          admit_new_grants: true,
+        },
+        sign: bytes => crypto.sign_ed25519(private_key, bytes),
+      }
+      let dispatch = "sha256:" + "d".repeat(64)
+      let grant = issuer
+        .prepare(
+          {
+            principal: "operator",
+            namespace_id,
+            environment: "test",
+            site_key: "source-site",
+            site_generation: 1,
+            runtime_bundle_cid: "sha256:" + "b".repeat(64),
+            connector_registration: "source",
+            connector_revision: "source/1",
+            resource_origin: "https://example.invalid",
+            operation: "records:read",
+            run_invocation_cid: start.definition_cid,
+            task_attempt: 1,
+            dispatch_request_cid: dispatch,
+          },
+          1,
+        )
+        .unwrap()
+      grant.retain_for_use("returned-before-send").unwrap()
+      let grants = [grant.returned(@http.Get).unwrap()]
+      let producer = waiting_effect_test_producer(start, waiting)
+      assert_true(
+        journal.retain_waiting_checkpoint_stop(
+          reference,
+          producer,
+          () => false,
+          operations,
+          grants,
+        )
+        is Err(AuthorizationDenied),
+      )
+      assert_true(
+        host.database.read("credential-source-read-grants-v1", dispatch)
+        is Ok(_),
+      )
       journal
       .retain_waiting_checkpoint_stop(
         reference,
-        waiting_effect_test_producer(start, waiting),
+        producer,
         () => true,
         operations,
+        grants,
       )
       .unwrap()
+      assert_true(
+        host.database.read("credential-source-read-grants-v1", dispatch)
+        is Err(@sqlite.NotFound),
+      )
     }
     let selected = Ref(None)
     let cancellation = journal

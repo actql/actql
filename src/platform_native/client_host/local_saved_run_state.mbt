@@ -524,18 +524,11 @@ fn NativeClientRunJournal::retain_run_state_locked(
     is Err(issue) {
     return Err(issue)
   }
-  if !returned_source_credentials.is_empty() {
-    let access : @credential_resource.NativeSourceReadRetirementAccess = {
-      database: self.database,
-      read: operations.reads.read,
-      lookup_claim: operations.lookup_claim,
-      remove_exact: operations.remove_exact,
-    }
-    for grant in returned_source_credentials {
-      if grant.retire_in_terminal_write(access) is Err(issue) {
-        return Err(Physical(issue))
-      }
-    }
+  if self.retire_returned_source_credentials_in_write(
+      returned_source_credentials, operations,
+    )
+    is Err(issue) {
+    return Err(issue)
   }
   if retain_row is Some(retain) {
     retain({ namespace_name, row: { key, revision: row_revision, body, }, })
@@ -548,6 +541,37 @@ fn NativeClientRunJournal::retain_run_state_locked(
     control_revision: run.revision,
     cancellation_requested: run.cancellation_requested(),
   })
+}
+
+///|
+fn NativeClientRunJournal::source_read_retirement_access(
+  self : Self,
+  operations : NativeClientJournalOperationAccess,
+) -> @credential_resource.NativeSourceReadRetirementAccess {
+  {
+    database: self.database,
+    read: operations.reads.read,
+    lookup_claim: operations.lookup_claim,
+    remove_exact: operations.remove_exact,
+  }
+}
+
+///|
+fn NativeClientRunJournal::retire_returned_source_credentials_in_write(
+  self : Self,
+  grants : Array[@credential_resource.NativeReturnedSourceReadGrant],
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if grants.is_empty() {
+    return Ok(())
+  }
+  let access = self.source_read_retirement_access(operations)
+  for grant in grants {
+    if grant.retire_in_terminal_write(access) is Err(issue) {
+      return Err(Physical(issue))
+    }
+  }
+  Ok(())
 }
 
 ///|

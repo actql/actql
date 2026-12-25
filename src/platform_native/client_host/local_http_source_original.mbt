@@ -238,9 +238,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         },
         returned_credentials: () => {
           for _, (_, operation) in exchanges {
-            if (operation.returned_grant)() is Some(grant) &&
-              access.retain_returned_credential is Some(retain) {
-              retain(grant)
+            if (operation.returned_grant)() is Some(grant) {
+              (input.read_scope.retain_returned_credential)(grant)
             }
           }
         },

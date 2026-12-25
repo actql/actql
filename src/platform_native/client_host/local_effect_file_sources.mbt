@@ -309,6 +309,9 @@ pub fn[I] NativeRegisteredCreatePlan::adopt_work(
 pub struct NativeLocalFileEffectSources {
   sources : Array[@row_file.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ]
   source_failures : Array[@row_file.NativeRelationFileFailure]
   source_reads : Array[
     @checkpoint.EffectReadGate[@local.ClientInstalledSourceRead],
@@ -322,6 +325,7 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
   {
     sources: [],
     site_returns: [],
+    returned_source_credentials: [],
     source_failures: [],
     source_reads: [],
     captured_inputs: [],
@@ -597,10 +601,9 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
     }
     let selected = { ..access, source: RegisteredEffectSources([source]), }
-    let read_scope : NativeLocalSiteReadScope = {
-      access: selected,
-      phase: SourceExecution,
-    }
+    let read_scope = selected.source_read_scope(grant => {
+      self.acquisition.returned_source_credentials.push(grant)
+    })
     let require_current = () => {
       selected.require_registered_effect_current(start, owner_current)
     }
@@ -625,8 +628,7 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
               ledger,
               live: physical.live,
               current: () => require_current() is Ok(_),
-              read_scope: Some(read_scope),
-              retain_returned_credential: None,
+              read_scope,
             })
             self.acquisition.site_returns.push(obtained.close)
             obtained

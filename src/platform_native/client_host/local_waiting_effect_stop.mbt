@@ -16,6 +16,9 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   start : NativeClientWorkFirstStart,
   waiting : NativeClientRunRecord,
   policy : NativeLocalRunPolicyBinding,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     physical_equal(host.journal, start.journal) &&
@@ -39,6 +42,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
     },
     policy.subjects(),
     policy.configured_https_write().map(pair => pair.1),
+    returned_source_credentials,
   )
 }
 
@@ -51,6 +55,9 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
   waiting : NativeWaitingCheckpointProducer,
   subjects : (String, String),
   https_write : NativeLocalConfiguredHttpsWrite?,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
@@ -96,6 +103,7 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
           waiting,
           () => authority.current_for(host.journal, waiting.request),
           operations,
+          returned_source_credentials,
         )
         .map_err(issue => Journal(issue))
       })
@@ -111,6 +119,9 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
   waiting : NativeWaitingCheckpointProducer,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
@@ -131,8 +142,11 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
         return Err(CustodyLost)
       }
       if run.revision > waiting.revision {
-        // An intervening Write supersedes this exact waiting observation.
-        return Ok(())
+        // An intervening Write supersedes the waiting observation. The
+        // physically returned grants still belong to this same Run.
+        return self.retire_returned_source_credentials_in_write(
+          returned_source_credentials, operations,
+        )
       }
       guard !run.cancellation_requested() &&
         run.checkpoint is Some(checkpoint) &&
@@ -146,16 +160,24 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
       if submitted.restored_state_original
         is Some({ control: Some((revision, true)), .. }) &&
         revision == run.revision {
-        return Ok(())
+        return self.retire_returned_source_credentials_in_write(
+          returned_source_credentials, operations,
+        )
       }
       guard submitted.run_state_original is None &&
         @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
         is Some(at) else {
         return Err(CustodyLost)
       }
-      self.retain_checkpoint_producer_stop_locked(
+      self
+      .retain_checkpoint_producer_stop_locked(
         submitted, run, checkpoint, at, current, operations,
       )
+      .bind(_ => {
+        self.retire_returned_source_credentials_in_write(
+          returned_source_credentials, operations,
+        )
+      })
     },
     reads~,
   )

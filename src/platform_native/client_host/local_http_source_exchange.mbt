@@ -145,21 +145,14 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
       guard (request.live)() else { return Err(InvalidSourceRequest) }
       // The adopted key belongs to the original Read. Return that loan
       // before resuming the same Source execution and sending its request.
-      let prepare = () => issuer.prepare(scope, max_requests)
-      let prepared = if request.read_scope is Some(_) ||
-        request.discovery is Some(_) ||
-        metadata is Some(_) {
-        match
-          request.with_original_read_authorization(
-            journal,
-            authorize => authorize().map(_ => prepare()),
-            metadata~,
-          ) {
-          Ok(Ok(result)) => result
-          Ok(Err(issue)) | Err(issue) => return Err(ReadScope(issue))
-        }
-      } else {
-        prepare()
+      let prepared = match
+        request.with_original_read_authorization(
+          journal,
+          authorize => authorize().map(_ => issuer.prepare(scope, max_requests)),
+          metadata~,
+        ) {
+        Ok(Ok(result)) => result
+        Ok(Err(issue)) | Err(issue) => return Err(ReadScope(issue))
       }
       let held = match prepared {
         Ok(value) => value
