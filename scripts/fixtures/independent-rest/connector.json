@@ -1,0 +1,24 @@
+{
+  "version": "actql-rest-connector/0.1",
+  "id": "sample_http",
+  "origin": "https://source.example",
+  "auth": {"kind": "bearer"},
+  "connection": {},
+  "sources": {
+    "entries": {
+      "read": {"method": "GET", "path": "/v1/entries", "sizeParameter": "limit"},
+      "pagination": {
+        "kind": "cursor",
+        "items": ["entries"],
+        "next": ["cursor"],
+        "parameter": "after",
+        "pageLimit": 1
+      },
+      "uniqueKey": "id",
+      "fields": [
+        {"name": "id", "type": "string", "nullable": false},
+        {"name": "label", "type": "string", "nullable": false}
+      ]
+    }
+  }
+}

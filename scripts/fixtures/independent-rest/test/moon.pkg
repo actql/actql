@@ -1,0 +1,11 @@
+supported_targets = "+js+native"
+
+import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/connectors_builtin/http_sources" @registered,
+  "actql/actql/connector_sdk/read_sequence/declared_list" @list,
+  "actql/actql/connector_io" @http,
+  "actql/actql/connector_read" @read,
+  "actql/actql/source_value" @source,
+  "actql/actql/decode_core" @decode,
+} for "wbtest"

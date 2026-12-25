@@ -1,7 +1,7 @@
 // Prove an implementation addition in an isolated tree, not by inferring
 // extensibility from names or a successful test against an already-built core.
 import assert from 'node:assert/strict';
-import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync, symlinkSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, symlinkSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -26,6 +26,9 @@ import {
   './connector-addition-source.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const args = process.argv.slice(2);
+assert(args.length === 0 || args.length === 1 && args[0] === '--rest-only', 'Expected only --rest-only');
+const restOnly = args.length === 1;
 const git = (args: readonly string[]) => {
   const result = spawnSync('git', args, {cwd: root, encoding: 'utf8'});
   if (result.error || result.status !== 0) throw result.error ?? new Error('Cannot identify source revision');
@@ -188,6 +191,9 @@ assert.ok(baselineCompute.managed.includes('llm'), 'Expected the managed LLM dec
 checkNodeAssembly(isolated, true);
 assertConnectorAdditionHostSource(isolated,commonHostInputs);
 if (existsSync(join(isolated, 'src/connectors/reference_compute'))) throw new Error('Third implementation leaked into baseline');
+const restFixture = join(root, 'scripts/fixtures/independent-rest');
+const restProbe = 'src/connector_rest_acceptance';
+cpSync(join(restFixture, 'test'), join(isolated, restProbe), {recursive: true});
 const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src'), 'src/'),
   ...inventory(join(isolated, 'adapters'), 'adapters/'),
   ...inventory(join(isolated, 'packages/client-wire'), 'packages/client-wire/'),
@@ -199,11 +205,36 @@ const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src
     'scripts/ar', ...nodeFixturePaths].map(path =>
     [path, hash(readFileSync(join(isolated, path)))] as const),
 ]);
-run('prepare-core-js', ['scripts/build-sdk-package.mjs', '--prepare-core-js'], process.execPath);
+if (!restOnly) run('prepare-core-js', ['scripts/build-sdk-package.mjs', '--prepare-core-js'], process.execPath);
 const before = snapshot();
 writeFileSync(join(isolated,'common-before.json'),JSON.stringify(
   Object.fromEntries([...before].filter(([path]) => !allowed(path))),null,2)+'\n');
-run('baseline-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
+if (!restOnly) run('baseline-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
+
+const restRegistry = [
+  'src/connectors_builtin/http_sources/moon.pkg',
+  'src/connectors_builtin/http_sources/registry.generated.mbt',
+];
+const addedRestDefinition = 'src/connectors/sample_http/connector.json';
+const originalRegistry = restRegistry.map(path => readFileSync(join(isolated, path)));
+mkdirSync(dirname(join(isolated, addedRestDefinition)));
+cpSync(join(restFixture, 'connector.json'), join(isolated, addedRestDefinition));
+try {
+  checkNodeAssembly(isolated, true);
+  run('rest-native-check', ['check', '--target', 'native', '--deny-warn', '--frozen', restProbe]);
+  const {totals} = run('rest-two-pages', ['test', '--target', 'js', '--deny-warn', '--frozen', restProbe,
+    'src/connectors_builtin/http_sources/declared_column_layout_wbtest.mbt']);
+  assert.deepEqual(totals, ['Total tests: 2, passed: 2, failed: 0.']);
+  const after = snapshot();
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path)).sort();
+  assert.deepEqual(changed, [...restRegistry, addedRestDefinition].sort(), 'REST addition changed common sources');
+  assertConnectorAdditionHostSource(isolated, commonHostInputs.filter(({path}) => !restRegistry.includes(path)));
+  writeFileSync(join(isolated, 'rest-addition.json'), JSON.stringify({sourceHead, changed, totals}, null, 2) + '\n');
+} finally {
+  rmSync(dirname(join(isolated, addedRestDefinition)), {recursive: true});
+  restRegistry.forEach((path, index) => writeFileSync(join(isolated, path), originalRegistry[index]));
+}
+if (restOnly) process.exit(0);
 
 for (const path of ['src/connectors/reference_compute', 'src/query_integration', 'src/connector_conformance', 'src/connectors/duckdb/conformance', 'adapters/reference-compute-node']) {
   cpSync(join(root, path), join(isolated, path), {recursive: true});
