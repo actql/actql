@@ -20,7 +20,7 @@ test "release command keeps failed Store and earlier recovery parents until chec
     open_release_command_store(owner.environment, resources, settings) is None,
   )
   let original = resources.failed_store.unwrap()
-  assert_true(original.issue() is Filesystem(@filesystem.Lock(_)))
+  assert_true(original.issue() is Filesystem(@filesystem.AdvisoryLockHeld))
   assert_true(
     open_release_command_store(owner.environment, resources, {
       ..settings,
@@ -39,7 +39,7 @@ test "release command keeps failed Store and earlier recovery parents until chec
   assert_false(retry_partial_output_recovery_cleanup(pending))
   assert_eq(pending.step.val, 3)
   assert_true(resources.failed_store is None)
-  assert_true(original.issue() is Filesystem(@filesystem.Lock(_)))
+  assert_true(original.issue() is Filesystem(@filesystem.AdvisoryLockHeld))
   assert_eq(owner.slot.verify_current_hold(), Ok(()))
   let foreign = match
     root.acquire_lock_with_custody(".actql-publication.lock") {

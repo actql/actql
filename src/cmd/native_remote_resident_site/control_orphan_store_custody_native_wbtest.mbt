@@ -35,13 +35,7 @@ test "orphan Store failure retains original cleanup and does not replace its Jou
   )
   assert_true(open_control_orphan_store(environment, settings, failed) is None)
   let original = failed.val.unwrap()
-  let issue = match original.issue() {
-    Filesystem(@filesystem.Lock(message)) => message
-    _ => {
-      fail("expected the original competing Store Lock failure")
-      abort("wrong original issue")
-    }
-  }
+  assert_true(original.issue() is Filesystem(@filesystem.AdvisoryLockHeld))
   let foreign : ControlOrphanStoreSettings = {
     ..settings,
     root: path + "/must-not-be-opened",
@@ -67,10 +61,7 @@ test "orphan Store failure retains original cleanup and does not replace its Jou
   )
   assert_true(failed.val is None)
   assert_true(retained.val is None)
-  assert_true(
-    original.issue() is Filesystem(@filesystem.Lock(message)) &&
-    message == issue,
-  )
+  assert_true(original.issue() is Filesystem(@filesystem.AdvisoryLockHeld))
   // The failed Store's cleanup cannot unlock the genuinely occupied Store.
   let still_occupied = match
     root.acquire_lock_with_custody(".actql-publication.lock") {
