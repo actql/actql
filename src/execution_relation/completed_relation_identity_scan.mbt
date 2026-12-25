@@ -145,6 +145,19 @@ pub fn start_completed_relation_identity_scan(
       is Some(slots) else {
       return Err(Wire(InvalidLimits))
     }
+    // Source admission measured the exact rows, including absent cells and
+    // nested values. Reuse that bound for export admission and its reference index.
+    let export_values = match source_input {
+      None => values
+      Some(read) =>
+        {
+          ..values,
+          max_nodes: Int32::min(
+            values.max_nodes,
+            supplied_relation_read_capture_usage(read).nodes,
+          ),
+        }
+    }
     start_completed_export_rows_metadata(
       source,
       match producer_input {
@@ -166,7 +179,7 @@ pub fn start_completed_relation_identity_scan(
           }
       },
       max_rows,
-      values,
+      export_values,
       payload_wire,
       Some(logical_wire),
       Some(schema_limits),
