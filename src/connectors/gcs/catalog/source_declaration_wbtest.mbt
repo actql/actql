@@ -129,33 +129,19 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     origin: site.origin,
     files: Map([]),
     site_fields: Map([]),
+    project_store_command: None,
     fund: (_, _) => true,
   }
-  let scope = match gcs_adopted_source_scope(profile) {
-    Ok(scope) => scope
-    Err(_) => abort("GCS scope refused")
+  let read = (profile : @local.InstalledHttpSourceProfile) => {
+    let (catalog, limits) = prepare_gcs_source_catalog(profile, (_, _) => true).unwrap()
+    let admission = admit_gcs_http_read(
+      { ..adoption, profile, },
+      catalog,
+      limits,
+    ).unwrap()
+    (catalog, admission)
   }
-  let catalog = restore_gcs_read_catalog(
-    scope,
-    {
-      listing_items: 3,
-      examined_items: 3,
-      pages: 4,
-      attempts: 4,
-      listing_bytes: 32768,
-      duration_ms: None,
-      path_bytes: 1024,
-      page_bytes: 8192,
-    },
-    true,
-    (_, _) => true,
-  ).unwrap()
-  let result = match admit_gcs_registered_http_source(adoption, original) {
-    Ok(result) => result
-    Err(Profile) => abort("GCS profile refused")
-    Err(Limits) => abort("GCS limits refused")
-    Err(Site) => abort("GCS Site refused")
-  }
+  let (catalog, result) = read(profile)
   assert_false(
     result.definition.declaration.catalog.contains("max_listing_duration_ms"),
   )
@@ -163,10 +149,7 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     old="\"maxDepth\":16",
     new="\"maxDepth\":16,\"maxListingDurationMs\":45000",
   )
-  let timed = admit_gcs_registered_http_source(
-    { ..adoption, profile: read_profile(profile_prefix + timed_limits), },
-    original,
-  ).unwrap()
+  let (_, timed) = read(read_profile(profile_prefix + timed_limits))
   assert_true(
     timed.definition.declaration.catalog.contains(
       "\"max_listing_duration_ms\":45000",
@@ -194,10 +177,7 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     )
   }
   let default_profile = read_profile(profile_prefix + "}")
-  let defaulted = admit_gcs_registered_http_source(
-    { ..adoption, profile: default_profile, },
-    original,
-  ).unwrap()
+  let (_, defaulted) = read(default_profile)
   assert_true(defaulted.listing is Some(("files", _)))
   assert_true(defaulted.keyed_content is Some(_))
   let legacy_profile = read_profile(

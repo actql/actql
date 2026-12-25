@@ -303,18 +303,97 @@ test "GCS collection issuance borrows the same adopted Environment and current S
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   )
-  let declaration : @publication.AdoptedStoreCommandDeclaration = {
-    target_ref: "connector://storage/objects",
-    mapping_ref: "mapping:storage.gcs.objects.upload.v1",
-    command_ref: "command:storage.gcs.upload.v1",
-    mapping_member_cid: "sha256:" + @sha.hex(@utf8.encode(original.mapping)),
-    catalog_member_cid: "sha256:" + @sha.hex(@utf8.encode(original.catalog)),
-    resource_kind: "file_collection",
-    resource_wire: wire,
+  let cursor = (wire : String) => {
+    @decode.admit(
+      @source.parse_json(wire, {
+        max_input_bytes: 8192,
+        max_nodes: 256,
+        max_depth: 16,
+      }).unwrap(),
+      {
+        max_nodes: 256,
+        max_depth: 16,
+        max_string_bytes: 8192,
+        max_total_string_bytes: 8192,
+      },
+    ).unwrap()
   }
-  let published = @publication.prepare_adopted_published_store_command(
-    check_environment, declaration,
+  let site_wire =
+    #|{"version":"actql-installed-gcs-site/0.1","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/adopted/key","environment":"test","journalRoot":"/adopted/journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"storage","tokenEnvironment":"FIXTURE_GCS_TOKEN"}
+  let site = @local.admit_installed_http_source_site_with_fields(
+    cursor(site_wire),
+    "actql-installed-gcs-site/0.1",
+    [],
+    fixed_origin=@gcs.gcs_source_origin,
   ).unwrap()
+  let profile =
+    #|{"version":"actql-installed-gcs-source/0.1","connectorId":"storage","project":"fixture-project","bucket":"actql-fixture","prefix":"test/é/","mediaType":"application/pdf","siteProfilePath":"/adopted/site.json","accountConfigurationWire":"{}","limits":{"maxResponseBytes":8192,"maxTotalResponseBytes":32768,"maxNodes":512,"maxDepth":16,"maxRows":3,"maxPages":4,"maxRequests":4,"perPage":9,"maxTargetBytes":4096,"maxRequestBytes":4096,"maxIdentityBytes":1024,"maxCursorBytes":1024,"maxValueNodes":128,"maxValueTextBytes":8192,"maxRowsWireBytes":8192,"maxRowsWireNodes":512,"maxRowsWireDepth":16,"maxDeclarationBytes":65536,"maxDeclarationNodes":4096,"maxSecretBytes":128,"maxListingDurationMs":10000}}
+  let scope : @local.InstalledHttpSourceSiteRead = {
+    principal: "operator",
+    site,
+    managed_root: Some("/adopted"),
+  }
+  let reservations : Array[(Int64, Int64)] = []
+  let projecting = Ref(false)
+  let projection_allowed = Ref(true)
+  let adoption : @local.InstalledHttpSourceAdoption = {
+    profile: @local.installed_http_source_profile(
+      cursor(profile),
+      origin_units=site.origin.length(),
+    ),
+    origin: site.origin,
+    site_fields: Map([]),
+    files: Map([]),
+    project_store_command: Some((target, mapping, project) => {
+      @publication.prepare_adopted_published_store_command(
+        check_environment,
+        target,
+        mapping,
+        catalog => {
+          projecting.val = true
+          defer {
+            projecting.val = false
+          }
+          project(catalog)
+        },
+      )
+    }),
+    fund: (retained, peak) => {
+      if projecting.val {
+        reservations.push((retained, peak))
+        projection_allowed.val && peak < 10000000L
+      } else {
+        true
+      }
+    },
+  }
+  let accepted = @gcs.admit_gcs_registered_http_source(adoption, scope).unwrap()
+  assert_eq(reservations.length(), 1)
+  let (retained_bytes, execution_bytes) = reservations[0]
+  println(
+    "GCS_ADOPTED_CATALOG retained=\{retained_bytes} execution=\{execution_bytes}",
+  )
+  projection_allowed.val = false
+  assert_true(
+    @gcs.admit_gcs_registered_http_source(adoption, scope) is Err(Limits),
+  )
+  projection_allowed.val = true
+  assert_eq(accepted.published_catalog_cid, source.catalog_cid)
+  let published = accepted.collection.unwrap()
+  let foreign_profile = profile.replace(old="test/e\u0301/", new="other/")
+  assert_true(
+    @gcs.admit_gcs_registered_http_source(
+      {
+        ..adoption,
+        profile: @local.installed_http_source_profile(
+          cursor(foreign_profile),
+          origin_units=site.origin.length(),
+        ),
+      },
+      scope,
+    )
+    is Err(Profile),
+  )
   let retained = published.issue(() => active.val).unwrap()
   let unrelated = published.issue(() => true).unwrap()
   assert_true(retained.borrow(unrelated.reference) is None)
@@ -330,10 +409,19 @@ test "GCS collection issuance borrows the same adopted Environment and current S
     ),
   )
   assert_true(
-    @publication.prepare_adopted_published_store_command(check_environment, {
-      ..declaration,
-      mapping_member_cid: "sha256:" + "f".repeat(64),
-    })
+    @publication.prepare_adopted_published_store_command(
+      check_environment,
+      "connector://storage/objects",
+      "mapping:storage.gcs.objects.upload.v1",
+      _ => {
+        Ok({
+          command_ref: "command:storage.gcs.upload.v1",
+          mapping_member_cid: "sha256:" + "f".repeat(64),
+          resource_kind: "file_collection",
+          resource_wire: wire,
+        })
+      },
+    )
     is Err(Publication),
   )
   guard checked.value is @admitted.Reference(reference) else {

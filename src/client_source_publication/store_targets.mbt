@@ -73,47 +73,42 @@ fn published_store_targets_from_root(
 }
 
 ///|
-/// Static, positive publication data from a registered connector. The Site
-/// supplies the issuer separately. A matching wire alone cannot lend a pair.
-pub(all) struct AdoptedStoreCommandDeclaration {
-  target_ref : String
-  mapping_ref : String
+/// The publisher supplies its expected Mapping and ResourceRef for the common
+/// Catalog/Command selected from this adopted Environment.
+pub(all) struct AdoptedStoreCommandProjection {
   command_ref : String
   mapping_member_cid : String
-  catalog_member_cid : String
   resource_kind : String
   resource_wire : String
 }
 
 ///|
 pub struct AdoptedPublishedStoreCommand {
-  priv declaration : AdoptedStoreCommandDeclaration
+  priv resource_kind : String
+  priv resource_wire : String
   priv original : @check_environment.StoreCommandBinding
   priv resource_identity : String
 }
 
 ///|
-/// Admit the adopted collection through the same Catalog, Mapping and checked
-/// StoreCommand relationship used by ordinary published Stores. There is no
-/// logical alias to select for this existing concrete target.
+/// Lend the already checked Catalog selected by the existing StoreCommand
+/// binding. The connector still proves its exact Mapping and resource original.
 pub fn prepare_adopted_published_store_command(
   environment : @program_check.CheckEnvironment,
-  declaration : AdoptedStoreCommandDeclaration,
+  target_ref : String,
+  mapping_ref : String,
+  project : (@check_environment.Catalog) -> Result[
+    AdoptedStoreCommandProjection,
+    PublicationIssue,
+  ],
 ) -> Result[AdoptedPublishedStoreCommand, PublicationIssue] {
   let admission = publication_environment_admission(environment)
   try {
     let catalogs = publication_admission_contents(admission)
     let mappings = publication_admission_mappings(admission)
-    guard @check_environment.mapping_shape_for(
-        mappings,
-        declaration.mapping_ref,
-      )
+    guard @check_environment.mapping_shape_for(mappings, mapping_ref)
       is Some(mapping) &&
-      @check_environment.mapping_shape_target(mapping) == declaration.target_ref &&
-      @check_environment.member_cid(
-        @check_environment.mapping_shape_member(mapping),
-      ) ==
-      declaration.mapping_member_cid else {
+      @check_environment.mapping_shape_target(mapping) == target_ref else {
       return Err(Publication)
     }
     let original = match
@@ -123,16 +118,18 @@ pub fn prepare_adopted_published_store_command(
       Err(_) => return Err(Publication)
     }
     let command = @check_environment.store_command_target(original)
-    guard @check_environment.command_target_id(command) ==
-      declaration.command_ref &&
-      @check_environment.command_target_resource_kind(command) ==
-      declaration.resource_kind &&
-      @check_environment.member_cid(
-        @check_environment.catalog_member(
-          @check_environment.command_target_catalog(command),
-        ),
+    let catalog = @check_environment.command_target_catalog(command)
+    let projection = match project(catalog) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard @check_environment.member_cid(
+        @check_environment.mapping_shape_member(mapping),
       ) ==
-      declaration.catalog_member_cid else {
+      projection.mapping_member_cid &&
+      @check_environment.command_target_id(command) == projection.command_ref &&
+      @check_environment.command_target_resource_kind(command) ==
+      projection.resource_kind else {
       return Err(Publication)
     }
     let resource_identity = source_publication_text(
@@ -141,10 +138,25 @@ pub fn prepare_adopted_published_store_command(
       ),
       "resource_identity_cid",
     )
-    Ok({ declaration, original, resource_identity, })
+    Ok({
+      resource_kind: projection.resource_kind,
+      resource_wire: projection.resource_wire,
+      original,
+      resource_identity,
+    })
   } catch {
     PublicationStop(issue) => Err(issue)
   }
+}
+
+///|
+pub fn AdoptedPublishedStoreCommand::catalog_cid(self : Self) -> String {
+  let (_, _, cid) = @check_environment.catalog_identity(
+    @check_environment.command_target_catalog(
+      @check_environment.store_command_target(self.original),
+    ),
+  )
+  cid
 }
 
 ///|
@@ -193,20 +205,17 @@ pub fn AdoptedPublishedStoreCommand::issue(
   self : Self,
   current : () -> Bool,
 ) -> AdoptedPublishedStoreReference? {
-  let declaration = self.declaration
-  guard adopted_store_resource_contract(declaration.resource_kind)
-    is Some(contract) else {
+  guard adopted_store_resource_contract(self.resource_kind) is Some(contract) else {
     return None
   }
   let issuer = @admitted.bind_reference_issuer(
     (selected, wire) => {
-      @contract.nonnull_resource_ref_kind(selected) ==
-      Some(declaration.resource_kind) &&
-      wire == declaration.resource_wire
+      @contract.nonnull_resource_ref_kind(selected) == Some(self.resource_kind) &&
+      wire == self.resource_wire
     },
     _ => current(),
   )
-  guard @admitted.issue_reference(issuer, contract, declaration.resource_wire, {
+  guard @admitted.issue_reference(issuer, contract, self.resource_wire, {
       max_bytes: 4096,
       max_nodes: 64,
       max_depth: 8,

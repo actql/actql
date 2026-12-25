@@ -38,6 +38,7 @@ fn github_read_fixture_adoption(
         { wire, cursor: github_read_fixture_cursor(wire), },
       ),
     ]),
+    project_store_command: None,
     fund,
   }
 }

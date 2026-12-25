@@ -5,6 +5,7 @@ import {
   "actql/actql/connectors/gcs/original_reference" @original,
   "actql/actql/check_environment" @environment,
   "actql/actql/client_source_publication" @publication,
+  "actql/actql/client_local_host" @local,
   "actql/actql/program_check" @checked,
   "actql/actql/client_row_source_host" @row,
   "actql/actql/value_contract" @value,

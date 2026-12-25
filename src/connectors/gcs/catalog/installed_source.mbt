@@ -221,11 +221,10 @@ fn gcs_source_list_response(
 }
 
 ///|
-pub fn prepare_gcs_source_catalog(
+fn gcs_source_catalog_scope(
   profile : @local.InstalledHttpSourceProfile,
-  fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  (GcsAdoptedReadCatalog, @local.InstalledHttpSourceDimensions),
+  (GcsSourceScope, @local.InstalledHttpSourceDimensions, GcsSourceReadLimits),
   @local.InstalledHttpSourceInstallationIssue,
 ] {
   guard gcs_adopted_source_scope(profile) is Ok(scope) else {
@@ -247,6 +246,22 @@ pub fn prepare_gcs_source_catalog(
     path_bytes: gcs_max_object_name_bytes,
     page_bytes: limits.response_bytes,
   }
+  Ok((scope, limits, catalog_limits))
+}
+
+///|
+pub fn prepare_gcs_source_catalog(
+  profile : @local.InstalledHttpSourceProfile,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  (GcsAdoptedReadCatalog, @local.InstalledHttpSourceDimensions),
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  let (scope, limits, catalog_limits) = match
+    gcs_source_catalog_scope(profile) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   guard restore_gcs_read_catalog(scope, catalog_limits, true, fund)
     is Some(catalog) else {
     return Err(Profile)
@@ -266,11 +281,44 @@ pub fn admit_gcs_registered_http_source(
     original.site.secret is Environment(_) else {
     return Err(Site)
   }
-  let (catalog, limits) = match
-    prepare_gcs_source_catalog(adoption.profile, adoption.fund) {
+  let (scope, limits, catalog_limits) = match
+    gcs_source_catalog_scope(adoption.profile) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  guard gcs_restore_declared_read_catalog(
+      scope,
+      catalog_limits,
+      true,
+      adoption.fund,
+    )
+    is Some(declared) else {
+    return Err(Profile)
+  }
+  guard adoption.project_store_command is Some(project) else {
+    return Err(Profile)
+  }
+  let collection = match
+    gcs_adopted_store_command(declared, project, adoption.fund) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let catalog = { ..declared, catalog_cid: collection.catalog_cid(), }
+  admit_gcs_http_read(adoption, catalog, limits).map(read => {
+    ..read,
+    collection: Some(collection),
+  })
+}
+
+///|
+fn admit_gcs_http_read(
+  adoption : @local.InstalledHttpSourceAdoption,
+  catalog : GcsAdoptedReadCatalog,
+  limits : @local.InstalledHttpSourceDimensions,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
   let scope = catalog.scope
   guard @http.encode_async_query_component(scope.bucket, 3 * 222)
     is Some(bucket) else {
@@ -364,18 +412,5 @@ pub fn admit_gcs_registered_http_source(
     ..admission,
     published_catalog_cid: catalog.catalog_cid,
     keyed_content: Some(gcs_keyed_http_codec(catalog, limits, list_path)),
-    collection: Some((installation, fund) => {
-      catalog
-      .prepare_upload_collection(installation, fund)
-      .map(original => @local.AdoptedStoreCommandDeclaration::{
-        target_ref: "connector://" + scope.connector + "/objects",
-        mapping_ref: "mapping:" + scope.connector + ".gcs.objects.upload.v1",
-        command_ref: "command:" + scope.connector + ".gcs.upload.v1",
-        mapping_member_cid: collection_cid(original.mapping),
-        catalog_member_cid: collection_cid(original.catalog),
-        resource_kind: "file_collection",
-        resource_wire: object_collection_resource_json(original.binding),
-      })
-    }),
   })
 }

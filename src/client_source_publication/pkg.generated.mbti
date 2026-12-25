@@ -40,7 +40,7 @@ pub fn lower_prepared_query_with_declarations(PreparedPublishedQueryEnvironment,
 
 pub fn[Binding] new_source_declaration_publication(String) -> SourceDeclarationPublication[Binding]
 
-pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, AdoptedStoreCommandDeclaration) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
+pub fn prepare_adopted_published_store_command(@program_check.CheckEnvironment, String, String, (@check_environment.Catalog) -> Result[AdoptedStoreCommandProjection, PublicationIssue]) -> Result[AdoptedPublishedStoreCommand, PublicationIssue]
 
 pub fn[T] prepare_installation_preparation_read(@client_host_buffers.OriginalWorkspaceRead[T], T, @client_host_buffers.WorkspaceLoan, Int64, Int64) -> Result[InstallationPreparationRead[T], @physical_resources.OriginalReadIssue]
 
@@ -84,6 +84,7 @@ pub fn source_publication_input_limits() -> (@source_value.ParseLimits, @decode_
 pub struct AdoptedPublishedStoreCommand {
   // private fields
 }
+pub fn AdoptedPublishedStoreCommand::catalog_cid(Self) -> String
 pub fn AdoptedPublishedStoreCommand::issue(Self, () -> Bool) -> AdoptedPublishedStoreReference?
 
 pub struct AdoptedPublishedStoreReference {
@@ -92,12 +93,9 @@ pub struct AdoptedPublishedStoreReference {
 }
 pub fn AdoptedPublishedStoreReference::borrow(Self, @value_admission.ReferenceValue) -> @check_environment.StoreCommandBinding?
 
-pub(all) struct AdoptedStoreCommandDeclaration {
-  target_ref : String
-  mapping_ref : String
+pub(all) struct AdoptedStoreCommandProjection {
   command_ref : String
   mapping_member_cid : String
-  catalog_member_cid : String
   resource_kind : String
   resource_wire : String
 }

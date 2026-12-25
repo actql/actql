@@ -373,41 +373,9 @@ pub fn object_collection_mapping_construction_capacity(
     is Some((_, _, output, output_nodes, _, bundle, _)) else {
     return None
   }
-  let provider = "{\"version\":\"actql-gcs-provider/0.1\",\"project\":\"\",\"bucket\":\"\"}"
-    .length()
-    .to_int64() +
-    6L * (project_units.to_int64() + bucket_units.to_int64())
-  let scope = "{\"version\":\"actql-gcs-resource-scope/0.1\",\"project\":\"\",\"bucket\":\"\",\"prefix\":\"\"}"
-    .length()
-    .to_int64() +
-    6L *
-    (
-      project_units.to_int64() +
-      bucket_units.to_int64() +
-      prefix_units.to_int64()
-    )
-  let identity = "{\"version\":\"actql.collection_resource_identity/0.1\",\"provider_namespace\":\"gcs\",\"resource_kind\":\"file_collection\",\"target_ref\":\"\",\"collection_identity\":{\"project\":\"\",\"bucket\":\"\",\"prefix\":\"\"},\"boundary_topology\":\"connector_connection\"}"
-    .length()
-    .to_int64() +
-    6L *
-    (
-      project_units.to_int64() +
-      bucket_units.to_int64() +
-      prefix_units.to_int64() +
-      target_ref_units.to_int64()
-    )
-  let resource = "{\"$actql_ref\":\"resource\",\"version\":\"actql-resource-ref/0.1\",\"provider_namespace\":\"gcs\",\"resource_kind\":\"file_collection\",\"provider_identity_cid\":\"\",\"authority_scope_cid\":\"\",\"boundary_cid\":\"\",\"identity_cid\":\"\"}"
-    .length()
-    .to_int64() +
-    4L * 71L
-  // upload_declaration.mbt's Mapping has 102 nodes and 1855 bytes of fixed
-  // syntax with its two connector, target-ref and six CID slots empty.
-  // Rules contribute45 nodes (four alternatives), row_mapping13, schema17.
-  let mapping_nodes = 102
-  let mapping = 1855L +
-    6L * (2L * connector_units.to_int64() + target_ref_units.to_int64()) +
-    6L * 71L
-  let binding_text = provider + scope + identity + resource
+  let (identity, resource, mapping, binding_text) = upload_mapping_wire_bounds(
+    project_units, bucket_units, prefix_units, target_ref_units, connector_units,
+  )
   let writer_bytes = Int64::min(
     limits.max_bytes.to_int64(),
     Int64::max(mapping, Int64::max(binding_text, bundle)),
@@ -420,7 +388,7 @@ pub fn object_collection_mapping_construction_capacity(
     ),
   )
   let parser_nodes = Int32::min(limits.max_nodes, Int32::max(output_nodes, 13))
-  let writer_nodes = Int32::min(limits.max_nodes, mapping_nodes)
+  let writer_nodes = Int32::min(limits.max_nodes, upload_mapping_nodes)
   guard upload_construction_inventory(
       parser_bytes.to_int(),
       parser_nodes,
@@ -434,7 +402,7 @@ pub fn object_collection_mapping_construction_capacity(
       10L +
       9L +
       83L +
-      mapping_nodes.to_int64(),
+      upload_mapping_nodes.to_int64(),
       writer_bytes.to_int(),
       writer_nodes,
       output.to_int64() +
@@ -478,4 +446,147 @@ pub fn object_collection_mapping_construction_capacity(
     target_ref_units.to_int64() +
     71L
   upload_output_capacity(upload_collection_units(escaped, text), workspace)
+}
+
+///|
+let upload_mapping_nodes : Int32 = 102
+
+///|
+fn upload_mapping_wire_bounds(
+  project_units : Int32,
+  bucket_units : Int32,
+  prefix_units : Int32,
+  target_ref_units : Int32,
+  connector_units : Int32,
+) -> (Int64, Int64, Int64, Int64) {
+  let provider = "{\"version\":\"actql-gcs-provider/0.1\",\"project\":\"\",\"bucket\":\"\"}"
+    .length()
+    .to_int64() +
+    6L * (project_units.to_int64() + bucket_units.to_int64())
+  let scope = "{\"version\":\"actql-gcs-resource-scope/0.1\",\"project\":\"\",\"bucket\":\"\",\"prefix\":\"\"}"
+    .length()
+    .to_int64() +
+    6L *
+    (
+      project_units.to_int64() +
+      bucket_units.to_int64() +
+      prefix_units.to_int64()
+    )
+  let identity = "{\"version\":\"actql.collection_resource_identity/0.1\",\"provider_namespace\":\"gcs\",\"resource_kind\":\"file_collection\",\"target_ref\":\"\",\"collection_identity\":{\"project\":\"\",\"bucket\":\"\",\"prefix\":\"\"},\"boundary_topology\":\"connector_connection\"}"
+    .length()
+    .to_int64() +
+    6L *
+    (
+      project_units.to_int64() +
+      bucket_units.to_int64() +
+      prefix_units.to_int64() +
+      target_ref_units.to_int64()
+    )
+  let resource = "{\"$actql_ref\":\"resource\",\"version\":\"actql-resource-ref/0.1\",\"provider_namespace\":\"gcs\",\"resource_kind\":\"file_collection\",\"provider_identity_cid\":\"\",\"authority_scope_cid\":\"\",\"boundary_cid\":\"\",\"identity_cid\":\"\"}"
+    .length()
+    .to_int64() +
+    4L * 71L
+  // upload_declaration.mbt's Mapping has 102 nodes and 1855 bytes of fixed
+  // syntax with its two connector, target-ref and six CID slots empty.
+  // Rules contribute45 nodes (four alternatives), row_mapping13, schema17.
+  let mapping = 1855L +
+    6L * (2L * connector_units.to_int64() + target_ref_units.to_int64()) +
+    6L * 71L
+  let binding_text = provider + scope + identity + resource
+  (identity, resource, mapping, binding_text)
+}
+
+///|
+/// Admission borrows the complete checked Catalog. The reservation covers the
+/// new command witness, the exact Source/Catalog member digests and the
+/// resource/Mapping projection from that Catalog. No replacement Catalog tree
+/// or escaped Catalog envelope is constructed.
+fn gcs_adopted_upload_projection_capacity(
+  original : GcsAdoptedReadCatalog,
+  target_ref : String,
+  limits : ObjectUploadDeclarationLimits,
+) -> @execution.ExecutionCapacity? {
+  let scope = original.scope
+  let declaration = original.declaration
+  let (identity, resource, mapping, binding_text) = upload_mapping_wire_bounds(
+    scope.project.length(),
+    scope.bucket.length(),
+    scope.prefix.length(),
+    target_ref.length(),
+    scope.connector.length(),
+  )
+  let bundle = upload_bundle_bytes(scope.connector.length())
+  let member_count = declaration.contracts.length().to_int64() +
+    declaration.view_bodies.length().to_int64() +
+    3L
+  let member_text = declaration.contracts
+    .iter()
+    .fold(init=0L, (sum, wire) => sum + wire.length().to_int64()) +
+    declaration.view_bodies
+    .iter()
+    .fold(init=0L, (sum, wire) => sum + wire.length().to_int64())
+  let writer_bytes = Int64::min(
+    limits.max_bytes.to_int64(),
+    Int64::max(bundle, Int64::max(binding_text, mapping)),
+  ).to_int()
+  let writer_nodes = Int32::min(limits.max_nodes, upload_mapping_nodes)
+  let command_nodes = 83L
+  let mapping_nodes = upload_mapping_nodes.to_int64()
+  let binding_nodes = 4L + 5L + 10L + 9L
+  guard upload_emission_inventory(
+      command_nodes,
+      writer_bytes,
+      Int32::min(limits.max_nodes, command_nodes.to_int()),
+      bundle,
+      bundle,
+      limits.max_depth,
+    )
+    is Some(command) &&
+    upload_emission_inventory(
+      mapping_nodes + binding_nodes,
+      writer_bytes,
+      writer_nodes,
+      binding_text + mapping,
+      binding_text + mapping,
+      limits.max_depth,
+    )
+    is Some(project) &&
+    @shape.collection_construction_extent({
+      records: member_count,
+      record_references: member_count,
+      record_words: member_count,
+      reference_arrays: 0L,
+      reference_items: 0L,
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 3L,
+      map_entries: member_count,
+    })
+    is Some(member_sets) &&
+    @execution.compose_preparation_representation([
+      command,
+      project,
+      {
+        ..upload_collection_units(member_sets, 71L * member_count),
+        owned_wire_bytes: 3L * member_text,
+      },
+    ])
+    is Some(workspace) else {
+    return None
+  }
+  // Only the selected resource, declaration metadata and Mapping digest
+  // escape into the common binding; the checked Catalog is borrowed.
+  upload_output_capacity(
+    {
+      record_headers: 12L,
+      reference_slots: 12L,
+      scalar_words: 4L,
+      owned_utf16_units: identity +
+      resource +
+      6L * target_ref.length().to_int64() +
+      6L * bundle,
+      owned_wire_bytes: 0L,
+    },
+    workspace,
+  )
 }

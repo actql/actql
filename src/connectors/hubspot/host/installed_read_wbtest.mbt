@@ -57,6 +57,7 @@ fn hubspot_fixture_adoption(
         { wire: original, cursor: hubspot_fixture_cursor(original), },
       ),
     ]),
+    project_store_command: None,
     fund,
   }
 }

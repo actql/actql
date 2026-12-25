@@ -414,8 +414,25 @@ fn object_upload_mapping_from_catalog(
     _ => return Err(InvalidBinding)
   }
   guard upload_command_bundle(connector_id, limits) is Ok(Object(bundle)) &&
-    bundle["command"] is Object(command) &&
-    command["input_contract"] is Object(input) &&
+    bundle["command"] is Object(command) else {
+    return Err(InvalidDeclaration)
+  }
+  object_upload_mapping_projection(
+    target_ref, identity_cid, connector_id, catalog_cid, manifest_cid, command, limits,
+  )
+}
+
+///|
+fn object_upload_mapping_projection(
+  target_ref : String,
+  identity_cid : String,
+  connector_id : String,
+  catalog_cid : String,
+  manifest_cid : String,
+  command : Map[String, Json],
+  limits : ObjectUploadDeclarationLimits,
+) -> Result[String, ObjectUploadDeclarationIssue] {
+  guard command["input_contract"] is Object(input) &&
     command["permissions"] is Array(permissions) else {
     return Err(InvalidDeclaration)
   }

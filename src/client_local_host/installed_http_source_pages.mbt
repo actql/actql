@@ -183,6 +183,7 @@ pub(all) struct InstalledHttpSourceAdoption {
   origin : String
   site_fields : Map[String, @decode.Cursor]
   files : Map[String, InstalledHttpSourceSelectedFile]
+  project_store_command : InstalledHttpSourceStoreCommandProjector?
   fund : (Int64, Int64) -> Bool
 }
 

@@ -315,6 +315,7 @@ test "Salesforce registers the adopted publication without resolving the Site co
       ("orgId", @decode.lookup_original_field(fields, "orgId").unwrap()),
     ]),
     files: Map([(path, { wire, cursor: test_effect_publication_cursor(wire), })]),
+    project_store_command: None,
     fund: (retained, execution) => retained > 0L && execution > 0L,
   }
   let admitted = admit_installed_salesforce_http_source(adoption, {

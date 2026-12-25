@@ -77,7 +77,20 @@ pub(all) struct InstalledHttpSourceReference {
 }
 
 ///|
-pub using @source_publication {type AdoptedStoreCommandDeclaration}
+pub using @source_publication {
+  type AdoptedStoreCommandProjection,
+  type AdoptedPublishedStoreCommand,
+}
+
+///|
+pub type InstalledHttpSourceStoreCommandProjector = (
+  String,
+  String,
+  (@environment.Catalog) -> Result[
+    AdoptedStoreCommandProjection,
+    @source_publication.PublicationIssue,
+  ],
+) -> Result[AdoptedPublishedStoreCommand, @source_publication.PublicationIssue]
 
 ///|
 pub(all) struct InstalledHttpSourceKeyPair {
@@ -96,7 +109,7 @@ pub(all) struct InstalledHttpSourceAdmission {
   resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
   reference : InstalledHttpSourceReference?
   keyed_content : InstalledHttpKeyedContent?
-  collection : ((String, (Int64, Int64) -> Bool) -> AdoptedStoreCommandDeclaration?)?
+  collection : AdoptedPublishedStoreCommand?
   listing : (String, @execution.ExecutionCapacity)?
   discovery : InstalledDiscoveryQueryDefinition?
   keyless_resource : String?

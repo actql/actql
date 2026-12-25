@@ -276,6 +276,7 @@ fn salesforce_projected_read_adoption_fixture(
     origin,
     site_fields: Map([]),
     files: Map([]),
+    project_store_command: None,
     fund: (_, _) => false,
   }
 }

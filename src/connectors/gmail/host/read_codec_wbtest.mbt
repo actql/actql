@@ -33,6 +33,7 @@ test "Gmail staged Site admits its list and metadata under the common bounds" {
       origin: "https://127.0.0.1:12345",
       site_fields: Map([]),
       files: Map([]),
+      project_store_command: None,
       fund: (_, _) => true,
     })
     is Ok(definition) else {

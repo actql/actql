@@ -298,6 +298,26 @@ pub fn catalog_command_at(v : Catalog, i : Int32) -> Member? {
 }
 
 ///|
+/// Match the exact checked members of an authored extension. Catalog admission
+/// has already checked member uniqueness, order and complete-body identities.
+pub fn catalog_matches_member_cids(
+  value : Catalog,
+  views : Set[String],
+  commands : Set[String],
+  contracts : Set[String],
+) -> Bool {
+  value.views.length() == views.length() &&
+  value.commands.length() == commands.length() &&
+  value.contracts.length() == contracts.length() &&
+  value.views.all(item => views.contains(member_cid(item))) &&
+  value.commands.all(item => commands.contains(member_cid(item))) &&
+  value.registry.entries.all(envelope => {
+    !value.contracts.contains(envelope.cid) ||
+    contracts.contains(member_cid(envelope.item))
+  })
+}
+
+///|
 pub fn resolve_catalog_contract(
   v : Catalog,
   id : String,

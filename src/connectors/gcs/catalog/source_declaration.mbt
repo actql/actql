@@ -311,6 +311,27 @@ pub fn restore_gcs_read_catalog(
   objects : Bool,
   fund : (Int64, Int64) -> Bool,
 ) -> GcsAdoptedReadCatalog? {
+  guard gcs_restore_declared_read_catalog(scope, limits, objects, fund)
+    is Some(original) else {
+    return None
+  }
+  if !objects {
+    return Some(original)
+  }
+  guard gcs_source_published_catalog(original.declaration, fund)
+    is Some((catalog_cid, wire)) else {
+    return None
+  }
+  Some({ ..original, catalog_cid, upload_declaration: Some(wire), })
+}
+
+///|
+fn gcs_restore_declared_read_catalog(
+  scope : GcsSourceScope,
+  limits : GcsSourceReadLimits,
+  objects : Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> GcsAdoptedReadCatalog? {
   let originals = gcs_source_views(scope, limits, objects) catch {
     _ => return None
   }
@@ -341,22 +362,14 @@ pub fn restore_gcs_read_catalog(
     generate(views) is Some(declaration) else {
     return None
   }
-  let (catalog_cid, upload_declaration) = if objects {
-    guard gcs_source_published_catalog(declaration, fund) is Some((cid, wire)) else {
-      return None
-    }
-    (cid, Some(wire))
-  } else {
-    (declaration.catalog_cid, None)
-  }
   Some({
     scope,
     declaration,
-    catalog_cid,
+    catalog_cid: declaration.catalog_cid,
     scope_cid,
     provider_cid,
     path_bytes: limits.path_bytes,
-    upload_declaration,
+    upload_declaration: None,
   })
 }
 
@@ -548,4 +561,100 @@ fn GcsAdoptedReadCatalog::upload_publication(
     return None
   }
   Some({ collection: original, declaration: declared, catalog, mapping, })
+}
+
+///|
+/// Admission checks the original upload publication without constructing a
+/// replacement Catalog. The common projector owns the selected StoreCommand.
+fn gcs_adopted_store_command(
+  catalog : GcsAdoptedReadCatalog,
+  project : @local.InstalledHttpSourceStoreCommandProjector,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @local.AdoptedPublishedStoreCommand,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  let scope = catalog.scope
+  let target_ref = "connector://" + scope.connector + "/objects"
+  let mapping_ref = "mapping:" + scope.connector + ".gcs.objects.upload.v1"
+  let limits : ObjectUploadDeclarationLimits = {
+    max_bytes: gcs_catalog_json_limits.max_bytes,
+    max_nodes: gcs_catalog_json_limits.max_nodes,
+    max_depth: gcs_catalog_json_limits.max_depth,
+  }
+  match
+    project(target_ref, mapping_ref, original => {
+      guard gcs_adopted_upload_projection_capacity(catalog, target_ref, limits)
+        is Some(quote) &&
+        fund(
+          @execution.execution_capacity_retained_bytes(quote),
+          @execution.execution_capacity_execution_bytes(quote),
+        ) else {
+        return Err(Limit)
+      }
+      guard upload_command_bundle(scope.connector, limits) is Ok(Object(bundle)) &&
+        bundle["command"] is Object(command) &&
+        bundle["contracts"] is Array(contracts) &&
+        upload_declaration_json(Json::object(command), limits)
+        is Ok(command_wire) else {
+        return Err(Publication)
+      }
+      let expected_contracts : Set[String] = Set([])
+      for wire in catalog.declaration.contracts {
+        expected_contracts.insert(collection_cid(wire))
+      }
+      for contract in contracts {
+        guard upload_declaration_json(contract, limits) is Ok(wire) else {
+          return Err(Publication)
+        }
+        expected_contracts.insert(collection_cid(wire))
+      }
+      let expected_views : Set[String] = Set([])
+      for wire in catalog.declaration.view_bodies {
+        expected_views.insert(collection_cid(wire))
+      }
+      let (connector, revision, catalog_cid) = @environment.catalog_identity(
+        original,
+      )
+      guard connector == scope.connector &&
+        revision == catalog.declaration.connector_version &&
+        @environment.catalog_matches_member_cids(
+          original,
+          expected_views,
+          Set([collection_cid(command_wire)]),
+          expected_contracts,
+        ) &&
+        prepare_object_collection_data(
+          scope.project,
+          scope.bucket,
+          scope.prefix,
+          target_ref,
+          "file_collection",
+          catalog_cid,
+          gcs_catalog_json_limits,
+        )
+        is Ok(collection) &&
+        object_upload_mapping_projection(
+          target_ref,
+          collection.identity_cid,
+          scope.connector,
+          catalog_cid,
+          catalog.declaration.manifest_entry_cid,
+          command,
+          limits,
+        )
+        is Ok(mapping) else {
+        return Err(Publication)
+      }
+      Ok(@local.AdoptedStoreCommandProjection::{
+        command_ref: "command:" + scope.connector + ".gcs.upload.v1",
+        mapping_member_cid: collection_cid(mapping),
+        resource_kind: "file_collection",
+        resource_wire: collection.resource_wire,
+      })
+    }) {
+    Ok(value) => Ok(value)
+    Err(Limit) => Err(Limits)
+    Err(_) => Err(Profile)
+  }
 }

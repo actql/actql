@@ -54,6 +54,7 @@ fn slack_catalog_adoption_fixture() -> @local.InstalledHttpSourceAdoption {
     origin: "https://127.0.0.1:12345",
     site_fields: Map([]),
     files: Map([]),
+    project_store_command: None,
     fund: (_, _) => true,
   }
 }

@@ -7,6 +7,7 @@ test "adopted Base64 body reserves the original quote before checking canonical 
     origin: "https://service.example",
     site_fields: Map([]),
     files: Map([]),
+    project_store_command: None,
     fund: (retained, execution) => {
       events.push(("fund", retained, execution))
       funded.val

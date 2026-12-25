@@ -3341,7 +3341,7 @@ pub(all) struct InstalledHttpSourceAdmission {
   resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
   reference : InstalledHttpSourceReference?
   keyed_content : InstalledHttpKeyedContent?
-  collection : ((String, (Int64, Int64) -> Bool) -> @client_source_publication.AdoptedStoreCommandDeclaration?)?
+  collection : @client_source_publication.AdoptedPublishedStoreCommand?
   listing : (String, @execution_relation.ExecutionCapacity)?
   discovery : InstalledDiscoveryQueryDefinition?
   keyless_resource : String?
@@ -3352,6 +3352,7 @@ pub(all) struct InstalledHttpSourceAdoption {
   origin : String
   site_fields : Map[String, @decode_core.Cursor]
   files : Map[String, InstalledHttpSourceSelectedFile]
+  project_store_command : ((String, String, (@check_environment.Catalog) -> Result[@client_source_publication.AdoptedStoreCommandProjection, @client_source_publication.PublicationIssue]) -> Result[@client_source_publication.AdoptedPublishedStoreCommand, @client_source_publication.PublicationIssue])?
   fund : (Int64, Int64) -> Bool
 }
 pub fn InstalledHttpSourceAdoption::decode_base64_bodies(Self, Array[String], Int32, (Array[Int32], Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Array[Bytes], InstalledHttpSourceBase64Issue]
@@ -4036,7 +4037,9 @@ pub(all) enum LocalWholeUnitResultExportIssue {
 pub type QueryBindingForeignFailure
 
 // Type aliases
-pub using @client_source_publication {type AdoptedStoreCommandDeclaration}
+pub using @client_source_publication {type AdoptedPublishedStoreCommand}
+
+pub using @client_source_publication {type AdoptedStoreCommandProjection}
 
 pub type ClientCapturedTaskJournalVisit = (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool
 
@@ -4057,6 +4060,8 @@ pub type InstalledHttpSourceExchange[Issue] = async (@connector_io.Request, Int3
 pub type InstalledHttpSourceGzip = (Bytes, Int32) -> Result[Bytes, InstalledHttpSourceCodecIssue]
 
 pub type InstalledHttpSourceResponseCapacity[Issue] = (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue]
+
+pub type InstalledHttpSourceStoreCommandProjector = (String, String, (@check_environment.Catalog) -> Result[@client_source_publication.AdoptedStoreCommandProjection, @client_source_publication.PublicationIssue]) -> Result[@client_source_publication.AdoptedPublishedStoreCommand, @client_source_publication.PublicationIssue]
 
 pub type InstalledPlacedValuesObservation = async (Int32) -> Unit noraise
 

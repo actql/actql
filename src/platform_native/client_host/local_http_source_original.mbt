@@ -659,6 +659,11 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
         origin: site.origin,
         site_fields,
         files: selected_files,
+        project_store_command: Some((target, mapping, project) => {
+          @source_publication.prepare_adopted_published_store_command(
+            adopted_environment, target, mapping, project,
+          )
+        }),
         fund,
       },
       {
@@ -669,22 +674,6 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
-  }
-  let collection = match admitted.collection {
-    None => None
-    Some(project) => {
-      guard project(host.session.configuration_cid(), fund) is Some(declaration) else {
-        return Err(ConfigurationLimit)
-      }
-      match
-        @source_publication.prepare_adopted_published_store_command(
-          adopted_environment, declaration,
-        ) {
-        Ok(value) => Some(value)
-        Err(Limit) => return Err(ConfigurationLimit)
-        Err(_) => return Err(CustodyLost)
-      }
-    }
   }
   guard profile.dimensions is Some(dimensions) &&
     profile.secret_bytes() is Some(max_secret_bytes) else {
@@ -770,7 +759,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     reference: admitted.reference,
     listing_resource: admitted.listing.map(listing => listing.0),
     keyed_content: admitted.keyed_content,
-    collection,
+    collection: admitted.collection,
     keyless_resource: match admitted.keyless_resource {
       Some(_) as selected => selected
       None => registration.keyless_resource

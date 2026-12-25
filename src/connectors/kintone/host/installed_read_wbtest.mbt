@@ -40,6 +40,7 @@ fn installed_kintone_adoption(
     files: Map([
       ("/adopted/form.json", { wire, cursor: installed_kintone_cursor(wire), }),
     ]),
+    project_store_command: None,
     fund,
   }
 }
