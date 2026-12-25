@@ -452,7 +452,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
     await assertSdkResult(retained);
     assert.equal(credentialOpens, credentialBaseline, 'The stale submission and retained read borrow no credential');
     assert.deepEqual(requests(), oneRead);
-    return {submission, run: execution.ref};
+    return {submission, run: execution.ref, runId: completed.run_id};
   })();
   assert.deepEqual(await readFile(accountPath), account, 'The adopted Account original is unchanged');
   const after = await native('check', 'new.sql', '--format', 'sql', '--json');
@@ -466,6 +466,15 @@ async function testProjectCalendarReadoption(t: TestContext) {
   assert.notEqual(cold.child.pid, process.pid);
   assert.deepEqual((await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
   assert.deepEqual(requests(), oneRead, 'The retained Run does not use the newly adopted connection');
+
+  const savedFile = join(scratch.path, 'old-result.jsonl');
+  const file = native('result', reference.runId, '--result', resultName, '--format', 'jsonl', '--output', savedFile);
+  assert(file.child.pid);
+  assert.notEqual(file.child.pid, process.pid);
+  assert.notEqual(file.child.pid, cold.child.pid);
+  await file;
+  assert.deepEqual((await readFile(savedFile, 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line)), rows);
+  assert.deepEqual(requests(), oneRead, 'The retained File result adds no Calendar GETs');
 
   const started = JSON.parse((await native('run', 'new.sql', '--format', 'sql', '--json')).stdout);
   assertClean(started);
