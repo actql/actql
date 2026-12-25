@@ -155,7 +155,16 @@ pub fn native_original_managed_model_provider(
       .open(index, work, prefix, suffix, inputs, works=group.map(get => get()))
       .map_err(issue => {
         retain_issue(issue)
-        @infer.InvalidAdvance
+        match issue {
+          Egress(
+            UnknownClassification
+            | ClassificationDenied
+            | RegionDenied
+            | RetentionDenied
+            | TrainingDenied,
+          ) => @infer.Input(@local.Local(@connector.ComputeAuthorizationDenied))
+          _ => @infer.InvalidAdvance
+        }
       })
     },
     issue => compute_issue(Model(issue)),

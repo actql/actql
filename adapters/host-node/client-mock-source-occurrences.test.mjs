@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {open} from '../../packages/node/index.mjs';
@@ -14,11 +14,12 @@ const accounts = [
 
 // The installed catalogue is larger than each query's capture inventory.
 // Each case uses a real Host and fresh owned state, never pre-read fixture rows.
-async function withMockClient(run) {
+async function withMockClient(run, configure) {
   const previous = process.cwd();
   const directory = await mkdtemp(join(tmpdir(), 'actql-mock-occurrences-'));
   const project = join(directory, 'project');
   scaffoldProject(project, 'churn-risk-mock');
+  await configure?.(project);
   process.chdir(project);
   let client, closed = false;
   try {
@@ -33,12 +34,16 @@ async function withMockClient(run) {
   }
 }
 
-async function rows(client, text, requestId) {
+async function checkedRun(client, text, requestId) {
   const check = await client.check(text, {
     kind: 'text', scope: 'bound_input', format: 'aql-text',
   });
   assert.equal(check.report.verdict, 'verified');
-  const run = await client.startSource(text, {format: 'aql-text', requestId});
+  return client.startSource(text, {format: 'aql-text', requestId});
+}
+
+async function rows(client, text, requestId) {
+  const run = await checkedRun(client, text, requestId);
   assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
   return {run, rows: await run.result('main').all()};
 }
@@ -93,17 +98,45 @@ test('repeated Mock Source occurrences keep separate read custody', async () => 
   });
 });
 
+async function includeUsageTarget(project) {
+  const catalogPath = join(project, 'mock/catalog.json'), dataPath = join(project, 'mock/data.json');
+  const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
+  const data = JSON.parse(await readFile(dataPath, 'utf8'));
+  catalog.connections.snowflake.views[0].schema.usage_target = {type: 'int64', nullable: false};
+  for (const row of data.snowflake.usage_30d.rows) row.usage_target = 10;
+  await writeFile(catalogPath, JSON.stringify(catalog));
+  await writeFile(dataPath, JSON.stringify(data));
+}
+
+const mockInferInput = 'SELECT a.id AS id, a.description AS notes, u.active_users, u.trend, u.usage_target ' +
+  'FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id ';
+const mockInferOutput = '|> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk ' +
+  '|> SELECT id, risk';
+
 test('Mock JOIN and INFER retain their original two-Source profile', async () => {
   await withMockClient(async client => {
     const result = await rows(client,
-      'SELECT a.id AS id, a.description AS notes, u.active_users, u.trend ' +
-      'FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id ' +
-      '|> WHERE active_users < 10 ' +
-      '|> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk ' +
-      '|> SELECT id, risk', 'mock-infer-control');
+      mockInferInput + '|> WHERE active_users < usage_target ' + mockInferOutput, 'mock-infer-control');
     assert.deepEqual(result.rows, [{id: '001Acme', risk: {
       input_key: {id: '001Acme'}, outcome: 'ok',
       value: {level: 'high', reason: 'falling usage and a competitor evaluation'},
     }}]);
-  });
+  }, includeUsageTarget);
+});
+
+test('Mock JOIN and INFER settle a refused egress on the original Run', async () => {
+  await withMockClient(async client => {
+    const program = mockInferInput + '|> WHERE active_users < 10 ' + mockInferOutput;
+    const run = await checkedRun(client, program, 'mock-infer-egress-refused');
+    const state = await run.wait({signal: AbortSignal.timeout(10000)});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable'});
+    const submitted = getSubmissionOutcome(run);
+    assert.equal(submitted.kind, 'ready');
+    const saved = await client.lookupSubmission(submitted.submissionRef);
+    assert.equal(saved.kind, 'ready');
+    assert.deepEqual(saved.admission.ref, run.ref);
+  }, includeUsageTarget);
 });
