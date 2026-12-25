@@ -65,6 +65,8 @@ test "the selected Model task returns its original Entry before physical wait" {
       },
       () => Err(@local.UnsupportedGraph),
       () => events.push("terminal failure"),
+      stage=0,
+      step=0,
     )
   }
   assert_true(run() is Ok(@local.ModelYield))
@@ -109,6 +111,8 @@ test "the selected Model task refuses a lost Entry acknowledgement before pollin
     },
     () => Err(@local.UnsupportedGraph),
     () => (),
+    stage=0,
+    step=0,
   )
   assert_true(turn is Err(@local.Fenced))
   assert_eq(advances.val, 1)
@@ -138,7 +142,59 @@ test "the selected Model task reports authorization refusal before entry and phy
       Ok(@local.ModelYield)
     },
     () => unexpected_steps.push("transport terminal"),
+    stage=0,
+    step=0,
   )
   assert_true(turn is Err(@local.ModelActivationRefused))
   assert_eq(unexpected_steps, [])
+}
+
+///|
+test "INFER input data policy refusals keep their stage and never enter the Model" {
+  let evidence : Array[(@connector.ModelInputEgressRefusal, String, String)] = [
+    (
+      UnknownDataClassification,
+      "ACTQL_E_EGRESS_PROVENANCE_UNKNOWN",
+      "The data policy refused Model egress at INFER in stage 2, step 4. A contributing value has unknown provenance or data classification.",
+    ),
+    (
+      DataPolicyDenied,
+      "ACTQL_E_EGRESS_POLICY_DENIED",
+      "The data policy refused Model egress at INFER in stage 2, step 4.",
+    ),
+  ]
+  for (reason, code, message) in evidence {
+    let unexpected : Array[String] = []
+    let turn = advance_original_model_task_turn(
+      () => Ok(()),
+      () => Err(Configuration(ModelInputEgressRejected(reason))),
+      () => {
+        unexpected.push("Entry")
+        None
+      },
+      () => {
+        unexpected.push("settlement")
+        Err(@local.Fenced)
+      },
+      () => {
+        unexpected.push("physical wait")
+        Err(@local.Fenced)
+      },
+      () => {
+        unexpected.push("Checkpoint")
+        Err(@local.Fenced)
+      },
+      () => unexpected.push("transport failure"),
+      stage=1,
+      step=3,
+    )
+    guard turn is Err(ModelDispatchRefused(refusal)) else {
+      fail("INFER input refusal lost its terminal reason")
+    }
+    assert_eq(
+      ModelDispatchFailure(refusal).diagnostic(),
+      (Some(code), Some(message)),
+    )
+    assert_eq(unexpected, [])
+  }
 }

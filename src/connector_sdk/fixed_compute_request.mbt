@@ -18,6 +18,12 @@ pub(all) struct FixedComputeCapacity {
 }
 
 ///|
+pub(all) enum ModelInputEgressRefusal {
+  UnknownDataClassification
+  DataPolicyDenied
+}
+
+///|
 pub(all) enum FixedComputeIssue {
   UnsupportedInputShape
   InputUnavailable
@@ -32,6 +38,7 @@ pub(all) enum FixedComputeIssue {
   CommonInputRows
   ModelItemLimit
   ComputeAuthorizationDenied
+  ModelInputEgressRejected(ModelInputEgressRefusal)
   CommonFragmentUnsupported
   LogicalIdentityUnsupported
   PlanningLimit

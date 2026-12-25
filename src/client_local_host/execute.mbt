@@ -86,6 +86,11 @@ pub(all) enum LocalModelDispatchRefusal {
   CredentialUnavailable
   AuthorizationRefused
   PreparationUnavailable
+  InputEgressRejected(
+    @connector.ModelInputEgressRefusal,
+    stage~ : Int32,
+    step~ : Int32,
+  )
 }
 
 ///|

@@ -1608,6 +1608,8 @@ fn installed_original_filter_driver_case(
             ModelItemLimit => "FixedCompute.ModelItemLimit"
             ComputeAuthorizationDenied =>
               "FixedCompute.ComputeAuthorizationDenied"
+            ModelInputEgressRejected(_) =>
+              "FixedCompute.ModelInputEgressRejected"
             CommonFragmentUnsupported =>
               "FixedCompute.CommonFragmentUnsupported"
             LogicalIdentityUnsupported =>

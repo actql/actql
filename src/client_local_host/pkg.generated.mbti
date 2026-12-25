@@ -3927,6 +3927,7 @@ pub(all) enum LocalModelDispatchRefusal {
   CredentialUnavailable
   AuthorizationRefused
   PreparationUnavailable
+  InputEgressRejected(@connector_sdk.ModelInputEgressRefusal, stage~ : Int32, step~ : Int32)
 }
 
 pub(all) enum LocalScheduledModelStep {

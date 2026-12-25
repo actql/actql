@@ -64,6 +64,10 @@ fn local_managed_compute_failure_cause(
       @connector.CommonInputRows => "compute.common_input_rows"
       @connector.ModelItemLimit => "compute.model_item_limit"
       @connector.ComputeAuthorizationDenied => "compute.authorization_denied"
+      @connector.ModelInputEgressRejected(UnknownDataClassification) =>
+        "compute.model_input_provenance_unknown"
+      @connector.ModelInputEgressRejected(DataPolicyDenied) =>
+        "compute.model_input_egress_denied"
       @connector.CommonFragmentUnsupported =>
         "compute.common_fragment_unsupported"
       @connector.LogicalIdentityUnsupported =>

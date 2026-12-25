@@ -1711,6 +1711,10 @@ fn local_file_fixed_compute_failure_message(
       "LocalOriginalSourceWorkUnavailable:compute-driver-model-item-limit"
     ComputeAuthorizationDenied =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-authorization-denied"
+    ModelInputEgressRejected(UnknownDataClassification) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-model-input-provenance-unknown"
+    ModelInputEgressRejected(DataPolicyDenied) =>
+      "LocalOriginalSourceWorkUnavailable:compute-driver-model-input-egress-denied"
     CommonFragmentUnsupported =>
       "LocalOriginalSourceWorkUnavailable:compute-driver-fixed-unsupported-fragment"
     LogicalIdentityUnsupported =>

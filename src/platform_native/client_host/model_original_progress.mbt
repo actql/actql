@@ -156,13 +156,23 @@ pub fn native_original_managed_model_provider(
       .map_err(issue => {
         retain_issue(issue)
         match issue {
+          Egress(UnknownClassification) =>
+            @infer.Input(
+              @local.Local(
+                @connector.ModelInputEgressRejected(UnknownDataClassification),
+              ),
+            )
           Egress(
-            UnknownClassification
-            | ClassificationDenied
+            ClassificationDenied
             | RegionDenied
             | RetentionDenied
             | TrainingDenied,
-          ) => @infer.Input(@local.Local(@connector.ComputeAuthorizationDenied))
+          ) =>
+            @infer.Input(
+              @local.Local(
+                @connector.ModelInputEgressRejected(DataPolicyDenied),
+              ),
+            )
           _ => @infer.InvalidAdvance
         }
       })
@@ -214,9 +224,9 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
   ],
   observe_terminal : () -> Unit,
 ) -> @local.LocalScheduledModelDriver {
-  let task_index = @host.client_infer_occurrence_coordinates(
-      self.graph.occurrence,
-    ).0
+  let (task_index, stage, step) = @host.client_infer_occurrence_coordinates(
+    self.graph.occurrence,
+  )
   (task, operations) => {
     guard task == task_index else { return None }
     Some(quantum => {
@@ -234,6 +244,8 @@ pub fn NativeClientMockModelWork::original_scheduled_model_driver(
         await_original_io,
         waiting,
         observe_terminal,
+        stage~,
+        step~,
       )
     })
   }
@@ -257,6 +269,8 @@ fn advance_original_model_task_turn(
     @local.LocalValuesExecutionIssue,
   ],
   observe_terminal : () -> Unit,
+  stage~ : Int32,
+  step~ : Int32,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
   advance_original_model_turn(
     observe,
@@ -265,6 +279,12 @@ fn advance_original_model_task_turn(
         Ok(progress) => Ok(native_original_model_managed_progress(progress))
         Err(Configuration(ComputeAuthorizationDenied)) =>
           Err(@local.ModelActivationRefused)
+        Err(Configuration(ModelInputEgressRejected(reason))) =>
+          Err(
+            @local.ModelDispatchRefused(
+              InputEgressRejected(reason, stage~, step~),
+            ),
+          )
         Err(issue) => {
           observe_terminal()
           Err(@local.Driver(issue))

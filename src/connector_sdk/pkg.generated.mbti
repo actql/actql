@@ -373,6 +373,7 @@ pub(all) enum FixedComputeIssue {
   CommonInputRows
   ModelItemLimit
   ComputeAuthorizationDenied
+  ModelInputEgressRejected(ModelInputEgressRefusal)
   CommonFragmentUnsupported
   LogicalIdentityUnsupported
   PlanningLimit
@@ -429,6 +430,11 @@ pub enum ManagedFixedComputeSelection[T] {
   Proposed(ManagedFixedComputeChoice[T])
   Deferred
   NoCandidates
+}
+
+pub(all) enum ModelInputEgressRefusal {
+  UnknownDataClassification
+  DataPolicyDenied
 }
 
 type NumericReductionSupport
