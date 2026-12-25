@@ -361,8 +361,12 @@ async fn check_resident_distinct_sources(
     )
   }
   assert_eq(tasks, [2, 3])
-  // JOIN followed by SORT stays Local. The filtered left branch runs in DuckDB.
-  assert_true(duckdb_tasks is [(3, InputOutputValues, 12)])
+  // Both branches use the registered compute engine. Keep the filtered
+  // branch's exact measurement alongside the fixed JOIN with stable SORT.
+  assert_true(
+    duckdb_tasks is [(2, InputOutputValues, bytes), (3, InputOutputValues, 12)] &&
+    bytes > 0,
+  )
   assert_eq(@strategy.graph_result_count(graph), 2)
   let outputs = []
   for index = 1; index >= 0; index = index - 1 {
