@@ -14,6 +14,20 @@ test "policy expression traversal charges every node independently of unknown le
     let budget = IdentityBudget::{ work: 3, bytes: 0, nodes: 0, depth: 0, }
     assert_eq(publication_expression_unknown(expression, budget), unknown)
     assert_eq(budget.work, 0)
+    let model_budget = IdentityBudget::{
+      work: 3,
+      bytes: 0,
+      nodes: 0,
+      depth: 0,
+    }
+    assert_false(
+      publication_expression_unknown(
+        expression,
+        model_budget,
+        model_egress=true,
+      ),
+    )
+    assert_eq(model_budget.work, 0)
     let short = IdentityBudget::{ work: 2, bytes: 0, nodes: 0, depth: 0, }
     try publication_expression_unknown(expression, short) catch {
       BudgetExceeded => ()
@@ -22,4 +36,20 @@ test "policy expression traversal charges every node independently of unknown le
       _ => fail("unknown provenance must not short-circuit work accounting")
     }
   }
+}
+
+///|
+test "a typed runtime Parameter still needs provenance at a Model input" {
+  let program = checked_direct_program_fixture(filter="\"id > $threshold\"")
+  let policy = publication_source_policy(program.units[0].publications[0]).unwrap()
+  let predicate = publication_policy_predicate_at(policy, 0).unwrap()
+  let budget = IdentityBudget::{ work: 3, bytes: 0, nodes: 0, depth: 0, }
+  assert_true(
+    publication_expression_unknown(
+      predicate.expression,
+      budget,
+      model_egress=true,
+    ),
+  )
+  assert_eq(budget.work, 0)
 }

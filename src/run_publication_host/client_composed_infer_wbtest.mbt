@@ -418,9 +418,22 @@ fn client_composed_whole_sibling_test_program(
   unknown~ : Bool = false,
   authored~ : String? = None,
   project_second_model~ : Bool = false,
+  filter_source_with_literal~ : Bool = false,
 ) -> PreparedClientProgram raise {
   let base =
     #|{"version":"actql/0.1","id":"model-whole-egress","stages":[{"id":"source","inputs":{"left":{"connector":"crm/main","resource":"r","view":"v"},"right":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":100,"select":{"id":"left.id","amount":"right.amount"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","amount"]}}},{"id":"first","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}},{"id":"second","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"a":{"from":{"stage":"first","result":"rows"}},"b":{"from":{"stage":"second","result":"rows"}}}}
+  let base = if filter_source_with_literal {
+    base.replace(
+      old=(
+        #|"as":"joined"}],"results":{"rows":{"from":"joined"
+      ),
+      new=(
+        #|"as":"joined"},{"filter":"id > 0","as":"selected"}],"results":{"rows":{"from":"selected"
+      ),
+    )
+  } else {
+    base
+  }
   let document = if project_second_model {
     let final_result = "\"as\":\"answer\"}],\"results\":{\"rows\":{\"from\":\"answer\",\"fields\":[\"id\",\"outcome\",\"value\"]}}}],"
     base.replace(
@@ -573,6 +586,35 @@ test "composed egress retains both source policies at each sibling input" {
         })
       })
       is Ok(_),
+    )
+  }
+}
+
+///|
+test "composed Model input sees the literal-filtered Source policy behind an unchanged Result" {
+  let prepared = client_composed_whole_sibling_test_program(
+    filter_source_with_literal=true,
+  )
+  let program = @strategy.graph_program(prepared_client_graph(prepared))
+  let source = @checked.unit_publication_at(program, 0, 0).unwrap()
+  let policy = @checked.publication_source_policy(source).unwrap()
+  assert_eq(
+    @checked.publication_policy_classification(policy),
+    @environment.Unknown,
+  )
+  for
+    occurrence in prepared_client_composed_infer_occurrences(prepared).unwrap() {
+    assert_true(
+      @checked.prepare_infer_input_policy(
+        program,
+        occurrence.stage,
+        occurrence.step,
+        1000000,
+        1000000,
+        100000,
+        100,
+      )
+      is Some(@checked.CheckedSources(@environment.Internal)),
     )
   }
 }
@@ -2001,12 +2043,14 @@ test "plural inventory count does not admit two Model boundaries inside one Whol
     #|{"version":"actql/0.1","id":"same-unit-model-boundaries","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"a","text":"original"}]},"as":"items"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"first"},{"select":["id"]},{"derive":{"text":{"literal":"second"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"second"}],"results":{"rows":{"from":"second","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = client_composed_infer_test_program(authored=Some(authored))
   let program = @strategy.graph_program(prepared_client_graph(prepared))
-  assert_true(
-    @checked.prepare_infer_input_policy(
+  guard @checked.prepare_infer_input_policy(
       program, 0, 6, 1000000, 1000000, 100000, 100,
     )
-    is Some(@checked.CheckedSources(@environment.Unknown)),
-  )
+    is Some(@checked.PendingModelOutputs(predecessor)) else {
+    fail("the literal must not erase the original Model dependency")
+  }
+  assert_eq(@checked.checked_infer_model_inputs_count(predecessor), 1)
+  assert_eq(@checked.checked_infer_model_input_at(predecessor, 0), Some((0, 2)))
   assert_true(prepared_client_composed_infer_occurrences(prepared) is None)
   assert_true(prepared_client_composed_infer_occurrence(prepared) is None)
 }

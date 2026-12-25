@@ -503,12 +503,13 @@ pub fn emit_publication_source_policy(
 }
 
 ///|
-// Field leaves inherit the retained input provenance. Other leaves lack an
-// admitted value-policy attestation. Scan every node even after finding one so
-// preparation work does not depend on the position of the first unknown leaf.
+// Field leaves inherit the retained input provenance. An authored literal is
+// neutral only at the Model input edge. Every other leaf still needs admitted
+// provenance. Charge every node even after finding an unknown contribution.
 fn publication_expression_unknown(
   expression : @typing.TypedExpression,
   budget : IdentityBudget,
+  model_egress~ : Bool = false,
 ) -> Bool raise UnitBuildFailure {
   let mut missing = false
   for node in 0..<@typing.node_count(expression) {
@@ -516,6 +517,7 @@ fn publication_expression_unknown(
     if @typing.child_count(expression, node) == Some(0) {
       match @typing.node_form(expression, node).unwrap() {
         Expression("field" | "join_field", _) => ()
+        Expression("literal" | "typed_literal", _) if model_egress => ()
         _ => missing = true
       }
     }
@@ -795,6 +797,7 @@ fn prepare_target_source_policy(
   if unit.source_execution.is_empty() && infer_input is None {
     return None
   }
+  let model_egress = infer_input is Some(_)
   let pending = [original]
   let visited_steps : Map[Int32, Bool] = Map([])
   let visited_inputs : Map[Int32, Bool] = Map([])
@@ -980,6 +983,7 @@ fn prepare_target_source_policy(
                   if publication_expression_unknown(
                       @relation.binding_expression_at(operation, binding).unwrap(),
                       budget,
+                      model_egress~,
                     ) {
                     missing = true
                   }
@@ -1050,7 +1054,11 @@ fn prepare_target_source_policy(
                   let expression = @relation.binding_expression_at(
                     operation, binding,
                   ).unwrap()
-                  if publication_expression_unknown(expression, budget) {
+                  if publication_expression_unknown(
+                      expression,
+                      budget,
+                      model_egress~,
+                    ) {
                     missing = true
                   }
                 }
@@ -1085,7 +1093,11 @@ fn prepare_target_source_policy(
                   let expression = @relation.binding_expression_at(
                     operation, binding,
                   ).unwrap()
-                  if publication_expression_unknown(expression, budget) {
+                  if publication_expression_unknown(
+                      expression,
+                      budget,
+                      model_egress~,
+                    ) {
                     missing = true
                   }
                 }
@@ -1115,7 +1127,9 @@ fn prepare_target_source_policy(
                     operation, binding,
                   ).unwrap()
                   let missing = publication_expression_unknown(
-                    expression, budget,
+                    expression,
+                    budget,
+                    model_egress~,
                   )
                   unknown = unknown || missing
                   predicates.push({
@@ -1169,6 +1183,7 @@ fn prepare_target_source_policy(
               publication_expression_unknown(
                 @graph.predicate_expression(predicate),
                 budget,
+                model_egress~,
               ) {
               missing = true
             }
@@ -1192,6 +1207,7 @@ fn prepare_target_source_policy(
               if publication_expression_unknown(
                   @graph.predicate_expression(predicate),
                   budget,
+                  model_egress~,
                 ) {
                 missing = true
               }
@@ -1303,6 +1319,7 @@ fn prepare_target_source_policy(
                 publication_expression_unknown(
                   @relation.sequence_pattern_at(operation, pattern).unwrap().predicate,
                   budget,
+                  model_egress~,
                 ),
               )
             }
@@ -1537,9 +1554,6 @@ fn prepare_target_source_policy(
                 if child.has_models {
                   walk.has_models = true
                   analyzed
-                } else if output.source_policy is Some(policy) &&
-                  !policy.sources.is_empty() {
-                  Some(policy)
                 } else if child.closed_local {
                   local_import = true
                   unknown = unknown ||
@@ -1550,7 +1564,7 @@ fn prepare_target_source_policy(
                   found = true
                   break
                 } else {
-                  None
+                  analyzed
                 }
               } else {
                 output.source_policy
@@ -1612,7 +1626,12 @@ fn prepare_target_source_policy(
       },
     )
   }
-  let effective = prepare_effective_policy(occurrences, unknown, budget)
+  let effective = prepare_effective_policy(
+    occurrences,
+    unknown,
+    budget,
+    model_egress~,
+  )
   let writer = identity_writer(budget)
   emit_effective_policy(effective, writer) catch {
     e => raise Encoding(e)

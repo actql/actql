@@ -10,10 +10,10 @@ export const instructions = 'Classify the acquired row.';
 
 export const program = {version: 'actql/0.1', id: 'packed-acquired-infer',
   stages: [{id: 'main', inputs: {source: {connector: 'crm/main', resource: 'r'}},
-    steps: [{filter: 'id = id'}, {select: ['id', 'amount']},
+    steps: [{filter: 'id > 0'}, {select: ['id', 'amount']},
       {assert_rows: {unique_by: ['id']}},
       {infer: {contract: 'model-task:packed-acquired-risk.v1', key: 'id',
-        input: {text: {field: 'amount'}}}, as: 'captured'}],
+        input: {text: {literal: 'urgent'}}}, as: 'captured'}],
     results: {captured: {from: 'captured',
       fields: ['id', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'captured'}}}};

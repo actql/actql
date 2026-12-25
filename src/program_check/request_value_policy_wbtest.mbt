@@ -407,3 +407,42 @@ test "request evidence hashing and selection consume the shared bounded budget" 
     }
   }
 }
+
+///|
+test "Model egress does not classify an authored request literal or normalize away Parameters" {
+  let environment = request_policy_internal_environment()
+  for parameter in [false, true] {
+    let checked = checked_direct_program_fixture(
+      request_parameter=parameter,
+      selected_environment=Some(environment),
+    )
+    let check = checked.units[0].source_execution[0]
+    let sources = [
+      SourcePolicyOccurrence::DirectPolicy(check.subject.direct_policy.unwrap()),
+    ]
+    let published = prepare_effective_policy(
+      sources,
+      false,
+      request_policy_budget(),
+    )
+    assert_eq(published.classification, @environment.Unknown)
+    assert_true(published.unknown_provenance)
+    let model = prepare_effective_policy(
+      sources,
+      false,
+      request_policy_budget(),
+      model_egress=true,
+    )
+    assert_eq(
+      model.classification,
+      if parameter {
+        @environment.Unknown
+      } else {
+        @environment.Internal
+      },
+    )
+    assert_eq(model.unknown_provenance, parameter)
+    assert_eq(model.sources, published.sources)
+    assert_eq(model.responses, published.responses)
+  }
+}

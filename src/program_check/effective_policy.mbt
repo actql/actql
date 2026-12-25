@@ -21,6 +21,7 @@ fn prepare_effective_policy(
   occurrences : Array[SourcePolicyOccurrence],
   unknown : Bool,
   budget : IdentityBudget,
+  model_egress~ : Bool = false,
 ) -> EffectivePolicy raise UnitBuildFailure {
   identity_charge(budget, occurrences.length())
   let owned = occurrences.copy()
@@ -60,14 +61,28 @@ fn prepare_effective_policy(
     let (response, response_cid, contribution, missing, request_policy) = match
       policy {
       KeyedStaticRequestPolicy(_) => raise ForeignOwner
-      DirectPolicy(policy) =>
+      DirectPolicy(policy) => {
+        let literals_only = model_egress &&
+          policy.unknown_provenance &&
+          model_request_has_only_authored_literals(
+            @sourceviews.parameterized_request_field_count(policy.request),
+            index => {
+              @sourceviews.parameterized_request_field_at(policy.request, index)
+            },
+            budget,
+          )
         (
           policy.response,
           policy.response_cid,
-          policy.classification,
-          policy.unknown_provenance,
+          if literals_only {
+            policy.response.classification
+          } else {
+            policy.classification
+          },
+          policy.unknown_provenance && !literals_only,
           policy.request_value_policy,
         )
+      }
       KeyedResponsePolicy(check) => {
         guard check.kind is KeyedResponse(binding) &&
           check.subject.request is @sourceviews.Keyed(_, request) &&
@@ -75,11 +90,19 @@ fn prepare_effective_policy(
           raise ForeignOwner
         }
         // Correlation remains separate from Host-verified static request values.
-        let missing = @sourceviews.parameterized_keyed_request_field_count(
-            request,
-          ) >
-          0 &&
-          check.subject.request_value_policy is None
+        let fields = @sourceviews.parameterized_keyed_request_field_count(
+          request,
+        )
+        let missing = fields > 0 &&
+          check.subject.request_value_policy is None &&
+          !(model_egress &&
+          model_request_has_only_authored_literals(
+            fields,
+            index => {
+              @sourceviews.parameterized_keyed_request_field_at(request, index)
+            },
+            budget,
+          ))
         (
           check.subject.response_policy,
           check.subject.response_policy_cid,
@@ -129,6 +152,25 @@ fn prepare_effective_policy(
     responses,
     occurrences: owned,
   }
+}
+
+///|
+// A request still uses its original authority and bound values. At the Model
+// edge only, classify its response without attributing a policy to literals.
+fn model_request_has_only_authored_literals(
+  count : Int32,
+  field_at : (Int32) -> @sourceviews.ParameterizedRequestField?,
+  budget : IdentityBudget,
+) -> Bool raise UnitBuildFailure {
+  let mut literals_only = true
+  for index in 0..<count {
+    identity_charge(budget, 1)
+    guard field_at(index) is Some(field) else { raise ForeignOwner }
+    if !(field.value is @sourceviews.CheckedLiteral(_)) {
+      literals_only = false
+    }
+  }
+  literals_only
 }
 
 ///|

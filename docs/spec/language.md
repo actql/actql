@@ -9128,9 +9128,16 @@ Missing provenance is not repaired by assigning a default classification or by
 attributing the value to every input in the Program. An unknown classification
 does not by itself invalidate ordinary algebra; it does not confer permission to
 dispatch either. Egress still requires admission under the applicable destination
-data-handling contract and current Host policy, including the existing rejection
-of unknown classification for model egress. This classification calculation does
-not supply missing provenance or define a substitute effective-policy preimage.
+data-handling contract and current Host policy. An explicit literal written
+in the Program is not by itself a reason to refuse Model egress. It contributes
+no classification to that decision and does not change the classification,
+identity or publication eligibility of a Result. Model egress still rejects a
+contributing Source, runtime-bound Parameter (including a Source Request field
+bound to a Parameter), or other required value with unknown provenance or
+classification. The Model's classification, region, retention and training-use
+restrictions still apply.
+This calculation does not supply missing provenance or define a substitute
+effective-policy preimage.
 
 <!-- requirement-block: external-joins.host-request-value-policy-subject external-joins.host-request-value-policy-contribution external-joins.host-request-value-policy-verification external-joins.host-request-value-policy-fail-closed -->
 The Host may bind verified policy evidence for the complete static value set of
