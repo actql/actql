@@ -8,7 +8,11 @@ declare module '*_build/js/release/build/connectors/salesforce/host_node/host_no
   export const salesforceHttpTargetLimitsValid: TargetRuntime['salesforceHttpTargetLimitsValid'];
   type Rebuild = typeof import('../host/salesforce-effect-request-recovery.mjs').recoverCapturedSalesforceSingleRequests;
   export const salesforceCatalogObservationJson: Runtime['salesforceCatalogObservationJson'];
-  export const salesforcePrepareReadProjection: Runtime['salesforcePrepareReadProjection'];
+  export function salesforcePrepareReadProjection(observation: unknown, namespace: string,
+    principal: string, environment: string, connectionRevision: string, organization: string,
+    site: string, generation: number, registration: string, connectorRevision: string,
+    origin: string, invocation: string, dispatch: string, catalogSync: string, resource: string,
+    fields: readonly string[], maxSoqlBytes: number): unknown;
   export const salesforcePrepareWriteProjection: Parameters<Rebuild>[0]['moon']['salesforcePrepareWriteProjection'];
   export function salesforcePrepareWriteBody(projection: unknown, body: Uint8Array, bytes: number,
     nodes: number, depth: number): unknown;
