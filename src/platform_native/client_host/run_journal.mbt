@@ -197,19 +197,7 @@ fn run_record_body(
     None => None
   }
   @host.client_run_journal_row_body(
-    {
-      request: record.request,
-      definition: record.definition,
-      dispatch_reserved: record.dispatch_reserved,
-      physical_start_claimed: record.physical_start_claimed,
-      cancellation_head: record.cancellation_head,
-      publication_binding: record.publication_binding,
-      publication_policy_originals: record.publication_policy_originals,
-      effect_material_originals: record.effect_material_originals,
-      task_materials_cid: record.task_materials_cid,
-      checkpoint,
-      debug_park: record.debug_park,
-    },
+    record.journal_encoding(checkpoint),
     local_run_policy_originals=record.local_run_policy_originals,
     run_observation_originals=record.run_observation_originals,
     checkpoint_companion=record.checkpoint_companion,
@@ -220,6 +208,26 @@ fn run_record_body(
       CapacityExceeded => CapacityExceeded
     }
   })
+}
+
+///|
+fn NativeClientRunRecord::journal_encoding(
+  self : Self,
+  checkpoint : String?,
+) -> @host.ClientRunJournalEncoding {
+  {
+    request: self.request,
+    definition: self.definition,
+    dispatch_reserved: self.dispatch_reserved,
+    physical_start_claimed: self.physical_start_claimed,
+    cancellation_head: self.cancellation_head,
+    publication_binding: self.publication_binding,
+    publication_policy_originals: self.publication_policy_originals,
+    effect_material_originals: self.effect_material_originals,
+    task_materials_cid: self.task_materials_cid,
+    checkpoint,
+    debug_park: self.debug_park,
+  }
 }
 
 ///|
@@ -541,12 +549,14 @@ fn run_journal_custody(
       if row.key != @host.client_request_scope_cid(record.request) {
         return Err(CustodyLost)
       }
-      match confirm_effect_ledger_custody(database, record, reads~) {
-        Ok(_) => ()
+      let ledger = match
+        confirm_effect_ledger_custody(database, record, reads~) {
+        Ok(ledger) => ledger
         Err(issue) => return Err(issue)
       }
-      if record.checkpoint_companion && record.checkpoint is Some(checkpoint) {
-        expected_entries += checkpoint.effect_ledger.length().to_int64()
+      if (record.checkpoint_companion || record.checkpoint is None) &&
+        ledger is Some(entries) {
+        expected_entries += entries.length().to_int64()
       }
       if observe is Some(visit) {
         match visit(row.key, record) {
@@ -557,9 +567,7 @@ fn run_journal_custody(
       Ok({
         request: record.request,
         definition: record.definition,
-        checkpoint: record
-        .effect_witness_checkpoint()
-        .map(value => value.effect_ledger),
+        checkpoint: ledger,
         cancellation_head: record.cancellation_head,
         task_materials_cid: match record.effect_material_originals {
           Some(wire) =>
@@ -1730,12 +1738,12 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   self
   .claim_physical_start_action(request, current_authorization, operations~)
-  .map(action => action is PhysicalStartClaimed)
+  .map(action => action is PhysicalStartClaimed(_))
 }
 
 ///|
 priv enum NativeClientPhysicalStartAction {
-  PhysicalStartClaimed
+  PhysicalStartClaimed(Int64)
   PhysicalStartCancelled
   PhysicalStartUnavailable
 }
@@ -1799,7 +1807,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
         { ..record, physical_start_claimed: true, },
         operations~,
       )
-      .map(_ => PhysicalStartClaimed)
+      .map(saved => PhysicalStartClaimed(saved.revision))
     },
     reads~,
   )

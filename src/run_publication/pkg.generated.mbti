@@ -3628,6 +3628,7 @@ pub(all) enum ResultOrderingEvidenceIssue {
 }
 
 type RetainedEffectfulComputation
+pub fn RetainedEffectfulComputation::bind_capture_holding(Self, String) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
 pub fn RetainedEffectfulComputation::matches_source_holdings(Self, FixedArray[CapturedEffectSourceArtifact]) -> Bool
 pub fn RetainedEffectfulComputation::with_result_payloads(Self, Array[CapturedResultSnapshot]) -> Result[Self, RunEvidenceChainIssue]
 

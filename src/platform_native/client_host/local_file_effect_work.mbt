@@ -22,6 +22,11 @@ pub(all) struct NativeLocalFileEffectWork {
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
   mut source_review : NativeMockEffectReview?
+  mut _retained_direct_holdings : NativeEffectCaptureHoldings?
+  mut _retained_direct_publication : (
+    @publication_store.Store,
+    NativeFileEffectPublication,
+  )?
   read_lifetime : @checkpoint.EffectReadLifetime
   targets : Array[NativeLocalFileEffectTarget]
   keyed_reads : Array[
@@ -66,6 +71,8 @@ pub fn NativeLocalFileEffectWork::new(
     preview: None,
     computation: None,
     source_review: None,
+    _retained_direct_holdings: None,
+    _retained_direct_publication: None,
     read_lifetime: @checkpoint.EffectReadLifetime::open(),
     targets: [],
     keyed_reads: [],
@@ -242,6 +249,49 @@ pub fn NativeLocalFileEffectWork::build_computation(
 }
 
 ///|
+/// Borrow the computation and original Preview before either Effect outcome
+/// is persisted. These are data only and confer no approval or dispatch.
+fn NativeLocalFileEffectWork::original_effect_materials(
+  self : Self,
+  store_authority : String,
+  connector_recovery : Array[@mock_review.EffectConnectorRecovery],
+) -> (() -> NativeLocalEffectReviewMaterials)? {
+  guard self.proposals is Some(proposals) &&
+    proposals.materials is Some(materials) &&
+    self.preview is Some(preview) &&
+    self.computation is Some(computation) &&
+    computation._retained_manifest is Some(manifest) &&
+    computation._retained_receipt is Some(receipt) &&
+    computation._retained_captured is Some(captured) else {
+    return None
+  }
+  Some(() => {
+    materials,
+    invocation: preview._retained_invocation,
+    definitions: computation.definitions,
+    artifacts: computation.artifacts,
+    derivations: computation.derivations,
+    orderings: computation.orderings,
+    retentions: computation.retentions,
+    schema_wires: computation.schema_wires,
+    codec_cids: computation.codec_cids,
+    manifest,
+    receipt,
+    captured,
+    preview_identity: @strategy.captured_effect_preview_ledger_identity(
+      preview.inputs,
+    ),
+    review_wire: preview._retained_wire,
+    authoring_cid: @publication.run_evidence_value_identity(
+      preview._retained_authoring,
+    ),
+    store_authority,
+    snapshots: computation.snapshots,
+    connector_recovery,
+  })
+}
+
+///|
 /// Save the waiting checkpoint of the retained File/Model Effect Work.
 fn NativeLocalFileEffectWork::save_review_in_original_read(
   self : Self,
@@ -261,39 +311,12 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
   NativeLocalEffectReviewSaveIssue,
 ] {
   guard self.proposals is Some(proposals) &&
-    proposals.materials is Some(materials) &&
-    self.preview is Some(preview) &&
-    self.computation is Some(computation) &&
-    computation._retained_manifest is Some(manifest) &&
-    computation._retained_receipt is Some(receipt) &&
-    computation._retained_captured is Some(captured) else {
-    return Err(Unavailable)
-  }
-  let borrow_materials = fn() -> NativeLocalEffectReviewMaterials {
-    {
-      materials,
-      invocation: preview._retained_invocation,
-      definitions: computation.definitions,
-      artifacts: computation.artifacts,
-      derivations: computation.derivations,
-      orderings: computation.orderings,
-      retentions: computation.retentions,
-      schema_wires: computation.schema_wires,
-      codec_cids: computation.codec_cids,
-      manifest,
-      receipt,
-      captured,
-      preview_identity: @strategy.captured_effect_preview_ledger_identity(
-        preview.inputs,
-      ),
-      review_wire: preview._retained_wire,
-      authoring_cid: @publication.run_evidence_value_identity(
-        preview._retained_authoring,
-      ),
-      store_authority: installation.store_authority_cid,
-      snapshots: computation.snapshots,
+    self.original_effect_materials(
+      installation.store_authority_cid,
       connector_recovery,
-    }
+    )
+    is Some(borrow_materials) else {
+    return Err(Unavailable)
   }
   let direct = fn() -> NativeLocalDirectEffectReviewOwner? {
     guard self.source_start is Some(first) &&
@@ -346,6 +369,23 @@ fn NativeLocalFileEffectWork::close_publication_children(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  if self._retained_direct_publication is Some((store, saved)) {
+    match saved.close(store) {
+      Ok(_) => self._retained_direct_publication = None
+      Err(Pending) => return Ok(false)
+      Err(Store(issue)) => return Err(Review(Store(issue)))
+    }
+  }
+  if self._retained_direct_holdings is Some(holdings) {
+    // The original Run owns confirmed holdings even if its Read's return
+    // was lost. Partial acquisitions have no send right and use Store cleanup.
+    if !holdings.capture_confirmed || !holdings.preview_confirmed {
+      if holdings.retire_uncommitted() is Err(issue) {
+        return Err(Review(issue))
+      }
+    }
+    self._retained_direct_holdings = None
+  }
   if self.source_review is Some(saved) {
     match saved.close() {
       Err(issue) => return Err(Review(issue))

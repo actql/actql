@@ -179,56 +179,158 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
         self.action is Some(Claimed(claim)) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
-      // Retain a real committed/lost reply before the original Read return.
-      // An outer return failure is never evidence that commit did not happen.
-      let output : Ref[NativeClientPublicationFenceResult?] = Ref(None)
-      guard store.uses_combined_publication() &&
-        (publisher.operation, publisher.journal_operation)
-        is (Some(operation), Some(journal)) &&
-        physical_equal(operation, journal) else {
-        return Err(@native_publication.CommitFenceUnavailable)
-      }
-      let captured = publisher.with_original_borrowed_journal((
-        host,
+      publisher.fence_effect_publication(
+        self.host,
+        binding,
+        current,
+        (journal, operations) => {
+          journal.require_current_file_effect_settlement_locked(
+            claim,
+            @env.now().reinterpret_as_int64(),
+            reads=Some(operations.reads),
+          )
+          is Ok(_)
+        },
+        borrowed,
+      )
+    }),
+  ).map_err(issue => {
+    match issue {
+      Work(issue) => issue
+      Journal(issue) => NativeLocalSavedEffectPublicationIssue::Journal(issue)
+      Service(issue) => Service(issue)
+    }
+  })
+}
+
+///|
+/// The same acquired Write commits either Effect publication. Its caller
+/// proves the approved claim or the direct witness in that transaction.
+fn NativeLocalPublisherBinding::fence_effect_publication(
+  publisher : Self,
+  original_host : NativeLocalHostConnection,
+  binding : String,
+  current : () -> Bool,
+  original_current_locked : (
+    NativeClientRunJournal,
+    NativeClientJournalOperationAccess,
+  ) -> Bool,
+  commit : (NativeClientBorrowedJournalWrite) -> Result[
+    @native_publication.NativeRunPublicationResult,
+    @native_publication.NativeRunPublicationIssue,
+  ],
+) -> Result[
+  @native_publication.NativeRunPublicationResult,
+  @native_publication.NativeRunPublicationIssue,
+] {
+  guard publisher.store.uses_combined_publication() &&
+    publisher.operation is Some(operation) &&
+    publisher.journal_operation
+    .map(journal => physical_equal(operation, journal))
+    .unwrap_or(true) else {
+    return Err(@native_publication.CommitFenceUnavailable)
+  }
+  // Keep the physical transaction's result distinct from the original Read
+  // return. A missing reply cannot be taken as evidence of rollback.
+  let output : Ref[NativeClientPublicationFenceResult?] = Ref(None)
+  let captured = publisher.with_original_borrowed_journal((
+    host,
+    operations,
+    write,
+  ) => {
+    if !physical_equal(host, original_host) {
+      return Err(SelectionMismatch)
+    }
+    match
+      host.journal.fence_publication_outcome(
+        publisher.request,
+        publisher.definition,
+        binding,
+        () => {
+          current() &&
+          (
+            !host.journal.transaction_active ||
+            original_current_locked(host.journal, operations)
+          )
+        },
+        () => commit(write),
         operations,
-        write,
-      ) => {
-        if !physical_equal(host, self.host) {
-          return Err(SelectionMismatch)
-        }
-        match
-          host.journal.fence_publication_outcome(
-            self.request,
-            original.materials.run_definition,
-            binding,
-            () => {
-              current() &&
-              (
-                !host.journal.transaction_active ||
-                host.journal.require_current_file_effect_settlement_locked(
-                  claim,
-                  @env.now().reinterpret_as_int64(),
-                  reads=Some(operations.reads),
-                )
-                is Ok(_)
-              )
-            },
-            () => borrowed(write),
-            operations,
-            atomic_publication=true,
-          ) {
-          Ok(value) => {
-            output.val = Some(value)
-            Ok(())
-          }
-          Err(issue) => Err(Journal(issue))
-        }
-      })
-      match captured {
-        Ok(_) =>
-          output.val.unwrap_or(Err(@native_publication.CommitFenceUnavailable))
-        Err(_) => Err(@native_publication.CommitFenceUnavailable)
+        atomic_publication=true,
+      ) {
+      Ok(value) => {
+        output.val = Some(value)
+        Ok(())
       }
+      Err(issue) => Err(Journal(issue))
+    }
+  })
+  match captured {
+    Ok(_) =>
+      output.val.unwrap_or(Err(@native_publication.CommitFenceUnavailable))
+    Err(_) => Err(@native_publication.CommitFenceUnavailable)
+  }
+}
+
+///|
+/// Install the original writer for a first-start witness. Only the exact
+/// retained outcomes of its acknowledged dispatches may authorize commit.
+fn NativeLocalPublisherBinding::direct_effect_publication_service(
+  publisher : Self,
+  witness : NativeDirectEffectPublicationWitness,
+  limits : @checkpoint.WireLimits,
+  available : () -> Bool,
+  current : () -> Bool,
+) -> Result[
+  @native_publication.NativeRunPublicationService,
+  NativeLocalSavedEffectPublicationIssue,
+] {
+  let first = witness.first
+  let host = publisher.authority.host
+  guard physical_equal(host.journal, first.journal) &&
+    publisher.request == first.request &&
+    @publication.publication_contract_identity(publisher.definition) ==
+    first.definition_cid else {
+    return Err(Construction)
+  }
+  let live = () => {
+    if available() {
+      Ok(())
+    } else {
+      Err(NativeLocalSavedEffectPublicationIssue::Construction)
+    }
+  }
+  install_native_client_work_publication_service(
+    first.journal,
+    first.request,
+    publisher.definition,
+    current,
+    live,
+    publisher.store,
+    publisher.namespace_id,
+    _ => publisher.current(),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    original_host=Some(host),
+    original_operation=publisher.operation,
+    request_authorize=Some((context, facts) => {
+      publisher.authorize_request(context, facts)
+    }),
+    bind_original=Some(binding => {
+      if witness.ledger.matches_publication_binding(binding) {
+        Ok(())
+      } else {
+        Err(Construction)
+      }
+    }),
+    fence_original=Some((binding, _, borrowed) => {
+      publisher.fence_effect_publication(
+        host,
+        binding,
+        current,
+        (_, operations) => witness.matches_locked(operations),
+        borrowed,
+      )
     }),
   ).map_err(issue => {
     match issue {
@@ -553,7 +655,35 @@ pub fn NativeLocalEffectResumeOriginal::settle_saved_publication_in_original_rea
       self.request,
       observed,
       now,
-      Some(settlement),
+      Some(ApprovedEffectObservation(settlement)),
+    )
+    .map_err(issue => NativeLocalPublisherBindingIssue::Adoption(issue))
+  })
+  .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
+}
+
+///|
+fn NativeDirectEffectPublicationWitness::settle_publication_in_original_read(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  observed : NativeLocalObservedRunState,
+  now : Double,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
+  let publisher = observed.publisher
+  guard publisher.authority.capture is Some(capture) else {
+    return Err(Construction)
+  }
+  publisher
+  .with_original_journal_read((_, _) => {
+    capture
+    .retain_run_state_on_capture(
+      publisher.authority.principal,
+      publisher.authority.connection,
+      reference,
+      self.first.request,
+      observed,
+      now,
+      Some(DirectEffectObservation(self)),
     )
     .map_err(issue => NativeLocalPublisherBindingIssue::Adoption(issue))
   })

@@ -693,6 +693,37 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
 }
 
 ///|
+fn registered_http_member_original_progress(
+  preview : @publication.EffectPreviewIdentity,
+  states : Array[@effect.EffectItemProgress],
+) -> Result[@effect.EffectMemberProgress, NativeLocalSavedEffectAnswerIssue] {
+  let refused = SavedEffectAnswerResume(HostAttestationUnavailable)
+  guard @publication.effect_preview_member_effect_id(preview, 0)
+    is Some(effect_id) else {
+    return Err(refused)
+  }
+  let policy : @effect.EffectItemFailurePolicy = match
+    @publication.effect_preview_member_failure_policy(preview, 0) {
+    Some("halt") => HaltMember
+    Some("continue") => ContinueMember
+    _ => return Err(refused)
+  }
+  Ok({ effect_id, policy, rows: states, })
+}
+
+///|
+fn registered_effect_terminal_progress(
+  terminal : @effect.EffectLedgerEntry,
+) -> @effect.EffectItemProgress? {
+  match terminal.state {
+    @effect.Applied => Some(ItemApplied)
+    @effect.Accepted => Some(ItemAccepted)
+    @effect.Failed => Some(ItemFailed)
+    _ => None
+  }
+}
+
+///|
 fn registered_http_member_frontier(
   member_progress : @effect.EffectMemberProgress,
 ) -> Result[@effect.EffectSetFrontier, NativeLocalSavedEffectAnswerIssue] {
@@ -808,16 +839,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       Err(issue) => return Err(SavedEffectAnswerResume(issue))
     }
   }
-  guard @publication.effect_preview_member_effect_id(original.preview, 0)
-    is Some(effect_id) else {
-    return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-  }
-  let member_policy : @effect.EffectItemFailurePolicy = match
-    @publication.effect_preview_member_failure_policy(original.preview, 0) {
-    Some("halt") => HaltMember
-    Some("continue") => ContinueMember
-    _ => return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
-  }
   let progress = match
     continuation.registered_effect_progress(operation, rows) {
     Ok(value) => value
@@ -826,18 +847,22 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   let saved_row = ordinal => {
     progress.map(rows => rows[ordinal]).unwrap_or(RegisteredUnsent)
   }
-  let member_progress : @effect.EffectMemberProgress = {
-    effect_id,
-    policy: member_policy,
-    rows: Array::makei(row_count, ordinal => {
-      match saved_row(ordinal) {
-        RegisteredUnsent => ItemUnattempted
-        RegisteredUnknown => ItemUnknown
-        RegisteredResponse(_) => ItemSending
-        RegisteredReceipt(_, state) => state
-      }
-    }),
+  let member_progress = match
+    registered_http_member_original_progress(
+      original.preview,
+      Array::makei(row_count, ordinal => {
+        match saved_row(ordinal) {
+          RegisteredUnsent => ItemUnattempted
+          RegisteredUnknown => ItemUnknown
+          RegisteredResponse(_) => ItemSending
+          RegisteredReceipt(_, state) => state
+        }
+      }),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
+  let effect_id = member_progress.effect_id
   let mut frontier = match registered_http_member_frontier(member_progress) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -964,11 +989,9 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
         let state : @effect.EffectItemProgress = match receipt {
           Some(receipt) => {
             self.receipts.push(receipt)
-            match receipt.head.state {
-              @effect.Applied => ItemApplied
-              @effect.Accepted => ItemAccepted
-              @effect.Failed => ItemFailed
-              _ =>
+            match registered_effect_terminal_progress(receipt.head) {
+              Some(value) => value
+              None =>
                 return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
             }
           }

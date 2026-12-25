@@ -155,12 +155,14 @@ fn claim_native_client_retained_work_start(
 
 ///|
 // Operational evidence of the original physical start. A recovery Read can
-// observe its saved revision for the same failure Write. It supplies no
-// lease, resume claim or permission to send a request.
+// observe its saved revision for the same failure Write. The acknowledged
+// revision identifies the first-start CAS for the live owner's dispatch plan.
+// A recovered row still supplies no lease, resume claim or right to send.
 struct NativeClientWorkFirstStart {
   journal : NativeClientRunJournal
   request : @host.ClientRequestIdentity
   definition_cid : String
+  _retained_physical_start_revision : Int64?
   observed_revision : Int64
 }
 
@@ -214,8 +216,9 @@ fn claim_native_client_retained_work_first_start_with_operations(
   if !current_authorization() {
     return Err(AuthorizationDenied)
   }
-  match journal.claim_physical_start_action(request, true, operations~) {
-    Ok(PhysicalStartClaimed) => ()
+  let physical_start_revision = match
+    journal.claim_physical_start_action(request, true, operations~) {
+    Ok(PhysicalStartClaimed(revision)) => revision
     Ok(PhysicalStartCancelled) => return Err(CancelledBeforeStart)
     Ok(PhysicalStartUnavailable) => return Err(NeedsOriginalReconciliation)
     Err(issue) => return Err(Journal(issue))
@@ -245,6 +248,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
         journal,
         request,
         definition_cid,
+        _retained_physical_start_revision: Some(physical_start_revision),
         observed_revision: record.revision,
       })
     }

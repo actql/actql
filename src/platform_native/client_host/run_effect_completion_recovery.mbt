@@ -348,13 +348,14 @@ fn NativeLocalEffectResumeOriginal::complete_recovered_file_effect(
     @publication.publication_request_requested_at(request) is Some(requested_at) else {
     return Err(Construction)
   }
-  let set = match original.issue_applied_file_effect_set(members) {
+  let final_materials = original.final_materials()
+  let set = match final_materials.issue_applied_file_effect_set(members) {
     Ok(value) => value
     Err(issue) =>
       return Err(Completion(FileEffectReceiptUnavailable(Set(issue))))
   }
   let final_evidence = match
-    original.admit_file_effect_final(
+    final_materials.admit_file_effect_final(
       @publication.publication_contract_json(set),
       members.map(@publication.publication_contract_json),
       receipt,

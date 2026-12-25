@@ -51,6 +51,91 @@ fn NativeLocalEffectReviewMaterials::emit_continuation(
 }
 
 ///|
+fn NativeLocalEffectReviewMaterials::emit_direct_continuation(
+  self : Self,
+  writer : @encode.Writer,
+  request : @host.ClientRequestIdentity,
+  preview_wire_cid : String,
+) -> Unit raise @encode.EncodeFailure {
+  @host.emit_client_installed_effect_continuation(
+    writer,
+    self.materials.run_definition,
+    @host.client_effect_compilation_unit_id(self.materials.compilation),
+    @publication.effect_preview_semantic_identity(self.preview_identity),
+    provider => {
+      @mock_review.emit_native_effect_capture_reference(
+        provider,
+        request,
+        self.materials.run_definition,
+        self.invocation,
+        self.definitions,
+        self.artifacts,
+        self.derivations,
+        self.orderings,
+        self.retentions,
+        self.schema_wires,
+        self.codec_cids,
+        self.manifest,
+        self.receipt,
+        self.captured,
+        self.authoring_cid,
+        preview_wire_cid,
+        self.connector_recovery,
+      )
+    },
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_direct_effect_continuation_wire(
+  self : Self,
+  original : NativeLocalEffectReviewMaterials,
+  request : @host.ClientRequestIdentity,
+  limits : @checkpoint.WireLimits,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  guard original.materials.request == Some(request) &&
+    @scalar.utf8_length_within(original.review_wire, limits.max_wire_bytes)
+    is Some(preview_bytes) else {
+    return Err(CustodyLost)
+  }
+  match
+    self.prepare_model_entry_construction(
+      Some(preview_bytes),
+      nodes=limits.max_nodes,
+      depth=limits.max_depth,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let preview_wire_cid = "sha256:" +
+    @sha.hex(@utf8.encode(original.review_wire))
+  try {
+    let measure = @encode.measuring_writer(
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    original.emit_direct_continuation(measure, request, preview_wire_cid)
+    let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
+    match
+      self.prepare_model_entry_construction(
+        Some(bytes),
+        nodes~,
+        depth~,
+        retain_output=true,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    let writer = @encode.writer(bytes, nodes, depth)
+    original.emit_direct_continuation(writer, request, preview_wire_cid)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => Err(ConfigurationLimit)
+  }
+}
+
+///|
 pub(all) struct NativeLocalDirectEffectReviewOwner {
   first : NativeClientWorkFirstStart
   namespace_id : String
@@ -176,9 +261,10 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
         additional_controls=Some({
           // Closed emitter field pairs/Array, two digest/hex controls and the
           // following measurement Writer. Include the 6 references of the
-          // review owner and the 17 of the borrowed material record.
-          record_headers: 54L,
-          reference_slots: 112L,
+          // review owner, the 17 of the borrowed material record, and the
+          // shared capture holder's record and link from the Review.
+          record_headers: 55L,
+          reference_slots: 113L,
           // Same saved-review carrier adds one constructor-inventory word.
           scalar_words: 425L,
           owned_utf16_units: 256L,

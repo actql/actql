@@ -270,9 +270,9 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
     original.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     original.artifact.checkpoint_cid == checkpoint_cid &&
     saved.checkpoint is Some(checkpoint) &&
-    saved.preview is Some(preview) &&
+    saved.holdings.preview is Some(preview) &&
     saved.checkpoint_confirmed &&
-    saved.preview_confirmed else {
+    saved.holdings.preview_confirmed else {
     return Err(Journal(CustodyLost))
   }
   match

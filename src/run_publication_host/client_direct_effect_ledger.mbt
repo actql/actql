@@ -16,6 +16,21 @@ pub struct ClientDirectEffectLedgerPlan {
 }
 
 ///|
+/// Compare the private continuation's digest to the selected Run's anchor.
+pub fn ClientDirectEffectLedgerPlan::matches_continuation(
+  self : Self,
+  continuation_cid : String,
+) -> Bool {
+  client_direct_effect_owner(
+    @publication.publication_contract_identity(self.run.definition),
+    self.run_row.key,
+    self.preview_cid,
+    continuation_cid,
+  ).map(owner => owner.companion_cid()) ==
+  Some(self.anchor_cid)
+}
+
+///|
 /// Plan the Prepared ledger for the exact physical Run admitted by the Host.
 /// The caller owns live authorization, private evidence staging, and COMMIT.
 pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
@@ -80,6 +95,9 @@ pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
     ) {
     Ok(original) => original
     Err(_) => return Err(InvalidEffectDispatch)
+  }
+  guard run.publication_binding == Some(binding) else {
+    return Err(InvalidEffectDispatch)
   }
   prepare_direct_effect_ledger_for_run(
     before, run, policy, binding, preview, continuation_cid, claims, before_encode,
@@ -741,82 +759,22 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
   }
   let definition = @publication.publication_contract_identity(run.definition)
   let preview_cid = @publication.effect_preview_semantic_identity(preview)
-  guard witness.body.length().to_int64() <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES &&
-    run.checkpoint is None &&
-    @publication.effect_preview_run_identity(preview) == definition &&
+  guard @publication.effect_preview_run_identity(preview) == definition &&
     client_direct_effect_owner(definition, scope, preview_cid, continuation_cid)
     is Some(original) &&
-    original.witness_header() == owner.witness_header() &&
-    fund(witness.body.length(), CLIENT_EFFECT_LEDGER_COMPANION_RECORDS, 2)
-    is Ok(_) else {
+    original.witness_header() == owner.witness_header() else {
     return Err(invalid)
   }
-  let text = @utf8.decode(witness.body) catch { _ => return Err(invalid) }
-  let lines = text.split("\n")
-  let _ = lines.next()
-  guard lines.next().map(StringView::to_owned) == Some(definition) &&
-    lines.next().map(StringView::to_owned) == Some(scope) else {
-    return Err(invalid)
-  }
-  let anchor_cid = owner.companion_cid()
-  let entries : Array[@effect.EffectLedgerEntry] = []
-  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  let limits = client_effect_ledger_wire_limits()
-  for line in lines {
-    if line == "response" || line == "receipt" {
-      break
-    }
-    let cid = line.to_owned()
-    guard entries.length() < CLIENT_EFFECT_LEDGER_COMPANION_RECORDS &&
-      valid_client_request_cid(cid) else {
-      return Err(invalid)
-    }
-    let key = client_effect_ledger_entry_key(scope, anchor_cid, cid)
-    let row = match
-      read(
-        CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
-        key,
-        limits.max_wire_bytes.to_int64(),
-      ) {
-      Ok(row) => row
-      Err(issue) => return Err(DispatchRead(issue))
-    }
-    guard row is Some(row) &&
-      row.key == key &&
-      row.revision == 0L &&
-      row.body.length() <= limits.max_wire_bytes &&
-      fund(row.body.length() * 3, limits.max_nodes, limits.max_depth) is Ok(_) &&
-      admit_client_effect_ledger_entry_original(row.body, scope, cid)
-      is Some(entry) &&
-      entry.effect_preview_cid == preview_cid &&
-      @effect.effect_ledger_entry_follows(
-        heads.get(entry.logical_item_locator_cid),
-        entry,
-      ) else {
-      return Err(invalid)
-    }
-    entries.push(entry)
-    heads[entry.logical_item_locator_cid] = entry
-  }
-  if entries.is_empty() {
-    return Err(invalid)
-  }
-  let read = (table, key, bound) => {
-    if table == "client_effect_custody" && key == scope {
-      Ok(Some(witness))
-    } else {
-      read(table, key, bound)
-    }
-  }
-  read_effect_ledger_witness(owner, run, entries, None, scope, read).bind(value => {
-    let (_, _, suffix) = value
-    // A previous recovery may have written all receipts before publication
-    // stopped. Use that same saved reply when the complete ledger is settled.
-    let all_settled = heads
-      .values()
-      .all(head => {
-        head.state is (@effect.Applied | @effect.Accepted | @effect.Failed)
-      })
+  read_direct_effect_ledger_witness(
+    run,
+    owner,
+    witness,
+    Some(preview_cid),
+    read,
+    fund,
+  ).bind(value => {
+    let (entries, suffix, all_settled) = value
+    let anchor_cid = owner.companion_cid()
     has_unsettled_effect_http_response(
       run,
       entries,
@@ -847,6 +805,126 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
         })
       }
     })
+  })
+}
+
+///|
+/// Validate a direct ledger as part of the original Run's physical custody.
+/// Opening its private continuation still requires the caller's admitted
+/// Preview and continuation. These entries alone lend neither.
+pub fn[E] confirm_client_direct_effect_ledger_custody(
+  run : ClientRunJournalEncoding,
+  witness : ClientJournalPhysicalRow,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[Array[@effect.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]] {
+  guard run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    run.checkpoint is None &&
+    run.effect_material_originals is Some(_) &&
+    run.publication_binding is Some(_) &&
+    read_client_effect_ledger_owner(witness.body)
+    is Some(DirectEffectLedgerOwner(_) as owner) else {
+    return Err(DispatchOriginalChanged)
+  }
+  read_direct_effect_ledger_witness(run, owner, witness, None, read, fund).map(value => {
+    value.0
+  })
+}
+
+///|
+fn[E] read_direct_effect_ledger_witness(
+  run : ClientRunJournalEncoding,
+  owner : ClientEffectLedgerOwner,
+  witness : ClientJournalPhysicalRow,
+  preview_cid : String?,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  (Array[@effect.EffectLedgerEntry], String, Bool),
+  ClientEffectDispatchWriteIssue[E],
+] {
+  let invalid = DispatchOriginalChanged
+  let scope = client_request_scope_cid(run.request)
+  guard witness.key == scope &&
+    witness.body.length().to_int64() <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES &&
+    fund(witness.body.length(), CLIENT_EFFECT_LEDGER_COMPANION_RECORDS, 2)
+    is Ok(_) else {
+    return Err(invalid)
+  }
+  let text = @utf8.decode(witness.body) catch { _ => return Err(invalid) }
+  let lines = text.split("\n")
+  let _ = lines.next()
+  let definition = @publication.publication_contract_identity(run.definition)
+  guard lines.next().map(StringView::to_owned) == Some(definition) &&
+    lines.next().map(StringView::to_owned) == Some(scope) else {
+    return Err(invalid)
+  }
+  let anchor_cid = owner.companion_cid()
+  let entries : Array[@effect.EffectLedgerEntry] = []
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let limits = client_effect_ledger_wire_limits()
+  let mut expected_preview = preview_cid
+  for line in lines {
+    if line == "response" || line == "receipt" {
+      break
+    }
+    let cid = line.to_owned()
+    guard entries.length() < CLIENT_EFFECT_LEDGER_COMPANION_RECORDS &&
+      valid_client_request_cid(cid) else {
+      return Err(invalid)
+    }
+    let key = client_effect_ledger_entry_key(scope, anchor_cid, cid)
+    let row = match
+      read(
+        CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
+        key,
+        limits.max_wire_bytes.to_int64(),
+      ) {
+      Ok(row) => row
+      Err(issue) => return Err(DispatchRead(issue))
+    }
+    guard row is Some(row) &&
+      row.key == key &&
+      row.revision == 0L &&
+      row.body.length() <= limits.max_wire_bytes &&
+      fund(row.body.length() * 3, limits.max_nodes, limits.max_depth) is Ok(_) &&
+      admit_client_effect_ledger_entry_original(row.body, scope, cid)
+      is Some(entry) &&
+      @effect.effect_ledger_entry_follows(
+        heads.get(entry.logical_item_locator_cid),
+        entry,
+      ) else {
+      return Err(invalid)
+    }
+    match expected_preview {
+      None => expected_preview = Some(entry.effect_preview_cid)
+      Some(cid) if cid != entry.effect_preview_cid => return Err(invalid)
+      Some(_) => ()
+    }
+    entries.push(entry)
+    heads[entry.logical_item_locator_cid] = entry
+  }
+  if entries.is_empty() {
+    return Err(invalid)
+  }
+  let read = (table, key, bound) => {
+    if table == "client_effect_custody" && key == scope {
+      Ok(Some(witness))
+    } else {
+      read(table, key, bound)
+    }
+  }
+  read_effect_ledger_witness(owner, run, entries, None, scope, read).map(value => {
+    let (_, _, suffix) = value
+    // A previous recovery may have written all receipts before publication
+    // stopped. Use that same saved reply when the complete ledger is settled.
+    let all_settled = heads
+      .values()
+      .all(head => {
+        head.state is (@effect.Applied | @effect.Accepted | @effect.Failed)
+      })
+    (entries, suffix, all_settled)
   })
 }
 
@@ -1056,6 +1134,23 @@ pub fn ClientDirectEffectLedgerPlan::publication_definition(
 }
 
 ///|
+/// The physical Run key of this direct capture. It conveys no dispatch right.
+pub fn ClientDirectEffectLedgerPlan::publication_request_scope(
+  self : Self,
+) -> String {
+  self.run_row.key
+}
+
+///|
+/// Compare the writer's physical Store binding with the Run's original.
+pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(
+  self : Self,
+  binding : String,
+) -> Bool {
+  self.binding == binding
+}
+
+///|
 /// Read the Preview of the first Prepared entry in this Run's direct witness.
 /// The committed publication audit compares this independent CID to the final
 /// receipt before reading the stored effectful computation.
@@ -1091,6 +1186,35 @@ fn[E] read_direct_effect_preview(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   changed : E,
 ) -> Result[String?, E] {
+  read_direct_effect_capture_identity(run, read, changed).map(capture => {
+    Some(capture.1)
+  })
+}
+
+///|
+/// The direct capture anchor and its first Prepared entry's original Preview,
+/// both bound to the same claimed Run. This is a custody read only.
+pub fn[E] read_client_direct_effect_capture_identity(
+  run : ClientRunJournalEncoding,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[(String, String), E] {
+  guard run.checkpoint is None &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    run.effect_material_originals is Some(_) &&
+    run.publication_binding is Some(_) else {
+    return Err(changed)
+  }
+  read_direct_effect_capture_identity(run, read, changed)
+}
+
+///|
+fn[E] read_direct_effect_capture_identity(
+  run : ClientRunJournalEncoding,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[(String, String), E] {
   let scope = client_request_scope_cid(run.request)
   let witness = match
     read("client_effect_custody", scope, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
@@ -1126,7 +1250,7 @@ fn[E] read_direct_effect_preview(
       original.state is @effect.Prepared else {
       return Err(changed)
     }
-    Ok(Some(original.effect_preview_cid))
+    Ok((anchor, original.effect_preview_cid))
   })
 }
 
@@ -1204,13 +1328,39 @@ pub fn ClientDirectEffectLedgerPlan::publication_guards(
   receipts : ClientDirectEffectReceipts,
   evidence : @publication.EffectfulFinalRunEvidence,
 ) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
-  guard self.witness.revision == receipts.witness.revision &&
-    self.witness.body == receipts.witness.body &&
-    @publication.effect_set_apply_receipt_disposition(receipts.outcomes) == 0 &&
+  guard @publication.effect_set_apply_receipt_disposition(receipts.outcomes) ==
+    0 &&
     physical_equal(
       @publication.effectful_final_run_evidence_outcomes(evidence),
       receipts.outcomes,
     ) else {
+    return Err(InvalidOriginal)
+  }
+  self.receipt_guards(receipts)
+}
+
+///|
+/// Retain the exact original Run and ledger for an acknowledged disposition.
+pub fn ClientDirectEffectLedgerPlan::unpublished_guards(
+  self : Self,
+  receipts : ClientDirectEffectReceipts,
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard @publication.effect_set_apply_receipt_disposition(receipts.outcomes) !=
+    0 &&
+    !@publication.effect_set_apply_receipt_all_unattempted(receipts.outcomes) else {
+    return Err(InvalidOriginal)
+  }
+  self.receipt_guards(receipts)
+}
+
+///|
+fn ClientDirectEffectLedgerPlan::receipt_guards(
+  self : Self,
+  receipts : ClientDirectEffectReceipts,
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.witness.key == receipts.witness.key &&
+    self.witness.revision == receipts.witness.revision &&
+    self.witness.body == receipts.witness.body else {
     return Err(InvalidOriginal)
   }
   Ok({

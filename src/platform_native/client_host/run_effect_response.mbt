@@ -407,7 +407,7 @@ type NativeResumeEffectGrantRetention = (
 /// An unacknowledged reply Write can confirm its already durable response.
 /// The original Read has returned. Neither this lookup nor its result
 /// restores the resume claim or grants another send.
-fn confirm_approved_effect_http_response_commit(
+fn confirm_native_effect_http_response_commit(
   store : @publication_store.Store,
   database : @sqlite.Database,
   result : Result[Unit, NativeLocalInitialHostAttestationIssue],
@@ -495,7 +495,7 @@ fn NativeLocalEffectResumeOriginal::effect_http_observation_writer(
       },
       controlled?,
     )
-    confirm_approved_effect_http_response_commit(
+    confirm_native_effect_http_response_commit(
       store,
       self.host.database,
       result,

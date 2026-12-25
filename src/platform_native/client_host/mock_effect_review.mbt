@@ -11,16 +11,122 @@ pub(all) enum NativeClientMockEffectReviewIssue {
 // next call/Read return. It issues no new Run, execution or approval authority.
 struct NativeMockEffectReview {
   _retained_store : @publication_store.Store
-  mut capture : @publication_store.EffectCaptureCustody?
-  mut preview : @publication_store.EffectPreviewCustody?
+  holdings : NativeEffectCaptureHoldings
   preview_wire_cid : String
   mut checkpoint : @publication_store.EffectCheckpointCustody?
-  mut capture_confirmed : Bool
-  mut preview_confirmed : Bool
   mut checkpoint_confirmed : Bool
   mut waiting_attempted : Bool
   mut waiting : NativeClientRunRecord?
   mut _retained_display_constructor_bytes : Int64
+}
+
+///|
+// Retain the same Store children from acquisition through their final return.
+struct NativeEffectCaptureHoldings {
+  mut capture : @publication_store.EffectCaptureCustody?
+  mut preview : @publication_store.EffectPreviewCustody?
+  mut capture_confirmed : Bool
+  mut preview_confirmed : Bool
+}
+
+///|
+fn NativeEffectCaptureHoldings::new() -> Self {
+  {
+    capture: None,
+    preview: None,
+    capture_confirmed: false,
+    preview_confirmed: false,
+  }
+}
+
+///|
+fn NativeEffectCaptureHoldings::save_in_original_write(
+  self : Self,
+  store : @publication_store.Store,
+  write : @sqlite.NativeStoreWrite,
+  binding : @publication.EffectCaptureHoldingBinding,
+  preview : @publication.EffectPreviewIdentity,
+  preview_wire : String,
+  authoring_cid : String,
+  authority : String,
+  crypto : @crypto.Library,
+  key : Bytes,
+  limits : @checkpoint.WireLimits,
+  results : Array[
+    (
+      @publication.CapturedResultSnapshot,
+      @publication.PublicationContract,
+      String,
+    ),
+  ],
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  checkpoint_owner~ : (String, String)? = None,
+  direct_owner~ : @host.ClientDirectEffectLedgerPlan? = None,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  store
+  .require_borrowed_journal_write(write)
+  .map_err(issue => NativeClientMockModelIssue::Store(issue))
+  .bind(_ => {
+    store
+    .save_effect_capture_in_journal_write(
+      write,
+      binding,
+      crypto,
+      key,
+      capture => self.capture = Some(capture),
+      results~,
+      journal_owner=checkpoint_owner,
+      direct_owner~,
+    )
+    .map_err(issue => NativeClientMockModelIssue::Store(issue))
+  })
+  .bind(_ => {
+    self.capture_confirmed = true
+    // The Store has committed its reservation and payload; Account authority
+    // can change before the subsequent independent Preview write.
+    current().map_err(issue => {
+      NativeClientMockModelIssue::Review(
+        NativeClientMockEffectReviewIssue::Journal(issue),
+      )
+    })
+  })
+  .bind(_ => {
+    store
+    .save_effect_preview_in_journal_write(
+      write,
+      preview,
+      preview_wire,
+      authoring_cid,
+      authority,
+      crypto,
+      key,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      custody => self.preview = Some(custody),
+    )
+    .map_err(issue => NativeClientMockModelIssue::Store(issue))
+  })
+  .map(_ => self.preview_confirmed = true)
+}
+
+///|
+fn NativeEffectCaptureHoldings::retire_uncommitted(
+  self : Self,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  if self.preview is Some(child) {
+    match child.retry_cleanup() {
+      Err(issue) => return Err(Store(issue))
+      Ok(_) => self.preview = None
+    }
+  }
+  if self.capture is Some(child) {
+    match child.retry_cleanup() {
+      Err(issue) => return Err(Store(issue))
+      Ok(_) => self.capture = None
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -66,12 +172,9 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   try {
     let saved : NativeMockEffectReview = {
       _retained_store: store,
-      capture: None,
-      preview: None,
+      holdings: NativeEffectCaptureHoldings::new(),
       preview_wire_cid,
       checkpoint: None,
-      capture_confirmed: false,
-      preview_confirmed: false,
       checkpoint_confirmed: false,
       waiting_attempted: false,
       waiting: None,
@@ -206,50 +309,27 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
           NativeClientMockModelIssue,
         ] raise NativeMockModelStop {
           mock_model_require(
-            store
-            .require_borrowed_journal_write(write)
-            .map_err(issue => Store(issue)),
-          )
-          mock_model_require(
-            store
-            .save_effect_capture_in_journal_write(
+            saved.holdings.save_in_original_write(
+              store,
               write,
               binding,
-              self.crypto,
-              key,
-              capture => saved.capture = Some(capture),
-              results~,
-              journal_owner=Some(
-                (
-                  @host.client_request_scope_cid(first.request),
-                  checkpoint.checkpoint_cid,
-                ),
-              ),
-            )
-            .map_err(issue => Store(issue)),
-          )
-          saved.capture_confirmed = true
-          if !current() {
-            return Err(Review(Journal(AuthorizationDenied)))
-          }
-          mock_model_require(
-            store
-            .save_effect_preview_in_journal_write(
-              write,
               preview_identity,
               review_wire,
               authoring_cid,
               authority,
               self.crypto,
               key,
-              max_bytes,
-              max_nodes,
-              max_depth,
-              preview => saved.preview = Some(preview),
-            )
-            .map_err(issue => Store(issue)),
+              { max_wire_bytes: max_bytes, max_nodes, max_depth, },
+              results,
+              () => if current() { Ok(()) } else { Err(AuthorizationDenied) },
+              checkpoint_owner=Some(
+                (
+                  @host.client_request_scope_cid(first.request),
+                  checkpoint.checkpoint_cid,
+                ),
+              ),
+            ),
           )
-          saved.preview_confirmed = true
           if !current() {
             return Err(Review(Journal(AuthorizationDenied)))
           }
@@ -362,8 +442,8 @@ pub fn NativeMockEffectReview::close(
   saved : Self,
 ) -> Result[Bool, NativeClientMockModelIssue] {
   if saved.waiting is Some(_) {
-    if !saved.capture_confirmed ||
-      !saved.preview_confirmed ||
+    if !saved.holdings.capture_confirmed ||
+      !saved.holdings.preview_confirmed ||
       !saved.checkpoint_confirmed {
       return Err(ForeignOriginal)
     }
@@ -381,17 +461,5 @@ pub fn NativeMockEffectReview::close(
       Ok(_) => saved.checkpoint = None
     }
   }
-  if saved.preview is Some(child) {
-    match child.retry_cleanup() {
-      Err(issue) => return Err(Store(issue))
-      Ok(_) => saved.preview = None
-    }
-  }
-  if saved.capture is Some(child) {
-    match child.retry_cleanup() {
-      Err(issue) => return Err(Store(issue))
-      Ok(_) => saved.capture = None
-    }
-  }
-  Ok(true)
+  saved.holdings.retire_uncommitted().map(_ => true)
 }

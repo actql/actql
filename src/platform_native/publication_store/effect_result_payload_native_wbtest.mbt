@@ -1,8 +1,159 @@
 ///|
+fn register_private_result_intent(
+  write : @sqlite.NativeStoreWrite,
+  request : @payload.PublicationPayloadRequest,
+  run_definition_cid : String,
+  owner : (String, String),
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let (run_key, checkpoint_cid) = owner
+  register_private_result_capture(write, request, run_definition_cid, {
+    run_key,
+    capture: CheckpointCapture(checkpoint_cid),
+  })
+}
+
+///|
 let private_result_test_limits : @checkpoint.WireLimits = {
   max_wire_bytes: 65536,
   max_nodes: 4096,
   max_depth: 64,
+}
+
+///|
+test "private direct Effect Result recovery keeps the original Run witness after reopen" {
+  let label = "effect-direct-result-owner"
+  guard native_payload_fixture(label, 65536L)
+    is Some((store, authority, library, root)) else {
+    return
+  }
+  let fixture = native_commit_fixture(store, authority, label)
+  let definition = fixture.run_definition
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let request = private_result_test_request(fixture, label)
+  let scope = @run_host.client_request_logical_scope(request)
+  let run_key = @run_host.client_request_scope_cid(request)
+  let preview = native_payload_cid("direct-preview")
+  let locator = @effect.prepare_logical_item_locator(
+    scope, "program", "unit", "create", "\"row\"", 512, 4096, 256, 16,
+  ).unwrap()
+  let dispatch = @effect.prepare_effect_dispatch_key(
+    scope, preview, "\"row\"", 4096, 256, 16,
+  ).unwrap()
+  let basis = @effect.prepare_effect_ledger_basis(
+    scope,
+    locator,
+    dispatch,
+    native_payload_cid("unit"),
+    native_payload_cid("member"),
+    native_payload_cid("request"),
+    native_payload_cid("lower-bound"),
+    native_payload_cid("upper-bound"),
+    "unavailable",
+    native_payload_cid("reservation"),
+    native_payload_cid("retention"),
+  ).unwrap()
+  let entry = @effect.issue_prepared_effect_ledger_entry(basis, 4096, 256, 16).unwrap()
+  let entry_cid = @effect.effect_ledger_entry_cid(entry)
+  let digest = @sha.text_hex("direct-capture").unwrap()
+  let anchor = "sha256:" + digest
+  let witness = @utf8.encode(
+    ["direct:" + digest, definition_cid, run_key, entry_cid].join("\n"),
+  )
+  let run_wire = @run_host.client_run_journal_row_body({
+    request,
+    definition,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    cancellation_head: None,
+    publication_binding: Some(native_payload_cid("direct-binding")),
+    publication_policy_originals: None,
+    effect_material_originals: Some("original Effect materials"),
+    task_materials_cid: None,
+    checkpoint: None,
+    debug_park: None,
+  }).unwrap()
+  let crypto = store_private_result_test_crypto().unwrap()
+  let key = Bytes::makei(32, index => index.to_byte())
+  let wire = "[{\"value\":7}]"
+  let body = @utf8.encode(wire)
+  let snapshot = @publication.admit_captured_result_snapshot(
+    fixture.definitions[0],
+    fixture.artifacts[0],
+    wire,
+    ["value"],
+    65536,
+    4096,
+    64,
+  ).unwrap()
+  let holding = @publication.effect_computation_record_holding_cid(
+    definition, authority,
+  ).unwrap()
+  let payload = effect_result_payload_request(
+    store,
+    holding,
+    fixture.captured_run,
+    snapshot,
+    fixture.orderings[0],
+    native_payload_cid(label + "-private-codec"),
+  ).unwrap()
+  let generation = @payload.publication_payload_material_identity(payload)
+  store
+  .with_write(write => {
+    write.insert("client_runs", run_key, run_wire).unwrap() |> ignore
+    write.insert("client_effect_custody", run_key, witness).unwrap() |> ignore
+    write
+    .insert(
+      @run_host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
+      @run_host.client_effect_ledger_entry_key(run_key, anchor, entry_cid),
+      @utf8.encode(@effect.effect_ledger_entry_wire(entry)),
+    )
+    .unwrap()
+    |> ignore
+    register_private_result_capture(write, payload, definition_cid, {
+      run_key,
+      capture: DirectCapture(anchor),
+    }).bind(_ => {
+      persist_private_result_payload(store, write, payload, crypto, key, body)
+    })
+  })
+  .unwrap()
+  let retained = store.database
+    .read(EFFECT_RESULT_OWNER_NAMESPACE, generation)
+    .unwrap()
+  private_result_test_crash(store)
+  let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+  assert_eq(reopened.recover().unwrap().reclaimed, 0)
+  assert_eq(
+    reopened
+    .with_read(read => {
+      read_effect_result_payload_bytes(reopened, read, payload, crypto, key)
+    })
+    .unwrap(),
+    body,
+  )
+
+  let foreign = native_payload_cid("foreign-direct-capture")
+  let foreign_body = @utf8.encode(
+    ["direct:" + foreign[7:].to_owned(), definition_cid, run_key, entry_cid].join(
+      "\n",
+    ),
+  )
+  let successor = reopened.database
+    .compare_exchange("client_effect_custody", run_key, 0L, foreign_body)
+    .unwrap()
+  assert_true(reopened.recover() is Err(StateCollision))
+  assert_eq(
+    reopened.database.read(EFFECT_RESULT_OWNER_NAMESPACE, generation).unwrap().body,
+    retained.body,
+  )
+  assert_true(reopened.inspect_payload(generation) is Ok(_))
+  reopened.database
+  .compare_exchange("client_effect_custody", run_key, successor, witness)
+  .unwrap()
+  |> ignore
+  assert_eq(reopened.recover().unwrap().reclaimed, 0)
+  assert_true(reopened.close().unwrap())
+  crypto.close_checked().unwrap()
 }
 
 ///|

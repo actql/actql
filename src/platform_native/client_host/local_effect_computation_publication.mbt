@@ -51,6 +51,7 @@ pub struct NativeLocalEffectComputation {
   mut _retained_receipt : @publication.PublicationContract?
   mut issuer : @publication.CapturedRunIssuancePreparation?
   mut _retained_captured : @publication.PublicationContract?
+  mut _retained_prepared_capture : @publication.PreparedCapturedEffectRun?
 }
 
 ///|
@@ -117,6 +118,7 @@ pub fn build_native_local_effect_computation(
     _retained_receipt: None,
     issuer: None,
     _retained_captured: None,
+    _retained_prepared_capture: None,
   }
   retain(held)
   let run = @strategy.captured_effect_run_dag(captured)
@@ -802,6 +804,7 @@ fn issue_native_local_direct_effect_capture(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_computation(report)
+  held._retained_prepared_capture = Some(captured)
   held._retained_captured = Some(
     @publication.prepared_captured_effect_run_contract(captured),
   )
@@ -813,6 +816,7 @@ pub fn NativeLocalEffectComputation::close(self : Self) -> Unit {
     issuer.cancel()
     self.issuer = None
   }
+  self._retained_prepared_capture = None
   self._retained_captured = None
   for output in self.outputs {
     output.cancel()

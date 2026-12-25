@@ -2,7 +2,7 @@
 fn EffectCaptureCustody::persist_result_in_scope(
   self : Self,
   write : @sqlite.NativeStoreWrite,
-  owner : (String, String),
+  owner : EffectResultJournalOwner,
   snapshot : @publication.CapturedResultSnapshot,
   ordering : @publication.PublicationContract,
   codec : String,
@@ -27,7 +27,7 @@ fn EffectCaptureCustody::persist_result_in_scope(
     return Err(StateCollision)
   }
   match
-    register_private_result_intent(
+    register_private_result_capture(
       write,
       request,
       @publication.effect_capture_holding_run_definition_cid(self.binding),

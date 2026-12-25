@@ -149,18 +149,7 @@ fn NativeLocalEffectResumeOriginal::finish_committed_file_effect_publication(
   now : String,
   remember_observation : (NativeLocalObservedRunState) -> Unit,
 ) -> NativeClientSavedRunState raise NativeFileEffectCompletionIssue {
-  let observed = match
-    self.host.observe_effectful_publication_run_state(
-      prepared.publisher,
-      prepared.pending,
-      now,
-      prepared.limits.max_nodes,
-      16,
-      1000,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise FileEffectObservationFailed(issue)
-  }
+  let observed = prepared.observe_committed_run(now)
   remember_observation(observed)
   match
     self.settle_saved_publication_in_original_read(
@@ -171,6 +160,145 @@ fn NativeLocalEffectResumeOriginal::finish_committed_file_effect_publication(
     Ok(value) => value
     Err(issue) => raise FileEffectSettlementFailed(issue)
   }
+}
+
+///|
+fn NativeFileEffectPreparedPublication::observe_committed_run(
+  prepared : Self,
+  now : String,
+) -> NativeLocalObservedRunState raise NativeFileEffectCompletionIssue {
+  match
+    prepared.publisher.authority.host.observe_effectful_publication_run_state(
+      prepared.publisher,
+      prepared.pending,
+      now,
+      prepared.limits.max_nodes,
+      16,
+      1000,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectObservationFailed(issue)
+  }
+}
+
+///|
+/// The caller retains this publication before handing its original snapshots
+/// to the writer. The witness authorizes only the same completed ledger.
+fn NativeFileEffectPublication::stage_completed_direct_effect_publication(
+  saved : Self,
+  publisher : NativeLocalPublisherBinding,
+  first : NativeClientWorkFirstStart,
+  ledger : @host.ClientDirectEffectLedgerPlan,
+  receipts : @host.ClientDirectEffectReceipts,
+  material : NativeFileEffectFinalMaterials,
+  original : NativeLocalEffectReviewMaterials,
+  max_payload_bytes : Int64,
+  now : String,
+  available : () -> Bool,
+  current : () -> Bool,
+) -> (NativeFileEffectPreparedPublication, NativeDirectEffectPublicationWitness) raise NativeFileEffectCompletionIssue {
+  let evidence = match
+    saved.prepare_direct_effect_evidence(material, receipts) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectReceiptUnavailable(issue)
+  }
+  let witness = match
+    NativeDirectEffectPublicationWitness::prepare(
+      first,
+      ledger,
+      receipts,
+      evidence.final_evidence,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectServiceFailed(issue)
+  }
+  let prepared = saved.stage_effect_publication(
+    publisher,
+    fn() raise NativeFileEffectCompletionIssue {
+      match
+        publisher.direct_effect_publication_service(
+          witness,
+          material.limits,
+          available,
+          current,
+        ) {
+        Ok(service) => service
+        Err(issue) => raise FileEffectServiceFailed(issue)
+      }
+    },
+    evidence,
+    material.limits,
+    original.snapshots.length(),
+    index => original.snapshots.get(index),
+    fn(index) raise NativeFileEffectCompletionIssue {
+      guard original.schema_wires.get(index) is Some(schema) &&
+        original.codec_cids.get(index) is Some(codec) else {
+        raise FileEffectResultUnavailable
+      }
+      (schema, codec, None)
+    },
+    max_payload_bytes,
+    now,
+  )
+  (prepared, witness)
+}
+
+///|
+/// Publish from the same live first-start Work, then retain its stop only
+/// through the cleanup boundary shared with the existing approved path.
+fn NativeLocalFileEffectWork::publish_direct_effect_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  reference : NativeClientSubmissionReference,
+  publisher : NativeLocalPublisherBinding,
+  completed : NativeDirectRegisteredPrepared,
+  receipts : @host.ClientDirectEffectReceipts,
+  max_payload_bytes : Int64,
+  now : String,
+  current : () -> Bool,
+) -> NativeClientSavedRunState raise NativeFileEffectCompletionIssue {
+  guard self.source_start is Some(first) &&
+    self._retained_direct_publication is None else {
+    raise FileEffectServiceFailed(Construction)
+  }
+  let saved = NativeFileEffectPublication::new(receipts.members)
+  self._retained_direct_publication = Some((publisher.store, saved))
+  let (prepared, witness) = saved.stage_completed_direct_effect_publication(
+    publisher,
+    first,
+    completed.ledger,
+    receipts,
+    completed.material,
+    completed.original,
+    max_payload_bytes,
+    now,
+    () => self.read_lifetime.is_live(),
+    current,
+  )
+  guard saved.commit_publication(prepared) is @publication.Published(_) else {
+    raise FileEffectNeedsReconciliation
+  }
+  let observed = prepared.observe_committed_run(now)
+  let saved = match
+    witness.settle_publication_in_original_read(
+      reference,
+      observed,
+      @env.now().to_double(),
+    ) {
+    Ok(value) => value
+    Err(issue) => raise FileEffectSettlementFailed(issue)
+  }
+  operation.receiver.run_stop_after_return = Some(() => {
+    journal
+    .retain_published_run_stop_in_original_read(
+      reference,
+      observed,
+      self.acquisition.returned_source_credentials,
+    )
+    .map(_ => ())
+  })
+  saved
 }
 
 ///|
@@ -233,12 +361,67 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
   retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
   restore_unstaged~ : Bool = false,
 ) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
-  let store = publisher.store
-  let limits = original.wire_limits
   let computation = original.computation
+  saved.stage_effect_publication(
+    publisher,
+    fn() raise NativeFileEffectCompletionIssue {
+      guard self.action is Some(Claimed(_)) else {
+        raise FileEffectServiceFailed(Construction)
+      }
+      let service = match
+        self.saved_publication_service(
+          publisher,
+          recover_prepared=restore_unstaged,
+          restore_unstaged~,
+        ) {
+        Ok(value) => value
+        Err(issue) => raise FileEffectServiceFailed(issue)
+      }
+      retain_service(service)
+      service
+    },
+    evidence,
+    original.wire_limits,
+    @publication.retained_effectful_computation_result_count(computation),
+    index => {
+      @publication.retained_effectful_computation_result_at(computation, index)
+    },
+    fn(index) raise NativeFileEffectCompletionIssue {
+      let schema = original
+        .result_schema_original(index)
+        .unwrap_or_else(() => raise FileEffectResultUnavailable)
+      (original.schema_wires[index], original.codec_cids[index], Some(schema))
+    },
+    max_payload_bytes,
+    now,
+  )
+}
+
+///|
+/// The writer borrows admitted material and the caller's original service.
+/// The service owns authorization and the transaction fence for the Run.
+fn NativeFileEffectPublication::stage_effect_publication(
+  saved : Self,
+  publisher : NativeLocalPublisherBinding,
+  acquire_service : () -> @native_publication.NativeRunPublicationService raise NativeFileEffectCompletionIssue,
+  evidence : @native_publication.NativeEffectfulPublicationEvidence,
+  limits : @checkpoint.WireLimits,
+  count : Int32,
+  snapshot_at : (Int32) -> @publication.CapturedResultSnapshot?,
+  schema_at : (Int32) -> (
+    String,
+    String,
+    @publication.CapturedEffectDependencyBody?,
+  ) raise NativeFileEffectCompletionIssue,
+  max_payload_bytes : Int64,
+  now : String,
+) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
+  let store = publisher.store
   let intent : @native_publication.NativeRunPublicationIntent = {
     namespace_id: publisher.namespace_id,
-    authority_scope_cid: @host.client_request_authority_scope_cid(self.request),
+    authority_scope_cid: @host.client_request_authority_scope_cid(
+      publisher.request,
+    ),
     publication_policy_cid: publisher.policy_cid,
     publication_target_cid: publisher.target_cid,
     requested_at: now,
@@ -254,22 +437,7 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
     started_at: now,
     committed_at: now,
   }
-  guard self.action is Some(Claimed(_)) else {
-    raise FileEffectServiceFailed(Construction)
-  }
-  let service = match
-    self.saved_publication_service(
-      publisher,
-      recover_prepared=restore_unstaged,
-      restore_unstaged~,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise FileEffectServiceFailed(issue)
-  }
-  retain_service(service)
-  let count = @publication.retained_effectful_computation_result_count(
-    computation,
-  )
+  let service = acquire_service()
   let material_generations = []
   for _ in 0..<count {
     material_generations.push(
@@ -286,19 +454,20 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
     Err(issue) => raise FileEffectCommitFailed(issue)
   }
   for index in 0..<count {
-    let snapshot = @publication.retained_effectful_computation_result_at(
-      computation, index,
-    ).unwrap_or_else(() => raise FileEffectResultUnavailable)
+    let snapshot = snapshot_at(index).unwrap_or_else(() => {
+      raise FileEffectResultUnavailable
+    })
     let generation = material_generations[index]
     // Retain the original occurrence BEFORE the helper can acquire a writer.
     // Only its successful payload or an explicit cleanup failure is reclaimed.
     saved.failed_generation = Some(generation)
+    let (schema_wire, codec_cid, schema_original) = schema_at(index)
     let result = match
       @native_publication.persist_effectful_result_snapshot_native(
         store,
         snapshot,
         {
-          run_definition: original.materials.run_definition,
+          run_definition: evidence.run_definition,
           invocation: evidence.invocation,
           retention: evidence.retentions[index],
           publication_attempt: preparation.publication_attempt(),
@@ -307,17 +476,13 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
           max_payload_bytes,
         },
         evidence.orderings[index],
-        original.schema_wires[index],
-        original.codec_cids[index],
+        schema_wire,
+        codec_cid,
         limits.max_wire_bytes,
         limits.max_nodes,
         limits.max_depth,
         save_service=Some(service),
-        schema_original=Some(
-          original
-          .result_schema_original(index)
-          .unwrap_or_else(() => raise FileEffectResultUnavailable),
-        ),
+        schema_original~,
       ) {
       Ok(value) => value
       Err(SaveCancelled) => {
@@ -456,6 +621,61 @@ priv struct NativeLocalEffectPublicationSettlement {
   outcomes : @publication.EffectSetApplyReceiptEvidence
   members : Array[@publication.PublicationContract]
   current : () -> Bool
+}
+
+///|
+priv enum NativeLocalEffectObservationSettlement {
+  ApprovedEffectObservation(NativeLocalEffectPublicationSettlement)
+  DirectEffectObservation(NativeDirectEffectPublicationWitness)
+}
+
+///|
+/// The first-start owner has the direct ledger's complete stored outcomes.
+/// The observation writer can check the same successor without a resume claim.
+priv struct NativeDirectEffectPublicationWitness {
+  first : NativeClientWorkFirstStart
+  ledger : @host.ClientDirectEffectLedgerPlan
+  rows : FixedArray[@host.ClientJournalPhysicalExactRow]
+  final_receipt_cid : String
+}
+
+///|
+fn NativeDirectEffectPublicationWitness::prepare(
+  first : NativeClientWorkFirstStart,
+  ledger : @host.ClientDirectEffectLedgerPlan,
+  receipts : @host.ClientDirectEffectReceipts,
+  evidence : @publication.EffectfulFinalRunEvidence,
+) -> Result[
+  NativeDirectEffectPublicationWitness,
+  NativeLocalSavedEffectPublicationIssue,
+] {
+  guard first._retained_physical_start_revision is Some(revision) &&
+    ledger.matches_first_start(first.request, first.definition_cid, revision) &&
+    @publication.effectful_final_run_evidence_matches_definition(
+      evidence,
+      ledger.publication_definition(),
+    ) &&
+    ledger.publication_guards(receipts, evidence) is Ok(plan) else {
+    return Err(Construction)
+  }
+  Ok({
+    first,
+    ledger,
+    rows: plan.guards,
+    final_receipt_cid: @publication.publication_contract_identity(
+      @publication.effectful_final_run_evidence_receipt(evidence),
+    ),
+  })
+}
+
+///|
+fn NativeDirectEffectPublicationWitness::matches_locked(
+  self : Self,
+  operations : NativeClientJournalOperationAccess,
+) -> Bool {
+  self.rows
+  .iter()
+  .all(row => (operations.matches_row)(row.namespace_name, row.row) is Ok(true))
 }
 
 ///|

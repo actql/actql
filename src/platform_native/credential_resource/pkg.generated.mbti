@@ -272,6 +272,8 @@ pub(all) struct NativeSourceReadCredentialIssuer {
   authority : NativeCredentialAuthority
   sign : (Bytes) -> Result[String, @signature.NativeSignatureIssue]
 }
+pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_confirmation(Self, NativeCredentialScope, NativeCredentialOperation, @connector_io.CredentialReadTarget, Bytes, Int64, () -> Bool, async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise) -> Result[NativeCredentialResponse, @effect_application.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]]] noraise
+pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_exchange(Self, NativeCredentialScope, NativeCredentialOperation, Bytes, Int64, () -> Bool, async (NativeLocalCredentialExchangeRequest, () -> Bool) -> Result[@http_client.NativeHttpResponse, @effect_application.EffectSendFailure[Cause]] noraise) -> Result[NativeCredentialResponse, @effect_application.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]]] noraise
 pub fn NativeSourceReadCredentialIssuer::prepare(Self, NativeCredentialScope, Int32) -> Result[NativeSourceReadGrant, NativeCredentialResourceIssue]
 
 type NativeSourceReadGrant

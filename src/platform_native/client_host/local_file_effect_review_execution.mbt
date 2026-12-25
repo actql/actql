@@ -188,7 +188,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     ports,
     registered_targets~,
   )
-  self.require_effect_review_authority(
+  let _ = self.effect_commit_route_in_original_read(
     journal,
     operation,
     policy,

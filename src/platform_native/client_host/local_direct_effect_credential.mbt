@@ -1,0 +1,357 @@
+///|
+fn NativeDirectEffectTransportIssue::application_issue(
+  self : Self,
+) -> NativeLocalSavedEffectAnswerIssue {
+  match self {
+    DirectEffectAuthority(issue) => SavedEffectAnswerResume(issue)
+    DirectEffectIssuer(Adoption(issue)) => SavedEffectAnswerAdoption(issue)
+    DirectEffectIssuer(Authorization(issue)) =>
+      SavedEffectAnswerResume(HostAttestationAuthorization(issue))
+    DirectEffectIssuer(_) =>
+      SavedEffectAnswerResume(HostAttestationJournal(AuthorizationDenied))
+    DirectEffectResource(CredentialExchangeOwner(issue)) =>
+      SavedEffectAnswerResume(HostAttestationCredential(issue))
+    DirectEffectResource(CredentialExchangePhysical(_)) =>
+      SavedEffectAnswerResume(HostAttestationUnavailable)
+    DirectEffectPhysicalScope(issue) => SavedEffectAnswerStoreOperation(issue)
+  }
+}
+
+///|
+priv enum NativeDirectEffectTransportIssue {
+  DirectEffectAuthority(NativeLocalInitialHostAttestationIssue)
+  DirectEffectIssuer(NativeLocalCredentialIssuerIssue)
+  DirectEffectResource(
+    @credential_resource.NativeLocalCredentialExchangeIssue[Unit],
+  )
+  DirectEffectPhysicalScope(NativeLocalStoreOperationIssue)
+}
+
+///|
+/// The checked registration owns the target. Read the adopted Account inside
+/// the original Host scope for every physical gate that can race revocation.
+fn NativeLocalRunPolicyBinding::allow_direct_effect_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+  preview_cid : String,
+  row : NativeRegisteredEffectHttpRow,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let context_cid = @host.client_request_authority_scope_cid(request)
+  guard self.effect_commit_account_in_original_read(capture, request)
+    is Some(account) else {
+    return Err(AuthorizationDenied)
+  }
+  @authorization.bind_dispatch_authorization(
+    account,
+    {
+      principal: self.principal,
+      connection: row.connection,
+      resource: row.resource,
+      operation: "effect",
+    },
+    EffectCommit,
+    preview_cid,
+    context_cid,
+  )
+  .map(_ => ())
+  .map_err(_ => AuthorizationDenied)
+}
+
+///|
+fn NativeRegisteredCreateSubmission::with_direct_effect_operation_authority(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  scope : @credential_resource.NativeCredentialScope,
+  authorize : (NativeLocalJournalCapture) -> Bool,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> Result[
+  (@credential_resource.NativeSourceReadCredentialIssuer, Int64, () -> Bool),
+  NativeDirectEffectTransportIssue,
+] {
+  let denied = DirectEffectAuthority(
+    HostAttestationJournal(AuthorizationDenied),
+  )
+  guard self.plan.installation.issuer is Some((name, retained)) else {
+    return Err(denied)
+  }
+  let host = policy.host
+  match
+    operation.with_original_source_control_read(capture => {
+      guard authorize(capture) else { return Err(denied) }
+      let (file, selection) = match
+        host.read_credential_issuer_selection(
+          name,
+          policy.principal,
+          policy.connection,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(DirectEffectIssuer(issue))
+      }
+      let site = self.plan.site.credential
+      guard file.body == retained &&
+        selection.issuer_authority == site.issuer &&
+        @values.timestamp_epoch_milliseconds(selection.expires_at)
+        is Some(expires) else {
+        return Err(denied)
+      }
+      let binding = match
+        host.bind_selected_credential_issuer(
+          policy.crypto,
+          file,
+          selection,
+          policy.principal,
+          policy.connection,
+          policy.scope,
+          scope.dispatch_request_cid,
+          capture=Some(capture),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(DirectEffectIssuer(issue))
+      }
+      self.close_key
+      .bind_read_key(
+        capture,
+        site,
+        None,
+        policy.crypto,
+        self.diagnostic_ceiling,
+        primitives?,
+      )
+      .map_err(issue => DirectEffectAuthority(HostAttestationOriginal(issue)))
+      .map(issuer => {
+        // Issuer/key lending calls the Host. Account revocation or new ledger
+        // ownership can occur before the credential claim or HTTP request.
+        let current = () => {
+          operation.with_original_source_control_read(original => {
+            authorize(original) &&
+            binding.require_current(
+              host,
+              scope.dispatch_request_cid,
+              capture=Some(original),
+            )
+            is Ok(_)
+          })
+          is Ok(true)
+        }
+        (issuer, expires, current)
+      })
+    }) {
+    Ok(value) => value
+    Err(issue) => Err(DirectEffectAuthority(HostAttestationOriginal(issue)))
+  }
+}
+
+///|
+async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  first : NativeClientWorkFirstStart,
+  invocation_cid : String,
+  row : NativeRegisteredEffectHttpRow,
+  dispatch : @effect.EffectLedgerEntry,
+  dispatch_current : (NativeLocalJournalCapture) -> Bool,
+  exchange : @credential_resource.NativeLocalCredentialExchange[Unit],
+  stop : () -> Unit,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> Result[
+  @connector_io.Receipt,
+  @effect.EffectSendFailure[NativeDirectEffectTransportIssue],
+] noraise {
+  let site = self.plan.site.credential
+  let refused = @effect.DefinitelyNotSent(
+    DirectEffectAuthority(HostAttestationJournal(AuthorizationDenied)),
+  )
+  guard dispatch.state is @effect.Dispatching &&
+    dispatch.attempt_sequence == 1L &&
+    dispatch.canonical_request_cid == row.request_cid &&
+    dispatch.dispatch_key_cid == row.dispatch_key_cid &&
+    dispatch.logical_request_scope_cid ==
+    @host.client_request_scope_cid(first.request) &&
+    policy.principal == self.plan.installation.principal &&
+    row.registration == self.plan.installation.registration &&
+    row.connection == self.plan.site.connection &&
+    row.authority == site.issuer &&
+    row.resource == self.plan.codec.resource &&
+    row.revision == self.plan.codec.revision &&
+    row.operation.credential is HostResolver &&
+    row.operation.resource_origin == self.plan.site.origin &&
+    row.operation.operation == row.request.operation &&
+    row.operation.path == row.request.path &&
+    row.request.matches_operation_method(row.operation.verb, true) &&
+    @scalar.utf8_length_within(
+      row.request.body,
+      row.operation.max_request_bytes,
+    )
+    is Some(_) &&
+    self.runtime_cid() is Some(runtime_cid) else {
+    return Err(refused)
+  }
+  let scope : @credential_resource.NativeCredentialScope = {
+    principal: policy.principal,
+    namespace_id: site.namespace_id,
+    environment: site.environment,
+    site_key: site.site_key,
+    site_generation: site.site_generation,
+    runtime_bundle_cid: runtime_cid,
+    connector_registration: row.registration,
+    connector_revision: row.revision,
+    resource_origin: row.operation.resource_origin,
+    operation: row.operation.operation,
+    run_invocation_cid: invocation_cid,
+    task_attempt: 1,
+    dispatch_request_cid: dispatch.cid,
+  }
+  let mut observed = None
+  operation.with_original_controlled_work(
+    site.namespace_id,
+    @host.client_request_authority_scope_cid(first.request),
+    first.definition_cid,
+    async fn() noraise {
+      let (issuer, expires, current) = match
+        self.with_direct_effect_operation_authority(
+          operation, policy, scope, dispatch_current, primitives,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(@effect.DefinitelyNotSent(issue))
+      }
+      let result = issuer
+        .observe_initial_effect_exchange(
+          scope,
+          row.operation,
+          @utf8.encode(row.request.body),
+          expires,
+          current,
+          exchange,
+        )
+        .map(value => value.http_receipt())
+        .map_err(issue => {
+          match issue {
+            @effect.DefinitelyNotSent(cause) =>
+              @effect.DefinitelyNotSent(DirectEffectResource(cause))
+            @effect.PossiblySent(cause) =>
+              @effect.PossiblySent(DirectEffectResource(cause))
+          }
+        })
+      observed = Some(result)
+      result
+    },
+    issue => {
+      let cause = DirectEffectPhysicalScope(issue)
+      match observed {
+        Some(Ok(_) | Err(@effect.PossiblySent(_))) =>
+          @effect.PossiblySent(cause)
+        _ => @effect.DefinitelyNotSent(cause)
+      }
+    },
+    stop=Some(stop),
+  )
+}
+
+///|
+/// The decoder selects this confirmation only from the durable mutation
+/// response. The credential service still uses the existing declared read.
+async fn NativeRegisteredCreateSubmission::confirm_direct_effect_response(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  policy : NativeLocalRunPolicyBinding,
+  first : NativeClientWorkFirstStart,
+  invocation_cid : String,
+  original : NativeRegisteredEffectHttpRow,
+  response : NativeRegisteredEffectSavedResponse,
+  confirmation : NativeRegisteredEffectRead[String, Unit],
+  require_original : (NativeLocalJournalCapture) -> Bool,
+  exchange : @credential_resource.NativeLocalCredentialExchange[Unit],
+  stop : () -> Unit,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> Result[String, NativeLocalInitialHostAttestationIssue] noraise {
+  let read = confirmation.operation
+  let request = confirmation.request
+  let origin = self.plan.site.origin
+  let body = @utf8.encode(request.body)
+  guard response.request_cid == original.request_cid &&
+    response.dispatch_key_cid == original.dispatch_key_cid &&
+    read.resource_origin == origin &&
+    read.operation == request.operation &&
+    read.path == request.path &&
+    read.credential is HostResolver &&
+    request.matches_operation_method(read.verb, false) &&
+    @connector_io.credential_request_target(request.path) is Some(target) &&
+    @credential.local_credential_request_body_cid(body) is Ok(body_cid) &&
+    registered_effect_confirmation_request_cid(
+      response.use_cid,
+      origin,
+      request,
+      body_cid,
+    )
+    is Some(confirmation_cid) &&
+    self.runtime_cid() is Some(runtime_cid) else {
+    return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  let site = self.plan.site.credential
+  let scope : @credential_resource.NativeCredentialScope = {
+    principal: policy.principal,
+    namespace_id: site.namespace_id,
+    environment: site.environment,
+    site_key: site.site_key,
+    site_generation: site.site_generation,
+    runtime_bundle_cid: runtime_cid,
+    connector_registration: original.registration,
+    connector_revision: original.revision,
+    resource_origin: origin,
+    operation: read.operation,
+    run_invocation_cid: invocation_cid,
+    task_attempt: 1,
+    dispatch_request_cid: confirmation_cid,
+  }
+  let read_current = capture => {
+    require_original(capture) &&
+    policy.effect_commit_account_in_original_read(capture, first.request)
+    is Some(account) &&
+    @authorization.evaluate_account(account, {
+      principal: policy.principal,
+      connection: original.connection,
+      resource: confirmation.resource,
+      operation: "read",
+    })
+    is Allow(_)
+  }
+  operation.with_original_controlled_work(
+    site.namespace_id,
+    @host.client_request_authority_scope_cid(first.request),
+    first.definition_cid,
+    async fn() noraise {
+      let (issuer, expires, current) = match
+        self.with_direct_effect_operation_authority(
+          operation, policy, scope, read_current, primitives,
+        ) {
+        Ok(value) => value
+        Err(DirectEffectAuthority(issue)) => return Err(issue)
+        Err(_) => return Err(HostAttestationUnavailable)
+      }
+      match
+        issuer.observe_initial_effect_confirmation(
+          scope,
+          read,
+          { route: ExactPath, target, },
+          body,
+          expires,
+          current,
+          exchange,
+        ) {
+        Ok(value) =>
+          match (confirmation.project)(value) {
+            Some(outcome) => Ok(outcome)
+            None => Err(HostAttestationUnavailable)
+          }
+        Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue))) =>
+          Err(HostAttestationCredential(issue))
+        Err(_) => Err(HostAttestationUnavailable)
+      }
+    },
+    _ => HostAttestationUnavailable,
+    stop=Some(stop),
+  )
+}
