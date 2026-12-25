@@ -18,7 +18,7 @@ import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.d.ts';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
-import {restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
@@ -110,10 +110,7 @@ try {
       mediaType: configuration.expectedObjects[0].mediaType, siteProfilePath,
       accountConfigurationWire: account('gcs-read',
         {any_of: [`gcs:${configuration.project}/${configuration.bucket}`]}, ['read']),
-      limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-        maxListingBytes: 32768, maxDurationMs: 30000, maxPathBytes: 1024,
-        maxPageBytes: pageBytes, maxPageItems: 1, maxRequestBytes: 4096,
-        maxContentBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes)}};
+      limits: {...gcsFixtureReadLimits, maxResponseBytes: pageBytes, perPage: 1}};
     const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
     const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
       sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {readonly view_cid: string}).view_cid,

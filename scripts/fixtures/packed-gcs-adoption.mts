@@ -6,7 +6,7 @@ import {canonicalJson} from '@actql/sdk/host-port';
 import {selectInstalledHostEnvironment} from '../../adapters/host-node/installed-host-policy.mjs';
 import {gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
 import {packedGcsProviderAsset} from '../packed-gcs-content-fixture.mjs';
-import {restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
 import {gcsContentFixturePageBytes as pageBytes, type checkGcsAcceptanceEnvironment}
   from '../gcs-files-content-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
@@ -44,10 +44,7 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
       account_id: 'packed-gcs-read', entries: [{entry_id: 'read', outcome: 'allow', exclusions: [],
         principal: {all: true}, connection: {any_of: [sourceConnection]},
         resource: {any_of: ['contents', 'files']}, operation: {any_of: ['read']}}]}),
-    limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-      maxListingBytes: 32768, maxDurationMs: 30000, maxPathBytes: 1024,
-      maxPageBytes: pageBytes, maxPageItems: 1, maxRequestBytes: 4096,
-      maxContentBytes: Math.min(pageBytes, manifest.limits.maxObjectBytes)}};
+    limits: {...gcsFixtureReadLimits, maxResponseBytes: pageBytes, perPage: 1}};
   const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
   const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
     sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {view_cid: string}).view_cid,

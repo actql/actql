@@ -7,7 +7,7 @@ import * as moon from '../../../../_build/js/release/build/connectors_builtin_no
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
-import {checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 
 const objectFixture = await import(new URL(
   '../../../../_build/js/release/build/connectors/gcs/fixtures/object_source_node/object_source_node.js', import.meta.url).href) as {
@@ -31,9 +31,7 @@ const baseWire = await readFile(new URL('../../../../spec/local-check-environmen
 const profile = () => ({version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
   project: 'fixture-project', bucket: 'actql-fixture', prefix: 'test/e\u0301/',
   mediaType: 'application/pdf', siteProfilePath: '/fixture/site.json', accountConfigurationWire: '{}',
-  limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-    maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
-    maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096}});
+  limits: {...gcsFixtureReadLimits}});
 
 test('GCS two-view declaration binds current Query evidence and refuses old objects Catalog substitution', () => {
   // The query-acquisition contract transition advanced the capability pin
@@ -246,8 +244,8 @@ test('the actual checker binds original resource/version lookup to public conten
 
 test('checked profile owns nested limits before later asynchronous installation', () => {
   const input = profile(); const owned = checkInstalledGcsSourceProfile(input);
-  input.limits.maxPageBytes = 1; input.prefix = 'foreign/';
-  assert.equal(owned.limits.maxPageBytes, 8192);
+  input.limits.maxResponseBytes = 1; input.prefix = 'foreign/';
+  assert.equal(owned.limits.maxResponseBytes, 8192);
   assert.equal(owned.prefix, 'test/e\u0301/');
   assert.equal(Object.isFrozen(owned.limits), true);
 });
@@ -258,9 +256,9 @@ for (const [name, change] of [
   ['invalid scalar', value => { value.prefix = 'test/\ud800'; }],
   ['relative site profile', value => { value.siteProfilePath = 'site.json'; }],
   ['unbounded pages', value => { value.limits.maxPages = 0; }],
-  ['oversized provider page', value => { value.limits.maxPageItems = 1001; }],
-  ['content beyond reserved page', value => { value.limits.maxContentBytes = 8193; }],
-  ['insufficient attempts', value => { value.limits.maxAttempts = 3; }],
+  ['oversized provider page', value => { value.limits.perPage = 1001; }],
+  ['obsolete separate content allowance', value => { Object.assign(value.limits, {maxContentBytes: 8193}); }],
+  ['insufficient attempts', value => { value.limits.maxRequests = 3; }],
 ] satisfies ProfileMutation[]) {
   test(`GCS ${name} is refused before declaration or credential use`, () => {
     const input = profile(); change(input);

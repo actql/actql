@@ -9,9 +9,6 @@ test "GCS original Catalog keeps the published listing/content identity and exac
     duration_ms: 10000,
     path_bytes: 1024,
     page_bytes: 8192,
-    page_items: 9,
-    request_bytes: 4096,
-    content_bytes: 4096,
   }
   let scope : GcsSourceScope = {
     connector: "storage",
@@ -96,17 +93,23 @@ fn gcs_adoption_cursor(wire : String) -> @decode.Cursor {
 test "GCS shared admission retains the adopted Site and prepares an exact keyed request" {
   let site_wire =
     #|{"version":"actql-installed-gcs-site/0.1","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/adopted/key","environment":"test","journalRoot":"/adopted/journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"storage","tokenEnvironment":"FIXTURE_GCS_TOKEN"}
-  let profile_wire =
-    #|{"version":"actql-installed-gcs-source/0.1","connectorId":"storage","project":"fixture-project","bucket":"actql-fixture","prefix":"test/","mediaType":"application/pdf","siteProfilePath":"/adopted/site.json","accountConfigurationWire":"{}","limits":{"maxListingItems":3,"maxExaminedItems":9,"maxPages":4,"maxAttempts":4,"maxListingBytes":32768,"maxDurationMs":10000,"maxPathBytes":1024,"maxPageBytes":8192,"maxPageItems":1,"maxRequestBytes":4096,"maxContentBytes":4096}}
+  let profile_prefix =
+    #|{"version":"actql-installed-gcs-source/0.1","connectorId":"storage","project":"fixture-project","bucket":"actql-fixture","prefix":"test/","mediaType":"application/pdf","siteProfilePath":"/adopted/site.json","accountConfigurationWire":"{}"
+  let explicit_limits =
+    #|,"limits":{"maxResponseBytes":8192,"maxTotalResponseBytes":32768,"maxNodes":512,"maxDepth":16,"maxRows":3,"maxPages":4,"maxRequests":4,"perPage":1,"maxTargetBytes":4096,"maxRequestBytes":4096,"maxIdentityBytes":1024,"maxCursorBytes":1024,"maxValueNodes":128,"maxValueTextBytes":8192,"maxRowsWireBytes":8192,"maxRowsWireNodes":512,"maxRowsWireDepth":16,"maxDeclarationBytes":65536,"maxDeclarationNodes":4096,"maxSecretBytes":128}}
   let site = @local.admit_installed_http_source_site_with_fields(
     gcs_adoption_cursor(site_wire),
     "actql-installed-gcs-site/0.1",
     [],
     fixed_origin=gcs_source_origin,
   ).unwrap()
-  let profile = @local.installed_http_source_profile(
-    gcs_adoption_cursor(profile_wire),
-  )
+  let read_profile = wire => {
+    @local.installed_http_source_profile(
+      gcs_adoption_cursor(wire),
+      origin_units=site.origin.length(),
+    )
+  }
+  let profile = read_profile(profile_prefix + explicit_limits)
   let original : @local.InstalledHttpSourceSiteRead = {
     site,
     principal: "operator",
@@ -123,29 +126,44 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     Ok(scope) => scope
     Err(_) => abort("GCS scope refused")
   }
-  let limits = match gcs_source_limits(profile) {
-    Ok(limits) => limits
-    Err(_) => abort("GCS legacy limits refused")
-  }
-  let catalog = match
-    restore_gcs_read_catalog(scope, limits, true, (_, _) => true) {
-    Some(catalog) => catalog
-    None => abort("GCS generated Catalog refused")
-  }
-  assert_true(
-    @http.encode_async_query_component(scope.bucket, limits.request_bytes)
-    is Some(_),
-  )
-  assert_true(
-    @local.installed_json_source_reader_policy(0, site.origin.length())
-    is Some(_),
-  )
+  let catalog = restore_gcs_read_catalog(
+    scope,
+    {
+      listing_items: 3,
+      examined_items: 3,
+      pages: 4,
+      attempts: 4,
+      listing_bytes: 32768,
+      duration_ms: 10000,
+      path_bytes: 1024,
+      page_bytes: 8192,
+    },
+    true,
+    (_, _) => true,
+  ).unwrap()
   let result = match admit_gcs_registered_http_source(adoption, original) {
     Ok(result) => result
     Err(Profile) => abort("GCS profile refused")
     Err(Limits) => abort("GCS limits refused")
     Err(Site) => abort("GCS Site refused")
   }
+  let default_profile = read_profile(profile_prefix + "}")
+  let defaulted = admit_gcs_registered_http_source(
+    { ..adoption, profile: default_profile, },
+    original,
+  ).unwrap()
+  assert_true(defaulted.listing is Some(("files", _)))
+  assert_true(defaulted.keyed_content is Some(_))
+  let legacy_profile = read_profile(
+    profile_prefix + ",\"limits\":{\"maxListingItems\":3}}",
+  )
+  assert_true(
+    admit_gcs_registered_http_source(
+      { ..adoption, profile: legacy_profile, },
+      original,
+    )
+    is Err(Limits),
+  )
   let views = result.definition.declaration.views
   assert_eq(views.length(), 3)
   for resource in ["contents", "files", "objects"] {

@@ -4,13 +4,10 @@ pub(all) struct GcsSourceReadLimits {
   examined_items : Int32
   pages : Int32
   attempts : Int32
-  listing_bytes : Int32
+  listing_bytes : Int64
   duration_ms : Int32
   path_bytes : Int32
   page_bytes : Int32
-  page_items : Int32
-  request_bytes : Int32
-  content_bytes : Int32
 }
 
 ///|
@@ -239,7 +236,7 @@ fn gcs_source_facts(
         limits.examined_items.to_int64(),
         limits.pages.to_int64(),
         limits.attempts.to_int64(),
-        limits.listing_bytes.to_int64(),
+        limits.listing_bytes,
         limits.duration_ms.to_int64(),
         limits.path_bytes.to_int64(),
         limits.page_bytes.to_int64(),
@@ -268,7 +265,7 @@ fn gcs_source_facts(
       "max_examined_items": Json(limits.examined_items),
       "max_listing_pages": Json(limits.pages),
       "max_request_attempts": Json(limits.attempts),
-      "max_listing_bytes": Json(limits.listing_bytes),
+      "max_listing_bytes": Json::number(limits.listing_bytes.to_double()),
       "max_listing_duration_ms": Json(limits.duration_ms),
       "maximum_path_length": Json(limits.path_bytes),
     },

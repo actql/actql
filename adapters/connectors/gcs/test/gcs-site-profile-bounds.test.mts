@@ -1,3 +1,4 @@
+import {gcsFixtureReadLimits} from '../host/gcs-source-declaration.mjs';
 import assert from 'node:assert/strict';
 import fs, {type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
@@ -27,9 +28,7 @@ async function fixture(t: TestContext) {
     project: 'fixture-project', bucket: 'actql-fixture', prefix: 'e\u0301/',
     mediaType: 'application/pdf', siteProfilePath: path,
     accountConfigurationWire: '{"account_id":"fixture"}',
-    limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4,
-      maxListingBytes: 32768, maxDurationMs: 10000, maxPathBytes: 1024,
-      maxPageBytes: 8192, maxPageItems: 9, maxRequestBytes: 4096, maxContentBytes: 4096}};
+    limits: {...gcsFixtureReadLimits}};
   const open = fs.open;
   const state = {bytes: 0, reads: 0, opens: 0, closes: 0, allowClose: true, handle: undefined as FileHandle | undefined};
   fs.open = (async (name: Parameters<typeof open>[0], ...args: [flags?: string | number, mode?: number]) => {

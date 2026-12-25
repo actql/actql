@@ -8,6 +8,18 @@ owners continue to own admission, approval, durable claims, response capture,
 reconciliation and cleanup. A private function's existence does not publish a
 capability or make an installation available.
 
+## Installed reader limits
+
+The adopted GCS Source uses the shared HTTP reader limits for `files`,
+`objects` and `contents`. Omit `limits` to select the shared default,
+including its total row budget. An explicit profile uses the common names
+such as `maxRows`, `perPage`, `maxPages`, `maxRequests`,
+`maxResponseBytes` and `maxTotalResponseBytes`. GCS supports up to 1,000
+items in one provider page. The shared response size bounds each Metadata
+and Media response. File Listing projects the admitted limits into its
+existing published capability. Object identity and collection publication
+continue to derive from the same adopted Site and Catalog.
+
 ## Exact ordinary object rows
 
 The ordinary `updated` field enters the existing exact UTC Timestamp contract.

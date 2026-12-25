@@ -17,7 +17,7 @@ import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 import {checkInstalledGcsEffectProfile} from '../host/installed-gcs-effect.mjs';
-import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
 import {approveDelete, deleteInNewProcess, openGcsHttps, openGcsLocal, providerHostname,
   redirectProviderSocket, type GcsHost} from './adopted-gcs-delete-process.fixture.mjs';
@@ -35,9 +35,7 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
   const sourceProfile = {
     version: 'actql-installed-gcs-source/0.1', connectorId: 'exports', project: 'project', bucket: 'bucket',
     prefix: 'in/', mediaType: 'text/csv', siteProfilePath, accountConfigurationWire,
-    limits: {maxListingItems: 3, maxExaminedItems: 9, maxPages: 4, maxAttempts: 4, maxListingBytes: 32768,
-      maxDurationMs: 10000, maxPathBytes: 1024, maxPageBytes: 8192, maxPageItems: 9,
-      maxRequestBytes: 4096, maxContentBytes: 4096},
+    limits: {...gcsFixtureReadLimits},
   };
   const {declaration, declared} = restoreGcsSourceDeclaration(common, sourceProfile, undefined, {includeObjects: true});
   const uploaded = sourceSite === undefined ? undefined : gcsSourceFixtureData(gcs, declared, sourceProfile, sourceSite);

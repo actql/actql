@@ -1,6 +1,5 @@
-// Connector-owned declaration inputs. Catalogs, schemas, capabilities and CIDs
-// are restored/sealed by the existing common row-source declaration owner.
-// No credential is resolved and no provider request is made at this boundary.
+// Authored Catalog inputs for the GCS adoption and constructor fixtures.
+// Product admission and reader limits belong to the shared MoonBit Host.
 import {createHash} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
@@ -11,9 +10,15 @@ export const GCS_REGISTRATION = 'gcs';
 export const GCS_REVISION = 'gcs/0.1';
 const profileKeys = ['version', 'connectorId', 'project', 'bucket', 'prefix',
   'mediaType', 'siteProfilePath', 'accountConfigurationWire', 'limits'];
-const limitKeys = ['maxListingItems', 'maxExaminedItems', 'maxPages',
-  'maxAttempts', 'maxListingBytes', 'maxDurationMs', 'maxPathBytes',
-  'maxPageBytes', 'maxPageItems', 'maxRequestBytes', 'maxContentBytes'] as const;
+export const gcsFixtureReadLimits = {
+  maxResponseBytes: 8192, maxTotalResponseBytes: 32768, maxNodes: 512, maxDepth: 16,
+  maxRows: 3, maxPages: 4, maxRequests: 4, perPage: 9,
+  maxRequestBytes: 4096, maxTargetBytes: 4096, maxCursorBytes: 1024, maxIdentityBytes: 1024,
+  maxValueNodes: 128, maxValueTextBytes: 8192,
+  maxRowsWireBytes: 8192, maxRowsWireNodes: 512, maxRowsWireDepth: 16,
+  maxDeclarationBytes: 65536, maxDeclarationNodes: 4096, maxSecretBytes: 128, maxCaBytes: 16384,
+};
+const limitKeys = Object.keys(gcsFixtureReadLimits);
 const fail: () => never = () => { throw Object.assign(new TypeError('InvalidInstalledGcsSourceProfile'),
   {code: 'InvalidInstalledGcsSourceProfile'}); };
 const exact = (value: unknown, maximum: number, empty = false): value is string => typeof value === 'string' &&
@@ -25,7 +30,7 @@ const positive = (value: number) => Number.isInteger(value) && value > 0 && valu
 const canonical = (value: unknown) => canonicalJson(value, {dataKeys: true});
 const cid = (value: unknown) => `sha256:${createHash('sha256').update(canonical(value)).digest('hex')}`;
 
-type ProfileLimits = Readonly<Record<typeof limitKeys[number], number>>;
+type ProfileLimits = Readonly<typeof gcsFixtureReadLimits>;
 type SourceProfile = Readonly<{
   version: typeof INSTALLED_GCS_SOURCE_VERSION; connectorId: string; project: string;
   bucket: string; prefix: string; mediaType: string; siteProfilePath: string;
@@ -55,12 +60,8 @@ export function checkInstalledGcsSourceProfile(profile: unknown): SourceProfile 
       !exact(profile.accountConfigurationWire, 1000000) ||
       !closed(profile.limits, limitKeys)) fail();
   const limits = {...profile.limits} as ProfileLimits;
-  if (!limitKeys.filter(key => key !== 'maxContentBytes').every(key => positive(limits[key])) ||
-      !Number.isInteger(limits.maxContentBytes) || limits.maxContentBytes < 0 ||
-      limits.maxContentBytes > limits.maxPageBytes || limits.maxPages < 2 ||
-      limits.maxAttempts < limits.maxPages || limits.maxPageItems > 1000 ||
-      limits.maxPathBytes > 1024 || limits.maxPageBytes > Math.floor(2147483647 / 2) ||
-      limits.maxListingItems > limits.maxExaminedItems) fail();
+  if (!Object.values(limits).every(positive) || limits.maxPages < 2 ||
+      limits.maxRequests < limits.maxPages || limits.perPage > 1000) fail();
   let account;
   try { account = JSON.parse(profile.accountConfigurationWire); } catch { fail(); }
   if (account === null || typeof account !== 'object' || Array.isArray(account)) fail();
@@ -84,7 +85,7 @@ export function prepareGcsSourceDeclarationInputs(profile: unknown, {includeObje
     view('files', {resource, version, name: {type: 'string', nullable: false},
       path: {type: 'string', nullable: true}, media_type: {type: 'string', nullable: true},
       size_bytes: {type: 'number', nullable: true}, modified_at: {type: 'timestamp', nullable: true}},
-    request({paths: {type: 'array', nullable: true, max_items: limits.maxListingItems,
+    request({paths: {type: 'array', nullable: true, max_items: limits.maxRows,
       items: {type: 'string', nullable: false}}, glob: {type: 'string', nullable: true}}),
     {kind: 'scan', authority: 'read_metadata'}),
     view('contents', {resource, version,
@@ -123,10 +124,10 @@ export function prepareGcsSourceDeclarationInputs(profile: unknown, {includeObje
     allow_unfiltered_listing: true, admitted_scope_contract_cid: scopeCid,
     listing_schema_contract_cid: initial.views.find(value => value.resource === 'files')!.carrier_schema_cid,
     version_capability: {contract_cid: versionCid, required_nonnull: true},
-    max_listing_items: limits.maxListingItems, max_examined_items: limits.maxExaminedItems,
-    max_listing_pages: limits.maxPages, max_request_attempts: limits.maxAttempts,
-    max_listing_bytes: limits.maxListingBytes, max_listing_duration_ms: limits.maxDurationMs,
-    maximum_path_length: limits.maxPathBytes,
+    max_listing_items: limits.maxRows, max_examined_items: Math.max(limits.maxRows, limits.perPage),
+    max_listing_pages: limits.maxPages, max_request_attempts: limits.maxRequests,
+    max_listing_bytes: limits.maxTotalResponseBytes, max_listing_duration_ms: 10000,
+    maximum_path_length: 1024,
   }});
     finalViews[1].facts_wire = canonical({file_content: {
     version: 'actql-file-content/0.1', kind: 'file_content',
@@ -136,7 +137,7 @@ export function prepareGcsSourceDeclarationInputs(profile: unknown, {includeObje
     representation: 'exact_stored_bytes',
   }, lookup_capacity: {version: 'actql-lookup-capacity/0.1',
     completeness: 'complete_per_requested_key', max_rows_per_key: 1,
-    max_pages_per_request: 2, max_response_bytes_per_page: limits.maxPageBytes}});
+    max_pages_per_request: 2, max_response_bytes_per_page: limits.maxResponseBytes}});
     return Object.freeze(finalViews.map(value => Object.freeze(value)));
   };
   return Object.freeze({connectorId: installed.connectorId, initialViews, deriveFinalViews, scopeCid, versionCid});

@@ -19,7 +19,7 @@ import type {LocalRunObserver} from '@actql/local-node';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
-import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
@@ -74,10 +74,9 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
   const profile = {version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
     project: 'fixture-project', bucket: 'actql-fixture', prefix,
     mediaType: 'application/pdf', siteProfilePath, accountConfigurationWire,
-    limits: {maxListingItems: largeListing ? 64 : 3, maxExaminedItems: largeListing ? 64 : 9,
-      maxPages: 4, maxAttempts: 4, maxListingBytes: largeListing ? 65536 : 32768,
-      maxDurationMs: 10000, maxPathBytes: 1024, maxPageBytes: largeListing ? 32768 : 8192,
-      maxPageItems, maxRequestBytes: 4096, maxContentBytes: 4096}};
+    limits: {...gcsFixtureReadLimits, maxRows: largeListing ? 64 : 3, perPage: maxPageItems,
+      maxResponseBytes: largeListing ? 32768 : 8192, maxTotalResponseBytes: largeListing ? 65536 : 32768,
+      maxNodes: largeListing ? 4096 : 512}};
   const declared = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true}).declared;
   const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
     sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {view_cid: string}).view_cid,

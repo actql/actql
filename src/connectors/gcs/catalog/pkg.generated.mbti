@@ -282,13 +282,10 @@ pub(all) struct GcsSourceReadLimits {
   examined_items : Int32
   pages : Int32
   attempts : Int32
-  listing_bytes : Int32
+  listing_bytes : Int64
   duration_ms : Int32
   path_bytes : Int32
   page_bytes : Int32
-  page_items : Int32
-  request_bytes : Int32
-  content_bytes : Int32
 }
 
 pub(all) struct GcsSourceScope {

@@ -5,54 +5,13 @@ pub let gcs_source_profile_version : String = "actql-installed-gcs-source/0.1"
 pub let gcs_source_origin : String = "https://storage.googleapis.com"
 
 ///|
-fn gcs_source_limits(
-  profile : @local.InstalledHttpSourceProfile,
-) -> Result[GcsSourceReadLimits, @local.InstalledHttpSourceInstallationIssue] {
-  let fields = profile.limits([
-    "maxListingItems", "maxExaminedItems", "maxPages", "maxAttempts", "maxListingBytes",
-    "maxDurationMs", "maxPathBytes", "maxPageBytes", "maxPageItems", "maxRequestBytes",
-    "maxContentBytes",
-  ])
-  guard fields is Ok(fields) else { return Err(Limits) }
-  let integer = field => {
-    @decode.lookup(fields, field).bind(value => @decode.int32(value).to_option())
-  }
-  let positive = field => integer(field).filter(value => value > 0)
-  guard positive("maxListingItems") is Some(listing_items) &&
-    positive("maxExaminedItems") is Some(examined_items) &&
-    listing_items <= examined_items &&
-    positive("maxPages") is Some(pages) &&
-    pages >= 2 &&
-    positive("maxAttempts") is Some(attempts) &&
-    attempts >= pages &&
-    positive("maxListingBytes") is Some(listing_bytes) &&
-    positive("maxDurationMs") is Some(duration_ms) &&
-    positive("maxPathBytes") is Some(path_bytes) &&
-    path_bytes <= 1024 &&
-    positive("maxPageBytes") is Some(page_bytes) &&
-    page_bytes <= 1073741823 &&
-    positive("maxPageItems") is Some(page_items) &&
-    page_items <= 1000 &&
-    positive("maxRequestBytes") is Some(request_bytes) &&
-    integer("maxContentBytes") is Some(content_bytes) &&
-    content_bytes >= 0 &&
-    content_bytes <= page_bytes else {
-    return Err(Limits)
-  }
-  Ok({
-    listing_items,
-    examined_items,
-    pages,
-    attempts,
-    listing_bytes,
-    duration_ms,
-    path_bytes,
-    page_bytes,
-    page_items,
-    request_bytes,
-    content_bytes,
-  })
-}
+let gcs_max_provider_page_items : Int32 = 1000
+
+///|
+let gcs_max_object_name_bytes : Int32 = 1024
+
+///|
+let gcs_file_listing_duration_ms : Int32 = 10000
 
 ///|
 fn gcs_adopted_source_scope(
@@ -108,7 +67,7 @@ fn gcs_source_file_reference_valid(
 ///|
 fn gcs_keyed_http_codec(
   catalog : GcsAdoptedReadCatalog,
-  limits : GcsSourceReadLimits,
+  limits : @local.InstalledHttpSourceDimensions,
   list_path : String,
 ) -> @local.InstalledHttpKeyedContent {
   let response_headers = [
@@ -124,7 +83,7 @@ fn gcs_keyed_http_codec(
       request_headers: [("accept-encoding", "identity"), ("range", "")],
       response_headers,
     },
-    duration_ms: limits.duration_ms,
+    duration_ms: gcs_file_listing_duration_ms,
     verify_reference: wire => gcs_source_file_reference_valid(catalog, wire),
     prepare: (key, path) => {
       guard catalog.check_file_locator(key, path) &&
@@ -136,7 +95,7 @@ fn gcs_keyed_http_codec(
           limits.request_bytes,
         )
         is Some(target) &&
-        target.metadata_request(limits.page_bytes) is Some(request) else {
+        target.metadata_request(limits.response_bytes) is Some(request) else {
         return Err(IdentityMismatch)
       }
       Ok({
@@ -144,7 +103,7 @@ fn gcs_keyed_http_codec(
         accept: receipt => {
           guard target.admit_metadata_response(
               receipt,
-              limits.content_bytes.to_int64(),
+              limits.response_bytes.to_int64(),
               gcs_source_object_limits(limits),
             )
             is Ok(metadata) &&
@@ -183,20 +142,20 @@ fn gcs_keyed_http_codec(
 
 ///|
 fn gcs_source_object_limits(
-  limits : GcsSourceReadLimits,
+  limits : @local.InstalledHttpSourceDimensions,
 ) -> ObjectMetadataLimits {
   {
-    max_bytes: limits.page_bytes,
-    max_nodes: limits.page_bytes,
-    max_depth: 64,
-    max_metadata_entries: limits.page_bytes,
+    max_bytes: limits.response_bytes,
+    max_nodes: limits.response_nodes,
+    max_depth: limits.response_depth,
+    max_metadata_entries: limits.response_nodes,
   }
 }
 
 ///|
 fn gcs_source_list_response(
   catalog : GcsAdoptedReadCatalog,
-  limits : GcsSourceReadLimits,
+  limits : @local.InstalledHttpSourceDimensions,
   prefix : String,
   is_objects : Bool,
   reply : @local.InstalledHttpSourceAcceptedReply,
@@ -218,7 +177,7 @@ fn gcs_source_list_response(
         original,
         catalog.scope.bucket,
         prefix,
-        limits.page_items,
+        limits.page_size,
         path => catalog.file_reference(path),
       )
       is Ok(projected) else {
@@ -226,7 +185,7 @@ fn gcs_source_list_response(
     }
     return Ok(@local.installed_http_source_consumed(FileListing(projected)))
   }
-  let page_size = remaining.min(limits.page_items.to_int64()).to_int()
+  let page_size = remaining.min(limits.page_size.to_int64()).to_int()
   guard admit_object_metadata_page(
       status.body,
       catalog.scope.bucket,
@@ -250,7 +209,7 @@ fn gcs_source_list_response(
     keys.push(item.name)
   }
   let rows_wire = Json::array(rows).stringify()
-  guard @scalar.admit_utf8_length(rows_wire, limits.page_bytes) is Ok(_) else {
+  guard @scalar.admit_utf8_length(rows_wire, limits.response_bytes) is Ok(_) else {
     return Err(ResponseCapacity)
   }
   Ok({
@@ -281,54 +240,40 @@ pub fn admit_gcs_registered_http_source(
   guard gcs_adopted_source_scope(adoption.profile) is Ok(scope) else {
     return Err(Profile)
   }
-  let limits = match gcs_source_limits(adoption.profile) {
-    Ok(limits) => limits
-    Err(issue) => return Err(issue)
+  guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
+  let page_size = Int32::min(size.page_size, gcs_max_provider_page_items)
+  let limits = { ..size, page_size, }
+  let catalog_limits : GcsSourceReadLimits = {
+    listing_items: limits.rows,
+    examined_items: Int32::max(limits.rows, page_size),
+    pages: size.pages,
+    attempts: limits.requests,
+    listing_bytes: limits.total_response_bytes,
+    duration_ms: gcs_file_listing_duration_ms,
+    path_bytes: gcs_max_object_name_bytes,
+    page_bytes: limits.response_bytes,
   }
-  guard restore_gcs_read_catalog(scope, limits, true, adoption.fund)
+  guard restore_gcs_read_catalog(scope, catalog_limits, true, adoption.fund)
     is Some(catalog) &&
-    @http.encode_async_query_component(scope.bucket, limits.request_bytes)
-    is Some(bucket) &&
-    @local.installed_json_source_reader_policy(0, adoption.origin.length())
-    is Some(policy) else {
+    @http.encode_async_query_component(scope.bucket, 3 * 222) is Some(bucket) else {
     return Err(Profile)
   }
   let list_path = "/storage/v1/b/" + bucket + "/o"
-  let media_text = Int64::min(1024L, limits.page_bytes.to_int64())
-  let count = limits.listing_items.to_int64()
+  let media_text = Int64::min(1024L, limits.response_bytes.to_int64())
+  let count = limits.rows.to_int64()
   guard @local.installed_http_listing_report_capacity(
       count,
-      (count * (20L + media_text)).min(limits.listing_bytes.to_int64()),
+      (count * (20L + media_text)).min(limits.total_response_bytes),
       media_text,
     )
     is Some(report) else {
     return Err(Limits)
   }
-  let policy_limits = policy.limits
-  let limits_for_json = {
-    ..policy_limits,
-    response_bytes: limits.page_bytes,
-    total_response_bytes: limits.listing_bytes.to_int64(),
-    page_rows: limits.page_items,
-    page_size: limits.page_items,
-    max_rows: limits.listing_items,
-    quoted_responses: limits.attempts,
-  }
-  guard policy.capacity({
-      limits: limits_for_json,
-      columns: 12,
-      declaration_bytes: policy.declaration_bytes,
-      declaration_nodes: policy.declaration_nodes,
-      followups: None,
-    })
-    is Ok(capacity) else {
-    return Err(Limits)
-  }
-  let definition : @local.InstalledHttpSourceDefinition = {
-    connector_id: scope.connector,
+  let projected : @local.InstalledProjectedHttpSource = {
+    catalog: AdoptedDeclaration(catalog.declaration),
     authentication: @http.rest_bearer_auth(),
-    declaration: catalog.declaration,
-    capacity,
+    quota_refusal: None,
+    max_page_size: Some(gcs_max_provider_page_items),
     operations: [
       {
         name: "gcs:file:list",
@@ -339,54 +284,70 @@ pub fn admit_gcs_registered_http_source(
         response_headers: ["content-encoding"],
       },
     ],
-    codec: selection => {
-      guard selection.target_resource() is Some("files" | "objects" as resource) else {
-        return Err(InvalidResponse)
-      }
-      let objects = resource == "objects"
-      let prefix = if objects {
-        guard selection.request_wire() is Some(wire) &&
-          object_listing_prefix(
-            scope.prefix,
-            @utf8.encode(wire),
-            gcs_source_object_limits(limits),
-          )
-          is Ok(prefix) else {
+  }
+  let definition = match
+    @local.admit_installed_projected_http_source_with_layout(
+      adoption,
+      projected,
+      (selection, read) => {
+        guard selection.target_resource()
+          is Some("files" | "objects" as resource) else {
           return Err(InvalidResponse)
         }
-        prefix
-      } else {
-        scope.prefix
-      }
-      Ok({
-        request: (cursor, remaining) => {
-          let size = if objects {
-            remaining.min(limits.page_items.to_int64()).to_int()
-          } else {
-            limits.page_items
-          }
-          guard @http.credential_query_target(
-              list_path,
-              gcs_listing_query(prefix, size, cursor)[:],
-              limits.request_bytes,
+        let objects = resource == "objects"
+        let prefix = if objects {
+          guard selection.request_wire() is Some(wire) &&
+            object_listing_prefix(
+              scope.prefix,
+              @utf8.encode(wire),
+              gcs_source_object_limits(limits),
             )
-            is Some(target) else {
+            is Ok(prefix) else {
             return Err(InvalidResponse)
           }
-          Ok(
-            Some({ operation: "gcs:file:list", path: target.text(), body: b"", }),
-          )
-        },
-        consume: (_, accepted, remaining) => {
-          gcs_source_list_response(
-            catalog, limits, prefix, objects, accepted, remaining,
-          )
-        },
-        response_capacity: None,
-        quota_refusal: None,
-        retire: None,
-      })
-    },
+          prefix
+        } else {
+          scope.prefix
+        }
+        let codec : @local.InstalledHttpSourceCodec[
+          @local.InstalledHttpSourceCodecIssue,
+        ] = {
+          request: (cursor, remaining) => {
+            let size = if objects {
+              remaining.min(limits.page_size.to_int64()).to_int()
+            } else {
+              limits.page_size
+            }
+            guard @http.credential_query_target(
+                list_path,
+                gcs_listing_query(prefix, size, cursor)[:],
+                read.target_bytes(),
+              )
+              is Some(target) else {
+              return Err(InvalidResponse)
+            }
+            Ok(
+              Some({
+                operation: "gcs:file:list",
+                path: target.text(),
+                body: b"",
+              }),
+            )
+          },
+          consume: (_, accepted, remaining) => {
+            gcs_source_list_response(
+              catalog, limits, prefix, objects, accepted, remaining,
+            )
+          },
+          response_capacity: None,
+          quota_refusal: None,
+          retire: None,
+        }
+        Ok((codec, if objects { None } else { Some(report) }))
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   Ok({
     ..@local.installed_http_source_admission(definition),
@@ -406,25 +367,5 @@ pub fn admit_gcs_registered_http_source(
       })
     }),
     listing: Some(("files", report)),
-    read_settings: Some(
-      (
-        {
-          response_bytes: limits.page_bytes,
-          response_nodes: limits.page_bytes,
-          response_depth: 64,
-          total_response_bytes: limits.listing_bytes.to_int64(),
-          rows: limits.listing_items,
-          pages: limits.pages,
-          requests: limits.attempts,
-          page_size: limits.page_items,
-          request_bytes: limits.request_bytes,
-          value_nodes: policy_limits.value_nodes,
-          value_text_bytes: policy_limits.value_text_bytes,
-          declaration_bytes: policy.declaration_bytes,
-          declaration_nodes: policy.declaration_nodes,
-        },
-        policy.secret_bytes,
-      ),
-    ),
   })
 }

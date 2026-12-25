@@ -631,14 +631,8 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       }
     }
   }
-  let settings = if admitted.read_settings is Some(settings) {
-    Some(settings)
-  } else {
-    profile.dimensions.bind(dimensions => {
-      profile.secret_bytes().map(bytes => (dimensions, bytes))
-    })
-  }
-  guard settings is Some((dimensions, max_secret_bytes)) else {
+  guard profile.dimensions is Some(dimensions) &&
+    profile.secret_bytes() is Some(max_secret_bytes) else {
     return Err(HttpSourceConfiguration(Limits))
   }
   let definition = admitted.definition
