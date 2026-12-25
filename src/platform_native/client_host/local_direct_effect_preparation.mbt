@@ -1171,8 +1171,6 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
   let invocation = @publication.publication_contract_identity(
     current_preview._retained_invocation,
   )
-  // This is the write slot of prepare_registered_create_operation_demand,
-  // separate from the three target checks and two confirmation reads.
   let physical = match
     @local.borrow_installed_effect_operation(
       run,
@@ -1181,7 +1179,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
       self._retained_plan,
       0,
       true,
-      5,
+      NativeRegisteredCreateRowRole::Mutation.slot(),
       ordinal,
       row.request.operation,
     ) {
@@ -1256,7 +1254,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
           self._retained_plan,
           0,
           true,
-          6,
+          NativeRegisteredCreateRowRole::ConfirmationRead.slot(),
           ordinal,
           confirmation.request.operation,
         ) {

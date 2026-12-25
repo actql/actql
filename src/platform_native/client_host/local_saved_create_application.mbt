@@ -82,6 +82,52 @@ priv struct NativeRegisteredCreateExtents {
 }
 
 ///|
+priv enum NativeRegisteredCreateRowRole {
+  LogicalRequest
+  FinalizedRequest
+  PreviewTargetRead
+  BeforeMutationRead
+  RecoveryTargetRead
+  Mutation
+  ConfirmationRead
+  RecoveryConfirmationRead
+}
+
+///|
+// The registered per-row occurrence order shared by demand and the live loan.
+fn NativeRegisteredCreateRowRole::slot(self : Self) -> Int32 {
+  match self {
+    LogicalRequest => 0
+    FinalizedRequest => 1
+    PreviewTargetRead => 2
+    BeforeMutationRead => 3
+    RecoveryTargetRead => 4
+    Mutation => 5
+    ConfirmationRead => 6
+    RecoveryConfirmationRead => 7
+  }
+}
+
+///|
+fn NativeRegisteredCreateExtents::row_extents(
+  self : Self,
+) -> Array[@local.ClientInstalledEffectOperationExtent] {
+  let rows = Array::make(
+    NativeRegisteredCreateRowRole::RecoveryConfirmationRead.slot() + 1,
+    self.logical_request,
+  )
+  rows[NativeRegisteredCreateRowRole::LogicalRequest.slot()] = self.logical_request
+  rows[NativeRegisteredCreateRowRole::FinalizedRequest.slot()] = self.finalized_request
+  rows[NativeRegisteredCreateRowRole::PreviewTargetRead.slot()] = self.check
+  rows[NativeRegisteredCreateRowRole::BeforeMutationRead.slot()] = self.check
+  rows[NativeRegisteredCreateRowRole::RecoveryTargetRead.slot()] = self.check
+  rows[NativeRegisteredCreateRowRole::Mutation.slot()] = self.write
+  rows[NativeRegisteredCreateRowRole::ConfirmationRead.slot()] = self.confirmation
+  rows[NativeRegisteredCreateRowRole::RecoveryConfirmationRead.slot()] = self.confirmation
+  rows
+}
+
+///|
 fn native_registered_create_extents(
   recipe : @installed_effect.InstalledHttpEffectSavedCreateRecipe,
   limits : @checkpoint.WireLimits,
@@ -200,16 +246,7 @@ pub fn prepare_registered_create_operation_demand(
     stage_index,
     effect_id,
     [operations.recovery, operations.recovery],
-    [
-      operations.logical_request,
-      operations.finalized_request,
-      operations.check,
-      operations.check,
-      operations.check,
-      operations.write,
-      operations.confirmation,
-      operations.confirmation,
-    ],
+    operations.row_extents(),
     operations.row_controls,
   )
 }
@@ -723,7 +760,7 @@ async fn NativeRegisteredCreateSubmission::observe_target(
         input.plan,
         0,
         true,
-        2,
+        NativeRegisteredCreateRowRole::PreviewTargetRead.slot(),
         ordinal,
         request.operation,
       ) {
