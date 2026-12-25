@@ -18,7 +18,7 @@ type Observation = Parameters<typeof checkPackedProviderObservation>[0]['observa
 type ProviderOptions = NonNullable<Parameters<typeof runPackedProviderAI>[1]>;
 type ProviderCommand = NonNullable<ProviderOptions['command']>;
 type ProviderReport = Awaited<ReturnType<typeof runPackedProviderAI>>;
-type FixtureProfile = {usage: string | null; timeout: string | null};
+type FixtureProfile = {usage: string | null; timeout: string | null; missingKey?: true};
 type PhaseCall = {case: string; phase: string; profile: FixtureProfile; cwd: string; raw?: string; modulesInode: number; pid: number};
 type WorkflowStep = {id?: string; run?: string; uses?: string; if?: string; with?: Record<string, string>; 'continue-on-error'?: boolean};
 type WorkflowJob = {steps: WorkflowStep[]; needs: string[]; strategy?: unknown; if?: string; 'timeout-minutes'?: number};
@@ -192,7 +192,8 @@ async function fixture(t: TestContext) {
     } else {
       await assert.rejects(access(join(options!.cwd!, '.state')), {code: 'ENOENT'}); await mkdir(join(options!.cwd!, '.state'));
       profile = {usage: phase === 'project-key' ? 'reported' : phase.startsWith('usage-') ? phase.slice(6) : null,
-        timeout: phase.startsWith('timeout-') ? phase.slice(8) : null};
+        timeout: phase.startsWith('timeout-') ? phase.slice(8) : null,
+        ...(phase === 'missing-key' ? {missingKey: true} : {})};
       await writeFile(profilePath, JSON.stringify(profile), {flag: 'wx'});
     }
     const pid = 70001 + phaseCalls.length;
@@ -204,9 +205,12 @@ async function fixture(t: TestContext) {
       ...(caseId === 'warm' ? {warmOriginals} : {}),
       ...(profile.usage === 'reported' ? {maxCalls: 1} : {}),
       calls: sends, registeredSdk: true, projectCredential: true, projectTlsConnects: sends,
-      ...(phase === 'missing-key' ? {credentialRefused: true} : {}),
+      ...(profile.missingKey ? {credentialRefused: true, originalRunDefinitionCid: 'sha256:' + 'a'.repeat(64),
+        credentialTerminal: {status: 'failed', code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
+          physicalStop: 'confirmed', resultAvailable: false}} : {}),
       ...(phase === 'warm' ? {tasks: 2, requests: 2} : phase === 'cold'
-        ? {egressChecks: 0, ...(profile.timeout === null ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
+        ? {egressChecks: 0, ...(profile.missingKey ? {}
+          : profile.timeout === null ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
         : {tasks: 1, requests: 1, ...(profile.usage === null ? {} : {usageMode: profile.usage, usageCaptures: 1})}),
       ...(profile.timeout === null ? {} : {timeoutMode: profile.timeout, preserveOriginalState: true}),
       ...(phase === 'timeout-call' ? {continuousWrites: 3, responseClosedBeforeFirstClose: true} : {})})};
@@ -422,7 +426,7 @@ test('direct HTTPS evidence refuses missing Raw or retirement, cold credentials 
 test('optional timeout originals retain independent installations and same-profile cold Unknown without resend', async t => {
   const f = await fixture(t), result = await withFixtureGitHubSource(f.source.sha,
     () => runPackedProviderAI(join(f.root, 'timeouts'), f));
-  const required = [['warm', ['warm', 'cold']], ['missing-key', ['missing-key']], ['project-key', ['project-key', 'cold']],
+  const required = [['warm', ['warm', 'cold']], ['missing-key', ['missing-key', 'cold']], ['project-key', ['project-key', 'cold']],
     ['rate-limit', ['rate-limit', 'cold']],
     ['usage-reported', ['usage-reported', 'cold']],
     ['usage-zero', ['usage-zero']], ['usage-absent', ['usage-absent']],
@@ -537,7 +541,7 @@ test('optional timeout completion rechecks every independent installed package i
   const packages = [...CLIENT_PACKAGES, 'provider-ai-sdk'], changed = new Set(), consumers = new Set();
   await assert.rejects(withFixtureGitHubSource(f.source.sha, () => runPackedProviderAI(root, {...f, command: async (cmd, args, options) => {
     const result = await f.command(cmd, args, options);
-    if (args[1] === 'cold' || ['missing-key', 'usage-zero', 'usage-absent'].includes(args[1])) {
+    if (args[1] === 'cold' || ['usage-zero', 'usage-absent'].includes(args[1])) {
       const index = f.preparations.findIndex(prepared => prepared.cwd === options!.cwd!);
       assert(index >= 0); assert(!consumers.has(options!.cwd!)); consumers.add(options!.cwd!);
       const name = packages[index % packages.length]; changed.add(name);

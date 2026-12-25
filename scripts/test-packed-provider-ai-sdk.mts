@@ -578,7 +578,21 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   assert.equal(value.registeredSdk, true);
   assert.equal(value.projectCredential, true);
   assert.equal(value.projectTlsConnects, phase === 'cold' || phase === 'missing-key' ? 0 : phase === 'warm' ? 2 : 1);
-  if (caseId === 'warm') {
+  if (caseId === 'missing-key') {
+    assert.equal(value.credentialRefused, true);
+    assert.deepEqual(value.credentialTerminal, {status: 'failed', code: 'ACTQL_E_CREDENTIAL_UNAVAILABLE',
+      physicalStop: 'confirmed', resultAvailable: false});
+    assert(typeof value.originalRunDefinitionCid === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value.originalRunDefinitionCid));
+    assert.equal(value.calls, 0);
+    if (phase === 'cold') {
+      assert.notEqual(pid, originalPid, 'Cold observation requires a distinct original process');
+      assert.equal(value.egressChecks, 0);
+      assert.equal(value.originalSavedFirst, undefined);
+    } else {
+      assert.equal(phase, 'missing-key');
+      assert.equal(value.requests, 1);
+    }
+  } else if (caseId === 'warm') {
     assert(phase === 'warm' || phase === 'cold');
     const originals = value.warmOriginals as {runDefinitionCid: string; evidence: {attemptCid: string;
       modelTaskCid: string; providerId: string; slotCid: string; rawCid: string; contentCid: string; tokens: number[]}}[];
@@ -618,8 +632,6 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       assert(typeof value.continuousWrites === 'number' && Number.isSafeInteger(value.continuousWrites) && value.continuousWrites >= 2 && value.continuousWrites < 128);
       assert.equal(value.responseClosedBeforeFirstClose, true);
     }
-  } else if (phase === 'missing-key') {
-    assert.equal(value.requests, 1); assert.equal(value.calls, 0); assert.equal(value.credentialRefused, true);
   } else {
     assert.equal(value.usageMode, singleReported ? 'reported' : phase.slice('usage-'.length));
     for (const field of ['tasks', 'requests', 'calls', 'usageCaptures']) assert.equal(value[field], 1);
@@ -652,7 +664,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
   await mkdir(raw); await mkdir(casesRoot);
   // Each timeout cold read observes its own entered original, never a Saved
   // success or a replacement request. Its state and profile stay in that case.
-  const available = [['warm', 'cold'], ['missing-key'], ['project-key', 'cold'], ['rate-limit', 'cold'],
+  const available = [['warm', 'cold'], ['missing-key', 'cold'], ['project-key', 'cold'], ['rate-limit', 'cold'],
     ['usage-reported', 'cold'], ['usage-zero'], ['usage-absent'],
     ['timeout-headers', 'cold'], ['timeout-body', 'cold'], ['timeout-call', 'cold']];
   const selections = cases === undefined ? available : [...available,

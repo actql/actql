@@ -66,7 +66,7 @@ const directCompleteRefusal = fresh ? phase.startsWith('direct-') &&
 const directUnknown = directResponseLoss;
 assert(!directUnknown || directHttp);
 const directPeerHost = directResponseLoss ? '127.0.0.1' : 'localhost';
-const missingKey = phase === 'missing-key';
+const missingKey = fresh ? phase === 'missing-key' : savedSelection.missingKey === true;
 const credentialMismatch = phase.startsWith('registered-credential-');
 const startupRefusal = phase === 'registered-invalid' || phase === 'registered-too-late';
 const warmCampaign = fresh ? phase === 'warm' : savedSelection.warmCampaign === true;
@@ -131,6 +131,7 @@ const selection = fresh ? {
     : phase.startsWith('usage-') ? phase.slice(6) : null,
   timeout: phase.startsWith('timeout-') ? phase.slice(8) : null,
   httpStatus: httpResponse ?? 200,
+  ...(missingKey ? {missingKey: true} : {}),
   ...(warmCampaign ? {warmCampaign: true} : {}),
   ...(phase === 'registered-response-loss' ? {interruption: 'response-loss'} : {}),
   ...(phase === 'registered-entered-cancel' ? {interruption: 'entered-cancel'} : {}),
@@ -184,7 +185,7 @@ assert.deepEqual(Object.keys(selection).sort(),
   [...(selectedAnswerFault === undefined ? [] : ['answerFault']), ...(capabilities ? ['capabilities'] : []),
     ...(directCompleteRefusal ? ['directCompleteRefusal'] : []),
     ...(directHttp ? ['directHttp', 'directResponseLoss'] : []), ...(externalDuplicate ? ['externalDuplicate'] : []), 'httpStatus',
-    ...(interruption === undefined ? [] : ['interruption']),
+    ...(interruption === undefined ? [] : ['interruption']), ...(missingKey ? ['missingKey'] : []),
     ...(selection.provider === undefined ? [] : ['provider']),
     ...(selectedSafetyFinish === undefined ? [] : ['safetyFinish']),
     ...(failedAnswer === undefined ? [] : ['terminalFailure']), 'timeout', 'usage', ...(warmCampaign ? ['warmCampaign'] : [])]);
@@ -648,6 +649,17 @@ async function checkMixedResults(run: Run) {
   for (const [index, {stage, row}] of mixedCases.entries()) await checkResult(run, row, index, stage);
 }
 let originalRef: RunRef | undefined, originalTerminalStatus;
+let credentialTerminal: ReturnType<typeof checkMissingKeyTerminal> | undefined;
+
+function checkMissingKeyTerminal(state: Awaited<ReturnType<Run['status']>>) {
+  assert.equal(state.status, 'failed');
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_CREDENTIAL_UNAVAILABLE');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  assert.deepEqual([calls, projectTlsConnects], [0, 0]);
+  return {status: state.status, code: state.terminal_error.code,
+    physicalStop: state.control.physical_stop, resultAvailable: state.result_available};
+}
 let directResult, directResultRefusal, directPeerClosedBeforeFirstClose;
 async function checkUnpublishedDirectResult(run: Run, state: Awaited<ReturnType<Run['status']>>) {
   assert.equal(state.result_available, false);
@@ -1058,9 +1070,7 @@ try {
         assert.equal(deniedCredentialReads, 0);
         await assert.rejects(async () => (await run.result('answer')).all(), {code: 'ResultAccessDenied'});
       } else if (missingKey) {
-        assert.equal(waited.terminal_error?.code, 'ACTQL_E_CREDENTIAL_UNAVAILABLE');
-        assert.equal(waited.result_available, false);
-        assert.deepEqual([calls, projectTlsConnects], [0, 0]);
+        credentialTerminal = checkMissingKeyTerminal(waited);
       } else if (!unknown) {
         const observed = await checkResult(run, expected, index);
         if (directHttp) directResult = observed;
@@ -1102,7 +1112,10 @@ try {
     const ref = JSON.parse(await readFile('run-0.json', 'utf8'));
     const run = await client.attach(ref);
     if (trackOriginal || adoptedRegistered) originalRef = ref;
-    if (externalDuplicate) await checkExternalRejectedRun(run, await run.status());
+    if (missingKey) {
+      assert.deepEqual(run.ref, ref);
+      credentialTerminal = checkMissingKeyTerminal(await run.status());
+    } else if (externalDuplicate) await checkExternalRejectedRun(run, await run.status());
     else if (mixed) {
       await checkMixedResults(run);
       assert.equal((await run.status()).status, 'succeeded');
@@ -1133,6 +1146,7 @@ try {
     const submissionRef = JSON.parse(await readFile('submission-0.json', 'utf8'));
     const lookup = await client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, ref);
+    if (missingKey) assert.deepEqual(lookup.submissionRef, submissionRef);
     if (warmCampaign) {
       const secondRef = JSON.parse(await readFile('run-1.json', 'utf8'));
       const second = await client.attach(secondRef);
@@ -1181,7 +1195,11 @@ finally {
   catch (cause) {cleanup.push({name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code});if (!failed) {failed = true;primary = cause;}}
   const recorded = await diagnostic.finish(firstClose, close, cleanup);
   if (!recorded.complete && !failed) {failed = true;primary = Error('NormalProviderDiagnosticIncomplete');}
-  if (missingKey && !failed) assert.equal((recorded.value.work as {modelCallStarts?: number}).modelCallStarts, 0);
+  const observedWork = recorded.value.work;
+  if (missingKey && !failed && observedWork !== undefined) {
+    assert('modelCallStarts' in observedWork);
+    assert.equal(observedWork.modelCallStarts, 0);
+  }
 }
 if (failed) throw primary;
 assert.equal(unexpectedProjectConnection, false);
@@ -1209,6 +1227,7 @@ if (externalDuplicate) {
   await assert.rejects(access('usage-original.json'), {code: 'ENOENT'});
 }
 assert.equal(close!.aliveAfterClose, true); assert.equal(close!.scopedStateFd0, true);
+if (missingKey) assert.deepEqual(firstClose, {attempted: true, returned: true, calls: 1});
 await assertPublicationOwnerAvailable();
 if (assertLegacyModelOpens !== undefined) {
   assertLegacyModelOpens();
@@ -1261,7 +1280,7 @@ if (directCompleteRefusal) {
   assert.equal(usageCaptures, 0);
   await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
 }
-const evidenceObserver = adoptedRegistered
+const evidenceObserver = adoptedRegistered && !missingKey
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence
   : undefined;
 const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 1].map(async index => {
@@ -1304,6 +1323,7 @@ const failureJournal = registeredHttpEvidence && 'failureJournal' in registeredH
   ? registeredHttpEvidence.failureJournal : undefined;
 console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedFD0: true,
   ...(directHttp ? {} : {registeredSdk: true, projectTlsConnects, projectCredential: true}),
+  ...(missingKey ? {credentialRefused: true, credentialTerminal, originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
     ...(capabilityIssue === undefined ? {} : {capabilityIssue}),
@@ -1340,9 +1360,9 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     interceptedFetches: duplicateObservation!.attempts, additionalIssue: duplicateObservation!.additionalIssue,
     usageCaptures, usageAuthorizations} : {}),
   ...(changedRoute || retainedUnbound ? {egressChecks} : phase === 'cold' ? {egressChecks,
-    ...(externalDuplicate ? {originalFailureObserved: true}
+    ...(missingKey ? {} : externalDuplicate ? {originalFailureObserved: true}
       : !unknown ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
-    : {tasks: taskCount, requests: externalDuplicate ? 0 : capabilities ? 1 : taskCount, ...(missingKey ? {credentialRefused: true} : {}),
+    : {tasks: taskCount, requests: externalDuplicate ? 0 : capabilities ? 1 : taskCount,
       ...(usageMode === undefined ? {} : {usageMode, usageCaptures})}),
   ...(interruption === undefined ? {} : {pid: process.pid, interruption, interruptionCredentialReads: trackedCredentialReads, unknownJournal, unknownControl,
     ...(fresh ? {responseClosedBeforeFirstClose} : {}), ...(cancellation === undefined ? {} : {cancellation})}),
