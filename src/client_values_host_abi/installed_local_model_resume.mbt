@@ -732,12 +732,9 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
   let original = match original {
     Ok(original) => original
     Err(Store(Filesystem(@local_filesystem.AdvisoryLockHeld))) =>
-      // The original producer still holds this Store. Return only the
-      // rejected opening scope, then report the same accepted Submission.
-      return journal
-        .outside_original_read(() => slot.work.close())
-        .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-        .bind(result => result)
+      // The producer still holds this Store. The ordinary submission exit
+      // returns this slot after the Journal Read has actually left.
+      return Ok(())
     Err(issue) => return Err(issue)
   }
   let submission = original.submission
