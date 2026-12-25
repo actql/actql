@@ -1992,6 +1992,7 @@ jobs:
           adapters/host-node/installed-row-source-binding-originals.test.mjs
           adapters/connectors/local/host/installed-project-files-managed.test.mjs
           adapters/host-node/client-mock-source-occurrences.test.mjs
+          adapters/connectors/salesforce/test/adopted-mock-infer-egress.test.mjs
           adapters/host-node/embedded-values-cleanup.test.mjs
           adapters/host-node/client-query-time-journal.test.mjs
           adapters/host-node/client-request-record-loss.test.mjs
