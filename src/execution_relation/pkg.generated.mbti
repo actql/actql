@@ -113,10 +113,6 @@ pub fn[T] advance_close_managed_producer_bridge(ManagedProducerBridge[T], Int32)
 
 pub fn advance_completed_output_export(CompletedOutputExport, Int32, Int32, batch? : Bool, before_batch_growth? : ((Int32) -> Result[Bool, CompletedExportIssue])?) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
 
-pub fn advance_completed_output_export_measured(CompletedOutputExport, Int32, Int32, (ExecutionCapacity) -> Bool) -> Result[CompletedOutputExportAdvance, CompletedExportIssue]
-
-pub fn advance_completed_output_export_original_row_measured(CompletedOutputExport, Int32, Int32, (ExecutionCapacity) -> Bool) -> Result[(Bool, CompletedOutputExportOriginalRow?), CompletedExportIssue]
-
 pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_completed_output_export_whole_rows(CompletedOutputExport, Int32, Int32, Int32) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue]

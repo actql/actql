@@ -204,8 +204,6 @@ pub fn begin_installed_effect_operation_request_projection(ClientInstalledManage
 
 pub fn begin_installed_effect_original_source_read(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_row_source_host.RowDeclaration, Int32, (Int32, Int32, Int32)) -> Result[ClientInstalledOriginalSourceRead, ClientInstalledManagedRunIssue]
 
-pub fn begin_installed_effect_result_capture(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, LocalValuesExecution, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32) -> Result[InstalledEffectResultCapture, InstalledEffectResultCaptureIssue]
-
 pub fn begin_installed_logical_observation(ClientLogicalObservation, @physical_strategy_host.CapturedTaskBoundaryPhase) -> Result[ClientLogicalObservationRecord, ClientLogicalObservationIssue]
 
 pub fn begin_installed_managed_capture_read(ClientInstalledManagedRun, Int32) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue]
@@ -3203,26 +3201,6 @@ pub(all) enum InstalledEffectPreviewDispatchIssue {
 }
 
 type InstalledEffectPreviewDispatchKeys
-
-type InstalledEffectResultCapture
-pub fn InstalledEffectResultCapture::advance(Self) -> Result[Bool, InstalledEffectResultCaptureIssue]
-pub fn InstalledEffectResultCapture::borrow_publication_output(Self, Int32) -> Result[@run_publication_host.PublicationOutputExport, @run_publication_host.PublicationOutputExportIssue]
-pub fn InstalledEffectResultCapture::close(Self) -> Unit
-pub fn InstalledEffectResultCapture::original(Self) -> (@physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt)?
-pub fn InstalledEffectResultCapture::proposal_row(Self, Int32, Int32) -> InstalledEffectResultProposal?
-pub fn InstalledEffectResultCapture::proposal_row_count(Self, Int32) -> Int32?
-
-pub(all) enum InstalledEffectResultCaptureIssue {
-  Unit(ClientEffectUnitPreparationIssue)
-  Managed(LocalValuesEffectResultExportIssue)
-  Stream(@execution_relation.CompletedExportIssue)
-  ProposalPlan(@physical_strategy_host.CapturedEffectProposalIssue)
-  ProposalRow(@physical_strategy_host.CapturedEffectCheckedProposalIssue)
-}
-
-type InstalledEffectResultProposal
-pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
-pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
   request : (@connector_io.AsyncQueryPhase[String], String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]

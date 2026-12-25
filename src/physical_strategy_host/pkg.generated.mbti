@@ -183,11 +183,7 @@ pub fn captured_dag_strategy_revision(CapturedDAG) -> Int32
 
 pub fn captured_effect_apply_preflight_target_version_changed(CapturedEffectApplyPreflightIssue) -> Bool
 
-pub fn captured_effect_checked_proposal_change_count(CapturedEffectProposalPlan) -> Int32?
-
 pub fn captured_effect_checked_proposal_row_available(CapturedEffectCheckedProposalRow) -> Bool
-
-pub fn captured_effect_checked_proposal_row_data(CapturedEffectCheckedProposalRow) -> @stage_results.EffectPlanCheckedRow?
 
 pub fn captured_effect_checked_proposal_row_field_at(CapturedEffectCheckedProposalRow, Int32) -> (String, @value_admission.CheckedValue)?
 

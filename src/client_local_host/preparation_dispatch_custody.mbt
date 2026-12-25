@@ -1201,15 +1201,14 @@ fn installed_effect_model_unit_result_export_limits(
 }
 
 ///|
-// Both installed Effect result paths use the same retained view and import
-// geometry. Callers prove nominal ownership before requesting this quote.
+// Quote the retained view and import geometry after the caller establishes
+// original Effect Result ownership.
 fn reserve_installed_effect_result_view(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   borrow : @strategy.CapturedAnyResultBorrow,
   managed : @execution.ManagedPublicationBridgeLimits?,
-  measured_codec~ : Bool = false,
 ) -> Result[
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
@@ -1222,13 +1221,7 @@ fn reserve_installed_effect_result_view(
     is Some(limits) else {
     return Err(Run(InsufficientCapacity))
   }
-  // The incremental owner funds metadata and each row before construction.
-  // Only the blocking publication owner retains the original full codec quote.
-  guard (if measured_codec {
-      Some(0L)
-    } else {
-      @local.local_export_retention_capacity(plan.capacity_plan.exports)
-    })
+  guard @local.local_export_retention_capacity(plan.capacity_plan.exports)
     is Some(codec) else {
     return Err(Run(InsufficientCapacity))
   }

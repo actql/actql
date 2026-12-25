@@ -80,32 +80,6 @@ pub fn next_completed_output_export_original_row(
 }
 
 ///|
-/// Borrow a typed row from the same measured hash traversal. Its checked
-/// cells stay at the original stream. This consumer does not decode the
-/// emitted JSON or retain a second canonical row.
-pub fn advance_completed_output_export_original_row_measured(
-  stream : CompletedOutputExport,
-  quantum : Int32,
-  workspace : Int32,
-  fund : (ExecutionCapacity) -> Bool,
-) -> Result[(Bool, CompletedOutputExportOriginalRow?), CompletedExportIssue] {
-  let index = stream.row
-  advance_completed_output_export_measured(stream, quantum, workspace, fund).bind(progress => {
-      guard progress.batch is Some(_) else {
-        return Ok((progress.complete, None))
-      }
-      let row = { stream: Some(stream), index, canonical: None, }
-      if completed_export_original_row_retained(row) {
-        Ok((progress.complete, Some(row)))
-      } else {
-        cancel_completed_output_export(stream)
-        Err(Unavailable)
-      }
-    },
-  )
-}
-
-///|
 pub fn completed_output_export_original_row_index(
   row : CompletedOutputExportOriginalRow,
 ) -> Int32 {
