@@ -19,10 +19,9 @@ const fail: (cause?: unknown) => never = cause => {
   throw Object.assign(new Error('InvalidInstalledGcsSite', {cause}), {code: 'InvalidInstalledGcsSite'});
 };
 
-// Site identity and Source-only installations need the catalog validator
-// independently of whether the installation exposes collection operations.
+// The installed Effect owns the catalog validator used for its Site identity.
 export async function loadBuiltinGcsProvider<T = GcsInstalledSiteFieldValidator>(): Promise<Partial<T>> {
-  const bundle = providerBundleUrl(installedConnectorForRegistration(installedConnectors, 'source', 'gcs'));
+  const bundle = providerBundleUrl(installedConnectorForRegistration(installedConnectors, 'effect', 'gcs'));
   if (bundle === undefined) fail();
   return import(bundle.href);
 }
