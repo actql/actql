@@ -1,63 +1,77 @@
 ///|
-pub struct NativeLocalProjectRestConfiguration {
+pub struct NativeLocalProjectHttpConfiguration {
   connection : @host.ClientProjectHttpConnection
-  site_version : String
-  definition : @local.InstalledHttpSourceDefinition
+  registration : @http_sources.InstalledHttpSourceRegistration
+  reader : @http_sources.PreparedHttpSourceReader
 }
 
 ///|
-pub(all) enum NativeLocalProjectRestConfigurationIssue {
-  RestConnection(@host.ClientProjectHttpConnectionIssue)
+pub(all) enum NativeLocalProjectHttpConfigurationIssue {
+  ProjectHttpConnection(@host.ClientProjectHttpConnectionIssue)
   RegisteredReader(@local.InstalledHttpSourceInstallationIssue)
-  RestConstructionCapacity
+  ProjectHttpConstructionCapacity
 }
 
 ///|
-/// Prepare the configured REST declaration with the installed registry and its
-/// usual reader. The identifier comes from the Host's Site selection. Project
-/// credentials remain references until the adopted Source obtains a grant.
-pub fn prepare_native_local_project_rest_configuration(
+/// Borrow the registered reader and its origin policy for an authored
+/// connection. The credential remains a reference until a Source obtains a grant.
+pub fn prepare_native_local_project_http_configuration(
   connections : @host.ClientProjectConnections,
   index : Int32,
   directory : String,
-  connector_id : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  NativeLocalProjectRestConfiguration,
-  NativeLocalProjectRestConfigurationIssue,
+  NativeLocalProjectHttpConfiguration,
+  NativeLocalProjectHttpConfigurationIssue,
 ] {
   guard connections.at(index) is Some((connection_alias, connector, _)) else {
-    return Err(RestConnection({ path: "connections", reason: Required, }))
+    return Err(
+      ProjectHttpConnection({ path: "connections", reason: Required, }),
+    )
   }
   let path = "connections." + connection_alias + ".connector"
   guard @http_sources.installed_http_source_registration(
       @http_sources.installed_http_source_profile_version(connector),
     )
-    is Some(registration) &&
-    registration.reader is Rest(read) else {
-    return Err(RestConnection({ path, reason: Invalid, }))
+    is Some(registration) else {
+    return Err(ProjectHttpConnection({ path, reason: Invalid, }))
   }
-  let selected = match read() {
+  let reader = match registration.reader.prepare() {
     Ok(value) => value
     Err(issue) => return Err(RegisteredReader(issue))
   }
   let connection = match
     connections.funded_http_connection(
       index,
-      Default(selected.origin),
+      reader.origin,
       directory,
       units => {
         guard @execution.preparation_representation_cost(units) is Some(bytes) &&
           fund(bytes, bytes) else {
-          return Err(RestConstructionCapacity)
+          return Err(ProjectHttpConstructionCapacity)
         }
         Ok(())
       },
-      issue => RestConnection(issue),
+      issue => ProjectHttpConnection(issue),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  Ok({ connection, registration, reader, })
+}
+
+///|
+/// The installed reader sees the same Site and profile as other Host Sources.
+pub fn NativeLocalProjectHttpConfiguration::admit(
+  self : Self,
+  site : @local.InstalledHttpSourceSiteRead,
+  connector_id : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  NativeLocalProjectHttpConfigurationIssue,
+] {
+  let connection = self.connection
   let profile_units = operator_metadata_units(
     3L,
     4L,
@@ -68,7 +82,7 @@ pub fn prepare_native_local_project_rest_configuration(
   guard @execution.preparation_representation_cost(profile_units)
     is Some(profile_bytes) &&
     fund(profile_bytes, profile_bytes) else {
-    return Err(RestConstructionCapacity)
+    return Err(ProjectHttpConstructionCapacity)
   }
   let profile : Json = { "connectorId": Json::string(connector_id) }
   let profile_cursor = native_local_operator_settings_cursor(
@@ -77,10 +91,10 @@ pub fn prepare_native_local_project_rest_configuration(
     max_input_bytes=65536,
   ) catch {
     NativeLocalOperatorSettingsIssue("LocalCommandPreparationLayoutUnavailable") =>
-      return Err(RestConstructionCapacity)
+      return Err(ProjectHttpConstructionCapacity)
     _ => return Err(RegisteredReader(Profile))
   }
-  @local.admit_installed_rest_list(
+  (self.reader.admit)(
     {
       profile: @local.installed_http_source_profile(
         profile_cursor,
@@ -92,12 +106,6 @@ pub fn prepare_native_local_project_rest_configuration(
       project_store_command: None,
       fund,
     },
-    selected,
-  )
-  .map_err(issue => RegisteredReader(issue))
-  .map(definition => {
-    connection,
-    site_version: registration.site_version,
-    definition,
-  })
+    site,
+  ).map_err(issue => RegisteredReader(issue))
 }

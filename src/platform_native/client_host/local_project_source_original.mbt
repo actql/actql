@@ -1,0 +1,371 @@
+///|
+priv struct NativeLocalProjectSourceOriginal {
+  path : String
+  cid : String
+  bytes : Int64
+}
+
+///|
+pub struct NativeLocalProjectSourceSelection {
+  directory : String
+  connections : @host.ClientProjectConnections
+  selection_cid : String
+}
+
+///|
+let local_project_source_document_shape = "{\"directory\":\"\",\"connections\":\"\"}"
+
+///|
+let local_project_source_selection_key = "project-source-selection"
+
+///|
+let local_project_source_selection_version = "actql-native-local-project-source-selection/0.1"
+
+///|
+let local_project_source_connections_max_bytes = 65536L
+
+///|
+let local_project_source_directory_max_bytes = 4096L
+
+///|
+// A JSON string may escape one input byte as six ASCII bytes.
+let local_project_source_document_max_bytes : Int64 = 6L *
+  (
+    local_project_source_connections_max_bytes +
+    local_project_source_directory_max_bytes
+  ) +
+  local_project_source_document_shape.length().to_int64()
+
+///|
+fn local_project_source_original_data(
+  host : NativeLocalHostConnection,
+  row : @sqlite.NativeJournalValue,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[NativeLocalProjectSourceOriginal, NativeLocalAdoptionIssue] {
+  read_local_installation_authenticated_payload(host, row.body, reads~).bind(payload => {
+    local_adoption_fields(payload, [
+      "adoption_cid", "connections_cid", "revision", "size", "version",
+    ]).bind(fields => {
+      let cid = fields[1]
+      guard fields[0] == host.adoption_cid &&
+        cid.has_prefix("sha256:") &&
+        epoch_hex_bytes(cid[7:].to_owned()) is Some(_) &&
+        row.revision >= 0L &&
+        fields[2] == row.revision.to_string() &&
+        fields[4] == local_project_source_selection_version else {
+        return Err(CustodyLost)
+      }
+      let bytes = @string.parse_int64(fields[3]) catch {
+        _ => return Err(CustodyLost)
+      }
+      guard bytes > 0L &&
+        bytes <= local_project_source_document_max_bytes &&
+        bytes.to_string() == fields[3] else {
+        return Err(CustodyLost)
+      }
+      Ok({ path: "project-source-" + cid[7:].to_owned() + ".json", cid, bytes, })
+    })
+  })
+}
+
+///|
+fn local_project_source_original_wire(
+  host : NativeLocalHostConnection,
+  original : NativeLocalProjectSourceOriginal,
+  prepare : (Int64) -> Bool,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  local_adoption_read_observed(
+    host.session.root,
+    original.path,
+    Some(original.bytes),
+    prepare=Some(prepare),
+  )
+  .map_err(issue => host.session.retain_read_issue(issue))
+  .bind(pair => {
+    let (body, _) = pair
+    guard body.length().to_int64() == original.bytes &&
+      local_adoption_digest(host.epoch.crypto, body) is Ok(cid) &&
+      cid == original.cid else {
+      return Err(CustodyLost)
+    }
+    let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
+    Ok(wire)
+  })
+}
+
+///|
+/// The selected file is immutable so an admitted Run can keep its original
+/// configuration when explicit adoption selects a different file.
+fn NativeLocalHostConnection::stage_project_source_original(
+  self : Self,
+  original : NativeLocalProjectSourceOriginal,
+  body : Bytes,
+  selected : Bool,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let root = self.session.root
+  match root.inspect_generation(original.path) {
+    Ok(None) if selected => Err(CustodyLost)
+    Ok(None) => {
+      // The installation Write serializes this exact private stage name.
+      let stage = original.path + ".stage"
+      match root.inspect_generation(stage) {
+        Ok(Some(interrupted)) =>
+          match root.reclaim_generation(stage, interrupted) {
+            Ok(_) => ()
+            Err(issue) => return Err(Filesystem(issue))
+          }
+        Ok(None) => ()
+        Err(issue) => return Err(Filesystem(issue))
+      }
+      local_adoption_write(root, original.path, body)
+      .map(_ => ())
+      .map_err(issue => self.session.retain_read_issue(issue))
+    }
+    Ok(Some(_)) =>
+      local_adoption_read(root, original.path, original.bytes)
+      .map_err(issue => self.session.retain_read_issue(issue))
+      .bind(existing => {
+        if existing.0 == body {
+          Ok(())
+        } else {
+          Err(CustodyLost)
+        }
+      })
+    Err(issue) => Err(Filesystem(issue))
+  }
+}
+
+///|
+fn NativeLocalHostConnection::select_project_source_original_locked(
+  self : Self,
+  original : NativeLocalProjectSourceOriginal,
+  stage : (Bool) -> Result[Unit, NativeClientRunJournalIssue],
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let reads = Some(operations.reads)
+  let existing = match
+    read_client_journal_value(
+      self.database,
+      "client_local_settings",
+      local_project_source_selection_key,
+      reads,
+    ) {
+    Ok(row) => {
+      guard row.revision < 9223372036854775807L &&
+        local_project_source_original_data(self, row, reads) is Ok(previous) else {
+        return Err(CustodyLost)
+      }
+      if previous.cid == original.cid {
+        return stage(true)
+      }
+      Some(row.revision)
+    }
+    Err(@sqlite.NotFound) => None
+    Err(issue) => return Err(Physical(issue))
+  }
+  if operations.construction is OriginalConstruction(prepare) {
+    // The selection packet contains the authenticated envelope and its five
+    // bounded scalar fields. The connections document has separate funding.
+    guard prepare(4096, 24, 2) is Ok(_) else { return Err(CapacityExceeded) }
+  }
+  let revision = existing.map(value => value + 1L).unwrap_or(0L)
+  guard local_adoption_record([
+      ("adoption_cid", self.adoption_cid),
+      ("connections_cid", original.cid),
+      ("revision", revision.to_string()),
+      ("size", original.bytes.to_string()),
+      ("version", local_project_source_selection_version),
+    ])
+    is Ok(payload) else {
+    return Err(Encoding)
+  }
+  guard local_installation_packet(self, payload, reads~) is Ok(packet) else {
+    return Err(CustodyLost)
+  }
+  if existing is Some(previous) {
+    return stage(false).bind(_ => {
+      compare_exchange_client_journal_value(
+        self.database,
+        "client_local_settings",
+        local_project_source_selection_key,
+        previous,
+        packet,
+        operations,
+      )
+      .map(_ => ())
+      .map_err(issue => Physical(issue))
+    })
+  }
+  stage(false).bind(_ => {
+    insert_client_journal_value(
+      self.database,
+      "client_local_settings",
+      local_project_source_selection_key,
+      packet,
+      operations,
+    )
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
+}
+
+///|
+fn NativeLocalHostConnection::adopt_project_source_document(
+  self : Self,
+  body : Bytes,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let bytes = body.length().to_int64()
+  guard bytes > 0L && bytes <= local_project_source_document_max_bytes else {
+    return Err(ConfigurationLimit)
+  }
+  let cid = match local_adoption_digest(self.epoch.crypto, body) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let original = {
+    path: "project-source-" + cid[7:].to_owned() + ".json",
+    cid,
+    bytes,
+  }
+  let reads = Some(operations.reads)
+  let failed = Ref(None)
+  let result = self.journal.transaction_with_reads(
+    () => {
+      self.select_project_source_original_locked(
+        original,
+        selected => {
+          self
+          .stage_project_source_original(original, body, selected)
+          .map_err(issue => {
+            failed.val = Some(issue)
+            CustodyLost
+          })
+        },
+        operations,
+      )
+    },
+    reads~,
+  )
+  result.map_err(issue => {
+    if issue.requires_transaction_reconciliation() {
+      Journal(issue)
+    } else {
+      failed.val.unwrap_or(Journal(issue))
+    }
+  })
+}
+
+///|
+fn local_project_source_body(directory : String, wire : String) -> Bytes {
+  @utf8.encode(
+    (
+      {
+        "directory": Json::string(directory),
+        "connections": Json::string(wire),
+      } : Json).stringify(),
+  )
+}
+
+///|
+/// Only explicit installation supplies a new original. A request reads the
+/// selected copy under its own existing adoption Read.
+pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
+  self : Self,
+  directory : String,
+  connections : @host.ClientProjectConnections,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let wire = connections.original_wire()
+  guard directory.has_prefix("/") &&
+    !directory.contains("\u{0000}") &&
+    wire.length().to_int64() <= local_project_source_connections_max_bytes &&
+    directory.length().to_int64() <= local_project_source_directory_max_bytes else {
+    return Err(InvalidInput)
+  }
+  let string_units = directory.length().to_int64() + wire.length().to_int64()
+  let units = operator_metadata_units(
+    4L,
+    6L,
+    2L,
+    6L * string_units + local_project_source_document_shape.length().to_int64(),
+  )
+  guard @execution.preparation_representation_cost(units) is Some(quote) &&
+    self.fund_saved_result_read_metadata(quote, quote) else {
+    return Err(ConfigurationLimit)
+  }
+  let body = local_project_source_body(directory, wire)
+  let written = Ref(false)
+  self.with_current_adoption_material_in_original_read(
+    (host, _, operations) => {
+      host.adopt_project_source_document(body, operations)
+    },
+    installation_written=Some(written),
+  )
+}
+
+///|
+pub fn NativeLocalJournalCapture::project_source_selection_in_original_read(
+  self : Self,
+) -> Result[NativeLocalProjectSourceSelection?, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    let reads = Some(operations.reads)
+    match
+      read_client_journal_value(
+        host.database,
+        "client_local_settings",
+        local_project_source_selection_key,
+        reads,
+      ) {
+      Ok(row) =>
+        local_project_source_original_data(host, row, reads).bind(original => {
+          let fund = (retained, execution) => {
+            self.fund_saved_result_read_metadata(retained, execution)
+          }
+          local_project_source_original_wire(host, original, bytes => {
+            fund(2L * bytes, 3L * bytes)
+          }).bind(wire => {
+            local_project_source_selection(wire, original.cid, fund).map(selection => {
+              Some(selection)
+            })
+          })
+        })
+      Err(@sqlite.NotFound) => Ok(None)
+      Err(issue) => Err(Physical(issue))
+    }
+  })
+}
+
+///|
+fn local_project_source_selection(
+  wire : String,
+  selection_cid : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeLocalProjectSourceSelection, NativeLocalAdoptionIssue] {
+  let cursor = native_local_operator_settings_cursor(
+    Some(fund),
+    wire,
+    max_input_bytes=local_project_source_document_max_bytes.to_int(),
+  ) catch {
+    NativeLocalOperatorSettingsIssue("LocalCommandPreparationLayoutUnavailable") =>
+      return Err(ConfigurationLimit)
+    _ => return Err(CustodyLost)
+  }
+  guard @decode.closed_object(cursor, ["directory", "connections"])
+    is Ok(fields) &&
+    @decode.nonempty_text_field(fields, "directory") is Some(directory) &&
+    directory.has_prefix("/") &&
+    !directory.contains("\u{0000}") &&
+    @decode.nonempty_text_field(fields, "connections") is Some(connections) else {
+    return Err(CustodyLost)
+  }
+  guard @host.client_project_connections_admission_construction_inventory(
+      connections,
+    ).bind(@execution.preparation_representation_cost)
+    is Some(construction) &&
+    fund(construction, construction) else {
+    return Err(ConfigurationLimit)
+  }
+  @host.admit_client_project_connections(connections)
+  .map_err(_ => NativeLocalAdoptionIssue::CustodyLost)
+  .map(connections => { directory, connections, selection_cid, })
+}

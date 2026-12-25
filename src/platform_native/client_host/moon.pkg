@@ -157,6 +157,7 @@ options(
     "local_historical_runtime_upgrade_original_wbtest.mbt": [ "native" ],
     "local_named_submission_wbtest.mbt": [ "native" ],
     "local_reviewer_signing_scope_wbtest.mbt": [ "native" ],
+    "local_project_source_original_wbtest.mbt": [ "native" ],
     "local_run_policy_upgrade_wbtest.mbt": [ "native" ],
     "local_runtime_upgrade_dependency_wbtest.mbt": [ "native" ],
     "local_signing_bootstrap_wbtest.mbt": [ "native" ],

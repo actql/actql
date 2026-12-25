@@ -1,13 +1,48 @@
 ///|
+fn project_calendar_configuration_definition(
+  selected : NativeLocalProjectHttpConfiguration,
+) -> @local.InstalledHttpSourceDefinition raise {
+  let wire : Json = {
+    "version": selected.registration.site_version,
+    "apiOrigin": selected.connection.origin,
+    "credentialAuthorityId": "test-store",
+    "credentialKeyId": "test-source-key",
+    "credentialPrivateKeyPath": "/test/source-key.pem",
+    "environment": "test",
+    "journalRoot": "/test/store",
+    "namespaceId": "test",
+    "siteGeneration": 0,
+    "siteKey": "test-source",
+  }
+  let cursor = native_local_operator_settings_cursor(
+    None,
+    wire.stringify(),
+    max_input_bytes=65536,
+  )
+  let site = @local.admit_installed_http_source_site_with_fields(
+    cursor,
+    selected.registration.site_version,
+    selected.registration.site_fields,
+    origin=selected.reader.origin,
+  ).unwrap()
+  selected
+  .admit(
+    { principal: "local-cli", site, managed_root: None, },
+    "installed-calendar",
+    (_, _) => true,
+  )
+  .unwrap().definition
+}
+
+///|
 test "project HTTP settings use the registered declaration and the adopted connector ID" {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"work_calendar":{"connector":"calendar","credentials":{"token":{"path":"./token"}}}}}
   let connections = @host.admit_client_project_connections(document).unwrap()
-  guard prepare_native_local_project_rest_configuration(
+  guard prepare_native_local_project_http_configuration(
       connections,
       0,
       "/project",
-      "installed-calendar",
       (_, _) => true,
     )
     is Ok(selected) else {
@@ -16,20 +51,23 @@ test "project HTTP settings use the registered declaration and the adopted conne
   assert_eq(selected.connection.connection_alias, "work_calendar")
   assert_eq(selected.connection.origin, "https://www.googleapis.com")
   assert_true(selected.connection.token is File("/project/token"))
-  assert_eq(selected.site_version, "actql-installed-calendar-site/0.1")
-  assert_eq(selected.definition.connector_id, "installed-calendar")
-  assert_eq(selected.definition.declaration.views.map(view => view.resource), [
+  let definition = project_calendar_configuration_definition(selected)
+  assert_eq(
+    selected.registration.site_version,
+    "actql-installed-calendar-site/0.1",
+  )
+  assert_eq(definition.connector_id, "installed-calendar")
+  assert_eq(definition.declaration.views.map(view => view.resource), [
     "calendars",
   ])
   assert_true(
-    prepare_native_local_project_rest_configuration(
+    prepare_native_local_project_http_configuration(
       connections,
       0,
       "/project",
-      "installed-calendar",
       (_, _) => false,
     )
-    is Err(RestConstructionCapacity),
+    is Err(ProjectHttpConstructionCapacity),
   )
 }
 
@@ -39,15 +77,14 @@ test "project HTTP settings report an uninstalled connector at its original fiel
     #|{"version":"actql-connectors/0.1","connections":{"work_calendar":{"connector":"uninstalled","credentials":{"token":{"env":"CALENDAR_TOKEN"}}}}}
   let connections = @host.admit_client_project_connections(document).unwrap()
   assert_true(
-    prepare_native_local_project_rest_configuration(
+    prepare_native_local_project_http_configuration(
       connections,
       0,
       "/project",
-      "installed-calendar",
       (_, _) => true,
     )
     is Err(
-      RestConnection(
+      ProjectHttpConnection(
         { path: "connections.work_calendar.connector", reason: Invalid, },
       ),
     ),
@@ -59,11 +96,10 @@ test "a project REST alias uses the Account's physical connection" {
   let document =
     #|{"version":"actql-connectors/0.1","connections":{"work_calendar":{"connector":"calendar","credentials":{"token":{"env":"CALENDAR_TOKEN"}}}}}
   let original = @host.admit_client_project_connections(document).unwrap()
-  guard prepare_native_local_project_rest_configuration(
+  guard prepare_native_local_project_http_configuration(
       original,
       0,
       "/project",
-      "installed-calendar",
       (_, _) => true,
     )
     is Ok(selected) else {
@@ -80,6 +116,7 @@ test "a project REST alias uses the Account's physical connection" {
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
+  let definition = project_calendar_configuration_definition(selected)
   let physical = "calendar:installed-calendar"
   let standard = @authorization.local_standard_account_configuration({
     account_id: "local-cli",
@@ -100,7 +137,7 @@ test "a project REST alias uses the Account's physical connection" {
       entry => {
         query_alias: entry.connection.connection_alias,
         connection: physical,
-        declaration: entry.definition.declaration,
+        declaration: definition.declaration,
         short_listing_alias: false,
       },
       _ => account,
