@@ -243,7 +243,8 @@ function queryDependencySources(sources: Sources, reasons: string[]) {
         const pinnedLocalDependency =
           (path === 'src/platform_local/journal_sqlite' &&
             (token.value === 'actql/sqlite_binding' || token.value === 'mizchi/sqlite')) ||
-          (path === 'src/platform_native/signature' && token.value === 'moonbitlang/x/crypto');
+          ((path === 'src/platform_native/signature' || path === 'src/connectors/gcs/catalog') &&
+            token.value === 'moonbitlang/x/crypto');
         if (!pinnedLocalDependency && !token.value.startsWith('actql/actql/') && !/^moonbitlang\/core(?:\/|$)/u.test(token.value))
           reasons.push(`unreviewed external query dependency: ${token.value}`);
       }
