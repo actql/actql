@@ -762,6 +762,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       }
       let before_emit = funding.map(value => value.0)
       let before_decode = funding.map(value => value.1)
+      let fund_references = funding.map(value => value.3)
       let before_encode = funding.map(value => {
         fn(bytes, nodes, depth, prior) {
           construction.prepare_body(
@@ -787,6 +788,7 @@ pub fn prepare_native_local_direct_effect_proposals(
               before_decode~,
               before_emit~,
               before_measure=before_emit,
+              fund_references~,
             )
             .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
             .require_native_local_effect_proposal(report)

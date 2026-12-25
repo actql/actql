@@ -231,7 +231,7 @@ fn completed_export_needs_reference_inventory(
     let funded = fund(capacity)
     if value.closed {
       refused = Some(Closed)
-    } else if !completed_output_available(source) || value.closed {
+    } else if !completed_output_available(source) {
       refused = Some(Unavailable)
     } else if !funded {
       refused = Some(Admission(CaptureLimit))

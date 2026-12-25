@@ -408,7 +408,7 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
         let reports : Array[LocalNativeMockEffectProposalIssue] = []
         let report = issue => reports.push(issue)
         {
-          let (emit, admit, observed) = construction.export_row_funding(
+          let (emit, admit, observed, _) = construction.export_row_funding(
             fixed, report,
           )
           assert_true(
@@ -417,7 +417,7 @@ test "Native Unit Result row funding keeps its own writer beside its decoder" {
           assert_true(admit(96, 5, 3))
           assert_eq(observed.val, fixed + first_writer + decode_bytes)
         }
-        let (emit, admit, observed) = construction.export_row_funding(
+        let (emit, admit, observed, _) = construction.export_row_funding(
           fixed, report,
         )
         assert_true(
