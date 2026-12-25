@@ -733,16 +733,6 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(provider) else {
     return Err(HttpSourceConfiguration(Limits))
   }
-  let listing_report = match admitted.listing {
-    None => None
-    Some((_, report)) => {
-      guard @execution.add_execution_capacity(provider, report)
-        is Some(capacity) else {
-        return Err(HttpSourceConfiguration(Limits))
-      }
-      Some(capacity)
-    }
-  }
   let columns = definition.declaration.views
     .iter()
     .fold(init=1, (width, view) => Int32::max(width, view.fields.length()))
@@ -777,7 +767,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       account: Some(account),
       declaration: definition.declaration,
       provider: Some(provider),
-      listing_report,
+      listing_report: admitted.listing.map(listing => listing.1),
       input_limits: budget.input,
       transfer_bytes: budget.bounds.transfer_bytes,
       execution_bytes: budget.bounds.execution_bytes,
@@ -1087,7 +1077,7 @@ fn native_http_source_profile_for_resource(
   resource : String,
 ) -> NativeLocalSiteProfile {
   if listing_resource == Some(resource) {
-    { ..profile, provider: None, }
+    profile
   } else {
     { ..profile, listing_report: None, }
   }

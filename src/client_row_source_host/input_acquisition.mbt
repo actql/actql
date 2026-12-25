@@ -823,26 +823,25 @@ pub fn row_input_acquisition_capacity(
   }
   let retained = @execution.execution_capacity_retained_bytes(initial)
   let execution = @execution.execution_capacity_execution_bytes(initial)
-  if listing_report {
-    guard provider is None &&
-      value.preparation.file_listing is Some(_) &&
-      value.preparation.listing_rows is Some(ResolvedListingRows(_)) &&
-      row_listing_report_inventory(0L, 0L, 0L) is Some(report) else {
-      return None
-    }
-    return match
-      row_listing_capacity_sum(retained, execution, 0L, Some(report)) {
-      Ok((retained, execution)) =>
-        @execution.execution_capacity(retained, execution)
-      Err(_) => None
-    }
+  // Provider decoding and retained listing reports share the one reservation.
+  // The provider quote is independent of report construction on this input.
+  let (retained, execution) = match provider {
+    None => (retained, execution)
+    Some(_) =>
+      match row_provider_capacity_sum(retained, execution, 0L, provider) {
+        Ok(amounts) => amounts
+        Err(_) => return None
+      }
   }
-  // The existing provider describes its actual physical-reader construction.
-  // A Host-backed original has no replacement/dummy provider declaration.
-  if provider is None {
+  if !listing_report {
     return @execution.execution_capacity(retained, execution)
   }
-  match row_provider_capacity_sum(retained, execution, 0L, provider) {
+  guard value.preparation.file_listing is Some(_) &&
+    value.preparation.listing_rows is Some(ResolvedListingRows(_)) &&
+    row_listing_report_inventory(0L, 0L, 0L) is Some(report) else {
+    return None
+  }
+  match row_listing_capacity_sum(retained, execution, 0L, Some(report)) {
     Ok((retained, execution)) =>
       @execution.execution_capacity(retained, execution)
     Err(_) => None

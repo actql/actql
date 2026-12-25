@@ -168,14 +168,10 @@ pub fn select_native_local_effect_site_sources(
       is Some(coordinates) else {
       return Err(Unsupported)
     }
-    let provider = match profile.provider {
-      Some(_) => profile.provider
-      None => profile.listing_report
-    }
     match
       @local.prepare_installed_effect_row_source_input(
         profile.declaration,
-        provider,
+        profile.query_capacity(),
         input_limits=Some(profile.input_limits),
       ) {
       Ok(input) =>

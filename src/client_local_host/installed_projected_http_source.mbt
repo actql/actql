@@ -192,7 +192,12 @@ pub fn admit_installed_projected_http_file_listing(
     adoption,
     definition,
     (selection, read) => {
-      let listing = if selection.target_resource() == Some(resource) {
+      // A Whole listing funds its retained report through the RowRun's
+      // input receiver. Only the combined Query quote includes that report.
+      let input_owns_report = selection.selected
+        is OriginalWholeRead(_, _, _, { listing_report: true, .. })
+      let listing = if !input_owns_report &&
+        selection.target_resource() == Some(resource) {
         Some(report)
       } else {
         None

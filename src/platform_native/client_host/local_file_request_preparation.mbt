@@ -30,6 +30,18 @@ fn NativeLocalSiteProfile::source_authority(
 }
 
 ///|
+fn NativeLocalSiteProfile::query_capacity(
+  self : Self,
+) -> @execution.ExecutionCapacity? {
+  match (self.provider, self.listing_report) {
+    (Some(provider), Some(report)) =>
+      @execution.add_execution_capacity(provider, report)
+    (provider, None) => provider
+    (None, report) => report
+  }
+}
+
+///|
 pub(all) struct NativeLocalSiteSources {
   collections : Array[@source_publication.AdoptedPublishedStoreReference]
   describe : (String) -> NativeLocalSiteProfile?
@@ -496,7 +508,7 @@ fn collect_native_query_capture_inputs(
       (
         profile.declaration,
         SiteRow(source_ref, profile.source_authority(), site, keyed),
-        profile.provider,
+        profile.query_capacity(),
         profile.listing_report,
         profile.transfer_bytes,
         profile.execution_bytes,
@@ -533,11 +545,9 @@ fn collect_native_query_capture_inputs(
       ).map_err(issue => AcquisitionRow(issue)),
     )
     let capacity = (match provider_capacity {
-      None if listing_report is Some(_) &&
+      provider if listing_report is Some(_) &&
         @rows.row_acquisition_is_listing(acquisition) =>
-        @local.installed_listing_row_capture_capacity(
-          acquisition, listing_report,
-        )
+        @local.installed_listing_row_capture_capacity(acquisition, provider)
       Some(_) =>
         @local.installed_provider_row_capture_capacity(
           acquisition, provider_capacity,

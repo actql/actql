@@ -738,6 +738,8 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
             stop,
             bounds.transfer_bytes,
             bounds.execution_bytes,
+            response_capacity=reader
+              is Pages({ response_capacity: Some(_), .. }),
           )
         None =>
           start_installed_source_read_provider_rows(
@@ -844,11 +846,13 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
     _ => @row_source_host.capture_row_run(run).map_err(issue => Row(issue))
   }
   match capture {
-    Err(issue) => Err(issue)
-    Ok(capture) =>
+    Ok(capture) if file_listing is None =>
       @row_source_host.retire_row_run_response_workspace(responses)
       .map(_ => capture)
       .map_err(issue => Row(issue))
+    // Listing evidence still borrows the report and original RowRun. Its
+    // existing cleanup returns the reservation after the transport ACK.
+    _ => capture
   }
 }
 

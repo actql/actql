@@ -59,7 +59,7 @@ fn NativeRelationFileWholeSource::matches_capacity(
       selected.capacity()
     }
     FileInput(provider, _, _, None) if !listing => provider.capacity()
-    SiteInput(_, _, _, Some(provider)) if !listing => provider
+    SiteInput(_, _, _, Some(provider)) => provider
     SiteInput(_, _, _, None) if listing =>
       return @local.check_installed_whole_listing_capacity(
         self.capacity,

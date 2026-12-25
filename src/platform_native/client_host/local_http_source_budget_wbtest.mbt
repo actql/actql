@@ -147,13 +147,12 @@ test "HTTP Source loans File Listing capacity only to the original listing view"
   let declaration = relation_snapshot_fixture_declaration()
   let provider = @execution.execution_capacity(13L, 17L).unwrap()
   let report = @execution.execution_capacity(5L, 7L).unwrap()
-  let retained = @execution.add_execution_capacity(provider, report).unwrap()
   let profile : NativeLocalSiteProfile = {
     connection: "original-connection",
     account: None,
     declaration,
     provider: Some(provider),
-    listing_report: Some(retained),
+    listing_report: Some(report),
     input_limits: @local.installed_row_input_policy(3, 4096, 256, 16, 3),
     transfer_bytes: 4096L,
     execution_bytes: 4096L,
@@ -170,9 +169,10 @@ test "HTTP Source loans File Listing capacity only to the original listing view"
   )
   assert_true(physical_equal(files.declaration, declaration))
   assert_eq(files.connection, objects.connection)
-  assert_true(files.provider is None)
+  assert_true(physical_equal(files.provider.unwrap(), provider))
+  assert_true(physical_equal(files.listing_report.unwrap(), report))
   assert_true(objects.listing_report is None)
-  let bound = files.listing_report.unwrap()
+  let bound = files.query_capacity().unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(bound), 18L)
   assert_eq(@execution.execution_capacity_execution_bytes(bound), 24L)
   assert_eq(
