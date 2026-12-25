@@ -96,7 +96,21 @@ try {
   assert.deepEqual(original.ref, ref);
   const state = await original.status();
   if (input.expectedState !== undefined) {
-    assert.deepEqual(state, input.expectedState);
+    const expected = input.expectedState;
+    if (readResult && expected.status === 'succeeded') {
+      // Status samples Result availability again on the cold connection.
+      // Compare every stored fact and require its new observation to be current.
+      assert.ok(Date.parse(state.updated_at) >= Date.parse(expected.updated_at));
+      const availability = Object.fromEntries(
+        Object.entries(expected.result_availability ?? {}).map(([name, result]) => {
+          assert.equal(result.observed_at, expected.updated_at);
+          return [name, {...result, observed_at: state.updated_at}];
+        }),
+      );
+      assert.deepEqual(state, {...expected, updated_at: state.updated_at, result_availability: availability});
+    } else {
+      assert.deepEqual(state, expected);
+    }
     if (!readResult) {
       await assert.rejects(original.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     }
