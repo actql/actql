@@ -503,7 +503,7 @@ test "resident joins two checked captures of one installed Source" {
   )
   resident_compute_reclaim(root, name)
   for task in 2..<@strategy.graph_task_count(graph) {
-    assert_eq(owner.execute_task(task).unwrap().task, task)
+    assert_eq(resident_compute_execute(owner, task~).task, task)
   }
   let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
   let body = StringBuilder()
@@ -553,6 +553,8 @@ test "resident joins two checked captures of one installed Source" {
   )
   assert_true(issue([originals[0]]) is Err(_))
   assert_eq(entries.length(), 2)
+  // Two Source acquisitions and the one resident DuckDB task.
+  assert_eq(owner.usage().attempts, 3)
   assert_true(owner.close())
   assert_eq(owner.usage().held_bytes, 0L)
   assert_eq(owner.usage().reserved_execution_bytes, 0L)
@@ -945,6 +947,8 @@ fn resident_compute_execute(
           "DuckDB start activation"
         Compute(DuckDB(Start(Strategy(ForeignCandidate)))) =>
           "DuckDB start candidate"
+        Compute(DuckDB(Start(Strategy(Implementation(_))))) =>
+          "DuckDB start implementation"
         Compute(DuckDB(Start(Strategy(Compute(_))))) =>
           "DuckDB start compute binding"
         Compute(DuckDB(Start(Strategy(_)))) => "DuckDB start strategy"
