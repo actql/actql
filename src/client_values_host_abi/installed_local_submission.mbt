@@ -315,7 +315,7 @@ fn InstalledLocalSubmission::close_work(
       source_failure => {
         if source_failure && self.entered {
           self.scope
-          .leave()
+          .leave(retiring=true)
           .map_err(issue => RequestScope(issue))
           .map(_ => self.entered = false)
         } else {
