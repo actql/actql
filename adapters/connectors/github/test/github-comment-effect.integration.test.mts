@@ -177,10 +177,11 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     assert.equal(artifact.sourceSha, native.sourceSha);
     assert.equal(artifact.localRuntime.sha256, native.localRuntime.sha256);
   }
-  // The Model and Effect retain separate evidence in the same Store.
+  // The combined root retains eight Model evidence objects and the seed Result.
+  // Its later GitHub Effect uses the same Store.
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
-    ...(twoMappings || fileInput === 'model' || valuesModel ? {storeObjects: 16} : {})});
+    ...(existingCombined || twoMappings || fileInput === 'model' || valuesModel ? {storeObjects: 16} : {})});
   const files = fileInput ? nativeJoinedFileInput() : undefined;
   const filePayload = join(hostRoot, 'source-data.json');
   if (files !== undefined) {
