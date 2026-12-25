@@ -255,7 +255,7 @@ test('parenthesized JOIN controls retain equality keys NULLs duplicates and expl
  const refusals=queryCompositionRefusals.filter(item=>item.name.startsWith('join-parenthesized-refusal-'));
  assert.deepEqual(Object.fromEntries(refusals.map(item=>[item.name,item.expectedCode])),{
   'join-parenthesized-refusal-ordinary-row':'ClientProgramImplementationLimit',
-  'join-parenthesized-refusal-arithmetic':'ClientProgramRejected',
+  'join-parenthesized-refusal-arithmetic':'ClientProgramImplementationLimit',
   'join-parenthesized-refusal-acquired-row':'ClientProgramImplementationLimit',
  });
 });
