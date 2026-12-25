@@ -681,6 +681,7 @@ fn build_native_local_effect_preview(
           @scope.logical_request_scope_authority(scope),
         ),
         "required_permissions": permissions,
+        "approval": "required",
         "on_item_failure": Json::string(descriptor.7),
         "write_footprint": footprint,
         "count": Json::number(changes.length().to_double()),
