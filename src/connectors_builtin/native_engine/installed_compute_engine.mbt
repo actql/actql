@@ -58,6 +58,8 @@ pub fn RegisteredNativeComputeSettings::bind_run(
     }
     Some(@driver.native_source_operations(opened))
   }
+  // The installed provider contributes DuckDB alongside the existing Local
+  // realization. The original estimates select between them for each task.
   @driver.bind_native_standard_compute_dispatch(
     run,
     dispatch,
@@ -67,7 +69,6 @@ pub fn RegisteredNativeComputeSettings::bind_run(
     self.transfer_bytes,
     self.execution_bytes,
     native_operations~,
-    selected_registration=Some(self.registration),
   ).map(driver => { driver, run, physical, })
 }
 
