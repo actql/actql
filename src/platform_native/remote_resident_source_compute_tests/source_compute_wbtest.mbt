@@ -947,8 +947,6 @@ fn resident_compute_execute(
           "DuckDB start activation"
         Compute(DuckDB(Start(Strategy(ForeignCandidate)))) =>
           "DuckDB start candidate"
-        Compute(DuckDB(Start(Strategy(Implementation(_))))) =>
-          "DuckDB start implementation"
         Compute(DuckDB(Start(Strategy(Compute(_))))) =>
           "DuckDB start compute binding"
         Compute(DuckDB(Start(Strategy(_)))) => "DuckDB start strategy"
