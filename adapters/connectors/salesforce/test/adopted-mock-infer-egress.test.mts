@@ -97,22 +97,20 @@ test('Salesforce/Snowflake Mock guide JOIN and INFER accept predicates written a
 
 const execFileAsync = promisify(execFile);
 const coldProbe = fileURLToPath(new URL('./mock-egress-cold.fixture.mjs', import.meta.url));
-const unknownProvenance = 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN';
 const cases: ReadonlyArray<{
   name: string;
-  expectedCode: string;
   query: string;
   classification?: 'unknown';
   binding?: {parameterDeclarations: Record<string, unknown>; parameters: Record<string, unknown>};
 }> = [
-  {name: 'runtime-parameter', expectedCode: unknownProvenance,
+  {name: 'runtime-parameter',
     query: guide.replace("a.status = 'Active'", 'a.status = @status'),
     binding: {parameterDeclarations: {status: {type: 'string', nullable: false}}, parameters: {status: 'Active'}}},
-  {name: 'unknown-source-classification', expectedCode: unknownProvenance,
+  {name: 'unknown-source-classification',
     query: guide, classification: 'unknown'},
 ];
 
-for (const {name, expectedCode, query, classification, binding} of cases) {
+for (const {name, query, classification, binding} of cases) {
   test(`Salesforce/Snowflake Mock INFER retains the ${name} refusal across processes`, async () => {
     const work = workflowWorkObservation({createObservation: createHostObservationConnection});
     // Keep the adopted project until the subprocess has compared its saved Run.
@@ -130,13 +128,10 @@ for (const {name, expectedCode, query, classification, binding} of cases) {
       assert.equal(state.result_availability?.main?.reason, 'not_published');
       const terminalError = state.terminal_error;
       assert(terminalError);
-      assert.equal(terminalError.code, expectedCode);
+      assert.equal(terminalError.code, 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN');
       const {message} = terminalError;
       assert.match(message, /\bINFER in stage 3, step 5\b/u);
-      if (expectedCode === unknownProvenance)
-        assert.match(message, /unknown provenance or data classification/u);
-      else
-        assert.match(message, /data policy refused Model egress/u);
+      assert.match(message, /unknown provenance or data classification/u);
       assert.ok(!['Active', '001Acme', 'competitor'].some(value => message.includes(value)),
         'the diagnostic omits authored and Source values');
       await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable', rowsYielded: 0});
