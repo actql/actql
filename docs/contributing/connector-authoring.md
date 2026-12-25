@@ -8,111 +8,86 @@ Connector changes from the maintainers only (see
 designed is in [Building a Connector](../connectors/authoring.md); this page
 is the in-repository mechanics.
 
-A Connector supplies its definitions and any provider-specific logic the
-definitions require. The common MoonBit Host reads limits, calculates capacity,
-encodes rows, and generates schema identifiers from those definitions. Keep
-that work in the shared implementation for both reads and writes. When you
-remove an existing production import of a Host package, reduce its entry in
-the connector dispatch baseline in the same change.
-
-The [authoring completion criteria](#authoring-completion-criteria) below set
-the required boundary for the refactoring. They are a target, not a claim that
-the proposed standard authoring API is already available.
+For a bearer-authenticated HTTPS GET Source, add one `connector.json`, generate
+the registration, and run the shared tests. External npm connector packages
+built by `actql-connector init` and `build` cannot yet be adopted by the common
+Host. The external tools currently cover definition validation and package
+generation.
 
 ## Declarative REST Source route
 
-The repository provides a build-time toolkit to scaffold, project and check a
-declarative Source package. It uses the existing manifest and installation
-generators and does not execute or install a Source. A matching normal
-framework distribution must separately provide the REST facade, common Host
-service, managed reader and original initialization backing. The application
-example below requires those runtime services; generated metadata alone does
-not provide them. Source projection does not establish ordinary acceptance.
+1. Add `src/connectors/<name>/connector.json`. The generator discovers the
+   definition from this path and uses the directory name as the registration.
+   The definition's `id` must match it. A definition-only Source needs no
+   `connector-bundle.json` or provider factory.
+2. Run `npm run build:typescript` followed by
+   `node scripts/connector-node-bundles.mjs --write`. Review the generated
+   import and registry changes, then run `moon check --target all --deny-warn`.
+3. On a clean checkout, run `node scripts/check-connector-addition.mjs
+   --rest-only` for the independent generation, type-check and two-page
+   read. For public acceptance, use the same script with `--public-rest` and
+   point `ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER` at an installed CLI and
+   SDK built from the same source with the sample definition. That test
+   exercises project adoption, execution and reading the saved Run from a
+   separate process.
 
-For a fixed HTTPS GET API with finite JSON pages, the declarative route keeps
-connector-specific work to one definition and, only when necessary, one pure
-JavaScript row-wire projection. It requires a normal framework distribution
-with the standard REST facade and its common Host initialization and managed
-reader. A registration table or generated package alone cannot supply that
-service, physical backing or permission. Missing framework support refuses;
-do not replace it with a source import, application funder or custom reader.
+The common MoonBit Host owns Site and Catalog creation, authority, request
+budgets, response charging, row encoding and result identity. If a provider
+response needs extra checks, the Calendar connector shows a factory that
+reads the same definition and adds typed page and row checks. Slack shows
+how a provider registers several lists and its existing identity and follow-up
+operations. [Calendar catalog](../../src/connectors/calendar/catalog/calendar_list.mbt) ·
+[Slack provider](../../src/connectors/slack/host/workspace_list.mbt)
 
 ### The author input
 
-A definition describes the original API and typed fields, not a new execution
-owner. For example, `connector.json` can contain:
+The independent REST fixture uses this complete definition.
+[Fixture definition](../../scripts/fixtures/independent-rest/connector.json)
 
 ```json
 {
   "version": "actql-rest-connector/0.1",
-  "id": "acme",
-  "origin": "https://api.example.invalid",
+  "id": "sample_http",
+  "origin": "https://source.example",
   "auth": {"kind": "bearer"},
+  "connection": {},
   "sources": {
-    "customers": {
-      "fields": [
-        {"name": "id", "type": "string", "nullable": false},
-        {"name": "name", "type": "string", "nullable": true}
-      ],
-      "read": {"method": "GET", "path": "/v1/customers"},
+    "entries": {
+      "read": {"method": "GET", "path": "/v1/entries", "sizeParameter": "limit"},
       "pagination": {
         "kind": "cursor",
-        "items": ["data"],
-        "next": ["next_cursor"],
-        "parameter": "after"
+        "items": ["entries"],
+        "next": ["cursor"],
+        "parameter": "after",
+        "pageLimit": 1
       },
-      "limits": {
-        "maxPageRows": 100,
-        "maxPageBytes": 65536,
-        "maxPages": 10,
-        "maxRows": 1000,
-        "maxNodes": 10000,
-        "maxDepth": 16,
-        "maxCursorBytes": 1024
-      }
+      "uniqueKey": "id",
+      "fields": [
+        {"name": "id", "type": "string", "nullable": false},
+        {"name": "label", "type": "string", "nullable": false}
+      ]
     }
   }
 }
 ```
 
-The field DATA enters the original Common declaration constructor unchanged.
-These finite page and row ceilings constrain the connector; they are not a
-Ledger, capacity reservation, permission or an instruction to raise the Host
-policy. A selected implementation must cover them. The fixed origin/path
-cannot be replaced with a URL returned by the provider. Credentials and
-credential resolvers stay in the ordinary Account/Site setup, outside this
-file and every author callback.
+`uniqueKey` names a required String column. A field with no `at` uses its
+column name as the response field. `sizeParameter` names the provider's
+page-size argument, and `pagination.pageLimit` is the provider's per-page
+maximum. Use `read.fixed` for ordered fixed query pairs. Their names must
+differ from the page-size and cursor arguments. The Host sets the execution,
+response and resource budgets.
 
-For a root array without pagination, use `{"kind":"none","items":[]}`.
-The closed `read` DATA can also supply ordered `query` pairs, a
-`pageSize: {parameter, limit}` entry and a `versionHeader: {name, value}` entry.
-For example, `pageSize: {parameter: "page_size", limit: 100}` requests at most
-the remaining rows, and `versionHeader: {name: "api-version", value: "2026-03-11"}`
-keeps an explicit nonsecret version pin. Query names must be distinct from each
-other, the cursor parameter and the page-size parameter. Only a canonical
-version-header name is accepted; transport and credential headers remain Host
-owned. The Host encodes query literals without normalization or reordering.
-These are finite request DATA, not a callback, permission or capacity setting.
-Build validates the request with Common and emits typed request fields. The
-installed Source initializer funds the typed MoonBit declaration and retains
-its checked request and target. Each page borrows that original and combines
-one active Core request peak with Host transport construction.
-The standard projector already preserves JSON row bytes and cursor identity;
-an identity projection needs no extra JavaScript file. If a projection is
-needed, `transform` names one relative `.mjs` file exporting synchronous
-`decodePage(page, context)`. Its inputs are frozen row-wire/count/cursor DATA
-and resource/column DATA. It returns only `rowsWire` and an optional unchanged
-`nextCursor`, in a plain own-data record with `Object.prototype` or a null
-prototype. Return primitive field values; Proxies, accessors, inherited fields,
-extra fields and symbols are rejected. Compute transformed values inside
-`decodePage`, then return them as own data properties. It cannot supply a row
-count, run an asynchronous operation, access credentials or authorize another
-read. The Host invokes it under the
-same active reader; changed wire is bounded before allocation and checked by
-Common. Avoid parsing provider numbers through JavaScript `Number` and then
-reserializing them.
+The project chooses a connection alias in `connectors.json`, refers to the
+credential through `credentials.token.env` or `credentials.token.path`, and
+adopts the project with the CLI. The connector definition carries no secret
+or Account rule. See [Configuration files](../reference/configuration.md)
+for the project document and the adoption boundary.
 
 ### Scaffold, build and install
+
+This section documents the existing external packaging tools for maintenance.
+The common Host cannot adopt their generated packages.
 
 Install a matching Local Node distribution that ships `actql-connector`.
 Scaffold in a new child directory so the definition can resolve that package
@@ -160,29 +135,16 @@ author writes no MoonBit package or per-connector Core/Host patch. The
 original generated views wire is DATA for the Host's preparation owner, not
 another author input or a way to acknowledge physical construction.
 
-Install the generated tarball alongside matching framework packages using the
-ordinary npm lifecycle. Its `installedConnectors` export supplies registration
-material for installation publication. At execution time the Host distribution
-must include the matching registration. An administrator selects the published
-Source in its configuration and adopts the installation before clients connect.
-See [Configuration files](../reference/configuration.md).
-
-```js
-import {connect} from '@actql/node';
-
-const client = await connect({mode: 'local', owner: 'local', installation: {
-  directory, resolveSourceSecret,
-}});
-```
-
-The directory identifies the adopted Host. Its configuration supplies the
-profile and authorization, and the application supplies the credential resolver.
-Keep their setup visible and separate from the one-file connector
-implementation. The Host owns checked declaration preparation,
-original implementation/Site association, Request admission, response holds,
-charging before decode, current checks, cancellation and physical cleanup.
+The tarball contains the legacy installation entry and its generated
+metadata. Use the built-in `connector.json` route above when developing a
+Source for the common Host.
 
 ### Ordinary conformance and author effort
+
+The following descriptor and commands document the legacy external
+conformance harness. For a new in-repository connector, use the independent
+REST check above and add provider-specific public acceptance for the
+operation it implements.
 
 Select the common external REST case under
 `scripts/fixtures/external-rest/normal-case.test.mjs` through the existing
@@ -294,11 +256,11 @@ filesystems, HTTP and SQLite.
 
 ## Declarations
 
-1. Use `src/connectors/<name>/connector-bundle.json` to declare the
-   registration and revision under `installation`. Declare the profile version,
-   adapter module and exact check, identity, publish and load exports under
-   `acquisition.node` for a Source and `effect.node` for an Effect. A read-only
-   Connector can omit the Effect.
+1. Use `connector.json` for a definition-only Source. For provider-specific
+   code, register the MoonBit reader in `connector-bundle.json` under
+   `acquisition.moonbit` and embed original definitions with `moonbitData`.
+   The `acquisition.node` and `effect.node` entries still describe parts of the
+   legacy packaging interface.
 2. Under `installation`, declare a pure codec package as `providerBundle`
    only when one is needed, and owned static files as `assets`. No implicit package resolution,
    external aliases or undeclared filesystem dependencies.
@@ -328,6 +290,15 @@ identity, and permits create only. Unsupported operations are refused at
 registration and check, never carried into a physical send.
 
 ## What the common owner does, and what the driver supplies
+
+A common MoonBit reader supplies the request shape and the meaning of the
+provider response. A registered write supplies the target, request,
+response classification and any confirmation read. The Host owns
+Account and credential checks, consent, limits, physical send, durable
+claims and receipts, cancellation, and cold recovery.
+
+The TypeScript interfaces below document the legacy Host paths that are
+being retired. Use the MoonBit registration for new implementations.
 
 Reads: `createInstalledRowSource` owns checked acquisition, page charging,
 capture, input binding and source evidence. The driver supplies a
@@ -418,6 +389,11 @@ than every language shape.
 
 ## Standard CREATE writes
 
+For new CREATE work, use GitHub's common MoonBit registered Effect. The
+TypeScript example below is retained for maintenance of the legacy
+installation path.
+[GitHub write implementation](../../src/connectors/github/host/)
+
 Standard CREATE installations can select the existing Row Effect's `write`
 declaration instead of an advanced `driver`. It fixes the operation, resource
 kind and boundary identity, and the HTTP origin, method, path, nonsecret headers
@@ -467,9 +443,8 @@ authorization, grant, current callback or child-preparation port. Existing
 advanced conditional/read integration remains internal until its actual scoped
 Host operation is selected; it is not part of this transformation contract.
 
-GitHub comment CREATE and Sheets append select this declaration. Their original
-repository/target checks, provider request codecs and outcome classifiers remain
-provider-owned. The declaration does not turn a response classification into an
+Repository and target checks, provider request codecs and outcome
+classifiers remain provider-owned. The declaration does not turn a response classification into an
 applied Receipt: approval, the durable claim, saved response, confirmation,
 Unknown and cleanup remain with the existing Row Effect. Conditional writes and
 reconciliation continue using the advanced path when their semantics require it.
