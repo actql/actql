@@ -25,9 +25,34 @@ fn NativeLocalJournalCapture::effect_decision_answerer(
 }
 
 ///|
-/// The current Account must permit review of each checked Effect. A
-/// delegated answer may refuse review; signed approval remains separate.
-async fn NativeLocalFileEffectWork::require_effect_review_authority(
+priv enum NativeLocalEffectCommitRoute {
+  ApplyWithCurrentAccount
+  WaitForEffectReview
+}
+
+///|
+fn NativeLocalRunPolicyBinding::effect_commit_account_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+) -> @authorization.AdmittedAccountConfiguration? {
+  match self.https_write {
+    Some({ authority, .. }) if authority.belongs_to_original_read_owner(capture) &&
+      authority.principal == self.principal &&
+      authority.connection == self.connection &&
+      authority.scope == @host.client_request_authority_scope_cid(request) =>
+      // Physical target work returns the Read and retires its Account memo.
+      authority.configured_https_write_account()
+    Some(_) => None
+    None =>
+      self.current_local_account_in_original_read(capture, Some(request), true)
+  }
+}
+
+///|
+/// Evaluate the entire checked Set before admitting any application. A
+/// delegated answer can refuse entry, and cannot replace signed Review.
+async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   operation : NativeLocalStoreOperation,
@@ -36,7 +61,7 @@ async fn NativeLocalFileEffectWork::require_effect_review_authority(
   preview : NativeLocalEffectPreview,
   installations : Array[LocalProjectMockWriteInstallation],
   registered : Array[NativeLocalRegisteredEffectPreviewTarget]?,
-) -> Unit raise Error {
+) -> NativeLocalEffectCommitRoute raise Error {
   let request = self.first.request
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
   let prepared = self._retained_prepared
@@ -48,6 +73,11 @@ async fn NativeLocalFileEffectWork::require_effect_review_authority(
   )
   let subject_cid = @publication.effect_preview_semantic_identity(identity)
   let context_cid = @host.client_request_authority_scope_cid(request)
+  guard policy.effect_commit_account_in_original_read(journal, request)
+    is Some(account) else {
+    raise denied
+  }
+  let mut route = ApplyWithCurrentAccount
   for index in 0..<@syntax.effect_header_count(headers) {
     let (connection, resource) = match registered {
       Some(targets) => {
@@ -88,20 +118,13 @@ async fn NativeLocalFileEffectWork::require_effect_review_authority(
       resource,
       operation: "effect",
     }
-    let current = match policy.https_write {
-      Some(write) => write.authority.configured_https_write_account()
-      None =>
-        policy.current_local_account_in_original_read(
-          journal,
-          Some(request),
-          true,
-        )
-    }
-    guard current is Some(account) else { raise denied }
     let matched = match @authorization.evaluate_account(account, tuple) {
       Allow(_) => continue
       Deny(_) => raise denied
-      Delegate(matched) => matched
+      Delegate(matched) => {
+        route = WaitForEffectReview
+        matched
+      }
     }
     guard policy.source_decision(journal, request) is Some(owner) else {
       continue
@@ -130,6 +153,7 @@ async fn NativeLocalFileEffectWork::require_effect_review_authority(
       Ok(answer) => answer
       Err(issue) => raise issue
     }
+    // The Host callback can return after its selected reviewer was revoked.
     guard owner.matches(request, decision) &&
       journal.effect_decision_answerer(owner.principal) == Some(authority) &&
       @authorization.admit_host_answer(decision, answer)
@@ -137,4 +161,5 @@ async fn NativeLocalFileEffectWork::require_effect_review_authority(
       raise denied
     }
   }
+  route
 }

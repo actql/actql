@@ -537,7 +537,7 @@ test "approved HTTP response confirms a lost Write reply on the original fenced 
     )
     assert_true(staged is Some(_))
     let (_, before_lookup) = database.read_data_version().unwrap()
-    let observed = confirm_approved_effect_http_response_commit(
+    let observed = confirm_native_effect_http_response_commit(
       store, database, refused, staged,
     )
     assert_eq(observed is Ok(_), committed)

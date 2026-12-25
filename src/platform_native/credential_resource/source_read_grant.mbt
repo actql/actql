@@ -85,57 +85,7 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
   scope : NativeCredentialScope,
   max_uses : Int32,
 ) -> Result[NativeSourceReadGrant, NativeCredentialResourceIssue] {
-  guard max_uses > 0 && self.authority.admit_new_grants else {
-    return Err(AccessDenied)
-  }
-  let now = match
-    observe_credential_journal_clock(
-      self.database,
-      @env.now().reinterpret_as_int64(),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard now >= 0L && now <= 9223372036853875807L else {
-    return Err(TrustedClockRollback)
-  }
-  let authority = self.authority
-  let pending = @credential.prepare_grant(
-    authority.issuer_authority,
-    scope.principal,
-    scope.namespace_id,
-    scope.environment,
-    scope.site_key,
-    scope.site_generation,
-    scope.runtime_bundle_cid,
-    scope.connector_registration,
-    scope.connector_revision,
-    scope.resource_origin,
-    scope.operation,
-    scope.run_invocation_cid,
-    scope.task_attempt,
-    scope.dispatch_request_cid,
-    now + 900000L,
-    max_uses,
-  ).map_err(issue => Credential(issue))
-  let signed = pending.bind(grant => {
-    @credential.credential_grant_signature_preimage(grant)
-    .map_err(issue => Credential(issue))
-    .bind(preimage => (self.sign)(preimage).map_err(issue => Signature(issue)))
-    .bind(signature => {
-      @credential.prepare_credential_signature_envelope(
-        grant,
-        authority.key_id,
-        signature,
-      ).map_err(issue => Credential(issue))
-    })
-  })
-  let envelope = match signed {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let grant = match
-    admit_signed_native_credential_grant(self.library, envelope, [authority]) {
+  let (grant, envelope) = match self.sign_operation_grant(scope, max_uses) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -155,6 +105,79 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
     revision: None,
     returned: false,
   })
+}
+
+///|
+fn NativeSourceReadCredentialIssuer::sign_operation_grant(
+  self : Self,
+  scope : NativeCredentialScope,
+  max_uses : Int32,
+  valid_until~ : Int64? = None,
+) -> Result[
+  (
+    @credential.RemoteCredentialGrant,
+    @credential.RemoteCredentialSignatureEnvelope,
+  ),
+  NativeCredentialResourceIssue,
+] {
+  guard max_uses > 0 && self.authority.admit_new_grants else {
+    return Err(AccessDenied)
+  }
+  let now = match
+    observe_credential_journal_clock(
+      self.database,
+      @env.now().reinterpret_as_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard now >= 0L && now <= 9223372036853875807L else {
+    return Err(TrustedClockRollback)
+  }
+  let expires = now + 900000L
+  let expires = valid_until
+    .map(limit => Int64::min(expires, limit))
+    .unwrap_or(expires)
+  guard expires > now else { return Err(AccessDenied) }
+  let authority = self.authority
+  let pending = @credential.prepare_grant(
+    authority.issuer_authority,
+    scope.principal,
+    scope.namespace_id,
+    scope.environment,
+    scope.site_key,
+    scope.site_generation,
+    scope.runtime_bundle_cid,
+    scope.connector_registration,
+    scope.connector_revision,
+    scope.resource_origin,
+    scope.operation,
+    scope.run_invocation_cid,
+    scope.task_attempt,
+    scope.dispatch_request_cid,
+    expires,
+    max_uses,
+  ).map_err(issue => Credential(issue))
+  let signed = pending.bind(grant => {
+    @credential.credential_grant_signature_preimage(grant)
+    .map_err(issue => Credential(issue))
+    .bind(preimage => (self.sign)(preimage).map_err(issue => Signature(issue)))
+    .bind(signature => {
+      @credential.prepare_credential_signature_envelope(
+        grant,
+        authority.key_id,
+        signature,
+      ).map_err(issue => Credential(issue))
+    })
+  })
+  let envelope = match signed {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  admit_signed_native_credential_grant(self.library, envelope, [authority]).map(grant => {
+      (grant, envelope)
+    },
+  )
 }
 
 ///|

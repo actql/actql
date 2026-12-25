@@ -1643,6 +1643,8 @@ pub struct NativeConfirmedModelWaiting {
   // private fields
 }
 
+type NativeEffectCaptureHoldings
+
 pub(all) enum NativeFileEffectEvidenceIssue {
   Order
   Member(@effect_application.EffectMemberReceiptEvidenceIssue)
@@ -2150,6 +2152,7 @@ pub struct NativeLocalEffectComputation {
   mut _retained_receipt : @actql/actql/run_publication.PublicationContract?
   mut issuer : @actql/actql/run_publication.CapturedRunIssuancePreparation?
   mut _retained_captured : @actql/actql/run_publication.PublicationContract?
+  mut _retained_prepared_capture : @actql/actql/run_publication.PreparedCapturedEffectRun?
 }
 pub fn NativeLocalEffectComputation::close(Self) -> Unit
 
@@ -2622,6 +2625,8 @@ pub(all) struct NativeLocalFileEffectWork {
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
   mut source_review : NativeMockEffectReview?
+  mut _retained_direct_holdings : NativeEffectCaptureHoldings?
+  mut _retained_direct_publication : (@publication_store.Store, NativeFileEffectPublication)?
   read_lifetime : @checkpoint_runtime.EffectReadLifetime
   targets : Array[NativeLocalFileEffectTarget]
   keyed_reads : Array[@checkpoint_runtime.EffectReadGate[@client_local_host.ClientInstalledKeyedSourceRead]]
@@ -3176,6 +3181,7 @@ pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
 pub fn NativeLocalJournalCapture::defer_journal_observation(Self, () -> Unit) -> Bool
 pub fn NativeLocalJournalCapture::descriptor_cleanup_acknowledged(Self) -> Bool
+pub async fn[Cause] NativeLocalJournalCapture::drive_direct_effect_http_in_original_read(Self, NativeClientWorkFirstStart, @publication_store.Store, @run_publication_host.ClientDirectEffectLedgerPlan, @run_publication_host.ClientEffectDispatchClaim, (Self) -> Result[Unit, NativeClientRunJournalIssue], () -> Result[Unit, NativeClientRunJournalIssue], async (@effect_application.EffectLedgerEntry, (Self) -> Bool) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Cause, Int32) -> Result[@effect_application.EffectSendClaim[(@run_publication_host.ClientDirectEffectLedgerPlan, @run_publication_host.ClientDirectEffectHttpOutcome[Cause]), @effect_application.EffectRowAction], @run_publication_host.ClientDirectEffectHttpIssue[NativeLocalInitialHostAttestationIssue]]
 pub fn NativeLocalJournalCapture::enable_journal_observation(Self, run? : NativeInstalledRunObservation?) -> Bool
 pub fn NativeLocalJournalCapture::execution_site_in_original_read(Self) -> Result[NativeLocalExecutionSite?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::file_source_alias_visible_in_original_read(Self, String, LocalProjectMockSourceDeclaration, String) -> Bool
@@ -5372,6 +5378,8 @@ pub(all) struct NativeWholeModelResults {
 
 // Type aliases
 pub using @run_publication_host {type ClientCancellationJournalEncoding as NativeClientCancellationRecord}
+
+pub type NativeDirectEffectHttpSend[Cause] = async (@effect_application.EffectLedgerEntry, (NativeLocalJournalCapture) -> Bool) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise
 
 pub type NativeLocalAcceptedWork[Output, Failure] = async (NativeLocalAcceptedExecution) -> Result[Output, Failure] noraise
 

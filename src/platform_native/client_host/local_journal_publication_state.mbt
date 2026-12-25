@@ -101,7 +101,7 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
   request : @host.ClientRequestIdentity,
   observed : NativeLocalObservedRunState,
   now : Double,
-  settlement : NativeLocalEffectPublicationSettlement?,
+  settlement : NativeLocalEffectObservationSettlement?,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   guard observed.publisher.authority.capture is Some(capture) &&
     physical_equal(capture, self) &&
@@ -143,39 +143,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   }
   let capture = self.receiver.capture
   let retained = self.with_returned_business_stop_read(() => {
-    capture
-    .with_original_read(_ => {
-      capture.with_current_adoption_material_in_original_read((
-        host,
-        material,
-        operations,
-      ) => {
-        // The successful publication left this receipt on the same operation.
-        guard physical_equal(host, observed.host) else {
-          return Err(Journal(ForeignRun))
-        }
-        let journal = host.journal
-        let request = observed.request
-        let publisher = {
-          ..observed.publisher.authority,
-          material: Some(material),
-        }
-        let read = { ..observed.read_authority, material: Some(material), }
-        // The Save already confirmed the original Store receipt. This Write
-        // keeps its saved Manifest and only changes the control observation.
-        let current = () => {
-          publisher.current_for(journal, request) &&
-          (
-            read.purpose is WriteConfiguredHttps(_, _, _) ||
-            read.current_for(journal, request)
-          )
-        }
-        journal
-        .retain_model_values_stop(reference, observed, current, operations)
-        .map_err(issue => Journal(issue))
-      })
-    })
-    .bind(value => value)
+    capture.retain_published_run_stop_in_original_read(reference, observed, [])
   })
   match retained {
     Ok(stopped) => {
@@ -191,4 +159,49 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
     }
     Err(issue) => Err(issue)
   }
+}
+
+///|
+/// Both publications have returned their Work. Lend the original Journal to
+/// save the stop without replacing the already committed Result.
+fn NativeLocalJournalCapture::retain_published_run_stop_in_original_read(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  observed : NativeLocalObservedRunState,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
+) -> Result[NativeStoppedModelRun, NativeLocalAdoptionIssue] {
+  self
+  .with_original_read(_ => {
+    self.with_current_adoption_material_in_original_read((
+      host,
+      material,
+      operations,
+    ) => {
+      guard physical_equal(host, observed.host) else {
+        return Err(Journal(ForeignRun))
+      }
+      let journal = host.journal
+      let request = observed.request
+      let publisher = {
+        ..observed.publisher.authority,
+        material: Some(material),
+      }
+      let read = { ..observed.read_authority, material: Some(material), }
+      let current = () => {
+        publisher.current_for(journal, request) &&
+        (
+          read.purpose is WriteConfiguredHttps(_, _, _) ||
+          read.current_for(journal, request)
+        )
+      }
+      journal
+      .retain_published_run_stop(
+        reference, observed, current, operations, returned_source_credentials,
+      )
+      .map_err(issue => Journal(issue))
+    })
+  })
+  .bind(value => value)
 }

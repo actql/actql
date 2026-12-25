@@ -124,7 +124,7 @@ pub(all) struct NativeLocalFileEffectRunOutcome {
 
 ///|
 /// Run the accepted Effect from the adopted File Work. The checked occurrence
-/// selects its Model once; both paths publish the same kind of waiting review.
+/// selects its Model once. The original Work retains its Review or application.
 pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -178,6 +178,13 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
   } catch {
     failure => {
       guard started is Some((accepted, start, operation, store)) else {
+        raise failure
+      }
+      // A physical dispatch or publication may already have committed.
+      // The retained direct ledger owns recovery after this boundary.
+      if failure
+        is (DirectRegisteredApplication(_) | DirectRegisteredReceipts(_)) ||
+        self._retained_direct_publication is Some(_) {
         raise failure
       }
       self.read_lifetime.stop()
@@ -660,8 +667,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
 }
 
 ///|
-/// Advance the same accepted Effect through capture, computation and
-/// the waiting checkpoint. No approval or target mutation occurs here.
+/// Advance the same accepted Effect through capture and computation. The
+/// common commit decision selects Review or an authorized registered apply.
 async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -901,7 +908,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     ports,
     registered_targets~,
   )
-  self.require_effect_review_authority(
+  let commit_route = self.effect_commit_route_in_original_read(
     journal,
     operation,
     policy,
@@ -921,6 +928,24 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     progress,
     registered,
   )
+  if commit_route is ApplyWithCurrentAccount &&
+    registered is Some({ target: InstalledCreate(create), stop, .. }) {
+    self.apply_and_publish_direct_registered(
+      journal,
+      operation,
+      store,
+      installation,
+      policy,
+      submission.reference,
+      run,
+      create,
+      connector_recovery,
+      ports,
+      current,
+      stop,
+    )
+    return accepted
+  }
   match
     self.save_review_in_original_read(
       journal,

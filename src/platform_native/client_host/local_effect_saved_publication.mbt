@@ -224,9 +224,10 @@ fn NativeLocalPublisherBinding::fence_effect_publication(
   @native_publication.NativeRunPublicationIssue,
 ] {
   guard publisher.store.uses_combined_publication() &&
-    (publisher.operation, publisher.journal_operation)
-    is (Some(operation), Some(journal)) &&
-    physical_equal(operation, journal) else {
+    publisher.operation is Some(operation) &&
+    publisher.journal_operation
+    .map(journal => physical_equal(operation, journal))
+    .unwrap_or(true) else {
     return Err(@native_publication.CommitFenceUnavailable)
   }
   // Keep the physical transaction's result distinct from the original Read
@@ -268,6 +269,76 @@ fn NativeLocalPublisherBinding::fence_effect_publication(
       output.val.unwrap_or(Err(@native_publication.CommitFenceUnavailable))
     Err(_) => Err(@native_publication.CommitFenceUnavailable)
   }
+}
+
+///|
+/// Install the original writer for a first-start witness. Only the exact
+/// retained outcomes of its acknowledged dispatches may authorize commit.
+fn NativeLocalPublisherBinding::direct_effect_publication_service(
+  publisher : Self,
+  witness : NativeDirectEffectPublicationWitness,
+  limits : @checkpoint.WireLimits,
+  available : () -> Bool,
+  current : () -> Bool,
+) -> Result[
+  @native_publication.NativeRunPublicationService,
+  NativeLocalSavedEffectPublicationIssue,
+] {
+  let first = witness.first
+  let host = publisher.authority.host
+  guard physical_equal(host.journal, first.journal) &&
+    publisher.request == first.request &&
+    @publication.publication_contract_identity(publisher.definition) ==
+    first.definition_cid else {
+    return Err(Construction)
+  }
+  let live = () => {
+    if available() {
+      Ok(())
+    } else {
+      Err(NativeLocalSavedEffectPublicationIssue::Construction)
+    }
+  }
+  install_native_client_work_publication_service(
+    first.journal,
+    first.request,
+    publisher.definition,
+    current,
+    live,
+    publisher.store,
+    publisher.namespace_id,
+    _ => publisher.current(),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    original_host=Some(host),
+    original_operation=publisher.operation,
+    request_authorize=Some((context, facts) => {
+      publisher.authorize_request(context, facts)
+    }),
+    bind_original=Some(binding => {
+      if witness.ledger.matches_publication_binding(binding) {
+        Ok(())
+      } else {
+        Err(Construction)
+      }
+    }),
+    fence_original=Some((binding, _, borrowed) => {
+      publisher.fence_effect_publication(
+        host,
+        binding,
+        current,
+        (_, operations) => witness.matches_locked(operations),
+        borrowed,
+      )
+    }),
+  ).map_err(issue => {
+    match issue {
+      Work(issue) => issue
+      Journal(issue) => NativeLocalSavedEffectPublicationIssue::Journal(issue)
+      Service(issue) => Service(issue)
+    }
+  })
 }
 
 ///|
@@ -584,7 +655,35 @@ pub fn NativeLocalEffectResumeOriginal::settle_saved_publication_in_original_rea
       self.request,
       observed,
       now,
-      Some(settlement),
+      Some(ApprovedEffectObservation(settlement)),
+    )
+    .map_err(issue => NativeLocalPublisherBindingIssue::Adoption(issue))
+  })
+  .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
+}
+
+///|
+fn NativeDirectEffectPublicationWitness::settle_publication_in_original_read(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  observed : NativeLocalObservedRunState,
+  now : Double,
+) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue] {
+  let publisher = observed.publisher
+  guard publisher.authority.capture is Some(capture) else {
+    return Err(Construction)
+  }
+  publisher
+  .with_original_journal_read((_, _) => {
+    capture
+    .retain_run_state_on_capture(
+      publisher.authority.principal,
+      publisher.authority.connection,
+      reference,
+      self.first.request,
+      observed,
+      now,
+      Some(DirectEffectObservation(self)),
     )
     .map_err(issue => NativeLocalPublisherBindingIssue::Adoption(issue))
   })

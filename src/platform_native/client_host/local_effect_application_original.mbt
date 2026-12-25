@@ -368,10 +368,45 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
     original.ordered_row_key(member_index, row_ordinal) is Some(key) else {
     return Err(HostAttestationUnavailable)
   }
+  read.owner.capture.prepare_effect_application_row_basis(
+    original.materials,
+    original.preview,
+    original.scope,
+    key,
+    original.unit_definition_cid,
+    self.invocation_cid,
+    member_index,
+    row_ordinal,
+    canonical_request_cid,
+    retention_contract_cid,
+    () => read.owner.saved_approval_original_live(original) && !self.retired,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_effect_application_row_basis(
+  self : Self,
+  materials : @host.ClientEffectRunMaterials,
+  preview : @publication.EffectPreviewIdentity,
+  scope : @scope.LogicalRequestScope,
+  key : @effect.EffectDispatchKey,
+  unit_definition_cid : String,
+  invocation_cid : String,
+  member_index : Int32,
+  row_ordinal : Int32,
+  canonical_request_cid : String,
+  retention_contract_cid : String,
+  current : () -> Bool,
+) -> Result[
+  (
+    @effect.LogicalItemLocator,
+    @effect.EffectDispatchKey,
+    @effect.EffectLedgerBasis,
+  ),
+  NativeLocalInitialHostAttestationIssue,
+] {
   let headers = @checked.effect_program_static_headers(
-    @host.prepared_client_effect_computation_candidate(
-      original.materials.prepared,
-    ),
+    @host.prepared_client_effect_computation_candidate(materials.prepared),
   )
   let program = @syntax.effect_headers_owner(headers)
   // The existing compiled Unit getter copies only the outer Stage vector.
@@ -379,7 +414,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
   // returned ID remain original borrowed values. This vector dies before the
   // subsequent locator/hash construction peak, so its debit is not added twice.
   match
-    read.owner.capture.prepare_model_entry_construction(
+    self.prepare_model_entry_construction(
       None,
       additional_controls=Some({
         record_headers: 2L,
@@ -392,20 +427,15 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
     Ok(_) => ()
     Err(issue) => return Err(HostAttestationOriginal(issue))
   }
-  if !read.owner.saved_approval_original_live(original) || self.retired {
+  if !current() {
     return Err(HostAttestationUnavailable)
   }
-  let node = @host.client_effect_compilation_unit_id(
-    original.materials.compilation,
-  )
+  let node = @host.client_effect_compilation_unit_id(materials.compilation)
   // The same bounded locator codec has an explicit hashing-writer prelude:
   // max_item_bytes + 18 * max_name_bytes + 512, nodes + 8, depth + 2.
   // Names are already checked; 3 bytes per retained UTF16 unit bounds their
   // UTF8 representation without allocating an unbacked measurement buffer.
-  guard @publication.effect_preview_member_effect_id(
-      original.preview,
-      member_index,
-    )
+  guard @publication.effect_preview_member_effect_id(preview, member_index)
     is Some(effect_id) else {
     return Err(HostAttestationUnavailable)
   }
@@ -420,7 +450,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
     return Err(HostAttestationUnavailable)
   }
   match
-    read.owner.capture.prepare_model_entry_construction(
+    self.prepare_model_entry_construction(
       Some(locator_bytes.to_int()),
       nodes=item_nodes + 8,
       depth=item_depth + 2,
@@ -442,17 +472,17 @@ pub fn NativeLocalEffectResumeOriginal::prepare_application_row_in_original_read
   }
   // A constructor port may observe mutable lifetime. Keep the original
   // receiver current after it returns without repeating Account/clock/IO.
-  if !read.owner.saved_approval_original_live(original) || self.retired {
+  if !current() {
     return Err(HostAttestationUnavailable)
   }
   retained_effect_application_row_basis(
-    original.preview,
-    original.scope,
+    preview,
+    scope,
     key,
     program.id,
     node,
-    original.unit_definition_cid,
-    self.invocation_cid,
+    unit_definition_cid,
+    invocation_cid,
     member_index,
     row_ordinal,
     canonical_request_cid,

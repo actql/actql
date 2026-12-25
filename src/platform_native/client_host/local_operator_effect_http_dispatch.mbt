@@ -290,24 +290,16 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
         dispatching.logical_item_locator_cid,
       )
     ConfirmResponse(_, use_cid) => {
-      guard @sha.text_hex(
-          "actql-effect-confirmation-request/0.1\u{0}" +
-          use_cid +
-          "\u{0}" +
-          target.origin +
-          "\u{0}" +
-          request.operation +
-          "\u{0}" +
-          request.verb +
-          "\u{0}" +
-          request.path +
-          "\u{0}" +
+      guard registered_effect_confirmation_request_cid(
+          use_cid,
+          target.origin,
+          request,
           body_cid,
         )
-        is Ok(digest) else {
+        is Some(cid) else {
         return Err(Encoding)
       }
-      (use_cid, "sha256:" + digest, use_cid)
+      (use_cid, cid, use_cid)
     }
     CheckTarget(selected) => {
       // Scope each repeatable read to this claim, row and ordered occurrence.
@@ -755,6 +747,31 @@ pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
   RegisteredConfirmation(NativeRegisteredEffectRead[String, Cause])
+}
+
+///|
+fn registered_effect_confirmation_request_cid(
+  use_cid : String,
+  origin : String,
+  request : NativeOperatorEffectHttpRequest,
+  body_cid : String,
+) -> String? {
+  @sha.text_hex(
+    "actql-effect-confirmation-request/0.1\u{0}" +
+    use_cid +
+    "\u{0}" +
+    origin +
+    "\u{0}" +
+    request.operation +
+    "\u{0}" +
+    request.verb +
+    "\u{0}" +
+    request.path +
+    "\u{0}" +
+    body_cid,
+  )
+  .to_option()
+  .map(digest => "sha256:" + digest)
 }
 
 ///|

@@ -122,6 +122,60 @@ fn NativeLocalSavedEffectApprovalOriginal::final_materials(
 }
 
 ///|
+/// Admit the existing captured computation for both private Store custody and
+/// final evidence. This borrows the completed capture and its original Results.
+fn NativeLocalJournalCapture::prepare_direct_effect_final_materials(
+  self : Self,
+  original : NativeLocalEffectReviewMaterials,
+  prepared : @publication.PreparedCapturedEffectRun,
+  limits : @checkpoint.WireLimits,
+) -> Result[NativeFileEffectFinalMaterials, NativeLocalAdoptionIssue] {
+  let hold = self.prepare_model_entry_construction(
+    Some(limits.max_wire_bytes),
+    nodes=limits.max_nodes,
+    depth=limits.max_depth,
+    retain_output=true,
+  )
+  if hold is Err(issue) {
+    return Err(issue)
+  }
+  let definition = original.materials.run_definition
+  let computation = @publication.admit_retained_effectful_computation(
+    definition,
+    original.invocation,
+    original.definitions,
+    original.artifacts,
+    original.manifest,
+    original.receipt,
+    original.captured,
+    original.preview_identity,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    prepared=Some(prepared),
+  ).bind(value => value.with_result_payloads(original.snapshots))
+  match computation {
+    Ok(value) =>
+      Ok({
+        run_definition: definition,
+        invocation: original.invocation,
+        definitions: original.definitions,
+        artifacts: original.artifacts,
+        derivations: original.derivations,
+        orderings: original.orderings,
+        retentions: original.retentions,
+        manifest: original.manifest,
+        computation_receipt: original.receipt,
+        captured: original.captured,
+        preview: original.preview_identity,
+        computation: value,
+        limits,
+      })
+    Err(_) => Err(CustodyLost)
+  }
+}
+
+///|
 fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
   saved : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
@@ -168,7 +222,17 @@ fn NativeFileEffectPublication::prepare_effect_final_evidence(
     Ok(value) => value
     Err(issue) => return Err(Admission(issue))
   }
-  Ok({
+  Ok(saved.final_publication_evidence(material, final_evidence, receipt))
+}
+
+///|
+fn NativeFileEffectPublication::final_publication_evidence(
+  saved : Self,
+  material : NativeFileEffectFinalMaterials,
+  final_evidence : @publication.EffectfulFinalRunEvidence,
+  receipt : @publication.PublicationContract,
+) -> @native_publication.NativeEffectfulPublicationEvidence {
+  {
     final_evidence,
     run_definition: material.run_definition,
     invocation: material.invocation,
@@ -182,7 +246,37 @@ fn NativeFileEffectPublication::prepare_effect_final_evidence(
     manifest: material.manifest,
     receipt,
     captured_run: material.captured,
+  }
+}
+
+///|
+fn NativeFileEffectPublication::prepare_direct_effect_evidence(
+  saved : Self,
+  material : NativeFileEffectFinalMaterials,
+  receipts : @host.ClientDirectEffectReceipts,
+) -> Result[
+  @native_publication.NativeEffectfulPublicationEvidence,
+  NativeFileEffectEvidenceIssue,
+] {
+  let limits = material.limits
+  @publication.issue_retained_effectful_final_run_from_outcomes(
+    material.computation,
+    material.derivations,
+    material.orderings,
+    material.retentions,
+    receipts.outcomes,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  .map(evidence => {
+    saved.final_publication_evidence(
+      material,
+      evidence,
+      @publication.effectful_final_run_evidence_receipt(evidence),
+    )
   })
+  .map_err(issue => Admission(issue))
 }
 
 ///|

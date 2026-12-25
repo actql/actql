@@ -225,6 +225,121 @@ pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
 }
 
 ///|
+/// Lend a signed, one-use credential for the Host's acknowledged initial
+/// mutation. The fixed operation and exact body are checked by the ordinary
+/// resource service. Its durable use remains the fence for repeat I/O.
+pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_exchange(
+  self : Self,
+  scope : NativeCredentialScope,
+  operation : NativeCredentialOperation,
+  body : Bytes,
+  valid_until : Int64,
+  current : () -> Bool,
+  exchange : NativeLocalCredentialExchange[Cause],
+) -> Result[
+  NativeCredentialResponse,
+  @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
+] noraise {
+  if operation.verb is @http.Get {
+    return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied)))
+  }
+  self.observe_initial_effect_operation_request(
+    scope,
+    operation,
+    FixedPath(operation.path),
+    body,
+    valid_until,
+    current,
+    exchange,
+  )
+}
+
+///|
+/// A response-selected confirmation remains an ordinary declared read. Its
+/// caller lends the same adopted identity and a separate scoped one-use key.
+pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_confirmation(
+  self : Self,
+  scope : NativeCredentialScope,
+  operation : NativeCredentialOperation,
+  target : @io.CredentialReadTarget,
+  body : Bytes,
+  valid_until : Int64,
+  current : () -> Bool,
+  exchange : NativeLocalCredentialExchange[Cause],
+) -> Result[
+  NativeCredentialResponse,
+  @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
+] noraise {
+  self.observe_initial_effect_operation_request(
+    scope,
+    operation,
+    DeclaredReadTarget(target),
+    body,
+    valid_until,
+    current,
+    exchange,
+  )
+}
+
+///|
+async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_operation_request(
+  self : Self,
+  scope : NativeCredentialScope,
+  operation : NativeCredentialOperation,
+  target : NativeCredentialTargetSelection,
+  body : Bytes,
+  valid_until : Int64,
+  current : () -> Bool,
+  exchange : NativeLocalCredentialExchange[Cause],
+) -> Result[
+  NativeCredentialResponse,
+  @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
+] noraise {
+  if !current() {
+    return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied)))
+  }
+  let grant = match
+    self.sign_operation_grant(scope, 1, valid_until=Some(valid_until)) {
+    Ok((grant, _)) => grant
+    Err(issue) =>
+      return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue)))
+  }
+  let grant_cid = @credential.credential_grant_cid(grant)
+  let service = match
+    install_native_credential_resource_service_with_clock(
+      self.database,
+      None,
+      [operation],
+      original => {
+        original.grant_cid == grant_cid &&
+        original.request is Some(request) &&
+        request.verb == operation.verb &&
+        request.path == operation.path &&
+        request.body == body &&
+        current()
+      },
+      () => @env.now().reinterpret_as_int64(),
+      host_resolver=true,
+    ) {
+    Ok(service) => service
+    Err(issue) =>
+      return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue)))
+  }
+  observe_native_owned_credential_exchange(
+    service,
+    RemoteGrant(grant),
+    scope.dispatch_request_cid,
+    RemoteScope(scope),
+    target,
+    body,
+    current,
+    exchange,
+    allow_missing_target=false,
+    observe_body=_ => (),
+  ).map(value => value.0)
+}
+
+///|
 async fn[Cause, Observation] observe_native_owned_credential_exchange(
   service : NativeCredentialResourceService,
   grant : NativeOwnedCredentialGrant,

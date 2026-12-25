@@ -30,11 +30,64 @@ pub fn emit_effect_review_reference(
   preview_wire_cid : String,
   connector_recovery~ : Array[EffectConnectorRecovery] = [],
 ) -> Unit raise @encode.EncodeFailure {
+  emit_native_effect_capture_reference(
+    writer,
+    request,
+    definition,
+    invocation,
+    definitions,
+    artifacts,
+    derivations,
+    orderings,
+    retentions,
+    schema_wires,
+    codec_cids,
+    manifest,
+    receipt,
+    captured,
+    authoring_cid,
+    preview_wire_cid,
+    connector_recovery,
+    review_projection_cid=Some(review_projection_cid),
+  )
+}
+
+///|
+/// The installed direct continuation borrows all the same checked capture
+/// references without a Review or approval projection.
+pub fn emit_native_effect_capture_reference(
+  writer : @encode.Writer,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : Array[@publication.PublicationContract],
+  artifacts : Array[@publication.PublicationContract],
+  derivations : Array[@publication.PublicationContract],
+  orderings : Array[@publication.PublicationContract],
+  retentions : Array[@publication.PublicationContract],
+  schema_wires : Array[String],
+  codec_cids : Array[String],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured : @publication.PublicationContract,
+  authoring_cid : String,
+  preview_wire_cid : String,
+  connector_recovery : Array[EffectConnectorRecovery],
+  review_projection_cid~ : String? = None,
+) -> Unit raise @encode.EncodeFailure {
+  let (version, provider) = match review_projection_cid {
+    Some(_) =>
+      (
+        "actql-native-local-effect-review-reference/0.1", "native-local-project-mock",
+      )
+    None =>
+      ("actql-native-local-effect-capture-reference/0.1", "native-local-effect")
+  }
   @encode.begin_object(writer)
   for
     (key, value) in [
-      ("version", "actql-native-local-effect-review-reference/0.1"),
-      ("provider", "native-local-project-mock"),
+      ("version", version),
+      ("provider", provider),
       ("request_scope_cid", @host.client_request_scope_cid(request)),
       ("authority_scope_cid", @host.client_request_authority_scope_cid(request)),
       ("request_id", @host.client_request_caller_id(request)),
@@ -49,12 +102,16 @@ pub fn emit_effect_review_reference(
         @publication.publication_contract_json(receipt),
       ),
       ("captured_run_cid", @publication.publication_contract_identity(captured)),
-      ("review_projection_cid", review_projection_cid),
-      ("authoring_context_cid", authoring_cid),
     ] {
     @encode.key(writer, key)
     @encode.string_value(writer, value)
   }
+  if review_projection_cid is Some(cid) {
+    @encode.key(writer, "review_projection_cid")
+    @encode.string_value(writer, cid)
+  }
+  @encode.key(writer, "authoring_context_cid")
+  @encode.string_value(writer, authoring_cid)
   @encode.key(writer, "preview_wire_cid")
   @encode.string_value(writer, preview_wire_cid)
   @encode.key(writer, "result_definition_wires")

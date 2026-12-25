@@ -130,7 +130,7 @@ fn NativeClientRunJournal::retain_observed_run_state(
   observed : NativeLocalObservedRunState,
   authority : NativeLocalPolicyAuthority,
   operations~ : NativeClientJournalOperationAccess,
-  settlement~ : NativeLocalEffectPublicationSettlement? = None,
+  settlement~ : NativeLocalEffectObservationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let publication_current = () => {
@@ -181,7 +181,7 @@ fn NativeClientRunJournal::retain_observed_run_state(
       if run.publication_binding != publication.binding {
         return Err(ForeignRun)
       }
-      if settlement is Some(effect) {
+      if settlement is Some(ApprovedEffectObservation(effect)) {
         if !(effect.current)() {
           return Err(AuthorizationDenied)
         }
@@ -197,6 +197,16 @@ fn NativeClientRunJournal::retain_observed_run_state(
         match self.require_file_effect_completion_locked(run, effect, reads) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
+        }
+      }
+      if settlement is Some(DirectEffectObservation(witness)) {
+        // The Store commit and this observation are separate Writes. The
+        // publication receipt must still belong to this exact Run and witness.
+        guard physical_equal(witness.first.journal, self) &&
+          @publication.publication_contract_identity(observed.receipt) ==
+          witness.final_receipt_cid &&
+          witness.matches_locked(operations) else {
+          return Err(CustodyLost)
         }
       }
       let saved = match
@@ -228,8 +238,8 @@ fn NativeClientRunJournal::retain_observed_run_state(
         return Err(CustodyLost)
       }
       match settlement {
-        None => Ok(saved)
-        Some(effect) =>
+        None | Some(DirectEffectObservation(_)) => Ok(saved)
+        Some(ApprovedEffectObservation(effect)) =>
           self
           .finish_file_effect_resume_locked(
             run,
@@ -253,12 +263,15 @@ pub struct NativeStoppedModelRun {
 }
 
 ///|
-fn NativeClientRunJournal::retain_model_values_stop(
+fn NativeClientRunJournal::retain_published_run_stop(
   self : Self,
   reference : NativeClientSubmissionReference,
   observed : NativeLocalObservedRunState,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
 ) -> Result[NativeStoppedModelRun, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
@@ -291,6 +304,7 @@ fn NativeClientRunJournal::retain_model_values_stop(
           saved.original,
           current,
           operations,
+          returned_source_credentials~,
         )
         .bind(saved => {
           guard saved.original is Some(state) else { return Err(CustodyLost) }
@@ -311,6 +325,9 @@ fn NativeClientRunJournal::retain_stopped_published_state_locked(
   original : @host.ClientRunStateOriginal,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
+  returned_source_credentials~ : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ] = [],
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard original.original_manifest() is Some(manifest) else {
     return Err(CustodyLost)
@@ -326,7 +343,7 @@ fn NativeClientRunJournal::retain_stopped_published_state_locked(
     current,
     operations~,
     control=Some(control),
-    returned_source_credentials=[],
+    returned_source_credentials~,
   )
 }
 
@@ -588,7 +605,7 @@ fn NativeLocalHostConnection::retain_submitted_run_state_with_operations(
   now : Double,
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
-  settlement~ : NativeLocalEffectPublicationSettlement? = None,
+  settlement~ : NativeLocalEffectObservationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   if !physical_equal(observed.host, self) ||
     @host.client_request_identity_relation(observed.request, request) !=

@@ -661,7 +661,7 @@ pub fn NativeLocalPolicyAuthority::belongs_to_original_run_read(
 }
 
 ///|
-fn NativeLocalPolicyAuthority::belongs_to_original_read(
+fn NativeLocalPolicyAuthority::belongs_to_original_read_owner(
   self : Self,
   capture : NativeLocalJournalCapture,
 ) -> Bool {
@@ -669,7 +669,15 @@ fn NativeLocalPolicyAuthority::belongs_to_original_read(
   self.capture is Some(original) &&
   physical_equal(original, capture) &&
   capture.opening is JournalAcquired(host) &&
-  physical_equal(self.host, host) &&
+  physical_equal(self.host, host)
+}
+
+///|
+fn NativeLocalPolicyAuthority::belongs_to_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+) -> Bool {
+  self.belongs_to_original_read_owner(capture) &&
   (match self.configured_read_account {
     None => true
     Some(expected) =>
