@@ -1357,7 +1357,7 @@ const run = async () => {
   let execution;
   let damaged;
   let expired;
-  const indexRefusal = {code: mode === 'local' ? 'ResultReadFailed' : 'ClientHostFailure', rowsYielded: 0};
+  const indexRefusal = {code: 'ResultReadFailed', rowsYielded: 0};
   if (phase === 'submit') {
     const source = await readFile(program, 'utf8');
     const check = await client.check(JSON.parse(source), {kind: 'program', scope: 'bound_input'});
