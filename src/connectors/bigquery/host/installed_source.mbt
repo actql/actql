@@ -1,0 +1,254 @@
+///|
+pub let bigquery_source_profile_version : String = "actql-installed-bigquery-source/0.1"
+
+///|
+let bigquery_adopted_limit_fields : Array[String] = [
+  "maxFields", "maxNameBytes", "maxSchemaBytes", "maxTotalRows", "timeoutMs", "pollDelayMs",
+  "maximumBytesBilled",
+]
+
+///|
+fn bigquery_source_fields(
+  profile : @local.InstalledHttpSourceProfile,
+) -> Result[
+  (@decode.ObjectView, String),
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  guard profile.fields([
+      "connectorId", "resource", "project", "dataset", "table", "location", "metadataPath",
+      "queryAliases",
+    ])
+    is Ok(fields) &&
+    @local.installed_http_source_absolute_path(fields, "metadataPath")
+    is Some(path) else {
+    return Err(Profile)
+  }
+  Ok((fields, path))
+}
+
+///|
+pub fn bigquery_source_selected_files(
+  profile : @local.InstalledHttpSourceProfile,
+) -> Result[Array[String], @local.InstalledHttpSourceInstallationIssue] {
+  bigquery_source_fields(profile).map(value => [value.1])
+}
+
+///|
+fn bigquery_job_operations(
+  project_component : String,
+) -> FixedArray[@local.InstalledHttpSourceOperation] {
+  let project = "/bigquery/v2/projects/" + project_component
+  let submit : @local.InstalledHttpSourceOperation = {
+    name: bigquery_sql_read_operation,
+    route: FixedPath(project + "/jobs", ExactPath),
+    verb: JsonPost,
+    metadata: NoMetadataAuthorization,
+    request_headers: [
+      ("content-type", "application/json"),
+      ("user-agent", "actql-bigquery/0.1"),
+    ],
+    response_headers: ["content-encoding"],
+  }
+  let observe = {
+    ..submit,
+    route: FixedPath(project + "/jobs", ChildPath),
+    verb: @local.InstalledHttpSourceMethod::Get,
+    request_headers: [("user-agent", "actql-bigquery/0.1")],
+  }
+  FixedArray::from_array([
+    submit,
+    observe,
+    { ..observe, route: FixedPath(project + "/queries", ChildPath), },
+  ])
+}
+
+///|
+pub fn admit_bigquery_http_source(
+  adoption : @local.InstalledHttpSourceAdoption,
+  _ : @local.InstalledHttpSourceSiteRead,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  let profile = adoption.profile
+  let (fields, path) = match bigquery_source_fields(profile) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
+    @decode.nonempty_text_field(fields, "resource") is Some(resource) &&
+    @decode.nonempty_text_field(fields, "project") is Some(project) &&
+    @decode.nonempty_text_field(fields, "dataset") is Some(dataset) &&
+    @decode.nonempty_text_field(fields, "table") is Some(table) &&
+    @decode.nonempty_text_field(fields, "location") is Some(location) &&
+    adoption.files.get(path) is Some(file) &&
+    @decode.closed_object(file.cursor, [
+      "version", "connectorId", "resource", "project", "dataset", "table", "location",
+      "apiOrigin", "body",
+    ])
+    is Ok(metadata) &&
+    @decode.nonempty_text_field(metadata, "version") ==
+    Some("actql-bigquery-read-metadata/0.1") &&
+    @decode.nonempty_text_field(metadata, "connectorId") == Some(connector_id) &&
+    @decode.nonempty_text_field(metadata, "resource") == Some(resource) &&
+    @decode.nonempty_text_field(metadata, "project") == Some(project) &&
+    @decode.nonempty_text_field(metadata, "dataset") == Some(dataset) &&
+    @decode.nonempty_text_field(metadata, "table") == Some(table) &&
+    @decode.nonempty_text_field(metadata, "location") == Some(location) &&
+    @decode.nonempty_text_field(metadata, "apiOrigin") == Some(adoption.origin) &&
+    @decode.nonempty_text_field(metadata, "body") is Some(encoded) else {
+    return Err(Profile)
+  }
+  guard profile.dimensions is Some(size) &&
+    profile.list_limits(bigquery_adopted_limit_fields) is Ok(limits) &&
+    @local.installed_http_source_positive_int(limits, "maxFields")
+    is Some(max_fields) &&
+    @local.installed_http_source_positive_int(limits, "maxNameBytes")
+    is Some(max_name_bytes) &&
+    @local.installed_http_source_positive_int(limits, "maxSchemaBytes")
+    is Some(max_schema_bytes) &&
+    @local.installed_http_source_positive_int(limits, "maxIdentityBytes")
+    is Some(max_job_bytes) &&
+    @local.installed_http_source_positive_int(limits, "maxCursorBytes")
+    is Some(max_page_token_bytes) &&
+    @decode.lookup(limits, "maxTotalRows") is Some(raw_total) &&
+    @decode.safe_integer(raw_total) is Ok(max_total_rows) &&
+    max_total_rows >= size.page_size.to_int64() &&
+    @decode.lookup(limits, "timeoutMs") is Some(raw_timeout) &&
+    @decode.int32(raw_timeout) is Ok(timeout) &&
+    timeout >= 0 &&
+    @decode.lookup(limits, "pollDelayMs") is Some(raw_poll) &&
+    @decode.int32(raw_poll) is Ok(poll) &&
+    poll >= 0 &&
+    @decode.nonempty_text_field(limits, "maximumBytesBilled")
+    is Some(raw_maximum) &&
+    @scalar.read_decimal_int64(raw_maximum) is Ok(maximum) &&
+    maximum > 0L &&
+    maximum.to_string() == raw_maximum &&
+    size.request_bytes > 0 &&
+    @local.installed_http_source_route_component(profile, project)
+    is Ok(project_component) &&
+    @local.installed_http_source_route_component(profile, location) is Ok(_) else {
+    return Err(Limits)
+  }
+  let description_limits : @catalog.DescriptionLimits = {
+    max_bytes: size.response_bytes,
+    max_nodes: size.response_nodes,
+    max_depth: size.response_depth,
+    max_fields,
+    max_name_bytes,
+    max_schema_bytes,
+  }
+  let declaration_limits : @rows.RowDeclarationLimits = {
+    max_bytes: size.declaration_bytes,
+    max_nodes: size.declaration_nodes,
+    max_depth: size.response_depth,
+    max_views: 1,
+    max_fields,
+  }
+  let wire = match
+    adoption.decode_base64_body(encoded, description_limits.max_bytes, (
+      bytes,
+      units,
+    ) => {
+      @catalog.read_declaration_construction_capacity(
+        bytes,
+        units,
+        project.length() + dataset.length() + table.length(),
+        resource.length(),
+        connector_id.length(),
+        "bigquery/0.1".length(),
+        description_limits,
+        declaration_limits,
+      )
+    }) {
+    Ok(value) => value
+    Err(Capacity | BodyLimit) => return Err(Limits)
+    Err(InvalidEncoding) => return Err(Profile)
+  }
+  guard @catalog.table_target(project, dataset, table, max_name_bytes)
+    is Ok(target) &&
+    @catalog.project_table_description(target, wire, description_limits)
+    is Ok(description) else {
+    return Err(Profile)
+  }
+  let columns = Array::makei(@catalog.description_column_count(description), index => {
+    @catalog.column_name(
+      @catalog.description_column(description, index).unwrap(),
+    )
+  })
+  guard @catalog.prepare_read_projection(
+      description, columns, description_limits,
+    )
+    is Ok(full) &&
+    @catalog.generate_read_declaration(
+      full, resource, connector_id, "bigquery/0.1", declaration_limits,
+    )
+    is Ok(declaration) else {
+    return Err(Profile)
+  }
+  let query_limits : @catalog.QueryLimits = {
+    description: description_limits,
+    max_rows: size.page_size,
+    max_total_rows,
+    max_value_nodes: size.value_nodes,
+    max_value_text_bytes: size.value_text_bytes,
+    max_job_bytes,
+    max_page_token_bytes,
+  }
+  @local.admit_installed_projected_http_async_query(
+    adoption,
+    {
+      catalog: AdoptedDeclaration(declaration),
+      authentication: @http.rest_bearer_auth(),
+      operations: bigquery_job_operations(project_component),
+      quota_refusal: None,
+      max_page_size: None,
+    },
+    selection => {
+      guard selection.target_resource() == Some(resource) &&
+        selection.columns() is Some(names) &&
+        @catalog.prepare_read_projection(description, names, description_limits)
+        is Ok(projection) &&
+        @catalog.query_job_for_acquisition(
+          project,
+          location,
+          selection.invocation_cid,
+          max_job_bytes,
+        )
+        is Ok(job) &&
+        @read.prepare_job_transport(
+          projection,
+          job,
+          maximum,
+          size.page_size,
+          timeout,
+          size.request_bytes,
+        )
+        is Ok(transport) else {
+        return Err(InvalidResponse)
+      }
+      let contracts = []
+      for index in 0..<names.length() {
+        guard selection.column_contract(index) is Some(contract) else {
+          return Err(InvalidResponse)
+        }
+        contracts.push(contract)
+      }
+      Ok(
+        bigquery_installed_job_codec(
+          transport,
+          projection,
+          job,
+          contracts,
+          query_limits,
+          poll.to_int64(),
+        ),
+      )
+    },
+    metadata_limit_fields=bigquery_adopted_limit_fields,
+  ).map(definition => {
+    ..@local.installed_http_source_admission(definition),
+    keyless_resource: Some(resource),
+  })
+}

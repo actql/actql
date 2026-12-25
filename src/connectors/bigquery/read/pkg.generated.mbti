@@ -3,6 +3,7 @@ package "actql/actql/connectors/bigquery/read"
 
 import {
   "actql/actql/client_row_source_host",
+  "actql/actql/connector_io",
   "actql/actql/connectors/bigquery/catalog",
   "actql/actql/physical_resources",
   "actql/actql/query_planning",
@@ -69,6 +70,8 @@ pub fn next_job_request(JobRead) -> Result[JobRequest?, JobIssue]
 pub fn prepare_declared_read(@catalog.TableDescription, @client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, String, String, @catalog.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[PreparedRead, ReadIssue]
 
 pub fn prepare_job_read(Read, Int64, Int32, Int32, Int32, Int32) -> Result[JobRead, JobIssue]
+
+pub fn prepare_job_transport(@catalog.ReadProjection, @catalog.QueryJob, Int64, Int32, Int32, Int32) -> Result[JobTransport, JobIssue]
 
 pub fn prepared_read_acquisition(PreparedRead) -> @client_row_source_host.RowAcquisition
 
@@ -146,6 +149,12 @@ pub struct JobRequest {
 pub struct JobResponse {
   // private fields
 }
+
+pub struct JobTransport {
+  // private fields
+}
+pub fn JobTransport::observation(Self, Bytes, @catalog.QueryLimits) -> Result[(Bool, Bool), JobIssue]
+pub fn JobTransport::request(Self, @connector_io.AsyncQueryPhase[String?]) -> Result[(String, String, String?), JobIssue]
 
 pub struct PreparedRead {
   // private fields

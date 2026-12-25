@@ -56,6 +56,21 @@ pub fn query_job_reference(value : QueryJob) -> (String, String, String) {
 }
 
 ///|
+/// The adopted selection supplies the original Run/occurrence CID before the
+/// submit. This is the provider's Job name and carries no send authority.
+pub fn query_job_for_acquisition(
+  project : String,
+  location : String,
+  invocation_cid : String,
+  max_job_bytes : Int32,
+) -> Result[QueryJob, QueryIssue] {
+  let digest = @sha.hex(
+    @utf8.encode("actql-bigquery-job/0.1:" + invocation_cid),
+  )
+  query_job(project, "actql_" + digest, location, max_job_bytes)
+}
+
+///|
 pub fn prepare_query_job_material(
   projection : ReadProjection,
   job : QueryJob,

@@ -39,3 +39,15 @@ test "query Job material is bounded before it can become a request candidate" {
   )
   assert_true(prepare_query_job_material(projection, qjob(), 0L, 4096) is Ok(_))
 }
+///|
+test "the original acquisition fixes the BigQuery Job before its first submit" {
+  let job = invocation => {
+    query_job_for_acquisition("acme-project", "EU", invocation, 1024).unwrap()
+  }
+  let first = query_job_reference(job("original acquisition"))
+  assert_eq(query_job_reference(job("original acquisition")), first)
+  let (_, id, _) = first
+  assert_true(id.has_prefix("actql_"))
+  assert_eq(id.length(), 70)
+  assert_true(query_job_reference(job("a different Run acquisition")) != first)
+}

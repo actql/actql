@@ -188,3 +188,19 @@ test "INT64 result metadata cannot replace the original contract with number dec
     )
   }
 }
+///|
+test "BigQuery typed pages bind cells to the adopted destination contract" {
+  let fields = [field("n", "INT64", mode=Some("REQUIRED"))]
+  let original = qprojection(fields)
+  let admitted = @contract.primitive(@contract.Signed64Type, nullable=false)
+  let body = qbody(fields, [qrow([Json("9223372036854775807")])])
+  let page = project_query_page(
+    original, qjob(), body, qlimits(), column_contracts=[admitted],
+  ).unwrap()
+  let checked = query_page_cell(page, 0, 0).unwrap()
+  assert_true(physical_equal(checked.contract, admitted))
+  assert_true(checked.value is @admitted.Signed64(9223372036854775807L))
+  assert_true(project_query_page(
+    original, qjob(), body, qlimits(), column_contracts=[],
+  ) is Err(InvalidQueryResponse))
+}

@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/connectors/bigquery/host"
+
+import {
+  "actql/actql/client_local_host",
+  "actql/actql/connectors/bigquery/catalog",
+  "actql/actql/connectors/bigquery/read",
+  "actql/actql/value_contract",
+}
+
+// Values
+pub fn admit_bigquery_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub fn bigquery_installed_job_codec(@read.JobTransport, @catalog.ReadProjection, @catalog.QueryJob, Array[@value_contract.Contract], @catalog.QueryLimits, Int64) -> @client_local_host.InstalledHttpAsyncQueryCodec[@client_local_host.InstalledHttpSourceCodecIssue]
+
+pub let bigquery_source_profile_version : String
+
+pub fn bigquery_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
+
+pub let bigquery_sql_read_operation : String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
