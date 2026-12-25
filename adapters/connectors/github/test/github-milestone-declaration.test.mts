@@ -4,9 +4,9 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
 import {checked} from '../../../host-common/runtime-result.mjs';
-import type {restoreGitHubDeclaration} from '../host/installed-github-source.mjs';
+import type {HttpPublicationRuntime as Common} from '../../../host-node/installed-source-publication.mjs';
+import {restoreGitHubDeclaration} from './github-publication.fixture.mjs';
 
-type Common = Parameters<typeof restoreGitHubDeclaration>[0];
 type View = Readonly<{resource: string; fields: readonly string[]; facts_wire: string}>;
 type Declared = Readonly<{catalog_cid: string; views: readonly View[]; contracts: readonly string[]}>;
 type Contract = Readonly<{kind: string; body: Readonly<{fields: Readonly<Record<string, unknown>>}>}>;
@@ -18,6 +18,11 @@ test('the normal GitHub declaration admits a nullable milestone title', async ()
   const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
     'github-original', 'github', 'github/0.1', wire, undefined));
   const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as Declared;
+  const provider = await import(new URL(
+    '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href);
+  const published = restoreGitHubDeclaration(moon, provider, 'github-original', declared.catalog_cid);
+  assert.equal(moon.clientProgramRowSourceDeclarationJson(published.declaration),
+    moon.clientProgramRowSourceDeclarationJson(original));
   assert.ok(declared.views[0].fields.includes('milestone'));
   const schemas = declared.contracts.map(JSON.parse as (text: string) => Contract)
     .filter(contract => contract.kind === 'carrier_schema');

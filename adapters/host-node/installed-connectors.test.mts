@@ -115,7 +115,11 @@ test('installed profile selection refuses invalid injected runtimes before borro
   ] as const;
   for (const {role, code, version} of scenarios) {
     const profile = {version};
-    assert.equal((await installedBuiltinConnectorForProfile(installedConnectors, role, profile, undefined)).name, 'github');
+    assert.equal((await installedBuiltinConnectorForProfile(
+      installedConnectors, role, profile, undefined, 'publication')).name, 'github');
+    if (role === 'source') {
+      await assert.rejects(installedBuiltinConnectorForProfile(installedConnectors, role, profile, runtime), {code});
+    }
     for (const entry of installedConnectors) {
       const selected = entry[role];
       if (selected !== undefined) assert.strictEqual(await installedBuiltinConnectorForProfile(
@@ -132,7 +136,7 @@ test('installed profile selection refuses invalid injected runtimes before borro
       {get [select]() { return unexpected(); }},
       new Proxy({}, {get: unexpected, getOwnPropertyDescriptor: unexpected}),
     ]) {
-      await assert.rejects(installedBuiltinConnectorForProfile(installedConnectors, role, profile, invalid), {code});
+      await assert.rejects(installedBuiltinConnectorForProfile(installedConnectors, role, profile, invalid, 'publication'), {code});
     }
   }
 });

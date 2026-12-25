@@ -60,6 +60,8 @@ pub fn prepared_published_request_copy_geometry(PreparedPublishedQueryEnvironmen
 
 pub fn prepared_published_required_catalog(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment) -> Result[@program_check.PreparedSourceCatalog, PreparedPublicationIssue]
 
+pub async fn[Grant, Reply, Prepared, Output, Cause] publish_http_source(HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause], () -> Cause, (Cause, Cause) -> Cause) -> Result[Output, Cause]
+
 pub fn published_command_targets(@program_check.CheckEnvironment, String) -> Result[@query_program.CommandTargetPublication?, PublicationIssue]
 
 pub fn published_store_targets(@program_check.CheckEnvironment, String) -> Result[@query_program.StoreTargetPublication?, PublicationIssue]
@@ -98,6 +100,15 @@ pub(all) struct AdoptedStoreCommandDeclaration {
   catalog_member_cid : String
   resource_kind : String
   resource_wire : String
+}
+
+pub(all) struct HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause] {
+  authorize : async () -> Result[Grant?, Cause]
+  send : async (Grant) -> Result[Reply, Cause]
+  observe : async (Reply) -> Result[Prepared, Cause]
+  save : async (Reply, Prepared) -> Result[Output, Cause]
+  close : async () -> Result[Unit, Cause]
+  retain : async (Cause) -> Result[Cause, Cause]
 }
 
 pub struct InstallationPreparationRead[T] {

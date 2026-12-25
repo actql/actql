@@ -8,12 +8,14 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {publishInstalledGitHubSource, readGitHubPublication, INSTALLED_GITHUB_SITE_VERSION,
-  INSTALLED_GITHUB_SOURCE_VERSION} from '../host/installed-github-source.mjs';
+import {publishHttpSourceDeclaration} from '../../../host-node/installed-source-publication.mjs';
+import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
+import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
+  githubRegistration, type GitHubPublication} from './github-publication.fixture.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import type {TestContext} from 'node:test';
 
-type Options = Parameters<typeof publishInstalledGitHubSource>[1];
+type Options = Parameters<typeof publishHttpSourceDeclaration>[1];
 type Failure = Readonly<{
   code: string; primaryFailure: Readonly<{code: string}>; cleanupPending?: boolean;
   cleanupHandle?: Readonly<{status(): Readonly<{owners: readonly string[]; pending: boolean}>; retry(): Promise<unknown>}>;
@@ -44,9 +46,10 @@ async function setup(t: TestContext, outcome: 'allow' | 'deny') {
         exclusions: [], principal: {all: true},
         connection: {any_of: [`github:${new URL(api.origin).host}/octocat/hello`]},
         resource: {any_of: ['issues']}, operation: {any_of: ['read']}}]})};
-  return {root, profile, api, publish: () => publishInstalledGitHubSource(profile,
+  return {root, profile, api, publish: async () => (await publishHttpSourceDeclaration(profile,
     {root: join(root, 'state'), principalId: userInfo().username, moon, providerMoon,
-      runtimeBundleCid: `sha256:${'a'.repeat(64)}`, resolveSecret: async () => 'test-only-token'})};
+      runtimeBundleCid: `sha256:${'a'.repeat(64)}`, installation: githubRegistration,
+      resolveSecret: async () => 'test-only-token'})).publication as GitHubPublication};
 }
 
 // Inject before the real close, preserving the exact original DatabaseSync
@@ -136,10 +139,7 @@ test('GitHub publication read retains the original FD when malformed JSON and cl
   const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-read-cleanup-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const path = join(root, 'publication.json');
-  const site = {apiOrigin: 'https://github.invalid', owner: 'octocat', repo: 'hello'};
-  const read = () => readGitHubPublication(
-    {connectorId: 'github-original', publicationPath: path} as Parameters<typeof readGitHubPublication>[0],
-    site as Parameters<typeof readGitHubPublication>[1], providerMoon);
+  const read = async () => JSON.parse(await readBoundedConfigurationText(path, {maxBytes: 1024 * 1024}));
   const closeCause = new Error('original publication FD close failed');
   const open = fs.open;
   let handle: Awaited<ReturnType<typeof open>> | undefined;
@@ -164,8 +164,7 @@ test('GitHub publication read retains the original FD when malformed JSON and cl
   syncBuiltinESMExports();
   try {
     await writeFile(path, '{"incomplete":');
-    await assert.rejects(read(), (error: Error & {code?: string}) =>
-      error.code === 'GitHubPublicationMissing' && error.cause instanceof SyntaxError);
+    await assert.rejects(read(), SyntaxError);
     assert.equal(opens, 1);
     assert.equal(closes, 1);
 
@@ -175,8 +174,7 @@ test('GitHub publication read retains the original FD when malformed JSON and cl
       (error: unknown) => error as Error & {code: string; cleanupPending: boolean;
         cleanupHandle: {primaryFailure: unknown; retry(): Promise<{pending: boolean}>}},
     );
-    assert.equal(failure.code, 'GitHubPublicationMissing');
-    assert.equal(failure.cause, closeCause);
+    assert.equal(failure, closeCause);
     assert.equal(failure.cleanupHandle.primaryFailure, closeCause);
     assert.equal(failure.cleanupPending, true);
     assert.equal(opens, 2);
@@ -193,31 +191,5 @@ test('GitHub publication read retains the original FD when malformed JSON and cl
     fs.open = open;
     syncBuiltinESMExports();
     await handle?.close();
-  }
-});
-
-test('GitHub publication read rejects missing or mistyped repository identity and Catalog fields', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-decoding-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const path = join(root, 'publication.json');
-  const site = {apiOrigin: 'https://github.invalid', owner: 'octocat', repo: 'hello'};
-  const profile = {connectorId: 'github-original', publicationPath: path};
-  const identity = {id: 1, node_id: 'R_original'};
-  const publication = {...site, version: 'actql-github-publication/0.1',
-    connectorId: profile.connectorId, catalogCid: 'sha256:' + 'a'.repeat(64), repository: identity};
-  const read = () => readGitHubPublication(profile as Parameters<typeof readGitHubPublication>[0],
-    site as Parameters<typeof readGitHubPublication>[1], providerMoon);
-  await writeFile(path, JSON.stringify({...publication, ignored: 'extra'}));
-  assert.deepEqual(await read(), publication);
-  for (const patch of [
-    {repository: {node_id: identity.node_id}},
-    {repository: {...identity, id: '1'}},
-    {repository: {id: identity.id}},
-    {repository: {...identity, node_id: 1}},
-    {catalogCid: undefined},
-    {catalogCid: 1},
-  ]) {
-    await writeFile(path, JSON.stringify({...publication, ...patch}));
-    await assert.rejects(read(), {code: 'InvalidGitHubPublication'});
   }
 });

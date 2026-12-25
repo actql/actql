@@ -1,10 +1,6 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "actql/actql/connectors/github/host_node"
 
-import {
-  "moonbitlang/core/async/js_async",
-}
-
 // Values
 pub fn github_api_version() -> String
 
@@ -14,15 +10,9 @@ pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> Stri
 
 pub fn github_classify_failure_json__js(Int32, FixedArray[String], FixedArray[String]) -> String
 
-pub fn github_decode_installed_site(String, (String) -> Bool) -> String
-
-pub fn github_publish_repository(String, String, String, String, String, PublicationPorts) -> @js_async.Promise[PublicationOutput]
-
 pub fn github_rate_limit_basis_json(Array[String], Array[String]) -> String
 
 pub fn github_rate_limit_basis_json__js(FixedArray[String], FixedArray[String]) -> String
-
-pub fn github_read_repository_publication(String, String, String, String, String, (String, Int32, (String) -> DecodedPublication) -> @js_async.Promise[DecodedPublication]) -> @js_async.Promise[PublicationOutput]
 
 pub fn github_repository_access_valid(String, String) -> Bool
 
@@ -30,21 +20,21 @@ pub fn github_request_headers_json() -> String
 
 pub fn github_response_headers_json() -> String
 
+pub fn installed_http_source_publication_definition() -> String
+
+pub fn installed_http_source_publication_observed(String, FixedArray[String], String, String, Bool, Int32, Bytes, Int32) -> PublicationOutput
+
+pub fn installed_http_source_publication_request(FixedArray[String]) -> String?
+
 // Errors
 
 // Types and methods
 #external
 pub type CommentProfileInput
 
-type DecodedPublication
-
 #external
 pub type PublicationOutput
 
-#external
-pub type PublicationPorts
-
 // Type aliases
-pub type PublicationRead = (String, Int32, (String) -> DecodedPublication) -> @js_async.Promise[DecodedPublication]
 
 // Traits

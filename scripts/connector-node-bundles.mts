@@ -630,12 +630,13 @@ bridge = execFileSync(formatter, ['-'], {input: bridge, encoding: 'utf8'});
 const formattedManifest = execFileSync(formatter, ['-', '-file-type', 'pkg'], {input:manifest, encoding:'utf8'});
 const portableSourceOutputs = portableSources.map(({name, output}) => {
   const declared = installations.find(entry => entry.name === name);
-  if (declared?.source === undefined) throw new Error(`Missing portable Source declaration: ${name}`);
+  const profile = declared?.commonSourceProfile ?? declared?.source?.profileVersion;
+  if (declared === undefined || profile === undefined) throw new Error(`Missing portable Source declaration: ${name}`);
   const literal = JSON.stringify;
   const generated = `// Generated from the connector-bundle.json Source declaration.
 
   ///|
-  pub const ACQUISITION_PROFILE : String = ${literal(declared.source.profileVersion)}
+  pub const ACQUISITION_PROFILE : String = ${literal(profile)}
   ///|
   pub const ACQUISITION_REVISION : String = ${literal(declared.revision)}
   ///|

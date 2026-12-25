@@ -3425,6 +3425,8 @@ pub fn client_publish_completed_effect(@run_publication_js.JsCompletedEffectPubl
 
 pub fn client_publish_effect_outcome(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]
 
+pub fn client_publish_http_source(HttpSourcePublicationPorts) -> @js_async.Promise[HttpSourcePublicationValue]
+
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
 pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
@@ -3458,6 +3460,8 @@ pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@r
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
 
 pub fn client_source_declaration_publication_id(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> String
+
+pub fn client_source_publication_http_site(String, String, FixedArray[String]) -> String?
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
 
@@ -5572,6 +5576,12 @@ pub(all) enum ClientSourcePreparationIssue {
 }
 
 type ExplorerHostValue
+
+#external
+pub type HttpSourcePublicationPorts
+
+#external
+pub type HttpSourcePublicationValue
 
 type InstalledDuckDBDispatchValue
 

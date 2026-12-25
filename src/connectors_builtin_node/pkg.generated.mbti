@@ -6519,6 +6519,8 @@ pub fn client_publish_completed_effect(@run_publication_js.JsCompletedEffectPubl
 
 pub fn client_publish_effect_outcome(@run_publication.EffectRunPublicationDisposition, () -> @js_async.Promise[@run_publication_js.JsEffectRunCompletionValue]) -> @js_async.Promise[@run_publication.ClientEffectPublication[@run_publication_js.JsEffectRunCompletionValue]]
 
+pub fn client_publish_http_source(HttpSourcePublicationPorts) -> @js_async.Promise[HttpSourcePublicationValue]
+
 pub fn client_publish_node_effect_capture(Bool, Bool, NodeEffectCapturePublicationPorts) -> @js_async.Promise[NodeEffectResumeReference]
 
 pub fn client_publish_node_root_file(NodeRootPublicationLoan, Bool) -> Unit
@@ -6904,6 +6906,8 @@ pub fn client_select_node_values_publication_binding(@run_publication.Publicatio
 pub fn client_settle_node_query_status(NodeQueryStatus, Bool) -> Unit
 
 pub fn client_source_declaration_publication_id(@client_source_publication.SourceDeclarationPublication[NodeRunRequestValue]) -> String
+
+pub fn client_source_publication_http_site(String, String, FixedArray[String]) -> String?
 
 pub fn client_stage_node_payload_file(NodePayloadFileLoan) -> String
 
@@ -10244,6 +10248,12 @@ pub(all) enum ClientStorePublicationValidationIssue {
 }
 
 type ExplorerHostValue
+
+#external
+pub type HttpSourcePublicationPorts
+
+#external
+pub type HttpSourcePublicationValue
 
 type InstalledDuckDBDispatchValue
 

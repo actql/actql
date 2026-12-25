@@ -1,69 +1,20 @@
 ///|
-fn publication_text(value : String) -> String raise PublicationFailure {
-  match @canonical_value.normalize_nfc(value) {
-    Ok(normalized) => normalized
-    Err(_) => raise InvalidPublicationText
-  }
-}
-
-///|
 fn publication_bytes(
   target : PublicationTarget,
   catalog_cid : String,
   repository : @catalog.GraphqlRepository,
 ) -> Bytes raise PublicationFailure {
-  // The old Host canonicalJson used NFC for durable text. The Catalog has
-  // already limited owner and repo to ASCII, which is already NFC.
-  let api_origin = publication_text(target.api_origin)
-  let catalog_cid = publication_text(catalog_cid)
-  let connector_id = publication_text(target.connector_id)
-  let node_id = publication_text(repository.node_id)
-  encode_publication(
+  @catalog.installed_repository_publication_bytes(
+    target.api_origin,
     target.owner,
     target.repo,
-    api_origin,
+    target.connector_id,
     catalog_cid,
-    connector_id,
-    repository.database_id,
-    node_id,
+    repository,
   ) catch {
-    failure => raise PublicationEncodingFailure(failure)
+    InvalidText => raise InvalidPublicationText
+    Encoding(failure) => raise PublicationEncodingFailure(failure)
   }
-}
-
-///|
-fn encode_publication(
-  owner : String,
-  repo : String,
-  api_origin : String,
-  catalog_cid : String,
-  connector_id : String,
-  database_id : Int64,
-  node_id : String,
-) -> Bytes raise @encode.EncodeFailure {
-  let output = @encode.writer(2147483647, 10, 2)
-  @encode.begin_ordered_object(output)
-  @encode.ordered_key(output, "apiOrigin")
-  @encode.string_value(output, api_origin)
-  @encode.ordered_key(output, "catalogCid")
-  @encode.string_value(output, catalog_cid)
-  @encode.ordered_key(output, "connectorId")
-  @encode.string_value(output, connector_id)
-  @encode.ordered_key(output, "owner")
-  @encode.string_value(output, owner)
-  @encode.ordered_key(output, "repo")
-  @encode.string_value(output, repo)
-  @encode.ordered_key(output, "repository")
-  @encode.begin_ordered_object(output)
-  @encode.ordered_key(output, "id")
-  @encode.number_value(output, database_id.to_double())
-  @encode.ordered_key(output, "node_id")
-  @encode.string_value(output, node_id)
-  @encode.end_object(output)
-  @encode.ordered_key(output, "version")
-  @encode.string_value(output, publication_version)
-  @encode.end_object(output)
-  @utf8.encode(@encode.finish(output))
 }
 
 ///|
@@ -95,58 +46,6 @@ fn published_repository(
     repository.database_id.to_double(),
     repository.node_id,
     catalog_cid,
-    target.connector_id,
-  )
-}
-
-///|
-fn decode_publication(
-  wire : String,
-  target : PublicationTarget,
-) -> PublicationOutput raise PublicationFailure {
-  let max_nodes = 1024
-  let max_depth = 32
-  let node = match
-    @source.parse_json(wire, {
-      max_input_bytes: publication_limit,
-      max_nodes,
-      max_depth,
-    }) {
-    Ok(node) => node
-    Err(issue) =>
-      raise MissingPublication(
-        publication_syntax_error(@debug.to_string(issue)),
-      )
-  }
-  guard @decode.admit(node, {
-      max_nodes,
-      max_depth,
-      max_string_bytes: publication_limit,
-      max_total_string_bytes: publication_limit,
-    })
-    is Ok(root) else {
-    raise InvalidPublication
-  }
-  let publication = match
-    @catalog.read_installed_repository_publication(
-      root,
-      target.api_origin,
-      target.owner,
-      target.repo,
-      target.connector_id,
-    ) {
-    Ok(value) => value
-    Err(InvalidPublication) => raise InvalidPublication
-    Err(BindingChanged) => raise BindingChanged
-  }
-  published_repository_result(
-    publication_version,
-    target.api_origin,
-    target.owner,
-    target.repo,
-    publication.database_id.to_double(),
-    publication.node_id,
-    publication.catalog_cid,
     target.connector_id,
   )
 }

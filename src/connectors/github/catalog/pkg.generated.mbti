@@ -7,8 +7,8 @@ import {
   "actql/actql/connector_io",
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/decode_core",
+  "actql/actql/encode_core",
   "actql/actql/execution_relation",
-  "actql/actql/remote_credential",
   "actql/actql/source_value",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -99,9 +99,9 @@ pub let installed_comment_profile_version : String
 
 pub fn installed_read_view_document() -> String
 
-pub let installed_repository_publication_version : String
+pub fn installed_repository_publication_bytes(String, String, String, String, String, GraphqlRepository) -> Bytes raise InstalledRepositoryPublicationEncodingIssue
 
-pub let installed_site_version : String
+pub let installed_repository_publication_version : String
 
 pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
@@ -153,6 +153,8 @@ pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, S
 
 pub fn project_comment_subject_response(Bytes, PageLimits, String, String, Int64, String) -> Result[CommentSubject, GraphqlResponseIssue]
 
+pub fn project_installed_repository_discovery(Bytes, Int32, String) -> Result[GraphqlRepository, InstalledRepositoryDiscoveryIssue]
+
 pub fn project_issue_comment_subjects_response(Bytes, PageLimits, GraphqlRepository, String) -> Result[GraphqlIssueCommentSubjectsPage, GraphqlResponseIssue]
 
 pub fn project_issue_comments_response(Bytes, PageLimits, IssueCommentSubject) -> Result[GraphqlIssueCommentPage, GraphqlResponseIssue]
@@ -183,8 +185,6 @@ pub fn rate_limit_basis(HeaderObservation) -> RateLimitBasis
 
 pub fn read_installed_repository_publication(@decode_core.Cursor, String, String, String, String) -> Result[InstalledRepositoryPublication, InstalledRepositoryPublicationIssue]
 
-pub fn read_installed_site(@decode_core.Cursor, (String) -> Bool, (String) -> Bool) -> Result[InstalledSiteIdentity, InstalledSiteIssue]
-
 pub fn repository_access_valid(String, String) -> Bool
 
 pub let repository_query : String
@@ -200,6 +200,10 @@ pub fn source_read_query_units() -> Int32
 pub let user_agent : String
 
 // Errors
+pub(all) suberror InstalledRepositoryPublicationEncodingIssue {
+  InvalidText
+  Encoding(@encode_core.EncodeFailure)
+}
 
 // Types and methods
 pub(all) enum CommentExchange {
@@ -360,6 +364,12 @@ pub struct InstalledCommentProfile {
 }
 pub fn InstalledCommentProfile::owns_create_mapping(Self, String, @decode_core.Cursor) -> Bool
 
+pub(all) enum InstalledRepositoryDiscoveryIssue {
+  RepositoryUnavailable
+  RepositoryUnverified
+  BindingChanged
+}
+
 pub struct InstalledRepositoryPublication {
   database_id : Int64
   node_id : String
@@ -392,23 +402,6 @@ pub struct InstalledSavedCommentRequest {
 pub fn InstalledSavedCommentRequest::observe(Self, Int32, Array[(String, String)]?, Bytes) -> InstalledSavedCommentReply
 pub fn InstalledSavedCommentRequest::target_current(Self, @connector_io.Response, GraphqlRepository) -> Bool?
 pub fn InstalledSavedCommentRequest::target_read(Self) -> Result[@connector_io.Request, CommentRequestIssue]
-
-pub struct InstalledSiteIdentity {
-  origin : String
-  owner : String
-  repo : String
-  authority : String
-  credential : @remote_credential.InstalledCredentialSite
-  connection : String
-  token_environment : String
-  ca_path : String?
-}
-
-pub(all) enum InstalledSiteIssue {
-  InvalidSite
-  InvalidRepository
-  InvalidCredentialSite
-}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct IssueCommentRow {

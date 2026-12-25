@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {generateKeyPairSync} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
+import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
+  type GitHubPublication} from '../../adapters/connectors/github/test/github-publication.fixture.mjs';
 import {graphqlRoute, issueReads} from '../../adapters/connectors/github/test/github-graphql.fixture.mjs';
 import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from './native-https-site-adoption.mjs';
 
@@ -13,14 +15,10 @@ export async function openExplorerStopProvider(root: string, packageDirectory: s
   const at = (name: string) => pathToFileURL(join(packageDirectory, name)).href;
   const runtime = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
   const localRuntime = join(packageDirectory, '_build/local-runtime');
-  const runtimeBundleCid = 'sha256:' + createHash('sha256').update(await readFile(join(packageDirectory, runtime))).digest('hex');
-  const {publishInstalledGitHubSource, INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION}:
-    typeof import('../../adapters/connectors/github/host/installed-github-source.mjs') = await import(
-      at('adapters/connectors/github/host/installed-github-source.mjs'));
-  type PublicationInputs = Parameters<typeof publishInstalledGitHubSource>[1];
-  const moon: PublicationInputs['moon'] = await import(at(runtime));
-  const providerMoon: PublicationInputs['providerMoon'] =
-    await import(at('_build/js/release/build/connectors/github/host_node/host_node.js'));
+  const {publishInstalledSourceProfile}: typeof import('../../adapters/host-node/installed-source.mjs') =
+    await import(at('adapters/host-node/installed-source.mjs'));
+  const runtimeUrl = new URL(at(runtime));
+  const moon: unknown = await import(runtimeUrl.href);
 
   const tls = await fixtureCertificates(root);
   const held = Promise.withResolvers<void>();
@@ -61,9 +59,9 @@ export async function openExplorerStopProvider(root: string, packageDirectory: s
       })};
     await writeFile(siteProfilePath, JSON.stringify(site));
     await writeFile(profilePath, JSON.stringify(profile));
-    const publication = await publishInstalledGitHubSource(profile, {
-      root, principalId: principal, moon, providerMoon, runtimeBundleCid, resolveSecret,
-    });
+    const publication = await publishInstalledSourceProfile(profilePath, {
+      root, principalId: principal, moon, runtimeUrl, resolveSecret,
+    }) as GitHubPublication;
     assert.deepEqual(publication.repository, {id: 1296269, node_id: 'R_hello'});
     const environment = await withHttpsSiteSourceFixture({profilePath, packageDirectory, principalId: principal,
       resolveSecret}, source => source.environmentWire);

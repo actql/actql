@@ -66,7 +66,9 @@ async function githubEnvironment() {
   }> = await import(new URL(packageUrl, local).href);
   const publication: typeof import('../../../host-node/installed-row-source-environment.mjs') =
     await import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href);
-  const views = await readFile(new URL('src/connectors/github/source-views.json', local), 'utf8');
+  const provider = await import(new URL(
+    '_build/js/release/build/connectors/github/host_node/host_node.js', local).href);
+  const {views} = JSON.parse(provider.installedHttpSourcePublicationDefinition()) as {views: string};
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
     connectorId, 'github', 'github/0.1', views, undefined));

@@ -259,6 +259,7 @@ export function installedConnectorForRegistration(
 // profile document. Resolve its version with the same registered Host data.
 export async function installedBuiltinConnectorForProfile(
   entries: readonly DeclaredEntry[], role: 'source' | 'effect', profile: unknown, runtime: unknown,
+  purpose?: 'publication',
 ) {
   const version = (profile as {version?: unknown} | null | undefined)?.version;
   if (typeof version !== 'string') fail(invalidInstalledProfile(role));
@@ -268,7 +269,13 @@ export async function installedBuiltinConnectorForProfile(
   const select = moon !== null && typeof moon === 'object' && !types.isProxy(moon)
     ? Object.getOwnPropertyDescriptor(moon, 'clientProgramInstalledConnectorRegistration')?.value : undefined;
   if (typeof select !== 'function') fail(invalidInstalledProfile(role));
-  return installedConnectorForRegistration(entries, role, select(version, role === 'effect'));
+  const registration: string = select(version, role === 'effect');
+  if (role === 'source' && purpose === 'publication') {
+    const entry = entries.find(entry => entry.registration === registration);
+    if (entry === undefined) fail(invalidInstalledProfile(role));
+    return entry;
+  }
+  return installedConnectorForRegistration(entries, role, registration);
 }
 
 // The connector's compiled provider bundle, next to the standard runtime.

@@ -100,11 +100,6 @@
         "source_value": 1
       }
     },
-    "src/connectors/github/host_node/moon.pkg": {
-      "imports": {
-        "source_value": 1
-      }
-    },
     "src/connectors/google_service_account/catalog/moon.pkg": {
       "imports": {
         "source_value": 1
@@ -265,7 +260,7 @@
   "adapters/host-node/duckdb-physical-target.mts": 2,
   "adapters/host-node/effect-control-refusal.test.mts": 1,
   "adapters/host-node/embedded-installation.test.mjs": 15,
-  "adapters/host-node/fixtures/bound-construction-actual.fixture.mjs": 30,
+  "adapters/host-node/fixtures/bound-construction-actual.fixture.mjs": 22,
   "adapters/host-node/fixtures/mock-file-create.fixture.mts": 5,
   "adapters/host-node/fixtures/mock-multiple-targets.fixture.mts": 31,
   "adapters/host-node/fixtures/mock-nullable-update.fixture.mts": 15,
@@ -290,14 +285,13 @@
   "adapters/host-node/installed-effect-plan-consumer.test.mjs": 4,
   "adapters/host-node/installed-effect-plan.test.mjs": 12,
   "adapters/host-node/installed-effect-profile-cleanup.test.mjs": 7,
-  "adapters/host-node/installed-file-content-declaration.test.mjs": 19,
   "adapters/host-node/installed-host-fenced-close.test.mjs": 2,
   "adapters/host-node/installed-host-services.mts": 17,
   "adapters/host-node/installed-managed-source.test.mjs": 16,
   "adapters/host-node/installed-project-directory.mts": 2,
   "adapters/host-node/installed-row-effect-routing.test.mjs": 17,
   "adapters/host-node/installed-row-source-credential-options.mts": 2,
-  "adapters/host-node/installed-row-write.test.mjs": 189,
+  "adapters/host-node/installed-row-write.test.mjs": 181,
   "adapters/host-node/installed-source-bounds.test.mjs": 15,
   "adapters/host-node/installed-source-physical-construction.mts": 9,
   "adapters/host-node/local-analytic-public.test.mts": 1,

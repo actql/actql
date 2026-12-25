@@ -9,7 +9,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment, rowSourceMapping} from
   '../../../host-node/installed-row-source.mjs';
 
-type Common = Parameters<typeof import('../host/installed-github-source.mjs').restoreGitHubDeclaration>[0] &
+type Common = import('../../../host-node/installed-source-publication.mjs').HttpPublicationRuntime &
   Parameters<typeof rowSourceMapping>[0] & Readonly<{
     clientProgramCheckEnvironment(wire: string, cid: string, ...flags: readonly boolean[]): unknown;
     clientProgramEffectPreparationReady(outcome: unknown): unknown;

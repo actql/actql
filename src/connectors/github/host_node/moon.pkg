@@ -4,12 +4,8 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/connectors/github/catalog",
+  "actql/actql/connectors/github/read" @github,
   "actql/actql/encode_core" @encode,
-  "actql/actql/decode_core" @decode,
-  "actql/actql/source_value" @source,
-  "moonbitlang/core/async/js_async",
   "moonbitlang/core/debug",
-  "moonbitlang/core/encoding/utf8",
-  "actql/actql/canonical_value",
   "actql/actql/platform_node/journal",
 }

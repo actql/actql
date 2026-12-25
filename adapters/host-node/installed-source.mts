@@ -46,7 +46,8 @@ import {readSourceProfileJson, installedRuntimeBundleCid, captureConfigurationRe
   installedConfigurationByteLimit} from './source-profile-json.mjs';
 import {retainInstalledHostServiceInstallation, installedSourceConfigurationReader, installedSourceEnvironmentConstructionReader, beginInstalledSourceInitialization, beginInstalledPublishedSourceInitialization, finishInstalledSourceInitialization, bindInstalledSourceConstruction, retainBoundInstalledSourceFailure, reserveInstalledSourceRuntimeIdentity, withInstalledSourceLoading} from './installed-host-services.mjs';
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
-import {createInstalledSourcePublicationRequests} from './installed-source-publication.mjs';
+import {checkHttpSourcePublicationProfile, createInstalledSourcePublicationRequests,
+  publishHttpSourceDeclaration} from './installed-source-publication.mjs';
 import {createInstalledSourceInventoryLoader, validPluralSourcePaths} from './installed-source-inventory.mjs';
 
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
@@ -99,9 +100,9 @@ export function installedSourcePublicationFacts(source: unknown) {
 // Select the installed connector of a Host profile and load its
 // installation module. An explicit table is complete, including built-ins;
 // an unknown version is refused before any installation I/O.
-function selectInstallationEntry(profile: unknown, connectorTable: unknown, moon: unknown) {
+function selectInstallationEntry(profile: unknown, connectorTable: unknown, moon: unknown, purpose?: 'publication') {
   return connectorTable === undefined
-    ? installedBuiltinConnectorForProfile(installedConnectors, 'source', profile, moon)
+    ? installedBuiltinConnectorForProfile(installedConnectors, 'source', profile, moon, purpose)
     : installedConnectorForTable(connectorTable, 'source', profile);
 }
 
@@ -255,7 +256,19 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
       const profile = await readProfile(path);
       // Retain the original before the connector receives its own profile.
       const profileWire = JSON.stringify(profile);
-      const entry = await selectInstallationEntry(profile, connectorTable, moon);
+      const entry = await selectInstallationEntry(profile, connectorTable, moon, 'publication');
+      if (entry.source === undefined) {
+        const checked = checkHttpSourcePublicationProfile(splitSourceAliasProfile(profile).providerProfile);
+        const runtime = await providerRuntime(entry, runtimeUrl);
+        const originals = Object.freeze({root, principalId, moon,
+          installation: entry, profile: checked, resolveSecret, ...runtime});
+        return {profileWire, binding: {originals, async publish() {
+          signal?.throwIfAborted();
+          const result = await publishHttpSourceDeclaration(checked, {...originals, signal,
+            beforeSend: () => assertInstalledSourcePublicationRequest(request, originals)});
+          return result.publication;
+        }}};
+      }
       const module = await loadInstalledConnectorModule(entry, 'publication');
       const publish = module.publish, check = module.check;
       if (publish === undefined) {

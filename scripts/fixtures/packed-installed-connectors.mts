@@ -35,10 +35,7 @@ for (const entry of installedConnectors) {
     const runtime = await import(url!.href);
     assert.ok(Object.keys(runtime).length > 0, entry.name);
   }
-  if (entry.source) {
-    if (entry.registration === 'github') await loadInstalledConnectorModule(entry, 'publication');
-    else await loadInstalledConnectorModule(entry);
-  }
+  if (entry.source) await loadInstalledConnectorModule(entry);
   if (entry.effect) await loadInstalledEffectModule(entry, 'publication');
   providers.push(entry.name);
 }
@@ -52,7 +49,9 @@ const {checked} = await import(pathToFileURL(join(root,
 const {rowSourceCheckEnvironment} = await import(pathToFileURL(join(root,
   'adapters/host-node/installed-row-source-environment.mjs')).href) as
   typeof import('../../adapters/host-node/installed-row-source-environment.mjs');
-const views = await readFile(join(root, 'src/connectors/github/source-views.json'), 'utf8');
+const github = installedConnectors.find((entry: {name: string}) => entry.name === 'github');
+const githubCodec = await import(providerBundleUrl(github)!.href);
+const {views} = JSON.parse(githubCodec.installedHttpSourcePublicationDefinition()) as {views: string};
 await readFile(join(root, 'src/connectors/github/writes.json'), 'utf8');
 // The normal common owner issues the Catalog identity of these authored
 // declarations. This fixture grants no real provider access or Run authority.

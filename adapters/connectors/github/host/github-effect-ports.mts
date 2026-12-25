@@ -1,14 +1,20 @@
 import {readFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {rowSourceMapping} from '../../../host-node/installed-row-source.mjs';
-import {publishGitHubRepository, restoreGitHubDeclaration} from './installed-github-source.mjs';
+import {publishHttpSourceDeclaration} from '../../../host-node/installed-source-publication.mjs';
 
-type SourcePublish = Parameters<typeof publishGitHubRepository>[1];
+export type GitHubRepositoryPublication = Readonly<{
+  version: 'actql-github-publication/0.1'; apiOrigin: string; owner: string; repo: string;
+  repository: Readonly<{id: number; node_id: string}>;
+  catalogCid: string; connectorId: string;
+}>;
+
+type SourcePublish = Parameters<typeof publishHttpSourceDeclaration>[1];
 type Common = SourcePublish['moon'] & Parameters<typeof rowSourceMapping>[0];
 type PublishOptions = Omit<SourcePublish, 'moon'> & Readonly<{moon: Common}>;
 type Field = Readonly<{target: string; field: string; null_behavior: string}>;
 type Write = Readonly<{resource: string; sources: readonly Field[]}>;
-type Profile = Parameters<typeof publishGitHubRepository>[0] & Readonly<{writes: readonly Write[]}>;
+type Profile = Parameters<typeof publishHttpSourceDeclaration>[0] & Readonly<{writes: readonly Write[]}>;
 type Registration = Readonly<{registration: string; revision: string}>;
 type Read = (path: string, options: Readonly<{maxBytes: number}>) => unknown;
 type EffectProfileCodec = Readonly<{
@@ -30,9 +36,7 @@ async function identityParts(checked: Profile, read: Read) {
 // The explicit publication step: bind the repository exactly as the GitHub
 // source does, and report the Mappings a Program targets.
 async function publish(checked: Profile, options: PublishOptions) {
-  const publication = await publishGitHubRepository(checked, options);
-  const {declaration} = await restoreGitHubDeclaration(options.moon,
-    checked.connectorId, publication.catalogCid);
+  const {publication, declaration} = await publishHttpSourceDeclaration<GitHubRepositoryPublication>(checked, options);
   const writes = await readFile(writesUrl, 'utf8');
   const mappings = checked.writes.map(write =>
     rowSourceMapping(options.moon, declaration, writes, write.resource, write.sources));

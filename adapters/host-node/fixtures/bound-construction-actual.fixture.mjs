@@ -152,41 +152,6 @@ export async function boundConstructionActualFixture(t) {
     return {path, value, registration: 'salesforce', role, journalPath, publication,
       exchanges: () => api.seen().length};
   }
-  async function githubProfile() {
-    const {graphqlRoute} = await import('../../connectors/github/test/github-graphql.fixture.mjs');
-    const world = {repositories: new Map([['R_original', {databaseId: 1296269,
-      nameWithOwner: 'octo/hello', issues: [], pullRequests: []}]]),
-      names: new Map([['octo/hello', 'R_original']])};
-    const api = await openHttpsExchangeFixture(t, {routes: [graphqlRoute(() => world)]});
-    const name = `github${++serial}`, siteProfilePath = join(root, `${name}-site.json`);
-    const path = join(root, `${name}-profile.json`);
-    const journalRoot = join(root, `${name}-journal`);
-    await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-github-site/0.1',
-      apiOrigin: api.origin, owner: 'octo', repo: 'hello', namespaceId: name,
-      environment: 'test', siteKey: name, siteGeneration: 1,
-      credentialAuthorityId: name, credentialKeyId: 'key', credentialPrivateKeyPath: keyPath,
-      journalRoot, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN', caPath: api.caPath}));
-    const value = {version: 'actql-installed-github-source/0.1', connectorId: name,
-      siteProfilePath, publicationPath: join(root, `${name}-publication.json`),
-      accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1',
-        account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
-          connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]})};
-    await writeFile(path, JSON.stringify(value));
-    const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'source', value);
-    assert.equal(entry.registration, 'github');
-    // Real explicit publication owns and closes its actual Site. Only the
-    // remote GraphQL service and token are fixtures, never publication facts.
-    let publicationSecretReads = 0;
-    const publication = await publishInstalledSourceProfile(path, {root, principalId: 'operator',
-      moon, runtimeUrl, baseEnvironmentWire: environment,
-      resolveSecret() {publicationSecretReads++; return 'loopback-only-fixture-token';}});
-    assert.ok(publicationSecretReads > 0);
-    assert.equal(publication.repository.node_id, 'R_original');
-    const journalPath = join(journalRoot, 'credential-journal.sqlite3');
-    if (process.platform === 'linux') assert.deepEqual(openJournalDescriptors(journalPath), []);
-    return {path, value, registration: 'github', journalPath, publication,
-      exchanges: () => api.seen().length};
-  }
   async function metadataSourceProfile(provider, {missingKey = false} = {}) {
     assert.ok(['hubspot', 'kintone', 'snowflake'].includes(provider));
     const name = `${provider}${++serial}`;
@@ -284,7 +249,7 @@ export async function boundConstructionActualFixture(t) {
       throw failure;
     }
   }
-  return {profile, salesforceProfile, githubProfile, metadataSourceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
+  return {profile, salesforceProfile, metadataSourceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
     baseEnvironmentWire,
     failCurrentBeforeNextConstruction() {
       assert.equal(currentFault, undefined);

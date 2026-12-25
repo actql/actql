@@ -6,7 +6,6 @@ import {
   "actql/actql/encode_core" @encode,
   "actql/actql/execution_relation" @execution,
   "actql/actql/decode_core" @decode,
-  "actql/actql/remote_credential" @credential,
   "actql/actql/value_admission" @admitted,
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/sha256" @sha,

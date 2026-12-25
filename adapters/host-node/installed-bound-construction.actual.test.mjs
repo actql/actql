@@ -92,27 +92,6 @@ function failureMatches(failure, matches) {
   return false;
 }
 
-test('GitHub post-Site current failure releases its real journal and leaves sibling live', async t => {
-  const f = await boundConstructionActualFixture(t);
-  const first = await f.profile();
-  const sibling = await f.load(first);
-  const selected = await f.githubProfile();
-  const requests = selected.exchanges();
-  const fault = f.failCurrentAfterJournal(selected);
-  await assert.rejects(f.load(selected), error => failureMatches(error, item => item === fault.failure));
-  assert.equal(fault.calls, 1);
-  assert.equal(f.sources.length, 1);
-  assert.equal(f.sources[0], sibling);
-  assert.equal(selected.exchanges(), requests);
-  if (process.platform === 'linux') {
-    assert.ok(fault.descriptors.length > 0);
-    assert.deepEqual(f.openJournalDescriptors(selected.journalPath), []);
-    assert.ok(f.openJournalDescriptors(first.journalPath).length > 0);
-  }
-  assert.equal(f.retire(), false);
-  await f.close();
-});
-
 test('generated Snowflake Source reaches its actual constructor and registration', async t => {
   const f = await boundConstructionActualFixture(t);
   const selected = await f.metadataSourceProfile('snowflake');

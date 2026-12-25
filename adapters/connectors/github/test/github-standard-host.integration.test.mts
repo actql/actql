@@ -17,8 +17,6 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {AddressInfo} from 'node:net';
-import * as generatedCommon from
-  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect as connectNode} from '@actql/node';
 import {ClientError, connect, getSubmissionOutcome, type RunReference} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, type InstalledRemoteHostOptions} from '@actql/local-node/http-host';
@@ -41,12 +39,12 @@ import {graphqlIssue, graphqlRoute, issueReads} from './github-graphql.fixture.m
 import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 import {installedDuckDbFixtureProvider, observeTwoSourceProvider} from
   '../../../../scripts/fixtures/public-query-input.mjs';
-import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION, restoreGitHubDeclaration} from
-  '../host/installed-github-source.mjs';
+import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
+  restoreGitHubDeclaration, type GitHubPublication as Publication} from './github-publication.fixture.mjs';
+import type {HttpPublicationRuntime} from '../../../host-node/installed-source-publication.mjs';
 
 type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
 type HostSources = Parameters<typeof publishInstalledSourceProfile>[1];
-type Publication = Awaited<ReturnType<typeof import('../host/installed-github-source.mjs').publishInstalledGitHubSource>>;
 type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
 type ProviderRepository = World['repositories'] extends ReadonlyMap<string, infer Value>
   ? {-readonly [K in keyof Value]: Value[K]} : never;
@@ -84,7 +82,11 @@ type Program = {version: string; id: string; stages: {
 type Setup = Awaited<ReturnType<typeof installation>>;
 type GraphQLReply = {body: {data: {node: {issues: {nodes: {body?: unknown}[]}}}}};
 
+const generatedCommon = await import(new URL(
+  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 const commonMoon = generatedCommon as typeof generatedCommon & HostSources['moon'];
+const githubPublicationCodec = await import(new URL(
+  '../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href);
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'github-standard-host');
 await mkdir(scratch, {recursive: true});
@@ -264,7 +266,8 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       maxDeclarationBytes: 1_048_576, maxDeclarationNodes: 131_072, maxSecretBytes: 128, maxCaBytes: 16_384}});
   const sourceEnvironment = async (input: typeof profile, base: string) => {
     const original = JSON.parse(await readFile(input.publicationPath, 'utf8')) as Publication;
-    const {declared} = await restoreGitHubDeclaration(commonMoon, input.connectorId, original.catalogCid);
+    const {declared} = restoreGitHubDeclaration(commonMoon as HttpPublicationRuntime,
+      githubPublicationCodec, input.connectorId, original.catalogCid);
     return rowSourceCheckEnvironment(base, declared).wire;
   };
   const adoptPublications = async (directory: string, inputs: readonly (typeof profile)[]) => {
