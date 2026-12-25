@@ -33,12 +33,7 @@ fn with_native_mock_capture_construction(
 ) -> Unit raise {
   let facility = native_mock_readme_request_facility()
   facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
-  let environment = @run_host.admit_client_check_environment(
-    local_effect_prefix_fixture_environment_wire,
-    "sha256:67979d9f5507bd9dd0809091d96b7dc96a1dce6e30df75ad0fac523f9c3ad808",
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
+  let environment = local_effect_prefix_fixture_environment()
   let publication = @source_publication.prepare_published_query_environment(
     environment,
     "{\"environmentCid\":\"" +
@@ -570,12 +565,7 @@ test "Native proposal append reserves the returned strings and replacement slots
 // Real checked Result declarations and Effect source, no Model, Source IO,
 // Provider, Store or ordinary installation. Aliases of one port stay distinct.
 test "Native complete Unit inventory keeps an unconsumed Result alias" {
-  let environment = @run_host.admit_client_check_environment(
-    local_effect_prefix_fixture_environment_wire,
-    "sha256:67979d9f5507bd9dd0809091d96b7dc96a1dce6e30df75ad0fac523f9c3ad808",
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
+  let environment = local_effect_prefix_fixture_environment()
   let document = local_effect_prefix_fixture_document.replace(
     old="\"results\":{\"out\":",
     new="\"results\":{\"unused\":{\"fields\":[\"value\"],\"from\":\"selected\"},\"out\":",
