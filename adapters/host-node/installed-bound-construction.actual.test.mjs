@@ -6,24 +6,7 @@ import '../connectors/hubspot/test/hubspot-effect-material-capacity.actual.test.
 import './installed-source-read-range.actual.test.mjs';
 import './installed-source-path-range.actual.test.mjs';
 
-// These are installation components, not public Run/Result/Saved acceptance.
-// Every initialization, Resource, shared constructor and cleanup boundary is
-// production code. Snowflake network work is deliberately never dispatched.
-test('generated Snowflake entry reaches its real bound constructor and exact registration', async t => {
-  const f = await boundConstructionActualFixture(t);
-  const source = await f.load(await f.profile());
-  assert.equal(source.connectorBindings[0].connectorId, 'snowflake1');
-  assert.equal(typeof source.prepare, 'function');
-  assert.equal(typeof source.close, 'function');
-  assert.equal(f.secretReads(), 0);
-  assert.equal(f.retire(), false, 'live adapter prevents parent retirement');
-  await f.close();
-  assert.equal(f.pending(), false);
-  assert.equal(f.retire(), true, 'same actual parent remains retired');
-  await f.close();
-});
-
-test('Snowflake missing-key rejection cleans its authorization child before any Site is returned', async t => {
+test('Salesforce Source missing-key rejection cleans its authorization child before any Site is returned', async t => {
   const f = await boundConstructionActualFixture(t);
   const sibling = await f.load(await f.profile());
   const failed = await f.profile({missingKey: true});
@@ -91,39 +74,6 @@ function failureMatches(failure, matches) {
   }
   return false;
 }
-
-test('generated Snowflake Source reaches its actual constructor and registration', async t => {
-  const f = await boundConstructionActualFixture(t);
-  const selected = await f.metadataSourceProfile('snowflake');
-  const source = await f.load(selected);
-  assert.equal(source.connectorRegistration, 'snowflake');
-  assert.equal(source.connectorBindings[0].connectorId, selected.value.connectorId);
-  assert.equal(typeof source.prepare, 'function');
-  assert.equal(f.secretReads(), 0);
-  assert.equal(f.retire(), false);
-  await f.close();
-  assert.equal(f.retire(), true);
-});
-
-test('Snowflake post-Site current failure cleans its actual child but not the sibling', async t => {
-  const f = await boundConstructionActualFixture(t);
-  const first = await f.profile();
-  const sibling = await f.load(first);
-  const selected = await f.metadataSourceProfile('snowflake');
-  const fault = f.failCurrentAfterJournal(selected);
-  await assert.rejects(f.load(selected), error => failureMatches(error, item => item === fault.failure));
-  assert.equal(fault.calls, 1);
-  assert.equal(f.sources.length, 1);
-  assert.equal(f.sources[0], sibling);
-  if (process.platform === 'linux') {
-    assert.ok(fault.descriptors.length > 0);
-    assert.deepEqual(f.openJournalDescriptors(selected.journalPath), []);
-    assert.ok(f.openJournalDescriptors(first.journalPath).length > 0);
-  }
-  assert.equal(f.secretReads(), 0);
-  assert.equal(f.retire(), false);
-  await f.close();
-});
 
 for (const role of ['source', 'effect']) {
   test(`generated Salesforce ${role} restores its real publication and preserves the public surface`, async t => {

@@ -65,7 +65,7 @@ test('real declared providers supply runtime, adapter and static asset inventory
   assert.ok(!inputs.adapterEntries.some(path => path.startsWith('adapters/connectors/gmail/')));
   assert.ok(!inputs.adapterEntries.includes('adapters/connectors/local/host/installed-local-table.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/sheets/host/installed-sheets.mjs'));
-  assert.ok(inputs.adapterEntries.includes('adapters/connectors/snowflake/host/installed-snowflake-source.mjs'));
+  assert.ok(!inputs.adapterEntries.some(path => path.startsWith('adapters/connectors/snowflake/')));
   assert.ok(!inputs.adapterEntries.some(path => path.startsWith('adapters/connectors/bigquery/')));
   assert.equal(inputs.providerBundles.some(entry => entry.name === 'bigquery'), false,
     'BigQuery uses its original integrated Common, without a fabricated provider bundle');
@@ -74,9 +74,9 @@ test('real declared providers supply runtime, adapter and static asset inventory
     (entry.implementationFiles ?? []).map(file => file.path));
   assert.ok(!implementationPaths.includes('adapters/connectors/gcs/site/gcs-listing-port.mjs'));
   assert.ok(!implementationPaths.includes('adapters/connectors/gcs/site/gcs-content-port.mjs'));
+  assert.ok(!implementationPaths.some(path => path.startsWith('adapters/connectors/snowflake/')));
   for (const path of ['adapters/connectors/gcs/host/installed-gcs-effect.mjs',
-    'adapters/connectors/gcs/host/gcs-delete-driver.mjs',
-    'adapters/connectors/snowflake/site/snowflake-sql-read.mjs']) {
+    'adapters/connectors/gcs/host/gcs-delete-driver.mjs']) {
     assert.ok(implementationPaths.includes(path), path);
   }
   assert.ok(!inputs.dataFiles.some(path => path.startsWith('adapters/connectors/local/iceberg/')));

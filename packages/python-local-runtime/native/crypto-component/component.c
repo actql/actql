@@ -14,6 +14,7 @@ typedef actql_read_context component_read;
 #include <openssl/provider.h>
 #include <openssl/rand.h>
 #include <openssl/hmac.h>
+#include <openssl/rsa.h>
 #include <dlfcn.h>
 #include <stdalign.h>
 #include <stdatomic.h>
@@ -229,6 +230,9 @@ void *actql_crypto_component_symbol(const char *name) {
     SYMBOL(EVP_DigestVerifyInit); SYMBOL(EVP_DigestVerify); SYMBOL(EVP_sha256);
     SYMBOL(EVP_DigestInit_ex); SYMBOL(EVP_DigestUpdate); SYMBOL(EVP_DigestFinal_ex);
     SYMBOL(EVP_DigestSignInit); SYMBOL(EVP_DigestSign); SYMBOL(ERR_get_error);
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+    SYMBOL(EVP_PKEY_get_bits); SYMBOL(EVP_PKEY_CTX_set_rsa_padding);
+#endif
     SYMBOL(ERR_error_string_n); SYMBOL(EVP_PKEY_CTX_new_id); SYMBOL(EVP_PKEY_CTX_free);
     SYMBOL(EVP_PKEY_keygen_init); SYMBOL(EVP_PKEY_keygen); SYMBOL(i2d_PrivateKey);
     SYMBOL(i2d_PUBKEY); SYMBOL(PEM_write_bio_PrivateKey); SYMBOL(PEM_write_bio_PUBKEY);

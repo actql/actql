@@ -220,11 +220,6 @@
         "source_value": 1
       }
     },
-    "src/connectors/snowflake/host_node/moon.pkg": {
-      "imports": {
-        "client_row_source_host": 1
-      }
-    },
     "src/connectors/snowflake/read/moon.pkg": {
       "imports": {
         "client_row_source_host": 1,
@@ -260,7 +255,7 @@
   "adapters/host-node/duckdb-physical-target.mts": 2,
   "adapters/host-node/effect-control-refusal.test.mts": 1,
   "adapters/host-node/embedded-installation.test.mjs": 15,
-  "adapters/host-node/fixtures/bound-construction-actual.fixture.mjs": 22,
+  "adapters/host-node/fixtures/bound-construction-actual.fixture.mjs": 11,
   "adapters/host-node/fixtures/mock-file-create.fixture.mts": 5,
   "adapters/host-node/fixtures/mock-multiple-targets.fixture.mts": 31,
   "adapters/host-node/fixtures/mock-nullable-update.fixture.mts": 15,
@@ -273,8 +268,8 @@
   "adapters/host-node/infer-evaluation-public.test.mjs": 3,
   "adapters/host-node/infer-sdk-raw-store.test.mjs": 10,
   "adapters/host-node/installation.test.mts": 5,
-  "adapters/host-node/installed-bound-construction-failures.actual.test.mjs": 61,
-  "adapters/host-node/installed-bound-construction.actual.test.mjs": 17,
+  "adapters/host-node/installed-bound-construction-failures.actual.test.mjs": 32,
+  "adapters/host-node/installed-bound-construction.actual.test.mjs": 10,
   "adapters/host-node/installed-connector-table-loading.test.mjs": 12,
   "adapters/host-node/installed-connectors.test.mts": 16,
   "adapters/host-node/installed-duckdb-planning.mts": 20,

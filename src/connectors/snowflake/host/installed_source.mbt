@@ -86,7 +86,7 @@ pub fn admit_snowflake_http_source(
   }
   let key_pair = match
     (authentication, site.site.secret, adoption.site_fields.get("keyPair")) {
-    ("OAUTH", Environment(_), None) => None
+    ("OAUTH" | "KEYPAIR_JWT", Environment(_), None) => None
     ("KEYPAIR_JWT", Resolver, Some(original)) => {
       guard snowflake_adopted_key_pair(original) is Some(selected) else {
         return Err(Site)

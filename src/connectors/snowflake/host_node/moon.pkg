@@ -1,9 +1,0 @@
-supported_targets = "js"
-
-import {
-  "actql/actql/client_row_source_host" @rows,
-  "actql/actql/connector_io" @http,
-  "actql/actql/connectors/snowflake/read" @snowflake,
-  "actql/actql/platform_node/journal",
-  "moonbitlang/core/async/js_async",
-}

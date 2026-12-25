@@ -210,6 +210,20 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         },
       },
     ),
+    (
+      @snowflake.snowflake_source_profile_version,
+      {
+        name: "snowflake",
+        fixed_origin: None,
+        site_version: "actql-installed-snowflake-site/0.1",
+        site_fields: ["warehouse", "role", "authenticationType", "keyPair"],
+        connection: ConnectorId,
+        keyless_resource: None,
+        node_discovery: false,
+        selected_files: Some(@snowflake.snowflake_source_selected_files),
+        admit: @snowflake.admit_snowflake_http_source,
+      },
+    ),
   ],
 )
 

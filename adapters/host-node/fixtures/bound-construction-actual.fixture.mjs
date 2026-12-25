@@ -4,7 +4,7 @@ import {salesforceReadProfile} from '../../connectors/salesforce/test/adopted-sa
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {existsSync, readdirSync, readlinkSync, realpathSync} from 'node:fs';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -97,10 +97,11 @@ export async function boundConstructionActualFixture(t) {
   const privateKey = generateKeyPairSync('ed25519').privateKey.export({type: 'pkcs8', format: 'pem'});
   const keyPath = join(root, 'credential.key'); await writeFile(keyPath, privateKey, {mode: 0o600});
   let serial = 0;
-  // These components still exercise the Node construction service that the
-  // Snowflake installation uses. BigQuery Run tests use the adopted Host.
-  const profile = options => metadataSourceProfile('snowflake', options);
-  async function salesforceProfile(role = 'source', {largeMetadata = false, fieldCount = 2, describeDocument} = {}) {
+  // Exercise the live discovery owner and its adopted publication in Node.
+  const profile = options => salesforceProfile('source', options);
+  async function salesforceProfile(role = 'source', {
+    largeMetadata = false, fieldCount = 2, describeDocument, missingKey = false,
+  } = {}) {
     assert.ok(Number.isSafeInteger(fieldCount) && fieldCount >= 2 && fieldCount <= 1000);
     assert.ok(['source', 'effect'].includes(role));
     const suppliedDescription = typeof describeDocument === 'string' ? JSON.parse(describeDocument) : describeDocument;
@@ -125,10 +126,12 @@ export async function boundConstructionActualFixture(t) {
         body: typeof describeDocument === 'string' ? describeDocument : description})}]});
     const name = `salesforce${++serial}`, siteProfilePath = join(root, `${name}-site.json`);
     const path = join(root, `${name}-profile.json`), journalRoot = join(root, `${name}-journal`);
+    const selectedKey = join(root, `${name}-credential.key`);
+    await writeFile(selectedKey, privateKey, {mode: 0o600, flag: 'wx'});
     await writeFile(siteProfilePath, JSON.stringify({version: 'actql-installed-salesforce-site/0.1',
       apiVersion: 'v62.0', cliAlias: 'unused-loopback', cliUsername: 'fixture@example.test',
       connectionRevision: 'original-connection', credentialAuthorityId: name, credentialKeyId: 'key',
-      credentialPrivateKeyPath: keyPath, environment: 'test', apiOrigin: api.origin,
+      credentialPrivateKeyPath: selectedKey, environment: 'test', apiOrigin: api.origin,
       journalRoot, orgId: '00D000000000001EAA', siteGeneration: 1, siteKey: name,
       namespaceId: name, caPath: api.caPath}));
     const value = {version: `actql-installed-salesforce-${role}/0.1`, connectorId: name,
@@ -147,51 +150,11 @@ export async function boundConstructionActualFixture(t) {
       baseEnvironmentWire: environment,
       resolveSecret() {publicationSecretReads++; return 'loopback-only-fixture-token';}});
     assert.ok(publicationSecretReads > 0);
+    if (missingKey) await unlink(selectedKey);
     const journalPath = join(journalRoot, 'credential-journal.sqlite3');
     if (process.platform === 'linux') assert.deepEqual(openJournalDescriptors(journalPath), []);
     return {path, value, registration: 'salesforce', role, journalPath, publication,
       exchanges: () => api.seen().length};
-  }
-  async function metadataSourceProfile(provider, {missingKey = false} = {}) {
-    assert.ok(['hubspot', 'kintone', 'snowflake'].includes(provider));
-    const name = `${provider}${++serial}`;
-    const siteProfilePath = join(root, `${name}-site.json`);
-    const metadataPath = join(root, `${name}-metadata.json`);
-    const path = join(root, `${name}-profile.json`);
-    const site = {version: `actql-installed-${provider}-site/0.1`, apiOrigin: `https://${provider}.example`,
-      credentialAuthorityId: name, credentialKeyId: 'key', credentialPrivateKeyPath: missingKey ? join(root, 'missing-credential.key') : keyPath,
-      environment: 'test', journalRoot: join(root, `${name}-journal`), namespaceId: name,
-      siteGeneration: 1, siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN', caPath: certificates.caPath};
-    const accountConfigurationWire = canonicalJson({version: 'actql-execution-account-config/0.1',
-      account_id: name, entries: [{entry_id: 'read', outcome: 'allow', principal: {all: true},
-        connection: {all: true}, resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]});
-    const input = {name, site, metadataPath, siteProfilePath, accountConfigurationWire};
-    let metadata, value;
-    if (provider === 'hubspot') {
-      const {boundConstructionSourceOriginal} = await import('../../connectors/hubspot/test/bound-construction-source.fixture.mjs');
-      ({metadata, value} = boundConstructionSourceOriginal(input));
-    } else if (provider === 'kintone') {
-      const {boundConstructionSourceOriginal} = await import('../../connectors/kintone/test/bound-construction-source.fixture.mjs');
-      ({metadata, value} = boundConstructionSourceOriginal(input));
-    }
-    if (provider === 'snowflake') {
-      const {metadataBody, readLimits} = await import('../../connectors/snowflake/test/snowflake-response.fixture.mjs');
-      Object.assign(site, {warehouse: 'ANALYTICS', role: 'READER', authenticationType: 'OAUTH'});
-      metadata = {version: 'actql-snowflake-read-metadata/0.1', connectorId: name,
-        resource: 'usage_30d', database: 'PRODUCT', schema: 'USAGE', table: 'USAGE_30D',
-        apiOrigin: site.apiOrigin, bodies: [metadataBody().toString('base64')]};
-      value = {version: 'actql-installed-snowflake-source/0.1', connectorId: name,
-        resource: 'usage_30d', database: 'PRODUCT', schema: 'USAGE', table: 'USAGE_30D',
-        metadataPath, siteProfilePath, accountConfigurationWire,
-        limits: {...readLimits, maxRows: 3, maxTotalRows: 3,
-          maxDescriptionBytes: 4096, maxDeclarationBytes: 200000, maxDeclarationNodes: 20000}};
-    }
-    await writeFile(metadataPath, JSON.stringify(metadata));
-    await writeFile(siteProfilePath, JSON.stringify(site));
-    await writeFile(path, JSON.stringify(value));
-    const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'source', value);
-    assert.equal(entry.registration, provider);
-    return {path, value, registration: provider, journalPath: join(site.journalRoot, 'credential-journal.sqlite3')};
   }
   async function load(selection, {connectorTable} = {}) {
     try {
@@ -249,7 +212,7 @@ export async function boundConstructionActualFixture(t) {
       throw failure;
     }
   }
-  return {profile, salesforceProfile, metadataSourceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
+  return {profile, salesforceProfile, load, close, sources, services, moon, root, openJournalDescriptors,
     baseEnvironmentWire,
     failCurrentBeforeNextConstruction() {
       assert.equal(currentFault, undefined);

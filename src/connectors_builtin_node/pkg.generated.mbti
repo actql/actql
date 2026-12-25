@@ -20,9 +20,6 @@ import {
   "actql/actql/connectors/mock/effect",
   "actql/actql/connectors/mock/model",
   "actql/actql/connectors/reference_compute",
-  "actql/actql/connectors/snowflake/description",
-  "actql/actql/connectors/snowflake/host_node",
-  "actql/actql/connectors/snowflake/read",
   "actql/actql/connectors_builtin",
   "actql/actql/connectors_builtin/broad_source",
   "actql/actql/connectors_builtin/native_engine",
@@ -6082,38 +6079,6 @@ pub fn client_program_settle_infer_node_read_state(@run_publication_host.ClientN
 pub fn client_program_settle_infer_original_read_preparation(@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, Bool) -> Result[Unit, @run_publication_host.ClientModelReadPreparationIssue]
 
 pub fn client_program_snapshot_capacity_failure(Result[@run_publication.CapturedResultSnapshot, @client_local_host.ClientClosedValuesPreparationIssue]) -> @physical_resources.PublicationByteRefusal?
-
-pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@read.Read, @read.ReadIssue]
-
-pub fn client_program_snowflake_adopt_managed_response(@read.StatementRead, @read.StatementRequest, Int32, @client_row_source_host.RowPageCharge) -> Result[@read.StatementResponse, @read.StatementIssue]
-
-pub fn client_program_snowflake_declaration_limits(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
-
-pub fn client_program_snowflake_describe_table(String, String, String, Array[Bytes], @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits) -> Result[@description.TableDescription, @read.ReadIssue]
-
-pub fn client_program_snowflake_describe_table__js(String, String, String, FixedArray[Bytes], @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits) -> Result[@description.TableDescription, @read.ReadIssue]
-
-pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, Int32) -> @description.DescriptionLimits
-
-pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @read.ReadIssue]
-
-pub fn client_program_snowflake_managed_read(@read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@read.Read) -> Bool) -> @host_node.JsSnowflakeValue
-
-pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_snowflake_managed_read_capacity__js(FixedArray[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_snowflake_next_request(@read.StatementRead) -> Result[@read.StatementRequest?, @read.StatementIssue]
-
-pub fn client_program_snowflake_read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_snowflake_read_declaration_construction_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_snowflake_record_decoder_refusal(@read.StatementRead, @read.StatementResponse) -> Result[Unit, @read.StatementIssue]
-
-pub fn client_program_snowflake_response_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @actql/actql/connectors/snowflake/catalog.ResponseLimits
-
-pub fn client_program_snowflake_retire_managed_read(@read.Read) -> Bool
 
 pub fn client_program_source_capture_cleanup_pending(@client_local_host.ClientAccountedSourceCapture) -> Bool
 

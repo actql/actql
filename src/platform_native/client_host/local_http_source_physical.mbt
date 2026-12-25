@@ -294,7 +294,9 @@ pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(
       original.site.secret {
       File(path) => SecretFile(path)
       Environment(_) => HostResolver
-      Resolver if host_resolver || original.command is Some(_) => HostResolver
+      Resolver if host_resolver ||
+        original.command is Some(_) ||
+        original.key_pair is Some(_) => HostResolver
       Resolver => return Err(InvalidInput)
     }
     match
