@@ -17,8 +17,9 @@ converted or re-signed.
 
 Current GCS generation emits a Command without that property. Its complete
 Command and role preimages, Catalog, STORE Mapping and Environment are checked
-against separately authored literal identities. The Mapping retains its separate
-existing minimum and references the current Command and Catalog identities.
+against separately authored literal identities. The Mapping references the
+current Command and Catalog identities. The Host determines approval from the
+current Account before dispatch.
 The receiver comparison includes every ordered member and the complete wire,
 not only a schema shape or selected CID. The original export LF remains a
 noncanonical input; canonical runtime wire is never obtained by general trim.

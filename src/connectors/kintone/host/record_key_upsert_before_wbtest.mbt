@@ -365,7 +365,6 @@ test "keyed UPSERT Mapping binds the original Form key and both permissions, pre
     body.get("resource_identity_cid"),
     update_body.get("resource_identity_cid"),
   )
-  assert_eq(body.get("minimum_approval"), Some(Json("required")))
   assert_eq(body.get("required_fields"), Some((["memo"] : Json)))
   assert_eq(body.get("writable_fields"), Some((["memo"] : Json)))
   assert_eq(

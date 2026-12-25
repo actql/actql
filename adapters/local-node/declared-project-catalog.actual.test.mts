@@ -29,7 +29,7 @@ type FixtureEntry = RecordInput & {
     items_path: unknown; key_path: unknown; primary_identity: string})[];
   query_aliases: (RecordInput & {name: string; resource: string; request?: unknown})[];
   writes: (RecordInput & {resource: string; primary_identity: string; aliases: string[];
-    writable_fields: unknown; permission: unknown; observe_permission: unknown; approval: unknown})[];
+    writable_fields: unknown; permission: unknown; observe_permission: unknown})[];
   file_bindings: RecordInput[];
 };
 type CatalogInput = RecordInput & {connections: Record<string, FixtureEntry>};
@@ -123,7 +123,6 @@ for (const template of templates) {
     assert.equal(target.mapping.target_ref, 'connector://salesforce/' + expected.resource);
     assert.equal(target.mapping.primary_identity, expected.primary_identity);
     assert.deepEqual(target.mapping.writable_fields, [...expected.writable_fields as string[]].sort());
-    assert.equal(target.mapping.minimum_approval, 'required');
     assert.deepEqual(target.mapping.permission_rules[0].permissions, [expected.permission]);
     assert.equal(target.spec.observe_permission, expected.observe_permission);
     assert.deepEqual(target.aliases, expected.aliases.map(name => ({name, resource: expected.resource})));
@@ -273,7 +272,7 @@ test('actual Catalog selects Common Mapping for the complete ordered File key', 
       key_path: ['salesforce', 'Account', 'key'], primary_identity: structuredClone(primary)}],
     writes: [{resource: 'Account', operation: 'upsert', primary_identity: structuredClone(primary),
       writable_fields: ['label'], permission: 'fixture:account:upsert', observe_permission: 'fixture:account:observe',
-      approval: 'required', aliases: ['salesforce.Account']}],
+      aliases: ['salesforce.Account']}],
   }}};
   const connections = {version: 'actql-connectors/0.1', connections: {salesforce: {connector: 'salesforce'}}};
   const result = await f.load({catalog, connections});

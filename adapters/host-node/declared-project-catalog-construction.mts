@@ -523,7 +523,7 @@ export function declaredProjectWritableRuntimeConstructionGeometry(
       wire: 3n * canonical.outputUnits + 128n * parsed.nodes}, {targets, aliases});
 }
 
-const mappingWriteTemplate = '{"resource":"","primary_identity":"","update":{"fields":[],"permission":"","approval":""}}';
+const mappingWriteTemplate = '{"resource":"","primary_identity":"","update":{"fields":[],"permission":""}}';
 const mappingEnvelope = '{"writes":[]}';
 
 /** Pre-prepareMappings JS input only, constructed inside the SAME existing
@@ -531,8 +531,8 @@ const mappingEnvelope = '{"writes":[]}';
  * actualValidatedWriteCount is the exact count of already-funded admitted
  * entry.writes, not authority, a guessed budget or a new writable-target limit.
  *
- * Authored input: {writes:[{resource,primary_identity,update:{fields,permission,
- * approval}}]}. Frozen operations: {resource,operation:'update',sources:[{
+ * Authored input: {writes:[{resource,primary_identity,update:{fields,permission}}]}.
+ * Frozen operations: {resource,operation:'update',sources:[{
  * target:name,field:name,null_behavior:'reject'}]}. Input Strings and fields
  * arrays are borrowed. Each source duplicates name REFERENCES, not text.
  * Native Mapping construction, declaration borrowing and Environment work are
@@ -568,7 +568,7 @@ export function declaredProjectCatalogMappingInputsConstructionGeometry(entryWir
     // Temporary authored wrapper/array, two records per write and their own
     // member slots. fields borrows the existing writable_fields Array, never
     // a fresh copy. Canonical helper includes its actual traversal/sort/text.
-    nodes: 3n + count + count * (2n + 6n) + canonical.nodes +
+    nodes: 3n + count + count * (2n + 5n) + canonical.nodes +
       // map callbacks, freeze calls, success/failure result controls.
       4n + 2n * count + fields,
     text: canonical.text,

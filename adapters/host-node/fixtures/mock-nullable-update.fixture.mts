@@ -16,7 +16,7 @@ export const catalog = {connections: {salesforce: {
     update_fields: ['clear_value', 'blank_value'],
     write_null_fields: ['clear_value'],
     permission: 'salesforce:record:update', observe_permission: 'salesforce:record:observe',
-    approval: 'required', aliases: ['salesforce.Account']}],
+    aliases: ['salesforce.Account']}],
 }}};
 
 const target = {id: 'a1', clear_value: 'remove this', blank_value: 'replace with empty',

@@ -373,8 +373,7 @@ writable Resources in its own JSON, for example
 - the target fields;
 - the primary identity;
 - the create fields and the required fields;
-- the permission;
-- `approval`, which is `required` or `none`.
+- the permission.
 
 The common package generates the `actql.mapping_contract/0.1` body
 (`clientProgramRowSourcePrepareMapping`). The whole declaration is validated,
@@ -385,10 +384,12 @@ and claims each request by its exact CID. It records receipts, publishes
 results and recovers saved Runs. The Node adapter lends the connector's
 request construction and physical I/O to that execution.
 
-Recovery rebuilds each request from its approved Preview row and refuses it
-unless it is exactly the request the durable claim names. A Mapping that
-requires approval is written only under a commit the Host resumed from a
-resolved Checkpoint; an account `allow` alone sends nothing.
+The Host checks the current Account and Host policy against the selected
+Mapping and target. An allowed Effect proceeds through the original durable
+Commit without waiting for approval. A delegated Effect follows the Host's
+decision process and waits for a signed Checkpoint when the decision requires
+it. A denied Effect fails before dispatch. Recovery rebuilds each request
+from its original Preview row and requires it to match the durable claim.
 
 The connector supplies a write driver:
 - `prepareRequest`, which is pure;

@@ -76,14 +76,13 @@ pub fn local_project_mock_write_declarations(
       ) &&
       local_project_mock_file_text(write, "permission") is Some(permission) &&
       local_project_mock_file_text(write, "observe_permission") is Some(observe) &&
-      local_project_mock_file_text(write, "approval") == Some("required") &&
       local_project_mock_write_names(body.get("aliases")) is Some(aliases) &&
       !aliases.is_empty() else {
       return Err(InvalidSpecification)
     }
     let (names, selected) = if operation == "delete" {
-      // The six common properties and operation exhaust the DELETE object.
-      guard body.length() == 7 else { return Err(InvalidSpecification) }
+      // The five common properties and operation exhaust the DELETE object.
+      guard body.length() == 6 else { return Err(InvalidSpecification) }
       let fields : Array[String] = []
       (fields, fields)
     } else {
@@ -94,7 +93,7 @@ pub fn local_project_mock_write_declarations(
         }) +
         (if body.get("update_fields") is Some(_) { 1 } else { 0 }) +
         (if body.get("operation") is Some(_) { 1 } else { 0 })
-      guard body.length() == 7 + optional_count &&
+      guard body.length() == 6 + optional_count &&
         local_project_mock_write_names(body.get("writable_fields"))
         is Some(names) &&
         !names.is_empty() &&
@@ -128,12 +127,11 @@ pub fn local_project_mock_write_declarations(
       return Err(InvalidSpecification)
     }
     let specification : Json = if operation == "delete" {
-      { "permission": Json::string(permission), "approval": "required" }
+      { "permission": Json::string(permission) }
     } else {
       {
         "fields": Json::array(names.map(Json::string)),
         "permission": Json::string(permission),
-        "approval": "required",
       }
     }
     let facts : Json = match

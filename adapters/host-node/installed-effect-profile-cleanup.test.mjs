@@ -433,7 +433,7 @@ async function constructionFixture(t, {refuseMapping = false, beforeAdapter, ope
       assert.equal(events.at(-1), 'reserve');events.push('mapping');
       return JSON.stringify({mapping_ref: `mapping:construction/${operation}.v1`, mapping_cid: cid,
         body: JSON.stringify({mapping_contract_cid: cid, target_ref: 'connector://construction/records',
-          minimum_approval: 'required', permission_rules: [{effect_kind: operation, permissions: ['write']}]}),
+          permission_rules: [{effect_kind: operation, permissions: ['write']}]}),
         write_fields: ['label'], omittable: []});
     },
   });

@@ -56,7 +56,7 @@ type FileBinding = Readonly<{
 }>;
 type WriteBase<Key extends FilePrimaryIdentity> = Readonly<{
   resource: string; primary_identity: Key;
-  permission: string; observe_permission: string; approval: 'required'; aliases: readonly string[];
+  permission: string; observe_permission: string; aliases: readonly string[];
 }>;
 type UpdateWriteSpec<Key extends FilePrimaryIdentity> = WriteBase<Key> & Readonly<{
   operation?: 'update'; writable_fields: readonly string[];
@@ -184,7 +184,7 @@ function equalFileIdentity(left: unknown, right: FilePrimaryIdentity) {
     left.fields.every((field, index) => field === right.fields[index]);
 }
 
-type WritePermission = Pick<WriteBase<FilePrimaryIdentity>, 'permission' | 'approval'>;
+type WritePermission = Pick<WriteBase<FilePrimaryIdentity>, 'permission'>;
 type ResourceWriteFacts = {resource: string; primary_identity: FilePrimaryIdentity;
   create?: WritePermission & {fields: readonly string[]};
   update?: WritePermission & {fields: readonly string[]};
@@ -197,14 +197,14 @@ function writeFacts(specs: readonly WriteSpec[]) {
       facts = {resource: spec.resource, primary_identity: spec.primary_identity};
       writes.push(facts);
     }
-    const {permission, approval} = spec;
+    const {permission} = spec;
     if (spec.operation === 'delete') {
       if (facts.delete !== undefined) invalid();
-      facts.delete = {permission, approval};
+      facts.delete = {permission};
     } else {
       const operation = spec.operation ?? 'update';
       if (facts[operation] !== undefined) invalid();
-      facts[operation] = {fields: spec.writable_fields, permission, approval};
+      facts[operation] = {fields: spec.writable_fields, permission};
     }
   }
   return {writes};
@@ -493,11 +493,10 @@ async function projectDeclaredCatalog(moon: Runtime, {directory, catalogFile, da
     }
     const writeSpecs: WriteSpec[] = [];
     for (const spec of entry.writes ?? []) {
-      if (!closed(spec, ['resource', 'primary_identity', 'permission', 'observe_permission', 'approval', 'aliases'],
+      if (!closed(spec, ['resource', 'primary_identity', 'permission', 'observe_permission', 'aliases'],
         ['operation', 'writable_fields', 'write_null_fields', 'update_fields']) ||
           !data.has(spec.resource) || bound.has(spec.resource) ||
           !names(spec.aliases) || !spec.aliases.length || !text(spec.permission) || !text(spec.observe_permission) ||
-          spec.approval !== 'required' ||
           !equalFileIdentity(spec.primary_identity, data.get(spec.resource)!.primary_identity)) invalid();
       const operation = Object.hasOwn(spec, 'operation') ? spec.operation : 'update';
       const scalar = typeof spec.primary_identity === 'string';

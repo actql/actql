@@ -60,7 +60,7 @@ function adapter({connectorId = 'crm', count = 1} = {}) {
       mapping_ref: `mapping:${connectorId}.account.${index}.v1`, target_ref: targetRef,
       target_schema: schema, target_schema_identity: contentCid(schema),
       resource_identity_cid: cid('b'), primary_identity: 'Id',
-      minimum_approval: 'required', conversions: [], required_fields: [],
+      conversions: [], required_fields: [],
       writable_fields: ['Name'], required_permissions: [],
       row_mapping: {Name: {field: 'name', null_behavior: 'reject'}},
       permission_rules: [{effect_kind: 'update', selector_class: 'id',

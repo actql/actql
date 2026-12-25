@@ -310,8 +310,8 @@ test('Command and Mapping Previews omit contract approval DATA', () => {
     key: {maxBytes: 4096, maxNodes: 64, maxDepth: 8}};
   const build = createInstalledRowEffectPreview({moon, permissionsOf: () => ['scope'],
     pendingCid: cid('0'), fail: () => assert.fail('Unexpected builder refusal')});
-  const members = [{kind: 'command', effectId: 'command', stageIndex: 0, command: {approval: 'required'}},
-    {kind: 'update', effectId: 'mapping', stageIndex: 0, mapping: {approval: 'required'}}];
+  const members = [{kind: 'command', effectId: 'command', stageIndex: 0, command: {}},
+    {kind: 'update', effectId: 'mapping', stageIndex: 0, mapping: {}}];
   const result = build({control, prepared: {}, inputs: {}, context: {}, requestScope: {}, limits, members,
     rowsOf: [[], []], capabilities: [{identity: cid('3')}, {identity: cid('4')}], footprints: [{}, {}],
     payloads: members.map(() => ({summary: {artifact: {}}, localResultArtifact: {identity: cid('5')}}))});

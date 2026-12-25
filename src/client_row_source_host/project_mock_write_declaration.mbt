@@ -218,14 +218,13 @@ fn[E] prepare_project_mock_writes(
       project_mock_declaration_text(write, "permission") is Some(permission) &&
       project_mock_declaration_text(write, "observe_permission")
       is Some(observe) &&
-      project_mock_declaration_text(write, "approval") == Some("required") &&
       project_mock_write_names(body.get("aliases")) is Some(aliases) &&
       !aliases.is_empty() else {
       return Err(refusal(InvalidSpecification))
     }
     let (names, selected) = if operation == "delete" {
-      // The six common properties and operation exhaust the DELETE object.
-      guard body.length() == 7 else {
+      // The five common properties and operation exhaust the DELETE object.
+      guard body.length() == 6 else {
         return Err(refusal(InvalidSpecification))
       }
       let fields : Array[String] = []
@@ -238,7 +237,7 @@ fn[E] prepare_project_mock_writes(
         }) +
         (if body.get("update_fields") is Some(_) { 1 } else { 0 }) +
         (if body.get("operation") is Some(_) { 1 } else { 0 })
-      guard body.length() == 7 + optional_count &&
+      guard body.length() == 6 + optional_count &&
         project_mock_write_names(body.get("writable_fields")) is Some(names) &&
         !names.is_empty() &&
         project_mock_write_null_fields_valid(
@@ -271,12 +270,11 @@ fn[E] prepare_project_mock_writes(
       return Err(refusal(InvalidSpecification))
     }
     let specification : Json = if operation == "delete" {
-      { "permission": Json::string(permission), "approval": "required" }
+      { "permission": Json::string(permission) }
     } else {
       {
         "fields": Json::array(names.map(Json::string)),
         "permission": Json::string(permission),
-        "approval": "required",
       }
     }
     let facts : Json = match

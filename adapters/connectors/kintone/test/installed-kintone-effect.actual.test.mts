@@ -20,7 +20,7 @@ type LoadEffect = typeof loadInstalledEffect;
 type FixtureOptions = {field?: string; key?: string; unique?: boolean; kind?: 'update' | 'delete'};
 type Mapping = Readonly<{mappingCid: string; kind: string; target: string}>;
 type MappingContract = Readonly<{mapping_contract_cid: string; primary_identity: string; target_ref: string;
-  minimum_approval: string; required_fields: unknown; writable_fields: unknown; permission_rules: unknown;
+  required_fields: unknown; writable_fields: unknown; permission_rules: unknown;
   target_schema: {fields: object}}>;
 type Environment = Readonly<{mapping_contracts: readonly MappingContract[]}>;
 const runtimeUrl = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -126,7 +126,6 @@ test('standard kintone DELETE installs the exact guarded Mapping and closes with
   assert.ok(mapping);
   assert.equal(mapping.primary_identity, '$id');
   assert.equal(mapping.target_ref, original.target);
-  assert.equal(mapping.minimum_approval, 'required');
   assert.deepEqual(mapping.writable_fields, []);
   assert.deepEqual(mapping.permission_rules, [{effect_kind: 'delete', selector_class: 'id',
     write_fields: [], permissions: ['kintone:records:delete']}]);
@@ -151,7 +150,6 @@ test('standard kintone UPDATE initialization retains the original Mapping until 
   assert.ok(mapping);
   assert.equal(mapping.primary_identity, '$id');
   assert.equal(mapping.target_ref, original.target);
-  assert.equal(mapping.minimum_approval, 'required');
   assert.deepEqual(mapping.writable_fields, ['Subject']);
   assert.deepEqual(Object.keys(mapping.target_schema.fields).sort(), ['$id', 'Computed', 'Subject', 'Tags']);
   assert.equal(f.secretReads(), 0); assert.deepEqual(f.tls.seen(), []);
@@ -182,7 +180,6 @@ test('standard kintone UPSERT initialization binds the selected unique key and b
   assert.ok(mapping);
   assert.equal(mapping.target_ref, original.target);
   assert.equal(mapping.primary_identity, 'CustomerKey');
-  assert.equal(mapping.minimum_approval, 'required');
   assert.deepEqual(mapping.required_fields, ['Subject']);
   assert.deepEqual(mapping.writable_fields, ['Subject']);
   assert.deepEqual(mapping.permission_rules, [{effect_kind: 'upsert', selector_class: 'key', write_fields: ['Subject'],

@@ -235,7 +235,7 @@ test('mock template catalogs declare existing typed rows keys aliases and write 
       key_path: ['salesforce', resource, 'key'], primary_identity: 'id'}]);
     assert.deepEqual(declared.writes, [{resource, primary_identity: 'id', writable_fields: writable,
       permission: 'salesforce:record:update', observe_permission: 'salesforce:record:observe',
-      approval: 'required', aliases: [`salesforce.${resource}`]}]);
+      aliases: [`salesforce.${resource}`]}]);
     assert.deepEqual(data.salesforce[resource].key, ['id']);
     assert.doesNotMatch(files['mock/catalog.json'], /sha256:|schema_wire|schema_cid|scenario|template/u);
   }

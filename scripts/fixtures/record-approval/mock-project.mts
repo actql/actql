@@ -216,7 +216,7 @@ export function recordApprovalMockProjectFiles({connection, resource, alias, ide
         key_path: [connection, resource, 'key'], primary_identity: identity}],
       writes: [{resource, primary_identity: identity, writable_fields: fields,
         permission: updatePermission, observe_permission: observePermission,
-        approval: 'required', aliases: [connection + '.' + resource]}],
+        aliases: [connection + '.' + resource]}],
     }}}),
     'mock/data.json': json({[connection]: {[resource]: {key: [identity], rows}}}),
   };

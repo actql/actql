@@ -343,13 +343,6 @@ test "GCS current full receiver matches independent Command-law preimages" {
     @environment.member_body(@environment.command_target_member(target)),
   ).unwrap()
   assert_true(@decode.lookup(command, "minimum_approval") is None)
-  let mapping = @environment.member_at(
-    original,
-    @environment.MappingContracts,
-    0,
-  ).unwrap()
-  let mapping_body = @decode.open_object(@environment.member_body(mapping)).unwrap()
-  assert_true(@decode.lookup(mapping_body, "minimum_approval") is Some(_))
   let checked = @environment.check_mapping_contract_shapes(
     original,
     caps(),

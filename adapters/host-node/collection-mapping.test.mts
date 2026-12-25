@@ -40,7 +40,7 @@ const writes = JSON.stringify({writes: [{resource: 'entries',
   collection_identity: {container: 'weekly', partition: 7},
   fields: [{name: 'text', type: 'string', nullable: false}],
   create: {fields: ['text'], required: ['text'],
-    permission: 'fixture:append', approval: 'required'}}]});
+    permission: 'fixture:append'}}]});
 const mappingFor = (declaration: unknown) => rowSourceMapping(moon, declaration,
   writes, 'entries', [{target: 'text', field: 'text', null_behavior: 'reject'}]);
 const prepareWith = (declaration: unknown, bodies: readonly string[]) => {

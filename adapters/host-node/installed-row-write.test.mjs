@@ -813,7 +813,7 @@ test('actual automatic CREATE factory forwards the same earlier proposal bounds 
     effect = await createInstalledRowEffect({moon, providerMoon, site, authorization,
       mappings: [{resource: 'records', mappingRef: 'mapping:fixture/create.v1', mappingCid: providerCid,
         body: JSON.stringify({mapping_contract_cid: providerCid, target_ref: 'connector://fixture/records',
-          minimum_approval: 'required', permission_rules: [{effect_kind: 'create', permissions: ['write']}]})}],
+          permission_rules: [{effect_kind: 'create', permissions: ['write']}]})}],
       environmentWire: '{}', connectorId: 'fixture', connectorRegistration: 'fixture', connectorRevision: 'fixture/0.1',
       connection: 'original', runtimeBundleCid: providerCid, bindingCid: boundaryCid, ledgerRoot: join(root, 'ledger'),
       write: declaration({request: unexpected, classify: unexpected}),

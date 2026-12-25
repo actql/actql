@@ -179,7 +179,7 @@ test('installed target recipes retain two exact Mappings and reject inconsistent
   ].map(([resource, letter, kind = 'update']) => {
     const mappingCid = cid(letter), operation = 'write-' + letter;
     return Object.freeze({resource, mappingCid, mappingRef: 'mapping:crm/' + resource,
-      body: JSON.stringify({mapping_contract_cid: mappingCid, minimum_approval: 'required',
+      body: JSON.stringify({mapping_contract_cid: mappingCid,
         target_ref: 'connector://crm/' + resource, permission_rules: [{effect_kind: kind, permissions: [operation]}]})});
   });
   // Explicit compiler/plan ports observe selected recipes. The real Host

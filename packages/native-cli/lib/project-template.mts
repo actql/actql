@@ -49,7 +49,7 @@ export function projectTemplateFiles(template?: string): Readonly<Record<string,
           key_path: ['salesforce', 'Opportunity', 'key'], primary_identity: 'id'}],
         writes: [{resource: 'Opportunity', primary_identity: 'id',
           writable_fields: ['StageName', 'NextStep'], permission: 'salesforce:record:update',
-          observe_permission: 'salesforce:record:observe', approval: 'required',
+          observe_permission: 'salesforce:record:observe',
           aliases: ['salesforce.Opportunity']}],
       },
       drive: {
@@ -126,7 +126,7 @@ output:
           key_path: ['salesforce', 'Account', 'key'], primary_identity: 'id'}],
         writes: [{resource: 'Account', primary_identity: 'id',
           writable_fields: ['Churn_Risk__c', 'Risk_Reason__c'], permission: 'salesforce:record:update',
-          observe_permission: 'salesforce:record:observe', approval: 'required',
+          observe_permission: 'salesforce:record:observe',
           aliases: ['salesforce.Account']}],
       },
       snowflake: {

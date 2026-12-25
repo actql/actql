@@ -113,7 +113,7 @@ async function rowConstructorFixture(common: Common, t: TestContext) {
   }, driver,
     mappings: [{resource: 'companies', mappingRef: 'mapping:component/update.v1', mappingCid: runtimeCid,
       body: JSON.stringify({mapping_contract_cid: runtimeCid, target_ref: 'connector://hubspot/companies',
-        primary_identity: ['id'], minimum_approval: 'required',
+        primary_identity: ['id'],
         permission_rules: [{effect_kind: 'update', permissions: ['write']}]})}],
     environmentWire: '{}', connectorId: 'hubspot', connectorRegistration: 'hubspot', connectorRevision: 'hubspot/0.1',
     connection: 'hubspot:hubspot', site: {issueEffectGrant: unused, issueReadGrant: unused, close() {closed++;}},

@@ -64,7 +64,6 @@ test('actual Common runtime derives delete Mapping from the original declared Ap
   assert.deepEqual(value.row_mapping, {});
   assert.deepEqual(value.permission_rules, [{effect_kind: 'delete',
     permissions: ['kintone:records:delete'], selector_class: 'id', write_fields: []}]);
-  assert.equal(value.minimum_approval, 'required');
   assert.equal(moon.clientProgramKintoneDeleteMappingMatchesDeclaration(owned, original), true);
 });
 

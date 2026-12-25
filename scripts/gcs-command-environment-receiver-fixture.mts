@@ -23,7 +23,7 @@ assert.equal(fixture.independentInputCid,'sha256:d15b2d1c7b0555836d28a967fa895f5
 const output=[
   '// Generated from the frozen real B receiver input; do not regenerate identities from product output.',
   `// Receiver ${fixture.receiverSource}; provider ${fixture.providerSource}.`,
-  '', '///|', 'test "actual B GCS Command environment receiver output enters original Common" {',
+  '', '///|', 'test "frozen GCS receiver preserves its original Command and input identities" {',
   `  let wire = ${JSON.stringify(runtimeWire)}`,
   `  assert_true(@environment.read(@utf8.encode(wire + "\\n"),${JSON.stringify(fixture.evidenceCid)},caps()) is Err(@environment.NonCanonicalBytes))`,
   `  let original = match @environment.read(@utf8.encode(wire), ${JSON.stringify(fixture.evidenceCid)}, caps()) { Ok(value) => value; Err(issue) => { debug_inspect(issue, content="valid original receiver environment"); abort("original receiver rejected") } }`,
@@ -39,13 +39,6 @@ const output=[
   '  for name in ["content", "name"] { assert_true(@environment.command_input_contract_field_required(input, name)) }',
   '  for name in ["content_type", "overwrite"] { assert_false(@environment.command_input_contract_field_required(input, name)) }',
   '  ignore(@environment.check_protocol_value_contracts(@environment.check_source_data_policies(refs, {max_work:100000,max_policies:100}).unwrap(), {max_envelopes:100,contracts:value_caps()}).unwrap())',
-  '  let mapping = @environment.mapping_shape_at(@environment.check_mapping_contract_shapes(original,caps(),100000).unwrap(),0).unwrap()',
-  '  let bound = @environment.bind_store_command(mapping,contents,100000).unwrap()',
-  '  assert_eq(@environment.store_command_mapping_operation(bound),("create","none"))',
-  `  assert_eq(@environment.command_target_cid(@environment.store_command_target(bound)),${JSON.stringify(fixture.independentCommandCid)})`,
-  '  assert_true(physical_equal(@environment.member_environment(@environment.command_target_member(@environment.store_command_target(bound))),original))',
-  '  let copied = @environment.read(@utf8.encode(wire),@environment.cid(original),caps()).unwrap()',
-  '  assert_true(@environment.bind_store_command(mapping,catalogs(copied),100000) is Err(@environment.StoreCommandIssue::ForeignEnvironment))',
   '}', '',
 ].join('\n');
 const target='src/connectors/gcs/contract_acceptance/command_environment_receiver.generated_test.mbt';

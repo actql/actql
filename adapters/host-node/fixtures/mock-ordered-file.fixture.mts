@@ -167,7 +167,6 @@ const mixedFiles = {...projectFiles, 'mock/data.json': mixedData,
             ],
             "kind": "tuple"
           },
-          "approval": "required",
           "observe_permission": "fixture:account:observe",
           "operation": "update",
           "writable_fields": [
@@ -187,7 +186,6 @@ const mixedFiles = {...projectFiles, 'mock/data.json': mixedData,
             ],
             "kind": "tuple"
           },
-          "approval": "required",
           "observe_permission": "fixture:account:observe",
           "operation": "delete",
           "permission": "fixture:account:delete",
@@ -432,7 +430,6 @@ const upsertFiles = {...projectFiles, 'mock/data.json': upsertData,
           ],
           "permission": "fixture:account:upsert",
           "observe_permission": "fixture:account:observe",
-          "approval": "required",
           "aliases": [
             "salesforce.Account"
           ]

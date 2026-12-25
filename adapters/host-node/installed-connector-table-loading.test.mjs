@@ -113,7 +113,7 @@ function connector(registration, {providerBundle, providerMoon, profileVersions 
         if (role === 'effect') {
           construction.prepareMappings(JSON.stringify({writes: [{resource: 'records',
             resource_kind: 'record', primary_identity: 'Id', fields,
-            create: {fields: ['Name'], required: [], permission: 'scope:create', approval: 'required'}}]}),
+            create: {fields: ['Name'], required: [], permission: 'scope:create'}}]}),
           Object.freeze([Object.freeze({resource: 'records', sources: Object.freeze([
             Object.freeze({target: 'Name', field: 'name', null_behavior: 'reject'})])})]));
         }

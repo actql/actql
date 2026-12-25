@@ -47,7 +47,7 @@ export function multipleTargetMockProjectFiles() {
         ['Contact', 'salesforce:contact:update', 'salesforce:contact:observe']]
         .map(([resource, permission, observe_permission]) => ({resource, primary_identity: 'id',
           writable_fields: ['value'], permission, observe_permission,
-          approval: 'required', aliases: ['salesforce.' + resource]})),
+          aliases: ['salesforce.' + resource]})),
     }}}),
     'mock/data.json': originalDataWire,
     'multiple-targets.program.json': json({version: 'actql/0.1', id: 'fixture.mock-disjoint-targets', stages: [{

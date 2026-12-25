@@ -84,7 +84,6 @@ test "GCS mutation Mapping preserves nullable fields and independent identity pr
   assert_eq(mapping["target_schema"], @json.parse(expected))
   assert_eq(mapping["primary_identity"], Json("name"))
   assert_eq(mapping["writable_fields"], ["content_type", "metadata"])
-  assert_eq(mapping["minimum_approval"], Json("required"))
   assert_eq(rules.length(), 3)
   for rule in rules {
     guard rule is Object(fields) else { abort("rule") }

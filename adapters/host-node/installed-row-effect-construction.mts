@@ -250,9 +250,7 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
     const installed = Object.freeze((mappings as readonly MappingInput[]).map(mapping => {
       const body = JSON.parse(mapping.body) as MappingBody;
       if (!text(mapping.resource) || !text(mapping.mappingRef) ||
-          !text(mapping.mappingCid) || body.mapping_contract_cid !==
-            mapping.mappingCid ||
-          Object.hasOwn(body, 'minimum_approval')) {
+          !text(mapping.mappingCid) || body.mapping_contract_cid !== mapping.mappingCid) {
         reject('InvalidInstalledRowEffect');
       }
       if (managedTargetPlanRecipes !== undefined) {

@@ -134,10 +134,10 @@ test "GCS fixed declaration producer geometry matches its construction template"
     max_string_bytes: limits.max_bytes,
     max_total_string_bytes: limits.max_bytes,
   }).unwrap()
-  assert_eq(@decode.admission_usage(mapped_cursor).nodes, 103)
+  assert_eq(@decode.admission_usage(mapped_cursor).nodes, 102)
   assert_eq(
     @utf8.encode(mapping).length(),
-    1885 + 2 * 7 + "connector://exports/objects".length() + 6 * 71,
+    1855 + 2 * 7 + "connector://exports/objects".length() + 6 * 71,
   )
 }
 

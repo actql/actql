@@ -142,7 +142,7 @@ async function fixture(t: TestContext, extendMoon?: (fixture: FixtureControl) =>
       assert.equal(events.at(-1), 'reserve:' + state.phase);state.mappings++;events.push('mapping');
       return JSON.stringify({mapping_ref: 'mapping:crm_primary/create.v1', mapping_cid: cid,
         body: JSON.stringify({mapping_contract_cid: cid, target_ref: 'connector://crm_primary/records',
-          minimum_approval: 'required', permission_rules: [{effect_kind: 'create', permissions: ['write']}]}),
+          permission_rules: [{effect_kind: 'create', permissions: ['write']}]}),
         write_fields: ['label'], omittable: []});
     },
     clientProgramRowSourceAcquisitionContractsConstructionCapacity: () => ok(Object.freeze({fixture: 'original-acquisition-quote'})),
@@ -473,7 +473,7 @@ async function catalogFixture(t: TestContext, {refuseNative = 0, missingNative =
       clientProgramRowSourcePrepareUpdateMapping(declaration: unknown, wire: string, resource: string, sources: string) {
         assert(nativeOriginals.has(declaration));assert.equal(events.at(-1), 'reserve:' + state.phase);
         assert.deepEqual(JSON.parse(wire), {writes: [{resource: 'records', primary_identity: 'id',
-          update: {fields: ['label'], permission: 'write', approval: 'required'}}]});
+          update: {fields: ['label'], permission: 'write'}}]});
         assert.deepEqual(JSON.parse(sources),
           {operation: 'update', sources: [{target: 'label', field: 'label', null_behavior: 'reject'}]});
         const declared = JSON.parse(nativeOriginals.get(declaration)!);
@@ -481,7 +481,7 @@ async function catalogFixture(t: TestContext, {refuseNative = 0, missingNative =
         state.mappings++;
         return JSON.stringify({mapping_ref: `mapping:${connector}/update.v1`, mapping_cid: cid,
           body: JSON.stringify({mapping_contract_cid: cid, target_ref: `connector://${connector}/${resource}`,
-            primary_identity: 'id', writable_fields: ['label'], minimum_approval: 'required',
+            primary_identity: 'id', writable_fields: ['label'],
             permission_rules: [{effect_kind: 'update', permissions: ['write']}]}),
           write_fields: ['label'], omittable: []});
       },
@@ -502,7 +502,7 @@ async function catalogFixture(t: TestContext, {refuseNative = 0, missingNative =
       query_aliases: [{name: 'crm.records', resource: 'records'}],
       data: [{resource: 'records', items_path: ['records'], key_path: ['keys'], primary_identity: 'id'}],
       writes: [{resource: 'records', primary_identity: 'id', writable_fields: ['label'],
-        permission: 'write', observe_permission: 'read', approval: 'required', aliases: ['CRM.Record']}]},
+        permission: 'write', observe_permission: 'read', aliases: ['CRM.Record']}]},
   }};
   if (plainOnly) {
     catalog.connections.crm_secondary = {

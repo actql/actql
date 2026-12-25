@@ -316,7 +316,7 @@ export interface RowEffectMappingMember<Kind extends RowEffectMappingKind = RowE
   readonly resource: string;
   readonly mapping: RowEffectMapping & Readonly<{
     target: string; primaryIdentity: string;
-    rules: readonly ConnectorJsonValue[]; approval: 'required' | 'none';
+    rules: readonly ConnectorJsonValue[];
   }>;
 }
 export interface RowEffectCommand {
@@ -332,7 +332,7 @@ export interface RowEffectCommandMember {
   readonly kind: 'command';
   readonly resource: string;
   readonly command: RowEffectCommand & Readonly<{
-    target: string; permissions: readonly string[]; approval: 'required' | 'none';
+    target: string; permissions: readonly string[];
   }>;
 }
 export type RowEffectMember<Kind extends RowEffectKind = RowEffectMappingKind> =

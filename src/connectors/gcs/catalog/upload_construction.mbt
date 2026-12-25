@@ -400,10 +400,11 @@ pub fn object_collection_mapping_construction_capacity(
     .length()
     .to_int64() +
     4L * 71L
-  // upload_declaration.mbt's Mapping has103 nodes and1885 bytes of fixed
+  // upload_declaration.mbt's Mapping has 102 nodes and 1855 bytes of fixed
   // syntax with its two connector, target-ref and six CID slots empty.
   // Rules contribute45 nodes (four alternatives), row_mapping13, schema17.
-  let mapping = 1885L +
+  let mapping_nodes = 102
+  let mapping = 1855L +
     6L * (2L * connector_units.to_int64() + target_ref_units.to_int64()) +
     6L * 71L
   let binding_text = provider + scope + identity + resource
@@ -419,13 +420,21 @@ pub fn object_collection_mapping_construction_capacity(
     ),
   )
   let parser_nodes = Int32::min(limits.max_nodes, Int32::max(output_nodes, 13))
-  let writer_nodes = Int32::min(limits.max_nodes, 103)
+  let writer_nodes = Int32::min(limits.max_nodes, mapping_nodes)
   guard upload_construction_inventory(
       parser_bytes.to_int(),
       parser_nodes,
       // Complete declared output + manifest4/resource9 parsed originals;
-      // four binding bodies4+5+10+9, new bundle83, final Mapping103.
-      output_nodes.to_int64() + 4L + 9L + 4L + 5L + 10L + 9L + 83L + 103L,
+      // four binding bodies 4+5+10+9, new bundle 83, and the Mapping.
+      output_nodes.to_int64() +
+      4L +
+      9L +
+      4L +
+      5L +
+      10L +
+      9L +
+      83L +
+      mapping_nodes.to_int64(),
       writer_bytes.to_int(),
       writer_nodes,
       output.to_int64() +

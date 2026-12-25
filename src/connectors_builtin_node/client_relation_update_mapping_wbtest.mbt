@@ -28,7 +28,7 @@ fn installed_update_bridge_declaration() -> @client_row_source_host.RowDeclarati
 ///|
 test "installed UPDATE bridge returns the existing mapping metadata projection" {
   let declaration = installed_update_bridge_declaration()
-  let writes = "{\"writes\":[{\"resource\":\"records\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"amount\",\"choices\"],\"permission\":\"fixture:update\",\"approval\":\"required\"}}]}"
+  let writes = "{\"writes\":[{\"resource\":\"records\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"amount\",\"choices\"],\"permission\":\"fixture:update\"}}]}"
   let sources =
     #|{"operation":"update","sources":[{"target":"amount","field":"amount","null_behavior":"write_null"},{"target":"choices","field":"choices","null_behavior":"reject"}]}
   let wire = client_program_row_source_prepare_update_mapping(
@@ -94,7 +94,7 @@ test "installed guarded Mapping selects the original ordered UPDATE or File UPSE
     None,
   ).unwrap()
   let writes =
-    #|{"writes":[{"resource":"records","primary_identity":{"kind":"tuple","fields":["site","serial"]},"update":{"fields":["label"],"permission":"fixture:update","approval":"required"},"upsert":{"fields":["label"],"permission":"fixture:upsert","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":{"kind":"tuple","fields":["site","serial"]},"update":{"fields":["label"],"permission":"fixture:update"},"upsert":{"fields":["label"],"permission":"fixture:upsert"}}]}
   let input =
     #|{"operation":"@operation","sources":[{"target":"label","field":"incoming","null_behavior":"write_null"}]}
   let mappings = []
@@ -145,10 +145,10 @@ test "installed guarded Mapping selects the original ordered UPDATE or File UPSE
 }
 
 ///|
-test "installed file CREATE bridge binds typed fields and approval" {
+test "installed file CREATE bridge binds typed fields and write permission" {
   let declaration = installed_update_bridge_declaration()
   let writes =
-    #|{"writes":[{"resource":"records","primary_identity":"id","create":{"fields":["amount","choices","label"],"permission":"fixture:create","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":"id","create":{"fields":["amount","choices","label"],"permission":"fixture:create"}}]}
   let sources =
     #|[{"target":"amount","field":"a","null_behavior":"write_null"},{"target":"choices","field":"c","null_behavior":"reject"},{"target":"label","field":"l","null_behavior":"reject"}]
   let output = client_program_row_source_prepare_file_create_mapping(
@@ -159,7 +159,7 @@ test "installed file CREATE bridge binds typed fields and approval" {
     fail("missing file CREATE Mapping")
   }
   assert_true(body.contains("\"effect_kind\":\"create\""))
-  assert_true(body.contains("\"minimum_approval\":\"required\""))
+  assert_true(body.contains("\"fixture:create\""))
   assert_true(
     body.contains("\"required_fields\":[\"amount\",\"choices\",\"label\"]"),
   )

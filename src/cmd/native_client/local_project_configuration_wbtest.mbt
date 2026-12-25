@@ -1137,7 +1137,7 @@ test "Native Mock binds UPDATE and DELETE to one original collection" {
 ///|
 test "Native Mock Catalog prepares CREATE with the original nullable file schema" {
   let original =
-    #|{"views":[{"resource":"Account","resource_kind":"record","data_classification":"internal","schema":{"id":{"type":"string","nullable":false},"group":{"type":"string","nullable":false},"value":{"type":"string","nullable":true}},"facts":{"relation_keys":{"candidate_keys":[["id"]]}}}],"data":[{"resource":"Account","items_path":["accounts","rows"],"key_path":["accounts","key"],"primary_identity":"id"}],"writes":[{"resource":"Account","operation":"create","primary_identity":"id","writable_fields":["group","value"],"write_null_fields":["value"],"permission":"salesforce:record:create","observe_permission":"salesforce:record:observe","approval":"required","aliases":["salesforce.Account"]}]}
+    #|{"views":[{"resource":"Account","resource_kind":"record","data_classification":"internal","schema":{"id":{"type":"string","nullable":false},"group":{"type":"string","nullable":false},"value":{"type":"string","nullable":true}},"facts":{"relation_keys":{"candidate_keys":[["id"]]}}}],"data":[{"resource":"Account","items_path":["accounts","rows"],"key_path":["accounts","key"],"primary_identity":"id"}],"writes":[{"resource":"Account","operation":"create","primary_identity":"id","writable_fields":["group","value"],"write_null_fields":["value"],"permission":"salesforce:record:create","observe_permission":"salesforce:record:observe","aliases":["salesforce.Account"]}]}
   let entry = @json.parse(original)
   let declaration = @row_host.restore_relation_row_declaration(
     "salesforce",
@@ -1155,7 +1155,6 @@ test "Native Mock Catalog prepares CREATE with the original nullable file schema
   assert_true(
     write.mapping.body.contains("\"required_fields\":[\"group\",\"value\"]"),
   )
-  assert_true(write.mapping.body.contains("\"minimum_approval\":\"required\""))
   assert_true(
     write.mapping.body.contains(
       "\"value\":{\"field\":\"value\",\"null_behavior\":\"write_null\"}",
@@ -1196,7 +1195,7 @@ test "Native Mock Catalog binds ordered write declarations to the physical key" 
   let key =
     #|{"kind":"tuple","fields":["site","serial"]}
   let original =
-    #|{"views":[{"resource":"Account","resource_kind":"record","schema":{"site":{"type":"string","nullable":false},"serial":{"type":"int64","nullable":false},"label":{"type":"string","nullable":true}},"facts":{"relation_keys":{"candidate_keys":[["site","serial"]]}}}],"data":[{"resource":"Account","items_path":["accounts","rows"],"key_path":["accounts","key"],"primary_identity":@key}],"writes":[{"resource":"Account","operation":"update","primary_identity":@key,"writable_fields":["label"],"permission":"fixture:update","observe_permission":"fixture:observe-update","approval":"required","aliases":["accounts.Update"]},{"resource":"Account","operation":"delete","primary_identity":@key,"permission":"fixture:delete","observe_permission":"fixture:observe-delete","approval":"required","aliases":["accounts.Delete"]},{"resource":"Account","operation":"upsert","primary_identity":@key,"writable_fields":["label"],"write_null_fields":["label"],"permission":"fixture:upsert","observe_permission":"fixture:observe-upsert","approval":"required","aliases":["accounts.Upsert"]}]}
+    #|{"views":[{"resource":"Account","resource_kind":"record","schema":{"site":{"type":"string","nullable":false},"serial":{"type":"int64","nullable":false},"label":{"type":"string","nullable":true}},"facts":{"relation_keys":{"candidate_keys":[["site","serial"]]}}}],"data":[{"resource":"Account","items_path":["accounts","rows"],"key_path":["accounts","key"],"primary_identity":@key}],"writes":[{"resource":"Account","operation":"update","primary_identity":@key,"writable_fields":["label"],"permission":"fixture:update","observe_permission":"fixture:observe-update","aliases":["accounts.Update"]},{"resource":"Account","operation":"delete","primary_identity":@key,"permission":"fixture:delete","observe_permission":"fixture:observe-delete","aliases":["accounts.Delete"]},{"resource":"Account","operation":"upsert","primary_identity":@key,"writable_fields":["label"],"write_null_fields":["label"],"permission":"fixture:upsert","observe_permission":"fixture:observe-upsert","aliases":["accounts.Upsert"]}]}
   let original = original.replace_all(old="@key", new=key)
   let entry = @json.parse(original)
   let declaration = @row_host.restore_relation_row_declaration(
