@@ -529,7 +529,8 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
           match environment.source {
             None =>
               Some((@host.client_authored_query_input_problem, "invalid_input"))
-            Some(source) if source.declared_file() is Some(_) =>
+            Some(source) if source.declared_file() is Some(_) ||
+              source.resident() is Some(_) =>
               Some(("ClientProgramInvalidInput", "invalid_input"))
             _ => None
           }

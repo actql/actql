@@ -141,21 +141,31 @@ test "Source Query requirements follow the admitted capture occurrences" {
 }
 
 ///|
-test "resident Source CTE keeps the original undeclared parameter cause" {
+fn resident_source_regression_publication() -> (
+  @checked.CheckEnvironment,
+  String,
+  @source_publication.PreparedPublishedQueryEnvironment,
+) {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
     "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  let publication = @source_publication.prepare_published_query_environment(
-    environment,
-    "{\"environmentCid\":\"" +
+  let wire = "{\"environmentCid\":\"" +
     @checked.checking_environment_cid(environment) +
     "\",\"aliases\":[{\"name\":\"records\",\"sourceRef\":\"connector://crm/main/r#v\"," +
     "\"sourceViewContractCid\":\"sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3\"," +
-    "\"schemaContractCid\":\"sha256:2fe8005dbfa26b68a2e50a3fc86a54b14f4d845275acfd3770b09ba7d4316bc4\"}]}",
+    "\"schemaContractCid\":\"sha256:2fe8005dbfa26b68a2e50a3fc86a54b14f4d845275acfd3770b09ba7d4316bc4\"}]}"
+  let publication = @source_publication.prepare_published_query_environment(
+    environment, wire,
   ).unwrap()
+  (environment, wire, publication)
+}
+
+///|
+test "resident Source CTE keeps the original undeclared parameter cause" {
+  let (environment, _, publication) = resident_source_regression_publication()
   let parsed = @frontend.parse_query(
     "WITH copied AS (FROM records |> WHERE amount >= @minimum |> SELECT id) FROM copied |> SELECT id",
     @frontend.Text,
