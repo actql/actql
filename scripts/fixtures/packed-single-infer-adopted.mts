@@ -17,7 +17,8 @@ import {expected, program} from './installed-infer-fixture.mjs';
 import {instructions as acquiredInstructions, program as acquiredProgram} from './installed-acquired-infer-fixture.mjs';
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
-import {observeNativeSubmissions, verifyNativeModelCapacity} from './packed-native-model-capacity.mjs';
+import {assertRetainedCapacityQueryState, observeNativeSubmissions, verifyNativeModelCapacity}
+  from './packed-native-model-capacity.mjs';
 import {readCommittedModelRunState, readFirstModelEntryBeforeSettlement, readModelStartWithoutEntry, readOriginalModelCalls,
   stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
@@ -276,7 +277,9 @@ try {
       ...(metadataPoll ? [`--retained-model-runs=${metadataRuns}`] : []),
       ...(concurrentCapacity ? ['--retained-model-runs=2'] : []),
       ...(held || approvalStop ? ['--allow-run-cancellation'] : []),
-      ...(held || approvalStop || firstUnknown ? ['--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
+      ...(held || approvalStop || firstUnknown ? ['--hold-provider'] : []),
+      ...(concurrentCapacity || firstOwnerCompletes ? ['--observe-held-provider'] : [])],
+    {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
@@ -974,7 +977,7 @@ async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: Su
     const replay = await submitQuery();
     assert.equal(getSubmissionAttempt(replay)?.kind, 'already_satisfied');
     assert.deepEqual(replay.ref, query.ref);
-    assert.deepEqual(await replay.status({signal}), state);
+    assertRetainedCapacityQueryState(state, await replay.status({signal}));
     assert.deepEqual(physicalStarts.filter(ref => ref.runDefinitionCid === query.ref.runDefinitionCid), [query.ref]);
     assert.equal(calls, 2);
     console.log(JSON.stringify({mode, transport, calls, query: state.status, replay: replay.ref}));

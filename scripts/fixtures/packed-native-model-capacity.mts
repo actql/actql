@@ -27,6 +27,18 @@ export function observeNativeSubmissions(attempts: WireSubmissionAttempt[]) {
   };
 }
 
+export function assertRetainedCapacityQueryState(original: WireRunState, observed: WireRunState) {
+  const {answer: initial} = original.result_availability;
+  const {answer: later} = observed.result_availability;
+  assert(initial && later);
+  assert.deepEqual(Object.keys(observed.result_availability), ['answer']);
+  assert(Date.parse(observed.updated_at) >= Date.parse(original.updated_at));
+  assert(Date.parse(later.observed_at) >= Date.parse(initial.observed_at));
+  assert.deepEqual({...observed, updated_at: original.updated_at, result_availability: {
+    answer: {...later, observed_at: initial.observed_at},
+  }}, original);
+}
+
 export async function verifyNativeModelCapacity({binary, directory, endpoint, token, certificate, key,
   programs, query, providerEntries, releaseProvider, providerCalls, physicalStarts, attempts, signal}: {
   binary: string; directory: string; endpoint: string; token: string; certificate: string; key: string;
@@ -107,7 +119,7 @@ export async function verifyNativeModelCapacity({binary, directory, endpoint, to
     }));
     const replay = await submitQuery('query-retry');
     assert.deepEqual(replay.value.ref, accepted.value.ref);
-    assert.deepEqual((await json<WireRunState>('status', '--ref-file', refFile)).value, state);
+    assertRetainedCapacityQueryState(state, (await json<WireRunState>('status', '--ref-file', refFile)).value);
     const queryAttempts = attempts.filter(attempt =>
       attempt.attemptRef.attemptId === 'query-start' || attempt.attemptRef.attemptId === 'query-retry');
     assert.deepEqual(queryAttempts.map(attempt => attempt.kind), ['recorded', 'already_satisfied']);
