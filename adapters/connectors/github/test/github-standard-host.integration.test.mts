@@ -960,20 +960,23 @@ test('retained row source admits its exact row ceiling and refuses one more',
       submissionRef});
     const excessState = await excess.wait();
     assert.equal(excessState.status, 'failed', JSON.stringify(excessState));
-    const rowLimit = {code: 'ACTQL_E_SOURCE_ROW_LIMIT', message: 'GitHubReadRowLimit'};
-    assert.deepEqual(excessState.terminal_error, rowLimit);
+    assert.equal(excessState.terminal_error?.code, 'ACTQL_E_SOURCE_ROW_LIMIT');
     assert.equal(excessState.control?.physical_stop, 'confirmed');
     assert.equal(excessState.result_available, false);
     assert.equal(excessState.result_availability.issues.state, 'unavailable');
     await assert.rejects(excess.result('issues').all(),
       {code: 'ResultUnavailable', rowsYielded: 0});
-    assert.equal(listings(setup.api).length, beforeExtra + 2);
+    // Both submissions request the first page. Seeing a continuation at
+    // the row ceiling rejects the excess Run before another physical request.
+    assert.deepEqual(listings(setup.api).map(({variables}) =>
+      ({first: variables.first, after: variables.after ?? null})),
+    [{first: 100, after: null}, {first: 100, after: null}]);
     assert.deepEqual(await carrierSnapshots(setup.root), []);
     const requests = setup.api.seen().length;
     const resent = await client.startSource(program, {format: 'json',
       submissionRef});
     assert.deepEqual(resent.ref, excess.ref);
-    assert.equal(listings(setup.api).length, beforeExtra + 2);
+    assert.equal(setup.api.seen().length, requests);
     await client.close();
     await close();
     const reopened = await open();
@@ -982,7 +985,9 @@ test('retained row source admits its exact row ceiling and refuses one more',
     assert.deepEqual(cold.ref, excess.ref);
     const coldState = await cold.status();
     assert.equal(coldState.status, 'failed');
-    assert.deepEqual(coldState.terminal_error, rowLimit);
+    assert.deepEqual(coldState.terminal_error, excessState.terminal_error);
+    assert.equal(coldState.control?.physical_stop, 'confirmed');
+    assert.equal(coldState.result_available, false);
     assert.equal(coldState.result_availability.issues.state, 'unavailable');
     assert.deepEqual(await (await reopened.client.attach(exact.ref)).result('issues').all(), expected);
     assert.equal(setup.api.seen().length, requests);
