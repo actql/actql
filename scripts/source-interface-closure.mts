@@ -252,10 +252,12 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
           }
           if ((ownerCall(value, 'installedEffectTable') || ownerCall(value, 'installedConnectorTable')) &&
               (value as OwnerCallOrigin).arguments.length === 1) return entries((value as OwnerCallOrigin).arguments[0]);
-          if ((ownerCall(value, 'installedConnectorForRegistration') &&
-              (value as OwnerCallOrigin).arguments.length === 3) ||
-              (ownerCall(value, 'installedBuiltinConnectorForProfile') &&
-              (value as OwnerCallOrigin).arguments.length === 4)) return entries((value as OwnerCallOrigin).arguments[0]);
+          if (ownerCall(value, 'installedConnectorForRegistration') &&
+              (value as OwnerCallOrigin).arguments.length === 3) return entries((value as OwnerCallOrigin).arguments[0]);
+          // Publication-only selection still returns an entry from the same
+          // table. Its optional purpose does not add a provider bundle.
+          if (ownerCall(value, 'installedBuiltinConnectorForProfile') &&
+              [4, 5].includes((value as OwnerCallOrigin).arguments.length)) return entries((value as OwnerCallOrigin).arguments[0]);
           if (ownerCall(value, 'installedConnectorFor') && (value as OwnerCallOrigin).arguments.length >= 2 && (value as OwnerCallOrigin).arguments.length <= 3) {
             return entries((value as OwnerCallOrigin).arguments[0]);
           }

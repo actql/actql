@@ -370,14 +370,13 @@ test('explicit tables retain a detached immutable implementation inventory', () 
   }
 });
 
-test('explicit tables preserve the declared GitHub implementation files', () => {
+test('explicit tables preserve the declared GitHub Effect implementation files', () => {
   const declared = installedConnectors.find(value => value.registration === 'github');
-  assert.ok(declared?.implementationFiles!.length! > 0);
+  assert.ok(declared?.effect && declared.implementationFiles?.length);
+  assert.equal(declared.source, undefined);
   const handle = createInstalledConnectorTable(installedConnectors);
-  const selected = installedConnectorForTable(handle, 'source',
-    {version: declared!.source!.profileVersion});
-  assert.deepEqual(selected.implementationFiles, declared!.implementationFiles);
-  assert.notEqual(selected.implementationFiles, declared!.implementationFiles);
-  assert.equal(installedConnectorForTable(handle, 'effect',
-    {version: declared!.effect!.profileVersion}), selected);
+  const selected = installedConnectorForTable(handle, 'effect',
+    {version: declared.effect.profileVersion});
+  assert.deepEqual(selected.implementationFiles, declared.implementationFiles);
+  assert.notEqual(selected.implementationFiles, declared.implementationFiles);
 });
