@@ -1294,32 +1294,29 @@ test('an absent original comment confirmation stays unresolved without another m
   });
 
 for (const adoptedTransport of ['local', 'https'] as const) {
-  test(`an account allow without approval sends nothing: the Mapping requires approval over ${adoptedTransport}`,
-    async t => {
-      const setup = await installation(t, {commit: 'allow', adoptedTransport});
-      const open = adoptedTransport === 'local' ? setup.openLocal : setup.openHost;
-      const host = await open();
-      const {execution, state} = await submitted(setup, host, 'comment-allow',
-        [{node_id: 'I_7', comment: 'hello'}]);
-      assert.equal(state.status, 'failed', JSON.stringify(state));
-      assert.equal(state.checkpoint, undefined);
-      assert.equal(state.control?.physical_stop, 'confirmed');
-      assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_EFFECT_APPROVAL_REQUIRED', message: 'The Effect Mapping requires approval'});
-      const requests = setup.api.seen().length;
-      await host.close();
-      await assertNativeEffectFailure(setup, state);
+  test(`an Account allow applies one comment without approval over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {commit: 'allow', adoptedTransport});
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    const rows = [{node_id: 'I_7', comment: 'hello'}];
+    const {execution, state, submissionRef} = await submitted(setup, host, 'comment-allow', rows);
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    assert.equal(state.checkpoint, undefined);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await execution.result('answer').all(), rows);
+    assert.deepEqual(commentSends(setup.api).map(({variables}) =>
+      [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', 'hello']]);
+    assert.deepEqual(setup.state.comments.map(({subjectId, body}) =>
+      [subjectId, logicalCommentBody(body)]), [['I_7', 'hello']]);
 
-      const reopened = await open();
-      const original = await (await reopened.as('owner-token')).attach(execution.ref);
-      assert.deepEqual(original.ref, execution.ref);
-      const cold = await original.status();
-      assert.equal(cold.status, 'failed');
-      assert.deepEqual(cold.terminal_error, state.terminal_error);
-      assert.equal(setup.api.seen().length, requests);
-      assert.equal(commentSends(setup.api).length, 0);
-      assert.equal(setup.state.comments.length, 0);
-      await reopened.close();
-    });
+    await host.close();
+    const requests = setup.api.seen().length;
+    const cold = await readColdSaved({...setup.coldInput(execution.ref, true),
+      submissionRef, expectedState: state});
+    assert.notEqual(cold.pid, process.pid);
+    assert.equal(cold.runId, state.run_id);
+    assert.deepEqual(cold.rows, rows);
+    assert.equal(setup.api.seen().length, requests);
+  });
 }
 
 test('an Effect input altered after approval is refused before any send',
@@ -1566,4 +1563,27 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       assert.equal(setup.model.calls(), 1);
     });
   }
+}
+
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`an Account deny stops a comment without an approval checkpoint over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {commit: 'deny', adoptedTransport});
+    const host = await (adoptedTransport === 'local' ? setup.openLocal() : setup.openHost());
+    const {execution, state, submissionRef} = await submitted(setup, host, 'comment-deny',
+      [{node_id: 'I_7', comment: 'hello'}]);
+    assert.equal(state.status, 'failed', JSON.stringify(state));
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
+    assert.equal(state.checkpoint, undefined);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(commentSends(setup.api), []);
+    assert.deepEqual(setup.state.comments, []);
+
+    await host.close();
+    const requests = setup.api.seen().length;
+    const cold = await readColdSaved({...setup.coldInput(execution.ref, false),
+      submissionRef, expectedState: state});
+    assert.notEqual(cold.pid, process.pid);
+    assert.equal(cold.runId, state.run_id);
+    assert.equal(setup.api.seen().length, requests);
+  });
 }

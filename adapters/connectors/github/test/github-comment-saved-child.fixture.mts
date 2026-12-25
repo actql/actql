@@ -97,7 +97,9 @@ try {
   const state = await original.status();
   if (input.expectedState !== undefined) {
     assert.deepEqual(state, input.expectedState);
-    await assert.rejects(original.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    if (!readResult) {
+      await assert.rejects(original.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    }
   }
   if (input.expectedResult !== undefined) {
     assert.deepEqual(await original.result('answer').describe(), input.expectedResult);
