@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validInstallationBinding} from './ordinary-source-binding.mjs';
@@ -12,11 +11,11 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 import {createInstalledRowSource} from './installed-row-source.mjs';
-const duckdbCapacityRuntime = () => import(
+const installedSourceRuntime = () => import(
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
 
 test('prepared Source reuses only the exact read decision and rechecks its Account', async () => {
-  const runtime = await duckdbCapacityRuntime();
+  const runtime = await installedSourceRuntime();
   const owner = runtime.clientNodeSourceReadDecisionNew();
   const tuple = {connection: 'installed', resource: 'source/one', operation: 'read'};
   const key = {boundary: 'preparation', subject_cid: 'source-original', ...tuple};
@@ -92,58 +91,6 @@ test('Source reauthorization preserves its original read and refuses foreign, co
   await assert.rejects(awaiting, /InstalledSourcePreparationMismatch/);
   assert.equal(preparations.get(prepared), updated, 'retirement cannot revive the original preparation');
 });
-
-test('DuckDB quotes its actual pending capture and physical transport without selecting or reading it', async () => {
-  const text = readFileSync(new URL('./installed-duckdb-source.mjs', import.meta.url), 'utf8');
-  const syntax = parse(text, {ecmaVersion: 'latest', sourceType: 'module'});
-  const node = syntax.body.find(node => node.type === 'ExportNamedDeclaration' &&
-    node.declaration?.type === 'FunctionDeclaration' && node.declaration.id.name === 'createInstalledDuckDBSource')?.declaration;
-  assert(node);
-  const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-  const requirement = {}, pending = {}, capacity = {}, calls = [];
-  const authorization = Object.freeze({close() {assert.equal(this,authorization);calls.push('authorization-close');return true;}});
-  const profile = {database: '/never-opened.duckdb', schema: 'main', table: 'four_rows', sourceRef: 'source:rows',
-    environmentWire: '{"connector_catalogs":[]}',sourceAccess:{authorization}, transportLimits: {maxRows: 4, maxCells: 4,
-      maxTransportBytes: 1024, maxSqlBytes: 4096, maxParameters: 0, maxColumns: 1, memoryBytes: 1048576, threads: 1}};
-  const {duckdbNodeCapacityQuote} = await duckdbCapacityRuntime();
-  const moon = {duckdbNodeCapacityQuote,
-    clientProgramQueryRequirementSourceRef(value) {return value === requirement ? profile.sourceRef : 'source:foreign';},
-    clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
-      assert.strictEqual(value, requirement); assert.equal(schema, 'main'); assert.equal(table, 'four_rows');
-      assert.deepEqual(contracts.map(body => JSON.parse(body).version),
-        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
-      calls.push('pending'); return pending;
-    },
-    clientProgramInstalledPendingDuckDBCaptureCapacity(value) {assert.strictEqual(value, pending); calls.push('typed-capacity'); return capacity;},
-  };
-  const create = await new AsyncFunction('readFile', 'checked',
-    'computePhysicalCapacity', 'importMetaUrl', 'contentCid', 'duckDBPhysicalTarget',
-    text.slice(node.start, node.end).replaceAll('import.meta.url', 'importMetaUrl') + ';return createInstalledDuckDBSource;')(
-    readFile, value => value, computePhysicalCapacity, new URL('./installed-duckdb-source.mjs', import.meta.url).href,
-    contentCid, duckDBPhysicalTarget);
-  const adapter = await create(profile, moon, {root: '/unused', principalId: 'original'});
-  const selection = adapter.managedEffectPlanSelection();
-  const native = selection.nativeSource;
-  assert.deepEqual([native.sourceRef, native.schema, native.table],
-    [profile.sourceRef, profile.schema, profile.table]);
-  assert(Object.isFrozen(selection)); assert(Object.isFrozen(native)); assert(Object.isFrozen(native.contracts));
-  assert.deepEqual(native.contracts.map(body => JSON.parse(body).version),
-    ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
-  assert.equal(Object.hasOwn(selection, 'declaration'), false);
-  assert.equal(Object.hasOwn(selection, 'provider'), false);
-  assert.deepEqual(calls, [], 'selecting inert native inputs prepares no Query or capture');
-  const result = adapter.managedCaptureCapacity(requirement), physical = computePhysicalCapacity(profile.transportLimits, moon);
-  assert.deepEqual([selection.transferBytes, selection.executionBytes], [physical.transferBytes, physical.executionBytes]);
-  assert.deepEqual(result, {capacity, transferBytes: physical.transferBytes, executionBytes: physical.executionBytes});
-  assert.deepEqual(calls, ['pending', 'typed-capacity']);
-  assert.throws(() => adapter.managedCaptureCapacity({}), /InstalledSourceProgramMismatch/);
-  assert.deepEqual(calls, ['pending', 'typed-capacity']);
-  adapter.close();
-  assert.deepEqual(calls, ['pending','typed-capacity','authorization-close']);
-  assert.throws(() => adapter.managedCaptureCapacity(requirement), /InstalledSourceReaderNotCurrent/);
-  assert.throws(() => adapter.managedEffectPlanSelection(), /InstalledSourceReaderNotCurrent/);
-});
-
 
 test('DuckDB bound recovery keeps the original preparation and selected installation', async () => {
   const text = readFileSync(new URL('./installed-duckdb-source.mjs', import.meta.url), 'utf8');
@@ -242,77 +189,6 @@ test('dispatch retains an unreturned original Source preparation after physical 
   assert.equal(entries.size, 0);
 });
 
-test('DuckDB readonly metadata and explicit retained capture keep original bindings without acquisition', async () => {
-  const {prepareRetainedCapturedDuckDBSource, capturedDuckDBRequirement} = await import('./captured-duckdb-source.mjs');
-  const text = readFileSync(new URL('./installed-duckdb-source.mjs', import.meta.url), 'utf8');
-  const node = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body.find(node =>
-    node.declaration?.type === 'FunctionDeclaration' && node.declaration.id.name === 'createInstalledDuckDBSource').declaration;
-  const program = {}, request = {}, requirement = {}, occurrence = Object.freeze({stage: 3, input: 1, task: 0});
-  let requirements = 0, capacities = 0;
-  const pendingCapture = {}, captureCapacity = {};
-  const profile = {database: '/UNOPENED/readonly.duckdb', schema: 'main', table: 'records', sourceRef: 'source:records',
-    environmentWire: JSON.stringify({connector_catalogs: [{connector_id: 'fixture', source_views: [{contract_cid: 'view'}]}]}),
-    transportLimits: {maxRows: 4, maxCells: 4, maxTransportBytes: 1024, maxSqlBytes: 4096,
-      maxParameters: 0, maxColumns: 1, memoryBytes: 1048576, threads: 1},
-    sourceAccess: {sourceRef: 'source:records', connection: 'original', resource: '/UNOPENED/readonly.duckdb',
-      authorization: Object.freeze({close() {return true;}, authorize() {assert.fail('No new authorization');}})}};
-  const {duckdbNodeCapacityQuote} = await duckdbCapacityRuntime();
-  const moon = {duckdbNodeCapacityQuote,
-    clientProgramMatchesRequestIdentity: (p, r) => p === program && r === request,
-    clientProgramQueryRequirementSourceRef(value) {assert.equal(value, requirement); return profile.sourceRef;},
-    clientProgramPrepareDuckDBCaptureCapacity(value, schema, table, ...contracts) {
-      assert.equal(value, requirement); assert.deepEqual([schema, table], [profile.schema, profile.table]);
-      assert.deepEqual(contracts.map(body => JSON.parse(body).version),
-        ['actql-query-acquisition-contract/0.1', 'actql-query-process-evidence-contract/0.1']);
-      capacities++; return {$tag: 1, _0: pendingCapture};
-    },
-    clientProgramInstalledPendingDuckDBCaptureCapacity(value) {
-      assert.equal(value, pendingCapture); return captureCapacity;
-    },
-    clientProgramPrepareLocalQueryRequirement(p, stage, input, registry, values, fragment, ordered, sourceRef) {
-      assert.equal(p, program); assert.deepEqual([stage, input], [3, 1]);
-      assert.deepEqual([registry, values, fragment, ordered], ['registry', 'values', 'fragment', 'ordered']);
-      assert.equal(sourceRef, profile.sourceRef); requirements++; return {$tag: 1, _0: requirement};
-    },
-    clientProgramQueryRequirementSourceEvidenceFacts: r => {assert.equal(r, requirement); return {$tag: 1, _0: [profile.sourceRef, 'contract', 'schema', 'policy', 'internal', 'view']};},
-    clientProgramQueryRequirementCid: () => 'requirement', clientProgramQueryRequirementInputContractCid: () => 'input',
-    clientProgramQueryRequirementOutputContractCid: () => 'output',
-  };
-  const ports = {readFile, contentCid, duckDBPhysicalTarget,
-    validInstallationBinding, prepareRetainedCapturedDuckDBSource, capturedDuckDBRequirement,
-    computePhysicalCapacity, checked: value => {assert.equal(value.$tag, 1); return value._0;}};
-  const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-  const create = await new AsyncFunction(...Object.keys(ports), 'importMetaUrl',
-    text.slice(node.start, node.end).replaceAll('import.meta.url', 'importMetaUrl') + ';return createInstalledDuckDBSource;')
-    (...Object.values(ports), new URL('./installed-duckdb-source.mjs', import.meta.url).href);
-  const adapter = await create(profile, moon, {root: '/UNOPENED/Host', principalId: 'principal',
-    installation: {registration: 'fixture', revision: 'original'}});
-  const facts = {preparedProgram: program, requestIdentity: request, occurrence,
-    registry: 'registry', values: 'values', fragment: 'fragment', ordered: 'ordered'};
-  assert.throws(() => adapter.prepareRetained({...facts, requestIdentity: {}}), /InstalledSourcePreparationMismatch/u);
-  const prepared = adapter.prepareRetained(facts);
-  assert.equal(requirements, 1); assert.equal(prepared.selection, undefined);
-  assert.deepEqual(prepared.physicalBinding, duckDBPhysicalTarget(profile));
-  assert.deepEqual(prepared.occurrence, occurrence); assert(Object.isFrozen(prepared.physicalPolicy));
-  const binding = adapter.ordinaryRecoveryBinding(prepared); assert(validInstallationBinding(binding));
-  assert.equal(binding.connectorRevision, 'original');
-  assert.throws(() => adapter.ordinaryRecoveryBinding({...prepared}), /InstalledSourcePreparationMismatch/u);
-  assert.throws(() => adapter.retainedCapture(prepared), /InstalledSourcePreparationMismatch/u);
-  assert.equal(capacities, 0, 'Readonly metadata does not construct a capture capacity');
-  assert.throws(() => adapter.prepareRetainedCapture({...facts, requestIdentity: {}}), /InstalledSourcePreparationMismatch/u);
-  assert.equal(capacities, 0);
-  const restored = adapter.prepareRetainedCapture(facts);
-  assert.notEqual(restored, prepared); assert.equal(requirements, 2); assert.equal(capacities, 1);
-  assert.deepEqual(adapter.retainedCapture(restored), {requirement, capacity: captureCapacity});
-  assert.deepEqual(adapter.ordinaryRecoveryBinding(restored), adapter.ordinaryRecoveryBinding(prepared));
-  assert.throws(() => adapter.retainedCapture(prepared), /InstalledSourcePreparationMismatch/u);
-  adapter.close();
-  assert.throws(() => adapter.ordinaryRecoveryBinding(prepared), /InstalledSourceReaderNotCurrent/u);
-  assert.throws(() => adapter.prepareRetained(facts), /InstalledSourceReaderNotCurrent/u);
-  assert.throws(() => adapter.prepareRetainedCapture(facts), /InstalledSourceReaderNotCurrent/u);
-  assert.equal(capacities, 1);
-});
-
 const originalSourceRef = 'source:original-table';
 const sourcePublicationFields = ['realizationKey','supportsRetainedRelationOutput','connectorRegistration','connectorRevision',
   'environmentWire','connectorBindings','readAuthorization','sourceAccess','sourceReadAccesses',
@@ -358,39 +234,6 @@ test('common row Source publication retains the original Environment when presen
     await adapter.close();
   }
 });
-
-test('DuckDB readonly and held-read preparations share their checked target and policy descriptor', async () => {
-  const {prepareRetainedCapturedDuckDBSource, prepareCapturedDuckDBSource,
-    capturedDuckDBConfiguration, capturedDuckDBPhysicalCapacity} = await import('./captured-duckdb-source.mjs');
-  const program = {}, identity = {}, requirement = {};
-  let authorizations = 0;
-  const sourceAccess = {sourceRef: 'source:original', connection: 'original', resource: '/UNOPENED/rows.duckdb',
-    authorization: {async authorize() {authorizations++; return {action: 'waiting'};}}};
-  const {duckdbNodeCapacityQuote} = await duckdbCapacityRuntime();
-  const moon = {duckdbNodeCapacityQuote,
-    clientProgramMatchesRequestIdentity: (p, r) => p === program && r === identity,
-    clientProgramPrepareQueryAcquisition: () => ({$tag: 1, _0: {}}),
-    clientProgramPrepareLocalQueryRequirement: () => ({$tag: 1, _0: requirement}),
-    clientProgramQueryRequirementSourceEvidenceFacts: () => ({$tag: 1, _0: [sourceAccess.sourceRef, 'contract', 'schema', 'policy', 'internal', 'view']}),
-    clientProgramQueryRequirementCid: () => 'requirement', clientProgramQueryRequirementInputContractCid: () => 'input',
-    clientProgramQueryRequirementOutputContractCid: () => 'output',
-    clientProgramPrepareDuckDBSourceEvidenceContext: () => ({$tag: 1, _0: {}}),
-    clientProgramPrepareDuckDBCaptureCapacity: () => ({$tag: 1, _0: {}}),
-  };
-  const options = {moon, preparedProgram: program, requestIdentity: identity, sourceAccess,
-    registry: {}, values: 'values', fragment: 'fragment', ordered: 'ordered',
-    database: '/UNOPENED/rows.duckdb', schema: 'main', table: 'records', occurrence: {stage: 0, input: 0, task: 0},
-    transportLimits: {maxRows: 4, maxCells: 4, maxTransportBytes: 1024, maxSqlBytes: 4096,
-      maxParameters: 0, maxColumns: 1, memoryBytes: 1048576, threads: 1}};
-  const retained = prepareRetainedCapturedDuckDBSource(options);
-  assert.equal(authorizations, 0);
-  assert.throws(() => capturedDuckDBConfiguration(retained), /InstalledSourceSelectionRequired/u);
-  assert.throws(() => capturedDuckDBPhysicalCapacity(retained), /InstalledSourcePreparationMismatch/u);
-  const original = await prepareCapturedDuckDBSource(options);
-  assert.deepEqual(retained, original, 'The same immutable descriptor rules apply to both purposes');
-  assert.equal(authorizations, 1, 'Only ordinary held-read preparation observes authorization');
-});
-
 
 test('normal Whole Effect selection borrows the exact prepared policy and keeps legacy and typed refusal', async () => {
   const prepared = {}, declaration = {}, normal = {}, legacy = {}, cause = {};

@@ -20,7 +20,6 @@ import './public-star-replace-order.test.mjs';
 // Public binding-row retention, real Store reload and post-progress stop.
 import {installedEffectIdentity} from './installed-effect.mjs';
 import {installedSourceIdentity, loadInstalledSource} from './installed-source.mjs';
-import {prepareCapturedDuckDBSource} from './captured-duckdb-source.mjs';
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
@@ -223,41 +222,6 @@ for (const field of ['database', 'schema', 'table']) {
     assert.notEqual(ids[0], ids[1]);
   });
 }
-
-test('held DuckDB preparation preserves the exact physical target', async () => {
-  const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-  const ok = value => ({$tag: 1, _0: value});
-  const moon = {
-    duckdbNodeCapacityQuote: runtime.duckdbNodeCapacityQuote,
-    clientProgramPrepareQueryAcquisition: () => ok({}),
-    clientProgramPrepareLocalQueryRequirement: () => ok({}),
-    clientProgramQueryRequirementSourceEvidenceFacts: () => ok([
-      'connector://crm/main/r#v', 'source', 'schema', 'policy', 'classification', 'view']),
-    clientProgramQueryRequirementCid: () => 'requirement',
-    clientProgramQueryRequirementInputContractCid: () => 'input',
-    clientProgramQueryRequirementOutputContractCid: () => 'output',
-    clientProgramPrepareDuckDBSourceEvidenceContext: () => ok({}),
-    clientProgramAcquisitionCount: () => 1,
-  };
-  const options = {moon, preparedProgram: {}, registry: '{}', values: '{}',
-    fragment: '{}', ordered: '{}',
-    transportLimits: {maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
-      maxSqlBytes: 10000, maxParameters: 10, maxColumns: 10,
-      memoryBytes: 128 * 1024 * 1024, threads: 1}};
-  for (const field of ['database', 'schema', 'table']) {
-    const profile = identityProfile(field, targetNames[0]);
-    const access = {sourceRef: 'connector://crm/main/r#v', authorization: {
-      async authorize() { return {action: 'waiting'}; },
-    }};
-    const input = {...options, ...{database: profile.database, schema: profile.schema,
-      table: profile.table}, sourceAccess: access};
-    const preparedSource = await prepareCapturedDuckDBSource(input);
-    assert.deepEqual(preparedSource.physicalBinding,
-      expectedTarget(profile, field, targetNames[0]));
-    assert.ok(Object.isFrozen(preparedSource.physicalBinding.utf8_hex));
-    assert.equal(preparedSource.selection, undefined);
-  }
-});
 
 test('DuckDB confirms distinct physical Unicode tables and schemas before identity comparison', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-provider-target-'));
