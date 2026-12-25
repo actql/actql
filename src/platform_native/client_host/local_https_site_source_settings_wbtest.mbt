@@ -25,6 +25,46 @@ test "HTTPS Site configuration retains its provider wire and needs its selected 
 }
 
 ///|
+test "adopted HTTPS Source settings enforce their exact byte and JSON bounds" {
+  let configuration = (profile : String) => {
+    Json::object({
+      "version": "actql-config/0.1",
+      "native": {
+        "source": {
+          "kind": "https_site",
+          "profile_wire": Json::string(profile),
+          "site_file": "site.json",
+        },
+      },
+    }).stringify()
+  }
+  let body = configuration(
+    "{\"version\":\"actql-installed-notion-source/0.1\"}",
+  )
+  let original = body + " ".repeat(65536 - body.length())
+  let bytes = @utf8.encode(original)
+  assert_eq(bytes.length(), 65536)
+  let source = admit_native_local_source_original("source.json", bytes)
+  assert_eq(source.original_configuration(), ("source.json", bytes))
+  for
+    (wire, expected) in [
+      (original + " ", "LocalInputNotAdmitted"),
+      ("", "LocalInputNotAdmitted"),
+      (configuration(""), "InvalidLocalSourceInstallation"),
+      (configuration("{\"version\":"), "LocalInputNotAdmitted"),
+    ] {
+    let actual = try {
+      admit_native_local_source_original("source.json", @utf8.encode(wire))
+      |> ignore
+      "accepted"
+    } catch {
+      NativeLocalOperatorSettingsIssue(issue) => issue
+    }
+    assert_eq(actual, expected)
+  }
+}
+
+///|
 test "HTTPS Site configuration rejects paths and reserved originals" {
   for
     name in [

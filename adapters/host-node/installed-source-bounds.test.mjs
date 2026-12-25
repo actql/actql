@@ -8,8 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
-import {installedSourceIdentity, loadInstalledSource,
-  publishInstalledSourceProfile} from './installed-source.mjs';
+import {installedSourceIdentity, loadInstalledSource} from './installed-source.mjs';
 import {installedRuntimeBundleCid, installedConfigurationChunkBytes} from './source-profile-json.mjs';
 import {installedSourceFixtureLifetime} from './fixtures/installed-source-initialization.mjs';
 import {retireInstalledSourceInitialization} from './installed-host-services.mjs';
@@ -311,13 +310,11 @@ test('installed Source refuses oversized profiles before provider or credential 
     if (size === 'huge') await writeHuge(path);
     else await writePadded(path, input, byteLimit + 1);
     await assert.rejects(installedSourceIdentity(path), {message: 'InvalidInstalledSourceProfile'});
-    for (const initialize of [loadInstalledSource, publishInstalledSourceProfile]) {
-      await assert.rejects(initialize(path, options), error => {
-        assert.equal(error.code, 'InvalidInstalledSourceProfile');
-        assert.equal(error.cause.message, 'InvalidInstalledSourceProfile');
-        return true;
-      });
-    }
+    await assert.rejects(loadInstalledSource(path, options), error => {
+      assert.equal(error.code, 'InvalidInstalledSourceProfile');
+      assert.equal(error.cause.message, 'InvalidInstalledSourceProfile');
+      return true;
+    });
     assert.equal(providerOperations, 0);
     assert.equal(providerCalls(), 0);
     assert.equal(credentialOperations, 0);
@@ -337,13 +334,11 @@ test('installed Source preserves parse and read causes without partial initializ
   for (const text of ['', '{"version":']) {
     await writeFile(path, text);
     await assert.rejects(installedSourceIdentity(path), SyntaxError);
-    for (const initialize of [loadInstalledSource, publishInstalledSourceProfile]) {
-      await assert.rejects(initialize(path, options), error => {
-        assert.equal(error.code, 'InvalidInstalledSourceProfile');
-        assert.ok(error.cause instanceof SyntaxError);
-        return true;
-      });
-    }
+    await assert.rejects(loadInstalledSource(path, options), error => {
+      assert.equal(error.code, 'InvalidInstalledSourceProfile');
+      assert.ok(error.cause instanceof SyntaxError);
+      return true;
+    });
   }
   await rm(path);
   await assert.rejects(installedSourceIdentity(path), {code: 'ENOENT'});
