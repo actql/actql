@@ -1,5 +1,5 @@
 // A new producer starts with source inputs and proves its build outputs absent.
-// Only the admitted Native Local payload is staged before normal prepack.
+// Prepack receives the admitted Native Local payload and prepared Moon dependencies.
 import {effectInventoryPrograms} from './fixtures/installed-effect-inventory-acceptance.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -16,6 +16,7 @@ import {checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, 
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {readHostBundles} from './connector-host-bundles.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
+import {stagePreparedMoonCache} from './fixtures/prepared-moon-dependencies.mjs';
 
 type PackEntry = {filename: string; files: {path: string; size: number}[]};
 
@@ -82,6 +83,7 @@ for (const name of names) {
   assert.equal(existsSync(join(producer, 'packages', name, '_build')), false);
   assert.equal(existsSync(join(producer, 'packages', name, 'dist')), false);
 }
+stagePreparedMoonCache(repository, join(producer, '.mooncakes'));
 await prepareCopiedTypeScript({source: repository, root: producer, environment,
   run: (command, args, cwd, _environment, timeout) => run(command, args, cwd, timeout)});
 // Keep the Native cohort separate from the source index and source digests.
