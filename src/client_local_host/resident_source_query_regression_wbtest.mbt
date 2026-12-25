@@ -257,3 +257,53 @@ test "a resident analytic partition preserves its authored function refusal" {
     problem,
   )
 }
+
+///|
+test "a resident analytic partition rejects a whole object as a key" {
+  let (environment, _, publication) = resident_source_regression_publication()
+  let sql =
+    #|WITH objects AS (SELECT id, CASE WHEN id = 3 THEN @none WHEN id = 5 THEN @empty WHEN id = 1 THEN @b ELSE @a END AS payload, CASE WHEN id = 2 OR id = 3 THEN @oa ELSE @ob END AS other FROM records WHERE id > 0) SELECT ROW_NUMBER() OVER (PARTITION BY payload ORDER BY id) AS pos FROM objects
+  let declarations =
+    #|{"a":{"type":"object","nullable":true,"fields":{"bucket":{"type":"string","nullable":true}}},"b":{"type":"object","nullable":true,"fields":{"bucket":{"type":"string","nullable":true}}},"none":{"type":"object","nullable":true,"fields":{"bucket":{"type":"string","nullable":true}}},"empty":{"type":"object","nullable":true,"fields":{"bucket":{"type":"string","nullable":true}}},"oa":{"type":"object","nullable":false,"fields":{"bucket":{"type":"string","nullable":false}}},"ob":{"type":"object","nullable":false,"fields":{"bucket":{"type":"string","nullable":false}}}}
+  let parsed = @frontend.parse_query(sql, @frontend.Text).unwrap()
+  let limits = @publication_host.client_program_query_lowering_limits(
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+  let outcome = @source_publication.lower_prepared_published_parsed_query(
+    publication,
+    environment,
+    parsed,
+    Some(declarations),
+    public_primary=true,
+    limits=Some(limits),
+  )
+  guard outcome is Err(Frontend(issue)) &&
+    issue
+    is QueryLowering(
+      BindingPreparationSource(
+        SourceProgram(
+          Program(
+            Pipeline(_, { kind: Operation(NotKeyComparable("payload")), .. }),
+          ),
+        ),
+        _,
+      ),
+    ) else {
+    fail("the checked Source CTE must retain the authored object-key refusal")
+  }
+  let problem = @local_preparation.client_query_frontend_submission_problem(
+    issue,
+  ).unwrap()
+  assert_eq(problem, ("ClientProgramInvalidInput", "invalid_input"))
+  assert_eq(
+    @publication_host.client_submission_problem_view(problem.0, problem.1),
+    ("ClientProgramRejected", "operation_failed"),
+  )
+  let disclosed = @publication_host.client_submission_problem_after_source_visibility(
+    problem,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_submission_problem_view(disclosed.0, disclosed.1),
+    problem,
+  )
+}

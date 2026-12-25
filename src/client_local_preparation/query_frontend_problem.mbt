@@ -114,7 +114,8 @@ fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String 
           {
             kind: Event(Decode(MissingField))
             | Operation(
-              Expression(
+              NotKeyComparable(_)
+              | Expression(
                 UnknownField(_)
                 | TypeMismatch(
                   "closed object receiver"
