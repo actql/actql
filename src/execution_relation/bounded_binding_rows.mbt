@@ -88,16 +88,38 @@ fn close_binding_logical_output(value : BindingLogicalOutput) -> Unit {
 }
 
 ///|
+// Only the direct synchronous projection uses the established slice
+// currentness. The supplied read itself keeps its usual checks elsewhere.
+fn bounded_binding_projection_cell(
+  input : FixedRelationRead,
+  row : Int32,
+  column : Int32,
+  projection_current : Bool,
+) -> Value? {
+  match input {
+    CompletedRelation(read) => producer_read_cell(read, row, column)
+    SuppliedRelation(read) =>
+      (if projection_current {
+        captured_cell(read.rows, row, column)
+      } else {
+        supplied_relation_read_cell(read, row, column)
+      }).map(capture)
+  }
+}
+
+///|
 // Resource admission inspects typed presence, not ordinary expression access.
 // Missing metadata and unavailable reads remain errors, never NULL or omission.
 fn bounded_binding_input_charge_cell(
   input : FixedRelationRead,
   row : Int32,
   column : Int32,
+  projection_current~ : Bool = false,
 ) -> Result[Value?, BoundedBindingRowsIssue] {
   let schema = fixed_relation_read_schema(input)
   if @schema.all_fields_required(schema) {
-    return match fixed_relation_read_cell(input, row, column) {
+    return match
+      bounded_binding_projection_cell(input, row, column, projection_current) {
       Some(value) => Ok(Some(value))
       None => Err(InvalidExecution)
     }
@@ -131,10 +153,16 @@ fn bounded_binding_input_admitted_cell(
   input : FixedRelationRead,
   row : Int32,
   column : Int32,
+  projection_current~ : Bool = false,
 ) -> @admitted.Value? {
   match input {
     CompletedRelation(read) => producer_read_admitted_cell(read, row, column)
-    SuppliedRelation(read) => supplied_relation_read_cell(read, row, column)
+    SuppliedRelation(read) =>
+      if projection_current {
+        captured_cell(read.rows, row, column)
+      } else {
+        supplied_relation_read_cell(read, row, column)
+      }
   }
 }
 
@@ -1861,6 +1889,7 @@ fn bounded_binding_rows_step(
                 state.input,
                 state.charge_row,
                 column,
+                projection_current=state.scoped_projection,
               ) {
               Ok(value) => value
               Err(issue) =>
@@ -3068,7 +3097,12 @@ fn bounded_binding_rows_step(
         }
         let value = match row_source {
           InputColumn(index) =>
-            fixed_relation_read_cell(state.input, source_row, index)
+            bounded_binding_projection_cell(
+              state.input,
+              source_row,
+              index,
+              state.scoped_projection,
+            )
           BindingColumn(index) => state.values.get(index)
           PickedJsonColumn => state.json_picked
           WatermarkTimeColumn => Some(Number(state.watermark_current))
@@ -3137,6 +3171,7 @@ fn bounded_binding_rows_step(
                       state.input,
                       source_row,
                       source_column,
+                      projection_current=state.scoped_projection,
                     )
                   } else {
                     None
@@ -3657,8 +3692,13 @@ fn bounded_binding_rows_step(
         guard state.output is Some(output) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
-        if state.scoped_projection && !(state.available)() {
-          return fail_bounded_binding_rows(InvalidExecution, progress, used)
+        if state.scoped_projection {
+          if !(state.available)() {
+            return fail_bounded_binding_rows(InvalidExecution, progress, used)
+          }
+          if @bounded.stop_requested(reader) is Some(reason) {
+            return @bounded.Stopped(reason, progress, used)
+          }
         }
         // These direct paths already charged their complete original output
         // usage. Fund that same cumulative DATA before persistent row transfer;
