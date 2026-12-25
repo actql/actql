@@ -35,7 +35,7 @@ test "same serializer metadata text configures original providers and transport"
   )
   assert_eq(plan.measurement.max_bytes, 500000)
   assert_eq(plan.measurement.max_depth, 100)
-  assert_eq(plan.measurement.max_work, 20000000)
+  assert_eq(plan.measurement.max_work, 2147483647)
 
   assert_eq(
     plan.execution.rows.input_values.max_text_bytes,

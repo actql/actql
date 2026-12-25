@@ -41,8 +41,9 @@ test "finalization scheduling is same original prepared DATA without a new admis
   let before = requirements.maximum_limits()
   let original_plan = requirements.capacity_plan
   let rounds = requirements.finalization_round_limit(prepared).unwrap()
-  assert_true(rounds > 1000)
-  assert_true(rounds.to_int64() > original_plan.execution.max_work.to_int64())
+  // With no configured work cutoff, the finalization bound saturates at
+  // the counter's representation limit when it adds scratch dimensions.
+  assert_eq(rounds, 2147483647)
   assert_eq(requirements.maximum_limits(), before)
   assert_true(physical_equal(requirements.capacity_plan, original_plan))
   let equal = source_free_requirements_prepared()

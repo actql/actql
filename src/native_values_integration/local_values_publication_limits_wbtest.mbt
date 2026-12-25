@@ -36,7 +36,7 @@ test "Local Values publication retains original checked plan and separate decode
   assert_eq(output.values.max_nodes, 2)
   assert_eq(output.values.max_text_bytes, 1)
   assert_eq(output.values.max_depth, 100)
-  assert_eq(output.values.max_work, 20000000)
+  assert_eq(output.values.max_work, 2147483647)
   for wire in [output.logical_wire, output.payload_wire] {
     assert_eq(wire.max_columns, 1)
     assert_eq(wire.max_order_work, 1000000)
@@ -58,7 +58,7 @@ test "Local Values publication intersects a smaller installed Store ceiling" {
   assert_eq(output.schema.max_bytes, 17)
   assert_eq(output.max_batch_bytes, 17)
   assert_eq(output.max_rows, 1)
-  assert_eq(output.values.max_work, 20000000)
+  assert_eq(output.values.max_work, 2147483647)
   assert_true(
     original.publication_limits(local_values_guard_prepared(), 17) is None,
   )
