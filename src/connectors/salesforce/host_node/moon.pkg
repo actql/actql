@@ -3,7 +3,6 @@ supported_targets = "js"
 pkgtype(kind: "foreign_library")
 
 import {
-  "actql/actql/connector_io" @http,
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/execution_relation" @execution,

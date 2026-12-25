@@ -25,8 +25,6 @@ import {syncSalesforceCatalog} from '../site/salesforce-catalog-sync.mjs';
 import {recoverRetainedSalesforceCatalog} from
   '../site/salesforce-catalog-recovery.mjs';
 import {createSalesforceCliSecretResolver} from '../site/salesforce-cli-secret.mjs';
-import {readSalesforceQuery} from
-  './fixtures/query-read.fixture.mjs';
 import {projectSalesforceSingleObservation, sendRawSalesforceSingleRecord,
   writeSalesforceSingleRecord} from
   '../site/salesforce-single-write.mjs';
@@ -36,12 +34,9 @@ import {writeSalesforceContinueCollection} from
   '../site/salesforce-collection-write.mjs';
 
 type CatalogRequest = Parameters<typeof syncSalesforceCatalog>[0];
-type QueryRequest = Parameters<typeof readSalesforceQuery>[0];
-type QueryFixtureRequest = {-readonly [Key in keyof QueryRequest]: QueryRequest[Key]} & {refreshCatalog: CatalogRequest};
 type Scope = Parameters<typeof control.prepare>[0];
 type CatalogEntry = {outcome: string; use_cid: string | null};
 type ResourceScope = CatalogRequest['listAuthorization']['scope'];
-type CredentialOperations = ReadonlyMap<string, {path: string}>;
 type RetainedCatalog = Parameters<typeof recoverRetainedSalesforceCatalog>[0]['retained'];
 type SingleResult = {result: readonly [unknown, unknown]};
 type CollectionResult = Extract<Awaited<ReturnType<typeof writeSalesforceContinueCollection>>, {result: unknown}>;
@@ -50,11 +45,10 @@ type Setup = Awaited<ReturnType<typeof fixture>>;
 type Exchange = {method?: string; path?: string; authorization?: string; body?: string};
 type FixtureOptions = {
   customStatus?: number; customResponse?: string; orgId?: string; listStatus?: number;
-  listResponse?: string; accountRefreshResponse?: string; querySecondStatus?: number;
-  queryFirstResponse?: string; writeStatus?: number; writeResponse?: string;
+  listResponse?: string; writeStatus?: number; writeResponse?: string;
   collectionStatus?: number; collectionResponse?: string; targetStatus?: number; targetResponse?: string;
 };
-type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] &
+type GeneratedRuntime = CatalogRequest['moon'] &
   Parameters<typeof recoverRetainedSalesforceCatalog>[0]['moon'] &
   Parameters<typeof writeSalesforceSingleRecord>[0]['moon'] &
   Parameters<typeof writeSalesforceContinueCollection>[0]['moon'] &
@@ -125,8 +119,7 @@ function openssl(root: string, ...arguments_: string[]) {
 async function fixture(t: TestContext, {customStatus = 200, customResponse = customBody,
   orgId = '00D000000000001EAA',
   listStatus = 200, listResponse = listBody,
-  accountRefreshResponse, querySecondStatus = 200,
-  queryFirstResponse, writeStatus = 201,
+  writeStatus = 201,
   writeResponse = JSON.stringify({id: 'a00123456789012',
     success: true, errors: []}),
   collectionStatus = 200,
@@ -155,7 +148,6 @@ async function fixture(t: TestContext, {customStatus = 200, customResponse = cus
     readFile(join(root, 'resource.key')),
   ]);
   const seen: Exchange[] = [];
-  let accountDescribeCount = 0;
   const server = createServer({cert, key}, (request, response) => {
     const observed: Exchange = {method: request.method, path: request.url,
       authorization: request.headers.authorization};
@@ -168,8 +160,7 @@ async function fixture(t: TestContext, {customStatus = 200, customResponse = cus
     } else if (request.url ===
       '/services/data/v62.0/sobjects/Account/describe') {
       response.writeHead(200, {'content-type': 'application/json'});
-      response.end(accountDescribeCount++ === 0
-        ? accountBody : accountRefreshResponse ?? accountBody);
+      response.end(accountBody);
     } else if (request.url ===
       '/services/data/v62.0/sobjects/Test_Record__c/describe') {
       response.writeHead(customStatus, {'content-type': 'application/json'});
@@ -209,20 +200,6 @@ async function fixture(t: TestContext, {customStatus = 200, customResponse = cus
         response.writeHead(404, {'content-type': 'application/json'});
         response.end('[{"errorCode":"NOT_FOUND"}]');
       });
-    } else if (request.url ===
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account') {
-      response.writeHead(200, {'content-type': 'application/json'});
-      response.end(queryFirstResponse ?? JSON.stringify({totalSize: 2, done: false,
-        nextRecordsUrl: '/services/data/v62.0/query/01gABC-2000',
-        records: [{attributes: {type: 'Account'}, Id: '001A'}]}));
-    } else if (request.url ===
-      '/services/data/v62.0/query/01gABC-2000') {
-      response.writeHead(querySecondStatus,
-        {'content-type': 'application/json'});
-      response.end(querySecondStatus === 200
-        ? JSON.stringify({totalSize: 2, done: true,
-          records: [{attributes: {type: 'Account'}, Id: '001B'}]})
-        : JSON.stringify([{errorCode: 'REQUEST_LIMIT_EXCEEDED'}]));
     } else {
       response.writeHead(404).end();
     }
@@ -255,7 +232,7 @@ async function fixture(t: TestContext, {customStatus = 200, customResponse = cus
     runtimeBundleCid: cid('a'), connectorRegistration: 'salesforce',
     connectorRevision: 'salesforce/0.1', resourceOrigin: origin,
     operation, runInvocationCid: cid('b'), taskAttempt: 2,
-    dispatchRequestCid: cid(operation === 'salesforce:query:read' ? 'd' : 'c'),
+    dispatchRequestCid: cid('c'),
     expiresUnixMilliseconds: 2_000_000_000_000n,
     maxUses: 5,
   });
@@ -269,13 +246,12 @@ async function fixture(t: TestContext, {customStatus = 200, customResponse = cus
   };
   const list = authorize('salesforce:catalog:list');
   const describe = authorize('salesforce:catalog:describe');
-  const query = authorize('salesforce:query:read');
   const write = authorize('salesforce:record:create');
   const writeUpdate = authorize('salesforce:record:update');
   const writeUpsert = authorize('salesforce:record:upsert');
   const observe = authorize('salesforce:record:observe');
   return {
-    seen, journal, list, describe, query, write, writeUpdate, writeUpsert,
+    seen, journal, list, describe, write, writeUpdate, writeUpsert,
     observe, ca,
     orgId,
     credential: {
@@ -1615,449 +1591,4 @@ test('list rejection keeps the provider reason without starting describes',
       {code: 'SalesforceCatalogListRejected', reason: 1},
     );
     assert.equal(setup.seen.length, 1);
-  });
-
-async function queryProjection(setup: Setup) {
-  const catalog = await syncSalesforceCatalog(request(setup));
-  const binding = setup.list.scope;
-  return checked(salesforceMoon.salesforcePrepareReadProjection(
-    catalog.observation,
-    binding.namespaceId, binding.principal, binding.environment,
-    'connection-revision-a', '00D000000000001EAA', binding.siteKey, binding.siteGeneration,
-    binding.connectorRegistration, binding.connectorRevision,
-    binding.resourceOrigin, binding.runInvocationCid,
-    binding.dispatchRequestCid, 'catalog-sync-a', 'Account', ['Id'], 100));
-}
-
-const queryLimits = Object.freeze({maxBytes: 4096, maxNodes: 100,
-  maxDepth: 10, maxRows: 2, maxLocatorUnits: 128,
-  maxPages: 3, maxTotalRows: 4});
-
-function queryRequest(setup: Setup, plan: unknown,
-  overrides: Partial<QueryFixtureRequest> = {}): QueryFixtureRequest {
-  return {
-    moon: salesforceMoon,
-    plan,
-    apiVersion: 'v62.0',
-    initialAuthorization: {...setup.query, useId: 'query-initial'},
-    authorizationForPage: async () => ({
-      ...setup.query, useId: 'query-continuation',
-    }),
-    credential: setup.credential,
-    refreshCatalog: request(setup, {
-      syncOccurrence: 'catalog-refresh',
-      listAuthorization: {...setup.list, useId: 'refresh-list'},
-      authorizationForDescribe: async name => ({
-        ...setup.describe, useId: `refresh-describe-${name}`,
-      }),
-    }),
-    limits: queryLimits,
-    consumePage: async () => {},
-    ...overrides,
-  };
-}
-
-test('Query continuation compares against its owned initial binding',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    const mutableScope = {...setup.query.scope};
-    const result = await readSalesforceQuery(queryRequest(setup, plan, {
-      initialAuthorization: {...setup.query, useId: 'mutable-query-initial',
-        scope: mutableScope},
-      callResource: async call => {
-        const response = await callHttpsCredentialResource(call);
-        if ((call.scope as ResourceScope).operation === 'salesforce:query:read' &&
-            call.useId === 'mutable-query-initial') {
-          mutableScope.namespaceId = 'namespace-b';
-          mutableScope.siteGeneration = 5;
-          mutableScope.runInvocationCid = cid('9');
-        }
-        return response;
-      },
-    }));
-    assert.equal(result.rowCount, 2n);
-    assert.equal(result.pages.length, 2);
-    assert.equal(setup.journal.inspect(result.pages[1]!.useCid)!.outcome,
-      'succeeded');
-    assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-      '/services/data/v62.0/query/01gABC-2000',
-    ]);
-  });
-
-test('Site HTTPS query follows the exact locator with bounded page delivery',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    assert.notEqual(setup.query.scope.dispatchRequestCid,
-      setup.list.scope.dispatchRequestCid);
-    const delivered: {index: number; rows: number}[] = [];
-    const result = await readSalesforceQuery(queryRequest(setup, plan, {
-      consumePage: async (page, context) => {
-        delivered.push({index: context.pageIndex,
-          rows: salesforceMoon.salesforceQueryPageRowCount(page)});
-      },
-    }));
-    assert.deepEqual(delivered, [{index: 0, rows: 1},
-      {index: 1, rows: 1}]);
-    assert.equal(result.rowCount, 2n);
-    assert.notEqual(result.currentCatalog.observationCid,
-      checked(salesforceMoon.salesforceReadProjectionObservationCid(plan)));
-    assert.equal(result.pages.length, 2);
-    assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-      '/services/data/v62.0/query/01gABC-2000',
-    ]);
-    assert.equal(setup.journal.inspect(result.pages[0]!.useCid)!.outcome,
-      'succeeded');
-    assert.equal(setup.journal.inspect(result.pages[1]!.useCid)!.outcome,
-      'succeeded');
-    assert.ok(result.pages.every(entry => entry.responseSha256.length === 64));
-  });
-
-test('neutral query page charges are owned before decoding and handed off exactly',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    const events: string[] = [], bodies: Uint8Array[] = [], paths: string[] = [], charges: {index: number}[] = [];
-    let decoded = 0;
-    const moon = {...salesforceMoon,
-      salesforceQueryReadAcceptPage(read: unknown, path: string, body: Uint8Array) {
-        const index = decoded++;
-        assert.equal(body, bodies[index]);
-        assert.equal(path, paths[index]);
-        assert.equal(charges.length, index + 1);
-        assert.equal(events.at(-1), `charged:${index}`);
-        events.push(`decode:${index}`);
-        return salesforceMoon.salesforceQueryReadAcceptPage(read, path, body);
-      },
-    };
-    const options = queryRequest(setup, plan, {
-      moon,
-      callResource: async call => {
-        const response = await callHttpsCredentialResource(call);
-        if ((call.scope as ResourceScope).operation === 'salesforce:query:read') {
-          events.push(`received:${bodies.length}`);
-          bodies.push(response.body);
-          paths.push((call.operations as CredentialOperations).get((call.scope as ResourceScope).operation)!.path);
-        }
-        return response;
-      },
-      chargePage: async body => {
-        const index = charges.length;
-        assert.equal(body, bodies[index]);
-        assert.ok(body.byteLength > 0);
-        assert.equal(decoded, index);
-        events.push(`charging:${index}`);
-        // The driver must await admission before decoding this body.
-        await Promise.resolve();
-        const charge = Object.freeze({index});
-        charges.push(charge);
-        events.push(`charged:${index}`);
-        return charge;
-      },
-      consumePage: async (page, context) => {
-        assert.ok(Object.isFrozen(context));
-        assert.equal(context.charge, charges[context.pageIndex]);
-        assert.equal(context.path, paths[context.pageIndex]);
-        assert.equal(salesforceMoon.salesforceQueryPageRowCount(page), 1);
-        events.push(`consume:${context.pageIndex}`);
-      },
-    });
-    const refresh = options.refreshCatalog;
-    options.refreshCatalog = {...refresh,
-      async authorizationForDescribe(name) {
-        const authorization = await refresh.authorizationForDescribe(name);
-        // Mutating caller options during an await cannot replace the owner.
-        options.chargePage = () => assert.fail('ReplacedPageChargeCallback');
-        return authorization;
-      },
-    };
-    const result = await readSalesforceQuery(options);
-    assert.equal(result.rowCount, 2n);
-    assert.equal(decoded, 2);
-    assert.equal(charges.length, 2);
-    assert.notEqual(charges[0], charges[1]);
-    assert.deepEqual(events, [
-      'received:0', 'charging:0', 'charged:0', 'decode:0', 'consume:0',
-      'received:1', 'charging:1', 'charged:1', 'decode:1', 'consume:1',
-    ]);
-    assert.deepEqual(result.pages.map(page => page.responseSha256),
-      bodies.map(body => createHash('sha256').update(body).digest('hex')));
-    assert.deepEqual(paths, [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-      '/services/data/v62.0/query/01gABC-2000',
-    ]);
-  });
-
-test('refused neutral page charge interrupts before provider decoding or delivery',
-  async t => {
-    const setup = await fixture(t, {queryFirstResponse: '{invalid-json'});
-    const plan = await queryProjection(setup);
-    const refusal = Object.assign(new Error('PageChargeRefused'),
-      {code: 'PageChargeRefused'});
-    let charged = 0, decoded = 0, delivered = 0, interrupted = 0;
-    const moon = {...salesforceMoon,
-      salesforceQueryReadAcceptPage(...args: Parameters<GeneratedRuntime['salesforceQueryReadAcceptPage']>) {
-        decoded++;
-        return salesforceMoon.salesforceQueryReadAcceptPage(...args);
-      },
-      salesforceQueryReadInterrupt(...args: Parameters<GeneratedRuntime['salesforceQueryReadInterrupt']>) {
-        interrupted++;
-        return salesforceMoon.salesforceQueryReadInterrupt(...args);
-      },
-    };
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      moon,
-      chargePage: async body => {
-        charged++;
-        assert.equal(Buffer.from(body).toString('utf8'), '{invalid-json');
-        throw refusal;
-      },
-      consumePage: async () => { delivered++; },
-    })), error => error === refusal);
-    assert.equal(charged, 1);
-    assert.equal(decoded, 0);
-    assert.equal(delivered, 0);
-    assert.equal(interrupted, 1);
-    assert.deepEqual(setup.seen.filter(entry =>
-      entry.path?.includes('/query')).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-    ]);
-    assert.deepEqual(setup.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).map(entry => entry.useId),
-    ['query-initial']);
-  });
-
-test('page ceiling rejects a locator before HTTP or credential use',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    let delivered = 0;
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      limits: {...queryLimits, maxPages: 1},
-      consumePage: async () => { delivered += 1; },
-    })), {code: 'MoonBitHostFailure'});
-    assert.equal(delivered, 1);
-    assert.deepEqual(setup.seen.filter(entry =>
-      entry.path?.includes('/query')).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-    ]);
-    assert.deepEqual(setup.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).map(entry => entry.useId),
-    ['query-initial']);
-  });
-
-test('terminal first page and exact two-page ceiling both complete',
-  async t => {
-    const single = await fixture(t, {queryFirstResponse: JSON.stringify({
-      totalSize: 1, done: true, records: [{Id: '001A'}],
-    })});
-    const singlePlan = await queryProjection(single);
-    const one = await readSalesforceQuery(queryRequest(single, singlePlan, {
-      limits: {...queryLimits, maxPages: 1},
-    }));
-    assert.equal(one.rowCount, 1n);
-    assert.equal(single.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-    assert.equal(single.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).length, 1);
-
-    const double = await fixture(t);
-    const doublePlan = await queryProjection(double);
-    const two = await readSalesforceQuery(queryRequest(double, doublePlan, {
-      limits: {...queryLimits, maxPages: 2},
-    }));
-    assert.equal(two.rowCount, 2n);
-    assert.equal(double.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 2);
-    assert.equal(double.journal.recover().filter(entry =>
-      entry.useId.startsWith('query-')).length, 2);
-  });
-
-test('query rejects changed selected schema before any query credential use',
-  async t => {
-    const setup = await fixture(t, {accountRefreshResponse: JSON.stringify({
-      name: 'Account', queryable: true,
-      fields: [{name: 'Id', type: 'int', nillable: false}],
-    })});
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan)),
-      {code: 'MoonBitHostFailure'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 0);
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/describe'))
-      .length, 4);
-  });
-
-test('query rejects lost resource permission before any query credential use',
-  async t => {
-    const setup = await fixture(t, {accountRefreshResponse: JSON.stringify({
-      name: 'Account', queryable: false,
-      fields: [{name: 'Id', type: 'id', nillable: false}],
-    })});
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan)),
-      {code: 'MoonBitHostFailure'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 0);
-  });
-
-test('query requires a current Catalog refresh before any Site I/O',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    const before = setup.seen.length;
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      refreshCatalog: undefined,
-    })), {code: 'InvalidSalesforceQueryRead'});
-    assert.equal(setup.seen.length, before);
-  });
-
-test('query rejects a changed connection revision before query I/O',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    const options = queryRequest(setup, plan);
-    await assert.rejects(readSalesforceQuery({
-      ...options,
-      refreshCatalog: {...options.refreshCatalog,
-        connectionRevision: 'connection-revision-b'},
-    }), {code: 'MoonBitHostFailure'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 0);
-  });
-
-test('unrelated incomplete resource does not invalidate a complete read view',
-  async t => {
-    const setup = await fixture(t, {customStatus: 403});
-    const plan = await queryProjection(setup);
-    const result = await readSalesforceQuery(queryRequest(setup, plan));
-    assert.equal(result.rowCount, 2n);
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 2);
-  });
-
-test('failed locator cannot be replaced by a fresh query in one observation',
-  async t => {
-    const setup = await fixture(t, {querySecondStatus: 503});
-    const plan = await queryProjection(setup);
-    const delivered: number[] = [];
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      consumePage: async page => delivered.push(
-        salesforceMoon.salesforceQueryPageRowCount(page)),
-    })), {code: 'SalesforceQueryResourceRejected'});
-    assert.deepEqual(delivered, [1]);
-    assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
-      '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
-      '/services/data/v62.0/query/01gABC-2000',
-    ]);
-  });
-
-test('foreign continuation authority is rejected before the next request',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      authorizationForPage: async () => ({...setup.query,
-        useId: 'foreign-query-continuation',
-        scope: {...setup.query.scope, siteGeneration: 5}}),
-    })), {code: 'InvalidSalesforceQueryAuthorization'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-  });
-
-test('foreign initial query authority is rejected before any query request',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      initialAuthorization: {...setup.query,
-        useId: 'foreign-query-initial',
-        scope: {...setup.query.scope, siteGeneration: 5}},
-    })), {code: 'ForeignSalesforceQueryProjection'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 0);
-  });
-
-test('invalid locator fails closed before a second credential use',
-  async t => {
-    const setup = await fixture(t, {queryFirstResponse: JSON.stringify({
-      totalSize: 2, done: false,
-      nextRecordsUrl: 'https://foreign.invalid/query/01gABC',
-      records: [{Id: '001A'}],
-    })});
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan)),
-      {code: 'MoonBitHostFailure'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-  });
-
-test('Site rejects a provider value that violates the selected field type',
-  async t => {
-    const setup = await fixture(t, {queryFirstResponse: JSON.stringify({
-      totalSize: 1, done: true,
-      records: [{Id: 42}],
-    })});
-    const plan = await queryProjection(setup);
-    let delivered = 0;
-    const failure = await readSalesforceQuery(queryRequest(setup, plan, {
-      consumePage: async () => { delivered += 1; },
-    })).then(() => undefined, error => error);
-    // A typed violation naming the field and kind, never the value.
-    assert.equal(failure?.code, 'SalesforceValueViolation');
-    assert.deepEqual(failure.violation, {expected_type: 'string',
-      field: 'Id', kind: 'type', resource: 'Account'});
-    assert.equal(delivered, 0);
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-  });
-
-test('page consumer failure stops the locator chain instead of retrying',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      consumePage: async () => {
-        throw Object.assign(new Error('PageConsumerFailed'),
-          {code: 'PageConsumerFailed'});
-      },
-    })), {code: 'PageConsumerFailed'});
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-  });
-
-test('terminal page consumer failure cannot report a completed read',
-  async t => {
-    const setup = await fixture(t, {queryFirstResponse: JSON.stringify({
-      totalSize: 1, done: true, records: [{Id: '001A'}],
-    })});
-    const plan = await queryProjection(setup);
-    let delivered = 0;
-    await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
-      consumePage: async () => {
-        delivered += 1;
-        throw Object.assign(new Error('TerminalConsumerFailed'),
-          {code: 'TerminalConsumerFailed'});
-      },
-    })), {code: 'TerminalConsumerFailed'});
-    assert.equal(delivered, 1);
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 1);
-  });
-
-test('invalid physical caller is rejected before a query owner or HTTP use',
-  async t => {
-    const setup = await fixture(t);
-    const plan = await queryProjection(setup);
-    const requests = setup.seen.length;
-    for (const callbacks of [{callResource: null}, {chargePage: null}]) {
-      await assert.rejects(readSalesforceQuery(queryRequest(setup, plan,
-        callbacks as unknown as Partial<QueryFixtureRequest>)), {code: 'InvalidSalesforceQueryRead'});
-      assert.equal(setup.seen.length, requests);
-    }
-    assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))
-      .length, 0);
   });
