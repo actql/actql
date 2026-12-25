@@ -460,9 +460,11 @@ fn original_bound_text_working_case(mode : Int32) -> Unit raise {
     )
     assert_true(configuration.capacity_plan.imports.max_batch_bytes <= 16777216)
   } else {
-    assert_eq(
+    let work_limit = if mode == 9 || mode == 10 { 30000000 } else { 2147483647 }
+    assert_eq(configuration.capacity_plan.values.max_work, work_limit)
+    assert_true(
+      configuration.capacity_plan.imports.values.max_text_bytes >=
       configuration.capacity_plan.values.max_text_bytes,
-      configuration.capacity_plan.values.max_work,
     )
     assert_true(
       configuration.capacity_plan.imports.row.max_bytes <=
