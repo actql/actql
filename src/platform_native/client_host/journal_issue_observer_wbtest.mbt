@@ -460,6 +460,7 @@ fn test_observe_fs(
     Read(_) => emit(1314)
     Seal(_) => emit(1315)
     Cleanup(_) => emit(1316)
+    AdvisoryLockHeld => emit(1317)
   }
 }
 
