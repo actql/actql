@@ -89,71 +89,24 @@ calendar count, row count and output ceilings remain separate. These local
 ceilings do not adopt a normal numerical profile, fund an existing Ledger or
 measure native/RSS use.
 
-This Catalog and its compiled Node bridge are synchronous: there is no physical
-send to cancel, journal to claim, retry or cleanup acknowledgement to emit.
-On refusal the caller retains its original response and cleanup responsibility.
-No free/busy transport, normal installer registration, resource supplier,
-physical-retirement port or service-account token exchange is established by
-these projections. The existing physical/Run/Account/Credential owners must
-retain those responsibilities when connecting this query to an actual Source.
-`free_busy_wbtest.mbt` independently checks request/response correspondence,
-precision, errors and budgets; `calendar-free-busy-projection.test.mjs` consumes
-the actual compiled bridge. Those tests are not normal installed or live Google
-acceptance and do not establish Calendar event writes or the other profiles.
+The synchronous Catalog checks request and response correspondence, precision,
+errors and budgets in `free_busy_wbtest.mbt`. Physical transport and retirement
+belong to the installed Host when this Source is registered.
 
-## Free/busy physical sequencing
+## Planned free/busy Source
 
-`calendar-free-busy-read.fixture.mjs` exercises the original Catalog query in
-the component tests. It
-snapshots the trusted compiled functions, request body, invocation scope,
-credential reference, callbacks and limits before its first await. The fixed
-fixture operation is `calendar:free_busy:query`, POST
-`/calendar/v3/freeBusy`; a Calendar-list grant or a different original request
-binding cannot substitute for that operation. The original Account and
-Credential owners recheck current authority before the physical send and
-after awaits. The query does not select an OAuth endpoint, create an auth grant
-or turn successful token resolution into API authority.
+The Host will bind `calendar:free_busy:query` to `POST /calendar/v3/freeBusy`
+and lend the exact selected calendars, time window and Credential to the
+Catalog query. The Account must still authorize the same operation before
+send and after awaits. The shared Reader must charge the complete response,
+then pass the checked relation to its original RowRun. The relation has no
+candidate key and preserves repeated intervals. A per-calendar error,
+foreign window, malformed response or row limit prevents publication.
 
-Every complete response is retained and charged before status/current/type
-failure. The synchronous Catalog checks the complete selected calendar set and
-window before any rows reach the original RowRun. The private sequencer emits
-the complete three-column declared relation even if a later query projects a
-column away. A per-calendar error, malformed unselected cell, row limit or
-foreign window never completes a partial Source. Keyless carrier facts omit
-the `relation_keys` evidence component (`{}`); the existing Common facts Owner
-requires a nonempty candidate list whenever that component is present. It must
-continue rejecting the invalid `candidate_keys: []` declaration rather than
-repairing it into evidence.
-
-The private reader's `read`, `requestStop` and `observe` require the original
-receiver. Read starts once; stop only requests cancellation of that same
-operation. A lost POST reply remains the original Credential journal use's
-Unknown. The sequencer has no retry, token refresh, replacement use or resend
-loop. Its retained failure preserves the original cause and received bodies,
-including when charging, current checks or delivery fail. It never infers
-unsent from zero observed responses or from an exception.
-
-In addition to the Catalog graph, the invocation snapshots, request body,
-transport request, original response/header/body, temporary checked page,
-metadata/row output, observation arrays, failure cause, callbacks, original
-reader/method receivers, abort signals/listeners and pending/settled Promise
-graphs can overlap. Body/request/response/value/output ceilings remain distinct
-and are not numerical funding. The free/busy observer reports retained custody and
-`cleanupConfirmed: false`: that private sequencer borrows its original binding
-and does not own its physical close. The actual owner must still confirm any
-acquired native transport/FD duty; copied observations and ordinary managed
-allocation do not require a separate GC/RSS retirement receipt. This list
-installation does not register the independent free/busy operation.
-
-The source fixture exercises actual Common Account/RowRun, signed Credential
-scope, SQLite journal and loopback TLS using explicitly supplied component
-bounds and a private fixture Bearer secret. It is not the Google service-account
-token protocol, normal installation, a funded normal profile or live Google
-acceptance. Its retained fresh DBs/keys and response-loss Unknown remain
-evidence; they are not retried or removed to pass a test. A real installation
-still requires the separately scoped original auth dependency and original
-secret/key generation, normal capacity, physical-retirement integration and
-the normally packaged Source path.
+A lost reply leaves the original Credential use unresolved without another
+POST. The original Host must return the physical transport and confirm its
+retirement. The published acceptance still needs service-account token
+exchange, normal capacity, and the packaged CLI and SDK entry points.
 
 ## Invitation response request data
 
