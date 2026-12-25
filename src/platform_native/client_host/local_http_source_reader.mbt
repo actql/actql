@@ -1,6 +1,7 @@
 ///|
 pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
-  codec : @local.InstalledHttpSourceCodec[CodecIssue]
+  reader : @local.InstalledHttpSourceReader[CodecIssue]
+  gzip : @local.InstalledHttpSourceGzip
   bind_request : (@local.InstalledHttpSourceRequest) -> @connector_io.Request?
   exchange : @local.InstalledHttpSourceExchange[ExchangeIssue]
   close : () -> Bool
@@ -106,7 +107,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         ledger,
         "http-source-" + occurrence.index().to_string(),
         bounds,
-        reader.codec,
+        reader.reader,
         reader.bind_request,
         reader.exchange,
         close_transport,
@@ -116,6 +117,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         keyless_resource?,
         file_listing?=listing,
         reference_issuer?,
+        gzip=reader.gzip,
       )
       {
         failure: match capture {
@@ -163,6 +165,9 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
     InvalidRequest => Some(HttpInvalidResponse)
     RowLimit => Some(RowLimit("Source read exceeded its row limit"))
     HttpStatus(status) => Some(HttpStatus(status))
+    AsyncQueryUnknown | AsyncQueryOriginalUnavailable =>
+      Some(HttpAsyncQueryUnresolved)
+    AsyncQueryProviderFailed => Some(SourceUnavailable)
     RequestLimit => Some(HttpRequestLimit)
     ProviderQuotaExhausted => Some(HttpProviderQuotaExhausted)
     PageLimit => Some(HttpPageLimit)

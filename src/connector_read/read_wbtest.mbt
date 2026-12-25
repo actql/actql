@@ -732,3 +732,67 @@ async test "a continued child cannot replace the leading page receipt" {
   guard readout is Ok(pages) else { fail("expected a captured page") }
   assert_eq(pages.map(page => page.use_cid), ["0"])
 }
+
+///|
+async test "a declared empty tail spends one request and must deliver an empty page" {
+  for
+    (next, row_limit, tail_rows, request_limit, page_limit, requests, delivered) in [
+      (EmptyTail("next"), 1L, 0, 2, 2, [None, Some("next")], [1, 0]),
+      (EmptyTail("next"), 1L, 1, 2, 2, [None, Some("next")], [1]),
+      (EmptyTail("next"), 2L, 1, 2, 2, [None, Some("next")], [1]),
+      (EmptyTail("next"), 1L, 0, 1, 2, [None], [1]),
+      (EmptyTail("next"), 1L, 0, 2, 1, [None], []),
+      (Cursor("next"), 1L, 0, 2, 2, [None], []),
+    ] {
+    let sent = []
+    let consumed = []
+    let declared : ReadDeclaration[Int32, Int32, Unit, Unit] = {
+      next: position => Ok(Some(fixture_request(position.cursor))),
+      accept: (receipt, ordinal, position, _) => {
+        guard position.empty_tail == (ordinal != 0) else { return Err(()) }
+        if ordinal == 0 {
+          Ok(Rows(1, 1, next, receipt.use_cid))
+        } else {
+          Ok(Rows(tail_rows, tail_rows, Done, receipt.use_cid))
+        }
+      },
+      inspect: _ => Ok(()),
+      exhausted: _ => false,
+      keys: _ => None,
+    }
+    let result : Result[Array[AcceptedPage], Stopped[Unit, Unit, Unit]] = read_with_evidence(
+      declared,
+      { max_requests: request_limit, max_rows: row_limit, },
+      (_, position, ordinal) => {
+        sent.push(position.cursor)
+        Ok(
+          (
+            {
+              response: { accepted: true, status: 200, headers: [], body: b"", },
+              use_cid: ordinal.to_string(),
+            },
+            ordinal,
+          ),
+        )
+      },
+      {
+        current: () => Ok(()),
+        observe: (_, _) => Ok(()),
+        consume: (rows, _, _) => {
+          consumed.push(rows)
+          Ok(())
+        },
+      },
+      max_pages=Some(page_limit),
+    )
+    assert_eq(sent, requests)
+    assert_eq(consumed, delivered)
+    match (delivered.length(), request_limit, page_limit) {
+      (2, _, _) => assert_true(result is Ok(_))
+      (_, 1, _) =>
+        assert_true(result is Err({ issue: Allowance(RequestLimit), .. }))
+      (_, _, 1) => assert_true(result is Err({ issue: PageLimit, .. }))
+      _ => assert_true(result is Err({ issue: Allowance(RowLimit), .. }))
+    }
+  }
+}

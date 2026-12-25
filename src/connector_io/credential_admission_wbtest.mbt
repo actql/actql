@@ -167,3 +167,14 @@ test "declared read targets admit exact paths and one original encoded child" {
     assert_false(parent_or_child(path).matches_path(configured))
   }
 }
+///|
+test "one asynchronous read can bind only nonoverlapping declared routes" {
+  let jobs = credential_request_target("/v2/projects/p/jobs").unwrap()
+  let queries = credential_request_target("/v2/projects/p/queries").unwrap()
+  let job = credential_request_target("/v2/projects/p/jobs/one").unwrap()
+  assert_false(credential_read_routes_overlap(ExactPath, jobs, ChildPath, jobs))
+  assert_false(credential_read_routes_overlap(ChildPath, jobs, ChildPath, queries))
+  assert_true(credential_read_routes_overlap(ExactPath, job, ChildPath, jobs))
+  assert_true(credential_read_routes_overlap(ChildPath, jobs, ExactPath, job))
+  assert_true(credential_read_routes_overlap(ExactOrChildPath, jobs, ChildPath, jobs))
+}

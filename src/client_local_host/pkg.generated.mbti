@@ -104,6 +104,8 @@ pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String,
 
 pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue], metadata_limit_fields? : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
+pub fn admit_installed_projected_http_async_query(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue], metadata_limit_fields~ : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+
 pub fn admit_installed_projected_http_file_listing(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue], resource~ : String, version_bytes~ : Int32, media_type_bytes~ : Int32) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
@@ -328,7 +330,7 @@ pub fn cancel_program_validation(ClientProgramValidation) -> Unit
 
 pub fn capture_client_whole_source_snapshot(@execution_query.CapturedInputSource, ClientInstalledWholeSourceCapacity, String, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, (Int64) -> Bool) -> Result[Bytes, ClientSourceCaptureIssue]
 
-pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceCodec[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise, keyless_resource? : String, file_listing? : InstalledHttpFileListingReceiver, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
+pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(ClientInstalledOriginalSourceRead, @physical_resources.Ledger, String, InstalledHttpSourceReadBounds, InstalledHttpSourceReader[CodecIssue], (InstalledHttpSourceRequest) -> @connector_io.Request?, async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), ExchangeIssue] noraise, () -> Bool, () -> Bool, async (Int64) -> Result[Unit, ExchangeIssue] noraise, async () -> Bool noraise, keyless_resource? : String, file_listing? : InstalledHttpFileListingReceiver, reference_issuer? : @value_admission.ReferenceIssuer, gzip? : (Bytes, Int32) -> Result[Bytes, InstalledHttpSourceCodecIssue]) -> Result[@client_row_source_host.RowSourceCapture, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise
 
 pub fn capture_installed_logical_observation_record(ClientLogicalObservationRecord) -> Result[Unit, ClientLogicalObservationIssue]
 
@@ -3218,6 +3220,23 @@ type InstalledEffectResultProposal
 pub fn InstalledEffectResultProposal::field_at(Self, Int32) -> (String, @value_admission.CheckedValue)?
 pub fn InstalledEffectResultProposal::selector(Self) -> @value_admission.CheckedValue
 
+pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
+  request : (@connector_io.AsyncQueryPhase[String], String?, Int64) -> Result[InstalledHttpSourceRequest, Issue]
+  consume : (@connector_io.AsyncQueryPhase[String], String?, InstalledHttpSourceAcceptedReply, Int64) -> Result[InstalledHttpAsyncQueryProjection, Issue]
+}
+
+pub(all) enum InstalledHttpAsyncQueryObservation {
+  BeforeSend(@connector_io.Request)
+  Accepted(String, String)
+  Refused(Int32, String)
+}
+
+pub(all) struct InstalledHttpAsyncQueryProjection {
+  handle : String
+  progress : @connector_io.AsyncQueryProgress[String]
+  response : InstalledHttpSourceConsumed
+}
+
 pub(all) struct InstalledHttpFileListingReceiver {
   issuer : @value_admission.ReferenceIssuer
   monotonic_ms : () -> Int64
@@ -3320,6 +3339,7 @@ pub(all) struct InstalledHttpSourceAdmission {
   collection : ((String, (Int64, Int64) -> Bool) -> @client_source_publication.AdoptedStoreCommandDeclaration?)?
   listing : (String, @execution_relation.ExecutionCapacity)?
   discovery : InstalledDiscoveryQueryDefinition?
+  keyless_resource : String?
 }
 
 pub(all) struct InstalledHttpSourceAdoption {
@@ -3375,7 +3395,7 @@ pub(all) struct InstalledHttpSourceDefinition {
   declaration : @client_row_source_host.RowDeclaration
   capacity : @execution_relation.ExecutionCapacity
   operations : FixedArray[InstalledHttpSourceOperation]
-  codec : (InstalledHttpSourceReadSelection) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]
+  reader : InstalledHttpSourceReaderFactory
 }
 
 pub(all) struct InstalledHttpSourceDimensions {
@@ -3410,6 +3430,9 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   InvalidRequest
   ForeignResponse
   HttpStatus(Int32)
+  AsyncQueryUnknown
+  AsyncQueryOriginalUnavailable
+  AsyncQueryProviderFailed
   RequestLimit
   ProviderQuotaExhausted
   RowLimit
@@ -3459,6 +3482,7 @@ pub(all) struct InstalledHttpSourcePage {
 pub(all) enum InstalledHttpSourcePosition {
   Cursor(String)
   More
+  EmptyTail(String)
   Verify(InstalledHttpSourceRequest, @connector_read.VerificationContinuation)
   Done
 }
@@ -3513,6 +3537,18 @@ pub fn InstalledHttpSourceReadSelection::leading_row_filter(Self) -> InstalledHt
 pub fn InstalledHttpSourceReadSelection::request_wire(Self) -> String?
 pub fn InstalledHttpSourceReadSelection::source_identity(Self) -> (String, String)?
 pub fn InstalledHttpSourceReadSelection::target_resource(Self) -> String?
+
+pub(all) enum InstalledHttpSourceReader[Issue] {
+  Pages(InstalledHttpSourceCodec[Issue])
+  AsyncQuery(InstalledHttpAsyncQueryCodec[Issue], (InstalledHttpAsyncQueryObservation) -> Bool, (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue])
+}
+pub fn[Issue] InstalledHttpSourceReader::map_response_capacity(Self[Issue], ((InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue]) -> (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue]) -> Self[Issue]
+pub fn[Issue] InstalledHttpSourceReader::retire(Self[Issue]) -> Bool
+
+pub(all) enum InstalledHttpSourceReaderFactory {
+  Pages((InstalledHttpSourceReadSelection) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue])
+  AsyncQuery((InstalledHttpSourceReadSelection) -> Result[(InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue], (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, InstalledHttpSourceCodecIssue]), InstalledHttpSourceCodecIssue])
+}
 
 pub(all) struct InstalledHttpSourceReference {
   resource : String
@@ -4001,7 +4037,13 @@ pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQue
 
 pub type ClientInstalledCatalogQueryRead = async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise
 
+pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) -> Bool
+
 pub type InstalledHttpSourceExchange[Issue] = async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), Issue] noraise
+
+pub type InstalledHttpSourceGzip = (Bytes, Int32) -> Result[Bytes, InstalledHttpSourceCodecIssue]
+
+pub type InstalledHttpSourceResponseCapacity[Issue] = (InstalledHttpSourceRequest, InstalledHttpSourceAcceptedReply) -> Result[@execution_relation.ExecutionCapacity, Issue]
 
 pub type InstalledPlacedValuesObservation = async (Int32) -> Unit noraise
 

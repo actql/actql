@@ -16,6 +16,8 @@ import {
   "actql/actql/connectors/local",
   "actql/actql/connectors/reference_compute",
   "actql/actql/connectors/snowflake/description",
+  "actql/actql/connectors/snowflake/host_node",
+  "actql/actql/connectors/snowflake/read",
   "actql/actql/connectors_builtin",
   "actql/actql/connectors_builtin/native_engine",
   "actql/actql/decode_core",
@@ -576,72 +578,6 @@ pub fn client_program_begin_request_preparation(@physical_resources.NodePreparat
 pub fn client_program_begin_request_result_read_wire(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int64, Int64) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue]
 
 pub fn client_program_begin_source_streamed_transfer(@client_row_source_host.RowRunResponseBorrow, Int64, Bool, (Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Unit, @client_row_source_host.RowSourceStreamIssue]
-
-pub fn client_program_bigquery_accept_response(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobResponse, Bytes) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_attempt_request(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRequest) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_bind_read_transport(@actql/actql/connectors/bigquery/read.Read, () -> Bool) -> Result[Unit, @actql/actql/connectors/bigquery/read.ReadIssue]
-
-pub fn client_program_bigquery_borrow_read(@actql/actql/connectors/bigquery/read.PreparedRead, @client_row_source_host.RowRun, @actql/actql/connectors/bigquery/catalog.QueryJob, @actql/actql/connectors/bigquery/catalog.QueryLimits, Int32) -> Result[@actql/actql/connectors/bigquery/read.Read, @actql/actql/connectors/bigquery/read.ReadIssue]
-
-pub fn client_program_bigquery_charge_response(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRequest, Int32, Bytes) -> Result[@actql/actql/connectors/bigquery/read.JobResponse, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_declaration_limits(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
-
-pub fn client_program_bigquery_describe_table(String, String, String, Bytes, @actql/actql/connectors/bigquery/catalog.DescriptionLimits) -> Result[@actql/actql/connectors/bigquery/catalog.TableDescription, @actql/actql/connectors/bigquery/catalog.DescriptionIssue]
-
-pub fn client_program_bigquery_description_limits(Int32, Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/bigquery/catalog.DescriptionLimits
-
-pub fn client_program_bigquery_generate_read_declaration(@actql/actql/connectors/bigquery/catalog.TableDescription, String, String, String, @actql/actql/connectors/bigquery/catalog.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/bigquery/read.ReadIssue]
-
-pub fn client_program_bigquery_interrupt_read(@actql/actql/connectors/bigquery/read.Read) -> Unit
-
-pub fn client_program_bigquery_job_complete(@actql/actql/connectors/bigquery/read.JobRead) -> Bool
-
-pub fn client_program_bigquery_job_original(@actql/actql/connectors/bigquery/read.JobRead) -> (String, String, String)
-
-pub fn client_program_bigquery_job_original_record(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRecordLimits) -> Result[@actql/actql/connectors/bigquery/read.JobOriginalRecord, @actql/actql/connectors/bigquery/read.JobRecordIssue]
-
-pub fn client_program_bigquery_job_original_record_matches_request(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRequest, @actql/actql/connectors/bigquery/read.JobOriginalRecord) -> Bool
-
-pub fn client_program_bigquery_job_original_record_material(@actql/actql/connectors/bigquery/read.JobOriginalRecord) -> (String, String, String, String, String, String)
-
-pub fn client_program_bigquery_job_original_record_wire(@actql/actql/connectors/bigquery/read.JobOriginalRecord) -> String
-
-pub fn client_program_bigquery_job_read_matches_row_run(@actql/actql/connectors/bigquery/read.JobRead, @client_row_source_host.RowRun, @client_row_source_host.RowAcquisition) -> Bool
-
-pub fn client_program_bigquery_job_record_limits(Int32, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/bigquery/read.JobRecordLimits
-
-pub fn client_program_bigquery_job_remote_done(@actql/actql/connectors/bigquery/read.JobRead) -> Bool
-
-pub fn client_program_bigquery_next_request(@actql/actql/connectors/bigquery/read.JobRead) -> Result[@actql/actql/connectors/bigquery/read.JobRequest?, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_original_job(String, String, String, Int32) -> Result[@actql/actql/connectors/bigquery/catalog.QueryJob, @actql/actql/connectors/bigquery/catalog.QueryIssue]
-
-pub fn client_program_bigquery_prepare_job(@actql/actql/connectors/bigquery/read.Read, Int64, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_prepare_read(@actql/actql/connectors/bigquery/catalog.TableDescription, @client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, String, String, @actql/actql/connectors/bigquery/catalog.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/bigquery/read.PreparedRead, @actql/actql/connectors/bigquery/read.ReadIssue]
-
-pub fn client_program_bigquery_query_limits(@actql/actql/connectors/bigquery/catalog.DescriptionLimits, Int32, Int64, Int32, Int32, Int32, Int32) -> @actql/actql/connectors/bigquery/catalog.QueryLimits
-
-pub fn client_program_bigquery_read_acquisition(@actql/actql/connectors/bigquery/read.PreparedRead) -> @client_row_source_host.RowAcquisition
-
-pub fn client_program_bigquery_read_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/bigquery/catalog.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn client_program_bigquery_read_job_original_record(Bytes, @actql/actql/connectors/bigquery/read.JobRecordLimits) -> Result[@actql/actql/connectors/bigquery/read.JobOriginalRecord, @actql/actql/connectors/bigquery/read.JobRecordIssue]
-
-pub fn client_program_bigquery_read_usage(@actql/actql/connectors/bigquery/read.Read) -> (Int32, Int64)
-
-pub fn client_program_bigquery_record_decoder_refusal(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobResponse) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_record_response_loss(@actql/actql/connectors/bigquery/read.JobRead, @actql/actql/connectors/bigquery/read.JobRequest) -> Result[Unit, @actql/actql/connectors/bigquery/read.JobIssue]
-
-pub fn client_program_bigquery_request_material(@actql/actql/connectors/bigquery/read.JobRequest) -> (String, String, String?, Int32)
-
-pub fn client_program_bigquery_retire_read_borrow(@actql/actql/connectors/bigquery/read.Read) -> Result[Unit, @actql/actql/connectors/bigquery/read.ReadIssue]
-
-pub fn client_program_bigquery_run_http(@actql/actql/connectors/bigquery/read.PreparedRead, @client_row_source_host.RowRun, @actql/actql/connectors/bigquery/catalog.QueryJob, @actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue, @actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue) -> @js_async.Promise[@actql/actql/connectors/bigquery/host_node.JsBigQueryHttpValue]
 
 pub fn client_program_bind_compiled_effect_run(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract) -> Result[@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientEffectCompiledRunIssue]
 
@@ -3211,37 +3147,37 @@ pub fn client_program_semantics_cid(@run_publication_host.PreparedClientProgram)
 
 pub fn client_program_semantics_json(@run_publication_host.PreparedClientProgram) -> Result[String, @run_publication_host.ClientIdentityMaterialIssue]
 
-pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@actql/actql/connectors/snowflake/read.Read, @actql/actql/connectors/snowflake/read.ReadIssue]
+pub fn client_program_snowflake_adopt_managed_read(@description.TableDescription, @client_row_source_host.RowRunResponseBorrow, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32) -> Result[@read.Read, @read.ReadIssue]
 
-pub fn client_program_snowflake_adopt_managed_response(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementRequest, Int32, @client_row_source_host.RowPageCharge) -> Result[@actql/actql/connectors/snowflake/read.StatementResponse, @actql/actql/connectors/snowflake/read.StatementIssue]
+pub fn client_program_snowflake_adopt_managed_response(@read.StatementRead, @read.StatementRequest, Int32, @client_row_source_host.RowPageCharge) -> Result[@read.StatementResponse, @read.StatementIssue]
 
 pub fn client_program_snowflake_declaration_limits(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
 
-pub fn client_program_snowflake_describe_table(String, String, String, Array[Bytes], @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits) -> Result[@description.TableDescription, @actql/actql/connectors/snowflake/read.ReadIssue]
+pub fn client_program_snowflake_describe_table(String, String, String, Array[Bytes], @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits) -> Result[@description.TableDescription, @read.ReadIssue]
 
-pub fn client_program_snowflake_describe_table__js(String, String, String, FixedArray[Bytes], @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits) -> Result[@description.TableDescription, @actql/actql/connectors/snowflake/read.ReadIssue]
+pub fn client_program_snowflake_describe_table__js(String, String, String, FixedArray[Bytes], @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits) -> Result[@description.TableDescription, @read.ReadIssue]
 
 pub fn client_program_snowflake_description_limits(Int32, Int32, Int32, Int32, Int32) -> @description.DescriptionLimits
 
-pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @actql/actql/connectors/snowflake/read.ReadIssue]
+pub fn client_program_snowflake_generate_read_declaration(@description.TableDescription, String, String, String, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @read.ReadIssue]
 
-pub fn client_program_snowflake_managed_read(@actql/actql/connectors/snowflake/read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@actql/actql/connectors/snowflake/read.Read) -> Bool) -> @actql/actql/connectors/snowflake/host_node.JsSnowflakeValue
+pub fn client_program_snowflake_managed_read(@read.Read, String, String, String, Int32, Int32, Int32, Int32, Int32, String, (@read.Read) -> Bool) -> @host_node.JsSnowflakeValue
 
 pub fn client_program_snowflake_managed_read_capacity(Array[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_managed_read_capacity__js(FixedArray[Int32], Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_snowflake_next_request(@actql/actql/connectors/snowflake/read.StatementRead) -> Result[@actql/actql/connectors/snowflake/read.StatementRequest?, @actql/actql/connectors/snowflake/read.StatementIssue]
+pub fn client_program_snowflake_next_request(@read.StatementRead) -> Result[@read.StatementRequest?, @read.StatementIssue]
 
 pub fn client_program_snowflake_read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_snowflake_read_declaration_construction_capacity__js(FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, @actql/actql/connectors/snowflake/catalog.ResponseLimits, @description.DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_snowflake_record_decoder_refusal(@actql/actql/connectors/snowflake/read.StatementRead, @actql/actql/connectors/snowflake/read.StatementResponse) -> Result[Unit, @actql/actql/connectors/snowflake/read.StatementIssue]
+pub fn client_program_snowflake_record_decoder_refusal(@read.StatementRead, @read.StatementResponse) -> Result[Unit, @read.StatementIssue]
 
 pub fn client_program_snowflake_response_limits(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @actql/actql/connectors/snowflake/catalog.ResponseLimits
 
-pub fn client_program_snowflake_retire_managed_read(@actql/actql/connectors/snowflake/read.Read) -> Bool
+pub fn client_program_snowflake_retire_managed_read(@read.Read) -> Bool
 
 pub fn client_program_source_capture_cleanup_pending(@client_local_host.ClientAccountedSourceCapture) -> Bool
 

@@ -70,6 +70,17 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
         )
       })
       Ok(() => @local_host.NativeLocalHttpSourceTransport::{
+        gzip: (body, maximum) => {
+          library
+          .decode_gzip(body, maximum)
+          .map_err(issue => {
+            if issue is CapacityExceeded {
+              @local_values.InstalledHttpSourceCodecIssue::ResponseCapacity
+            } else {
+              @local_values.InstalledHttpSourceCodecIssue::InvalidResponse
+            }
+          })
+        },
         resolve: async fn(_, source, _) noraise {
           if command is Some(resolve) {
             guard resolve() is Some(token) else {

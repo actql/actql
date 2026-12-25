@@ -215,7 +215,7 @@ pub fn[B] admit_installed_declared_http_list(
     declaration,
     capacity,
     operations: FixedArray::from_array(operations),
-    codec: selection => {
+    reader: Pages(selection => {
       guard selection.columns() is Some(names) &&
         @list.select_columns(columns[:], names[:]) is Ok(_) else {
         return Err(InvalidResponse)
@@ -247,7 +247,7 @@ pub fn[B] admit_installed_declared_http_list(
           followup,
         )
       })
-    },
+    }),
   })
 }
 

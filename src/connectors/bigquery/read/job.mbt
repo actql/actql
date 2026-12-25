@@ -29,17 +29,23 @@ type JobRequestMaterial = (String, String, String?)
 /// not create a Run, reservation, credential grant or recovery authority.
 pub struct JobRead {
   priv read : Read
-  priv material : @catalog.QueryJobMaterial
-  priv submit_path : String
-  priv status_path : String
-  priv results_path : String
-  priv max_request_bytes : Int32
+  priv transport : JobTransport
   priv progress : @http.AsyncQueryJob[
     String?,
     JobRequestMaterial,
     @rows.RowPageCharge,
   ]
   priv mut remote_done : Bool
+}
+
+///|
+/// Immutable routing and GoogleSQL request for the preselected original Job.
+pub struct JobTransport {
+  priv material : @catalog.QueryJobMaterial
+  priv submit_path : String
+  priv status_path : String
+  priv results_path : String
+  priv max_request_bytes : Int32
 }
 
 ///|
@@ -76,13 +82,36 @@ pub fn prepare_job_read(
   if read.job_bound {
     return Err(AlreadyBound)
   }
+  guard max_requests > 0 else { return Err(InvalidSettings) }
+  prepare_job_transport(
+    read.prepared.projection, read.job, maximum_bytes_billed, max_results,
+    timeout_ms, max_request_bytes,
+  ).map(transport => {
+    read.job_bound = true
+    {
+      read,
+      transport,
+      progress: @http.AsyncQueryJob::new(max_requests),
+      remote_done: false,
+    }
+  })
+}
+
+///|
+pub fn prepare_job_transport(
+  projection : @catalog.ReadProjection,
+  job : @catalog.QueryJob,
+  maximum_bytes_billed : Int64,
+  max_results : Int32,
+  timeout_ms : Int32,
+  max_request_bytes : Int32,
+) -> Result[JobTransport, JobIssue] {
   if max_results <= 0 ||
     timeout_ms < 0 ||
-    max_requests <= 0 ||
     max_request_bytes <= 0 {
     return Err(InvalidSettings)
   }
-  let (project, job_id, location) = @catalog.query_job_reference(read.job)
+  let (project, job_id, location) = @catalog.query_job_reference(job)
   // URL implementations normalize dot segments, including percent escapes.
   // Refuse a changed-identity transport candidate without narrowing Catalog DATA.
   if project == "." || project == ".." {
@@ -117,24 +146,20 @@ pub fn prepare_job_read(
   }
   let material = match
     @catalog.prepare_query_job_material(
-      read.prepared.projection,
-      read.job,
+      projection,
+      job,
       maximum_bytes_billed,
       max_request_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Read(Page(issue)))
   }
-  read.job_bound = true
   Ok({
-    read,
     material,
     submit_path,
     status_path,
     results_path,
     max_request_bytes,
-    progress: @http.AsyncQueryJob::new(max_requests),
-    remote_done: false,
   })
 }
 
@@ -178,8 +203,8 @@ fn job_issue(issue : @http.AsyncQueryIssue) -> JobIssue {
 }
 
 ///|
-fn job_request_material(
-  value : JobRead,
+pub fn JobTransport::request(
+  value : JobTransport,
   kind : JobRequestKind,
 ) -> Result[JobRequestMaterial, JobIssue] {
   match kind {
@@ -213,11 +238,28 @@ fn job_request_material(
 }
 
 ///|
+/// The submitted Job ID, table, SQL and scan cap all belong to this material.
+pub fn JobTransport::observation(
+  self : JobTransport,
+  body : Bytes,
+  limits : @catalog.QueryLimits,
+) -> Result[(Bool, Bool), JobIssue] {
+  @catalog.project_query_job_observation(self.material, body, limits)
+  .map_err(issue => JobIssue::Read(Page(issue)))
+  .bind(value => {
+    match @catalog.query_job_observation_state(value, self.material) {
+      Some(state) => Ok(state)
+      None => Err(InvalidResponse)
+    }
+  })
+}
+
+///|
 pub fn next_job_request(value : JobRead) -> Result[JobRequest?, JobIssue] {
   if !job_live(value) {
     return Err(Closed)
   }
-  match value.progress.select(phase => job_request_material(value, phase)) {
+  match value.progress.select(phase => value.transport.request(phase)) {
     Ok(original) => Ok(original.map(original => { original, }))
     Err(Admission(RequestLimit)) => fail_job(value, RequestLimit)
     Err(Admission(issue)) => Err(job_issue(issue))
@@ -343,18 +385,9 @@ pub fn accept_charged_job_response(
   }
   match kind {
     SubmitQuery | PollQuery => {
-      let observation = match
-        @catalog.project_query_job_observation(
-          value.material,
-          decoded_body,
-          read.limits,
-        ) {
-        Ok(value) => value
-        Err(issue) => return fail_job(value, Read(Page(issue)))
-      }
-      guard @catalog.query_job_observation_state(observation, value.material)
-        is Some((done, failed)) else {
-        return fail_job(value, InvalidResponse)
+      let (done, failed) = match value.transport.observation(decoded_body, read.limits) {
+        Ok(state) => state
+        Err(issue) => return fail_job(value, issue)
       }
       match @rows.consume_row_run_observation_charge(read.run, charge) {
         Ok(_) => ()

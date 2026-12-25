@@ -118,8 +118,8 @@ pub fn job_original_record(
   }
   build_job_original_record(
     job_read_original(value),
-    value.submit_path,
-    @catalog.query_job_material_body(value.material),
+    value.transport.submit_path,
+    @catalog.query_job_material_body(value.transport.material),
     limits,
   )
 }

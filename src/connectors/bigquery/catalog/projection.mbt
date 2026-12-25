@@ -97,6 +97,16 @@ pub fn read_projection_schema(value : ReadProjection) -> (String, String) {
 }
 
 ///|
+pub fn read_declaration_limits(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+) -> @rows.RowDeclarationLimits {
+  { max_bytes, max_nodes, max_depth, max_views: 1, max_fields, }
+}
+
+///|
 /// The existing Common declaration issuer validates and emits Catalog/Source
 /// evidence. Unenforced provider key declarations never become uniqueness facts.
 pub fn generate_read_declaration(

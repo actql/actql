@@ -40,11 +40,13 @@ pub fn prepare_read_projection(TableDescription, Array[String], DescriptionLimit
 
 pub fn project_query_job_observation(QueryJobMaterial, Bytes, QueryLimits) -> Result[QueryJobObservation, QueryIssue]
 
-pub fn project_query_page(ReadProjection, QueryJob, Bytes, QueryLimits) -> Result[QueryPage, QueryIssue]
+pub fn project_query_page(ReadProjection, QueryJob, Bytes, QueryLimits, column_contracts? : Array[@value_contract.Contract]) -> Result[QueryPage, QueryIssue]
 
 pub fn project_table_description(TableTarget, Bytes, DescriptionLimits) -> Result[TableDescription, DescriptionIssue]
 
 pub fn query_job(String, String, String, Int32) -> Result[QueryJob, QueryIssue]
+
+pub fn query_job_for_acquisition(String, String, String, Int32) -> Result[QueryJob, QueryIssue]
 
 pub fn query_job_material_body(QueryJobMaterial) -> String
 
@@ -67,6 +69,8 @@ pub fn query_page_row_count(QueryPage) -> Int32
 pub fn query_page_total_rows(QueryPage) -> Int64
 
 pub fn read_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+
+pub fn read_declaration_limits(Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 

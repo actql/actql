@@ -8,11 +8,11 @@ import './installed-source-path-range.actual.test.mjs';
 
 // These are installation components, not public Run/Result/Saved acceptance.
 // Every initialization, Resource, shared constructor and cleanup boundary is
-// production code. BigQuery network work is deliberately never dispatched.
-test('generated BigQuery entry reaches its real bound constructor and exact registration', async t => {
+// production code. Snowflake network work is deliberately never dispatched.
+test('generated Snowflake entry reaches its real bound constructor and exact registration', async t => {
   const f = await boundConstructionActualFixture(t);
   const source = await f.load(await f.profile());
-  assert.equal(source.connectorBindings[0].connectorId, 'bigquery1');
+  assert.equal(source.connectorBindings[0].connectorId, 'snowflake1');
   assert.equal(typeof source.prepare, 'function');
   assert.equal(typeof source.close, 'function');
   assert.equal(f.secretReads(), 0);
@@ -23,7 +23,7 @@ test('generated BigQuery entry reaches its real bound constructor and exact regi
   await f.close();
 });
 
-test('BigQuery missing-key rejection cleans its authorization child before any Site is returned', async t => {
+test('Snowflake missing-key rejection cleans its authorization child before any Site is returned', async t => {
   const f = await boundConstructionActualFixture(t);
   const sibling = await f.load(await f.profile());
   const failed = await f.profile({missingKey: true});

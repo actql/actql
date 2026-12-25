@@ -381,21 +381,16 @@ substitute for an opaque original.
 
 ### Original SQL Job Source installation
 
-BigQuery's `connector-bundle.json` is a concrete Source-only registration using the
-integrated Common and existing `readBigQuerySqlApi` driver. Its installed
-factory preserves the exact Get Table bytes and scoped target in the standard
-Account/Site identity, prepares the real query requirement once and retains
-that original prepared read under its own nominal acquisition. It forwards
-the same entered RowRun, current checks and authorization rather than opening
-another acquisition or Ledger.
+BigQuery's `connector-bundle.json` registers the adopted MoonBit Source.
+The registration checks the selected Get Table bytes against the adopted
+target and prepares the provider request and typed reply against the original
+selected columns. The adopted HTTP reader owns the current Account, credential,
+RowRun and response budget.
 
-A Job's first POST requires the standard `withOriginalJob` port from that same
-Source occurrence and Journal. The factory selects a provider Job name from
-the actual original attempt identifiers; this DATA name is not the durable
-CAS or permission to dispatch. Missing original-operation scope refuses before
-the Job driver can send. The shared driver retains exact request/status/result
-and failure cleanup. Preserve its Unknown and same-Job GET behaviour; a new
-factory, copied row or matching metadata does not authorize another POST.
+The shared reader commits the original POST before sending it. The provider
+Job name derives from the same Source occurrence. Each later GET uses the
+original accepted handle. A cold replay observes the saved refusal or unresolved
+attempt on the same Run. Only the original dispatch can send the POST.
 See [BigQuery installed Source boundaries](../../adapters/connectors/bigquery/site/README.md#standard-table-source-installation).
 
 ## Tests a Connector must pass

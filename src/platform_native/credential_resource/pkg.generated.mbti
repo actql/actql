@@ -276,7 +276,7 @@ pub fn NativeSourceReadCredentialIssuer::prepare(Self, NativeCredentialScope, In
 
 type NativeSourceReadGrant
 pub fn NativeSourceReadGrant::grant(Self) -> @remote_credential.RemoteCredentialGrant
-pub fn NativeSourceReadGrant::retain_for_use(Self, String) -> Result[Unit, NativeCredentialResourceIssue]
+pub fn NativeSourceReadGrant::retain_for_use(Self, String, verb? : @http_client.NativeHttpMethod?) -> Result[Unit, NativeCredentialResourceIssue]
 pub fn NativeSourceReadGrant::returned(Self, @http_client.NativeHttpMethod) -> NativeReturnedSourceReadGrant?
 
 pub(all) struct NativeSourceReadRetirementAccess {

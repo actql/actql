@@ -23,6 +23,20 @@ pub(all) struct InstalledHttpSourceRegistration {
 ///|
 let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map([
     (
+      @bigquery.bigquery_source_profile_version,
+      {
+        name: "bigquery",
+        fixed_origin: None,
+        site_version: "actql-installed-bigquery-site/0.1",
+        site_fields: [],
+        connection: ConnectorId,
+        keyless_resource: None,
+        node_discovery: false,
+        selected_files: Some(@bigquery.bigquery_source_selected_files),
+        admit: @bigquery.admit_bigquery_http_source,
+      },
+    ),
+    (
       @calendar.calendar_source_profile_version,
       {
         name: "calendar",

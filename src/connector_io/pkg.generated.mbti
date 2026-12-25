@@ -40,6 +40,8 @@ pub fn credential_method(String) -> Method?
 
 pub fn credential_query_target(String, ArrayView[(String, String)], Int32) -> CredentialRequestTarget?
 
+pub fn credential_read_routes_overlap(CredentialReadRoute, CredentialRequestTarget, CredentialReadRoute, CredentialRequestTarget) -> Bool
+
 pub fn credential_request_body_shape(Method, Bool, require_body? : Bool) -> Bool
 
 pub fn credential_request_headers(Array[(String, String)]) -> Result[CredentialRequestHeaders, RequestHeaderIssue]
@@ -127,6 +129,7 @@ pub struct AsyncQueryJob[Cursor, Material, Charge] {
 }
 pub fn[Cursor, Material, Charge] AsyncQueryJob::advance(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material], AsyncQueryProgress[Cursor]) -> Bool
 pub fn[Cursor, Material, Charge] AsyncQueryJob::attempt(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material]) -> Result[Unit, AsyncQueryIssue]
+pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::attempt_with_original(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material], (Material) -> Result[Unit, Issue]) -> Result[Unit, AsyncQueryOperationIssue[Issue]]
 pub fn[Cursor, Material, Charge] AsyncQueryJob::before_submit(Self[Cursor, Material, Charge]) -> Bool
 pub fn[Cursor, Material, Charge] AsyncQueryJob::consume(Self[Cursor, Material, Charge], AsyncQueryReply[Charge]) -> Result[Charge, AsyncQueryIssue]
 pub fn[Cursor, Material, Charge] AsyncQueryJob::interrupt(Self[Cursor, Material, Charge]) -> Unit
@@ -157,6 +160,7 @@ pub fn[Cursor] AsyncQueryPhase::advance(Self[Cursor], AsyncQueryProgress[Cursor]
 
 pub(all) enum AsyncQueryProgress[Cursor] {
   JobRunning
+  JobFailed
   FirstPageReady(Cursor)
   PagePending
   PageAccepted(Cursor?)

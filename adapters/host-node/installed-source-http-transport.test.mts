@@ -6,9 +6,23 @@ import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {gzipSync} from 'node:zlib';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles,
-  runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
+  decodeInstalledSourceGzip, runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
+
+test('the Source gzip port bounds all members and validates their framing', () => {
+  const plain = Buffer.alloc(4096, 'a');
+  const body = Buffer.concat([gzipSync(plain.subarray(0, 2048)), gzipSync(plain.subarray(2048))]);
+  assert.deepEqual(decodeInstalledSourceGzip(body, 4096), {kind: 'decoded', body: plain});
+  assert.deepEqual(decodeInstalledSourceGzip(Buffer.concat([body, Buffer.alloc(2)]), 4096), {kind: 'decoded', body: plain});
+  assert.deepEqual(decodeInstalledSourceGzip(body, 4095), {kind: 'limit'});
+  assert.deepEqual(decodeInstalledSourceGzip(Buffer.concat([body, Buffer.from('x')]), 4096), {kind: 'invalid'});
+  assert.deepEqual(decodeInstalledSourceGzip(body.subarray(0, body.length - 1), 4096), {kind: 'invalid'});
+  const corrupt = Buffer.from(body);
+  corrupt[corrupt.length - 8] ^= 1;
+  assert.deepEqual(decodeInstalledSourceGzip(corrupt, 4096), {kind: 'invalid'});
+});
 
 test('an adopted JSON Source POST sends its exact target and body within the borrowed bounds', async t => {
   const server = await openHttpsExchangeFixture(t, {routes: [{method: 'POST', pathname: '/query',
@@ -34,8 +48,8 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   assert.equal(credential.kind, 'acquired');
   const transport = await physical.prepare(server.ca, 4096, requestBytes, server.origin,
     server.origin + target, credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 30000, 'POST',
-    ['accept', 'content-type', 'user-agent', 'x-api-version'],
-    ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body);
+    ['accept', 'user-agent', 'x-api-version'],
+    ['application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body);
 
   try {
     assert.deepEqual(server.seen(), []);
@@ -55,6 +69,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
     [{method: 'POST', path: target, body, authorized: true}]);
   assert.equal(server.seen()[0]?.headers['x-api-version'], '2026-01-01');
+  assert.equal(server.seen()[0]?.headers['content-type'], 'application/json');
   assert.deepEqual(scopes, [{
     principal: scope.principal, namespaceId: scope.namespace_id, environment: scope.environment,
     operation: scope.operation, resourceOrigin: scope.resource_origin, siteKey: scope.site_key,

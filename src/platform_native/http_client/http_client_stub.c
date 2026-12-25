@@ -22,6 +22,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <zlib.h>
 
 #ifndef O_NOFOLLOW
 #define O_NOFOLLOW 0
@@ -516,6 +517,74 @@ static moonbit_bytes_t actql_copy_bytes(const void *source, size_t length) {
 
 static moonbit_bytes_t actql_copy_message(const char *text) {
   return actql_copy_bytes(text, text == NULL ? 0 : strlen(text));
+}
+
+// Source transfer accounts for the encoded body before this physical decode.
+// Use zlib from the same admitted HTTP component and bound all members together.
+MOONBIT_FFI_EXPORT moonbit_bytes_t actql_native_http_decode_gzip(
+  actql_native_http_library *library, moonbit_bytes_t input, int32_t input_bytes,
+  int32_t max_decoded_bytes, int32_t *status
+) {
+  *status = 0;
+  if (!library || library->original_process != getpid() ||
+      input_bytes <= 0 || max_decoded_bytes <= 0) {
+    return actql_copy_bytes(NULL, 0);
+  }
+  actql_http_library_lock(library);
+  if (!actql_http_command_thread(library) || library->closing ||
+      !library->dynamic_library) {
+    actql_http_library_unlock(library);
+    return actql_copy_bytes(NULL, 0);
+  }
+  int (*init)(z_streamp, int, const char *, int) =
+    dlsym(library->dynamic_library, "inflateInit2_");
+  int (*decode)(z_streamp, int) = dlsym(library->dynamic_library, "inflate");
+  int (*reset)(z_streamp, int) = dlsym(library->dynamic_library, "inflateReset2");
+  int (*finish)(z_streamp) = dlsym(library->dynamic_library, "inflateEnd");
+  unsigned char *decoded = NULL;
+  if (!init || !decode || !reset || !finish ||
+      !(decoded = malloc((size_t)max_decoded_bytes))) {
+    actql_http_library_unlock(library);
+    return actql_copy_bytes(NULL, 0);
+  }
+  z_stream stream = {0};
+  size_t length = 0;
+  unsigned char overflow;
+  *status = 3;
+  if (init(&stream, 16 + MAX_WBITS, ZLIB_VERSION, (int)sizeof(stream)) == Z_OK) {
+    stream.next_in = input;
+    stream.avail_in = (uInt)input_bytes;
+    for (;;) {
+      const size_t available = (size_t)max_decoded_bytes - length;
+      stream.next_out = available ? decoded + length : &overflow;
+      stream.avail_out = available ? (uInt)available : 1;
+      const int result = decode(&stream, Z_NO_FLUSH);
+      if (!available && stream.avail_out == 0) {
+        *status = 2;
+        break;
+      }
+      if (available) length += available - stream.avail_out;
+      if (result == Z_OK && stream.avail_out == 0) continue;
+      if (result != Z_STREAM_END) break;
+      if (stream.avail_in == 0 || *stream.next_in == 0) {
+        // As with the Node gzip implementation, a zero-padded body may
+        // follow the last complete member. Other trailing data is invalid.
+        while (stream.avail_in && *stream.next_in == 0) {
+          ++stream.next_in;
+          --stream.avail_in;
+        }
+        if (!stream.avail_in) *status = 1;
+        break;
+      }
+      if (reset(&stream, 16 + MAX_WBITS) != Z_OK) break;
+    }
+    finish(&stream);
+  }
+  actql_http_library_unlock(library);
+  moonbit_bytes_t response = *status == 1
+    ? actql_copy_bytes(decoded, length) : actql_copy_bytes(NULL, 0);
+  free(decoded);
+  return response;
 }
 
 static moonbit_bytes_t actql_copy_diagnostic(const char *text, int32_t ceiling) {

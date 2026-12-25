@@ -1685,14 +1685,6 @@
       "reason": "Reviewed malformed-version refusal fixture from #2474. Exact negative occurrence only: the current project metadata reader rejects this body as InvalidConfiguration; no writer or adopted version."
     },
     {
-      "path": "adapters/connectors/bigquery/test/bigquery-node-bridge.test.mts",
-      "token": "actql.bigquery-job-original/0.2",
-      "contextSha256": "30c3f6ab3cea12bdc4960b03af902a77e2fbf568049964ceeb4372ae69cd41c8",
-      "line": 120,
-      "count": 1,
-      "reason": "Reviewed malformed-format rejection vector for the original BigQuery Job record. This one frozen source context permits no production writer, contract upgrade or additional occurrence."
-    },
-    {
       "path": "adapters/site-node/sqlite-transaction-custody.test.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "8eeeb58f61d6e5140a7524cf295bc14dcc906c45b1ff91297bf0b8f462c0ad70",

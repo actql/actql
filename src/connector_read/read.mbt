@@ -2,6 +2,7 @@
 pub(all) enum Position {
   Cursor(String)
   More
+  EmptyTail(String)
   Verify(@http.Request, VerificationContinuation)
   Done
 }
@@ -66,6 +67,7 @@ pub(all) struct ReadPosition {
   remaining_rows : Int64
   page : Int32
   followup_key : String?
+  empty_tail : Bool
 }
 
 ///|
@@ -209,26 +211,29 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
   let mut last_quota = None
   let mut leading_use = None
   let mut done = false
+  let mut empty_tail = false
   let stop = issue => { issue, accepted, unfetched: { after, page, }, }
   let position = () => ReadPosition::{
     cursor: after,
     remaining_rows: sequence.remaining_rows(),
     page,
     followup_key: followups.map(batch => batch.requests[batch.index].key),
+    empty_tail,
   }
   let cursor = position => {
     match position {
-      Cursor(cursor) => Some(cursor)
+      Cursor(cursor) | EmptyTail(cursor) => Some(cursor)
       Verify(_, NextAfterVerification(next)) => next
       More | Verify(_, FinishAfterVerification) | Done => None
     }
   }
   let advance = position => {
+    empty_tail = position is EmptyTail(_)
     match position {
       Done => done = true
       Verify(request, continuation) =>
         verification = Some((request, continuation))
-      More | Cursor(_) => {
+      More | Cursor(_) | EmptyTail(_) => {
         after = cursor(position)
         page += 1
       }
@@ -258,11 +263,15 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
     }
   }
   let admit_page = (rows, position) => {
+    if empty_tail && rows != 0 {
+      return Err(stop(Allowance(RowLimit)))
+    }
     if sequence.accept_page(rows~, next_cursor=cursor(position))
       is Refused(issue) {
       return Err(stop(Allowance(issue)))
     }
-    if position is (More | Cursor(_)) && next_page_refusal(false) is Some(issue) {
+    if position is (More | Cursor(_) | EmptyTail(_)) &&
+      next_page_refusal(position is EmptyTail(_)) is Some(issue) {
       return Err(stop(issue))
     }
     Ok(())
@@ -357,7 +366,9 @@ pub async fn[Payload, Evidence, Issue, Quota, Cause] read_with_evidence(
       Ok(Followups(_) | ContinueFollowup(_) | Rows(_, _, _, _)) if verification
         is Some(_) => return Err(stop(VerificationMismatch))
       Ok(Followups(next)) => {
-        guard followups is None else { return Err(stop(NestedFollowups)) }
+        guard followups is None && !empty_tail else {
+          return Err(stop(NestedFollowups))
+        }
         if check_followups(next.requests, spend.remaining_requests)
           is Err(issue) {
           return Err(issue)

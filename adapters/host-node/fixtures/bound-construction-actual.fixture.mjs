@@ -14,9 +14,8 @@ import {canonicalJson, contentCid, sourceReadAccountConfiguration} from '../loca
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../site-node/https-exchange-fixture.mjs';
 import {loadInstalledSource, publishInstalledSourceProfile, installedSourcePublicationFacts} from '../installed-source.mjs';
 import {installedConnectors} from '../../connectors-builtin/installations.generated.mjs';
-import {createInstalledConnectorTable, installedConnectorForTable, loadInstalledConnectorModule}
+import {createInstalledConnectorTable, installedConnectorForTable}
   from '../installed-connectors.mjs';
-import {loadInstalledBigQuerySource} from '../../connectors/bigquery/host/installed-bigquery-source.mjs';
 
 const runtimeUrl = process.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME === undefined
   ? new URL('../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url)
@@ -33,14 +32,6 @@ const {createInstalledHostServices, retireInstalledSourceInitialization, closeIn
   await import(new URL('../../../../../adapters/host-node/installed-host-services.mjs',
     originalRuntime).href);
 const environment = (await readFile(new URL('../../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
-const limits = Object.freeze({maxBytes: 8192, maxNodes: 2000, maxDepth: 24,
-  maxFields: 16, maxNameBytes: 512, maxSchemaBytes: 4096, maxRows: 2,
-  maxTotalRows: 4, maxValueNodes: 2000, maxValueTextBytes: 8192,
-  maxJobBytes: 256, maxPageTokenBytes: 256, maxPages: 4, maxResults: 2,
-  timeoutMs: 0, maxRequests: 8, maxRequestBytes: 8192, maxSecretBytes: 2048,
-  pollDelayMs: 0, maximumBytesBilled: '9223372036854775807',
-  maxDeclarationBytes: 200000, maxDeclarationNodes: 20000, maxCaBytes: 8192});
-
 const cid = digit => `sha256:${digit.repeat(64)}`;
 export async function boundConstructionActualFixture(t) {
   // Keep the actual module namespace shared with the Account gate. A copied
@@ -106,35 +97,9 @@ export async function boundConstructionActualFixture(t) {
   const privateKey = generateKeyPairSync('ed25519').privateKey.export({type: 'pkcs8', format: 'pem'});
   const keyPath = join(root, 'credential.key'); await writeFile(keyPath, privateKey, {mode: 0o600});
   let serial = 0;
-  async function profile({missingKey = false} = {}) {
-    const name = `bigquery${++serial}`, metadataPath = join(root, `${name}-metadata.json`),
-      siteProfilePath = join(root, `${name}-site.json`), path = join(root, `${name}-profile.json`);
-    const site = {version: 'actql-installed-bigquery-site/0.1', apiOrigin: 'https://bigquery.example',
-      credentialAuthorityId: name, credentialKeyId: 'key',
-      credentialPrivateKeyPath: missingKey ? join(root, 'missing-credential.key') : keyPath,
-      environment: 'test', journalRoot: join(root, `${name}-journal`), namespaceId: name,
-      siteGeneration: 1, siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN', caPath: certificates.caPath};
-    const body = {kind: 'bigquery#table', etag: 'original-metadata', type: 'TABLE', tableReference: {projectId: 'acme-project', datasetId: 'product', tableId: 'usage'},
-      schema: {fields: [{name: 'ACCOUNT_ID', type: 'STRING', mode: 'REQUIRED'}]}};
-    const metadata = {version: 'actql-bigquery-read-metadata/0.1', connectorId: name,
-      resource: 'usage', project: 'acme-project', dataset: 'product', table: 'usage',
-      location: 'EU', apiOrigin: site.apiOrigin, body: Buffer.from(JSON.stringify(body)).toString('base64')};
-    const value = {version: 'actql-installed-bigquery-source/0.1', connectorId: name,
-      resource: 'usage', project: 'acme-project', dataset: 'product', table: 'usage', location: 'EU',
-      metadataPath, siteProfilePath, accountConfigurationWire: JSON.stringify({
-        version: 'actql-execution-account-config/0.1', account_id: name, entries: [{
-          entry_id: 'read', outcome: 'allow', principal: {all: true}, connection: {all: true},
-          resource: {all: true}, operation: {any_of: ['read']}, exclusions: []}]}), limits};
-    await writeFile(metadataPath, JSON.stringify(metadata));
-    await writeFile(siteProfilePath, JSON.stringify(site));
-    await writeFile(path, JSON.stringify(value));
-    // Verify the generated role really chooses this production provider. The
-    // actual load below still uses the normal top-level table, not this lookup.
-    const entry = installedConnectorForTable(createInstalledConnectorTable(installedConnectors), 'source', value);
-    assert.equal(entry.registration, 'bigquery');
-    assert.equal((await loadInstalledConnectorModule(entry)).load, loadInstalledBigQuerySource);
-    return {path, value, journalPath: join(site.journalRoot, 'credential-journal.sqlite3')};
-  }
+  // These components still exercise the Node construction service that the
+  // Snowflake installation uses. BigQuery Run tests use the adopted Host.
+  const profile = options => metadataSourceProfile('snowflake', options);
   async function salesforceProfile(role = 'source', {largeMetadata = false, fieldCount = 2, describeDocument} = {}) {
     assert.ok(Number.isSafeInteger(fieldCount) && fieldCount >= 2 && fieldCount <= 1000);
     assert.ok(['source', 'effect'].includes(role));
@@ -222,14 +187,14 @@ export async function boundConstructionActualFixture(t) {
     return {path, value, registration: 'github', journalPath, publication,
       exchanges: () => api.seen().length};
   }
-  async function metadataSourceProfile(provider) {
+  async function metadataSourceProfile(provider, {missingKey = false} = {}) {
     assert.ok(['hubspot', 'kintone', 'snowflake'].includes(provider));
     const name = `${provider}${++serial}`;
     const siteProfilePath = join(root, `${name}-site.json`);
     const metadataPath = join(root, `${name}-metadata.json`);
     const path = join(root, `${name}-profile.json`);
     const site = {version: `actql-installed-${provider}-site/0.1`, apiOrigin: `https://${provider}.example`,
-      credentialAuthorityId: name, credentialKeyId: 'key', credentialPrivateKeyPath: keyPath,
+      credentialAuthorityId: name, credentialKeyId: 'key', credentialPrivateKeyPath: missingKey ? join(root, 'missing-credential.key') : keyPath,
       environment: 'test', journalRoot: join(root, `${name}-journal`), namespaceId: name,
       siteGeneration: 1, siteKey: name, tokenEnvironment: 'UNUSED_BOUNDARY_TOKEN', caPath: certificates.caPath};
     const accountConfigurationWire = canonicalJson({version: 'actql-execution-account-config/0.1',
@@ -297,7 +262,7 @@ export async function boundConstructionActualFixture(t) {
         resolveSecret() {secretReads++; assert.fail('Initialization must not resolve a provider token');}});
       sources.push(source);
       if (selection.role !== 'effect') {
-        assert.equal(source.connectorRegistration, selection.registration ?? 'bigquery');
+        assert.equal(source.connectorRegistration, selection.registration);
         assert.equal(installedSourcePublicationFacts(source)?.path, selection.path);
       }
       return source;

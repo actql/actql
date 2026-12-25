@@ -110,7 +110,7 @@ async fn capture_workspace_list_fixture(
       transfer_bytes: 384L,
       execution_bytes: 2048L,
     },
-    codec,
+    Pages(codec),
     request => {
       let identity = request.operation == "identity"
       Some({

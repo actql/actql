@@ -1,0 +1,13 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/client_local_host" @local,
+  "actql/actql/connector_io" @http,
+  "actql/actql/connectors/bigquery/catalog",
+  "actql/actql/connectors/bigquery/read",
+  "actql/actql/value_admission" @admitted,
+  "actql/actql/value_contract" @contract,
+  "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar" @scalar,
+  "moonbitlang/core/encoding/utf8",
+}

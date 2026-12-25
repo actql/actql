@@ -2,8 +2,21 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 import {bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
 import {httpsCredentialResponseHeaderByteLimit} from '../site-node/https-credential-response.mjs';
+
+type InstalledSourceGzipResult =
+  | {kind: 'decoded'; body: Uint8Array}
+  | {kind: 'limit' | 'invalid'};
+
+export function decodeInstalledSourceGzip(body: Uint8Array, maxOutputLength: number): InstalledSourceGzipResult {
+  try {
+    return {kind: 'decoded', body: gunzipSync(body, {maxOutputLength})};
+  } catch (error) {
+    return {kind: (error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' ? 'limit' : 'invalid'};
+  }
+}
 
 type SourceScope = Readonly<{principal: string; namespace_id: string; environment: string;
   operation: string; resource_origin: string; site_key: string; site_generation: number;
@@ -138,6 +151,12 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
         names.length !== values.length || expiresAt <= Date.now()) {
       throw new TypeError('InvalidInstalledSourceHttp');
     }
+    const requestNames = [...names];
+    const requestValues = [...values];
+    if (verb === 'POST' && !requestNames.includes('content-type')) {
+      requestNames.push('content-type');
+      requestValues.push('application/json');
+    }
     const chunkBytes = Math.min(4096, maxResponseBytes);
     const maxReads = Math.ceil(maxResponseBytes / chunkBytes) + 1;
     const {maxPlaintextBytes, maxBorrowedBackingBytes, maxReads: parserReads} =
@@ -147,7 +166,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       origin, path: url.slice(origin.length), endpoint: url, method: verb,
       certificateAuthority: ca === undefined ? undefined : Buffer.from(ca.buffer, ca.byteOffset, ca.byteLength),
       requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes: httpsCredentialResponseHeaderByteLimit,
-        maxHeaders: names.length + 1},
+        maxHeaders: requestNames.length + 1},
       responseLimits: {maxBytes: maxResponseBytes, maxChunkBytes: chunkBytes, maxChunks: maxReads,
         maxHeaderBytes: httpsCredentialResponseHeaderByteLimit, observedHeaders},
       physicalAcquisitionLimits: {
@@ -162,7 +181,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       const token = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('ascii');
       return [authentication.name, authentication.prefix + token];
     });
-    return bind(url, credential, expiresAt, verb, [...names], [...values], body);
+    return bind(url, credential, expiresAt, verb, requestNames, requestValues, body);
   };
   return {resolve, prepare};
 }

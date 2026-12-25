@@ -12,6 +12,7 @@ pub enum NativeLocalSourceReadFailure {
   HttpCursorRepeated
   HttpDuplicateKey
   HttpInvalidResponse
+  HttpAsyncQueryUnresolved
   HttpIdentityMismatch
   HttpCredentialDenied
   SourceUnavailable
@@ -66,6 +67,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
       (
         "ACTQL_E_SOURCE_INVALID_RESPONSE", "The Source response did not match its declaration",
       )
+    HttpAsyncQueryUnresolved => @publication.unpublished_run_diagnostic()
     HttpIdentityMismatch => @publication.unpublished_run_diagnostic()
     HttpCredentialDenied =>
       (
@@ -246,7 +248,8 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
   (NativeClientSavedRunState, NativeLocalValuesExecutionPublicationIssue?),
   NativeLocalValuesExecutionPublicationIssue,
 ] {
-  if stop_requested {
+  let execution_unknown = source.failure is Some(HttpAsyncQueryUnresolved)
+  if stop_requested && !execution_unknown {
     return self
       .finish_original_pure_cancelled(
         publisher,
@@ -263,6 +266,7 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
       reference,
       @host.client_compiled_run_result_names(compiled),
       now(),
+      execution_unknown~,
       source_failure=source.failure,
       returned_source_credentials=source.returned_source_credentials,
     ) {
@@ -270,7 +274,7 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
     // A peer cancellation advances the Run beyond the failure writer's
     // original revision. The common cancellation writer must authenticate
     // the accepted head and witness before reclaiming or retaining anything.
-    Err(Journal(CustodyLost) as issue) =>
+    Err(Journal(CustodyLost) as issue) if !execution_unknown =>
       match
         self.finish_original_pure_cancelled(
           publisher,
@@ -332,7 +336,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
   })
   match observation {
     Ok(AlreadyTerminal) => Ok(())
-    Ok(Cancelled) =>
+    Ok(Cancelled) if !(source_failure is Some(HttpAsyncQueryUnresolved)) =>
       self
       .finish_cancelled_local_values_in_original_read(
         publisher,
@@ -341,7 +345,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         returned_source_credentials~,
       )
       .map(_ => ())
-    Ok(Failed) =>
+    Ok(Failed | Cancelled) =>
       self
       .retain_original_work_failure_in_original_read(
         start,
@@ -349,6 +353,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
         reference,
         @host.client_compiled_run_result_names(compiled),
         now,
+        execution_unknown=source_failure is Some(HttpAsyncQueryUnresolved),
         source_failure~,
         returned_source_credentials~,
       )

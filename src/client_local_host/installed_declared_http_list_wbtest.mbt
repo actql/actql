@@ -9,6 +9,7 @@ fn accepted_list_fixture(
       use_cid: "fixture",
     },
     followup_key,
+    decoded_body: None,
     remaining_requests: 1,
     received_bytes: body.length().to_int64(),
     received_responses: 1,

@@ -3,7 +3,6 @@ import {types as nodeTypes} from 'node:util';
 
 import {AcquisitionOpenError, acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {bindClientSourceOperationRowRun} from './client-source-operation.mjs';
 import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {rejectInstalledRowSource as fail} from './installed-row-source-mapping.mjs';
 
@@ -35,7 +34,6 @@ type OpenOptions = Pick<PrepareOptions,
   current?: () => boolean;
   retainedRelationOutput?: boolean;
   ledger?: unknown;
-  originalOperationScope?: object;
 }> & (
   Readonly<{preparedSource: Prepared}> & Partial<ContractInputs> |
   Readonly<{preparedSource?: undefined}> & ContractInputs
@@ -72,7 +70,13 @@ type PrepareRead = (input: Readonly<{
   dispatchRequestCid: string;
   signal?: AbortSignal;
 }>) => unknown;
-type RowFrame = Parameters<typeof bindClientSourceOperationRowRun>[4];
+type RowFrame = Readonly<{
+  acquisition: unknown;
+  run: unknown;
+  requestId: string;
+  runInvocationCid: string;
+  dispatchRequestCid: string;
+}>;
 type PageCharge = Readonly<{charge?: unknown}>;
 type ReadPagesInput = Readonly<{
   resource: string;
@@ -83,7 +87,6 @@ type ReadPagesInput = Readonly<{
   signal?: AbortSignal;
   verifyRead: () => ReturnType<ReadAuthority['currentRead']>;
   rowRun: RowFrame & Readonly<{inputKind?: 'whole-input'; originalRead?: unknown}>;
-  withOriginalJob?: ReturnType<typeof bindClientSourceOperationRowRun>;
   listing?: ReturnType<typeof rowListingCallbacks>;
   originalAuthorization?: Grant;
   authorizationFor?(index: number): Promise<Authorization>;
@@ -97,7 +100,7 @@ type ReadPagesInput = Readonly<{
   consumePageWire(wire: unknown, options?: PageCharge): unknown;
   consumePage(rows: unknown, options?: PageCharge): unknown;
 }>;
-type RowRuntime = RowRunOptions['moon'] & Parameters<typeof bindClientSourceOperationRowRun>[1] &
+type RowRuntime = RowRunOptions['moon'] &
   Parameters<typeof rowListingCallbacks>[0]['moon'] & Readonly<{
   clientProgramWholeSourceTarget(acquisition: unknown): readonly string[];
   clientProgramRowSourceColumns(acquisition: unknown): readonly string[];
@@ -210,7 +213,7 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, r
     values, fragment, ordered, sourceAccess: access = sourceAccess, signal, current,
     preparedSource, retainedRelationOutput = false,
     occurrence = {stage: 0, input: 0, task: 0}, ledger,
-    originalOperationScope, managedRun, requestIdentity, sourceFacts, ...mode}: AcquisitionOptions,
+    managedRun, requestIdentity, sourceFacts, ...mode}: AcquisitionOptions,
     finish: (session: RowRun, context: Completion) => Promise<Output>) {
     const selected = {preparedProgram, preparedEffect, sourceAccess: access, occurrence, managedRun, requestIdentity};
     let prepared: Prepared;
@@ -360,16 +363,12 @@ export function createInstalledRowSourceAcquisition({prepare, prepareOriginal, r
         runInvocationCid, dispatchRequestCid,
         ...(owner.wholeInput ? {inputKind: 'whole-input' as const} : {}),
         ...(owner.originalRead === undefined ? {} : {originalRead: owner.originalRead})});
-      const withOriginalJob = originalOperationScope === undefined ? undefined
-        : bindClientSourceOperationRowRun(originalOperationScope, moon,
-          preparedProgram, prepared, rowRun);
       const readerOptions: ReadPagesInput = {resource: owner.resource, columns, requestWire, preparedRead,
         operation, signal,
         verifyRead,
         // Same-runtime opaque borrowing for trusted installed adapters only.
         // The original Host keeps finish/capture/close and physical capacity.
         rowRun,
-        ...(withOriginalJob === undefined ? {} : {withOriginalJob}),
         ...(isListing ? {listing: rowListingCallbacks({moon, run, signal,
           currentRead: verifyRead})} : {}),
         // The current read decision is taken again before every request.

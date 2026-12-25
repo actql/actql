@@ -191,48 +191,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 
   export function clientRenderStaticExplanationNarrative(wire: string, locale: string): unknown;
 
-  type BigQuery = Parameters<typeof import('../../adapters/connectors/bigquery/site/bigquery-sql-read.mjs').readBigQuerySqlApi>[0]['moon'];
-  type BigQueryInstallation = Parameters<typeof import('../../adapters/connectors/bigquery/host/installed-bigquery-source.mjs').loadInstalledBigQuerySource>[1]['moon'];
-
-  export const clientProgramBigQueryRunHttp: BigQuery['clientProgramBigQueryRunHttp'];
-  export const clientProgramBigQueryDescriptionLimits: BigQuery['clientProgramBigQueryDescriptionLimits'];
-  export const clientProgramBigQueryQueryLimits: BigQuery['clientProgramBigQueryQueryLimits'];
-  export const clientProgramBigQueryReadAcquisition: BigQuery['clientProgramBigQueryReadAcquisition'];
-  export const clientProgramBigQueryBorrowRead: BigQuery['clientProgramBigQueryBorrowRead'];
-  export const clientProgramBigQueryBindReadTransport: BigQuery['clientProgramBigQueryBindReadTransport'];
-  export const clientProgramBigQueryPrepareJob: BigQuery['clientProgramBigQueryPrepareJob'];
-  export const clientProgramBigQueryJobRecordLimits: BigQuery['clientProgramBigQueryJobRecordLimits'];
-  export const clientProgramBigQueryJobOriginalRecord: BigQuery['clientProgramBigQueryJobOriginalRecord'];
-  export const clientProgramBigQueryJobOriginalRecordWire: BigQuery['clientProgramBigQueryJobOriginalRecordWire'];
-  export const clientProgramBigQueryRequestMaterial: BigQuery['clientProgramBigQueryRequestMaterial'];
-  export const clientProgramBigQueryAttemptRequest: BigQuery['clientProgramBigQueryAttemptRequest'];
-  export const clientProgramBigQueryRecordResponseLoss: BigQuery['clientProgramBigQueryRecordResponseLoss'];
-  export const clientProgramBigQueryChargeResponse: BigQuery['clientProgramBigQueryChargeResponse'];
-  export const clientProgramBigQueryRecordDecoderRefusal: BigQuery['clientProgramBigQueryRecordDecoderRefusal'];
-  export const clientProgramBigQueryAcceptResponse: BigQuery['clientProgramBigQueryAcceptResponse'];
-  export const clientProgramBigQueryNextRequest: BigQuery['clientProgramBigQueryNextRequest'];
-  export const clientProgramBigQueryJobOriginalRecordMatchesRequest: BigQuery['clientProgramBigQueryJobOriginalRecordMatchesRequest'];
-  export const clientProgramBigQueryJobComplete: BigQuery['clientProgramBigQueryJobComplete'];
-  export const clientProgramBigQueryJobOriginal: BigQuery['clientProgramBigQueryJobOriginal'];
-  export const clientProgramBigQueryReadUsage: BigQuery['clientProgramBigQueryReadUsage'];
-  export const clientProgramBigQueryInterruptRead: BigQuery['clientProgramBigQueryInterruptRead'];
-  export const clientProgramBigQueryRetireReadBorrow: BigQuery['clientProgramBigQueryRetireReadBorrow'];
-  export const clientProgramBigQueryJobRemoteDone: BigQuery['clientProgramBigQueryJobRemoteDone'];
-  export const clientProgramBigQueryOriginalJob: BigQueryInstallation['clientProgramBigQueryOriginalJob'];
-
-  export function clientProgramBigQueryDeclarationLimits(bytes: number, nodes: number, depth: number,
-    views: number, fields: number): unknown;
-  export function clientProgramBigQueryDescribeTable(project: string, dataset: string, table: string,
-    body: Uint8Array, limits: unknown): unknown;
-  export function clientProgramBigQueryGenerateReadDeclaration(description: unknown, resource: string,
-    connector: string, revision: string, descriptionLimits: unknown, declarationLimits: unknown): unknown;
-  export function clientProgramBigQueryPrepareRead(description: unknown, declaration: unknown, requirement: unknown,
-    queryContract: string, evidenceContract: string, descriptionLimits: unknown, declarationLimits: unknown): unknown;
-  export function clientProgramBigQueryJobOriginalRecordMaterial(record: unknown):
-    [string, string, string, string, string, string];
-  export function clientProgramBigQueryJobReadMatchesRowRun(read: unknown, run: unknown, acquisition: unknown): boolean;
-  export function clientProgramBigQueryReadJobOriginalRecord(bytes: Uint8Array, limits: unknown): unknown;
-
   export function clientPrepareInstalledSequenceContracts(registry: string, values: string,
     fragment: string | undefined, ordered: string | undefined): unknown;
   export function clientProgramPrepareSourceWithParameters(document: string, format: string, environment: unknown,

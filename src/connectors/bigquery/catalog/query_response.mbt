@@ -500,6 +500,7 @@ pub fn project_query_page(
   job : QueryJob,
   bytes : Bytes,
   limits : QueryLimits,
+  column_contracts? : Array[@contract.Contract],
 ) -> Result[QueryPage, QueryIssue] {
   let root = match query_root(bytes, limits) {
     Ok(value) => value
@@ -614,6 +615,11 @@ pub fn project_query_page(
     return Err(QueryLimit)
   }
   let rows : Array[Array[@admitted.CheckedValue]] = []
+  guard column_contracts.map_or(true, value => {
+    value.length() == columns.length()
+  }) else {
+    return Err(InvalidQueryResponse)
+  }
   let budget : QueryValueBudget = {
     nodes: limits.max_value_nodes,
     text_bytes: limits.max_value_text_bytes,
@@ -635,11 +641,15 @@ pub fn project_query_page(
         @decode.lookup(wrapper, "v") is Some(cursor) else {
         return Err(InvalidQueryCell(column.original.name))
       }
+      let contract = match column_contracts {
+        Some(contracts) => contracts[index]
+        None => column.original.contract.unwrap()
+      }
       match
         query_cell_value(
           cursor,
           column,
-          column.original.contract.unwrap(),
+          contract,
           column.mode == "REPEATED",
           budget,
           1,
