@@ -313,7 +313,9 @@ test "Effect Catalog response funds only its real projection beside retained ori
   let properties = Array::makei(245, index => {
     "{\"name\":\"field_" +
     index.to_string() +
-    "\",\"type\":\"string\",\"fieldType\":\"text\",\"description\":\"" +
+    "\",\"type\":\"string\",\"fieldType\":\"text\",\"calculated\":false,\"modificationMetadata\":{\"readOnlyValue\":" +
+    (index == 1).to_string() +
+    "},\"description\":\"" +
     String::make(1050, 'x') +
     "\",\"shape\":[" +
     Array::make(11, "{\"a\":0,\"b\":0,\"c\":0,\"d\":0,\"e\":0}").join(",") +
@@ -399,9 +401,66 @@ test "Effect Catalog response funds only its real projection beside retained ori
   let catalog = consume_property_response_source(prepared, path, body).unwrap()
   recheck_property_catalog(catalog, catalog, limits.max_properties).unwrap()
   assert_eq(catalog.properties.length(), 245)
+  let wire = object_schema_wire(
+    catalog,
+    property_names(catalog),
+    256,
+    6003,
+    65536,
+    8000,
+    32,
+  ).unwrap()
+  let parsed = @source.parse_json(wire, {
+    max_input_bytes: 65536,
+    max_nodes: 8000,
+    max_depth: 32,
+  }).unwrap()
+  let carrier = @decode.admit(parsed, {
+    max_nodes: 8000,
+    max_depth: 32,
+    max_string_bytes: 6003,
+    max_total_string_bytes: 65536,
+  }).unwrap()
+  assert_eq(@decode.object_length(carrier), Some(246))
+  let mapping_limits = {
+    ..mapping_limits(),
+    max_properties: limits.max_properties,
+  }
+  let mapping = prepare_execution_mapping(
+    catalog,
+    "hubspot",
+    mapping_manifest(),
+    "companies",
+    Update,
+    ["field_0"],
+    [],
+    mapping_limits,
+  ).unwrap()
+  assert_eq(execution_mapping_fields(mapping), ["field_0"])
+  assert_true(
+    prepare_execution_mapping(
+      catalog,
+      "hubspot",
+      mapping_manifest(),
+      "companies",
+      Update,
+      ["field_1"],
+      [],
+      mapping_limits,
+    )
+    is Err(Property(ReadOnlyProperty("field_1"))),
+  )
   retire_property_response_source(prepared)
   @resources.settle_capacity(ledger, token).unwrap()
   @resources.settle_capacity(ledger, other).unwrap()
+  let short = prepare_property_response_source(body, path, "companies", {
+    ..limits,
+    max_properties: 244,
+  })
+  assert_true(
+    consume_property_response_source(short, path, body) is Err(BudgetExceeded),
+  )
+  retire_property_response_source(short)
 }
 
 ///|
