@@ -363,7 +363,7 @@ fn check_request_original_corresponding_fixture(
         name == "set-join-refuse-anonymous-by-name"
       Err(
         QueryLowering(
-          Publication(Frontend(QueryLowering(UnsupportedProjection))),
+          Publication(Frontend(QueryLowering(UnsupportedAnonymousProjection))),
         ),
       ) =>
         name == "set-corresponding-refuse-parenthesized-by-name" ||
