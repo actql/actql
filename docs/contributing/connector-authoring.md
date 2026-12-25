@@ -391,7 +391,7 @@ The shared reader commits the original POST before sending it. The provider
 Job name derives from the same Source occurrence. Each later GET uses the
 original accepted handle. A cold replay observes the saved refusal or unresolved
 attempt on the same Run. Only the original dispatch can send the POST.
-See [BigQuery installed Source boundaries](../../adapters/connectors/bigquery/site/README.md#standard-table-source-installation).
+See [BigQuery installed Source boundaries](../../adapters/connectors/bigquery/site/README.md#adopted-bigquery-table-source).
 
 ## Tests a Connector must pass
 
