@@ -11,16 +11,16 @@ import {canonicalJson,createLocalAuthorizationGate} from '../../../host-node/loc
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
-import {createNotionPropertyReader,NOTION_PROPERTY_READ_OPERATION} from '../site/property-item-read.mjs';
+import {createNotionPropertyReader,NOTION_PROPERTY_READ_OPERATION} from './property-item-reader.fixture.mjs';
 
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {remoteCredentialControl} from '../../../host-common/remote-credential-control.mjs';
-import type {NotionReadObservation,NotionPropertyBindings,NotionPropertySelection} from '../site/property-item-read.mjs';
-import type {NotionPageBindings} from '../site/page-read.mjs';
-import type {createNotionDataSourceReader} from '../site/data-source-read.mjs';
-import type {createNotionPagePropertiesReader} from '../site/page-properties-read.mjs';
+import type {NotionReadObservation,NotionPropertyBindings,NotionPropertySelection} from './property-item-reader.fixture.mjs';
+import type {NotionPageBindings} from './page-read.fixture.mjs';
+import type {createNotionDataSourceReader} from './data-source-read.fixture.mjs';
+import type {createNotionPagePropertiesReader} from './page-properties-read.fixture.mjs';
 import type {NotionCatalogBindings,NotionMetadataBounds,NotionDeclarationBounds} from './catalog-bindings.fixture.mjs';
 
 type PropertyReaderOptions = Parameters<typeof createNotionPropertyReader>[0];

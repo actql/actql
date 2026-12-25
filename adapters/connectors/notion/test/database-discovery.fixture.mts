@@ -10,8 +10,8 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,
   invocationScopeFields,invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import {NOTION_PROPERTY_READ_API_VERSION} from './property-item-read.mjs';
-import type {NotionReadObservation,NotionReadPhase,NotionReadScope} from './property-item-read.mjs';
+import {NOTION_PROPERTY_READ_API_VERSION} from './property-item-reader.fixture.mjs';
+import type {NotionReadObservation,NotionReadPhase,NotionReadScope} from './property-item-reader.fixture.mjs';
 import type {PublicationBindings as PublicationOriginals} from '../../../host-node/installed-source-publication.mjs';
 import type {createInstallationPreparationMetadata} from '../../../host-common/installation-preparation-metadata.mjs';
 

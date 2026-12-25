@@ -8,8 +8,8 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson,createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
 import {createInstalledRowSource,installRowSourceAuthorization,openRowSourceCredentialSite,
   rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
-import {createNotionDatabaseReaderFactory} from '../host/database-reader.mjs';
-import {NOTION_DATA_SOURCE_READ_OPERATION} from '../site/data-source-read.mjs';
+import {createNotionDatabaseReaderFactory} from './database-reader.fixture.mjs';
+import {NOTION_DATA_SOURCE_READ_OPERATION} from './data-source-read.fixture.mjs';
 import {openHttpsExchangeFixture,type Exchange} from '../../../site-node/https-exchange-fixture.mjs';
 
 import type {TestContext} from 'node:test';

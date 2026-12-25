@@ -6,9 +6,9 @@ import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,
   invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {createNotionPropertyReader,NOTION_PROPERTY_READ_OPERATION,
-  NOTION_PROPERTY_READ_API_VERSION} from './property-item-read.mjs';
+  NOTION_PROPERTY_READ_API_VERSION} from './property-item-reader.fixture.mjs';
 import type {NotionPropertyBindings,NotionPropertyReadFailure,NotionPropertySelection,NotionReadObservation,
-  NotionReadPhase,NotionReadScope} from './property-item-read.mjs';
+  NotionReadPhase,NotionReadScope} from './property-item-reader.fixture.mjs';
 
 export const NOTION_DATA_SOURCE_READ_OPERATION='notion:data-sources:query';
 const readers=new WeakMap<object,ReaderState>();
@@ -26,6 +26,9 @@ const fields=['maxResponseBytes','maxTotalResponseBytes','maxRequestBytes','maxT
 type Limits = Readonly<Record<typeof fields[number],number>>;
 type Operation = typeof NOTION_DATA_SOURCE_READ_OPERATION | typeof NOTION_PROPERTY_READ_OPERATION;
 type ResourceOptions = Parameters<typeof callHttpsCredentialResource>[0];
+type QueryExchange = (options: ResourceOptions) => Promise<
+  Pick<Awaited<ReturnType<typeof callHttpsCredentialResource>>, 'accepted'|'statusCode'|'body'>
+>;
 type PropertyReader = ReturnType<typeof createNotionPropertyReader>;
 type PageProperty = {reader:PropertyReader;result:Awaited<ReturnType<PropertyReader['read']>>|undefined};
 type MetadataLimits = readonly [bytes:number,nodes:number,depth:number,dataSources:number,
@@ -119,7 +122,7 @@ function prepareRead({moon,declaration,source,readContracts,initialAuthorization
   return Object.freeze({provider,context,declaration,source,readContracts,property,propertyAuthorizationFor,path,schemaWire,signal});
 }
 
-async function executeRead(prepared:Prepared,state:ReaderState){
+async function executeRead(prepared:Prepared,state:ReaderState,queryExchange:QueryExchange){
   const {provider,context,source,readContracts,property,propertyAuthorizationFor,path,schemaWire,signal}=prepared,b=context.limits;
   const observations:NotionReadObservation[]=[],children:PageProperty[]=[],ids=new Set<string>(),cursors=new Set<string>();
   let totalBytes=0,totalRows=0,cursor:string|undefined,ordinal=0;
@@ -148,7 +151,7 @@ async function executeRead(prepared:Prepared,state:ReaderState){
       const authorization=await authorizationFor({operation:NOTION_DATA_SOURCE_READ_OPERATION,index});
       await verify(NOTION_DATA_SOURCE_READ_OPERATION);
       const response=await invokeScopedCredentialOperation({authorization,credential:context.credential,
-        callResource:(options:ResourceOptions)=>callHttpsCredentialResource({...options,currentBeforeSend:()=>verify(NOTION_DATA_SOURCE_READ_OPERATION)}),
+        callResource:(options:ResourceOptions)=>queryExchange({...options,currentBeforeSend:()=>verify(NOTION_DATA_SOURCE_READ_OPERATION)}),
         operation:NOTION_DATA_SOURCE_READ_OPERATION,method:'POST',path,body,
         headers:[['accept','application/json'],['notion-version',NOTION_PROPERTY_READ_API_VERSION]],
         responseHeaders:[],maxRequestBytes:b.maxRequestBytes,maxResponseBytes:b.maxResponseBytes,signal}) as NotionReadObservation;
@@ -238,14 +241,14 @@ async function executeRead(prepared:Prepared,state:ReaderState){
 
 function originalReader(handle:object){const state=readers.get(handle);if(!state)fail('ForeignNotionDataSourceReader');return state;}
 
-export function createNotionDataSourceReader(options:Options){
+export function createNotionDataSourceReader(options:Options,queryExchange:QueryExchange=callHttpsCredentialResource){
   const original=prepareRead(options),stop=new AbortController();
   const signal=original.signal===undefined?stop.signal:AbortSignal.any([original.signal,stop.signal]);
   const state:ReaderState={prepared:Object.freeze({...original,signal}),stop,phase:'ready',children:[],responseCharges:[],queryResponses:0,queryBytes:0n};
   const handle=Object.freeze({
     async read(){
       const state=originalReader(this);if(state.phase!=='ready')fail('NotionDataSourceReaderAlreadyStarted');state.phase='reading';
-      try{const result=await executeRead(state.prepared,state);state.phase='succeeded';return result;}
+      try{const result=await executeRead(state.prepared,state,queryExchange);state.phase='succeeded';return result;}
       catch(cause){state.phase='failed';throw cause;}
     },
     requestStop(reason?:unknown){originalReader(this).stop.abort(reason);},

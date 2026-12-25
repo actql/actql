@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import test from 'node:test';
 import {siteMetadataDiscoveryFixture} from './site-metadata-discovery.fixture.mjs';
-import type {NotionDatabaseDiscoveryFailure} from '../site/database-discovery.mjs';
+import type {NotionDatabaseDiscoveryFailure} from './database-discovery.fixture.mjs';
 import type {NotionFixtureCause} from './property-item-read.fixture.mjs';
 
 type DiscoveryFailure = NotionDatabaseDiscoveryFailure & {cause:NotionFixtureCause};

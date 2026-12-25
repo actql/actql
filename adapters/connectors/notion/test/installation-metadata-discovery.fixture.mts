@@ -16,14 +16,14 @@ import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {createNotionDatabaseDiscovery,NOTION_DATABASE_RETRIEVE_OPERATION as databaseOperation,
-  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from '../site/database-discovery.mjs';
+  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from './database-discovery.fixture.mjs';
 
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {createInstallationPreparationMetadata} from '../../../host-common/installation-preparation-metadata.mjs';
 import type {PublicationBindings} from '../../../host-node/installed-source-publication.mjs';
-import type {NotionReadObservation} from '../site/property-item-read.mjs';
+import type {NotionReadObservation} from './property-item-reader.fixture.mjs';
 import type {NotionDeclarationBounds,NotionMetadataBounds} from './catalog-bindings.fixture.mjs';
 import type {NotionPropertyFixtureBindings} from './property-item-read.fixture.mjs';
 

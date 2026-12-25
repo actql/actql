@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {metadataDiscoveryFixture} from './installation-metadata-discovery.fixture.mjs';
 import {NOTION_DATABASE_RETRIEVE_OPERATION as databaseOperation,
-  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from '../site/database-discovery.mjs';
-import type {NotionDatabaseDiscoveryFailure} from '../site/database-discovery.mjs';
+  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from './database-discovery.fixture.mjs';
+import type {NotionDatabaseDiscoveryFailure} from './database-discovery.fixture.mjs';
 import type {NotionFixtureCause} from './property-item-read.fixture.mjs';
 
 type DiscoveryFailure = NotionDatabaseDiscoveryFailure & {cause:NotionFixtureCause};

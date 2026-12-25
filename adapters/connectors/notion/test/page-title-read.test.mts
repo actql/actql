@@ -3,12 +3,12 @@ import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import {createNotionPageReader,NOTION_PAGE_READ_OPERATION} from '../site/page-read.mjs';
+import {createNotionPageReader,NOTION_PAGE_READ_OPERATION} from './page-read.fixture.mjs';
 import {createNotionPageTitleReader,createNotionPropertyReader,NOTION_PROPERTY_READ_OPERATION,
-  NOTION_PROPERTY_READ_API_VERSION} from '../site/property-item-read.mjs';
+  NOTION_PROPERTY_READ_API_VERSION} from './property-item-reader.fixture.mjs';
 import {propertyReadFixture,propertyReadLimits} from './property-item-read.fixture.mjs';
 import type {NotionFixtureCause,NotionPropertyFixtureBindings} from './property-item-read.fixture.mjs';
-import type {NotionPropertyReadFailure,NotionReadObservation} from '../site/property-item-read.mjs';
+import type {NotionPropertyReadFailure,NotionReadObservation} from './property-item-reader.fixture.mjs';
 import type {NotionMetadataBounds} from './catalog-bindings.fixture.mjs';
 import type {TestContext} from 'node:test';
 

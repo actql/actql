@@ -5,9 +5,9 @@ import {types} from 'node:util';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationAuthorization,invocationBindingsMatch} from '../../../host-common/owned-invocation-context.mjs';
 import {openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
-import {createNotionDataSourceReader,NOTION_DATA_SOURCE_READ_OPERATION as queryOperation} from '../site/data-source-read.mjs';
-import {NOTION_PROPERTY_READ_OPERATION as propertyOperation} from '../site/property-item-read.mjs';
-import type {NotionReadPhase,NotionReadScope} from '../site/property-item-read.mjs';
+import {createNotionDataSourceReader,NOTION_DATA_SOURCE_READ_OPERATION as queryOperation} from './data-source-read.fixture.mjs';
+import {NOTION_PROPERTY_READ_OPERATION as propertyOperation} from './property-item-reader.fixture.mjs';
+import type {NotionReadPhase,NotionReadScope} from './property-item-reader.fixture.mjs';
 import type {openRowSourceCredentialSite} from '../../../host-node/installed-row-source.mjs';
 
 type QueryOptions = Parameters<typeof createNotionDataSourceReader>[0];

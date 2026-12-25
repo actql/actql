@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {loadInstalledProjectConfiguration} from '../../../host-node/installed-project-configuration.mjs';
-import {loadInstalledNotionProjectConnection as load} from '../host/project-connection.mjs';
+import {loadInstalledNotionProjectConnection as load} from './project-connection.fixture.mjs';
 import type {TestContext} from 'node:test';
 import type {FileHandle} from 'node:fs/promises';
 import type {NotionCatalogBindings} from './catalog-bindings.fixture.mjs';

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {propertyReadFixture} from './property-item-read.fixture.mjs';
-import {createNotionPageReader,NOTION_PAGE_READ_OPERATION as operation} from '../site/page-read.mjs';
-import type {NotionPageReadFailure} from '../site/page-read.mjs';
+import {createNotionPageReader,NOTION_PAGE_READ_OPERATION as operation} from './page-read.fixture.mjs';
+import type {NotionPageReadFailure} from './page-read.fixture.mjs';
 import type {NotionPropertyFixtureOptions,NotionFixtureCause} from './property-item-read.fixture.mjs';
 import type {TestContext} from 'node:test';
 

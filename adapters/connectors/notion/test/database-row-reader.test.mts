@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {writeFile} from 'node:fs/promises';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {createNotionDatabaseReaderFactory} from '../host/database-reader.mjs';
+import {createNotionDatabaseReaderFactory} from './database-reader.fixture.mjs';
 import {databaseRowReaderFixture,databaseReaderLimits,databaseSnapshot} from './database-row-reader.fixture.mjs';
 
 import type {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';

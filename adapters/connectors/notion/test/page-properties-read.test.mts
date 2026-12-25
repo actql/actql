@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {propertyReadFixture,propertyItemPage} from './property-item-read.fixture.mjs';
-import {NOTION_PAGE_READ_OPERATION as pageOperation} from '../site/page-read.mjs';
-import {NOTION_PROPERTY_READ_OPERATION as propertyOperation} from '../site/property-item-read.mjs';
-import {createNotionPagePropertiesReader} from '../site/page-properties-read.mjs';
-import type {NotionPagePropertiesReadFailure} from '../site/page-properties-read.mjs';
+import {NOTION_PAGE_READ_OPERATION as pageOperation} from './page-read.fixture.mjs';
+import {NOTION_PROPERTY_READ_OPERATION as propertyOperation} from './property-item-reader.fixture.mjs';
+import {createNotionPagePropertiesReader} from './page-properties-read.fixture.mjs';
+import type {NotionPagePropertiesReadFailure} from './page-properties-read.fixture.mjs';
 import type {NotionFixtureCause,NotionPropertyFixtureBindings,NotionPropertyFixtureOptions}
   from './property-item-read.fixture.mjs';
 import type {NotionMetadataBounds,NotionDeclarationBounds} from './catalog-bindings.fixture.mjs';

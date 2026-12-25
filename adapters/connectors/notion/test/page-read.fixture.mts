@@ -4,8 +4,8 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext,invocationScopeFields,invokeScopedCredentialOperation}
   from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import {NOTION_PROPERTY_READ_API_VERSION} from './property-item-read.mjs';
-import type {NotionReadObservation,NotionReadPhase,NotionReadScope} from './property-item-read.mjs';
+import {NOTION_PROPERTY_READ_API_VERSION} from './property-item-reader.fixture.mjs';
+import type {NotionReadObservation,NotionReadPhase,NotionReadScope} from './property-item-reader.fixture.mjs';
 
 export const NOTION_PAGE_READ_OPERATION='notion:pages:retrieve';
 const readers=new WeakMap<object,PageState>();

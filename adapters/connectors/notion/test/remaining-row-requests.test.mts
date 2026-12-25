@@ -1,31 +1,16 @@
 import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,invokeScopedCredentialOperation}
-  from '../../../host-common/owned-invocation-context.mjs';
-import {requestTarget} from '../../../host-common/http-exchange.mjs';
+import {createNotionDataSourceReader} from './data-source-read.fixture.mjs';
 
-import type {Node as SyntaxNode} from 'acorn';
 import type {ownRequestHeaders} from '../../../host-common/http-exchange.mjs';
-import type {createNotionDataSourceReader} from '../site/data-source-read.mjs';
 import type {NotionCatalogBindings,NotionDeclarationBounds,NotionMetadataBounds} from './catalog-bindings.fixture.mjs';
 import type {NotionPropertyFixtureBindings,NotionFixtureCause} from './property-item-read.fixture.mjs';
 
-type QueryOptions = Parameters<typeof createNotionDataSourceReader>[0];
-type ProbeReader = ReturnType<typeof createNotionDataSourceReader>;
 type Provider = NotionPropertyFixtureBindings & NotionCatalogBindings;
-type ProbeOptions = Pick<QueryOptions,'chargeResponse'|'consumePage'|'consumeObservation'> & {
-  moon:Provider;credential:{binding:object;control:object};
-  initialAuthorization:unknown;limits:QueryOptions['limits'];
-  current(operation:Parameters<QueryOptions['current']>[0]):unknown;
-  authorizationFor(input:{operation:string;index:number}):unknown;
-};
 type Request = Readonly<{method:string;path:string;headers:ReturnType<typeof ownRequestHeaders>;body?:string}>;
-type TransportInput = Readonly<{currentBeforeSend():unknown;operations:ReadonlyMap<string,Request>}>;
-type Transport = (input:TransportInput)=>Promise<Readonly<{accepted:boolean;statusCode:number;body:Buffer}>>;
+type Transport = NonNullable<Parameters<typeof createNotionDataSourceReader>[1]>;
 
 // Execute the actual caller declarations with only HTTPS replaced by an
 // explicit transport port. Common provider methods are the original compiled
@@ -33,19 +18,6 @@ type Transport = (input:TransportInput)=>Promise<Readonly<{accepted:boolean;stat
 const provider:Provider=await import(process.env.ACTQL_TEST_NOTION_URL??
   new URL('../../../../_build/js/release/build/connectors/notion/host_node/host_node.js',import.meta.url).href);
 const queryOperation='notion:data-sources:query';
-function caller(file:string,name:string,transport:Transport):(options:ProbeOptions)=>ProbeReader{
-  const text=readFileSync(new URL('../site/'+file,import.meta.url),'utf8');
-  const declarations=parse(text,{ecmaVersion:'latest',sourceType:'module'}).body.flatMap(node=>{
-    const value=(node as typeof node & {declaration?:SyntaxNode}).declaration??node;
-    return ['VariableDeclaration','FunctionDeclaration','ClassDeclaration'].includes(value.type)?[text.slice(value.start,value.end)]:[];
-  }).join('\n');
-  return Function('checked','ownInvocationContext','ownInvocationAuthorization','invocationBindingsMatch',
-    'invokeScopedCredentialOperation','callHttpsCredentialResource','requestTarget',
-    'createNotionPropertyReader','NOTION_PROPERTY_READ_OPERATION','NOTION_PROPERTY_READ_API_VERSION',
-    declarations+'\nreturn '+name+';')(checked,ownInvocationContext,ownInvocationAuthorization,
-      invocationBindingsMatch,invokeScopedCredentialOperation,transport,requestTarget,
-      ()=>assert.fail('complete scalar rows require no property child'),'notion:pages:property:read','2026-03-11');
-}
 const bounds=Object.freeze({maxResponseBytes:16384,maxTotalResponseBytes:131072,maxRequestBytes:1024,maxTargetBytes:1024,
   maxPages:4,pageSize:2,maxTotalRows:3,maxRows:2,maxNodes:1024,maxDepth:20,maxDataSources:8,maxProperties:8,
   maxIdentityBytes:128,maxNameBytes:128,maxCursorBytes:128,maxRowNodes:256,maxRowDepth:16,maxRowTextBytes:4096,
@@ -73,17 +45,22 @@ function fixture({maxTotalRows=3,pages,loseCurrentAfterPage=false}:
   const scope=Object.freeze({operation}),cause=new Error('same original current refusal');let current=true;
   const verify=async (selected:string)=>{assert.equal(selected,operation);if(!current)throw cause;};
   const transport:Transport=async input=>{
-    await input.currentBeforeSend();const request=input.operations.get(operation);assert(request);
+    assert.ok(input.currentBeforeSend);
+    await input.currentBeforeSend();
+    assert.ok(input.operations instanceof Map);
+    const request:Request|undefined=input.operations.get(operation);assert(request);
     requests.push(request);assert(requests.length<=bodies.length);
     return{accepted:true,statusCode:200,body:bodies[requests.length-1]};
   };
-  const create=caller('data-source-read.mjs','createNotionDataSourceReader',transport);
-  const reader=create({moon:provider,...queryOriginals(),
+  const reader=createNotionDataSourceReader({moon:provider,...queryOriginals(),
     initialAuthorization:{grant:{},scope,useId:'original'},credential:{...fixtureHttpCredential,binding:{}},limits:{...bounds,maxTotalRows},
-    current:verify,authorizationFor(input){grants.push(input);return{grant:{},scope,useId:'page-'+input.index};},
+    current:verify,authorizationFor(input){
+      if(input.operation!==operation)assert.fail('complete scalar rows require no property child');
+      grants.push(input);return{grant:{},scope,useId:'page-'+input.index};
+    },
     chargeResponse(body){assert.equal(body,bodies[requests.length-1]);const charge=Object.freeze({body});charges.push(charge);return charge;},
     consumeObservation(){assert.fail('no property response in scalar fixture');},
-    consumePage(page,{charge}){assert.equal(charge,charges.at(-1));rows.push(...page);if(loseCurrentAfterPage)current=false;}});
+    consumePage(page,{charge}){assert.equal(charge,charges.at(-1));rows.push(...page);if(loseCurrentAfterPage)current=false;}},transport);
   return{reader,requests,grants,charges,rows,cause,loseCurrent(){current=false;}};
 }
 test('Notion query requests only remaining rows on the unchanged original cursor',async()=>{

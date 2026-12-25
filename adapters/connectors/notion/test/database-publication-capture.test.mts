@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import test from 'node:test';
 import {captureNotionDatabaseDiscoveryPublication as capture,
-  notionDatabaseDiscoveryPublicationOriginals as originals} from '../site/database-discovery.mjs';
+  notionDatabaseDiscoveryPublicationOriginals as originals} from './database-discovery.fixture.mjs';
 import {siteMetadataDiscoveryFixture} from './site-metadata-discovery.fixture.mjs';
 
 import type {NotionFixtureCause} from './property-item-read.fixture.mjs';

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {createNotionDataSourceReader,NOTION_DATA_SOURCE_READ_OPERATION} from '../site/data-source-read.mjs';
-import {NOTION_PROPERTY_READ_OPERATION} from '../site/property-item-read.mjs';
+import {createNotionDataSourceReader,NOTION_DATA_SOURCE_READ_OPERATION} from './data-source-read.fixture.mjs';
+import {NOTION_PROPERTY_READ_OPERATION} from './property-item-reader.fixture.mjs';
 import {propertyReadFixture} from './property-item-read.fixture.mjs';
 import type {NotionFixtureCause,NotionPropertyFixtureBindings} from './property-item-read.fixture.mjs';
 import type {NotionMetadataBounds,NotionDeclarationBounds} from './catalog-bindings.fixture.mjs';
-import type {NotionDataSourceReadFailure} from '../site/data-source-read.mjs';
+import type {NotionDataSourceReadFailure} from './data-source-read.fixture.mjs';
 import type {TestContext} from 'node:test';
 
 type QueryOptions = Parameters<typeof createNotionDataSourceReader>[0];

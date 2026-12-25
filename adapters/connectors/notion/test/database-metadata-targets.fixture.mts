@@ -2,7 +2,7 @@
 // credential Site. These targets/facts are DATA, not Account decisions,
 // issuer/material membership, resource funding, egress or permission.
 import {types} from 'node:util';
-import {NOTION_DATABASE_RETRIEVE_OPERATION,NOTION_DATA_SOURCE_RETRIEVE_OPERATION} from '../site/database-discovery.mjs';
+import {NOTION_DATABASE_RETRIEVE_OPERATION,NOTION_DATA_SOURCE_RETRIEVE_OPERATION} from './database-discovery.fixture.mjs';
 
 const fail: (code: string) => never=code=>{throw Object.assign(new TypeError(code),{code});};
 const positive=(value: unknown): value is number=>Number.isSafeInteger(value)&&(value as number)>0&&(value as number)<=2147483647;

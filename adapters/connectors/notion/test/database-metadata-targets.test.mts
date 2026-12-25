@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {prepareNotionDatabaseMetadataTargets} from '../host/database-metadata-targets.mjs';
+import {prepareNotionDatabaseMetadataTargets} from './database-metadata-targets.fixture.mjs';
 import {NOTION_DATABASE_RETRIEVE_OPERATION as databaseOperation,NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation}
-  from '../site/database-discovery.mjs';
+  from './database-discovery.fixture.mjs';
 import {metadataDiscoveryFixture} from './installation-metadata-discovery.fixture.mjs';
 
 import type {NotionMetadataBounds,NotionDeclarationBounds} from './catalog-bindings.fixture.mjs';

@@ -3,11 +3,11 @@
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext,ownInvocationAuthorization,invocationScopeFields,
   invocationBindingsMatch} from '../../../host-common/owned-invocation-context.mjs';
-import {createNotionPageReader,NOTION_PAGE_READ_OPERATION} from './page-read.mjs';
-import {createNotionPropertyReader,NOTION_PROPERTY_READ_OPERATION} from './property-item-read.mjs';
-import type {NotionPageBindings} from './page-read.mjs';
+import {createNotionPageReader,NOTION_PAGE_READ_OPERATION} from './page-read.fixture.mjs';
+import {createNotionPropertyReader,NOTION_PROPERTY_READ_OPERATION} from './property-item-reader.fixture.mjs';
+import type {NotionPageBindings} from './page-read.fixture.mjs';
 import type {NotionPropertyBindings,NotionPropertySelection,NotionReadObservation,NotionReadPhase,NotionReadScope}
-  from './property-item-read.mjs';
+  from './property-item-reader.fixture.mjs';
 
 const readers=new WeakMap<object,PropertiesState>();
 const fail:(code:string)=>never=code=>{throw Object.assign(new Error(code),{code});};

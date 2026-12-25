@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {openRowSourceCredentialSite} from '../../../host-node/installed-row-source.mjs';
-import {prepareNotionDatabaseMetadataTargets} from '../host/database-metadata-targets.mjs';
+import {prepareNotionDatabaseMetadataTargets} from './database-metadata-targets.fixture.mjs';
 import {createNotionDatabaseDiscovery,NOTION_DATABASE_RETRIEVE_OPERATION as databaseOperation,
-  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from '../site/database-discovery.mjs';
+  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from './database-discovery.fixture.mjs';
 import {metadataDiscoveryFixture,metadataDiscoveryLimits} from './installation-metadata-discovery.fixture.mjs';
 
 import type {TestContext} from 'node:test';

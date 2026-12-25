@@ -3,14 +3,14 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {createNotionDatabaseDiscovery,NOTION_DATABASE_RETRIEVE_OPERATION as databaseOperation,
-  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from '../site/database-discovery.mjs';
-import {createNotionDataSourceReader,NOTION_DATA_SOURCE_READ_OPERATION as queryOperation} from '../site/data-source-read.mjs';
-import {NOTION_PROPERTY_READ_OPERATION as propertyOperation} from '../site/property-item-read.mjs';
+  NOTION_DATA_SOURCE_RETRIEVE_OPERATION as sourceOperation} from './database-discovery.fixture.mjs';
+import {createNotionDataSourceReader,NOTION_DATA_SOURCE_READ_OPERATION as queryOperation} from './data-source-read.fixture.mjs';
+import {NOTION_PROPERTY_READ_OPERATION as propertyOperation} from './property-item-reader.fixture.mjs';
 import {propertyReadFixture,propertyItemPage} from './property-item-read.fixture.mjs';
 import type {NotionFixtureCause,NotionPropertyFixtureBindings} from './property-item-read.fixture.mjs';
 import type {NotionMetadataBounds,NotionDeclarationBounds} from './catalog-bindings.fixture.mjs';
-import type {NotionDatabaseDiscoveryFailure} from '../site/database-discovery.mjs';
-import type {NotionDataSourceReadFailure} from '../site/data-source-read.mjs';
+import type {NotionDatabaseDiscoveryFailure} from './database-discovery.fixture.mjs';
+import type {NotionDataSourceReadFailure} from './data-source-read.fixture.mjs';
 import type {TestContext} from 'node:test';
 
 type DiscoveryOptions = Parameters<typeof createNotionDatabaseDiscovery>[0];

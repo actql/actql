@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NotionPropertyReadFailure,NOTION_PROPERTY_READ_OPERATION,NOTION_PROPERTY_READ_API_VERSION} from '../site/property-item-read.mjs';
+import {NotionPropertyReadFailure,NOTION_PROPERTY_READ_OPERATION,NOTION_PROPERTY_READ_API_VERSION} from './property-item-reader.fixture.mjs';
 import {propertyReadFixture,propertyItemPage,propertyOriginals} from './property-item-read.fixture.mjs';
 import {invokeScopedCredentialOperation} from '../../../host-common/owned-invocation-context.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import type {NotionFixtureCause,NotionPropertyFixtureBindings} from './property-item-read.fixture.mjs';
-import type {createNotionPropertyReader,NotionReadObservation} from '../site/property-item-read.mjs';
+import type {createNotionPropertyReader,NotionReadObservation} from './property-item-reader.fixture.mjs';
 
 type Failure = NotionPropertyReadFailure & {cause:NotionFixtureCause};
 const provider:NotionPropertyFixtureBindings=await import(new URL(
