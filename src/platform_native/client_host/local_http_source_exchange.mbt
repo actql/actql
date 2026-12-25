@@ -323,7 +323,8 @@ fn native_local_http_source_charge_failure(
   match issue {
     Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
       HttpResponseLimit
-    Physical(DurationLimit) => HttpDurationLimit
+    Physical(DurationLimit) | Source(ListingLimit("max_listing_duration_ms")) =>
+      HttpDurationLimit
     _ => SourceUnavailable
   }
 }

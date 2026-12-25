@@ -182,15 +182,12 @@ fn row_listing_elapsed(
   if elapsed_ms < progress.elapsed_ms {
     return Err(ListingProtocol)
   }
-  let maximum = match row_listing_maximum(progress, "max_listing_duration_ms") {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   progress.elapsed_ms = elapsed_ms
-  if elapsed_ms > maximum {
-    Err(ListingLimit("max_listing_duration_ms"))
-  } else {
-    Ok(())
+  match row_listing_maximum(progress, "max_listing_duration_ms") {
+    Ok(maximum) if elapsed_ms > maximum =>
+      Err(ListingLimit("max_listing_duration_ms"))
+    Ok(_) | Err(ListingLimitUnresolved(_)) => Ok(())
+    Err(issue) => Err(issue)
   }
 }
 
@@ -212,7 +209,7 @@ fn begin_row_listing_request(
   for
     quantity in [
       "max_listing_items", "max_examined_items", "max_listing_pages", "max_request_attempts",
-      "max_listing_bytes", "max_listing_duration_ms", "maximum_path_length",
+      "max_listing_bytes", "maximum_path_length",
     ] {
     if row_listing_maximum(progress, quantity) is Err(issue) {
       return fail_read(read, issue)

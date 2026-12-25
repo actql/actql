@@ -74,7 +74,10 @@ function view(resource: string, schema: unknown, request: unknown, acquisition: 
     ...(acquisition === undefined ? {} : {acquisition_wire: canonical(acquisition)})};
 }
 
-export function prepareGcsSourceDeclarationInputs(profile: unknown, {includeObjects = false, listingDurationMs = 30000} = {}) {
+type CatalogOptions = Readonly<{includeObjects?: boolean; listingDurationMs?: number}>;
+
+export function prepareGcsSourceDeclarationInputs(profile: unknown,
+  {includeObjects = false, listingDurationMs}: CatalogOptions = {}) {
   const installed = checkInstalledGcsSourceProfile(profile);
   const {limits} = installed;
   const resource = {type: 'resource_ref', resource_kind: 'file', nullable: false};
@@ -126,7 +129,8 @@ export function prepareGcsSourceDeclarationInputs(profile: unknown, {includeObje
     version_capability: {contract_cid: versionCid, required_nonnull: true},
     max_listing_items: limits.maxRows, max_examined_items: Math.max(limits.maxRows, limits.perPage),
     max_listing_pages: limits.maxPages, max_request_attempts: limits.maxRequests,
-    max_listing_bytes: limits.maxTotalResponseBytes, max_listing_duration_ms: listingDurationMs,
+    max_listing_bytes: limits.maxTotalResponseBytes,
+    ...(listingDurationMs === undefined ? {} : {max_listing_duration_ms: listingDurationMs}),
     maximum_path_length: 1024,
   }});
     finalViews[1].facts_wire = canonical({file_content: {
@@ -146,7 +150,7 @@ export function prepareGcsSourceDeclarationInputs(profile: unknown, {includeObje
 // Standalone declaration compatibility preserves the same TWO Common
 // restores. Installed load uses the bound common owner to fund/retain each.
 export function restoreGcsSourceDeclaration(moon: DeclarationRuntime, profile: unknown, expectedCatalogCid?: string,
-  {includeObjects = false, listingDurationMs = 30000} = {}) {
+  {includeObjects = false, listingDurationMs}: CatalogOptions = {}) {
   const inputs = prepareGcsSourceDeclarationInputs(profile, {includeObjects, listingDurationMs});
   const restore = (views: ReturnType<typeof view>[] | readonly Readonly<ReturnType<typeof view>>[],
     expected: string | undefined) => checked(moon.clientProgramRowSourceRestoreRelationDeclaration(

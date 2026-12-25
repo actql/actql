@@ -17,8 +17,12 @@ such as `maxRows`, `perPage`, `maxPages`, `maxRequests`,
 `maxResponseBytes` and `maxTotalResponseBytes`. GCS supports up to 1,000
 items in one provider page. The shared response size bounds each Metadata
 and Media response. File Listing projects the admitted limits into its
-existing published capability. Object identity and collection publication
-continue to derive from the same adopted Site and Catalog.
+existing published capability. To set a ceiling for the entire File Listing,
+include a positive `maxListingDurationMs` in the adopted `limits`. A profile
+that omits it uses the original read's lifetime and finite page, request, row
+and byte bounds. The 30-second transport ceiling applies to each HTTP
+request. Object identity and collection publication continue to derive from
+the same adopted Site and Catalog.
 
 ## Exact ordinary object rows
 

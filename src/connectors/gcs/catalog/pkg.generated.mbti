@@ -280,7 +280,7 @@ pub(all) struct GcsSourceReadLimits {
   pages : Int32
   attempts : Int32
   listing_bytes : Int64
-  duration_ms : Int32
+  duration_ms : Int64?
   path_bytes : Int32
   page_bytes : Int32
 }

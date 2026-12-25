@@ -249,7 +249,10 @@ pub fn admit_gcs_registered_http_source(
   guard gcs_adopted_source_scope(adoption.profile) is Ok(scope) else {
     return Err(Profile)
   }
-  guard adoption.profile.dimensions is Some(size) else { return Err(Limits) }
+  guard adoption.profile.dimensions is Some(size) &&
+    adoption.profile.file_listing_duration_ms() is Ok(duration_ms) else {
+    return Err(Limits)
+  }
   let page_size = Int32::min(size.page_size, gcs_max_provider_page_items)
   let limits = { ..size, page_size, }
   let catalog_limits : GcsSourceReadLimits = {
@@ -258,7 +261,7 @@ pub fn admit_gcs_registered_http_source(
     pages: size.pages,
     attempts: limits.requests,
     listing_bytes: limits.total_response_bytes,
-    duration_ms: @local.INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS,
+    duration_ms,
     path_bytes: gcs_max_object_name_bytes,
     page_bytes: limits.response_bytes,
   }
@@ -354,6 +357,7 @@ pub fn admit_gcs_registered_http_source(
         }
         Ok((codec, if objects { None } else { Some(report) }))
       },
+      metadata_limit_fields=["maxListingDurationMs"],
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

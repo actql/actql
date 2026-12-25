@@ -338,6 +338,24 @@ pub fn InstalledHttpSourceProfile::secret_bytes(self : Self) -> Int32? {
 }
 
 ///|
+/// An adopted ceiling for the entire File Listing, independent of each HTTP exchange.
+pub fn InstalledHttpSourceProfile::file_listing_duration_ms(
+  self : Self,
+) -> Result[Int64?, InstalledHttpSourceInstallationIssue] {
+  match
+    @decode.lookup_original_field(self.original, "limits").bind(limits => {
+      @decode.lookup_original_field(limits, "maxListingDurationMs")
+    }) {
+    None => Ok(None)
+    Some(field) =>
+      match @decode.safe_integer(field) {
+        Ok(value) if value > 0L => Ok(Some(value))
+        _ => Err(Limits)
+      }
+  }
+}
+
+///|
 pub fn InstalledHttpSourceProfile::fields(
   self : Self,
   names : Array[String],

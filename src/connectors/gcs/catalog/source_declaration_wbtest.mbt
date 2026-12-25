@@ -6,7 +6,7 @@ test "GCS original Catalog keeps the published listing/content identity and exac
     pages: 4,
     attempts: 4,
     listing_bytes: 32768,
-    duration_ms: 10000,
+    duration_ms: Some(10000L),
     path_bytes: 1024,
     page_bytes: 8192,
   }
@@ -134,7 +134,7 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
       pages: 4,
       attempts: 4,
       listing_bytes: 32768,
-      duration_ms: @local.INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS,
+      duration_ms: None,
       path_bytes: 1024,
       page_bytes: 8192,
     },
@@ -147,6 +147,30 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     Err(Limits) => abort("GCS limits refused")
     Err(Site) => abort("GCS Site refused")
   }
+  assert_false(
+    result.definition.declaration.catalog.contains("max_listing_duration_ms"),
+  )
+  let timed_limits = explicit_limits.replace(
+    old="\"maxDepth\":16",
+    new="\"maxDepth\":16,\"maxListingDurationMs\":45000",
+  )
+  let timed = admit_gcs_registered_http_source(
+    { ..adoption, profile: read_profile(profile_prefix + timed_limits), },
+    original,
+  ).unwrap()
+  assert_true(
+    timed.definition.declaration.catalog.contains(
+      "\"max_listing_duration_ms\":45000",
+    ),
+  )
+  let invalid_duration = timed_limits.replace(old="45000", new="0")
+  assert_true(
+    admit_gcs_registered_http_source(
+      { ..adoption, profile: read_profile(profile_prefix + invalid_duration), },
+      original,
+    )
+    is Err(Limits),
+  )
   let default_profile = read_profile(profile_prefix + "}")
   let defaulted = admit_gcs_registered_http_source(
     { ..adoption, profile: default_profile, },

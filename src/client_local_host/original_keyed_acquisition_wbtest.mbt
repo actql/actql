@@ -24,6 +24,7 @@ fn original_keyed_declaration_environment(
   file_request_fields~ : Bool = false,
   listing_maximum~ : Int64 = 3L,
   listing_bytes~ : Int64 = 32768L,
+  listing_duration_ms~ : Int64? = Some(10000L),
 ) -> (@row_source_host.RowDeclaration, String) raise {
   let listing = "{\"media_type\":{\"nullable\":true,\"type\":\"string\"},\"modified_at\":{\"nullable\":true,\"type\":\"timestamp\"},\"name\":{\"nullable\":false,\"type\":\"string\"},\"path\":{\"nullable\":true,\"type\":\"string\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"size_bytes\":{\"nullable\":true,\"type\":\"number\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
   let content = "{\"content\":{\"media_type\":\"application/pdf\",\"nullable\":false,\"type\":\"content_ref\"},\"resource\":{\"nullable\":false,\"resource_kind\":\"file\",\"type\":\"resource_ref\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
@@ -87,7 +88,10 @@ fn original_keyed_declaration_environment(
         Int64::max(9L, listing_maximum).to_string() +
         ",\"max_listing_bytes\":" +
         listing_bytes.to_string() +
-        ",\"max_listing_duration_ms\":10000,\"max_listing_items\":" +
+        listing_duration_ms.map_or("", value => {
+          ",\"max_listing_duration_ms\":" + value.to_string()
+        }) +
+        ",\"max_listing_items\":" +
         listing_maximum.to_string() +
         ",\"max_listing_pages\":4,\"max_request_attempts\":4,\"maximum_path_length\":64,\"selectable\":[\"paths\",\"glob\"],\"version\":\"actql-file-list/0.1\",\"version_capability\":{\"contract_cid\":\"sha256:" +
         "b".repeat(64) +
@@ -171,6 +175,7 @@ fn original_keyed_run_fixture(
   typed_content_input~ : Bool = false,
   listing_maximum~ : Int64 = 3L,
   listing_bytes~ : Int64 = 32768L,
+  listing_duration_ms~ : Int64? = Some(10000L),
 ) -> (
   @row_source_host.RowDeclaration,
   @publication_host.PreparedClientProgram,
@@ -190,6 +195,7 @@ fn original_keyed_run_fixture(
     relation_versions~,
     listing_maximum~,
     listing_bytes~,
+    listing_duration_ms~,
   )
   let document =
     #|{"version":"actql/0.1","id":"original-keyed-content","stages":[{"id":"capture","inputs":{"contents":{"connector":"content-fixture","resource":"contents"},"files":{"connector":"content-fixture","resource":"files","request":{"paths":["invoice.pdf"],"glob":null}}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"},{"join":{"left":"selected","with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"captured"},{"from":"captured","assert_rows":{"unique_by":["name"]}},{"serialize":{"format":"jsonl","fields":["name","content"],"order_by":[{"name":"asc"}],"name":"captured.jsonl","bounds":{"max_rows":3,"max_bytes":4096}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["name","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"capture","result":"rows"}}}}

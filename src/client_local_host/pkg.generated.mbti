@@ -3471,6 +3471,7 @@ pub struct InstalledHttpSourceProfile {
   // private fields
 }
 pub fn InstalledHttpSourceProfile::fields(Self, Array[String]) -> Result[@decode_core.ObjectView, @decode_core.Issue]
+pub fn InstalledHttpSourceProfile::file_listing_duration_ms(Self) -> Result[Int64?, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::list_limits(Self, Array[String]) -> Result[@decode_core.ObjectView, InstalledHttpSourceInstallationIssue]
 pub fn InstalledHttpSourceProfile::reader_defaults(Self) -> InstalledJsonSourceReaderPolicy?

@@ -215,7 +215,7 @@ test "GCS collection issuance borrows the same adopted Environment and current S
       pages: 4,
       attempts: 4,
       listing_bytes: 32768,
-      duration_ms: 10000,
+      duration_ms: Some(10000L),
       path_bytes: 1024,
       page_bytes: 8192,
     },

@@ -1,6 +1,18 @@
 ///|
 async test "registered HTTP receives empty continuation pages as one original File Listing" {
-  let acquisition = listing_report_acquisition_fixture()
+  installed_http_file_listing_duration_fixture(None)
+}
+
+///|
+async test "registered HTTP File Listing retains its adopted overall duration refusal" {
+  installed_http_file_listing_duration_fixture(Some(15000L))
+}
+
+///|
+async fn installed_http_file_listing_duration_fixture(
+  listing_duration_ms : Int64?,
+) -> Unit {
+  let acquisition = listing_report_acquisition_fixture(listing_duration_ms~)
   let ledger = @resources.create_ledger({
     planning_work: 0,
     attempts: 1,
@@ -26,9 +38,10 @@ async test "registered HTTP receives empty continuation pages as one original Fi
     8L,
     4096L,
   ).unwrap()
+  let clock = Ref(0L)
   let listing : InstalledHttpFileListingReceiver = {
     issuer: @admitted.bind_reference_issuer((_, _) => false, _ => false),
-    monotonic_ms: () => 1L,
+    monotonic_ms: () => clock.val,
   }
   let page : @row_source_host.RowPageLimits = {
     max_bytes: 4096,
@@ -96,6 +109,9 @@ async test "registered HTTP receives empty continuation pages as one original Fi
   ) => {
     guard enter() else { return Err("physical attempt refused") }
     sent.push(request.path)
+    // Each physical exchange fits its own 30 s ceiling. Their elapsed
+    // times accumulate on the original File Listing.
+    clock.val += 16000L
     match meter(b"body") {
       Ok(charge) =>
         Ok(
@@ -111,8 +127,8 @@ async test "registered HTTP receives empty continuation pages as one original Fi
                 },
               },
               retry_after: None,
-              observed_at_ms: 1L,
-              authorised_until_ms: 10L,
+              observed_at_ms: clock.val,
+              authorised_until_ms: 60000L,
             },
             charge,
           ),
@@ -140,7 +156,23 @@ async test "registered HTTP receives empty continuation pages as one original Fi
     Some(listing),
     () => true,
   )
+  if listing_duration_ms is Some(_) {
+    assert_true(
+      original is Err(Row(Source(ListingLimit("max_listing_duration_ms")))),
+    )
+    assert_eq(sent, ["/files"])
+    assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 4L)
+    stopped.val = true
+    @row_source_host.close_accounted_row_run(run).unwrap()
+    assert_false(
+      @resources.ledger_usage_has_pending_resources(
+        @resources.ledger_usage(ledger),
+      ),
+    )
+    return
+  }
   assert_true(original is Ok(_))
+  assert_eq(clock.val, 32000L)
   assert_eq(sent, ["/files", "/files?pageToken=opaque%2F"])
   assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 8L)
   stopped.val = true

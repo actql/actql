@@ -5,7 +5,7 @@ pub(all) struct GcsSourceReadLimits {
   pages : Int32
   attempts : Int32
   listing_bytes : Int64
-  duration_ms : Int32
+  duration_ms : Int64?
   path_bytes : Int32
   page_bytes : Int32
 }
@@ -237,7 +237,7 @@ fn gcs_source_facts(
         limits.pages.to_int64(),
         limits.attempts.to_int64(),
         limits.listing_bytes,
-        limits.duration_ms.to_int64(),
+        limits.duration_ms.unwrap_or(0L),
         limits.path_bytes.to_int64(),
         limits.page_bytes.to_int64(),
       ],
@@ -249,27 +249,30 @@ fn gcs_source_facts(
     ) else {
     return None
   }
-  let listing = gcs_source_wire({
-    "file_listing": {
-      "version": "actql-file-list/0.1",
-      "kind": "file_listing",
-      "selectable": ["paths", "glob"],
-      "allow_unfiltered_listing": true,
-      "admitted_scope_contract_cid": Json(scope_cid),
-      "listing_schema_contract_cid": Json(files),
-      "version_capability": {
-        "contract_cid": Json(version_cid),
-        "required_nonnull": true,
-      },
-      "max_listing_items": Json(limits.listing_items),
-      "max_examined_items": Json(limits.examined_items),
-      "max_listing_pages": Json(limits.pages),
-      "max_request_attempts": Json(limits.attempts),
-      "max_listing_bytes": Json::number(limits.listing_bytes.to_double()),
-      "max_listing_duration_ms": Json(limits.duration_ms),
-      "maximum_path_length": Json(limits.path_bytes),
+  let listing_facts : Map[String, Json] = {
+    "version": Json("actql-file-list/0.1"),
+    "kind": Json("file_listing"),
+    "selectable": Json::array([Json("paths"), Json("glob")]),
+    "allow_unfiltered_listing": Json(true),
+    "admitted_scope_contract_cid": Json(scope_cid),
+    "listing_schema_contract_cid": Json(files),
+    "version_capability": {
+      "contract_cid": Json(version_cid),
+      "required_nonnull": true,
     },
-  }) catch {
+    "max_listing_items": Json(limits.listing_items),
+    "max_examined_items": Json(limits.examined_items),
+    "max_listing_pages": Json(limits.pages),
+    "max_request_attempts": Json(limits.attempts),
+    "max_listing_bytes": Json::number(limits.listing_bytes.to_double()),
+    "maximum_path_length": Json(limits.path_bytes),
+  }
+  if limits.duration_ms is Some(duration) {
+    listing_facts["max_listing_duration_ms"] = Json::number(
+      duration.to_double(),
+    )
+  }
+  let listing = gcs_source_wire({ "file_listing": Json::object(listing_facts) }) catch {
     _ => return None
   }
   let content = gcs_source_wire({

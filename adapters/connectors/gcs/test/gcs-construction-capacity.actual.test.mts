@@ -82,13 +82,15 @@ test('GCS complete three-view source measures original declaration quantity with
     8n * retainedBasis + authored.text + assembled.retained.text,
     8n * retainedBasis + authored.wire + assembled.retained.wire,
     assembled.workspace.nodes, assembled.workspace.text, assembled.workspace.wire));
+  // The default File Listing has no whole-listing deadline fact. Its
+  // construction quote still reserves the optional slot conservatively.
   const facts = moon.clientProgramGcsSourceFactsConstructionCapacity(inputs.initialViews.length,
     inputs.scopeCid, inputs.versionCid,
     (JSON.parse(preliminaryWire) as PreliminaryViews).views.find(view => view.resource === 'files')!.carrier_schema_cid,
     (JSON.parse(preliminaryWire) as PreliminaryViews).views.find(view => view.resource === 'contents')!.carrier_schema_cid,
     [profile.limits.maxRows, Math.max(profile.limits.maxRows, profile.limits.perPage),
       profile.limits.maxPages, profile.limits.maxRequests, profile.limits.maxTotalResponseBytes,
-      10000, 1024, profile.limits.maxResponseBytes].map(BigInt));
+      0, 1024, profile.limits.maxResponseBytes].map(BigInt));
   const exactTotal = checked(moon.clientProgramComposeInstalledSourceConstructionCapacity(actualCommon,
     [facts, checked(moon.clientProgramInstalledSourceRetainedConstructionCapacity(quantity))]));
   console.log(`GCS actual-shape constructor authored_nodes=${authored.nodes} environment_nodes=${assembled.nodes} environment_text=${assembled.text} facts_peak_bytes=${bytes(facts)} common_final_peak_bytes=${runtimeField(moon.clientProgramSerializationCapacityBytes(actualCommon), 1)} combined_pre_site_peak_bytes=${runtimeField(moon.clientProgramSerializationCapacityBytes(exactTotal), 1)}`);

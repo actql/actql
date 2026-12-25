@@ -4,10 +4,12 @@
 // or an adopted installed Node physical profile.
 fn listing_report_acquisition_fixture(
   listing_bytes~ : Int64 = 32768L,
+  listing_duration_ms~ : Int64? = Some(10000L),
 ) -> @row_source_host.RowAcquisition raise {
   let (declaration, _, _, _, _, _, requirement) = original_keyed_run_fixture(
     selector_free=true,
     listing_bytes~,
+    listing_duration_ms~,
   )
   let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
   let view = @row_source_host.row_declaration_view(
