@@ -6,6 +6,7 @@ fn local_policy_test_packet(
   request : @host.ClientRequestIdentity,
   compiled : @host.ClientCompiledRun,
   run_id : String,
+  project_source_selection~ : String? = None,
 ) -> (@publication.PublicationContract, @host.ClientLocalRunPolicyOriginal) {
   let profile = @host.client_local_run_policy_profile(
     @host.client_local_product_common_originals(
@@ -28,6 +29,7 @@ fn local_policy_test_packet(
     "2026-10-13T00:00:00.001Z",
     "sha256:" + "a".repeat(64),
     "sha256:" + "f".repeat(64),
+    project_source_selection~,
   ).unwrap()
   (definition, original)
 }

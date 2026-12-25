@@ -191,6 +191,24 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   }
   let (retention, issued_at, until, reopened) = match policy_preparation {
     Accepted({ original, unstarted: Some((definition, accepted)), }) => {
+      let saved_source = match
+        @host.client_local_run_policy_original_source_selection(
+          original,
+          selection.request,
+          definition,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err((ports.refuse)(Acceptance(Journal(CustodyLost))))
+      }
+      // A new connection can observe the accepted Run but cannot start its
+      // unfinished work with a different adopted Site selection.
+      if saved_source is Some(cid) &&
+        file
+        .bind(owner => owner.project_source_selection)
+        .map(source => source.selection_cid) !=
+        Some(cid) {
+        return Ok(None)
+      }
       let retention = @host.client_local_run_policy_original_retention(original)
       guard @publication.run_definition_lifetime(definition)
         is Some((issued_at, until)) &&
@@ -478,6 +496,9 @@ fn[Failure] NativeLocalJournalCapture::accept_original_compiled_admission(
       managed~,
       infer_materials=materials,
       source_delegation~,
+      project_source_selection=file.bind(original => {
+        original.project_source_selection_cid()
+      }),
       captured_task_materials=file.bind(original => {
         original.dispatch_first_write()
       }),

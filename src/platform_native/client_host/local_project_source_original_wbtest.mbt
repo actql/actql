@@ -26,10 +26,27 @@ test "explicit project source adoption selects new bytes in the same Store" {
   assert_true(
     host.database.read("client_local_settings", key) is Err(@sqlite.NotFound),
   )
-  let first =
-    #|{"directory":"/project","connections":"first"}
-  let second =
-    #|{"directory":"/project","connections":"second"}
+  let account = "sha256:" + "a".repeat(64)
+  let connections =
+    #|{"version":"actql-connectors/0.1","connections":{}}
+  let first = @utf8.decode(
+    local_project_source_body(
+      "/project",
+      connections,
+      standard_account=Some(account),
+    ),
+  ) catch {
+    _ => fail("expected a UTF-8 project Source document")
+  }
+  let second = @utf8.decode(
+    local_project_source_body(
+      "/project/next",
+      connections,
+      standard_account=Some(account),
+    ),
+  ) catch {
+    _ => fail("expected a UTF-8 project Source document")
+  }
   let install = (owner : NativeLocalHostConnection, wire : String) => {
     owner
     .adopt_project_source_document(
@@ -42,14 +59,105 @@ test "explicit project source adoption selects new bytes in the same Store" {
   let row = host.database.read("client_local_settings", key).unwrap()
   let first_original = local_project_source_original_data(host, row, None).unwrap()
   assert_eq(row.revision, 0L)
+  let old_selection = local_project_source_selection(first, first_original, (
+    _,
+    _,
+  ) => true).unwrap()
+  assert_eq(old_selection.standard_account, Some(account))
+  assert_eq(old_selection.connections.original_wire(), connections)
   install(host, first)
   assert_eq(
     host.database.read("client_local_settings", key).unwrap().revision,
     0L,
   )
+  let scope = "sha256:" + "a".repeat(64)
+  let epoch = host.epoch.issue_epoch(scope, true, 1000.0).unwrap()
+  let reference = prepare_native_client_submission_reference(
+    epoch, "uses-first-project-source",
+  ).unwrap()
+  let (intent, _, request, compiled, _) = submitted_run_test_input(
+    reference, "old-project-source-run",
+  )
+  let (definition, policy) = local_policy_test_packet(
+    reference,
+    request,
+    compiled,
+    "old-project-source-run",
+    project_source_selection=Some(first_original.document.cid),
+  )
+  host.journal
+  .record_submitted_intent(host.epoch, reference, intent, scope, true, 1001.0)
+  .unwrap()
+  |> ignore
+  let operations = standalone_journal_access(host.database)
+  host.journal
+  .accept_original_submitted_run(
+    host.epoch,
+    reference,
+    @host.client_submitted_intent_cid(intent),
+    request,
+    definition,
+    scope,
+    true,
+    local_run_policy_original=Some(policy),
+    current_fence=Some(() => true),
+    project_source_current=Some(cid => {
+      host.project_source_selection_is_current(cid, operations.reads)
+    }),
+    operations~,
+  )
+  .unwrap()
+  |> ignore
+  let unused = @utf8.decode(
+    local_project_source_body(
+      "/project/unused",
+      connections,
+      standard_account=Some(account),
+    ),
+  ) catch {
+    _ => fail("expected a UTF-8 project Source document")
+  }
+  install(host, unused)
+  let unused_original = local_project_source_original_data(
+    host,
+    host.database.read("client_local_settings", key).unwrap(),
+    None,
+  ).unwrap()
+  let compare_exchange_failed = {
+    ..operations,
+    compare_exchange: (_, _, _, _) => Err(@sqlite.Collision),
+  }
+  assert_true(
+    host.adopt_project_source_document(
+      @utf8.encode(second),
+      compare_exchange_failed,
+    )
+    is Err(Journal(Physical(@sqlite.Collision))),
+  )
+  assert_eq(
+    local_project_source_original_data(
+      host,
+      host.database.read("client_local_settings", key).unwrap(),
+      None,
+    ).unwrap().document.cid,
+    unused_original.document.cid,
+  )
+  assert_true(
+    host.session.root.inspect_generation(first_original.document.path)
+    is Ok(Some(_)),
+  )
+  assert_true(
+    host.session.root.inspect_generation(unused_original.document.path)
+    is Ok(Some(_)),
+  )
   install(host, second)
+  install(host, second)
+  assert_true(
+    host.session.root.inspect_generation(unused_original.document.path)
+    is Ok(None),
+  )
   let changed = host.database.read("client_local_settings", key).unwrap()
-  assert_eq(changed.revision, 1L)
+  assert_eq(changed.revision, 2L)
   assert_eq(
     host.database.read("client_local_installation_custody", "issued").unwrap().body,
     b"0",
@@ -77,6 +185,8 @@ test "explicit project source adoption selects new bytes in the same Store" {
     }).unwrap(),
     first,
   )
+  let run = reopened.journal.retained(request).unwrap().unwrap()
+  assert_eq(run.project_source_selection_cid, Some(first_original.document.cid))
   assert_eq(current.signer.public_key, first_original.signer.public_key)
   assert_eq(current.signer.projection, first_original.signer.projection)
   assert_true(current.signer.restore(reopened.session) is Ok(_))
@@ -161,7 +271,7 @@ test "explicit project adoption recovers a sealed key after the selection Write 
     () => {
       host.select_project_source_original_locked(
         document,
-        _ => Err(CustodyLost),
+        (_, _) => Err(CustodyLost),
         () => {
           host.session
           .create_project_source_signer(host.epoch.crypto)

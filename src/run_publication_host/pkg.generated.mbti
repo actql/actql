@@ -389,7 +389,7 @@ pub fn[Store, E] bind_client_local_combined_adopted_host_material(Store, () -> R
 
 pub fn bind_client_local_node_values_policy(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
-pub fn bind_client_local_run_policy_original(ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
+pub fn bind_client_local_run_policy_original(ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, project_source_selection? : String?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn bind_client_local_run_policy_upgrade(ClientLocalRunPolicyProfile, String, String, String, String, Array[(String, String)], Array[ClientLocalLegacyPolicyRun]) -> Result[ClientLocalRunPolicyUpgrade, ClientLocalRunPolicyProfileIssue]
 
@@ -1773,6 +1773,8 @@ pub fn client_local_run_policy_original_retention(ClientLocalRunPolicyOriginal) 
 
 pub fn client_local_run_policy_original_run_dependencies(ClientLocalRunPolicyOriginal, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[(String, String), ClientLocalRunPolicyProfileIssue]
 
+pub fn client_local_run_policy_original_source_selection(ClientLocalRunPolicyOriginal, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[String?, ClientLocalRunPolicyProfileIssue]
+
 pub fn client_local_run_policy_profile(ClientLocalProductCommonOriginals) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue]
 
 pub fn client_local_run_policy_profile_cid(ClientLocalRunPolicyProfile) -> String
@@ -2342,6 +2344,10 @@ pub fn client_saved_run_id_locator_matches_successor(ClientSavedRunIdLocatorPlan
 pub fn client_saved_run_id_locator_point(String, String) -> ClientJournalPhysicalBodyTarget
 
 pub fn client_saved_run_originals(ClientSavedRunOriginal) -> (ClientRunJournalEncoding, Int64, ClientRunObservationOriginals)
+
+pub fn client_saved_run_policy_read_references(Bytes) -> Result[ClientLocalRunPolicyReadReferences, ClientLocalRunPolicyProfileIssue]
+
+pub fn client_saved_run_project_source_selection(Bytes, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[String?, ClientLocalRunPolicyProfileIssue]
 
 pub fn client_saved_run_reference_locator(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[(String, Bytes), ClientJournalEncodingIssue]
 
@@ -7885,6 +7891,11 @@ pub(all) enum ClientLocalRunPolicyProfileIssue {
   ForeignProfile
   InvalidObservationTime
   Encoding
+}
+
+pub struct ClientLocalRunPolicyReadReferences {
+  submission_reference : ClientSubmissionReferenceRecord
+  read_selection_cid : String
 }
 
 type ClientLocalRunPolicyUpgrade

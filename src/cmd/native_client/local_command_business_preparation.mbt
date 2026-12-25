@@ -173,6 +173,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   )
   let (environment, http_ports) = match authored_http {
     Some(original) => {
+      self.file.retain_project_source_selection(original)
       let ports = local_host_result(
         self.prepare_http_source_ports(capture, runtime, original.originals),
       )

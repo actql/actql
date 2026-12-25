@@ -71,6 +71,67 @@ test "original finite policy packet binds exact Submission Run adoption and read
 }
 
 ///|
+test "the saved Run binds its exact adopted project Source selection" {
+  let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
+  let reference = local_run_policy_packet_reference()
+  let request = local_run_policy_packet_request()
+  let definition = local_run_policy_packet_definition()
+  let adoption = "sha256:" + "a".repeat(64)
+  let read = "sha256:" + "f".repeat(64)
+  let source = "sha256:" + "d".repeat(64)
+  let issued = "2026-10-13T00:00:00.001Z"
+  let original = bind_client_local_run_policy_original(
+    profile,
+    reference,
+    request,
+    definition,
+    issue_client_local_run_retention_policy(profile, issued).unwrap(),
+    issued,
+    adoption,
+    read,
+    project_source_selection=Some(source),
+  ).unwrap()
+  let body = client_local_run_policy_original_body(original)
+  assert_eq(
+    client_saved_run_project_source_selection(body, request, definition).unwrap(),
+    Some(source),
+  )
+  assert_eq(
+    client_saved_run_project_source_selection(
+      @utf8.encode(local_run_policy_packet_fixture),
+      request,
+      definition,
+    ).unwrap(),
+    None,
+  )
+  for packet in [body, @utf8.encode(local_run_policy_packet_fixture)] {
+    let references = client_saved_run_policy_read_references(packet).unwrap()
+    assert_eq(references.read_selection_cid, read)
+    assert_eq(
+      client_submission_reference_record_wire(references.submission_reference),
+      client_submission_reference_record_wire(reference),
+    )
+  }
+  let restored = admit_client_local_run_policy_original(
+    body, profile, reference, request, definition, adoption, read,
+  ).unwrap()
+  assert_eq(client_local_run_policy_original_body(restored), body)
+  assert_eq(
+    client_local_run_policy_original_source_selection(
+      restored, request, definition,
+    ).unwrap(),
+    Some(source),
+  )
+  let invalid = @utf8.encode(
+    @utf8.decode(body).replace(old=source, new="not-a-cid"),
+  )
+  assert_true(
+    client_saved_run_project_source_selection(invalid, request, definition)
+    is Err(InvalidOriginal),
+  )
+}
+
+///|
 test "saved finite policy selects the exact alternate read original" {
   let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
   let reference = local_run_policy_packet_reference()

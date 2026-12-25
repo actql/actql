@@ -12,6 +12,7 @@ struct ClientLocalRunPolicyOriginal {
   run_definition_cid : String
   host_adoption_cid : String
   read_selection_cid : String
+  project_source_selection : String?
 }
 
 ///|
@@ -20,6 +21,56 @@ fn local_run_policy_original_keys() -> Array[String] {
     "host_adoption_cid", "issued_at", "profile_wire", "read_selection_cid", "request_wire",
     "retention_policy_wire", "run_definition_cid", "submission_reference_wire", "version",
   ]
+}
+
+///|
+let project_source_selection_key = "project_source_selection_cid"
+
+///|
+fn local_run_policy_original_fields(
+  body : Bytes,
+) -> Result[(Array[String], String?), ClientLocalRunPolicyProfileIssue] {
+  client_local_original_record_fields_with_optional(
+    body,
+    local_run_policy_original_keys(),
+    Some(project_source_selection_key),
+  )
+  .map_err(_ => ClientLocalRunPolicyProfileIssue::InvalidOriginal)
+  .bind(pair => {
+    let (_, source) = pair
+    if source.map(local_run_policy_original_cid).unwrap_or(true) {
+      Ok(pair)
+    } else {
+      Err(InvalidOriginal)
+    }
+  })
+}
+
+///|
+pub struct ClientLocalRunPolicyReadReferences {
+  submission_reference : ClientSubmissionReferenceRecord
+  read_selection_cid : String
+}
+
+///|
+/// Restore the locators from either retained policy packet shape. The Run
+/// owner still proves the submission and its authority before opening a read.
+pub fn client_saved_run_policy_read_references(
+  body : Bytes,
+) -> Result[
+  ClientLocalRunPolicyReadReferences,
+  ClientLocalRunPolicyProfileIssue,
+] {
+  local_run_policy_original_fields(body).bind(pair => {
+    let (fields, _) = pair
+    guard fields[8] == "actql-local-run-policy-original/0.1" &&
+      local_run_policy_original_cid(fields[3]) &&
+      admit_client_submission_reference_record(fields[7])
+      is Ok(submission_reference) else {
+      return Err(InvalidOriginal)
+    }
+    Ok({ submission_reference, read_selection_cid: fields[3], })
+  })
 }
 
 ///|
@@ -94,10 +145,12 @@ pub fn bind_client_local_run_policy_original(
   issued_at : String,
   host_adoption_cid : String,
   read_selection_cid : String,
+  project_source_selection~ : String? = None,
 ) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
   if !client_submission_reference_matches_request(reference, request) ||
     !local_run_policy_original_cid(host_adoption_cid) ||
     !local_run_policy_original_cid(read_selection_cid) ||
+    !project_source_selection.map(local_run_policy_original_cid).unwrap_or(true) ||
     !local_run_policy_original_intervals(
       profile, retention, definition, issued_at,
     ) {
@@ -107,27 +160,27 @@ pub fn bind_client_local_run_policy_original(
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
-  let body = match
-    client_local_original_record_body([
-      ("host_adoption_cid", host_adoption_cid),
-      ("issued_at", issued_at),
-      ("profile_wire", profile.wire),
-      ("read_selection_cid", read_selection_cid),
-      ("request_wire", request_wire),
-      (
-        "retention_policy_wire",
-        @publication.publication_contract_json(retention),
-      ),
-      (
-        "run_definition_cid",
-        @publication.publication_contract_identity(definition),
-      ),
-      (
-        "submission_reference_wire",
-        client_submission_reference_record_wire(reference),
-      ),
-      ("version", "actql-local-run-policy-original/0.1"),
-    ]) {
+  let fields = [
+    ("host_adoption_cid", host_adoption_cid),
+    ("issued_at", issued_at),
+    ("profile_wire", profile.wire),
+    ("read_selection_cid", read_selection_cid),
+    ("request_wire", request_wire),
+    ("retention_policy_wire", @publication.publication_contract_json(retention)),
+    (
+      "run_definition_cid",
+      @publication.publication_contract_identity(definition),
+    ),
+    (
+      "submission_reference_wire",
+      client_submission_reference_record_wire(reference),
+    ),
+    ("version", "actql-local-run-policy-original/0.1"),
+  ]
+  if project_source_selection is Some(cid) {
+    fields.push((project_source_selection_key, cid))
+  }
+  let body = match client_local_original_record_body(fields) {
     Ok(value) => value
     Err(_) => return Err(Encoding)
   }
@@ -140,6 +193,7 @@ pub fn bind_client_local_run_policy_original(
     run_definition_cid: @publication.publication_contract_identity(definition),
     host_adoption_cid,
     read_selection_cid,
+    project_source_selection,
   })
 }
 
@@ -156,8 +210,8 @@ pub fn admit_client_local_run_policy_original(
   read_selection_cid : String,
   admit_alternate_read_selection~ : ((String) -> Bool)? = None,
 ) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
-  let fields = match
-    client_local_original_record_fields(body, local_run_policy_original_keys()) {
+  let (fields, project_source_selection) = match
+    local_run_policy_original_fields(body) {
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
@@ -184,6 +238,7 @@ pub fn admit_client_local_run_policy_original(
     fields[1],
     host_adoption_cid,
     fields[3],
+    project_source_selection~,
   ).bind(original => {
     if original.body != body {
       return Err(InvalidOriginal)
@@ -237,12 +292,50 @@ pub fn client_local_run_policy_original_read_expires_at(
 pub fn client_local_run_policy_original_read_dependencies(
   original : ClientLocalRunPolicyOriginal,
 ) -> Result[(String, String), ClientLocalRunPolicyProfileIssue] {
-  client_local_original_record_fields(
-    original.body,
-    local_run_policy_original_keys(),
-  )
-  .map(fields => (fields[0], fields[3]))
-  .map_err(_ => InvalidOriginal)
+  local_run_policy_original_fields(original.body).map(pair => {
+    (pair.0[0], pair.0[3])
+  })
+}
+
+///|
+/// Identifies the Source document used by an admitted Run. The CID alone
+/// confers no read permission and cannot stand in for the retained document.
+pub fn client_saved_run_project_source_selection(
+  body : Bytes,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Result[String?, ClientLocalRunPolicyProfileIssue] {
+  client_saved_run_policy_details(body, request, definition).map(details => {
+    details.project_source_selection
+  })
+}
+
+///|
+fn local_run_policy_original_matches(
+  original : ClientLocalRunPolicyOriginal,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  @sha.digest(original.body) == original.body_digest &&
+  original.request == request &&
+  original.run_definition_cid ==
+  @publication.publication_contract_identity(definition)
+}
+
+///|
+/// Project the Source selection of an already admitted policy packet.
+pub fn client_local_run_policy_original_source_selection(
+  original : ClientLocalRunPolicyOriginal,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Result[String?, ClientLocalRunPolicyProfileIssue] {
+  if original.body.length() > 8192 {
+    return Err(InvalidOriginal)
+  }
+  if local_run_policy_original_matches(original, request, definition) {
+    return Ok(original.project_source_selection)
+  }
+  client_saved_run_project_source_selection(original.body, request, definition)
 }
 
 ///|
@@ -263,10 +356,7 @@ pub fn client_local_run_policy_original_run_dependencies(
   if original.body.length() > 8192 {
     return Err(InvalidOriginal)
   }
-  if @sha.digest(original.body) == original.body_digest &&
-    original.request == request &&
-    original.run_definition_cid ==
-    @publication.publication_contract_identity(definition) {
+  if local_run_policy_original_matches(original, request, definition) {
     return Ok((original.host_adoption_cid, original.read_selection_cid))
   }
   match
@@ -298,8 +388,25 @@ fn client_saved_run_retention(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
 ) -> Result[@publication.PublicationContract, ClientLocalRunPolicyProfileIssue] {
-  let fields = match
-    client_local_original_record_fields(body, local_run_policy_original_keys()) {
+  client_saved_run_policy_details(body, request, definition).map(details => {
+    details.retention
+  })
+}
+
+///|
+priv struct ClientSavedRunPolicyDetails {
+  retention : @publication.PublicationContract
+  project_source_selection : String?
+}
+
+///|
+fn client_saved_run_policy_details(
+  body : Bytes,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Result[ClientSavedRunPolicyDetails, ClientLocalRunPolicyProfileIssue] {
+  let (fields, project_source_selection) = match
+    local_run_policy_original_fields(body) {
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
@@ -369,7 +476,7 @@ fn client_saved_run_retention(
       definition,
       fields[1],
     ) {
-    Ok(retention)
+    Ok({ retention, project_source_selection, })
   } else {
     Err(InvalidOriginal)
   }

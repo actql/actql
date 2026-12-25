@@ -327,6 +327,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   run_plan_original~ : NativeClientCapturedRunPlan? = None,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
   current_fence~ : (() -> Bool)? = None,
+  project_source_current~ : ((String) -> Bool)? = None,
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
@@ -409,21 +410,22 @@ fn NativeClientRunJournal::accept_original_submitted_run(
     }
   }
   let observation_wire = stored_observation.map(original => original.wire)
-  let local_run_policy_originals = match local_run_policy_original {
-    None => None
+  let (local_run_policy_originals, project_source_selection) = match
+    local_run_policy_original {
+    None => (None, None)
     Some(original) => {
       if current_fence is None {
         return Err(AuthorizationDenied)
       }
       let bytes = @host.client_local_run_policy_original_body(original)
-      if @host.validate_client_local_run_policy_original_run(
-          bytes, request, definition,
+      guard @host.client_local_run_policy_original_source_selection(
+          original, request, definition,
         )
-        is Err(_) {
+        is Ok(selection) else {
         return Err(ForeignRun)
       }
       let wire = @utf8.decode(bytes) catch { _ => return Err(Encoding) }
-      Some(wire)
+      (Some(wire), selection)
     }
   }
   let inserted = self.accepted_observer.map(_ => Ref(false))
@@ -485,6 +487,10 @@ fn NativeClientRunJournal::accept_original_submitted_run(
         return Err(CustodyLost)
       }
       if original.run_admission is None {
+        if project_source_selection is Some(cid) &&
+          !(project_source_current is Some(current) && current(cid)) {
+          return Err(CustodyLost)
+        }
         match
           @host.observe_client_request_cancellation(
             request,
@@ -712,7 +718,11 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           }
           match
             self.save_with_operations(
-              { ..run, local_run_policy_originals: Some(packet), },
+              {
+                ..run,
+                local_run_policy_originals: Some(packet),
+                project_source_selection_cid: project_source_selection,
+              },
               operations~,
             ) {
             Ok(value) => value

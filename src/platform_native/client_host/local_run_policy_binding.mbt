@@ -692,19 +692,14 @@ fn NativeLocalRunPolicyBinding::restore_read_original(
   guard record.local_run_policy_originals is Some(wire) else {
     return Err(CustodyLost)
   }
-  let fields = match
-    @host.client_local_original_record_fields(@utf8.encode(wire), [
-      "host_adoption_cid", "issued_at", "profile_wire", "read_selection_cid", "request_wire",
-      "retention_policy_wire", "run_definition_cid", "submission_reference_wire",
-      "version",
-    ]) {
+  let references = match
+    @host.client_saved_run_policy_read_references(@utf8.encode(wire)) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let reference = match admit_native_client_submission_reference(fields[7]) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
+  let reference = native_submission_reference_record(
+    references.submission_reference,
+  )
   match
     self.host.journal.verify_submission_locked(
       self.host.epoch,
@@ -1085,6 +1080,9 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
     run_observation_originals=Some(observation),
     run_plan_original=plan,
     current_fence=Some(current_authority),
+    project_source_current=Some(cid => {
+      self.host.project_source_selection_is_current(cid, operations.reads)
+    }),
     source_delegation~,
     operations~,
   )
@@ -1125,6 +1123,7 @@ fn NativeLocalRunPolicyBinding::issued_policy_original(
   definition : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   issued_at : String,
+  project_source_selection~ : String? = None,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
   let ref_record = reference.original
   match
@@ -1137,6 +1136,7 @@ fn NativeLocalRunPolicyBinding::issued_policy_original(
       issued_at,
       self.host.adoption_cid(),
       self.read_selection_cid,
+      project_source_selection~,
     ) {
     Ok(value) => Ok(value)
     Err(_) => Err(CustodyLost)

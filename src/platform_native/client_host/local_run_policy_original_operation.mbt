@@ -468,11 +468,17 @@ pub fn NativeLocalJournalCapture::accept_local_compiled_run_in_original_read(
   managed~ : @local.ClientInstalledManagedRun? = None,
   infer_materials~ : @host.ClientLocalNodeInferFirstWriteMaterials? = None,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
+  project_source_selection~ : String? = None,
   captured_task_materials~ : @host.ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
 ) -> Result[NativeLocalCompiledRunAcceptance, NativeLocalAdoptionIssue] {
   let original = match
     binding.issued_policy_original(
-      reference, request, definition, retention, issued_at,
+      reference,
+      request,
+      definition,
+      retention,
+      issued_at,
+      project_source_selection~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))

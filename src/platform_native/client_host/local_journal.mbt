@@ -513,6 +513,9 @@ fn valid_local_journal_options(
 }
 
 ///|
+const NATIVE_LOCAL_RELATED_ORIGINALS_PER_RUN : Int64 = 64L
+
+///|
 // Read/grant history permits at most 64 entries per selected Run. The policy
 // product is Int64; the actual stored counter remains the existing Int wire.
 fn local_journal_related_issuance_count(
@@ -527,7 +530,8 @@ fn local_journal_related_issuance_count(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  if count.to_int64() > max_records.to_int64() * 64L ||
+  if count.to_int64() >
+    max_records.to_int64() * NATIVE_LOCAL_RELATED_ORIGINALS_PER_RUN ||
     revision != count.to_int64() {
     return Err(CustodyLost)
   }
@@ -544,5 +548,6 @@ fn local_journal_related_append_available(
   max_records > 0 &&
   count >= 0 &&
   count < 2147483647 &&
-  count.to_int64() < max_records.to_int64() * 64L
+  count.to_int64() <
+  max_records.to_int64() * NATIVE_LOCAL_RELATED_ORIGINALS_PER_RUN
 }

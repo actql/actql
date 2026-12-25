@@ -129,6 +129,7 @@ fn selected_policy_fixture_record() -> NativeClientRunRecord raise {
     effect_material_originals: None,
     task_materials_cid: None,
     local_run_policy_originals: None,
+    project_source_selection_cid: None,
     run_observation_originals: None,
     observation_original: None,
     debug_park: None,

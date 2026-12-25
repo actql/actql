@@ -186,6 +186,7 @@ fn journal_metadata_original_row(ordinal : Int32) -> (String, Bytes) {
     task_materials_cid: None,
     debug_park: None,
     local_run_policy_originals: None,
+    project_source_selection_cid: None,
     run_observation_originals: Some(
       native_run_observation_originals_wire(
         @host.bind_client_run_observation_plan(
