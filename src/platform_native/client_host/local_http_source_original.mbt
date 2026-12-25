@@ -737,6 +737,19 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     .iter()
     .fold(init=1, (width, view) => Int32::max(width, view.fields.length()))
   let budget = native_local_http_source_budget(dimensions, columns)
+  let describe : NativeLocalSiteProfile = {
+    connection: registration.name + ":" + connection_subject,
+    account: Some(account),
+    declaration: definition.declaration,
+    provider: Some(provider),
+    listing_report: admitted.listing.map(listing => listing.1),
+    input_limits: budget.input,
+    transfer_bytes: budget.bounds.transfer_bytes,
+    execution_bytes: budget.bounds.execution_bytes,
+  }
+  if describe.query_capacity() is Err(issue) {
+    return Err(issue)
+  }
   Ok({
     principal: document.principal,
     site,
@@ -762,16 +775,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       Some(_) as selected => selected
       None => registration.keyless_resource
     },
-    describe: {
-      connection: registration.name + ":" + connection_subject,
-      account: Some(account),
-      declaration: definition.declaration,
-      provider: Some(provider),
-      listing_report: admitted.listing.map(listing => listing.1),
-      input_limits: budget.input,
-      transfer_bytes: budget.bounds.transfer_bytes,
-      execution_bytes: budget.bounds.execution_bytes,
-    },
+    describe,
   })
 }
 

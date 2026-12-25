@@ -168,10 +168,14 @@ pub fn select_native_local_effect_site_sources(
       is Some(coordinates) else {
       return Err(Unsupported)
     }
+    let capacity = match profile.query_capacity() {
+      Ok(capacity) => capacity
+      Err(_) => return Err(InsufficientCapacity)
+    }
     match
       @local.prepare_installed_effect_row_source_input(
         profile.declaration,
-        profile.query_capacity(),
+        capacity,
         input_limits=Some(profile.input_limits),
       ) {
       Ok(input) =>

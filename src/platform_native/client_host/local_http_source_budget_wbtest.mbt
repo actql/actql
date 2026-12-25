@@ -172,13 +172,40 @@ test "HTTP Source loans File Listing capacity only to the original listing view"
   assert_true(physical_equal(files.provider.unwrap(), provider))
   assert_true(physical_equal(files.listing_report.unwrap(), report))
   assert_true(objects.listing_report is None)
-  let bound = files.query_capacity().unwrap()
+  let bound = files.query_capacity().unwrap().unwrap()
   assert_eq(@execution.execution_capacity_retained_bytes(bound), 18L)
   assert_eq(@execution.execution_capacity_execution_bytes(bound), 24L)
   assert_eq(
     @execution.execution_capacity_retained_bytes(objects.provider.unwrap()),
     13L,
   )
+}
+
+///|
+test "HTTP Source Query capacity overflow keeps the adoption Limits refusal" {
+  let provider = @execution.execution_capacity(1L, 9223372036854775807L).unwrap()
+  let report = @execution.execution_capacity(1L, 1L).unwrap()
+  let profile : NativeLocalSiteProfile = {
+    connection: "original-connection",
+    account: None,
+    declaration: relation_snapshot_fixture_declaration(),
+    provider: Some(provider),
+    listing_report: Some(report),
+    input_limits: @local.installed_row_input_policy(3, 4096, 256, 16, 3),
+    transfer_bytes: 4096L,
+    execution_bytes: 4096L,
+  }
+  assert_true(profile.query_capacity() is Err(HttpSourceConfiguration(Limits)))
+  let provider_only = { ..profile, listing_report: None, }
+  assert_true(
+    physical_equal(provider_only.query_capacity().unwrap().unwrap(), provider),
+  )
+  let report_only = { ..profile, provider: None, }
+  assert_true(
+    physical_equal(report_only.query_capacity().unwrap().unwrap(), report),
+  )
+  let unconfigured = { ..provider_only, provider: None, }
+  assert_true(unconfigured.query_capacity() is Ok(None))
 }
 
 ///|

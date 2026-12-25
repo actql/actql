@@ -32,12 +32,17 @@ fn NativeLocalSiteProfile::source_authority(
 ///|
 fn NativeLocalSiteProfile::query_capacity(
   self : Self,
-) -> @execution.ExecutionCapacity? {
+) -> Result[@execution.ExecutionCapacity?, NativeLocalAdoptionIssue] {
   match (self.provider, self.listing_report) {
-    (Some(provider), Some(report)) =>
-      @execution.add_execution_capacity(provider, report)
-    (provider, None) => provider
-    (None, report) => report
+    (Some(provider), Some(report)) => {
+      guard @execution.add_execution_capacity(provider, report)
+        is Some(capacity) else {
+        return Err(HttpSourceConfiguration(Limits))
+      }
+      Ok(Some(capacity))
+    }
+    (provider, None) => Ok(provider)
+    (None, report) => Ok(report)
   }
 }
 
@@ -508,7 +513,9 @@ fn collect_native_query_capture_inputs(
       (
         profile.declaration,
         SiteRow(source_ref, profile.source_authority(), site, keyed),
-        profile.query_capacity(),
+        native_local_file_preparation_result(
+          profile.query_capacity().map_err(issue => Authority(issue)),
+        ),
         profile.listing_report,
         profile.transfer_bytes,
         profile.execution_bytes,
