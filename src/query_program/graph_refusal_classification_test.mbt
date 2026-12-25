@@ -143,7 +143,8 @@ test "Graph star implicit exports named edges and endpoint predicates retain the
       "FROM GRAPH g |> MATCH WALK (a)", "FROM GRAPH g |> MATCH WALK (a) |> SELECT *",
     ] {
     assert_true(
-      classified_graph_source(node + tail) is Err(UnsupportedProjection),
+      classified_graph_source(node + tail)
+      is Err(UnsupportedGraphElementProjection),
     )
   }
   let prefix = "WITH n AS (SELECT 1 AS id), e AS (SELECT 10 AS key, 1 AS src, 1 AS dst, 20 AS weight), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node PROPERTIES (id)) EDGE TABLES (e AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight)))) "

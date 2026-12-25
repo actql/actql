@@ -254,6 +254,10 @@ pub let client_authored_anonymous_projection_problem : String = "ClientAuthoredA
 pub let client_authored_graph_endpoint_label_problem : String = "ClientAuthoredGraphEndpointLabelLimit"
 
 ///|
+/// Graph occurrence slots need an authored projection before becoming rows.
+pub let client_authored_graph_element_projection_problem : String = "ClientAuthoredGraphElementProjectionLimit"
+
+///|
 /// An authored envelope rejected before a Program or any Source was selected.
 pub let client_authored_program_structure_problem : String = "ClientAuthoredProgramStructureInvalid"
 
@@ -302,7 +306,8 @@ pub fn client_submission_problem_view(
     code == client_authored_constant_analytic_partition_problem ||
     code == client_authored_ordinary_range_join_key_problem ||
     code == client_authored_anonymous_projection_problem ||
-    code == client_authored_graph_endpoint_label_problem {
+    code == client_authored_graph_endpoint_label_problem ||
+    code == client_authored_graph_element_projection_problem {
     return if classification == "implementation_limit" {
       ("ClientProgramImplementationLimit", classification)
     } else {

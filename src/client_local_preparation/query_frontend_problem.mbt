@@ -31,6 +31,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         | UnsupportedCte
         | UnsupportedGraph
         | UnsupportedKeyedEndpointLabel
+        | UnsupportedGraphElementProjection
         | Expression({ issue: UnsupportedFunction | UnsupportedCast, .. }) =>
           "source_implementation_limit"
         BindingPreparation(issue) | BindingPreparationSource(issue, _) =>
@@ -170,6 +171,13 @@ pub fn client_query_frontend_submission_problem(
     return Some(
       (
         @host.client_authored_graph_endpoint_label_problem, "implementation_limit",
+      ),
+    )
+  }
+  if issue is QueryLowering(UnsupportedGraphElementProjection) {
+    return Some(
+      (
+        @host.client_authored_graph_element_projection_problem, "implementation_limit",
       ),
     )
   }

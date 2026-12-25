@@ -437,7 +437,7 @@ fn lower_script_keyed_graph_query(
   // Implicit Graph element-value export has no adapted source contract yet.
   // Do not manufacture an empty Relation or export physical pattern slots.
   if !projected {
-    raise Abort(UnsupportedProjection)
+    raise Abort(UnsupportedGraphElementProjection)
   }
   if pattern.nodes.is_empty() ||
     @query.query_binding_count(query) > 0 ||

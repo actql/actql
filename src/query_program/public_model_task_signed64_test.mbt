@@ -237,6 +237,7 @@ fn public_signed64_query_issue(issue : @query_program.Issue) -> String {
     UnsupportedCte => "UnsupportedCte"
     UnsupportedGraph => "UnsupportedGraph"
     UnsupportedKeyedEndpointLabel => "UnsupportedKeyedEndpointLabel"
+    UnsupportedGraphElementProjection => "UnsupportedGraphElementProjection"
     UnsupportedNearest => "UnsupportedNearest"
     UnsupportedResult => "UnsupportedResult"
     UnsupportedEffect => "UnsupportedEffect"

@@ -2842,6 +2842,7 @@ fn check_frontend_issue(
       | UnsupportedCte
       | UnsupportedGraph
       | UnsupportedKeyedEndpointLabel
+      | UnsupportedGraphElementProjection
       | UnsupportedInfer
       | UnsupportedNearest
       | UnsupportedResult

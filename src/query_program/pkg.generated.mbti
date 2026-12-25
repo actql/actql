@@ -256,6 +256,7 @@ pub(all) enum Issue {
   UnsupportedCte
   UnsupportedGraph
   UnsupportedKeyedEndpointLabel
+  UnsupportedGraphElementProjection
   UnsupportedInfer
   InferKeyLabel(InferKeyLabelIssue, @frontend_source_map.Origin?)
   UnsupportedNearest

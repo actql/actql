@@ -380,6 +380,25 @@ fn check_request_original_corresponding_fixture(
         )
         name == "keyed-unadapted-endpoint-label"
       }
+      Err(
+        QueryLowering(
+          Publication(
+            Frontend(QueryLowering(UnsupportedGraphElementProjection) as issue),
+          ),
+        ),
+      ) => {
+        assert_eq(
+          @local_preparation.client_query_frontend_submission_problem(issue).map(problem => {
+              @publication_host.client_submission_problem_view(
+                problem.0,
+                problem.1,
+              )
+            },
+          ),
+          Some(("ClientProgramImplementationLimit", "implementation_limit")),
+        )
+        name == "keyed-star" || name == "keyed-implicit-element-export"
+      }
       Err(QueryLowering(Publication(Frontend(QueryLowering(UnsupportedJoin))))) =>
         name == "set-join-refuse-anonymous-by-name"
       Err(
@@ -452,4 +471,11 @@ test "Request original keyed endpoint retains its typed cause" {
     true,
     graph=true,
   )
+}
+
+///|
+test "Original keyed element projection refusals survive public preparation" {
+  for name in ["keyed-star", "keyed-implicit-element-export"] {
+    check_request_original_corresponding_fixture(name, true, graph=true)
+  }
 }

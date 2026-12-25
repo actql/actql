@@ -130,11 +130,11 @@ test "keyed source refuses internal Graph star and unadapted identity binding" {
   let prefix = "WITH n AS (SELECT 1 AS id), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node PROPERTIES (id)))) "
   assert_true(
     keyed_script(prefix + "FROM GRAPH g |> MATCH WALK (a)")
-    is Err(UnsupportedProjection),
+    is Err(UnsupportedGraphElementProjection),
   )
   assert_true(
     keyed_script(prefix + "FROM GRAPH g |> MATCH WALK (a) |> SELECT *")
-    is Err(UnsupportedProjection),
+    is Err(UnsupportedGraphElementProjection),
   )
   assert_true(
     keyed_script(

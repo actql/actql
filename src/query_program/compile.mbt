@@ -97,6 +97,7 @@ pub(all) enum Issue {
   UnsupportedCte
   UnsupportedGraph
   UnsupportedKeyedEndpointLabel
+  UnsupportedGraphElementProjection
   UnsupportedInfer
   InferKeyLabel(InferKeyLabelIssue, @origin.Origin?)
   UnsupportedNearest
@@ -2785,7 +2786,7 @@ fn compile_steps(
     if operation is Select(projections, _) {
       if requires_graph_projection &&
         projections.any(projection => projection.star is Some(_)) {
-        raise Abort(UnsupportedProjection)
+        raise Abort(UnsupportedGraphElementProjection)
       }
       requires_graph_projection = false
     }
