@@ -1497,7 +1497,7 @@ async function effectFixture({splitSource = false,
   splitEffectSource = 'consumer', writeKind = 'create',
   memberIds = ['save'], target = 'connector://crm/account',
   mappingRef = 'mapping:crm.account.v1', sourceIds, mappingSource = 'id',
-  continueMembers = [], minimumApproval = 'none'} = {}) {
+  continueMembers = []} = {}) {
   const [documentBody, environmentBody] = await Promise.all([
     readFile(new URL('values.json', fixture), 'utf8'),
     readFile(new URL('values.environment.json', fixture), 'utf8'),
@@ -1521,7 +1521,6 @@ async function effectFixture({splitSource = false,
     conversions: [],
     mapping_contract_cid: '',
     mapping_ref: mappingRef,
-    minimum_approval: minimumApproval,
     permission_rules: [{
       effect_kind: writeKind, permissions: ['scope:' + writeKind],
       selector_class: ['create', 'store'].includes(writeKind) ? 'none' :
