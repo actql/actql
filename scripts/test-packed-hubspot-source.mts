@@ -12,6 +12,7 @@ import {admitRecordApprovalCIInput, packedRecordApprovalInvocation, stagePackedR
 import {packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {readAuthoredCase} from './fixtures/record-approval/command.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 
 type Qualification = {fixtureVariant: string; qualified: boolean; status: string; expectedTests?: number};
 type ApprovalEvidence = ReturnType<typeof createCommandEvidence> & {summary: {qualification: Qualification}};
@@ -165,9 +166,14 @@ const software = join(consumer!, 'node_modules'), softwareAlias = join(applicati
 const mockVariant = binarySourceMock ? 'binary-source' : wholeMock ? 'whole-input' : threeSourceMock ? 'three-source' : '';
 const {inputs, stagedCasePath, verifyStagedCase} = await stagePackedRecordApprovalFixtures({
   repository, application, authoredCase, mockConnector, mockVariant});
+const signedMock = mockConnector === 'salesforce' && authoredCase === undefined;
+const mockEnvironment = signedMock ? {...process.env,
+  ACTQL_RECORD_APPROVAL_SIGNED_MOCK: '1',
+  ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(join(software, '@actql/local-node/_build/local-runtime')),
+} : process.env;
 const invocation = packedRecordApprovalInvocation({application, mockConnector,
   mockVariant, authoredCasePath: stagedCasePath, reject,
-  env: approval ? process.env : {...process.env,
+  env: approval ? mockEnvironment : {...process.env,
     ACTQL_TEST_HUBSPOT_SITE_ADOPTER: join(source!, 'scripts/fixtures/native-https-site-adoption.mjs')}});
 let code: number;
 await symlink(software, softwareAlias, 'dir');

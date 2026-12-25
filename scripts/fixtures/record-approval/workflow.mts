@@ -63,6 +63,7 @@ type PhaseOptions<C extends ApprovalClient> = {
   reject?: ResolveCheckpoint<C>;
   observeClose?: (observation: Data) => unknown;
   replyLossExpectation?: ReplyLossExpectation;
+  requireSignedApproval?: boolean;
   decision?: 'approved' | 'rejected';
 };
 type UncheckedReview = {
@@ -346,7 +347,7 @@ async function saveRunObservation(save: SaveReceipt, name: string, run: Executio
 // FD observations. This helper does not infer cleanup ACK from process exit.
 export async function runRecordUpdateApprovalPhase<C extends ApprovalClient>({phase, client,
   definition, createDefinition, load, save, approve, reject, observeClose, replyLossExpectation,
-  decision = 'approved'}: PhaseOptions<C>) {
+  requireSignedApproval, decision = 'approved'}: PhaseOptions<C>) {
   let failed = false, primary;
   try {
     assert(['approved', 'rejected'].includes(decision));
@@ -404,14 +405,16 @@ export async function runRecordUpdateApprovalPhase<C extends ApprovalClient>({ph
         if (loss !== undefined) await save('approval-answer', {ref: run.ref,
           statuses: answer.results.map(item => item.status)});
         assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-        if (rejecting) {
+        if (rejecting || requireSignedApproval) {
           assert.equal(answer.signed.length, 1);
-          const resolution = JSON.parse(answer.signed[0].resolutionWire);
+          const [signed] = answer.signed;
+          const resolution = JSON.parse(signed.resolutionWire);
           assert.equal(resolution.decision, decision);
           assert.equal(resolution.checkpoint_id, captured.checkpointId);
           assert.equal(resolution.checkpoint_cid, captured.summary.checkpointCid);
           assert.equal(resolution.run_id, captured.runId);
           assert.equal(resolution.run_definition_cid, captured.ref.runDefinitionCid);
+          if (requireSignedApproval) assert(text(signed.approvalEvidenceWire));
         }
         const terminal = await run.wait();
         await saveRunObservation(save, phase + '-wait', run, terminal);

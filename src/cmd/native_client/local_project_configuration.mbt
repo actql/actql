@@ -423,7 +423,11 @@ fn local_project_read_execution_bindings(
     metadata.connectors_file() is Some(_) &&
     metadata.mock_catalog_file() is Some(_) &&
     metadata.mock_data_file() is Some(_) &&
-    (saved_effect_metadata_only || metadata.model_tasks_file() is Some(_)) {
+    (
+      operation == "adopt" ||
+      saved_effect_metadata_only ||
+      metadata.model_tasks_file() is Some(_)
+    ) {
     return match
       local_project_read_mock_declarations(
         project,

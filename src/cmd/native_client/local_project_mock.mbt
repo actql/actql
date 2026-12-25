@@ -616,7 +616,7 @@ fn LocalProjectMockDeclarations::account_subjects(
     !self.retired &&
     self.model_failure is None &&
     self.sources_started &&
-    self.model_started &&
+    (self._retained_registry is None || self.model_started) &&
     @run_host.client_project_profile_matches(
       self.profile,
       Some(self._retained_project.metadata),

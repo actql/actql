@@ -901,6 +901,34 @@ test "Native Project Mock reads exact public declarations and retains same typed
 }
 
 ///|
+test "Native writable Mock selects its Account without a Model registry" {
+  let configuration =
+    #|{"version":"actql-config/0.1","profile":"mock","connectors":"./connectors.json","mock":{"catalog":"./mock/catalog.json","data":"./mock/data.json","answers":{}}}
+  let project = project_bindings_fixture(
+    "shared-file-empty-models", configuration,
+  )
+  let selected = local_project_read_execution_bindings(Some(project), "adopt")
+    .unwrap()
+    .unwrap()
+  let original = selected.mock_declarations.unwrap()
+  defer original.retire()
+  assert_true(original._retained_registry is None)
+  assert_true(
+    original.account_subjects(_ => true) is Some(Err(ForeignOriginal)),
+  )
+  original.prepare_source_declarations().unwrap()
+  let (subjects, targets) = original
+    .account_subjects(_ => true)
+    .unwrap()
+    .unwrap()
+  assert_eq(subjects.model_tasks, [])
+  assert_eq(targets.length(), 2)
+  assert_true(targets.contains(("salesforce", "Account")))
+  assert_true(targets.contains(("salesforce", "Contact")))
+  assert_false(original.model_started)
+}
+
+///|
 test "Native shared-file Mock selects Tasks from configured answers" {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT").unwrap()
   for operation in ["adopt", "check"] {

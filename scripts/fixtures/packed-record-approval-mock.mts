@@ -107,6 +107,12 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
   for (const name of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
   delete env.ACTQL_RECORD_APPROVAL_REPLY_LOSS_EXPECTATION;
   delete env.ACTQL_RECORD_APPROVAL_SOURCE_SCHEMA;
+  const signedMock = env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
+  if (signedMock) {
+    assert.equal(connector, 'salesforce');
+    assert.equal(authored, undefined);
+    assert(!rejecting && env.ACTQL_TEST_NATIVE_LOCAL_CLI && env.ACTQL_NATIVE_LOCAL_RUNTIME);
+  }
   let failed = false, primary;
   const phases: Record<string, unknown>[] = [];
   const programs = removePrograms ? await Promise.all(['update', 'read'].map(async name => {
@@ -121,6 +127,11 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
     assert.deepEqual(JSON.parse(check.stdout), {phase: 'check', status: 'ready', connected: false});
     await assert.rejects(lstat(state), {code: 'ENOENT'});
     await writeFile(join(root, 'check.stdout'), check.stdout, privateFile);
+    if (signedMock) {
+      await execute(env.ACTQL_TEST_NATIVE_LOCAL_CLI!, ['--mode', 'local', '--profile', 'mock',
+        '--config', join(project, 'actql.config.json'), '--state-dir', state,
+        'adopt', '--initialize-signing', '--json'], {cwd: project, env, encoding: 'utf8', timeout: 30000});
+    }
     for (const phase of ['capture', rejecting ? 'reject' : 'approve', 'recover']) {
       if (removePrograms && phase !== 'capture') {
         for (const original of programs) await assert.rejects(lstat(original.path), {code: 'ENOENT'});
@@ -153,8 +164,14 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
       assert.equal(outcome.publicClientClose, 'returned');
       assert.equal(outcome.workObservation.complete, true);
       assert.equal(outcome.workObservation.modelCallStarts, 0);
-      if (phase !== 'capture') assert.equal(outcome.workObservation.sourceAcquisitionStarts, 0);
-      assert.equal(outcome.workObservation.effectReplacementReturns, phase === 'approve' ? approvedWrites : 0);
+      if (signedMock) {
+        assert.equal(outcome.mockIo.replacements, phase === 'approve' ? approvedWrites : 0);
+        if (phase === 'recover') assert.equal(outcome.mockIo.opens, 0);
+        assert(phases.every(previous => previous.pid !== outcome.pid));
+      } else {
+        if (phase !== 'capture') assert.equal(outcome.workObservation.sourceAcquisitionStarts, 0);
+        assert.equal(outcome.workObservation.effectReplacementReturns, phase === 'approve' ? approvedWrites : 0);
+      }
       assert.deepEqual(outcome.descriptors.before.openPaths, []);
       assert.deepEqual(outcome.descriptors.after.openPaths, []);
       assert.deepEqual(JSON.parse(await readFile(join(project, 'mock/data.json'), 'utf8')),

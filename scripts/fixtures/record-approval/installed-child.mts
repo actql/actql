@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {setTimeout} from 'node:timers/promises';
 import {writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
 import type {EmbeddedLocalOptions, RunReference} from '@actql/node';
 import {runRecordApprovalCommand} from './command.mjs';
@@ -13,6 +16,25 @@ import {workflowWorkObservation, assertRecordWorkflowWork} from '../../../adapte
 type WorkSelection = Parameters<typeof assertRecordWorkflowWork>[1];
 
 const [connectorId, phase, configuration, prefix, state, credential] = process.argv.slice(2);
+const signedMock = process.env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
+const mockIo = {opens: 0, replacements: 0};
+if (signedMock) {
+  assert.equal(connectorId, 'salesforce');
+  // This child observes the actual Mock backing, including the independent
+  // before/after query. Only cold Saved read must open no payload at all.
+  const target = resolve('mock/data.json');
+  const isTarget = (path: fs.PathLike) => resolve(path instanceof URL ? fileURLToPath(path) : path.toString()) === target;
+  const {openSync, renameSync} = fs;
+  fs.openSync = (path, flags, mode) => {
+    const fd = openSync(path, flags, mode);
+    if (isTarget(path)) mockIo.opens++;
+    return fd;
+  };
+  fs.renameSync = (from, to) => {
+    renameSync(from, to);
+    if (isTarget(to)) mockIo.replacements++;
+  };
+}
 const replyLossExpectation = recordApprovalReplyLossExpectationFromEnvironment();
 const sourceSchemaWire = process.env.ACTQL_RECORD_APPROVAL_SOURCE_SCHEMA;
 const createDefinition = {salesforce: salesforceUpdateCase,
@@ -26,6 +48,7 @@ const runPhase = ({programs, selection, load, save, ...selected}: ConnectorPhase
   approvedWrites = selected.definition?.collection?.expectedWrites;
   return runRecordUpdateApprovalPhase({...selected,
     replyLossExpectation,
+    requireSignedApproval: signedMock,
     createDefinition: selected.definition === undefined ? () => createDefinition(programs!, selection!) : undefined,
     async load(name) {
       const value = await load(name);
@@ -55,7 +78,12 @@ await runRecordApprovalCommand({argv: [phase, configuration, prefix],
   log(value) {assert.equal(outcome, undefined); outcome = value;}});
 assert.equal(outcome!.publicClientClose, 'returned');
 const work = observation?.forOriginal(originalRef!);
-if (work !== undefined) {
+if (signedMock) {
+  assert(work?.complete);
+  assert.equal(work.totals.modelCallStarts, 0);
+  assert.equal(mockIo.replacements, phase === 'approve' ? 1 : 0);
+  if (phase === 'recover') assert.equal(mockIo.opens, 0);
+} else if (work !== undefined) {
   assertRecordWorkflowWork(work, {phase, approvedWrites,
     variant: process.env.ACTQL_RECORD_APPROVAL_MOCK_VARIANT || undefined} as WorkSelection);
 }
@@ -66,4 +94,4 @@ await setTimeout(2000);
 const after = await observeRecordApprovalDescriptors(roots);
 assert.deepEqual(after.openPaths, []);
 console.log(JSON.stringify({...outcome, ...(replyLossExpectation === undefined ? {} : {replyLossExpectation}),
-  pid: process.pid, workObservation: work, descriptors: {before, after}}));
+  pid: process.pid, workObservation: work, ...(signedMock ? {mockIo} : {}), descriptors: {before, after}}));
