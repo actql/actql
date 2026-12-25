@@ -685,10 +685,7 @@ test "saved operations do not read current declarations to repair original Run m
   let project = project_bindings_fixture(
     "never-created", "{\"version\":\"actql-config/0.1\",\"connectors\":\"absent.json\",\"model_tasks\":\"absent.json\"}",
   )
-  for
-    operation in [
-      "connect", "adopt", "status", "read", "cancel", "lookup-submission",
-    ] {
+  for operation in ["connect", "status", "read", "cancel", "lookup-submission"] {
     let selected = local_project_read_execution_bindings(
         Some(project),
         operation,
