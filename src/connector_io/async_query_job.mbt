@@ -234,7 +234,10 @@ pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::attempt_with_original(
   request : AsyncQueryDispatch[Cursor, Material],
   record_submit : (Material) -> Result[Unit, Issue],
 ) -> Result[Unit, AsyncQueryOperationIssue[Issue]] {
-  self.attempt(request).map_err(issue => Admission(issue)).bind(_ => {
+  self
+  .attempt(request)
+  .map_err(issue => Admission(issue))
+  .bind(_ => {
     if !(request.phase is SubmitQuery) {
       return Ok(())
     }

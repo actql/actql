@@ -149,17 +149,19 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
       // before resuming the same Source execution and sending its request.
       let held = match issuer_grant.val {
         Some(original) => original
-        None => {
-          match request.with_original_read_authorization(
-            journal,
-            authorize => authorize().map(_ => issuer.prepare(scope, max_requests)),
-            metadata~,
-          ) {
+        None =>
+          match
+            request.with_original_read_authorization(
+              journal,
+              authorize => {
+                authorize().map(_ => issuer.prepare(scope, max_requests))
+              },
+              metadata~,
+            ) {
             Ok(Ok(Ok(original))) => original
             Ok(Ok(Err(issue))) => return Err(Grant(issue))
             Ok(Err(issue)) | Err(issue) => return Err(ReadScope(issue))
           }
-        }
       }
       let grant = held.grant()
       let service = @credential_resource.install_native_remote_credential_exchange_service(

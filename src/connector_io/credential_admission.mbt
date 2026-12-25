@@ -121,13 +121,29 @@ pub fn credential_read_routes_overlap(
   let second_children = second is (ChildPath | ExactOrChildPath)
   let same = first_path.text() == second_path.text()
   (first_exact && second_exact && same) ||
-  (first_children && second_children &&
-    (same || first_path.text() == second_path.text() + "/" ||
-      first_path.text() + "/" == second_path.text())) ||
-  (first_children && second_exact &&
-    CredentialReadTarget::{ route: ChildPath, target: second_path, }.matches_path(first_path.text())) ||
-  (first_exact && second_children &&
-    CredentialReadTarget::{ route: ChildPath, target: first_path, }.matches_path(second_path.text()))
+  (
+    first_children &&
+    second_children &&
+    (
+      same ||
+      first_path.text() == second_path.text() + "/" ||
+      first_path.text() + "/" == second_path.text()
+    )
+  ) ||
+  (
+    first_children &&
+    second_exact &&
+    CredentialReadTarget::{ route: ChildPath, target: second_path, }.matches_path(
+      first_path.text(),
+    )
+  ) ||
+  (
+    first_exact &&
+    second_children &&
+    CredentialReadTarget::{ route: ChildPath, target: first_path, }.matches_path(
+      second_path.text(),
+    )
+  )
 }
 
 ///|

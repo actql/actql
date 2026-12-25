@@ -255,7 +255,14 @@ pub fn NativeReturnedSourceReadGrant::retire_in_terminal_write(
   let outcomes = outcome_scope(grant_cid)
   let mut all_confirmed = true
   for key, use_verb in original.attempts {
-    match self.retire_use(access, uses, outcomes, key, use_verb.unwrap_or(self.verb)) {
+    match
+      self.retire_use(
+        access,
+        uses,
+        outcomes,
+        key,
+        use_verb.unwrap_or(self.verb),
+      ) {
       Ok(confirmed) => all_confirmed = all_confirmed && confirmed
       Err(issue) => return Err(issue)
     }

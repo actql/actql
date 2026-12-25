@@ -9,11 +9,10 @@ pub(all) struct InstalledHttpAsyncQueryProjection {
 
 ///|
 pub(all) struct InstalledHttpAsyncQueryCodec[Issue] {
-  request : (
-    @http.AsyncQueryPhase[String],
-    String?,
-    Int64,
-  ) -> Result[InstalledHttpSourceRequest, Issue]
+  request : (@http.AsyncQueryPhase[String], String?, Int64) -> Result[
+    InstalledHttpSourceRequest,
+    Issue,
+  ]
   consume : (
     @http.AsyncQueryPhase[String],
     String?,
@@ -32,9 +31,7 @@ pub(all) enum InstalledHttpAsyncQueryObservation {
 }
 
 ///|
-pub type InstalledHttpAsyncQueryRecord = (
-  InstalledHttpAsyncQueryObservation,
-) -> Bool
+pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) -> Bool
 
 ///|
 priv struct InstalledHttpAsyncQuery[Issue] {
@@ -89,8 +86,8 @@ fn[Issue] InstalledHttpAsyncQuery::next(
     .bind(material => {
       guard bind(material) is Some(request) else { return Err(State) }
       match (phase, request.verb, self.accepted_handle) {
-        (SubmitQuery, Post, None) | (PollQuery | ReadQueryPage(_), Get, Some(_)) =>
-          Ok(request)
+        (SubmitQuery, Post, None)
+        | (PollQuery | ReadQueryPage(_), Get, Some(_)) => Ok(request)
         _ => Err(State)
       }
     })
@@ -145,8 +142,7 @@ fn[Issue] InstalledHttpAsyncQuery::enter(
 fn[Issue] InstalledHttpAsyncQuery::unresolved(
   self : InstalledHttpAsyncQuery[Issue],
 ) -> Bool {
-  self.entered ||
-  (self.accepted_handle is Some(_) && !self.progress.is_idle())
+  self.entered || (self.accepted_handle is Some(_) && !self.progress.is_idle())
 }
 
 ///|
@@ -195,7 +191,9 @@ fn[Issue] InstalledHttpAsyncQuery::consume(
   remaining : Int64,
 ) -> Result[InstalledHttpSourceConsumed, InstalledHttpAsyncQueryIssue[Issue]] {
   guard self.selected is Some(selected) else { return Err(State) }
-  let charge = fn() -> Result[InstalledHttpSourceAcceptedReply, Unit] { Ok(reply) }
+  let charge = fn() -> Result[InstalledHttpSourceAcceptedReply, Unit] {
+    Ok(reply)
+  }
   guard self.progress.observe(selected, charge) is Ok(original) &&
     self.progress.consume(original) is Ok(accepted) else {
     return Err(State)
@@ -208,7 +206,8 @@ fn[Issue] InstalledHttpAsyncQuery::consume(
   }
   guard !projected.handle.is_empty() &&
     async_query_projection_matches(
-      projected.progress, projected.response.projection,
+      projected.progress,
+      projected.response.projection,
     ) &&
     self.accepted_handle.map_or(true, handle => handle == projected.handle) &&
     self.progress.advance(selected, projected.progress) else {

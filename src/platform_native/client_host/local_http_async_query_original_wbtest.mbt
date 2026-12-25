@@ -25,19 +25,23 @@ test "async HTTP Original stores one claim and accepts only its own bounded rece
   let record = (key, prior, event) => {
     journal.transaction_with_reads(
       () => {
-        retain_original_http_async_query(
-          journal, operations, key, prior, event,
-        )
+        retain_original_http_async_query(journal, operations, key, prior, event)
       },
       reads=Some(operations.reads),
     )
   }
   let cold = key => {
-    observe_original_http_async_query(journal, standalone_journal_access(database), key)
+    observe_original_http_async_query(
+      journal,
+      standalone_journal_access(database),
+      key,
+    )
   }
   assert_true(cold(original_key) is Ok(None))
   let original = record(original_key, None, BeforeSend(request)).unwrap()
-  let same = database.read(HTTP_ASYNC_QUERY_ORIGINALS, original_key.storage_key()).unwrap()
+  let same = database
+    .read(HTTP_ASYNC_QUERY_ORIGINALS, original_key.storage_key())
+    .unwrap()
   assert_true(same.body == original.1)
   assert_false(@utf8.decode_lossy(same.body).contains("private query text"))
   assert_true(cold(original_key) is Ok(Some(SavedSubmit)))
@@ -74,7 +78,10 @@ test "async HTTP Original stores one claim and accepts only its own bounded rece
   assert_true(cold(foreign_read) is Ok(Some(SavedRefusal(429))))
   ignore(record(foreign_run, None, BeforeSend(request)).unwrap())
   assert_true(cold(foreign_run) is Ok(Some(SavedSubmit)))
-  assert_true(record({ ..foreign_run, invocation: "extra", }, None, BeforeSend(request)) is Err(_))
+  assert_true(
+    record({ ..foreign_run, invocation: "extra", }, None, BeforeSend(request))
+    is Err(_),
+  )
   assert_eq(
     database.capacity_usage(HTTP_ASYNC_QUERY_ORIGINALS).unwrap().reserved_objects,
     3L,

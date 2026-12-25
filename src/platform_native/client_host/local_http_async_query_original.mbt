@@ -27,9 +27,12 @@ fn observe_original_http_async_query(
   key : NativeHttpAsyncQueryKey,
 ) -> Result[NativeHttpAsyncQuerySaved?, NativeClientRunJournalIssue] {
   let limit = Int64::min(journal.max_retained_intent_bytes, 2147483647L)
-  let row = match (operations.reads.read_bounded)(
-    HTTP_ASYNC_QUERY_ORIGINALS, key.storage_key(), limit,
-  ) {
+  let row = match
+    (operations.reads.read_bounded)(
+      HTTP_ASYNC_QUERY_ORIGINALS,
+      key.storage_key(),
+      limit,
+    ) {
     Ok(row) => row
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Physical(issue))
@@ -55,16 +58,18 @@ fn observe_original_http_async_query(
     (Some("entered"), 0L) if @decode.lookup(fields, "handle") is None &&
       @decode.lookup(fields, "receipt") is None &&
       @decode.lookup(fields, "status") is None => Ok(Some(SavedSubmit))
-    (Some("accepted"), 1L) if @decode.nonempty_text_field(fields, "handle") is Some(_) &&
+    (Some("accepted"), 1L) if @decode.nonempty_text_field(fields, "handle")
+      is Some(_) &&
       @decode.nonempty_text_field(fields, "receipt") is Some(_) &&
-      @decode.lookup(fields, "status") is None =>
-      Ok(Some(SavedAcceptance))
-    (Some("refused"), 1L) if @decode.nonempty_text_field(fields, "receipt") is Some(_) &&
+      @decode.lookup(fields, "status") is None => Ok(Some(SavedAcceptance))
+    (Some("refused"), 1L) if @decode.nonempty_text_field(fields, "receipt")
+      is Some(_) &&
       @decode.lookup(fields, "handle") is None &&
       @decode.lookup(fields, "status") is Some(raw) &&
       @decode.safe_integer(raw) is Ok(status) &&
-      status >= 300L && status < 500L && status != 408L =>
-      Ok(Some(SavedRefusal(status.to_int())))
+      status >= 300L &&
+      status < 500L &&
+      status != 408L => Ok(Some(SavedRefusal(status.to_int())))
     _ => Err(CustodyLost)
   }
 }
@@ -81,21 +86,29 @@ fn prepare_original_http_async_query(
     request_scope: @host.client_request_scope_cid(input.identity),
   }
   guard scope.phase is SourceExecution &&
-    @host.client_request_identity_relation(input.identity, scope.access.base.request) ==
-      @host.SameRequest else {
+    @host.client_request_identity_relation(
+      input.identity,
+      scope.access.base.request,
+    ) ==
+    @host.SameRequest else {
     return Err(HttpAsyncQueryUnresolved)
   }
   scope.phase = OriginalReadBorrowed
-  defer { scope.phase = SourceExecution }
+  defer {
+    scope.phase = SourceExecution
+  }
   let access = scope.access.base
-  match access.in_original_read(
-    (operations, current) => {
-      guard current() else { return Err(AuthorizationDenied) }
-      observe_original_http_async_query(access.host.journal, operations, key)
-      .map_err(issue => Journal(issue))
-    },
-    source=scope.access.source,
-  ) {
+  match
+    access.in_original_read(
+      (operations, current) => {
+        guard current() else { return Err(AuthorizationDenied) }
+        observe_original_http_async_query(access.host.journal, operations, key).map_err(issue => {
+            Journal(issue)
+          },
+        )
+      },
+      source=scope.access.source,
+    ) {
     Ok(None) => Ok(original_http_async_query_record(input, key))
     Ok(Some(SavedRefusal(status))) => Err(HttpStatus(status))
     Ok(Some(SavedSubmit | SavedAcceptance)) => Err(HttpAsyncQueryUnresolved)
@@ -201,7 +214,8 @@ fn retain_original_http_async_query(
       return Err(CapacityExceeded)
     }
   }
-  let (commitment, fields) : (String, Map[String, Json]) = match (previous, observation) {
+  let (commitment, fields) : (String, Map[String, Json]) = match
+    (previous, observation) {
     (None, BeforeSend(request)) if request.verb is Post =>
       (
         http_source_binding_cid([

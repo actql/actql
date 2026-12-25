@@ -84,8 +84,12 @@ pub fn prepare_job_read(
   }
   guard max_requests > 0 else { return Err(InvalidSettings) }
   prepare_job_transport(
-    read.prepared.projection, read.job, maximum_bytes_billed, max_results,
-    timeout_ms, max_request_bytes,
+    read.prepared.projection,
+    read.job,
+    maximum_bytes_billed,
+    max_results,
+    timeout_ms,
+    max_request_bytes,
   ).map(transport => {
     read.job_bound = true
     {
@@ -106,9 +110,7 @@ pub fn prepare_job_transport(
   timeout_ms : Int32,
   max_request_bytes : Int32,
 ) -> Result[JobTransport, JobIssue] {
-  if max_results <= 0 ||
-    timeout_ms < 0 ||
-    max_request_bytes <= 0 {
+  if max_results <= 0 || timeout_ms < 0 || max_request_bytes <= 0 {
     return Err(InvalidSettings)
   }
   let (project, job_id, location) = @catalog.query_job_reference(job)
@@ -146,21 +148,12 @@ pub fn prepare_job_transport(
   }
   let material = match
     @catalog.prepare_query_job_material(
-      projection,
-      job,
-      maximum_bytes_billed,
-      max_request_bytes,
+      projection, job, maximum_bytes_billed, max_request_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Read(Page(issue)))
   }
-  Ok({
-    material,
-    submit_path,
-    status_path,
-    results_path,
-    max_request_bytes,
-  })
+  Ok({ material, submit_path, status_path, results_path, max_request_bytes, })
 }
 
 ///|
@@ -385,7 +378,8 @@ pub fn accept_charged_job_response(
   }
   match kind {
     SubmitQuery | PollQuery => {
-      let (done, failed) = match value.transport.observation(decoded_body, read.limits) {
+      let (done, failed) = match
+        value.transport.observation(decoded_body, read.limits) {
         Ok(state) => state
         Err(issue) => return fail_job(value, issue)
       }
