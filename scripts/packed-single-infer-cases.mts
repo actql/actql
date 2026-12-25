@@ -20,6 +20,7 @@ export function runPackedSingleInferCases({approvalOnly, cancellationOnly, recov
       modes.push('concurrent-admission', 'concurrent-admission-replay',
         'concurrent-carrier-return', 'concurrent-carrier-replay');
     }
+    if (transport === 'http' && full) modes.push('model-during-body-receive');
     const cases = modes.map((mode): [string, ...string[]] => [mode]);
     if (full) cases.push(['settled-cancel', 'duckdb'], ['settled-cancel-replay', 'duckdb']);
     for (const [mode, ...input] of cases) {

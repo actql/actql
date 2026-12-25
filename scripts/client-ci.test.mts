@@ -524,14 +524,15 @@ test('packed INFER metadata uses the same installed Local policy without reident
   await assert.rejects(stagePackedSingleInferFixtures(staged), error => error === originalFailure);
 });
 
-test('the full packed INFER runner executes capacity and both process-loss cuts on each transport', () => {
+test('the full packed INFER runner executes capacity, process-loss cuts and the HTTPS receive cut', () => {
   const controls = ['capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown', 'concurrent-capacity'];
+  const receiveCut = 'model-during-body-receive';
   const full = {approvalOnly: false, cancellationOnly: false, recoveryOnly: false};
   const observe = (fail?: string) => {
     const called: string[] = [];
     const cause = new Error('case rejected');
     const execute = () => runPackedSingleInferCases(full, (transport, mode) => {
-      if (!controls.includes(mode)) return;
+      if (!controls.includes(mode) && mode !== receiveCut) return;
       const selected = `${transport} ${mode}`;
       called.push(selected);
       if (selected === fail) throw cause;
@@ -539,11 +540,13 @@ test('the full packed INFER runner executes capacity and both process-loss cuts 
     if (fail === undefined) execute();
     else assert.throws(execute, error => error instanceof AggregateError && error.errors.length === 1 &&
       error.errors[0].message === fail && error.errors[0].cause === cause);
-    assert.deepEqual(called, ['local', 'http'].flatMap(transport => controls.map(mode => `${transport} ${mode}`)));
+    assert.deepEqual(called, [...['local', 'http'].flatMap(transport => controls.map(mode => `${transport} ${mode}`)),
+      `http ${receiveCut}`]);
   };
   observe();
   observe('local replay-partial');
   observe('http concurrent-capacity');
+  observe(`http ${receiveCut}`);
 });
 
 test('the committed Model cut distinguishes saved, unknown and unsent from the original SQLite', t => {

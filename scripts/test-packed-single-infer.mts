@@ -68,6 +68,7 @@ async ({root, directory, run, recordTarball}) => {
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }
+      if (transport === 'http' && withAcquired) modes.push('model-during-body-receive');
       const expected = modes.flatMap(mode => mode === 'capture-unknown'
         ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
         : [{mode, transport, ...(mode === 'capture-partial' ? {input: 'urgent'} : {})}]);

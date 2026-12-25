@@ -116,7 +116,18 @@ fn InstalledLocalRuntime::open_configured_https_request_body(
     grow_window=lane is SourceControl || original.has_yielded_submission(),
   )
   .map_err(issue => Submission(issue))
-  .map(_ => body)
+  .bind(_ => {
+    guard scope.original_execution() is Some((host, execution)) else {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    // The first input chunk has not entered the serial Request scope yet.
+    host
+    .resize_retained_request_waiting_holdings(execution, true)
+    .map_err(issue => {
+      Submission(RequestScope(@installed_arena.Execution(issue)))
+    })
+    .map(_ => body)
+  })
 }
 
 ///|

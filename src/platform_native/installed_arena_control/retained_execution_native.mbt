@@ -289,8 +289,8 @@ pub fn InstalledArenaHost::require_domain_retained_execution_current(
 }
 
 ///|
-/// Each serial scope uses this same original physical allocator. Leaving a
-/// phase does not settle/refill it or issue another child Ledger.
+/// Borrow spare holding slots only for the serial physical scope. The same
+/// allocator and original child Ledger retain their consumed accounting.
 pub fn InstalledArenaHost::enter_domain_retained_execution(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
@@ -301,6 +301,10 @@ pub fn InstalledArenaHost::enter_domain_retained_execution(
   }
   if record.active {
     return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
+  }
+  if record.resize_waiting_holdings is Some(resize) &&
+    resize(false) is Err(issue) {
+    return Err(Domain(issue))
   }
   record.active = true
   match self.enter_domain_read(record.domain) {
@@ -360,6 +364,12 @@ pub fn InstalledArenaHost::leave_domain_retained_execution(
     }
     Ok(_) => {
       record.active = false
+      if !record.closing &&
+        !record.scope_failed &&
+        record.resize_waiting_holdings is Some(resize) &&
+        resize(true) is Err(issue) {
+        return Err(Domain(issue))
+      }
       Ok(())
     }
   }

@@ -27,7 +27,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
-  'concurrent-capacity', 'concurrent-capacity-cli',
+  'concurrent-capacity', 'concurrent-capacity-cli', 'model-during-body-receive',
   'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
@@ -49,6 +49,11 @@ const httpsCut = settledCancel && transport === 'http' ? {
   queued: Promise.withResolvers<void>(),
   release: Promise.withResolvers<void>(),
 } : undefined;
+const receiveCut = mode === 'model-during-body-receive' ? {
+  received: Promise.withResolvers<void>(),
+  remaining: Promise.withResolvers<void>(),
+} : undefined;
+assert(receiveCut === undefined || transport === 'http');
 async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   if (httpsCut === undefined || request.method !== 'POST' ||
       request.url !== '/actql/client/0.1/cancel') return;
@@ -77,7 +82,7 @@ const observeStarts: LocalRunObserver = (event, {ref}) => {
   if (event === 'physical_start_reserved') physicalStarts.push(ref);
 };
 const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll ||
-  concurrentAdmission || concurrentCarrierReturn || concurrentCapacity;
+  concurrentAdmission || concurrentCarrierReturn || concurrentCapacity || receiveCut !== undefined;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const partial = mode === 'capture-partial' || mode === 'replay-partial';
 const unknown = mode === 'capture-unknown' || mode === 'replay-unknown';
@@ -227,7 +232,15 @@ try {
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
   const attempts: WireSubmissionAttempt[] = [];
   const beforeRequest = cliCapacity ? observeNativeSubmissions(attempts) :
-    httpsCut === undefined ? undefined : stageHttpsCancellation;
+    receiveCut !== undefined ? (request: IncomingMessage) => {
+      if (request.headers['x-actql-fixture-held-body'] !== '1') return;
+      const read = request.read.bind(request);
+      request.read = size => {
+        const value = read(size);
+        if (Buffer.isBuffer(value) && value.length !== 0) receiveCut.received.resolve();
+        return value;
+      };
+    } : httpsCut === undefined ? undefined : stageHttpsCancellation;
   const ingress = hostMode === 'local' ? {mode: 'local'} as const
     : {mode: 'remote', tls, beforeRequest} as const;
   const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
@@ -301,6 +314,10 @@ async function exercise(client: Client) {
   if (!reopening) save('submission.json', submissionRef);
   if (concurrentCapacity) {
     await verifyCapacityWhileModelsWait(client, submissionRef, signal);
+    return;
+  }
+  if (receiveCut !== undefined) {
+    await verifyModelWhileBodyIsHeld(client, submissionRef, signal, receiveCut);
     return;
   }
   if (concurrentReplay) {
@@ -719,6 +736,58 @@ async function exercise(client: Client) {
   assert.equal(calls, cold ? 0 : slots.length);
   console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
     calls, ref: run.ref, runId: terminal.run_id}));
+}
+
+async function verifyModelWhileBodyIsHeld(client: Client, submissionRef: SubmissionRef, signal: AbortSignal,
+  cut: NonNullable<typeof receiveCut>) {
+  const model = client.start(valuesProgram, {submissionRef, signal});
+  let query: Promise<Awaited<ReturnType<Client['startSource']>>> | undefined;
+  let intercept = false;
+  const originalFetch = globalThis.fetch;
+  const split = mock.method(globalThis, 'fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    if (!intercept || init?.method !== 'POST' || typeof init.body !== 'string' ||
+        !String(input).endsWith('/actql/client/0.1/submit')) return originalFetch(input, init);
+    intercept = false;
+    const bytes = Buffer.from(init.body);
+    const offset = Math.floor(bytes.length / 2);
+    assert(offset > 0);
+    const headers = new Headers(init.headers);
+    headers.set('content-length', String(bytes.length));
+    headers.set('x-actql-fixture-held-body', '1');
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(bytes.subarray(0, offset));
+      },
+      async pull(stream) {
+        await cut.remaining.promise;
+        stream.enqueue(bytes.subarray(offset));
+        stream.close();
+      },
+    });
+    const options: RequestInit & {duplex: 'half'} = {...init, headers, body, duplex: 'half'};
+    return originalFetch(input, options);
+  });
+  try {
+    await Promise.race([peerEntered.promise, model.then(() => assert.fail('Expected a held Model response'))]);
+    intercept = true;
+    query = client.startSource(capacityQuery, {format: 'aql-text', signal,
+      submissionRef: client.newSubmission({nonce: 'query-with-held-body'})});
+    await Promise.race([cut.received.promise, query.then(() => assert.fail('The Query body was not held'))]);
+    releasePeer.resolve();
+    const modelRun = await model;
+    cut.remaining.resolve();
+    const queryRun = await query;
+    assert.equal((await modelRun.wait({until: 'terminal', signal})).status, 'succeeded');
+    assert.deepEqual(await modelRun.result('answer').all({signal}), expectedRows);
+    assert.equal((await queryRun.wait({until: 'terminal', signal})).status, 'succeeded');
+    assert.deepEqual(await queryRun.result('answer').all({signal}), [{id: 17}]);
+    assert.equal(calls, 1);
+  } finally {
+    split.mock.restore();
+    cut.remaining.resolve();
+    releasePeer.resolve();
+    await Promise.allSettled([model, query]);
+  }
 }
 
 async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: SubmissionRef, signal: AbortSignal) {
