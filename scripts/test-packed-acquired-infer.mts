@@ -53,9 +53,10 @@ async ({root, directory, run, recordTarball}) => {
     '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, env: runtimeEnv, timeout: 30000});
   const adopter = join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs');
+  const adoptedPhases = ['submit', 'reread', 'egress-denied', 'egress-denied-reread'];
+  if (!egressPolicyOnly) adoptedPhases.push('usage', 'usage-reread');
   for (const transport of ['local', 'remote']) {
-    for (const phase of egressPolicyOnly ? ['submit', 'reread', 'egress-denied', 'egress-denied-reread']
-      : ['submit', 'reread', 'usage', 'usage-reread']) {
+    for (const phase of adoptedPhases) {
       console.log(run(process.execPath, ['adopted-acceptance.mjs', transport, phase, adopter],
         {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')},
           timeout: 120000}).trimEnd());
