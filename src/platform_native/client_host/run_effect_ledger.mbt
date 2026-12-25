@@ -58,21 +58,64 @@ fn confirm_effect_ledger_custody(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let stored = read_client_journal_value(
-    database,
+) -> Result[Array[@effect.EffectLedgerEntry]?, NativeClientRunJournalIssue] {
+  let key = @host.client_request_scope_cid(record.request)
+  let read_original = match reads {
+    None =>
+      (table, key, bound) => database.read_with_body_limit(table, key, bound)
+    Some(access) if physical_equal(database, access.database) =>
+      access.read_bounded
+    Some(_) => return Err(Physical(@sqlite.Collision))
+  }
+  let stored = read_original(
     "client_effect_custody",
-    @host.client_request_scope_cid(record.request),
-    reads,
+    key,
+    @host.CLIENT_EFFECT_LEDGER_WITNESS_BYTES,
   )
-  if record.effect_witness_checkpoint() is None {
+  guard record.effect_witness_checkpoint() is Some(checkpoint) else {
     guard record.checkpoint is None ||
       record.checkpoint.unwrap().effect_ledger.is_empty() else {
       return Err(CustodyLost)
     }
     return match stored {
-      Err(@sqlite.NotFound) => Ok(())
+      Err(@sqlite.NotFound) => Ok(None)
       Err(issue) => Err(Physical(issue))
+      Ok(saved) if record.checkpoint is None && !record.checkpoint_companion =>
+        @host.confirm_client_direct_effect_ledger_custody(
+          record.journal_encoding(None),
+          { key, body: saved.body, revision: saved.revision, },
+          (table, key, bound) => {
+            match read_original(table, key, bound) {
+              Ok(row) =>
+                Ok(Some({ key, body: row.body, revision: row.revision, }))
+              Err(@sqlite.NotFound) => Ok(None)
+              Err(issue) => Err(NativeClientRunJournalIssue::Physical(issue))
+            }
+          },
+          (bytes, nodes, depth) => {
+            guard run_metadata_construction(database, reads) is Some(fund) else {
+              return Ok(())
+            }
+            guard native_metadata_string_writer_working(
+                bytes,
+                bytes.to_int64(),
+                nodes,
+                depth,
+              )
+              is Some((retained, execution, raw)) &&
+              fund(retained, execution, raw) is Ok(_) else {
+              return Err(@host.CapacityExceeded)
+            }
+            Ok(())
+          },
+        )
+        .map(value => Some(value))
+        .map_err(issue => {
+          match issue {
+            DispatchRead(issue) => issue
+            _ => CustodyLost
+          }
+        })
       Ok(_) => Err(CustodyLost)
     }
   }
@@ -82,7 +125,8 @@ fn confirm_effect_ledger_custody(
     Err(issue) => return Err(issue)
   }
   match stored {
-    Ok(saved) if saved.body == body && saved.revision == revision => Ok(())
+    Ok(saved) if saved.body == body && saved.revision == revision =>
+      Ok(Some(checkpoint.effect_ledger))
     Err(@sqlite.NotFound) => Err(CustodyLost)
     Err(issue) => Err(Physical(issue))
     _ => Err(CustodyLost)

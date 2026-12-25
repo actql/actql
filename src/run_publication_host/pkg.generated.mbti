@@ -2745,6 +2745,8 @@ pub fn complete_unpublished_effect_checkpoint(ClientCheckpointJournalRecord, Str
 
 pub fn configured_https_journal_extent_admitted(Int64, Int64) -> Bool
 
+pub fn[E] confirm_client_direct_effect_ledger_custody(ClientRunJournalEncoding, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[@effect_application.EffectLedgerEntry], ClientEffectDispatchWriteIssue[E]]
+
 pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, ClientJournalPhysicalRow) -> Bool
 
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool

@@ -226,7 +226,7 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
   let mut observed = 0
   let mut cancellation_heads = 0
   let definitions : Map[String, Bool] = Map([])
-  let checkpoint_scopes : Map[String, Bool] = Map([])
+  let ledger_scopes : Map[String, Bool] = Map([])
   let responses : Set[String] = Set([])
   let response_bodies : Set[String] = Set([])
   let receipts : Map[String, Bool] = Map([])
@@ -275,9 +275,9 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
         task_chunks[key] = true
       }
     }
-    if record.checkpoint is Some(checkpoint) {
-      checkpoint_scopes[row.key] = true
-      for entry in checkpoint {
+    if record.checkpoint is Some(ledger) {
+      ledger_scopes[row.key] = true
+      for entry in ledger {
         let state = @effect.effect_ledger_entry_state_code(entry)
         if state >= 2 && state <= 4 {
           guard entry.outcome_receipt_cid is Some(cid) &&
@@ -347,12 +347,12 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
       return Err(custody_lost)
     }
     witnesses += 1
-    if !checkpoint_scopes.contains(row.key) {
+    if !ledger_scopes.contains(row.key) {
       return Err(custody_lost)
     }
     cursor = row.key
   }
-  if witnesses != checkpoint_scopes.length() {
+  if witnesses != ledger_scopes.length() {
     return Err(custody_lost)
   }
   // No unattached response is adopted, including a pair left behind without
