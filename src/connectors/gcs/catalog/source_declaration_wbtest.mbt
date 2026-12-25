@@ -110,7 +110,7 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     gcs_adoption_cursor(site_wire),
     "actql-installed-gcs-site/0.1",
     [],
-    fixed_origin=gcs_source_origin,
+    origin=Fixed(gcs_source_origin),
   ).unwrap()
   let read_profile = wire => {
     @local.installed_http_source_profile(

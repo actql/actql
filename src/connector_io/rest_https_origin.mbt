@@ -1,4 +1,29 @@
 ///|
+pub(all) enum RestHttpsOriginPolicy {
+  Configured
+  Default(String)
+  Fixed(String)
+}
+
+///|
+pub fn RestHttpsOriginPolicy::select(
+  self : Self,
+  configured : String?,
+) -> String? {
+  let origin = match self {
+    Configured => configured
+    Default(value) => Some(configured.unwrap_or(value))
+    Fixed(value) =>
+      if configured.map_or(true, actual => actual == value) {
+        Some(value)
+      } else {
+        None
+      }
+  }
+  origin.filter(rest_https_origin_valid)
+}
+
+///|
 /// A credential targets an HTTPS authority. The operation supplies its path.
 pub fn rest_https_authority_valid(value : String) -> Bool {
   value.length() > 8 &&

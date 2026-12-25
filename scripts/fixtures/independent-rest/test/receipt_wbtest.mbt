@@ -3,7 +3,16 @@ async test "a definition-only REST Source publishes two ordered pages" {
   let registration = @registered.installed_http_source_registration(
     @registered.installed_http_source_profile_version("sample_http"),
   ).unwrap()
-  let definition = (registration.declared_list.unwrap())().unwrap()
+  guard registration.reader is Rest(read) else {
+    fail("expected a declaration-only reader")
+  }
+  let definition = read().unwrap()
+  let prepared = registration.reader.prepare().unwrap()
+  assert_eq(prepared.origin.select(None), Some(definition.origin))
+  assert_eq(
+    prepared.origin.select(Some("https://mock.example")),
+    Some("https://mock.example"),
+  )
   assert_eq(registration.site_version, "actql-installed-sample-http-site/0.1")
   assert_eq(definition.origin, "https://source.example")
   assert_eq(definition.resource_kind, "entries")

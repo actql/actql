@@ -325,12 +325,16 @@ fn admit_local_registered_effect_site(
   profile : @decode.Cursor,
   site : @decode.Cursor,
 ) -> Result[NativeLocalRegisteredEffectSite, NativeLocalAdoptionIssue] {
+  let reader = match registered.reader.prepare() {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
   let admitted = match
     @local.admit_installed_http_source_site_with_fields(
       site,
       registered.site_version,
       registered.site_fields,
-      fixed_origin?=registered.fixed_origin,
+      origin=reader.origin,
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))

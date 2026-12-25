@@ -100,7 +100,7 @@ pub fn admit_installed_http_identity_source(InstalledHttpSourceAdoption, Install
 
 pub fn admit_installed_http_source_site(@decode_core.Cursor, String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String], fixed_origin? : String) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String, Array[String], origin? : @connector_io.RestHttpsOriginPolicy) -> Result[InstalledHttpSourceSite, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue], metadata_limit_fields? : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 

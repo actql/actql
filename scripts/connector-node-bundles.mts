@@ -38,6 +38,7 @@ function originalMoonData(source: string, indent = '  ') {
 
 function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) {
   const imports = ['  "actql/actql/client_local_host" @local,',
+    '  "actql/actql/connector_io" @http,',
     '  "actql/actql/connector_sdk/read_sequence/declared_list" @list,'];
   if (selection.some(entry => entry.restDefinition !== undefined)) {
     imports.push('  "moonbitlang/core/encoding/utf8",');
@@ -71,15 +72,13 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
         : `(adoption, _) => @local.admit_installed_declared_http_list(adoption, ${ref(source.factory)}(), ()).map(@local.installed_http_source_admission)`;
     return [`  (installed_http_source_profile_version(${literal(name)}), {`,
       `    name: ${literal(name)},`,
-      `    fixed_origin: ${source.fixedOrigin === undefined ? 'None' : `Some(${ref(source.fixedOrigin)})`},`,
-      '    declared_list: None,',
       `    site_version: ${literal(`actql-installed-${name.replaceAll('_', '-')}-site/0.1`)},`,
       `    site_fields: ${literal(source.siteFields)},`,
       `    connection: ${connection},`,
       `    keyless_resource: ${source.keylessResource === undefined ? 'None' : `Some(${literal(source.keylessResource)})`},`,
       `    node_discovery: ${source.nodeDiscovery},`,
       `    selected_files: ${source.selectedFiles === undefined ? 'None' : `Some(${ref(source.selectedFiles)})`},`,
-      `    admit: ${admit},`,
+      `    reader: Custom(${source.fixedOrigin === undefined ? 'Configured' : `Fixed(${ref(source.fixedOrigin)})`}, ${admit}),`,
       '  }),'];
   });
   const registry = ['// Generated from HTTP Source declarations.', '', '///|',

@@ -575,12 +575,16 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   guard site_path == host.session.source_path + "/" + document.site_file else {
     return Err(HttpSourceConfiguration(Site))
   }
+  let reader = match registration.reader.prepare() {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
   let site = match
     @local.admit_installed_http_source_site_with_fields(
       site_cursor,
       registration.site_version,
       registration.site_fields,
-      fixed_origin?=registration.fixed_origin,
+      origin=reader.origin,
     ) {
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
@@ -652,8 +656,87 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       cursor,
     }
   }
+  self.admit_prepared_http_source_in_original_read(
+    host,
+    {
+      registration,
+      reader,
+      site,
+      profile,
+      profile_cursor,
+      principal: document.principal,
+      revision: registration.name + version[version_separator:].to_owned(),
+      max_ca_bytes,
+      site_fields,
+      selected_files,
+      discovery_files,
+      account: () => {
+        match
+          @authorization.admit_account_configuration_json_prepared(
+            account_wire,
+            construction => {
+              local_account_construction_cost(construction.retained)
+              is Some(retained) &&
+              local_account_construction_cost(construction.execution)
+              is Some(execution) &&
+              self.fund_saved_result_read_metadata(retained, execution)
+            },
+          ) {
+          Some(Ok(value)) => Ok(value)
+          Some(Err(issue)) => Err(Configuration(issue))
+          None => Err(ConfigurationLimit)
+        }
+      },
+    },
+    adopted_environment,
+  )
+}
+
+///|
+priv struct NativeLocalHttpSourcePreparation {
+  registration : @http_sources.InstalledHttpSourceRegistration
+  reader : @http_sources.PreparedHttpSourceReader
+  site : @local.InstalledHttpSourceSite
+  profile : @local.InstalledHttpSourceProfile
+  profile_cursor : @decode.Cursor
+  principal : String
+  revision : String
+  max_ca_bytes : Int64?
+  site_fields : Map[String, @decode.Cursor]
+  selected_files : Map[String, @local.InstalledHttpSourceSelectedFile]
+  discovery_files : Array[NativeLocalHttpSourceSelectedDocument]
+  account : () -> Result[
+    @authorization.AdmittedAccountConfiguration,
+    NativeLocalAdoptionIssue,
+  ]
+}
+
+///|
+/// Assemble the Source and select physical and budget facts under one entered
+/// Read. The selection of Project or retained Site documents has already ended.
+fn NativeLocalJournalCapture::admit_prepared_http_source_in_original_read(
+  self : Self,
+  host : NativeLocalHostConnection,
+  input : NativeLocalHttpSourcePreparation,
+  adopted_environment : @checked.CheckEnvironment,
+) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
+  let {
+    registration,
+    reader,
+    site,
+    profile,
+    profile_cursor,
+    max_ca_bytes,
+    site_fields,
+    selected_files,
+    discovery_files,
+    ..
+  } = input
+  let fund = (retained, execution) => {
+    self.fund_saved_result_read_metadata(retained, execution)
+  }
   let admitted = match
-    (registration.admit)(
+    (reader.admit)(
       {
         profile,
         origin: site.origin,
@@ -667,7 +750,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
         fund,
       },
       {
-        principal: document.principal,
+        principal: input.principal,
         site,
         managed_root: host.session.managed_root_path(),
       },
@@ -699,15 +782,9 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     is Some(metadata_resources) else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  let account = match
-    @authorization.admit_account_configuration_json_prepared(account_wire, construction => {
-      local_account_construction_cost(construction.retained) is Some(retained) &&
-      local_account_construction_cost(construction.execution) is Some(execution) &&
-      self.fund_saved_result_read_metadata(retained, execution)
-    }) {
-    Some(Ok(value)) => value
-    Some(Err(issue)) => return Err(Configuration(issue))
-    None => return Err(ConfigurationLimit)
+  let account = match (input.account)() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   guard native_local_http_source_credential_capacity(
       max_secret_bytes,
@@ -740,10 +817,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     return Err(issue)
   }
   Ok({
-    principal: document.principal,
+    principal: input.principal,
     site,
     registration: registration.name,
-    revision: registration.name + version[version_separator:].to_owned(),
+    revision: input.revision,
     max_secret_bytes,
     max_ca_bytes,
     budget,
