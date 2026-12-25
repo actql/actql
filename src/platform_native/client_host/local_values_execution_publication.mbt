@@ -1103,7 +1103,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         select_placed=original.select_placed_task(publisher, intent, occurrence),
         compute_engine=original.compute,
       )
-      let stopped_source = match opened {
+      let mut stopped_source = match opened {
         Ok(_) => None
         Err(failure) => {
           let stopped = failure.take_closed_acquisition()
@@ -1176,6 +1176,8 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
       if saved is Err(issue) &&
         opened is Ok(work) &&
         work.start is FirstValuesStart(start) {
+        let start_fenced = work.access.base.primary
+          is Some(Start(NeedsOriginalReconciliation))
         let managed = match (work.access.source, issue) {
           (ManagedRelationFiles(owner, _), _) if work.placed_execution =>
             Some(owner)
@@ -1183,8 +1185,7 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
             ManagedRelationFiles(owner, _)
             | ManagedWholeRelationFiles(owner, _),
             _,
-          ) if work.access.base.primary
-            is Some(Start(NeedsOriginalReconciliation)) => Some(owner)
+          ) if start_fenced => Some(owner)
           (
             ManagedRelationFiles(owner, _),
             SourceSave(
@@ -1199,22 +1200,31 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
           _ => None
         }
         if managed is Some(managed) {
-          original.acquisition_failure = Some(
-            self.defer_late_source_failure(
-              operation,
-              {
-                start,
-                managed,
-                failure: None,
-                placed: work.placed_execution,
-                returned_source_credentials: work.returned_source_credentials,
-              },
-              publisher,
-              selection.original.reference,
-              run.compiled,
-              now,
-            ),
-          )
+          let source : NativeLocalFailedSourceWork = {
+            start,
+            managed,
+            failure: None,
+            placed: work.placed_execution,
+            returned_source_credentials: work.returned_source_credentials,
+          }
+          if start_fenced &&
+            !work.placed_execution &&
+            custody.val is None &&
+            work.close() {
+            original.work = None
+            stopped_source = Some(source)
+          } else {
+            original.acquisition_failure = Some(
+              self.defer_late_source_failure(
+                operation,
+                source,
+                publisher,
+                selection.original.reference,
+                run.compiled,
+                now,
+              ),
+            )
+          }
         }
       }
       { saved, stopped_source, content: custody.val, }
