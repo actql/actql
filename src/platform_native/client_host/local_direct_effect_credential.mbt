@@ -59,7 +59,7 @@ fn NativeLocalRunPolicyBinding::allow_direct_effect_in_original_read(
 }
 
 ///|
-fn NativeRegisteredCreateSubmission::with_direct_effect_operation_authority(
+fn NativeRegisteredCreateSubmission::prepare_direct_effect_grant(
   self : Self,
   operation : NativeLocalStoreOperation,
   policy : NativeLocalRunPolicyBinding,
@@ -67,7 +67,7 @@ fn NativeRegisteredCreateSubmission::with_direct_effect_operation_authority(
   authorize : (NativeLocalJournalCapture) -> Bool,
   primitives : @filesystem.LocalRootPrimitives?,
 ) -> Result[
-  (@credential_resource.NativeSourceReadCredentialIssuer, Int64, () -> Bool),
+  (@credential_resource.NativeInitialEffectGrant, () -> Bool),
   NativeDirectEffectTransportIssue,
 ] {
   let denied = DirectEffectAuthority(
@@ -120,7 +120,12 @@ fn NativeRegisteredCreateSubmission::with_direct_effect_operation_authority(
         primitives?,
       )
       .map_err(issue => DirectEffectAuthority(HostAttestationOriginal(issue)))
-      .map(issuer => {
+      .bind(issuer => {
+        issuer
+        .prepare_initial_effect_grant(scope, expires)
+        .map_err(issue => DirectEffectResource(CredentialExchangeOwner(issue)))
+      })
+      .map(grant => {
         // Issuer/key lending calls the Host. Account revocation or new ledger
         // ownership can occur before the credential claim or HTTP request.
         let current = () => {
@@ -135,7 +140,7 @@ fn NativeRegisteredCreateSubmission::with_direct_effect_operation_authority(
           })
           is Ok(true)
         }
-        (issuer, expires, current)
+        (grant, current)
       })
     }) {
     Ok(value) => value
@@ -210,19 +215,17 @@ async fn NativeRegisteredCreateSubmission::observe_direct_effect_mutation(
     @host.client_request_authority_scope_cid(first.request),
     first.definition_cid,
     async fn() noraise {
-      let (issuer, expires, current) = match
-        self.with_direct_effect_operation_authority(
+      let (grant, current) = match
+        self.prepare_direct_effect_grant(
           operation, policy, scope, dispatch_current, primitives,
         ) {
         Ok(value) => value
         Err(issue) => return Err(@effect.DefinitelyNotSent(issue))
       }
-      let result = issuer
+      let result = grant
         .observe_initial_effect_exchange(
-          scope,
           row.operation,
           @utf8.encode(row.request.body),
-          expires,
           current,
           exchange,
         )
@@ -323,21 +326,21 @@ async fn NativeRegisteredCreateSubmission::confirm_direct_effect_response(
     @host.client_request_authority_scope_cid(first.request),
     first.definition_cid,
     async fn() noraise {
-      let (issuer, expires, current) = match
-        self.with_direct_effect_operation_authority(
+      let (grant, current) = match
+        self.prepare_direct_effect_grant(
           operation, policy, scope, read_current, primitives,
         ) {
         Ok(value) => value
         Err(DirectEffectAuthority(issue)) => return Err(issue)
+        Err(DirectEffectResource(CredentialExchangeOwner(issue))) =>
+          return Err(HostAttestationCredential(issue))
         Err(_) => return Err(HostAttestationUnavailable)
       }
       match
-        issuer.observe_initial_effect_confirmation(
-          scope,
+        grant.observe_initial_effect_confirmation(
           read,
           { route: ExactPath, target, },
           body,
-          expires,
           current,
           exchange,
         ) {

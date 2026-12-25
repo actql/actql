@@ -225,15 +225,32 @@ pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
 }
 
 ///|
-/// Lend a signed, one-use credential for the Host's acknowledged initial
-/// mutation. The fixed operation and exact body are checked by the ordinary
-/// resource service. Its durable use remains the fence for repeat I/O.
-pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_exchange(
+pub struct NativeInitialEffectGrant {
+  database : @sqlite.Database
+  scope : NativeCredentialScope
+  grant : @credential.RemoteCredentialGrant
+}
+
+///|
+/// Sign and verify on the same original Read that lends the adopted key.
+/// The physical use is claimed by the existing exchange after that Read returns.
+pub fn NativeSourceReadCredentialIssuer::prepare_initial_effect_grant(
   self : Self,
   scope : NativeCredentialScope,
+  valid_until : Int64,
+) -> Result[NativeInitialEffectGrant, NativeCredentialResourceIssue] {
+  self
+  .sign_operation_grant(scope, 1, valid_until=Some(valid_until))
+  .map(pair => { database: self.database, scope, grant: pair.0, })
+}
+
+///|
+/// The fixed operation and exact body are checked by the ordinary resource
+/// service. Its durable use remains the fence for repeat I/O.
+pub async fn[Cause] NativeInitialEffectGrant::observe_initial_effect_exchange(
+  self : Self,
   operation : NativeCredentialOperation,
   body : Bytes,
-  valid_until : Int64,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
 ) -> Result[
@@ -244,26 +261,22 @@ pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_exc
     return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied)))
   }
   self.observe_initial_effect_operation_request(
-    scope,
     operation,
     FixedPath(operation.path),
     body,
-    valid_until,
     current,
     exchange,
   )
 }
 
 ///|
-/// A response-selected confirmation remains an ordinary declared read. Its
-/// caller lends the same adopted identity and a separate scoped one-use key.
-pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_confirmation(
+/// The response-selected confirmation uses the same retained grant scope and
+/// an ordinary declared read.
+pub async fn[Cause] NativeInitialEffectGrant::observe_initial_effect_confirmation(
   self : Self,
-  scope : NativeCredentialScope,
   operation : NativeCredentialOperation,
   target : @io.CredentialReadTarget,
   body : Bytes,
-  valid_until : Int64,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
 ) -> Result[
@@ -271,24 +284,20 @@ pub async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_con
   @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
 ] noraise {
   self.observe_initial_effect_operation_request(
-    scope,
     operation,
     DeclaredReadTarget(target),
     body,
-    valid_until,
     current,
     exchange,
   )
 }
 
 ///|
-async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_operation_request(
+async fn[Cause] NativeInitialEffectGrant::observe_initial_effect_operation_request(
   self : Self,
-  scope : NativeCredentialScope,
   operation : NativeCredentialOperation,
   target : NativeCredentialTargetSelection,
   body : Bytes,
-  valid_until : Int64,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
 ) -> Result[
@@ -298,12 +307,7 @@ async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_operati
   if !current() {
     return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied)))
   }
-  let grant = match
-    self.sign_operation_grant(scope, 1, valid_until=Some(valid_until)) {
-    Ok((grant, _)) => grant
-    Err(issue) =>
-      return Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(issue)))
-  }
+  let grant = self.grant
   let grant_cid = @credential.credential_grant_cid(grant)
   let service = match
     install_native_credential_resource_service_with_clock(
@@ -328,8 +332,8 @@ async fn[Cause] NativeSourceReadCredentialIssuer::observe_initial_effect_operati
   observe_native_owned_credential_exchange(
     service,
     RemoteGrant(grant),
-    scope.dispatch_request_cid,
-    RemoteScope(scope),
+    self.scope.dispatch_request_cid,
+    RemoteScope(self.scope),
     target,
     body,
     current,
