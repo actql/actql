@@ -16,6 +16,10 @@ test "SourceView watermark policy retains fixed and prefix threshold controls" {
         assert_eq(publication_policy_source_count(policy), 1)
         assert_eq(publication_policy_watermark_count(policy), 1)
         assert_true(policy.unknown_provenance)
+        assert_eq(
+          model_input_policy_at_fixture_result(program).unknown_provenance,
+          parameter,
+        )
         let retained = publication_policy_watermark_at(policy, 0).unwrap()
         assert_eq(retained.step, 2)
         match retained.threshold {

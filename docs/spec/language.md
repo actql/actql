@@ -9129,9 +9129,11 @@ attributing the value to every input in the Program. An unknown classification
 does not by itself invalidate ordinary algebra; it does not confer permission to
 dispatch either. Egress still requires admission under the applicable destination
 data-handling contract and current Host policy. An explicit literal written
-in the Program is not by itself a reason to refuse Model egress. It contributes
-no classification to that decision and does not change the classification,
-identity or publication eligibility of a Result. Model egress still rejects a
+in the Program is not by itself a reason to refuse Model egress. This applies to
+literal cells, selection counts, offsets, window distances, watermarks, and
+fixed names emitted as values. These literals contribute no classification to
+that decision and do not change the classification, identity or publication
+eligibility of a Result. Model egress still rejects a
 contributing Source, runtime-bound Parameter (including a Source Request field
 bound to a Parameter), or other required value with unknown provenance or
 classification. The Model's classification, region, retention and training-use

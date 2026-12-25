@@ -11,6 +11,10 @@ test "SourceView unpivot retains labels and repeated occurrences with expansion 
     assert_eq(publication_policy_source_count(policy), 1)
     assert_eq(publication_policy_unpivot_count(policy), 1)
     assert_true(policy.unknown_provenance)
+    assert_eq(
+      model_input_policy_at_fixture_result(program).unknown_provenance,
+      false,
+    )
     let retained = publication_policy_unpivot_at(policy, 0).unwrap()
     assert_eq(retained.step, 0)
     let count = if columns == "[\"extra\"]" { 1 } else { 2 }

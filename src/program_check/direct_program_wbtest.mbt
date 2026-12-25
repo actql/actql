@@ -189,6 +189,14 @@ fn checked_direct_program_fixture(
         )
       }
     } else if generated_rows != "" {
+      let text = if generated_rows.contains("$param") {
+        text.replace(
+          old="\"stages\":",
+          new="\"params\":{\"generated\":{\"type\":\"number\",\"default\":1}},\"stages\":",
+        )
+      } else {
+        text
+      }
       text.replace(
         old="\"steps\":[",
         new="\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":" +
@@ -306,6 +314,14 @@ fn checked_direct_program_fixture(
         navigation
       }
     } else if analytic_body != "" {
+      let text = if analytic_body.contains("$param") {
+        text.replace(
+          old="\"stages\":",
+          new="\"params\":{\"distance\":{\"type\":\"number\",\"default\":1}},\"stages\":",
+        )
+      } else {
+        text
+      }
       text.replace(
         old="\"steps\":[",
         new="\"steps\":[{\"distinct\":[\"id\"]},{\"analytic\":" +
@@ -685,6 +701,11 @@ test "values policy preserves authored provenance without attributing unused sou
       assert_eq(publication_policy_classification(policy), @environment.Unknown)
       assert_true(policy.unknown_provenance)
       assert_eq(source_execution_count(program), 5)
+      if mixed {
+        let model = model_input_policy_at_fixture_result(program)
+        assert_false(model.unknown_provenance)
+        assert_eq(publication_policy_source_count(model), 1)
+      }
       if !mixed {
         let writer = @encode.writer(10000, 100, 10)
         emit_publication_source_policy(policy, writer)
@@ -1049,10 +1070,33 @@ test "direct SourceView take retains selection controls and owned policy" {
     assert_true(publication_policy_slice_at(policy, -1) is None)
     assert_true(publication_policy_slice_at(policy, 1) is None)
     assert_eq(publication_policy_classification(policy), @environment.Unknown)
+    assert_eq(
+      model_input_policy_at_fixture_result(program).unknown_provenance,
+      count.contains("$param"),
+    )
     let writer = @encode.hashing_writer(10000, 100, 10)
     emit_publication_source_policy(policy, writer)
     assert_eq("sha256:" + @encode.finish_hash(writer), policy.cid)
   }
+}
+
+///|
+test "a bound OFFSET retains unknown Model provenance beside a literal LIMIT" {
+  let program = checked_direct_program_fixture(
+    take="{\"count\":1,\"offset\":{\"$param\":\"limit\"}}",
+  )
+  assert_true(model_input_policy_at_fixture_result(program).unknown_provenance)
+}
+
+///|
+test "a bound VALUES cell keeps mixed Source Model provenance unknown" {
+  let program = checked_direct_program_fixture(
+    generated_rows="[{\"id\":{\"$param\":\"generated\"}}]",
+    mix_generated=true,
+  )
+  let model = model_input_policy_at_fixture_result(program)
+  assert_true(model.unknown_provenance)
+  assert_eq(publication_policy_source_count(model), 1)
 }
 
 ///|

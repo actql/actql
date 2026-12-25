@@ -53,3 +53,27 @@ test "a typed runtime Parameter still needs provenance at a Model input" {
   )
   assert_eq(budget.work, 0)
 }
+
+///|
+fn model_input_policy_at_fixture_result(
+  program : CheckedProgram,
+) -> PublicationSourcePolicy raise {
+  let unit = program.units[0]
+  let result = @context.publication_row_limit_result(unit.publication_rows[0])
+  let walk : InferInputWalk = {
+    producers: [],
+    seen: Map([]),
+    result_dependencies: [],
+    seen_result_dependencies: Map([]),
+    receiving_import: None,
+    closed_local: false,
+    has_models: false,
+  }
+  prepare_target_source_policy(
+    unit,
+    0,
+    @publication.target(@publication.port_result(result.port)),
+    { work: 1000000, bytes: 100000, nodes: 10000, depth: 100, },
+    infer_input=Some(walk),
+  ).unwrap()
+}

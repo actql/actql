@@ -8,6 +8,16 @@ test "SourceView analytic publication retains exact calls and control provenance
       ("{\"fn\":\"row_number\"}", "", false),
       ("{\"fn\":\"lag\",\"expr\":\"id\"}", "", true),
       ("{\"fn\":\"lag\",\"expr\":\"id\",\"offset\":0}", "", true),
+      ("{\"fn\":\"lead\",\"expr\":\"id\",\"offset\":2}", "", true),
+      ("{\"fn\":\"ntile\",\"buckets\":2}", "", true),
+      (
+        "{\"fn\":\"lead\",\"expr\":\"id\",\"offset\":{\"$param\":\"distance\"}}",
+        "", true,
+      ),
+      (
+        "{\"fn\":\"count\"}", ",\"frame\":{\"start\":\"current_row\",\"end\":{\"following\":{\"$param\":\"distance\"}}}",
+        true,
+      ),
       ("{\"fn\":\"sum\",\"expr\":\"id\"}", "", false),
       ("{\"fn\":\"count\",\"expr\":\"1\",\"filter\":\"FALSE\"}", "", true),
       (
@@ -17,7 +27,9 @@ test "SourceView analytic publication retains exact calls and control provenance
     ] {
     let frame = if frame == "" &&
       !call.contains("row_number") &&
-      !call.contains("lag") {
+      !call.contains("lag") &&
+      !call.contains("lead") &&
+      !call.contains("ntile") {
       ",\"frame\":{\"start\":\"unbounded_preceding\",\"end\":\"current_row\"}"
     } else {
       frame
@@ -35,6 +47,10 @@ test "SourceView analytic publication retains exact calls and control provenance
     assert_eq(publication_policy_source_count(policy), 1)
     let retained = publication_policy_analytic_at(policy, 0).unwrap()
     assert_eq(retained.unknown_provenance, missing)
+    assert_eq(
+      model_input_policy_at_fixture_result(program).unknown_provenance,
+      call.contains("$param") || frame.contains("$param"),
+    )
     assert_eq(retained.step, 1)
     guard @pipeline.step_at(program.units[0].pipeline, 1).unwrap().operation
       is @pipeline.Unary(operation) else {

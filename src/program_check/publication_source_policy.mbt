@@ -503,6 +503,14 @@ pub fn emit_publication_source_policy(
 }
 
 ///|
+fn publication_authored_value_unknown(
+  model_egress : Bool,
+  authored_literal : Bool,
+) -> Bool {
+  !model_egress || !authored_literal
+}
+
+///|
 // Field leaves inherit the retained input provenance. An authored literal is
 // neutral only at the Model input edge. Every other leaf still needs admitted
 // provenance. Charge every node even after finding an unknown contribution.
@@ -517,7 +525,9 @@ fn publication_expression_unknown(
     if @typing.child_count(expression, node) == Some(0) {
       match @typing.node_form(expression, node).unwrap() {
         Expression("field" | "join_field", _) => ()
-        Expression("literal" | "typed_literal", _) if model_egress => ()
+        Expression("literal" | "typed_literal", _) =>
+          missing = missing ||
+            publication_authored_value_unknown(model_egress, true)
         _ => missing = true
       }
     }
@@ -890,7 +900,17 @@ fn prepare_target_source_policy(
             }
             1
           }
-          @pipeline.Values(_) | @pipeline.TimeSeries(_) => {
+          @pipeline.Values(values) => {
+            identity_charge(budget, 1)
+            generators.push({ step: index, operation: step.operation, })
+            // The checked binding inventory keeps whole-cell Parameters
+            // separate from admitted literals, even after runtime binding.
+            let literals = @values.pending_binding_cell_at(values, 1) is None
+            unknown = unknown ||
+              publication_authored_value_unknown(model_egress, literals)
+            0
+          }
+          @pipeline.TimeSeries(_) => {
             identity_charge(budget, 1)
             generators.push({ step: index, operation: step.operation, })
             unknown = true
@@ -921,17 +941,23 @@ fn prepare_target_source_policy(
                   raise ForeignOwner
                 }
                 watermarks.push({ step: index, operation, threshold, })
-                unknown = true
+                let literal = threshold
+                  is (FixedThreshold(_) | PrefixSkew(Literal(_), ..))
+                unknown = unknown ||
+                  publication_authored_value_unknown(model_egress, literal)
               }
               TopK | TopKBy => {
                 identity_charge(budget, 1)
                 guard @relation.top_k_count(operation) is Some(count) else {
                   raise ForeignOwner
                 }
-                // Selection counts lack an admitted value classification.
-                // Keep the exact operation to distinguish global/partitioned k.
+                // Keep the exact operation to distinguish global and partitioned k.
                 top_ks.push({ step: index, operation, count, })
-                unknown = true
+                unknown = unknown ||
+                  publication_authored_value_unknown(
+                    model_egress,
+                    count is Literal(_),
+                  )
               }
               Unnest => {
                 identity_charge(budget, 1)
@@ -958,9 +984,9 @@ fn prepare_target_source_policy(
                   raise ForeignOwner
                 }
                 unpivots.push({ step: index, operation, })
-                // The authored field-reference labels become output values.
-                // Their spelling alone supplies no classification attestation.
-                unknown = true
+                // These fixed field-reference labels become output values.
+                unknown = unknown ||
+                  publication_authored_value_unknown(model_egress, true)
               }
               Lag => {
                 identity_charge(budget, 1)
@@ -969,9 +995,11 @@ fn prepare_target_source_policy(
                   raise ForeignOwner
                 }
                 lags.push({ step: index, operation, field, output, offset, })
-                // An explicit or defaulted navigation distance is a value, not
-                // an admitted classification. Preserve all input provenance too.
-                unknown = true
+                unknown = unknown ||
+                  publication_authored_value_unknown(
+                    model_egress,
+                    offset is Literal(_),
+                  )
               }
               Analytic => {
                 guard @relation.analytic(operation) is Some(analytic) else {
@@ -992,7 +1020,12 @@ fn prepare_target_source_policy(
                   for boundary in [frame.start, frame.end] {
                     identity_charge(budget, 1)
                     match boundary {
-                      Preceding(_) | Following(_) => missing = true
+                      Preceding(offset) | Following(offset) =>
+                        missing = missing ||
+                          publication_authored_value_unknown(
+                            model_egress,
+                            offset is Literal(_),
+                          )
                       UnboundedPreceding | CurrentRow | UnboundedFollowing => ()
                     }
                   }
@@ -1001,7 +1034,12 @@ fn prepare_target_source_policy(
                   identity_charge(budget, 1)
                   match
                     @relation.analytic_call_at(analytic, call).unwrap().function {
-                    Lag(..) | Lead(..) | Ntile(_) => missing = true
+                    Lag(offset~, ..) | Lead(offset~, ..) | Ntile(offset) =>
+                      missing = missing ||
+                        publication_authored_value_unknown(
+                          model_egress,
+                          offset is Literal(_),
+                        )
                     Aggregate(aggregate) =>
                       if @relation.aggregate_delimiter(aggregate) is Some(_) ||
                         @relation.aggregate_fraction(aggregate) is Some(_) ||
@@ -1117,7 +1155,9 @@ fn prepare_target_source_policy(
                   is Some(@relation.Take(count~, offset~)) else {
                   raise ForeignOwner
                 }
-                unknown = true
+                let literals = count is Literal(_) && offset is Literal(_)
+                unknown = unknown ||
+                  publication_authored_value_unknown(model_egress, literals)
                 slices.push({ step: index, operation, count, offset, })
               }
               Filter | AssertRows =>
@@ -1302,7 +1342,12 @@ fn prepare_target_source_policy(
             identity_charge(budget, 1)
             let missing = match @event.options(operation) {
               ToEvents | Dedupe(_) => false
-              Watermark(_, _) | Session(_) => true
+              Watermark(threshold, _) =>
+                publication_authored_value_unknown(
+                  model_egress,
+                  threshold is FixedThreshold(_),
+                )
+              Session(_) => true
             }
             carrier_steps.push({
               step: index,

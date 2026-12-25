@@ -83,15 +83,24 @@ function configureGuide(classification?: 'unknown') {
   };
 }
 
+const guideRows = [{
+  id: '001Acme', notes: 'Evaluating a competitor; usage down since June.',
+  active_users: '4', trend: 'down',
+  risk: {input_key: {id: '001Acme'}, outcome: 'ok',
+    value: {level: 'high', reason: 'falling usage and a competitor evaluation'}},
+}];
+
 test('Salesforce/Snowflake Mock guide JOIN and INFER accept predicates written as literals', async () => {
   await withMockClient(async client => {
-    const result = await rows(client, guide, 'mock-infer-guide');
-    assert.deepEqual(result, [{
-      id: '001Acme', notes: 'Evaluating a competitor; usage down since June.',
-      active_users: '4', trend: 'down',
-      risk: {input_key: {id: '001Acme'}, outcome: 'ok',
-        value: {level: 'high', reason: 'falling usage and a competitor evaluation'}},
-    }]);
+    assert.deepEqual(await rows(client, guide, 'mock-infer-guide'), guideRows);
+  }, {configure: configureGuide()});
+});
+
+test('Salesforce/Snowflake Mock INFER accepts a literal LIMIT from the Program', async () => {
+  const limited = guide.replace('\n|> INFER', '\n|> LIMIT 5000\n|> INFER');
+  assert.notEqual(limited, guide);
+  await withMockClient(async client => {
+    assert.deepEqual(await rows(client, limited, 'mock-infer-guide-limit'), guideRows);
   }, {configure: configureGuide()});
 });
 
