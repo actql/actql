@@ -164,12 +164,16 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
           }
         }
         if document.discard_path() {
-          document.projection.unwrap().discarded_text += cursor.decoded_utf8_bytes(span)
+          document.projection.unwrap().discarded_text += cursor.decoded_utf8_bytes(
+            span,
+          )
         }
         parent.key = Some((text, span))
         parent.phase = BeforeColon
       } else if document.discard_value {
-        document.projection.unwrap().discarded_text += cursor.decoded_utf8_bytes(span)
+        document.projection.unwrap().discarded_text += cursor.decoded_utf8_bytes(
+          span,
+        )
         document.discard_child(
           span.start_byte,
           self.projection_window.unwrap().retired_bytes,
@@ -307,7 +311,8 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
             projection.item = Some(node)
             let window = self.projection_window.unwrap()
             window.retired_nodes += self.nodes - projection.element_start
-            window.retired_bytes += self.byte_offset - projection.consumed_through
+            window.retired_bytes += self.byte_offset -
+              projection.consumed_through
             projection.consumed_through = self.byte_offset
             yielded = true
           } else {
@@ -394,7 +399,10 @@ fn JsonDocument::finish_scalar(
 ) -> Unit {
   let parser = document.parser
   if document.discard_value {
-    document.discard_child(start.byte, parser.projection_window.unwrap().retired_bytes)
+    document.discard_child(
+      start.byte,
+      parser.projection_window.unwrap().retired_bytes,
+    )
   } else {
     document.completed = Some({ value, span: parser.span(start), })
   }

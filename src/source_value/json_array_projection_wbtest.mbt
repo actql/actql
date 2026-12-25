@@ -182,6 +182,9 @@ test "pruned JSON siblings keep duplicate key and array refusal coordinates" {
     fail("duplicate in discarded array passed")
   }
   assert_eq(issue.issue, DuplicateKey("a"))
-  assert_eq(issue.path, Some(FixedArray::from_array([Key("skip"), Index(1), Key("a")])))
+  assert_eq(
+    issue.path,
+    Some(FixedArray::from_array([Key("skip"), Index(1), Key("a")])),
+  )
   assert_true(json_projected_discarded_envelope(cursor) is None)
 }
