@@ -338,7 +338,6 @@ async function openProjectCalendarFixture(t: TestContext, label: string,
   initialAliases: readonly string[] = ['work_calendar']) {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-project-',
     label});
-  t.after(() => scratch.close());
   const directory = join(scratch.path, 'store');
   const token = 'calendar-project-test-token';
   const provider = await openHttpsExchangeFixture(t, {
@@ -352,6 +351,7 @@ async function openProjectCalendarFixture(t: TestContext, label: string,
       return {body: pages[cursor === undefined ? 0 : 1]};
     }}],
   });
+  t.after(() => scratch.close());
   const requests = () => provider.seen().map(request => request.query.pageToken ?? null);
   const connection = {connector: 'calendar', api_origin: provider.origin, ca_path: provider.caPath,
     credentials: {token: {path: './calendar.token'}}};
