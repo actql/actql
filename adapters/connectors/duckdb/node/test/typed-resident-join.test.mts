@@ -63,6 +63,13 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         }), current);
       };
     const physicalCompute = ports.bindCooperativeDuckDBCompute(limits);
+    const observeResultQueries = (queries: string[]): typeof physicalCompute =>
+      (memory, rows, bytes, charge, execute, current, start) =>
+        physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
+          (...args) => {
+            if (/^\s*SELECT\b/iu.test(args[0].sql)) queries.push(args[0].sql);
+            return command(...args);
+          }, commit), current, start);
     const run = (allowRight: boolean, nativeMilliseconds: bigint, current: () => boolean,
       compute: typeof physicalCompute, document = program, leftPlanning = '', observeRelease?: () => Promise<boolean>,
       sourceCurrent?: () => boolean, beforeRightRead?: () => Promise<void>, stopTask = -1) => moon.cooperativeJoinSourcesFixture(
@@ -111,20 +118,21 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
       } finally { openFailure.mock.restore(); }
     });
     const duckdbResultQueries: string[] = [];
+    const recordDuckDBResults = observeResultQueries(duckdbResultQueries);
     let physicalCalls = 0;
-    const result = await run(true, 1n, () => true, (memory, rows, bytes, charge, execute, current, start) => {
+    const result = await run(true, 1n, () => true, (...args) => {
       physicalCalls += 1;
-      return physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
-        (...args) => {
-          if (/^\s*SELECT\b/iu.test(args[0].sql)) duckdbResultQueries.push(args[0].sql);
-          return command(...args);
-        }, commit), current, start);
+      return recordDuckDBResults(...args);
     });
-    // Only the filtered left branch can run in DuckDB. The JOIN followed by ORDER BY runs locally.
-    assert.equal(physicalCalls, 1);
-    assert.deepEqual(duckdbResultQueries, [
-      'SELECT "id" AS "id", "amount" AS "amount" FROM "main"."owned_input" WHERE CAST("id" AS DOUBLE) >= ?',
-    ]);
+    // The bounded JOIN with stable ordering is task 2 and the independent FILTER is task 3.
+    assert.equal(physicalCalls, 2);
+    assert.equal(duckdbResultQueries.length, 2);
+    assert.match(duckdbResultQueries[0], /INNER JOIN/u);
+    assert.ok(duckdbResultQueries[0].endsWith(
+      'ORDER BY "l"."c1" DESC NULLS LAST, "l"."c0" ASC NULLS LAST, "r"."c0" ASC NULLS LAST, ' +
+      'l."__ordinal" ASC, r."__ordinal" ASC'));
+    assert.equal(duckdbResultQueries[1],
+      'SELECT "id" AS "id", "amount" AS "amount" FROM "main"."owned_input" WHERE CAST("id" AS DOUBLE) >= ?');
     assert.deepEqual(JSON.parse(result), [
       {name: 'left', rows: [{id: 1, amount: 11}, {id: 2, amount: 22}],
         logical_cid: 'sha256:e9144ba1f954a0fdd13cea638c1ee1de194a7676ea77e2352cda65710e6ab15a',
@@ -186,7 +194,7 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
             assert.deepEqual({called, computeOpens}, {called: 1, computeOpens: opens});
             assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
             assert.deepEqual(JSON.parse(observed), {
-              failed_task: 3, compute_attempts: opens, attempts_preserved: true, closed: true, settled: true,
+              failed_task: 2, compute_attempts: opens, attempts_preserved: true, closed: true, settled: true,
             });
           } finally { open.mock.restore(); }
         });
@@ -195,7 +203,9 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
     await t.test('a failed DuckDB close releases the same work without executing it again', async () => {
       const observe = Promise.withResolvers<boolean>();
       const close = DuckDBInstance.prototype.closeSync;
-      let first: DuckDBInstance | undefined, failures = 0, closes = 0, queries = 0, physicalCalls = 0;
+      let first: DuckDBInstance | undefined, failures = 0, closes = 0, physicalCalls = 0;
+      const queries: string[] = [];
+      const recordQueries = observeResultQueries(queries);
       let intercept = false;
       const closeFault = t.mock.method(DuckDBInstance.prototype, 'closeSync', function (this: DuckDBInstance) {
         if (intercept && first === undefined) {
@@ -210,25 +220,24 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         }
       });
       try {
-        const result = await run(true, 1n, () => true, async (memory, rows, bytes, charge, execute, current, start) => {
+        const result = await run(true, 1n, () => true, (...args) => {
           intercept = true;
           physicalCalls += 1;
-          return physicalCompute(memory, rows, bytes, charge, (begin, command, commit) => execute(begin,
-            (...args) => {
-              if (/^\s*SELECT\b/iu.test(args[0].sql)) queries += 1;
-              return command(...args);
-            }, commit), current, start);
+          return recordQueries(...args);
         }, program, '', () => observe.promise);
         assert.deepEqual(JSON.parse(result), {pending: true, closed: true, settled: true});
-        assert.deepEqual({physicalCalls, queries, failures, closes}, {physicalCalls: 1, queries: 1, failures: 1, closes: 1});
+        assert.deepEqual({physicalCalls, failures, closes}, {physicalCalls: 1, failures: 1, closes: 1});
+        assert.deepEqual(queries, [duckdbResultQueries[0]]);
       } finally { closeFault.mock.restore(); }
     });
     await t.test('a completed DuckDB task keeps its holding until the original release succeeds', async () => {
       const readsBefore = readPaths.length;
       let physicalCalls = 0, releaseCalls = 0;
+      const queries: string[] = [];
+      const recordQueries = observeResultQueries(queries);
       const observed = await run(true, 1n, () => true, async (...args) => {
         const first = physicalCalls++ === 0;
-        const result = await physicalCompute(...args);
+        const result = await recordQueries(...args);
         if (!first) return result;
         assert.equal(result.completed, true);
         return {...result, release() {
@@ -240,7 +249,8 @@ test('Local and DuckDB select the same Named Results from two DuckDB files', asy
         outputs: JSON.parse(result), compute_attempts: 1, attempts_preserved: true,
         pending: true, closed: true, settled: true,
       });
-      assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 1, releaseCalls: 2});
+      assert.deepEqual({physicalCalls, releaseCalls}, {physicalCalls: 2, releaseCalls: 2});
+      assert.deepEqual(queries, duckdbResultQueries);
       assert.deepEqual(readPaths.slice(readsBefore), [left, right]);
     });
     await t.test('captured DuckDB branches feed TopK and deduplication into the same Result graph', async () => {
