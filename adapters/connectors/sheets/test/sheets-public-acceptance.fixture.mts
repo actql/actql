@@ -41,7 +41,7 @@ type ApiOptions = NonNullable<Parameters<typeof httpsFixture>[1]>;
 type Fault = NonNullable<ApiOptions['faults']>[number];
 type ApprovalPolicy = 'delegate' | 'allow' | 'deny';
 type InstallationOptions = Readonly<{
-  faults?: readonly Fault[]; commit?: ApprovalPolicy; rangeCommand?: RangeCommand;
+  faults?: readonly Fault[]; commit?: ApprovalPolicy; rangeCommand?: RangeCommand; maxValueNodes?: number;
 }>;
 type ReplayRefusal = 'different-principal' | 'different-account' | 'different-root' | 'changed-profile';
 type RouteState = Parameters<typeof sheetsRoutes>[0];
@@ -105,6 +105,7 @@ const owner = userInfo().username;
 const resumeLeaseMs = 10000;
 const pollIntervalMs = 25;
 const outcomePolls = 400;
+const gridPageRows = 100;
 // A busy first resume schedules the existing retry after leaseMs + 100.
 // Give that retry the same outcome-observation window as an immediate resume.
 const resumedOutcomePolls = outcomePolls + Math.ceil((resumeLeaseMs + 100) / pollIntervalMs);
@@ -165,7 +166,7 @@ const settled = (execution: Execution) => until(async () => {
 });
 
 async function installation(t: TestContext, {faults = [], commit = 'delegate',
-  rangeCommand = false}: InstallationOptions = {}) {
+  rangeCommand = false, maxValueNodes = 1}: InstallationOptions = {}) {
   const state: FixtureState = {appended: [], ...(rangeCommand ? {rangeCommand, updated: [], cleared: []} : {})};
   const observations: [name: Parameters<LocalRunObserver>[0], detail: Parameters<LocalRunObserver>[1]][] = [];
   const observe: LocalRunObserver = (name, detail) => { observations.push([name, detail]); };
@@ -193,11 +194,11 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
   const sourceProfilePath = join(root, 'source.json'), effectProfilePath = join(root, 'effect.json');
   const sourceProfile = {...base, version: SHEETS_SOURCE_VERSION, ...(rangeCommand ? {rangeCommand} : {}),
     limits: {maxResponseBytes: 2_000_000, maxTotalResponseBytes: 2_000_000,
-      maxNodes: 200_000, maxDepth: 32, maxRows: 100, maxPages: 1, maxRequests: 1, perPage: 100,
+      maxNodes: 200_000, maxDepth: 32, maxRows: gridPageRows, maxPages: 1, maxRequests: 1, perPage: gridPageRows,
       maxRequestBytes: 300_000, maxCursorBytes: 1, maxIdentityBytes: rangeCommand ? 71 : 1,
-      maxTargetBytes: 2048, maxValueNodes: 1, maxValueTextBytes: 2_000_000,
-      maxRowsWireBytes: 12_000_000 + 100 * (6 * columns.reduce((n, column) => n + column.name.length, 0) +
-        4 * columns.length + 3) + 2, maxRowsWireNodes: 1 + 100 * (columns.length + 1), maxRowsWireDepth: 4,
+      maxTargetBytes: 2048, maxValueNodes, maxValueTextBytes: 2_000_000,
+      maxRowsWireBytes: 12_000_000 + gridPageRows * (6 * columns.reduce((n, column) => n + column.name.length, 0) +
+        4 * columns.length + 3) + 2, maxRowsWireNodes: 1 + gridPageRows * (columns.length + 1), maxRowsWireDepth: 4,
       maxDeclarationBytes: 65536, maxDeclarationNodes: 8192, maxSecretBytes: 65536, maxCaBytes: 16384}};
   await writeFile(sourceProfilePath, JSON.stringify(sourceProfile));
   await writeFile(effectProfilePath, JSON.stringify({...base, version: SHEETS_EFFECT_VERSION,
@@ -281,8 +282,17 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     return local ? openLocal(true) : openRemote(true);
   }
 
-  async function openRead(local: boolean): Promise<Client> {
-    return local ? (await openLocal(false)).client : (await openRemote(false)).as('owner-token');
+  async function openRead(local: boolean) {
+    if (local) {
+      const {client} = await openLocal(false);
+      return {client, close: () => client.close()};
+    }
+    const remote = await openRemote(false);
+    const client = await remote.as('owner-token');
+    return {client, close: async () => {
+      await client.close();
+      await remote.close();
+    }};
   }
   return {api, state, publish, openEffect, openRead, root, observations,
     async replayInNewProcess(ref: RunReference, expectedStatus: RunState['status'], expectedRows?: readonly unknown[],
@@ -697,11 +707,12 @@ test('Sheets read uses the installed public Local and HTTPS owners and retained 
     [true, undefined, expectedRows], [false, undefined, expectedRows],
     [true, blankGridRows, []], [false, blankGridRows, []],
   ] as const) {
-    const setup = await installation(t);
+    // Each selected scalar cell uses one node in the page's checked values.
+    const setup = await installation(t, {maxValueNodes: gridPageRows * columns.length});
     setup.state.gridRows = gridRows;
     await setup.publish(false);
     assert.equal(setup.api.seen().length, 1, 'publication checks numeric sheet identity once');
-    const client = await setup.openRead(local);
+    const {client, close} = await setup.openRead(local);
     assert.equal(setup.api.seen().length, 1, 'Host loading does not acquire Source data');
     const submissionRef = client.newSubmission({nonce: 'read-once'});
     let execution;
@@ -719,16 +730,37 @@ test('Sheets read uses the installed public Local and HTTPS owners and retained 
     assert.deepEqual(await execution.result('answer').all(), expected);
     assert.deepEqual(await execution.result('answer').all(), expected);
     const again = await client.startSource(readProgram, {format: 'json', submissionRef});
+    assert.deepEqual(again.ref, execution.ref);
     assert.deepEqual(await again.result('answer').all(), expected);
     assert.equal(setup.api.seen().filter(item => item.pathname.endsWith(':getByDataFilter')).length, 1);
+    await close();
+    const requests = setup.api.seen().length;
+    await setup.replayInNewProcess(execution.ref, 'succeeded', expected);
+    assert.equal(setup.api.seen().length, requests);
   }
+});
+
+test('Sheets grid refuses a page that exceeds its explicit one-cell value allowance', async t => {
+  const setup = await installation(t, {maxValueNodes: 1});
+  await setup.publish(false);
+  const {client} = await setup.openRead(true);
+  const execution = await client.startSource(readProgram, {format: 'json',
+    submissionRef: client.newSubmission({nonce: 'grid-value-node-limit'})});
+  const state = await settled(execution);
+  assert.equal(state.status, 'failed', JSON.stringify(state));
+  assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_EXECUTION_LIMIT',
+    message: 'Source read exceeded its response capacity'});
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  assert.equal(setup.api.seen().filter(item => item.pathname.endsWith(':getByDataFilter')).length, 1);
+  assert.equal(setup.state.appended.length, 0);
 });
 
 test('Sheets evaluated formula errors fail the public read without publishing NULL rows', async t => {
   const setup = await installation(t);
   setup.state.gridRows = errorGridRows;
   await setup.publish(false);
-  const client = await setup.openRead(false);
+  const {client} = await setup.openRead(false);
   const execution = await client.startSource(readProgram, {format: 'json',
     submissionRef: client.newSubmission({nonce: 'formula-error'})});
   const state = await settled(execution);
