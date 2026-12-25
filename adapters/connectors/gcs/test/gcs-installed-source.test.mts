@@ -265,7 +265,15 @@ test(`public ${entrance} GCS selector metadata remains protected without namespa
 });
 test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation with zero credential calls`, async t => {
   const value = await fixture(t);
-  const client = await connectFixture(t, entrance, value, {lookup: false});
+  let requests = 0;
+  await mockGcsProvider(t, value, (_, reply) => {
+    requests++;
+    reply.writeHead(500).end();
+  });
+  let cold: ConfiguredHostFixture | undefined;
+  const client = await connectFixture(t, entrance, value, {lookup: false, onConfigured: input => {cold = input;}});
+  const expectedColumns = [{name: 'name', contract: {type: 'string', nullable: false}}];
+  const originals = [];
   for (const [format, source] of [
     ['sql', 'SELECT f.name FROM LIST_FILES(docs.files, paths => ARRAY<STRING>[]) AS f |> RESULT files'],
     ['aql-text', 'FROM LIST_FILES(docs.files, paths => ARRAY<STRING>[]) AS f |> SELECT f.name |> RESULT files'],
@@ -278,12 +286,14 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     const state: Awaited<ReturnType<typeof execution.wait>> =
       await execution.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(state.status, 'succeeded', inspect(state, {depth: 8}));
-    const expectedColumns = [{name: 'name', contract: {type: 'string', nullable: false}}];
-    assert.deepEqual((await execution.result('files').describe()).columns, expectedColumns);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    const description = await execution.result('files').describe();
+    assert.deepEqual(description.columns, expectedColumns);
     assert.deepEqual(await execution.result('files').all(), []);
     const attached = await client.attach(execution.ref);
     assert.deepEqual((await attached.result('files').describe()).columns, expectedColumns);
     assert.deepEqual(await attached.result('files').all(), []);
+    originals.push({ref: execution.ref, description});
   }
   for (const source of [
     'SELECT name FROM LIST_FILES(docs.unknown, paths => ARRAY<STRING>[])',
@@ -294,6 +304,20 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     await assert.rejects(client.startSource(source, {format: 'sql'}), {code: 'SubmissionNotAccepted'});
   }
   assert.equal(value.secretCalls(), 0, 'empty exact selection performs no GCS operation');
+  assert.equal(requests, 0);
+  assert.ok(cold);
+  for (const close of value.closers.splice(0).reverse()) await close();
+  for (const {ref, description} of originals) {
+    const reopened = readColdGcsResult(cold, ref);
+    assert.notEqual(reopened.pid, process.pid);
+    assert.deepEqual(reopened.ref, ref);
+    assert.equal(reopened.state, 'succeeded');
+    assert.equal(reopened.control?.physical_stop, 'confirmed');
+    assert.deepEqual(reopened.description, description);
+    assert.deepEqual(reopened.rows, []);
+    assert.equal(reopened.credentialReads, 0);
+  }
+  assert.equal(requests, 0);
 });
 
 for (const [scenario, outcome] of [

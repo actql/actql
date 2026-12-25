@@ -877,6 +877,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Ok(value) => value
     Err(issue) => return Err(Row(issue))
   }
+  if file_listing is Some(_) && @row_source_host.row_run_listing_complete(run) {
+    guard current() else { return Err(SourceNotCurrent) }
+    return @row_source_host.finish_row_run(run).map_err(issue => Row(issue))
+  }
   let (driver, response_capacity) : (
     InstalledHttpSourceDriver[CodecIssue],
     InstalledHttpSourceResponseCapacity[CodecIssue]?,
