@@ -59,11 +59,11 @@ test "Native fresh preparation retains strict typed Environment admission" {
     }
     assert_eq(mismatched, "InvalidLocalCheckEnvironment")
     let admitted = local_command_check_environment(
-      operation, child, explain_update_environment_wire, "sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b",
+      operation, child, explain_update_environment_wire, explain_update_environment_cid,
     ).unwrap()
     assert_eq(
       @checked.checking_environment_cid(admitted),
-      "sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b",
+      explain_update_environment_cid,
     )
   }
 }
@@ -84,7 +84,7 @@ test "Native original Environment selects text-time only when a Policy is instal
   )
 
   let without_policy = local_admitted_check_environment(
-    explain_update_environment_wire, "sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b",
+    explain_update_environment_wire, explain_update_environment_cid,
   ).unwrap()
   assert_false(
     @checked.checking_environment_profile_selection(without_policy).expressions.text_time,

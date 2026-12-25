@@ -1,7 +1,7 @@
 ///|
 test "Native default checking retains the shipped numeric profile" {
   let environment = local_admitted_check_environment(
-    explain_update_environment_wire, "sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b",
+    explain_update_environment_wire, explain_update_environment_cid,
   ).unwrap()
   assert_eq(
     @checked.checking_environment_profile_selection(environment).numeric_profile_cid,
@@ -12,7 +12,7 @@ test "Native default checking retains the shipped numeric profile" {
 ///|
 test "Native default Number SUM and AVG reach actual checked lowering" {
   let environment = local_admitted_check_environment(
-    explain_update_environment_wire, "sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b",
+    explain_update_environment_wire, explain_update_environment_cid,
   ).unwrap()
   let context = @frontend.bind_query_context(
     [],
