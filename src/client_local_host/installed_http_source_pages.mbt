@@ -446,6 +446,10 @@ pub(all) struct InstalledHttpSourceDefinition {
     InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
     InstalledHttpSourceCodecIssue,
   ]
+  async_query : ((InstalledHttpSourceReadSelection) -> Result[
+    InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue],
+    InstalledHttpSourceCodecIssue,
+  ])?
 }
 
 ///|
@@ -459,6 +463,7 @@ pub(all) struct InstalledHttpSourceRequest {
 pub(all) enum InstalledHttpSourcePosition {
   Cursor(String)
   More
+  EmptyTail(String)
   Verify(InstalledHttpSourceRequest, @reader.VerificationContinuation)
   Done
 }
@@ -543,6 +548,8 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   InvalidRequest
   ForeignResponse
   HttpStatus(Int32)
+  AsyncQueryUnknown
+  AsyncQueryOriginalUnavailable
   RequestLimit
   ProviderQuotaExhausted
   RowLimit
@@ -647,6 +654,10 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   keyless_resource? : String,
   file_listing? : InstalledHttpFileListingReceiver,
   reference_issuer? : @admitted.ReferenceIssuer,
+  async_query? : (
+    InstalledHttpAsyncQueryCodec[CodecIssue],
+    InstalledHttpAsyncQueryRecord,
+  ),
 ) -> Result[
   @row_source_host.RowSourceCapture,
   InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
@@ -740,8 +751,18 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   }
   match
     drive_installed_http_source_pages(
-      responses, codec, bind_request, exchange, bounds, provider, current, wait,
-      keys_required, file_listing, yield_turn,
+      responses,
+      codec,
+      bind_request,
+      exchange,
+      bounds,
+      provider,
+      current,
+      wait,
+      keys_required,
+      file_listing,
+      yield_turn,
+      async_query?,
     ) {
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
@@ -787,12 +808,40 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   keys_required : Bool,
   file_listing : InstalledHttpFileListingReceiver?,
   yield_turn : async () -> Bool noraise,
+  async_query? : (
+    InstalledHttpAsyncQueryCodec[CodecIssue],
+    InstalledHttpAsyncQueryRecord,
+  ),
 ) -> Result[Unit, InstalledHttpSourceIssue[CodecIssue, ExchangeIssue]] noraise {
   let (run, _) = match @row_source_host.row_run_response_original(borrow) {
     Ok(value) => value
     Err(issue) => return Err(Row(issue))
   }
-  let check = () => if current() { Ok(()) } else { Err(SourceNotCurrent) }
+  let query = async_query.map(value => {
+    InstalledHttpAsyncQuery::new(value.0, value.1, bounds.max_responses)
+  })
+  let check = () => {
+    if current() {
+      Ok(())
+    } else if query is Some(job) && job.unresolved() {
+      Err(AsyncQueryUnknown)
+    } else {
+      Err(SourceNotCurrent)
+    }
+  }
+  let query_issue = issue => {
+    match issue {
+      State => ForeignResponse
+      AttemptsExhausted =>
+        if query is Some(job) && job.unresolved() {
+          AsyncQueryUnknown
+        } else {
+          RequestLimit
+        }
+      OriginalUnavailable => AsyncQueryOriginalUnavailable
+      CodecRefused(issue) => Codec(issue)
+    }
+  }
   let listing_start = file_listing.map(listing => (listing.monotonic_ms)())
   let elapsed = () => {
     guard file_listing is Some(listing) && listing_start is Some(start) else {
@@ -862,6 +911,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     match position {
       Cursor(cursor) => Ok(@reader.Position::Cursor(cursor))
       More => Ok(@reader.Position::More)
+      EmptyTail(cursor) => Ok(@reader.Position::EmptyTail(cursor))
       Done => Ok(@reader.Position::Done)
       Verify(request, after) =>
         bind(request).map(request => @reader.Position::Verify(request, after))
@@ -875,10 +925,14 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   ] = {
     next: position => {
       check().bind(_ => {
-        (codec.request)(
-          position.cursor,
-          Int64::min(position.remaining_rows, remaining_observed_rows),
+        let remaining = Int64::min(
+          position.remaining_rows,
+          remaining_observed_rows,
         )
+        if query is Some(job) {
+          return job.next(bind_request, remaining).map_err(query_issue)
+        }
+        (codec.request)(position.cursor, remaining)
         .map_err(issue => Codec(issue))
         .bind(request => {
           match request {
@@ -889,9 +943,9 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       })
     },
     inspect: response => {
-      match codec.quota_refusal {
-        None => Ok(None)
-        Some(policy) => {
+      match (query, codec.quota_refusal) {
+        (Some(_), _) | (_, None) => Ok(None)
+        (None, Some(policy)) => {
           let remaining = @http.observed_http_unsigned_header(
             response.headers,
             policy.remaining_header,
@@ -934,7 +988,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       } else {
         0L
       }
-      if observed.retry_after is Some(header) {
+      if query is None && observed.retry_after is Some(header) {
         if @http.choose_http_retry(
             ReadOnly,
             Received(receipt.response.status),
@@ -952,11 +1006,19 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           return Ok(RetryAfter(delay))
         }
       }
-      guard @http.accepted_credential_http_status(
-        receipt.response.accepted,
-        () => receipt.response.status.to_double(),
-        false,
-      ) else {
+      guard (
+          query is Some(_) &&
+          receipt.response.accepted &&
+          receipt.response.status == 202
+        ) ||
+        @http.accepted_credential_http_status(
+          receipt.response.accepted,
+          () => receipt.response.status.to_double(),
+          false,
+        ) else {
+        if query is Some(job) && !job.refuse(receipt) {
+          return Err(AsyncQueryUnknown)
+        }
         return Err(HttpStatus(receipt.response.status))
       }
       let reply : InstalledHttpSourceAcceptedReply = {
@@ -978,9 +1040,23 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
         provider_capacity = Some(required)
       }
-      (codec.consume)(evidence.request, reply, position.remaining_rows)
-      .map_err(issue => Codec(issue))
-      .bind(consumed => {
+      let consumed = match query {
+        Some(job) =>
+          job
+          .consume(reply, position.remaining_rows)
+          .map_err(issue => {
+            match issue {
+              OriginalUnavailable => AsyncQueryOriginalUnavailable
+              _ => AsyncQueryUnknown
+            }
+          })
+        None =>
+          (codec.consume)(evidence.request, reply, position.remaining_rows).map_err(issue => {
+              Codec(issue)
+            },
+          )
+      }
+      consumed.bind(consumed => {
         let projected = consumed.projection
         if file_listing is Some(_) {
           guard projected is FileListing(page) else {
@@ -1004,7 +1080,9 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
         guard has_keys == keys_required else { return Err(ForeignResponse) }
         let count = consumed.observed_rows.to_int64()
-        guard count >= 0L && count <= remaining_observed_rows else {
+        guard count >= 0L &&
+          count <= remaining_observed_rows &&
+          (!position.empty_tail || count == 0L) else {
           return Err(RowLimit)
         }
         remaining_observed_rows -= count
@@ -1093,12 +1171,16 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           Err(issue) => return Err(Row(issue))
         }
       }
+      if query is Some(job) && !job.prepare_attempt(request) {
+        return Err(AsyncQueryOriginalUnavailable)
+      }
       exchange(
         request,
         attempt,
         () => {
           current() &&
           @row_source_host.begin_row_run_response_attempt(borrow) is Ok(_) &&
+          query.map_or(true, job => job.enter()) &&
           (
             file_listing is None ||
             @row_source_host.begin_row_run_listing_request(
@@ -1125,7 +1207,12 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
         (observation.response, { request, observation, charge, })
       })
-      .map_err(issue => Exchange(issue))
+      .map_err(issue => {
+        match query {
+          Some(job) if job.unresolved() => AsyncQueryUnknown
+          _ => Exchange(issue)
+        }
+      })
     },
     {
       current: check,
@@ -1175,7 +1262,14 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           Err(issue) => Err(Row(issue))
           Ok(_) =>
             match delay {
-              Some(delay) => wait(delay).map_err(issue => Exchange(issue))
+              Some(delay) =>
+                wait(delay).map_err(issue => {
+                  if query is Some(job) && job.unresolved() {
+                    AsyncQueryUnknown
+                  } else {
+                    Exchange(issue)
+                  }
+                })
               None => Ok(())
             }
         }
@@ -1205,7 +1299,12 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     Err({ issue: DuplicateKey, .. }) => Err(DuplicateKey)
     Err({ issue: NestedFollowups | VerificationMismatch, .. }) =>
       Err(ForeignResponse)
-    Err({ issue: Allowance(RequestLimit), .. }) => Err(RequestLimit)
+    Err({ issue: Allowance(RequestLimit), .. }) =>
+      if query is Some(job) && job.unresolved() {
+        Err(AsyncQueryUnknown)
+      } else {
+        Err(RequestLimit)
+      }
     Err({ issue: RateLimited(_), .. }) => Err(ProviderQuotaExhausted)
   }
 }

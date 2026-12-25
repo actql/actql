@@ -124,6 +124,15 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
         Err(issue) =>
           return Err(Some(installed_http_source_codec_failure(issue)))
       }
+      let async_query = match self.definition.async_query {
+        None => None
+        Some(prepare) =>
+          match prepare(selection) {
+            Err(issue) => return Err(Some(installed_http_source_codec_failure(issue)))
+            Ok(codec) =>
+              Some((codec, original_http_async_query_record(input, invocation_cid)))
+          }
+      }
       let routes = []
       let resource = selection.target_resource()
       let selected_operations = resource
@@ -200,6 +209,7 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       }
       Ok({
         codec,
+        async_query,
         bind_request: request => {
           guard exchanges.get(request.operation) is Some((operation, _)) else {
             return None

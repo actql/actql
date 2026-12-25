@@ -8,6 +8,6 @@ pub fn InstalledHttpSourcePosition::verify_after_page(
     Done => Verify(request, FinishAfterVerification)
     Cursor(cursor) => Verify(request, NextAfterVerification(Some(cursor)))
     More => Verify(request, NextAfterVerification(None))
-    Verify(_) => self
+    EmptyTail(_) | Verify(_) => self
   }
 }

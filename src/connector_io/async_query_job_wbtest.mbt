@@ -58,6 +58,47 @@ test "a lost original reply prevents another submit or a follow-up" {
 }
 
 ///|
+test "only a committed original admits an initial send and polls do not record it again" {
+  for committed in [false, true] {
+    let job : AsyncQueryJob[Int32, String, Unit] = AsyncQueryJob::new(2)
+    let requests = []
+    let prepare = fn(phase : AsyncQueryPhase[Int32]) -> Result[String, Unit] {
+      Ok(if phase is SubmitQuery { "exact initial body" } else { "status" })
+    }
+    let record = fn(material : String) -> Result[Unit, Unit] {
+      requests.push(material)
+      if committed {
+        Ok(())
+      } else {
+        Err(())
+      }
+    }
+    let submit = job.select(prepare).unwrap().unwrap()
+    let admission = job.attempt_with_original(submit, record)
+    if committed {
+      assert_true(admission is Ok(_))
+      assert_true(
+        job.attempt_with_original(submit, record)
+        is Err(Admission(AlreadyAttempted)),
+      )
+      let reply = job
+        .observe(submit, fn() -> Result[Unit, Unit] { Ok(()) })
+        .unwrap()
+      job.consume(reply).unwrap()
+      assert_true(job.advance(submit, JobRunning))
+      let poll = job.select(prepare).unwrap().unwrap()
+      assert_true(job.attempt_with_original(poll, record) is Ok(_))
+    } else {
+      assert_true(admission is Err(Operation(_)))
+      assert_true(job.is_idle())
+      assert_false(job.before_submit())
+      assert_true(job.select(prepare) is Ok(None))
+    }
+    assert_eq(requests, ["exact initial body"])
+  }
+}
+
+///|
 test "an inline first result can continue with numbered partitions" {
   let job : AsyncQueryJob[Int32, AsyncQueryPhase[Int32], Unit] = AsyncQueryJob::new(
     2,

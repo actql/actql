@@ -223,6 +223,30 @@ pub fn[Cursor, Material, Charge] AsyncQueryJob::attempt(
 }
 
 ///|
+/// The shared Host records the exact submit on the original Run before it
+/// can enter the physical port. A refusal or unconfirmed Write consumes the
+/// local submit selection without entering it. Polls and pages do not create
+/// another submit record.
+pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::attempt_with_original(
+  self : AsyncQueryJob[Cursor, Material, Charge],
+  request : AsyncQueryDispatch[Cursor, Material],
+  record_submit : (Material) -> Result[Unit, Issue],
+) -> Result[Unit, AsyncQueryOperationIssue[Issue]] {
+  self.attempt(request).map_err(issue => Admission(issue)).bind(_ => {
+    if !(request.phase is SubmitQuery) {
+      return Ok(())
+    }
+    match record_submit(request.material) {
+      Ok(_) => Ok(())
+      Err(issue) => {
+        self.pending = None
+        Err(Operation(issue))
+      }
+    }
+  })
+}
+
+///|
 pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::observe(
   self : AsyncQueryJob[Cursor, Material, Charge],
   request : AsyncQueryDispatch[Cursor, Material],

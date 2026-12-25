@@ -70,6 +70,7 @@ pub(all) enum Page[Payload] {
 pub(all) enum Position {
   Cursor(String)
   More
+  EmptyTail(String)
   Verify(@connector_io.Request, VerificationContinuation)
   Done
 }
@@ -123,6 +124,7 @@ pub(all) struct ReadPosition {
   remaining_rows : Int64
   page : Int32
   followup_key : String?
+  empty_tail : Bool
 }
 
 pub(all) struct Stopped[Issue, Quota, Cause] {

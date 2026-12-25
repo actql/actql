@@ -127,6 +127,7 @@ pub struct AsyncQueryJob[Cursor, Material, Charge] {
 }
 pub fn[Cursor, Material, Charge] AsyncQueryJob::advance(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material], AsyncQueryProgress[Cursor]) -> Bool
 pub fn[Cursor, Material, Charge] AsyncQueryJob::attempt(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material]) -> Result[Unit, AsyncQueryIssue]
+pub fn[Cursor, Material, Charge, Issue] AsyncQueryJob::attempt_with_original(Self[Cursor, Material, Charge], AsyncQueryDispatch[Cursor, Material], (Material) -> Result[Unit, Issue]) -> Result[Unit, AsyncQueryOperationIssue[Issue]]
 pub fn[Cursor, Material, Charge] AsyncQueryJob::before_submit(Self[Cursor, Material, Charge]) -> Bool
 pub fn[Cursor, Material, Charge] AsyncQueryJob::consume(Self[Cursor, Material, Charge], AsyncQueryReply[Charge]) -> Result[Charge, AsyncQueryIssue]
 pub fn[Cursor, Material, Charge] AsyncQueryJob::interrupt(Self[Cursor, Material, Charge]) -> Unit

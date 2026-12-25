@@ -230,6 +230,7 @@ pub fn admit_installed_projected_http_source_with_layout(
     declaration,
     capacity,
     operations: definition.operations,
+    async_query: None,
     codec: selection => {
       guard selection.columns() is Some(columns) &&
         selection.source_identity() is Some((source_ref, _)) &&
@@ -484,6 +485,7 @@ pub fn InstalledProjectedHttpRead::project_page(
         More => InstalledHttpSourcePosition::More
         Done => InstalledHttpSourcePosition::Done
         Cursor(value) => InstalledHttpSourcePosition::Cursor(value)
+        EmptyTail(value) => InstalledHttpSourcePosition::EmptyTail(value)
         Verify(_, _) => return Err(InvalidResponse)
       }
       self.rows(rows, Some(identity), position, remaining_rows)

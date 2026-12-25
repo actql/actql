@@ -421,6 +421,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Configured Source first write and resumed Run",
     ),
     namespace_row(
+      "client_http_async_query_originals",
+      Run,
+      "Source acquisition CID",
+      "Adopted HTTP Source query Journal",
+    ),
+    namespace_row(
       "client_run_explanation_originals",
       Run,
       "Logical request scope CID",
