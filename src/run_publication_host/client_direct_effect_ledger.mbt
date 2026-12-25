@@ -37,26 +37,52 @@ pub fn ClientLocalNodeValuesStartStep::prepare_direct_effect_ledger(
     self.claimed_effect_row() is Some(before) else {
     return Err(InvalidEffectDispatch)
   }
+  ClientDirectEffectLedgerPlan::prepare_original_start(
+    request,
+    materials.run_definition,
+    before,
+    publication.body,
+    preview,
+    continuation_cid,
+    claims,
+    before_decode,
+    before_encode,
+  )
+}
+
+///|
+/// Build the journal plan against the Host's exact claimed Run row.
+/// The plan reserves Prepared entries and carries no permission to dispatch.
+pub fn ClientDirectEffectLedgerPlan::prepare_original_start(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  before : ClientJournalPhysicalRow,
+  binding : String,
+  preview : @publication.EffectPreviewIdentity,
+  continuation_cid : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  before_decode : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  before_encode : (Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
   let (run, policy, _) = match
     read_claimed_effect_waiting_run(
       request,
-      materials.run_definition,
+      definition,
       before,
-      publication.body,
+      binding,
       Some(before_decode),
     ) {
     Ok(original) => original
     Err(_) => return Err(InvalidEffectDispatch)
   }
   prepare_direct_effect_ledger_for_run(
-    before,
-    run,
-    policy,
-    publication.body,
-    preview,
-    continuation_cid,
-    claims,
-    before_encode,
+    before, run, policy, binding, preview, continuation_cid, claims, before_encode,
   )
 }
 
