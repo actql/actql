@@ -19,7 +19,7 @@ const [connectorId, phase, configuration, prefix, state, credential] = process.a
 const signedMock = process.env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
 const mockIo = {opens: 0, replacements: 0};
 if (signedMock) {
-  assert.equal(connectorId, 'salesforce');
+  assert(connectorId === 'salesforce' || connectorId === 'hubspot');
   // This child observes the actual Mock backing, including the independent
   // before/after query. Only cold Saved read must open no payload at all.
   const target = resolve('mock/data.json');

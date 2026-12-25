@@ -166,7 +166,8 @@ const software = join(consumer!, 'node_modules'), softwareAlias = join(applicati
 const mockVariant = binarySourceMock ? 'binary-source' : wholeMock ? 'whole-input' : threeSourceMock ? 'three-source' : '';
 const {inputs, stagedCasePath, verifyStagedCase} = await stagePackedRecordApprovalFixtures({
   repository, application, authoredCase, mockConnector, mockVariant});
-const signedMock = mockConnector === 'salesforce' && authoredCase === undefined;
+const signedMock = (mockConnector === 'salesforce' || mockConnector === 'hubspot') &&
+  mockVariant === '' && authoredCase === undefined;
 const mockEnvironment = signedMock ? {...process.env,
   ACTQL_RECORD_APPROVAL_SIGNED_MOCK: '1',
   ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(join(software, '@actql/local-node/_build/local-runtime')),

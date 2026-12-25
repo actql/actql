@@ -109,8 +109,10 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
   delete env.ACTQL_RECORD_APPROVAL_SOURCE_SCHEMA;
   const signedMock = env.ACTQL_RECORD_APPROVAL_SIGNED_MOCK === '1';
   if (signedMock) {
-    assert.equal(connector, 'salesforce');
-    assert.equal(authored, undefined);
+    assert(connector === 'salesforce' || connector === 'hubspot');
+    assert.equal(variant, undefined);
+    assert.equal(input, undefined);
+    assert.equal(authored?.collection, undefined);
     assert(!rejecting && env.ACTQL_TEST_NATIVE_LOCAL_CLI && env.ACTQL_NATIVE_LOCAL_RUNTIME);
   }
   let failed = false, primary;
@@ -166,6 +168,7 @@ test(`ordinary installed ${connector} mock ${rejecting ? 'rejects and reopens' :
       assert.equal(outcome.workObservation.modelCallStarts, 0);
       if (signedMock) {
         assert.equal(outcome.mockIo.replacements, phase === 'approve' ? approvedWrites : 0);
+        if (phase === 'capture') assert(outcome.mockIo.opens > 0);
         if (phase === 'recover') assert.equal(outcome.mockIo.opens, 0);
         assert(phases.every(previous => previous.pid !== outcome.pid));
       } else {
