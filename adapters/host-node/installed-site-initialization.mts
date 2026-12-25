@@ -59,7 +59,8 @@ export type InstalledSiteAbi = Readonly<{
     close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
     prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp['prepare'],
     resolveSourceSecret: SourceHttp['resolve'],
-    runSourceCredentialCommand?: SourceTransport['runInstalledSourceCredentialCommand']):
+    runSourceCredentialCommand: SourceTransport['runInstalledSourceCredentialCommand'] | undefined,
+    decodeSourceBody: SourceTransport['decodeInstalledSourceGzip']):
     Promise<Readonly<{$tag: 1; _0: boolean}> | Readonly<{$tag: 0; _0: string}>>;
 }> & InstalledFileSiteAbi;
 
@@ -94,8 +95,10 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   let failure: {cause: unknown} | undefined;
   let sourceFiles: ReturnType<SourceTransport['createInstalledSourcePhysicalFiles']> | undefined;
   let sourceHttp: SourceHttp | undefined;
+  let decodeSourceGzip: SourceTransport['decodeInstalledSourceGzip'] | undefined;
   const loadSourcePhysical = async () => {
     const transport = await import('./installed-source-http-transport.mjs');
+    decodeSourceGzip = transport.decodeInstalledSourceGzip;
     const files = sourceFiles ??= transport.createInstalledSourcePhysicalFiles();
     return sourceHttp ??= transport.bindInstalledSourceHttp(files, ports?.resolveSecret);
   };
@@ -149,7 +152,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     typeof ports?.resolveSecret === 'function' ? undefined : async (...args) => {
       const {runInstalledSourceCredentialCommand} = await import('./installed-source-http-transport.mjs');
       return runInstalledSourceCredentialCommand(...args);
-    });
+    }, (body, limit) => decodeSourceGzip?.(body, limit) ?? {kind: 'invalid'});
   if (failure !== undefined) throw failure.cause;
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});

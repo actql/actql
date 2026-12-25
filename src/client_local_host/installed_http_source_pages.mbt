@@ -550,6 +550,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   HttpStatus(Int32)
   AsyncQueryUnknown
   AsyncQueryOriginalUnavailable
+  AsyncQueryProviderFailed
   RequestLimit
   ProviderQuotaExhausted
   RowLimit
@@ -567,6 +568,7 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
 /// original response. Connectors can use its body without rechecking status.
 pub struct InstalledHttpSourceAcceptedReply {
   receipt : @http.Receipt
+  priv decoded_body : Bytes?
   priv followup_key : String?
   remaining_requests : Int32
   received_bytes : Int64
@@ -576,8 +578,14 @@ pub struct InstalledHttpSourceAcceptedReply {
 
 ///|
 pub fn InstalledHttpSourceAcceptedReply::body(self : Self) -> Bytes {
-  self.receipt.response.body
+  self.decoded_body.unwrap_or(self.receipt.response.body)
 }
+
+///|
+pub type InstalledHttpSourceGzip = (Bytes, Int32) -> Result[
+  Bytes,
+  InstalledHttpSourceCodecIssue,
+]
 
 ///|
 /// A declared terminal rate limit: all 429 responses or a 403 carrying
@@ -654,6 +662,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
   keyless_resource? : String,
   file_listing? : InstalledHttpFileListingReceiver,
   reference_issuer? : @admitted.ReferenceIssuer,
+  gzip? : InstalledHttpSourceGzip,
   async_query? : (
     InstalledHttpAsyncQueryCodec[CodecIssue],
     InstalledHttpAsyncQueryRecord,
@@ -763,6 +772,7 @@ pub async fn[CodecIssue, ExchangeIssue] capture_installed_http_source(
       file_listing,
       yield_turn,
       async_query?,
+      gzip?,
     ) {
     Ok(_) => settled.val = true
     Err(issue) => return Err(issue)
@@ -808,6 +818,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
   keys_required : Bool,
   file_listing : InstalledHttpFileListingReceiver?,
   yield_turn : async () -> Bool noraise,
+  gzip? : InstalledHttpSourceGzip,
   async_query? : (
     InstalledHttpAsyncQueryCodec[CodecIssue],
     InstalledHttpAsyncQueryRecord,
@@ -839,6 +850,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           RequestLimit
         }
       OriginalUnavailable => AsyncQueryOriginalUnavailable
+      ProviderConfirmedFailure => AsyncQueryProviderFailed
       CodecRefused(issue) => Codec(issue)
     }
   }
@@ -890,6 +902,42 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
     @row_source_host.grow_row_run_response_capacity(borrow, capacity)
     .map(_ => funded_capacity.val = Some(capacity))
     .map_err(issue => Row(issue))
+  }
+  let decode_body = fn(response : @http.Response) -> Result[
+    Bytes?,
+    InstalledHttpSourceIssue[CodecIssue, ExchangeIssue],
+  ] {
+    guard query is Some(_) else { return Ok(None) }
+    let encoding = response.headers.iter().find_first(header => {
+      header.0 == "content-encoding"
+    })
+    guard encoding is Some((_, encoding)) else { return Ok(None) }
+    match @http.http_read_coding(encoding) {
+      Some(Identity) => return Ok(None)
+      Some(Gzip) => ()
+      None => return Err(AsyncQueryUnknown)
+    }
+    guard gzip is Some(decode) else { return Err(AsyncQueryUnknown) }
+    let maximum = bounds.page.max_bytes
+    // The raw charge remains in RowRun while the decoder holds its bounded
+    // output workspace and constructs the returned body.
+    let scratch = @execution.execution_capacity(0L, 2L * maximum.to_int64()).unwrap()
+    let required = match provider_capacity {
+      Some(original) => @execution.add_execution_capacity(original, scratch)
+      None => Some(scratch)
+    }
+    guard required is Some(required) else {
+      return Err(Row(Physical(InvalidLimits)))
+    }
+    match fund(required, retained_keys, retained_key_units) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    match decode(response.body, maximum) {
+      Ok(value) if value.length() <= maximum => Ok(Some(value))
+      Err(ResponseCapacity) | Ok(_) => Err(Row(Physical(TransferLimit)))
+      Err(_) => Err(AsyncQueryUnknown)
+    }
   }
   let bind = request => {
     match bind_request(request) {
@@ -1021,8 +1069,13 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         }
         return Err(HttpStatus(receipt.response.status))
       }
+      let decoded_body = match decode_body(receipt.response) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       let reply : InstalledHttpSourceAcceptedReply = {
         receipt,
+        decoded_body,
         followup_key: position.followup_key,
         remaining_requests: remaining,
         received_bytes,
@@ -1034,7 +1087,18 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           Ok(capacity) => capacity
           Err(issue) => return Err(Codec(issue))
         }
-        match fund(required, retained_keys, retained_key_units) {
+        let working = match decoded_body {
+          None => Some(required)
+          Some(body) =>
+            @execution.add_execution_capacity(
+              required,
+              @execution.execution_capacity(0L, body.length().to_int64()).unwrap(),
+            )
+        }
+        guard working is Some(working) else {
+          return Err(Row(Physical(InvalidLimits)))
+        }
+        match fund(working, retained_keys, retained_key_units) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
@@ -1047,6 +1111,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           .map_err(issue => {
             match issue {
               OriginalUnavailable => AsyncQueryOriginalUnavailable
+              ProviderConfirmedFailure => AsyncQueryProviderFailed
               _ => AsyncQueryUnknown
             }
           })

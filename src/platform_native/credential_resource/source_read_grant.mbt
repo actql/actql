@@ -65,7 +65,7 @@ struct NativeSourceReadGrant {
   grant : @credential.RemoteCredentialGrant
   key : String
   body : Bytes
-  attempts : Set[String]
+  attempts : Map[String, @io.Method?]
   mut revision : Int64?
   mut returned : Bool
 }
@@ -151,7 +151,7 @@ pub fn NativeSourceReadCredentialIssuer::prepare(
     grant,
     key: scope.dispatch_request_cid,
     body,
-    attempts: Set([]),
+    attempts: Map([]),
     revision: None,
     returned: false,
   })
@@ -166,8 +166,19 @@ const SOURCE_READ_GRANTS = "credential-source-read-grants-v1"
 pub fn NativeSourceReadGrant::retain_for_use(
   self : Self,
   use_id : String,
+  verb~ : @http.NativeHttpMethod? = None,
 ) -> Result[Unit, NativeCredentialResourceIssue] {
   guard !self.returned else { return Err(AccessDenied) }
+  let use_verb = match verb {
+    None => None
+    Some(@http.Get) => Some(@io.Get)
+    Some(@http.Post) => Some(@io.Post)
+    Some(_) => return Err(AccessDenied)
+  }
+  if self.attempts.get(use_id) is Some(original) &&
+    original.map(value => value.name()) != use_verb.map(value => value.name()) {
+    return Err(AccessDenied)
+  }
   if self.revision is Some(revision) {
     match self.database.read(SOURCE_READ_GRANTS, self.key) {
       Ok(record) if record.revision == revision && record.body == self.body =>
@@ -182,7 +193,7 @@ pub fn NativeSourceReadGrant::retain_for_use(
       Err(issue) => return Err(Journal(issue))
     }
   }
-  self.attempts.insert(use_id)
+  self.attempts[use_id] = use_verb
   Ok(())
 }
 
@@ -243,8 +254,8 @@ pub fn NativeReturnedSourceReadGrant::retire_in_terminal_write(
   let uses = use_scope(grant_cid)
   let outcomes = outcome_scope(grant_cid)
   let mut all_confirmed = true
-  for key in original.attempts {
-    match self.retire_use(access, uses, outcomes, key) {
+  for key, use_verb in original.attempts {
+    match self.retire_use(access, uses, outcomes, key, use_verb.unwrap_or(self.verb)) {
       Ok(confirmed) => all_confirmed = all_confirmed && confirmed
       Err(issue) => return Err(issue)
     }
@@ -270,6 +281,7 @@ fn NativeReturnedSourceReadGrant::retire_use(
   uses : String,
   outcomes : String,
   key : String,
+  verb : @io.Method,
 ) -> Result[Bool, @sqlite.NativeSqliteIssue] {
   let claim = match (access.lookup_claim)(uses, key) {
     Ok(value) => value
@@ -296,7 +308,7 @@ fn NativeReturnedSourceReadGrant::retire_use(
       )
       is Ok(value) &&
       owned_credential_use_matches_ordinal(value, ordinal) &&
-      is_terminal_source_read_outcome(self.verb, outcome.body) =>
+      is_terminal_source_read_outcome(verb, outcome.body) =>
       (access.remove_exact)(outcomes, key, outcome.revision, outcome.body)
       .bind(_ => (access.remove_exact)(uses, key, used.revision, used.body))
       .map(_ => true)

@@ -22,6 +22,7 @@ pub(all) enum NativeLocalHttpPhysicalFailure {
 
 ///|
 pub(all) struct NativeLocalHttpSourceTransport[Issue] {
+  gzip : @local.InstalledHttpSourceGzip
   resolve : async (
     @credential_resource.NativeCredentialScope,
     NativeLocalHttpSourceAccess,
@@ -124,10 +125,11 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
   max_requests : Int32,
   request : NativeLocalHttpSourceAccess,
   metadata~ : NativeLocalSiteReadMetadata? = None,
+  grant_original~ : Ref[@credential_resource.NativeSourceReadGrant?]? = None,
   physical : NativeBoundedSourceHttpExchange[PhysicalIssue],
 ) -> NativeLocalHttpSourceOperationExchange[PhysicalIssue, Observation] {
   let original = Ref(None)
-  let issuer_grant = Ref(None)
+  let issuer_grant = grant_original.unwrap_or(Ref(None))
   let current = () => {
     match metadata {
       None => (request.current)()
@@ -145,18 +147,19 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
       guard (request.live)() else { return Err(InvalidSourceRequest) }
       // The adopted key belongs to the original Read. Return that loan
       // before resuming the same Source execution and sending its request.
-      let prepared = match
-        request.with_original_read_authorization(
-          journal,
-          authorize => authorize().map(_ => issuer.prepare(scope, max_requests)),
-          metadata~,
-        ) {
-        Ok(Ok(result)) => result
-        Ok(Err(issue)) | Err(issue) => return Err(ReadScope(issue))
-      }
-      let held = match prepared {
-        Ok(value) => value
-        Err(issue) => return Err(Grant(issue))
+      let held = match issuer_grant.val {
+        Some(original) => original
+        None => {
+          match request.with_original_read_authorization(
+            journal,
+            authorize => authorize().map(_ => issuer.prepare(scope, max_requests)),
+            metadata~,
+          ) {
+            Ok(Ok(Ok(original))) => original
+            Ok(Ok(Err(issue))) => return Err(Grant(issue))
+            Ok(Err(issue)) | Err(issue) => return Err(ReadScope(issue))
+          }
+        }
       }
       let grant = held.grant()
       let service = @credential_resource.install_native_remote_credential_exchange_service(
@@ -167,7 +170,7 @@ fn[PhysicalIssue, Observation] prepare_native_local_http_source_exchange(
           if !physical_equal(claimed, grant) {
             return Err(AccessDenied)
           }
-          held.retain_for_use(use_id)
+          held.retain_for_use(use_id, verb=Some(operation.verb))
         },
         _ => Ok(()),
       )

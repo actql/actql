@@ -6,6 +6,31 @@ test "native HTTPS loader rejects a missing runtime library" {
 }
 
 ///|
+test "native HTTP gzip bounds concatenated members and checks their trailers" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(path) else {
+    return
+  }
+  let http = load_library(path).unwrap()
+  let left = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x4b\x4c\x4a\x06\x00\xc2\x41\x24\x35\x03\x00\x00\x00"
+  let right = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x4b\x49\x4d\x03\x00\x61\xe1\xc4\x0c\x03\x00\x00\x00"
+  let joined = left + right
+  assert_eq(http.decode_gzip(joined, 6).unwrap(), b"abcdef")
+  assert_eq(http.decode_gzip(joined + b"\x00\x00", 6).unwrap(), b"abcdef")
+  assert_true(http.decode_gzip(joined, 5) is Err(CapacityExceeded))
+  assert_true(http.decode_gzip(joined + b"X", 6) is Err(InvalidRequest))
+  assert_true(
+    http.decode_gzip(joined[:joined.length() - 1].to_owned(), 6)
+    is Err(InvalidRequest),
+  )
+  let altered = joined.to_array()
+  altered[altered.length() - 8] = 0
+  assert_true(
+    http.decode_gzip(Bytes::from_array(altered), 6) is Err(InvalidRequest),
+  )
+  http.close_checked().unwrap()
+}
+
+///|
 test "native HTTPS client validates bounded configuration in MoonBit" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_HTTP_LIBRARY") is Some(path) else {
     return

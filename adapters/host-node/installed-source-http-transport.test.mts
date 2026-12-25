@@ -6,9 +6,23 @@ import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import {gzipSync} from 'node:zlib';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles,
-  runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
+  decodeInstalledSourceGzip, runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
+
+test('the Source gzip port bounds all members and validates their framing', () => {
+  const plain = Buffer.alloc(4096, 'a');
+  const body = Buffer.concat([gzipSync(plain.subarray(0, 2048)), gzipSync(plain.subarray(2048))]);
+  assert.deepEqual(decodeInstalledSourceGzip(body, 4096), {kind: 'decoded', body: plain});
+  assert.deepEqual(decodeInstalledSourceGzip(Buffer.concat([body, Buffer.alloc(2)]), 4096), {kind: 'decoded', body: plain});
+  assert.deepEqual(decodeInstalledSourceGzip(body, 4095), {kind: 'limit'});
+  assert.deepEqual(decodeInstalledSourceGzip(Buffer.concat([body, Buffer.from('x')]), 4096), {kind: 'invalid'});
+  assert.deepEqual(decodeInstalledSourceGzip(body.subarray(0, body.length - 1), 4096), {kind: 'invalid'});
+  const corrupt = Buffer.from(body);
+  corrupt[corrupt.length - 8] ^= 1;
+  assert.deepEqual(decodeInstalledSourceGzip(corrupt, 4096), {kind: 'invalid'});
+});
 
 test('an adopted JSON Source POST sends its exact target and body within the borrowed bounds', async t => {
   const server = await openHttpsExchangeFixture(t, {routes: [{method: 'POST', pathname: '/query',

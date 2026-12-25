@@ -2,8 +2,21 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 import {bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
 import {httpsCredentialResponseHeaderByteLimit} from '../site-node/https-credential-response.mjs';
+
+type InstalledSourceGzipResult =
+  | {kind: 'decoded'; body: Uint8Array}
+  | {kind: 'limit' | 'invalid'};
+
+export function decodeInstalledSourceGzip(body: Uint8Array, maxOutputLength: number): InstalledSourceGzipResult {
+  try {
+    return {kind: 'decoded', body: gunzipSync(body, {maxOutputLength})};
+  } catch (error) {
+    return {kind: (error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' ? 'limit' : 'invalid'};
+  }
+}
 
 type SourceScope = Readonly<{principal: string; namespace_id: string; environment: string;
   operation: string; resource_origin: string; site_key: string; site_generation: number;

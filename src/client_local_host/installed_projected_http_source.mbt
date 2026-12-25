@@ -67,6 +67,35 @@ pub fn admit_installed_projected_http_source(
 }
 
 ///|
+/// Async jobs keep the same adopted declaration and projected response quote.
+/// Their provider has only the phase codec from the adopted selection.
+pub fn admit_installed_projected_http_async_query(
+  adoption : InstalledHttpSourceAdoption,
+  definition : InstalledProjectedHttpSource,
+  prepare : (InstalledHttpSourceReadSelection) -> Result[
+    InstalledHttpAsyncQueryCodec[InstalledHttpSourceCodecIssue],
+    InstalledHttpSourceCodecIssue,
+  ],
+  metadata_limit_fields~ : Array[String],
+) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  admit_installed_projected_http_source_with_layout(
+    adoption,
+    definition,
+    (_, _) => Ok((
+      {
+        request: (_, _) => Err(InvalidResponse),
+        retire: None,
+        quota_refusal: None,
+        response_capacity: None,
+        consume: (_, _, _) => Err(InvalidResponse),
+      },
+      None,
+    )),
+    metadata_limit_fields~,
+  ).map(original => { ..original, async_query: Some(prepare), })
+}
+
+///|
 /// Restore the Source views of a published Catalog that also contains Commands.
 pub fn restore_installed_http_relation_views(
   adoption : InstalledHttpSourceAdoption,

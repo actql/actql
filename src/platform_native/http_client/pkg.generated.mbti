@@ -52,6 +52,7 @@ pub fn Library::create_authenticated_client_with_custody(Self, String, NativeHtt
 pub fn Library::create_client(Self, String, String, String, Int64, Int32, Int32) -> Result[Client, NativeHttpIssue]
 pub fn Library::create_client_with_custody(Self, String, String, String, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
 pub fn Library::create_projected_bearer_client_with_custody(Self, String, Int64, Int32, Int32) -> Result[Client, NativeHttpClientCreateError]
+pub fn Library::decode_gzip(Self, Bytes, Int32) -> Result[Bytes, NativeHttpIssue]
 pub fn Library::incremental_bearer_post_supported(Self) -> Bool
 pub fn Library::version(Self) -> String
 

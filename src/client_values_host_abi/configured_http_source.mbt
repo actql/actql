@@ -13,6 +13,19 @@ extern "js" fn js_installed_source_credential_header(
 pub type JsInstalledSourceCredentialResolution
 
 ///|
+#external
+pub type JsInstalledHttpSourceDecodedBody
+
+///|
+pub type JsDecodeInstalledHttpSourceBody = (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody
+
+///|
+extern "js" fn JsInstalledHttpSourceDecodedBody::kind(self : Self) -> String = "result => result.kind"
+
+///|
+extern "js" fn JsInstalledHttpSourceDecodedBody::body(self : Self) -> Bytes = "result => result.body"
+
+///|
 extern "js" fn js_source_credential_bytes(
   result : JsInstalledSourceCredentialResolution,
 ) -> Bytes? = "(result) => result.kind === 'acquired' ? result.bytes : undefined"
@@ -82,6 +95,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
   prepare : JsPrepareInstalledHttpSource,
   resolve : JsResolveInstalledHttpSource,
   run_command : JsRunSourceCredentialCommand?,
+  decode : JsDecodeInstalledHttpSourceBody,
 ) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] {
   self.http_source_cleanup.assemble_sources(
     journal,
@@ -92,7 +106,7 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
     physical => {
       Ok(
         configured_http_source_transport(
-          physical, prepare, resolve, run_command,
+          physical, prepare, resolve, run_command, decode,
         ),
       )
     },
@@ -109,6 +123,7 @@ fn configured_http_source_transport(
   prepare : JsPrepareInstalledHttpSource,
   resolve : JsResolveInstalledHttpSource,
   run_command : JsRunSourceCredentialCommand?,
+  decode : JsDecodeInstalledHttpSourceBody,
 ) -> () -> @installed_host.NativeLocalHttpSourceTransport[
   @js_http.JsOriginalHttpIssue,
 ] {
@@ -171,6 +186,14 @@ fn configured_http_source_transport(
     }
     let close = retry_site_physical_close(return_physical)
     @installed_host.NativeLocalHttpSourceTransport::{
+      gzip: (body, maximum) => {
+        let result = decode(body, maximum)
+        match result.kind() {
+          "decoded" => Ok(result.body())
+          "limit" => Err(ResponseCapacity)
+          _ => Err(InvalidResponse)
+        }
+      },
       resolve: async fn(scope, _, request) noraise {
         if command is Some(resolve) {
           guard resolve() is Some(token) else {

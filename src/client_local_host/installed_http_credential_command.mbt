@@ -90,6 +90,7 @@ pub(all) struct InstalledHttpSourceAdmission {
   collection : ((String, (Int64, Int64) -> Bool) -> AdoptedStoreCommandDeclaration?)?
   listing : (String, @execution.ExecutionCapacity)?
   discovery : InstalledDiscoveryQueryDefinition?
+  keyless_resource : String?
 }
 
 ///|
@@ -106,5 +107,6 @@ pub fn installed_http_source_admission(
     collection: None,
     listing: None,
     discovery: None,
+    keyless_resource: None,
   }
 }

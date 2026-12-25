@@ -1,6 +1,7 @@
 ///|
 pub(all) struct NativeLocalHttpSourceReader[CodecIssue, ExchangeIssue] {
   codec : @local.InstalledHttpSourceCodec[CodecIssue]
+  gzip : @local.InstalledHttpSourceGzip
   async_query : (
     @local.InstalledHttpAsyncQueryCodec[CodecIssue],
     @local.InstalledHttpAsyncQueryRecord,
@@ -121,6 +122,7 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         file_listing?=listing,
         reference_issuer?,
         async_query?=reader.async_query,
+        gzip=reader.gzip,
       )
       {
         failure: match capture {
@@ -170,6 +172,7 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
     HttpStatus(status) => Some(HttpStatus(status))
     AsyncQueryUnknown | AsyncQueryOriginalUnavailable =>
       Some(HttpAsyncQueryUnresolved)
+    AsyncQueryProviderFailed => Some(SourceUnavailable)
     RequestLimit => Some(HttpRequestLimit)
     ProviderQuotaExhausted => Some(HttpProviderQuotaExhausted)
     PageLimit => Some(HttpPageLimit)

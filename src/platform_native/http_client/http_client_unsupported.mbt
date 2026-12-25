@@ -56,6 +56,15 @@ pub fn Library::version(_self : Library) -> String {
 }
 
 ///|
+pub fn Library::decode_gzip(
+  _self : Library,
+  _input : Bytes,
+  _max_decoded_bytes : Int32,
+) -> Result[Bytes, NativeHttpIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Library::incremental_bearer_post_supported(_self : Library) -> Bool {
   false
 }

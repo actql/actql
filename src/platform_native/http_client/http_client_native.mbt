@@ -497,6 +497,41 @@ pub fn Library::version(self : Library) -> String {
 }
 
 ///|
+#borrow(library, input, status)
+extern "C" fn decode_gzip_ffi(
+  library : Library,
+  input : Bytes,
+  input_bytes : Int32,
+  max_decoded_bytes : Int32,
+  status : FixedArray[Int32],
+) -> Bytes = "actql_native_http_decode_gzip"
+
+///|
+pub fn Library::decode_gzip(
+  self : Library,
+  input : Bytes,
+  max_decoded_bytes : Int32,
+) -> Result[Bytes, NativeHttpIssue] {
+  guard max_decoded_bytes > 0 && !input.is_empty() else {
+    return Err(InvalidRequest)
+  }
+  let status : FixedArray[Int32] = [0]
+  let output = decode_gzip_ffi(
+    self,
+    input,
+    input.length(),
+    max_decoded_bytes,
+    status,
+  )
+  match status[0] {
+    1 => Ok(output)
+    2 => Err(CapacityExceeded)
+    3 => Err(InvalidRequest)
+    _ => Err(Closed)
+  }
+}
+
+///|
 /// Feature check on the same current libcurl image, before any Model Entry
 /// or credential acquisition. Physical start repeats the image check.
 pub fn Library::incremental_bearer_post_supported(self : Library) -> Bool {

@@ -52,6 +52,7 @@ pub(all) enum AsyncQueryPhase[Cursor] {
 /// The provider classifies an admitted response into one of the known outcomes.
 pub(all) enum AsyncQueryProgress[Cursor] {
   JobRunning
+  JobFailed
   FirstPageReady(Cursor)
   PagePending
   PageAccepted(Cursor?)
@@ -63,6 +64,7 @@ pub fn[Cursor] AsyncQueryPhase::advance(
   progress : AsyncQueryProgress[Cursor],
 ) -> Result[AsyncQueryPhase[Cursor]?, Unit] {
   match (self, progress) {
+    (_, JobFailed) => Ok(None)
     (SubmitQuery | PollQuery, JobRunning) => Ok(Some(PollQuery))
     (SubmitQuery | PollQuery, FirstPageReady(cursor)) =>
       Ok(Some(ReadQueryPage(cursor)))

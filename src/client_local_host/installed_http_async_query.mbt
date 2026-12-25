@@ -56,6 +56,7 @@ priv enum InstalledHttpAsyncQueryIssue[Issue] {
   State
   AttemptsExhausted
   OriginalUnavailable
+  ProviderConfirmedFailure
   CodecRefused(Issue)
 }
 
@@ -175,7 +176,7 @@ fn async_query_projection_matches(
     _ => None
   }
   match progress {
-    JobRunning | FirstPageReady(_) | PagePending =>
+    JobRunning | JobFailed | FirstPageReady(_) | PagePending =>
       response is (Observation | ObservationAfter(_))
     PageAccepted(next) =>
       match (position, next) {
@@ -221,5 +222,9 @@ fn[Issue] InstalledHttpAsyncQuery::consume(
   }
   self.selected = None
   self.entered = false
-  Ok(projected.response)
+  if projected.progress is JobFailed {
+    Err(ProviderConfirmedFailure)
+  } else {
+    Ok(projected.response)
+  }
 }

@@ -33,6 +33,8 @@ async test "asynchronous HTTP query keeps its original submit and handle through
     let records = []
     let sent = []
     let decoded = Ref(0)
+    let gzip_calls = Ref(0)
+    let transferred_before = @resources.ledger_usage(ledger).transferred_bytes
     let result = capture_installed_http_source(
       OriginalWholeRead(read, original, acquisition, source),
       ledger,
@@ -72,7 +74,16 @@ async test "asynchronous HTTP query keeps its original submit and handle through
         Ok((
           {
             response: {
-              response: { accepted: status != 429, status, headers: [], body, },
+              response: {
+                accepted: status != 429,
+                status,
+                headers: if status == 429 || (status == 200 && ordinal == 0) {
+                  [("content-encoding", "gzip")]
+                } else {
+                  []
+                },
+                body,
+              },
               use_cid: "receipt-\{ordinal}",
             },
             retry_after: if status == 429 {
@@ -90,6 +101,15 @@ async test "asynchronous HTTP query keeps its original submit and handle through
       () => true,
       _ => Err("unexpected retry or poll wait"),
       () => true,
+      gzip=(wire, maximum) => {
+        guard wire == b"original" && maximum == 128 &&
+          @resources.ledger_usage(ledger).transferred_bytes ==
+            transferred_before + wire.length().to_int64() else {
+          return Err(InvalidResponse)
+        }
+        gzip_calls.val += 1
+        Ok(b"decoded")
+      },
       async_query=(
         {
           request: (phase, handle, _) => {
@@ -107,6 +127,14 @@ async test "asynchronous HTTP query keeps its original submit and handle through
             })
           },
           consume: (phase, _, reply, _) => {
+            guard reply.receipt.response.body == b"original" &&
+              (if phase is SubmitQuery && reply.receipt.response.status == 200 {
+                reply.body() == b"decoded"
+              } else {
+                reply.body() == b"original"
+              }) else {
+              return Err("the response changed its raw charge or decoded body")
+            }
             decoded.val += 1
             if reply.receipt.response.status == 202 {
               return Ok({
@@ -183,6 +211,7 @@ async test "asynchronous HTTP query keeps its original submit and handle through
         assert_true(result is Err(RowLimit))
       }
     }
+    assert_eq(gzip_calls.val, if statuses[0] == 200 && !refused_write { 1 } else { 0 })
     retire_installed_source_read(read).unwrap()
     retire_installed_managed_run(owner).unwrap()
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
