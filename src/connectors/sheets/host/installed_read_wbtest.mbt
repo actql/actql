@@ -65,6 +65,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
         { wire, cursor: sheets_adoption_cursor(wire), },
       ),
     ]),
+    project_store_command: None,
     fund: (_, _) => true,
   }
   let source_site_wire =
