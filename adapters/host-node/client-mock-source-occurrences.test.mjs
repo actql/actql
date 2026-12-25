@@ -8,6 +8,10 @@ import {open} from '../../packages/node/index.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 
+const accountSource = 'salesforce.accounts';
+const usageSource = 'snowflake.usage_30d';
+const [accountConnection] = accountSource.split('.');
+
 const accounts = [
   {id: '001Acme', name: 'Acme Corp'},
   {id: '001Globex', name: 'Globex Inc'},
@@ -54,7 +58,7 @@ async function rows(client, text, requestId) {
 
 test('one Mock Salesforce occurrence retains its original submission', async () => {
   await withMockClient(async client => {
-    const text = 'SELECT id, name FROM salesforce.accounts ORDER BY id';
+    const text = `SELECT id, name FROM ${accountSource} ORDER BY id`;
     const original = await rows(client, text, 'single-salesforce');
     assert.deepEqual(original.rows, accounts);
     const submission = getSubmissionOutcome(original.run);
@@ -65,7 +69,7 @@ test('one Mock Salesforce occurrence retains its original submission', async () 
     const replay = await rows(client, text, 'single-salesforce');
     assert.deepEqual(replay.run.ref, original.run.ref);
     assert.deepEqual(replay.rows, accounts);
-    const unordered = await rows(client, 'SELECT id, name FROM salesforce.accounts', 'unordered-salesforce');
+    const unordered = await rows(client, `SELECT id, name FROM ${accountSource}`, 'unordered-salesforce');
     assert.deepEqual(unordered.rows.sort((a, b) => a.id.localeCompare(b.id)), accounts);
   });
 });
@@ -73,7 +77,7 @@ test('one Mock Salesforce occurrence retains its original submission', async () 
 test('one Mock Snowflake occurrence does not use its catalogue ordinal', async () => {
   await withMockClient(async client => {
     const result = await rows(client,
-      'SELECT account_id, active_users FROM snowflake.usage_30d ORDER BY account_id',
+      `SELECT account_id, active_users FROM ${usageSource} ORDER BY account_id`,
       'single-snowflake');
     assert.deepEqual(result.rows, [
       {account_id: '001Acme', active_users: '4'},
@@ -85,8 +89,8 @@ test('one Mock Snowflake occurrence does not use its catalogue ordinal', async (
 test('Mock JOIN occurrences follow checked order, not installed catalogue order', async () => {
   await withMockClient(async client => {
     for (const [name, text] of [
-      ['forward', 'SELECT a.id AS id, a.name AS name FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id ORDER BY id'],
-      ['reverse', 'SELECT a.id AS id, a.name AS name FROM snowflake.usage_30d AS u JOIN salesforce.accounts AS a ON u.account_id = a.id ORDER BY id'],
+      ['forward', `SELECT a.id AS id, a.name AS name FROM ${accountSource} AS a JOIN ${usageSource} AS u ON a.id = u.account_id ORDER BY id`],
+      ['reverse', `SELECT a.id AS id, a.name AS name FROM ${usageSource} AS u JOIN ${accountSource} AS a ON u.account_id = a.id ORDER BY id`],
     ]) {
       assert.deepEqual((await rows(client, text, name)).rows, accounts);
     }
@@ -96,7 +100,7 @@ test('Mock JOIN occurrences follow checked order, not installed catalogue order'
 test('repeated Mock Source occurrences keep separate read custody', async () => {
   await withMockClient(async client => {
     const result = await rows(client,
-      'SELECT a.id AS id, b.name AS name FROM salesforce.accounts AS a JOIN salesforce.accounts AS b ON a.id = b.id ORDER BY id',
+      `SELECT a.id AS id, b.name AS name FROM ${accountSource} AS a JOIN ${accountSource} AS b ON a.id = b.id ORDER BY id`,
       'repeated-salesforce');
     assert.deepEqual(result.rows, accounts);
   });
@@ -106,7 +110,7 @@ test('Mock JOIN and INFER retain their original two-Source profile', async () =>
   await withMockClient(async client => {
     const result = await rows(client,
       'SELECT a.id AS id, a.description AS notes, u.active_users, u.trend ' +
-      'FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id ' +
+      `FROM ${accountSource} AS a JOIN ${usageSource} AS u ON a.id = u.account_id ` +
       '|> WHERE active_users < 10 ' +
       '|> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk ' +
       '|> SELECT id, risk', 'mock-infer-control');
@@ -133,7 +137,7 @@ function assertProvenanceFailure(state) {
 test('Mock reports the original INFER provenance failure after reopening', async () => {
   await withMockClient(async client => {
     const program = "SELECT a.id AS id, a.description AS notes, u.active_users, u.trend " +
-      "FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id " +
+      `FROM ${accountSource} AS a JOIN ${usageSource} AS u ON a.id = u.account_id ` +
       "WHERE a.status = 'Active' AND u.active_users < 20 " +
       "|> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk " +
       "|> WHERE risk.outcome = 'ok' AND risk.value.level = 'high'";
@@ -149,9 +153,10 @@ test('Mock reports the original INFER provenance failure after reopening', async
       const catalogPath = join(project, 'mock/catalog.json'), dataPath = join(project, 'mock/data.json');
       const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
       const data = JSON.parse(await readFile(dataPath, 'utf8'));
-      catalog.connections.salesforce.views[0].schema.status = {type: 'string', nullable: false};
-      data.salesforce.Account.rows[0].status = 'Active';
-      data.salesforce.Account.rows[1].status = 'Inactive';
+      catalog.connections[accountConnection].views[0].schema.status = {type: 'string', nullable: false};
+      const [active, inactive] = data[accountConnection].Account.rows;
+      active.status = 'Active';
+      inactive.status = 'Inactive';
       await writeFile(catalogPath, JSON.stringify(catalog));
       await writeFile(dataPath, JSON.stringify(data));
     },

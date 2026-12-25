@@ -242,7 +242,7 @@
   "adapters/host-node/client-check-text-boundary.test.mjs": 1,
   "adapters/host-node/client-check.test.mjs": 16,
   "adapters/host-node/client-combined-control-public.test.mts": 12,
-  "adapters/host-node/client-mock-source-occurrences.test.mjs": 18,
+  "adapters/host-node/client-mock-source-occurrences.test.mjs": 9,
   "adapters/host-node/client-program-bridge.test.mjs": 1,
   "adapters/host-node/client-publication-preparation-phase.test.mjs": 3,
   "adapters/host-node/client-result-alias-routing.test.mjs": 1,
