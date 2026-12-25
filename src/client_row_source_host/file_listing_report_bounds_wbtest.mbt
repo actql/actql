@@ -5,13 +5,11 @@ fn row_listing_report_bounds(
   limits : Array[(String, Int64)],
   resolved_rows : RowListingRows?,
 ) -> Result[(Int64, Int64), RowSourceIssue] {
-  let selected = match
-    row_listing_bound(limits, resolved_rows, "max_listing_items") {
+  let selected = match row_listing_bound(limits, resolved_rows, ListingItems) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let examined = match
-    row_listing_bound(limits, resolved_rows, "max_examined_items") {
+  let examined = match row_listing_bound(limits, resolved_rows, ExaminedItems) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -28,8 +26,8 @@ test "listing report count facts use the resolved selected ceiling and a distinc
     row_listing_report_bounds(progress.limits, progress.resolved_rows).unwrap(),
     (2L, 9L),
   )
-  assert_eq(row_listing_maximum(progress, "max_listing_items").unwrap(), 2L)
-  assert_eq(row_listing_maximum(progress, "max_examined_items").unwrap(), 9L)
+  assert_eq(row_listing_maximum(progress, ListingItems).unwrap(), 2L)
+  assert_eq(row_listing_maximum(progress, ExaminedItems).unwrap(), 9L)
   assert_eq(read.rows, 0L)
   assert_eq(progress.attempts, 0L)
   assert_eq(progress.work, 0)
@@ -49,7 +47,7 @@ test "listing report count facts reject missing and nonpositive examined bounds 
     ] {
     assert_true(
       row_listing_report_bounds(limits, selected)
-      is Err(ListingLimitUnresolved("max_examined_items")),
+      is Err(ListingLimitUnresolved(ExaminedItems)),
     )
   }
   assert_true(
@@ -57,7 +55,7 @@ test "listing report count facts reject missing and nonpositive examined bounds 
       [("max_listing_items", 3L), ("max_examined_items", 9L)],
       None,
     )
-    is Err(ListingLimitUnresolved("max_listing_items")),
+    is Err(ListingLimitUnresolved(ListingItems)),
   )
   // A lower examined ceiling is a separate runtime enforcement obligation,
   // not grounds to reinterpret or raise the selected Catalog/Host bound.

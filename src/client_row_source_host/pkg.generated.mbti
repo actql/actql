@@ -702,6 +702,21 @@ pub(all) struct DeclaredFileReadFields {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FileListingLimit {
+  ListingItems
+  ExaminedItems
+  ListingPages
+  RequestAttempts
+  ListingBytes
+  ListingDuration
+  ListingPathLength
+  GlobPatternUnits
+  GlobWork
+  ListingWork
+  ListingEvidence
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalCsvPageIssue {
   InvalidLocalCsvLimits
   InvalidLocalCsvColumns
@@ -1160,8 +1175,8 @@ pub(all) enum RowSourceIssue {
   RequestEncoding(@sourceview_resolution.RequestWireIssue)
   ListingProtocol
   ListingIncomplete
-  ListingLimit(String)
-  ListingLimitUnresolved(String)
+  ListingLimit(FileListingLimit)
+  ListingLimitUnresolved(FileListingLimit)
   ListingGlobInvalid
   ListingMissingPath(String)
   ListingConflictingResource(String)

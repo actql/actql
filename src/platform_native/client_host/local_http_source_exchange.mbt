@@ -330,10 +330,25 @@ fn native_local_http_source_charge_failure(
   issue : @rows.RowHostIssue,
 ) -> NativeLocalSourceReadFailure {
   match issue {
-    Physical(RetentionLimit | ExecutionLimit | TransferLimit)
-    | Source(ListingLimit("source_evidence")) => HttpResponseLimit
-    Physical(DurationLimit) | Source(ListingLimit("max_listing_duration_ms")) =>
+    Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
+      HttpResponseLimit
+    Physical(DurationLimit) | Source(ListingLimit(ListingDuration)) =>
       HttpDurationLimit
+    Source(ListingLimit(ListingItems)) =>
+      RowLimit("Source read exceeded its row limit")
+    Source(ListingLimit(RequestAttempts)) => HttpRequestLimit
+    Source(ListingLimit(ListingPages)) => HttpPageLimit
+    Source(
+      ListingLimit(
+        ExaminedItems
+        | ListingBytes
+        | ListingPathLength
+        | GlobPatternUnits
+        | GlobWork
+        | ListingWork
+        | ListingEvidence,
+      ),
+    ) => HttpResponseLimit
     _ => SourceUnavailable
   }
 }

@@ -299,11 +299,7 @@ test "failed listing retires the one attempt and preserves both physical page ch
   @row_source_host.begin_row_run_listing_request(run, Some("next"), 2L).unwrap()
   assert_true(
     @row_source_host.begin_row_run_listing_page(run, rejected, 3L)
-    is Err(
-      @row_source_host.Source(
-        @row_source_host.ListingLimit("max_listing_bytes"),
-      ),
-    ),
+    is Err(@row_source_host.Source(@row_source_host.ListingLimit(ListingBytes))),
   )
   assert_true(
     @row_source_host.begin_row_run_listing_request(run, Some("third"), 4L)

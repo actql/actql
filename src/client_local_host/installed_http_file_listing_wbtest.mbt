@@ -9,8 +9,17 @@ async test "registered HTTP File Listing retains its adopted overall duration re
 }
 
 ///|
+async test "registered HTTP File Listing reports its elapsed limit before physical send" {
+  installed_http_file_listing_duration_fixture(
+    Some(15000L),
+    pre_send_delay=16000L,
+  )
+}
+
+///|
 async fn installed_http_file_listing_duration_fixture(
   listing_duration_ms : Int64?,
+  pre_send_delay~ : Int64 = 0L,
 ) -> Unit {
   let acquisition = listing_report_acquisition_fixture(listing_duration_ms~)
   let ledger = @resources.create_ledger({
@@ -107,6 +116,7 @@ async fn installed_http_file_listing_duration_fixture(
     enter,
     meter,
   ) => {
+    clock.val += pre_send_delay
     guard enter() else { return Err("physical attempt refused") }
     sent.push(request.path)
     // Each physical exchange fits its own 30 s ceiling. Their elapsed
@@ -157,11 +167,14 @@ async fn installed_http_file_listing_duration_fixture(
     () => true,
   )
   if listing_duration_ms is Some(_) {
-    assert_true(
-      original is Err(Row(Source(ListingLimit("max_listing_duration_ms")))),
-    )
-    assert_eq(sent, ["/files"])
-    assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 4L)
+    assert_true(original is Err(Row(Source(ListingLimit(ListingDuration)))))
+    if pre_send_delay == 0L {
+      assert_eq(sent, ["/files"])
+      assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 4L)
+    } else {
+      assert_true(sent.is_empty())
+      assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 0L)
+    }
     stopped.val = true
     @row_source_host.close_accounted_row_run(run).unwrap()
     assert_false(

@@ -20,7 +20,7 @@ fn resolve_row_listing_rows(
     "file-listing:" + @planning.query_requirement_cid(preparation.requirement),
   )
   .map(resolved => Some(ResolvedListingRows(resolved)))
-  .map_err(_ => ListingLimitUnresolved("max_listing_items"))
+  .map_err(_ => ListingLimitUnresolved(ListingItems))
 }
 
 ///|

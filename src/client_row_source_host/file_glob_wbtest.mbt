@@ -88,13 +88,12 @@ test "listing glob rejects invalid syntax and bound breaches before matching" {
     assert_true(compile_listing_glob(pattern, 100) is Err(ListingGlobInvalid))
   }
   assert_true(
-    compile_listing_glob("abcd", 3) is Err(ListingLimit("glob_pattern_units")),
+    compile_listing_glob("abcd", 3) is Err(ListingLimit(GlobPatternUnits)),
   )
   let glob = compile_listing_glob("*", 1).unwrap()
   assert_true(
-    begin_listing_glob(glob, "abcd", 3L)
-    is Err(ListingLimit("maximum_path_length")),
+    begin_listing_glob(glob, "abcd", 3L) is Err(ListingLimit(ListingPathLength)),
   )
   let cursor = begin_listing_glob(glob, "x", 1L).unwrap()
-  assert_true(step_listing_glob(cursor, 0) is Err(ListingLimit("glob_work")))
+  assert_true(step_listing_glob(cursor, 0) is Err(ListingLimit(GlobWork)))
 }

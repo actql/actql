@@ -350,7 +350,7 @@ test "listing page cursor stops on work exhaustion and cancellation without pref
       None,
       1,
     )
-    is Err(ListingLimit("listing_work")),
+    is Err(ListingLimit(ListingWork)),
   )
   assert_eq(limited.listing.unwrap().work, 2)
   assert_true(@execution.finish_admitted_input(limited.input) is Err(_))
@@ -415,7 +415,7 @@ test "listing page fixed matcher and admission work has an exact one short bound
         None,
         quantum,
       )
-      is Err(ListingLimit("listing_work")),
+      is Err(ListingLimit(ListingWork)),
     )
     assert_eq(short.listing.unwrap().work, 2019)
     assert_true(@execution.finish_admitted_input(short.input) is Err(_))

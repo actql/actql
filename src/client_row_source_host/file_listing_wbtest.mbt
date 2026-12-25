@@ -216,12 +216,9 @@ test "listing protocol rejects missing foreign and repeated continuation observa
 ///|
 test "listing cumulative ceilings fail under their own quantity without publishing a prefix" {
   let original = listing_read_fixture().listing.unwrap().limits
-  for
-    quantity in [
-      "max_listing_items", "max_examined_items", "max_listing_pages", "max_request_attempts",
-    ] {
+  for quantity in [ListingItems, ExaminedItems, ListingPages, RequestAttempts] {
     let limits = original.map(pair => {
-      if pair.0 == quantity {
+      if pair.0 == quantity.profile_name() {
         (pair.0, 1L)
       } else {
         pair
@@ -238,18 +235,14 @@ test "listing cumulative ceilings fail under their own quantity without publishi
       1,
     )
     let request = begin_row_listing_request(read, Some("p1"), 2L)
-    if quantity == "max_request_attempts" {
+    if quantity is RequestAttempts {
       assert_true(
         request is Err(ListingLimit(failed_quantity)) &&
         failed_quantity == quantity,
       )
     } else {
       request.unwrap()
-      let rows = if quantity == "max_listing_pages" {
-        "[]"
-      } else {
-        "[{\"id\":2}]"
-      }
+      let rows = if quantity is ListingPages { "[]" } else { "[{\"id\":2}]" }
       assert_true(
         accept_row_source_listing_page(
           read,
@@ -267,7 +260,7 @@ test "listing cumulative ceilings fail under their own quantity without publishi
   begin_row_listing_request(timed, None, 0L).unwrap()
   assert_true(
     accept_row_source_listing_page(timed, listing_page("[]", None, None), 101L)
-    is Err(ListingLimit("max_listing_duration_ms")),
+    is Err(ListingLimit(ListingDuration)),
   )
   let backwards = listing_read_fixture()
   begin_row_listing_request(backwards, None, 2L).unwrap()
@@ -282,7 +275,7 @@ test "listing cumulative ceilings fail under their own quantity without publishi
   let unresolved = listing_read_fixture(limits=[("max_listing_items", 3L)])
   assert_true(
     begin_row_listing_request(unresolved, None, 0L)
-    is Err(ListingLimitUnresolved("max_examined_items")),
+    is Err(ListingLimitUnresolved(ExaminedItems)),
   )
 }
 
@@ -313,7 +306,7 @@ test "listing physical bytes have an independent exact boundary including envelo
         0,
       )
     } else {
-      assert_true(observed is Err(ListingLimit("max_listing_bytes")))
+      assert_true(observed is Err(ListingLimit(ListingBytes)))
       assert_true(@execution.finish_admitted_input(read.input) is Err(_))
     }
   }
@@ -344,7 +337,7 @@ test "translated listing envelope keeps original physical byte accounting" {
       3L,
       received_bytes=2L,
     )
-    is Err(ListingLimit("max_listing_bytes")),
+    is Err(ListingLimit(ListingBytes)),
   )
   assert_false(read.open)
 }

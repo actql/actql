@@ -79,7 +79,7 @@ fn begin_listing_selection(
   max_units : Int64,
 ) -> Result[ListingSelectionCursor, RowSourceIssue] {
   if path is Some(text) && text.length().to_int64() > max_units {
-    return Err(ListingLimit("maximum_path_length"))
+    return Err(ListingLimit(ListingPathLength))
   }
   match (selection, path) {
     (AllFiles, _) => Ok(Ready(true))

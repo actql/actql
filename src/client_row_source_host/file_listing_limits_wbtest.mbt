@@ -34,7 +34,7 @@ test "listing consumes the resolved row ceiling at N and rejects N plus one" {
       listing_page("[{\"id\":1},{\"id\":2},{\"id\":3}]", None, None),
       10L,
     )
-    is Err(ListingLimit("max_listing_items")),
+    is Err(ListingLimit(ListingItems)),
   )
   assert_false(over.listing.unwrap().complete)
   assert_false(cancel_row_source_read(over))

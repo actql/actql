@@ -209,8 +209,7 @@ fn prepare_row_input_acquisition_original(
           facts.source_ref,
         ) {
         Ok(value) => value
-        Err(_) =>
-          return Err(Source(ListingLimitUnresolved("max_listing_items")))
+        Err(_) => return Err(Source(ListingLimitUnresolved(ListingItems)))
       }
       Some(ResolvedListingRows(resolved))
     }

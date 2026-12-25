@@ -75,7 +75,7 @@ fn append_row_listing_report(
       report,
     ) {
     Ok(bytes) => bytes
-    Err(_) => return Err(ListingLimit("source_evidence"))
+    Err(_) => return Err(ListingLimit(ListingEvidence))
   }
   let input_cells = cells.copy()
   input_cells[media] = Some(projected)

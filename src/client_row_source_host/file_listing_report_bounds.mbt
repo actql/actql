@@ -11,11 +11,11 @@ pub fn row_acquisition_listing_report_bounds(
     return Err(ForeignSource)
   }
   guard value.configuration.listing_rows is Some(resolved) else {
-    return Err(ListingLimitUnresolved("max_listing_items"))
+    return Err(ListingLimitUnresolved(ListingItems))
   }
   guard @environment.file_listing_declared_limit(profile, "max_examined_items")
     is Some(examined) else {
-    return Err(ListingLimitUnresolved("max_examined_items"))
+    return Err(ListingLimitUnresolved(ExaminedItems))
   }
   // No temporary candidate Array or raw profile-body reparsing. Selected
   // rows still come from the original Catalog/Host resolved witness.

@@ -14,7 +14,7 @@ fn prepare_row_listing_progress(
     return Err(Value("resource"))
   }
   if rows is None {
-    return Err(ListingLimitUnresolved("max_listing_items"))
+    return Err(ListingLimitUnresolved(ListingItems))
   }
   let selection = match prepare_row_file_selection(request, max_pattern_units) {
     Ok(value) => value
@@ -147,7 +147,7 @@ pub enum RowListingPagePoll {
 ///|
 fn row_listing_maximum(
   progress : RowListingProgress,
-  quantity : String,
+  quantity : FileListingLimit,
 ) -> Result[Int64, RowSourceIssue] {
   row_listing_bound(progress.limits, progress.resolved_rows, quantity)
 }
@@ -158,16 +158,17 @@ fn row_listing_maximum(
 fn row_listing_bound(
   limits : Array[(String, Int64)],
   resolved_rows : RowListingRows?,
-  quantity : String,
+  quantity : FileListingLimit,
 ) -> Result[Int64, RowSourceIssue] {
-  if quantity == "max_listing_items" {
+  if quantity is ListingItems {
     return match resolved_rows {
       Some(value) => Ok(listing_rows_maximum(value))
       None => Err(ListingLimitUnresolved(quantity))
     }
   }
+  let profile_name = quantity.profile_name()
   for (name, bound) in limits {
-    if name == quantity && bound > 0L {
+    if name == profile_name && bound > 0L {
       return Ok(bound)
     }
   }
@@ -183,9 +184,8 @@ fn row_listing_elapsed(
     return Err(ListingProtocol)
   }
   progress.elapsed_ms = elapsed_ms
-  match row_listing_maximum(progress, "max_listing_duration_ms") {
-    Ok(maximum) if elapsed_ms > maximum =>
-      Err(ListingLimit("max_listing_duration_ms"))
+  match row_listing_maximum(progress, ListingDuration) {
+    Ok(maximum) if elapsed_ms > maximum => Err(ListingLimit(ListingDuration))
     Ok(_) | Err(ListingLimitUnresolved(_)) => Ok(())
     Err(issue) => Err(issue)
   }
@@ -208,8 +208,12 @@ fn begin_row_listing_request(
   }
   for
     quantity in [
-      "max_listing_items", "max_examined_items", "max_listing_pages", "max_request_attempts",
-      "max_listing_bytes", "maximum_path_length",
+      ListingItems,
+      ExaminedItems,
+      ListingPages,
+      RequestAttempts,
+      ListingBytes,
+      ListingPathLength,
     ] {
     if row_listing_maximum(progress, quantity) is Err(issue) {
       return fail_read(read, issue)
@@ -219,12 +223,12 @@ fn begin_row_listing_request(
     Ok(_) => ()
     Err(issue) => return fail_read(read, issue)
   }
-  let maximum = match row_listing_maximum(progress, "max_request_attempts") {
+  let maximum = match row_listing_maximum(progress, RequestAttempts) {
     Ok(value) => value
     Err(issue) => return fail_read(read, issue)
   }
   if progress.attempts >= maximum {
-    return fail_read(read, ListingLimit("max_request_attempts"))
+    return fail_read(read, ListingLimit(RequestAttempts))
   }
   progress.attempts += 1L
   progress.request_pending = true
@@ -270,8 +274,8 @@ fn begin_row_source_listing_page(
   }
   for
     (quantity, previous, increment) in [
-      ("max_listing_pages", read.pages, 1L),
-      ("max_listing_bytes", progress.received_bytes, received_bytes),
+      (ListingPages, read.pages, 1L),
+      (ListingBytes, progress.received_bytes, received_bytes),
     ] {
     let maximum = match row_listing_maximum(progress, quantity) {
       Ok(value) => value
@@ -324,12 +328,12 @@ fn begin_row_source_listing_page(
   if items.length() > read.page_limits.max_rows {
     return fail_read(read, InvalidPage)
   }
-  let maximum = match row_listing_maximum(progress, "max_examined_items") {
+  let maximum = match row_listing_maximum(progress, ExaminedItems) {
     Ok(value) => value
     Err(issue) => return fail_read(read, issue)
   }
   if items.length().to_int64() > maximum - progress.examined_items {
-    return fail_read(read, ListingLimit("max_examined_items"))
+    return fail_read(read, ListingLimit(ExaminedItems))
   }
   progress.examined_items += items.length().to_int64()
   read.pages += 1L
@@ -379,7 +383,7 @@ fn advance_row_source_listing_page(
     return Err(ListingProtocol)
   }
   if quantum <= 0 {
-    return fail_read(read, ListingLimit("listing_work"))
+    return fail_read(read, ListingLimit(ListingWork))
   }
   if row_listing_elapsed(progress, elapsed_ms) is Err(issue) {
     return fail_read(read, issue)
@@ -387,7 +391,7 @@ fn advance_row_source_listing_page(
   let mut work = 0
   while work < quantum {
     if progress.work >= read.retention.max_work {
-      return fail_read(read, ListingLimit("listing_work"))
+      return fail_read(read, ListingLimit(ListingWork))
     }
     // A row admission/selection transition is one unit. Existing value
     // admission separately enforces the per-value node/text/retention bounds.
@@ -518,8 +522,7 @@ fn advance_row_source_listing_page(
             Some({ value: @admitted.Null, .. }) => None
             _ => return fail_read(read, Value("path"))
           }
-          let maximum = match
-            row_listing_maximum(progress, "maximum_path_length") {
+          let maximum = match row_listing_maximum(progress, ListingPathLength) {
             Ok(value) => value
             Err(issue) => return fail_read(read, issue)
           }
@@ -593,12 +596,12 @@ fn advance_row_source_listing_page(
       continue
     }
     if page.selected.unwrap() && !page.duplicate {
-      let maximum = match row_listing_maximum(progress, "max_listing_items") {
+      let maximum = match row_listing_maximum(progress, ListingItems) {
         Ok(value) => value
         Err(issue) => return fail_read(read, issue)
       }
       if read.rows >= maximum {
-        return fail_read(read, ListingLimit("max_listing_items"))
+        return fail_read(read, ListingLimit(ListingItems))
       }
       match
         (match row_read_listing_reports(read) {

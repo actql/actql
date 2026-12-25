@@ -1304,6 +1304,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
       if driver is AsyncQuery(job) && !job.prepare_attempt(request) {
         return Err(AsyncQueryOriginalUnavailable)
       }
+      let listing_issue = Ref(None)
       exchange(
         request,
         attempt,
@@ -1314,15 +1315,22 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
             Pages(_) => true
             AsyncQuery(job) => job.enter()
           }) &&
-          (
-            file_listing is None ||
-            @row_source_host.begin_row_run_listing_request(
-              run,
-              position.cursor,
-              elapsed(),
-            )
-            is Ok(_)
-          )
+          (match file_listing {
+            None => true
+            Some(_) =>
+              match
+                @row_source_host.begin_row_run_listing_request(
+                  run,
+                  position.cursor,
+                  elapsed(),
+                ) {
+                Ok(_) => true
+                Err(issue) => {
+                  listing_issue.val = Some(issue)
+                  false
+                }
+              }
+          })
         },
         body => {
           match file_listing {
@@ -1341,9 +1349,13 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         (observation.response, { request, observation, charge, })
       })
       .map_err(issue => {
-        match driver {
-          AsyncQuery(job) if job.unresolved() => AsyncQueryUnknown
-          _ => Exchange(issue)
+        if listing_issue.val is Some(refusal) {
+          Row(refusal)
+        } else {
+          match driver {
+            AsyncQuery(job) if job.unresolved() => AsyncQueryUnknown
+            _ => Exchange(issue)
+          }
         }
       })
     },

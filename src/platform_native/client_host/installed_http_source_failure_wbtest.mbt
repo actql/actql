@@ -44,19 +44,48 @@ test "a refused Source identity keeps the published unpublished-run diagnostic" 
 }
 
 ///|
-test "a File Listing evidence limit keeps the public Source capacity diagnostic" {
-  let issue : @local.InstalledHttpSourceIssue[
-    @local.InstalledHttpSourceCodecIssue,
-    Unit,
-  ] = Row(Source(ListingLimit("source_evidence")))
-  let failure = installed_http_source_failure(
-    issue,
-    installed_http_source_codec_failure,
-    _ => NativeLocalSourceReadFailure::SourceUnavailable,
-  ).unwrap()
-  assert_true(failure is HttpResponseLimit)
-  assert_eq(
-    failure.diagnostic(),
-    ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its response capacity"),
-  )
+test "File Listing limits keep the corresponding public Source refusal" {
+  let limits : Array[(@rows.FileListingLimit, String, String)] = [
+    (
+      ListingItems,
+      "ACTQL_E_SOURCE_ROW_LIMIT",
+      "Source read exceeded its row limit",
+    ),
+    (
+      RequestAttempts,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its request limit",
+    ),
+    (
+      ListingPages,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its page limit",
+    ),
+    (
+      ListingDuration,
+      "ACTQL_E_EXECUTION_LIMIT",
+      "Source read exceeded its duration limit",
+    ),
+  ]
+  for (limit, code, message) in limits {
+    assert_eq(
+      native_local_http_source_charge_failure(Source(ListingLimit(limit))).diagnostic(),
+      (code, message),
+    )
+  }
+  let response_limits : Array[@rows.FileListingLimit] = [
+    ExaminedItems,
+    ListingBytes,
+    ListingPathLength,
+    GlobPatternUnits,
+    GlobWork,
+    ListingWork,
+    ListingEvidence,
+  ]
+  for limit in response_limits {
+    assert_eq(
+      native_local_http_source_charge_failure(Source(ListingLimit(limit))).diagnostic(),
+      ("ACTQL_E_EXECUTION_LIMIT", "Source read exceeded its response capacity"),
+    )
+  }
 }

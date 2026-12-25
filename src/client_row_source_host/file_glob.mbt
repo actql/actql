@@ -65,7 +65,7 @@ fn compile_listing_glob(
   max_units : Int32,
 ) -> Result[ListingGlob, RowSourceIssue] {
   if max_units < 0 || pattern.length() > max_units {
-    return Err(ListingLimit("glob_pattern_units"))
+    return Err(ListingLimit(GlobPatternUnits))
   }
   // The input bound precedes split/allocation. Adjacent whole-component **
   // tokens have the same matcher language; do not rewrite the Request text.
@@ -136,7 +136,7 @@ fn begin_listing_glob(
   max_units : Int64,
 ) -> Result[ListingGlobCursor, RowSourceIssue] {
   if max_units < 0L || path.length().to_int64() > max_units {
-    return Err(ListingLimit("maximum_path_length"))
+    return Err(ListingLimit(ListingPathLength))
   }
   let states = glob.tokens.length() + 1
   let active = Array::make(states, false)
@@ -167,7 +167,7 @@ fn step_listing_glob(
     return Ok(Complete(cursor.matched, 0))
   }
   if allowance <= 0 {
-    return Err(ListingLimit("glob_work"))
+    return Err(ListingLimit(GlobWork))
   }
   let mut work = 0
   let count = cursor.glob.tokens.length()

@@ -5,6 +5,40 @@
 // a captured source unless the whole attempt completed and was settled.
 
 ///|
+/// The listing owner returns the exhausted limit independently of its wire name.
+#derive(Debug, Eq)
+pub(all) enum FileListingLimit {
+  ListingItems
+  ExaminedItems
+  ListingPages
+  RequestAttempts
+  ListingBytes
+  ListingDuration
+  ListingPathLength
+  GlobPatternUnits
+  GlobWork
+  ListingWork
+  ListingEvidence
+}
+
+///|
+fn FileListingLimit::profile_name(self : Self) -> String {
+  match self {
+    ListingItems => "max_listing_items"
+    ExaminedItems => "max_examined_items"
+    ListingPages => "max_listing_pages"
+    RequestAttempts => "max_request_attempts"
+    ListingBytes => "max_listing_bytes"
+    ListingDuration => "max_listing_duration_ms"
+    ListingPathLength => "maximum_path_length"
+    GlobPatternUnits => "glob_pattern_units"
+    GlobWork => "glob_work"
+    ListingWork => "listing_work"
+    ListingEvidence => "source_evidence"
+  }
+}
+
+///|
 #derive(Debug)
 pub(all) enum RowSourceIssue {
   ForeignSource
@@ -20,8 +54,8 @@ pub(all) enum RowSourceIssue {
   RequestEncoding(@sourcequery.RequestWireIssue)
   ListingProtocol
   ListingIncomplete
-  ListingLimit(String)
-  ListingLimitUnresolved(String)
+  ListingLimit(FileListingLimit)
+  ListingLimitUnresolved(FileListingLimit)
   ListingGlobInvalid
   ListingMissingPath(String)
   ListingConflictingResource(String)

@@ -159,7 +159,7 @@ test "original keyed children share original custody and retain failed physical 
       Err(@row_source_host.Source(@row_source_host.UnexpectedField(field))) =>
         fail("listing unexpected field: " + field)
       Err(@row_source_host.Source(@row_source_host.ListingLimit(limit))) =>
-        fail("listing limit: " + limit)
+        fail("listing limit: " + @debug.to_string(limit))
       Err(_) => fail("listing failed before child acquisition")
     }
     match poll {
