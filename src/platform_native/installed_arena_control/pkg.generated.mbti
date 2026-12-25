@@ -318,7 +318,7 @@ pub fn InstalledArenaHost::leave_domain(Self, InstalledArenaDomain) -> Result[Un
 pub fn InstalledArenaHost::leave_domain_original_read(Self, InstalledArenaOriginalRead) -> Result[Unit, InstalledArenaOriginalReadIssue]
 pub fn InstalledArenaHost::leave_domain_original_read_consumer(Self, InstalledArenaOriginalReadConsumer) -> Result[Unit, InstalledArenaOriginalReadIssue]
 pub fn InstalledArenaHost::leave_domain_read(Self, InstalledArenaDomain) -> Result[Unit, @host_bootstrap.NativeBackedExecutionIssue]
-pub fn InstalledArenaHost::leave_domain_retained_execution(Self, InstalledArenaRetainedExecution) -> Result[Unit, InstalledArenaRetainedExecutionIssue]
+pub fn InstalledArenaHost::leave_domain_retained_execution(Self, InstalledArenaRetainedExecution, retiring? : Bool) -> Result[Unit, InstalledArenaRetainedExecutionIssue]
 pub fn InstalledArenaHost::leave_local_host_phase(Self, InstalledArenaLocalHostResources) -> Result[Unit, InstalledArenaLocalHostResourcesIssue]
 pub fn InstalledArenaHost::matches_nonmodel_work_entry_read_scope(Self, InstalledArenaLocalHostResources, InstalledArenaOriginalRead, InstalledArenaRetainedExecution) -> Bool
 pub fn InstalledArenaHost::observe_backing_extent_work(Self, InstalledArenaBackingBorrow) -> Result[@host_bootstrap.NativeExtentWork, @host_bootstrap.NativeBootstrapIssue]
@@ -668,7 +668,7 @@ pub fn[I] InstalledLocalRequestScope::acquire(Self[I], Int64, @physical_resource
 pub fn[I] InstalledLocalRequestScope::acquire_nonmodel(Self[I], Int64, @physical_resources.LedgerLimits, execution_ceiling? : Int64) -> Result[InstalledArenaRetainedExecution, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::close(Self[I], after_execution? : () -> Bool) -> Result[Unit, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::enter(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]
-pub fn[I] InstalledLocalRequestScope::leave(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]
+pub fn[I] InstalledLocalRequestScope::leave(Self[I], retiring? : Bool) -> Result[Unit, InstalledLocalRequestScopeIssue]
 pub fn[I] InstalledLocalRequestScope::original_execution(Self[I]) -> (InstalledArenaHost, InstalledArenaRetainedExecution)?
 pub fn[I] InstalledLocalRequestScope::retained_execution(Self[I]) -> InstalledArenaRetainedExecution?
 pub fn[I] InstalledLocalRequestScope::return_unused_capacity_after_cleanup(Self[I]) -> Result[Unit, InstalledLocalRequestScopeIssue]

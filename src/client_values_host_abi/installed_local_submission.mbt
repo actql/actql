@@ -354,8 +354,10 @@ fn InstalledLocalSubmission::close_request(
         ).map_err(issue => Request(issue)),
       )
       self.parent = None
+      // Closing returns the whole loan after leaving the physical scope.
+      // Only a request that will reenter needs a new waiting allowance.
       require_installed_local_submission(
-        self.scope.leave().map_err(issue => RequestScope(issue)),
+        self.scope.leave(retiring=true).map_err(issue => RequestScope(issue)),
       )
       self.entered = false
     }

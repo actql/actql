@@ -354,6 +354,7 @@ pub fn InstalledArenaHost::borrow_domain_retained_execution_ledger(
 pub fn InstalledArenaHost::leave_domain_retained_execution(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
+  retiring~ : Bool = false,
 ) -> Result[Unit, InstalledArenaRetainedExecutionIssue] {
   match self.original_retained_execution(record) {
     Err(issue) => return Err(issue)
@@ -369,7 +370,8 @@ pub fn InstalledArenaHost::leave_domain_retained_execution(
     }
     Ok(_) => {
       record.active = false
-      if !record.closing &&
+      if !retiring &&
+        !record.closing &&
         !record.scope_failed &&
         record.resize_waiting_holdings is Some(resize) &&
         resize(true) is Err(issue) {
