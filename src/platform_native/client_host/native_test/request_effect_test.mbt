@@ -216,7 +216,7 @@ test "Native same Request carries original Effect preparation and retires origin
   assert_eq(outcome, 0)
   assert_true(@local.abort_request_preparation_after_cleanup(parent) is Err(_))
   arena
-  .leave_domain_retained_execution(physical)
+  .leave_domain_retained_execution(physical, retiring=true)
   .native_request_stage("Effect Read leave")
   match arena.close_domain_retained_execution(physical) {
     Ok(_) => ()

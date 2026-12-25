@@ -843,7 +843,10 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   let managed_return = stopped_source.map(source => {
     @local.retire_installed_managed_run(source.managed)
   })
-  if operation.return_business_to_original_read() is Err(issue) {
+  if operation.return_business_to_original_read(
+      retiring=stopped_source is Some(_),
+    )
+    is Err(issue) {
     return match saved {
       Err(primary) => Err(primary)
       Ok(_) => Err(BusinessReturn(issue))

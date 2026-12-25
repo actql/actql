@@ -80,6 +80,7 @@ pub fn NativeLocalStoreOperation::enter_business_from_original_read(
 /// they do not enter a replacement Read or resume another business installation.
 pub fn NativeLocalStoreOperation::return_business_to_original_read(
   self : NativeLocalStoreOperation,
+  retiring~ : Bool = false,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
   guard receiver.domain is StoreBusinessDomain(execution) else {
@@ -118,7 +119,7 @@ pub fn NativeLocalStoreOperation::return_business_to_original_read(
     original.host.observe_domain_retained_execution_scope(execution) {
     Ok(@resources.RetainedReadUnentered) => Ok(())
     Ok(@resources.RetainedReadEntered) | Err(_) =>
-      original.host.leave_domain_retained_execution(execution)
+      original.host.leave_domain_retained_execution(execution, retiring~)
   }
   match left {
     Err(issue) =>

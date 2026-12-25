@@ -322,7 +322,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
         model.owner.retire_whole_sources()
       }
     }
-    match host.leave_domain_retained_execution(execution) {
+    match host.leave_domain_retained_execution(execution, retiring=true) {
       Err(issue) => return Err(CommandRetainedExecution(issue))
       Ok(_) => business.active = false
     }
@@ -357,7 +357,7 @@ fn LocalCommandPreparationOriginal::close_business_compute_children(
         )
       }
       host
-      .leave_domain_retained_execution(execution)
+      .leave_domain_retained_execution(execution, retiring=true)
       .map_err(issue => CommandRetainedExecution(issue))
       .map(_ => business.active = false)
     },
@@ -431,7 +431,7 @@ fn LocalCommandPreparationOriginal::close_business_request_children(
       ),
     )
     business.request_retiring = true
-    match host.leave_domain_retained_execution(execution) {
+    match host.leave_domain_retained_execution(execution, retiring=true) {
       Err(issue) => return Err(CommandRetainedExecution(issue))
       Ok(_) => business.active = false
     }
