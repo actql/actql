@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {open} from '../../packages/node/index.mjs';
 import {createHostObservationConnection} from '@actql/local-node/observation';
 
-test('installed Journal counts only selected Run rows and emits no count for refused status', async t => {
+test('installed Journal counts selected rows once per unchanged Run state and never for refused status', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-combined-selected-rows-'));
   const records = [];
   const observation = createHostObservationConnection({include: ['run'], correlation: {include: ['run']},
@@ -28,11 +28,12 @@ test('installed Journal counts only selected Run rows and emits no count for ref
   const reread = await (await host.attach(selected.run.ref)).status();
   assert.equal(reread.run_id, selected.complete.run_id);
   assert.equal(reread.status, 'succeeded');
+  assert.equal(reread.control.revision, selected.complete.control.revision);
   const foreign = {...selected.run.ref, runDefinitionCid: 'sha256:' + 'f'.repeat(64)};
   await assert.rejects(host.attach(foreign), {code: 'RunStateAccessDenied'});
   await host.close();
   const rows = records.filter(record => record.event === 'selected_rows_observed');
-  const expected = [...targets, selected].map(({run}) => run.ref.runDefinitionCid).sort();
+  const expected = targets.map(({run}) => run.ref.runDefinitionCid).sort();
   assert.deepEqual(rows.map(row => row.attributes['actql.run.definition_cid']).sort(), expected);
   for (const {attributes} of rows) {
     assert.equal(attributes['actql.rows.returned'], 1);
