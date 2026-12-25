@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {open} from '../../packages/node/index.mjs';
 import {getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
@@ -14,7 +15,7 @@ const accounts = [
 
 // The installed catalogue is larger than each query's capture inventory.
 // Each case uses a real Host and fresh owned state, never pre-read fixture rows.
-async function withMockClient(run) {
+async function withMockClient(run, {configure, reopen} = {}) {
   const previous = process.cwd();
   const directory = await mkdtemp(join(tmpdir(), 'actql-mock-occurrences-'));
   const project = join(directory, 'project');
@@ -22,8 +23,16 @@ async function withMockClient(run) {
   process.chdir(project);
   let client, closed = false;
   try {
-    client = await open({stateDir: join(project, '.actql'), profile: 'mock'});
-    await run(client);
+    await configure?.(project);
+    const options = {stateDir: join(project, '.actql'), profile: 'mock'};
+    client = await open(options);
+    const original = await run(client);
+    if (reopen !== undefined) {
+      await client.close();
+      client = undefined;
+      client = await open(options);
+      await reopen(client, original, options.stateDir);
+    }
   } finally {
     try { if (client) await client.close(); closed = true; }
     finally {
@@ -105,5 +114,69 @@ test('Mock JOIN and INFER retain their original two-Source profile', async () =>
       input_key: {id: '001Acme'}, outcome: 'ok',
       value: {level: 'high', reason: 'falling usage and a competitor evaluation'},
     }}]);
+  });
+});
+
+function assertProvenanceFailure(state) {
+  assert.equal(state.status, 'failed');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  assert.equal(state.result_availability?.main?.reason, 'not_published');
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN');
+  const {message} = state.terminal_error;
+  assert.ok(/\bINFER in stage 3, step 5\b/u.test(message), 'one-based occurrence');
+  assert.ok(/unknown provenance or data classification/u.test(message), 'missing provenance or classification');
+  assert.ok(!['Active', '001Acme', 'competitor'].some(value => message.includes(value)),
+    'the public message omits authored and Source values');
+}
+
+test('Mock reports the original INFER provenance failure after reopening', async () => {
+  await withMockClient(async client => {
+    const program = "SELECT a.id AS id, a.description AS notes, u.active_users, u.trend " +
+      "FROM salesforce.accounts AS a JOIN snowflake.usage_30d AS u ON a.id = u.account_id " +
+      "WHERE a.status = 'Active' AND u.active_users < 20 " +
+      "|> INFER `model-task:churn-risk.v1` INPUT (notes, active_users, trend) AS risk " +
+      "|> WHERE risk.outcome = 'ok' AND risk.value.level = 'high'";
+    const check = await client.check(program, {kind: 'text', scope: 'bound_input', format: 'aql-text'});
+    assert.equal(check.report.verdict, 'verified');
+    const submissionRef = client.newSubmission({nonce: 'mock-infer-provenance-diagnostic'});
+    const run = await client.startSource(program, {format: 'aql-text', submissionRef});
+    const state = await run.wait({signal: AbortSignal.timeout(10000)});
+    assertProvenanceFailure(state);
+    return {submissionRef, ref: run.ref, state};
+  }, {
+    async configure(project) {
+      const catalogPath = join(project, 'mock/catalog.json'), dataPath = join(project, 'mock/data.json');
+      const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
+      const data = JSON.parse(await readFile(dataPath, 'utf8'));
+      catalog.connections.salesforce.views[0].schema.status = {type: 'string', nullable: false};
+      data.salesforce.Account.rows[0].status = 'Active';
+      data.salesforce.Account.rows[1].status = 'Inactive';
+      await writeFile(catalogPath, JSON.stringify(catalog));
+      await writeFile(dataPath, JSON.stringify(data));
+    },
+    async reopen(client, original, stateDir) {
+      const found = await client.lookupSubmission(original.submissionRef);
+      assert.equal(found.kind, 'ready');
+      assert.deepEqual(found.submissionRef, original.submissionRef);
+      assert.deepEqual(found.admission.ref, original.ref);
+      const run = await client.attach(original.ref);
+      const state = await run.status();
+      assertProvenanceFailure(state);
+      assert.equal(state.run_id, original.state.run_id);
+      assert.equal(state.revision, original.state.revision);
+      assert.ok(state.terminal_error.message === original.state.terminal_error.message,
+        'the saved diagnostic matches the original');
+      await assert.rejects(run.result('main').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+      const journal = new DatabaseSync(join(stateDir, 'state/client.sqlite3'), {readOnly: true});
+      try {
+        const {starts, credentialUses} = journal.prepare(`SELECT
+          count(CASE WHEN namespace = 'client_model_call_originals' THEN 1 END) AS starts,
+          count(CASE WHEN namespace LIKE 'native-credential-use:%' THEN 1 END) AS credentialUses
+          FROM actql_records`).get();
+        assert.equal(starts, 0);
+        assert.equal(credentialUses, 0);
+      } finally { journal.close(); }
+    },
   });
 });
