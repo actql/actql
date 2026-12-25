@@ -6,6 +6,7 @@ import {
   "actql/actql/connectors/calendar/host" @calendar,
   "actql/actql/connectors/gcs/catalog" @gcs,
   "actql/actql/connectors/gmail/host" @gmail,
+  "actql/actql/connectors/github/catalog" @github_catalog,
   "actql/actql/connectors/github/host" @github,
   "actql/actql/connectors/hubspot/host" @hubspot,
   "actql/actql/connectors/kintone/host" @kintone,

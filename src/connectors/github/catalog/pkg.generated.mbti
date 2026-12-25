@@ -103,6 +103,8 @@ pub fn installed_repository_publication_bytes(String, String, String, String, St
 
 pub let installed_repository_publication_version : String
 
+pub let installed_site_version : String
+
 pub fn installed_standard_create_confirmed_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
 pub fn installed_standard_create_construction_profile() -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?

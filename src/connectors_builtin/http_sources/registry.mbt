@@ -93,7 +93,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
       {
         name: "github",
         fixed_origin: None,
-        site_version: "actql-installed-github-site/0.1",
+        site_version: @github_catalog.installed_site_version,
         site_fields: ["owner", "repo"],
         connection: ConnectorId,
         keyless_resource: None,

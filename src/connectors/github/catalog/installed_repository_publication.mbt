@@ -1,4 +1,7 @@
 ///|
+pub let installed_site_version : String = "actql-installed-github-site/0.1"
+
+///|
 pub let installed_repository_publication_version : String = "actql-github-publication/0.1"
 
 ///|
