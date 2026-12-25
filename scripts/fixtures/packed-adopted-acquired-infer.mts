@@ -1,9 +1,12 @@
 // Runs in the installed application's directory in a fresh Node process.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {readFile, rename, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import {join, resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {pathToFileURL} from 'node:url';
+import {promisify} from 'node:util';
 import {DuckDBInstance} from '@duckdb/node-api';
 import {ClientError, connect, type NodeConnectionOptions} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
@@ -14,11 +17,14 @@ import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 const [transport, phase, adopter] = process.argv.slice(2);
 assert(transport === 'local' || transport === 'remote');
 assert(phase === 'submit' || phase === 'reread' || phase === 'usage' || phase === 'usage-reread' ||
-  phase === 'egress-denied' || phase === 'egress-denied-reread');
+  phase === 'egress-denied' || phase === 'egress-denied-reread' ||
+  phase === 'cli-egress-denied' || phase === 'cli-egress-denied-reread');
+const native = phase === 'cli-egress-denied' || phase === 'cli-egress-denied-reread';
+assert(!native || transport === 'local');
 const usage = phase === 'usage' || phase === 'usage-reread';
-const denied = phase === 'egress-denied' || phase === 'egress-denied-reread';
-const reread = phase === 'reread' || phase === 'usage-reread' || phase === 'egress-denied-reread';
-const suffix = usage ? '-usage' : denied ? '-egress-denied' : '';
+const denied = native || phase === 'egress-denied' || phase === 'egress-denied-reread';
+const reread = phase.endsWith('reread');
+const suffix = native ? '-cli-egress-denied' : usage ? '-usage' : denied ? '-egress-denied' : '';
 const directory = resolve('adopted-acquired-' + transport + suffix);
 const [source] = program.stages;
 const deniedProgram = {...program, stages: [{...source, steps: [...source.steps.slice(0, -1),
@@ -104,6 +110,71 @@ async function exerciseRefusal(client: Client, port: number, signal: AbortSignal
     sameSubmission: true, runAdmission: false, calls, connections};
 }
 
+function observeCliCustody() {
+  const journal = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
+  try {
+    const count = (namespace: string) => journal.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?').get(namespace)?.n;
+    return {runs: count('client_runs'), modelEntries: count('client_model_call_originals'),
+      credentialGrants: count('client_local_grant_originals')};
+  } finally { journal.close(); }
+}
+
+async function exerciseCliRefusal(port: number) {
+  const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(binary && adopter);
+  const {nativeLocalAdoptionRuntimeForTest}: typeof import('./native-local-adoption.mjs') =
+    await import(new URL('./native-local-adoption.mjs', pathToFileURL(adopter)).href);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(resolve('node_modules/@actql/local-node/_build/local-runtime'));
+  const call = (args: string[]) => promisify(execFile)(binary,
+    ['--mode', 'local', '--state-dir', directory, ...args, '--json'],
+    {cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 45_000});
+  const referenceFile = 'original-egress-submission.json';
+  const reference = ['--submission-ref-file', referenceFile];
+  const before = observeCliCustody();
+  if (!reread) {
+    const issued = await call(['new-submission', '--request-id', 'packed-cli-acquired-egress-denied']);
+    await writeFile(join(directory, referenceFile), issued.stdout, {mode: 0o600, flag: 'wx'});
+    await writeFile(join(directory, 'restricted-program.json'), JSON.stringify(deniedProgram), {flag: 'wx'});
+    await assert.rejects(call(['run', 'restricted-program.json', '--format', 'json', ...reference,
+      '--operation-attempt-id', 'packed-cli-acquired-first-attempt']), error => {
+      const {code, stderr, killed, signal} = error as {code: unknown; stderr: string; killed: boolean; signal: unknown};
+      assert.equal(code, 1);
+      assert.equal(killed, false);
+      assert.equal(signal, null);
+      assert.match(stderr, /\bACTQL_E_EGRESS_POLICY_DENIED\b/u);
+      return true;
+    });
+  }
+  const lookup = await call(['lookup-submission', ...reference]);
+  const found = JSON.parse(lookup.stdout) as {
+    kind: string; history: string; phase: string; requestId: string; submissionRef: Refusal['submissionRef'];
+    intentCid: string; problem: Refusal['problem'];
+  };
+  assert.equal(found.kind, 'local_submission_lookup');
+  assert.equal(found.history, 'retained');
+  assert.equal(found.phase, 'preparation_failed');
+  assert.equal(found.problem.code, 'ACTQL_E_EGRESS_POLICY_DENIED');
+  assert.deepEqual(found.submissionRef, JSON.parse(await readFile(join(directory, referenceFile), 'utf8')));
+  assert.equal(Object.hasOwn(found, 'admission'), false);
+  const {submissionRef, intentCid, problem} = found;
+  const original = {submissionRef, intentCid, problem};
+  if (saved === undefined) {
+    const refusal: Proof = {kind: 'preparation_failed', original, pid: process.pid, port};
+    await writeFile(proof, JSON.stringify(refusal), {mode: 0o600, flag: 'wx'});
+  } else {
+    assert.equal(saved.kind, 'preparation_failed');
+    assert.deepEqual(original, saved.original);
+  }
+  const after = observeCliCustody();
+  assert.equal(after.runs, 0);
+  assert.equal(after.modelEntries, 0);
+  assert.deepEqual(after, before);
+  assert.equal(calls, 0);
+  assert.equal(connections, 0);
+  return {transport, phase, pid: process.pid, kind: found.phase, code: problem.code,
+    sameSubmission: true, runAdmission: false, calls, connections, extraCredentialGrants: 0};
+}
+
 async function exercise(options: NodeConnectionOptions, port: number) {
   const client = await connect(options);
   try {
@@ -162,7 +233,7 @@ async function exercise(options: NodeConnectionOptions, port: number) {
 const databaseName = 'acquired-records-' + transport + suffix + '.duckdb';
 const adoptedDatabase = join(directory, databaseName);
 const withheldDatabase = adoptedDatabase + '.withheld';
-let observed: Awaited<ReturnType<typeof exercise>>;
+let observed: Awaited<ReturnType<typeof exercise | typeof exerciseCliRefusal>>;
 try {
   const providerPort = await listen(provider, saved?.port);
   if (!reread) {
@@ -185,7 +256,9 @@ try {
     await rename(adoptedDatabase, withheldDatabase);
   }
   try {
-    if (transport === 'local') {
+    if (native) {
+      observed = await exerciseCliRefusal(providerPort);
+    } else if (transport === 'local') {
       observed = await exercise({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}}, providerPort);
     } else {
       const account = await readFile(join(directory, 'source', 'account.json'));

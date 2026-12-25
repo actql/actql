@@ -53,19 +53,28 @@ fn LocalCommandPreparationOriginal::model_occurrence_issue(
 }
 
 ///|
+priv enum LocalCommandModelPreparationIssue {
+  ModelPreparationStop(String)
+  ModelPreparationEgress(@local_host.NativeClientModelHttpIssue, String)
+}
+
+///|
 fn LocalCommandPreparationOriginal::prepare_model_compilation(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   prepared : @run_host.PreparedClientProgram,
   installations : Array[LocalModelHttpInstallationSettings],
   runtime : LocalPackagedRuntime,
-) -> LocalCommandModelCompilation? raise ClientStop {
+) -> Result[
+  LocalCommandModelCompilation?,
+  (@local_host.NativeClientModelHttpIssue, String),
+] raise ClientStop {
   let count = @run_host.prepared_client_composed_infer_count(prepared).unwrap_or_else(() => {
       stop("LocalOriginalModelUnavailable")
     },
   )
   if count == 0 {
-    return None
+    return Ok(None)
   }
   guard self.business is Some(business) &&
     business.request_parent is Some(parent) &&
@@ -130,7 +139,7 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
     has_source,
     step => {
       self.with_business_request(capture, () => step()) catch {
-        ClientStop(message) => Err(message)
+        ClientStop(message) => Err(ModelPreparationStop(message))
       }
     },
     occurrence => {
@@ -143,31 +152,43 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
         originals=Some(original_executions),
         diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       )
-      .map_err(issue => self.model_occurrence_issue(issue))
+      .map_err(issue => {
+        if issue is ModelHttpInstallation(original) &&
+          original.egress_refusal_code() is Some(code) {
+          ModelPreparationEgress(original, code)
+        } else {
+          ModelPreparationStop(self.model_occurrence_issue(issue))
+        }
+      })
       .map(pair => (pair.0.execution_contract(), @local_host.HttpModel(pair.1)))
     },
     issue => {
-      match issue {
-        @local_host.GraphPlan(original) => {
-          self.retain_primary(CommandBusinessModelGraph(original))
-          "LocalOriginalModelGraphUnavailable"
-        }
-        @local_host.GraphBounds(original) => {
-          self.retain_primary(CommandBusinessModel(@local_host.Model(original)))
-          "LocalOriginalModelBoundsUnavailable"
-        }
-        @local_host.GraphCapacity => "LocalOriginalModelBoundsUnavailable"
-      }
+      ModelPreparationStop(
+        match issue {
+          @local_host.GraphPlan(original) => {
+            self.retain_primary(CommandBusinessModelGraph(original))
+            "LocalOriginalModelGraphUnavailable"
+          }
+          @local_host.GraphBounds(original) => {
+            self.retain_primary(
+              CommandBusinessModel(@local_host.Model(original)),
+            )
+            "LocalOriginalModelBoundsUnavailable"
+          }
+          @local_host.GraphCapacity => "LocalOriginalModelBoundsUnavailable"
+        },
+      )
     },
-    issue => self.model_compilation_transport_issue(issue),
+    issue => ModelPreparationStop(self.model_compilation_transport_issue(issue)),
     issue => {
       self.retain_primary(CommandBusinessModelGraph(issue))
-      "LocalOriginalModelCompilationUnavailable"
+      ModelPreparationStop("LocalOriginalModelCompilationUnavailable")
     },
   )
   match plan {
-    Err(message) => stop(message)
-    Ok(plan) => Some({ program: prepared, plan, })
+    Err(ModelPreparationStop(message)) => stop(message)
+    Err(ModelPreparationEgress(issue, code)) => Err((issue, code))
+    Ok(plan) => Ok(Some({ program: prepared, plan, }))
   }
 }
 
@@ -185,7 +206,7 @@ fn LocalCommandBusinessPreparation::configured_model_compilation(
   self : Self,
   prepared : @run_host.PreparedClientProgram,
 ) -> LocalCommandModelCompilation? raise ClientStop {
-  guard self.model_compilation is Some(model) else { return None }
+  guard self.model_compilation is Ok(Some(model)) else { return None }
   if !physical_equal(model.program, prepared) {
     stop("LocalBusinessOriginalUnavailable")
   }

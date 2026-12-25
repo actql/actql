@@ -219,6 +219,20 @@ async fn local_submission_start(
   }
   try {
     let run = business.run_installation
+    let preparation_refusal = match business.model_compilation {
+      Err((_, code)) => {
+        let policy = local_run_policy_binding(
+          host,
+          settings,
+          crypto,
+          business=Some(business),
+        ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
+        Some(
+          (policy, (code, @run_host.client_submit_problem_classification(code))),
+        )
+      }
+      Ok(_) => None
+    }
     let original = match
       capture.begin_prepared_local_submission(
         {
@@ -235,11 +249,21 @@ async fn local_submission_start(
         },
         () => @env.now().to_double(),
         business.cancelled_submission_save_ports(settings, sqlite),
+        preparation_refusal~,
       ) {
       Ok(PrepareRun(record)) => record
       Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
       Ok(ExistingRun(_, _, None)) => return observe_original()
-      Ok(RefusedPreparation(_, _)) => stop("LocalSubmissionPreparationFailed")
+      Ok(RefusedPreparation(record, _)) => {
+        if business.model_compilation is Err((issue, code)) &&
+          @local_host.native_local_submission_record_phase(record)
+          is PreparationRefused(saved, _) &&
+          saved == code {
+          business.original.retain_primary(CommandBusinessModelHttp(issue))
+          stop(saved)
+        }
+        stop("LocalSubmissionPreparationFailed")
+      }
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnavailable")
       Err(Recording(Authority)) => stop("LocalSubmissionAuthorizationDenied")
       Err(Recording(JournalCapacity(@run_host.CapacityExceeded))) => {
@@ -255,7 +279,14 @@ async fn local_submission_start(
         }
         stop("LocalSubmissionAcceptanceUnavailable")
       }
-      Err(Refusal(issue)) => stop(local_host_issue(issue))
+      Err(Refusal(issue)) => {
+        if preparation_refusal is Some(_) &&
+          issue.requires_transaction_reconciliation() {
+          local_report_submission_failure(issue)
+          stop("LocalSubmissionAcceptanceUnknown")
+        }
+        stop(local_host_issue(issue))
+      }
       Err(Recovery(issue)) => raise issue
     }
     let preparation = business.preparation

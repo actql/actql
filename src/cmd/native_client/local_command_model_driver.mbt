@@ -12,7 +12,7 @@ fn LocalCommandBusinessPreparation::prepare_configured_model_works(
     business.operation is Some(operation) &&
     business.request_run is Some(_) &&
     business.model_run is Some(model) &&
-    self.model_compilation is Some(selection) &&
+    self.model_compilation is Ok(Some(selection)) &&
     physical_equal(model.owner.graphs(), selection.plan.graphs) &&
     business.model_work.is_empty() else {
     stop("LocalOriginalModelWorkUnavailable")
@@ -101,7 +101,7 @@ fn LocalCommandBusinessPreparation::configured_model_task_driver(
   model.owner.scheduled_driver(index => {
     guard business.model_work.get(index) is Some(work) &&
       business.store is Some(store) &&
-      self.model_compilation is Some(selection) &&
+      self.model_compilation is Ok(Some(selection)) &&
       physical_equal(selection.plan.graphs, model.owner.graphs()) else {
       return None
     }

@@ -119,6 +119,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   input : NativeLocalPreparedSubmission,
   clock : () -> Double,
   recovery : NativeLocalCancelledSaveRecovery[Failure],
+  preparation_refusal~ : (NativeLocalRunPolicyBinding, (String, String))? = None,
 ) -> Result[
   NativeLocalPreparedSubmissionOutcome,
   NativeLocalPreparedSubmissionIssue[Failure],
@@ -190,6 +191,10 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   let replay_unstarted = original.unstarted_run_replay &&
     supports_unstarted_computation_replay(preparation)
   match native_local_submission_record_phase(original) {
+    // A definite refusal can only finish an unadmitted intent. In a race,
+    // return the winning admission without entering unstarted or Save recovery.
+    AlreadyAdmitted(existing) if preparation_refusal is Some(_) =>
+      Ok(ExistingRun(existing, original.reference, None))
     AlreadyAdmitted(existing) if replay_unstarted ||
       original.needs_cancelled_save_recovery => {
       let read = match
@@ -245,14 +250,16 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
     AlreadyAdmitted(existing) =>
       Ok(ExistingRun(existing, original.reference, None))
     AwaitingAdmission => {
-      if authority is AdoptedPolicy(policy, options) &&
-        options.initial_problem is Some(problem) {
+      let refusal = match (preparation_refusal, authority) {
+        (Some(original), _) => Some(original)
+        (None, AdoptedPolicy(policy, options)) =>
+          options.initial_problem.map(problem => (policy, problem.problem))
+        _ => None
+      }
+      if refusal is Some((policy, problem)) {
         return self
           .record_local_preparation_refusal_in_original_read(
-            policy,
-            original,
-            problem.problem,
-            clock,
+            policy, original, problem, clock,
           )
           .map(refused => RefusedPreparation(refused, true))
           .map_err(issue => Refusal(issue))

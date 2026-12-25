@@ -390,6 +390,40 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
           )
           is Ok(AcceptedCompiledRun(_)),
         )
+        let refused_after_acceptance : NativeLocalPreparedSubmission = {
+          authority: SelectedSubjects(principal, connection, () => true),
+          scope,
+          reference,
+          preparation,
+          intent,
+          preparing_attempt: ("local", "model-refusal-after-acceptance"),
+        }
+        let no_recovery : NativeLocalCancelledSaveRecovery[Unit] = {
+          clock: () => {
+            abort("An accepted Run only lends its original observation")
+          },
+          bind_publisher: (_, _) => {
+            abort("An accepted Run must not open another Store")
+          },
+          read_error: _ => (),
+          save_error: _ => (),
+        }
+        guard capture.begin_prepared_local_submission(
+            refused_after_acceptance,
+            () => 1003.0,
+            no_recovery,
+            preparation_refusal=Some(
+              (binding, ("ACTQL_E_EGRESS_POLICY_DENIED", "operation_failed")),
+            ),
+          )
+          is Ok(ExistingRun(existing, same, None)) else {
+          abort("Later preparation refusal replaced the accepted Model input")
+        }
+        assert_eq(same.wire, reference.wire)
+        assert_eq(
+          existing.run_definition_cid,
+          @publication.publication_contract_identity(definition),
+        )
         // The accepted Write has retained its Policy, but no dispatch or
         // physical-start claim yet. Both readers can observe this exact Run.
         let (accepted, run, state) = capture
@@ -814,6 +848,103 @@ test "Native preparation refusal settles only the exact original preparing revis
       )
       assert_eq(saved.preparation_problem, Some(problem))
       assert_true(saved.run_admission is None)
+    })
+  })
+}
+
+///|
+test "Native selected subjects retain definite Model preparation refusal on the exact Submission" {
+  with_canonical_saved_policy_resources(fixture => {
+    canonical_saved_policy_read(fixture, "model-preparation-refused", false, capture => {
+      let (principal, connection) = @host.client_local_product_default_control()
+      let scope = capture
+        .authority_scope_cid_in_original_read(principal, connection)
+        .unwrap()
+      let epoch = capture
+        .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+        .unwrap()
+      let reference = prepare_native_client_submission_reference(
+        epoch, "model-preparation-refused",
+      ).unwrap()
+      let (intent, preparation, _, _, _) = submitted_run_test_input(
+        reference,
+        "model-preparation-refused",
+        scope~,
+      ) catch {
+        _ => abort("Refusal test preparation unavailable")
+      }
+      let input : NativeLocalPreparedSubmission = {
+        authority: SelectedSubjects(principal, connection, () => true),
+        scope,
+        reference,
+        preparation,
+        intent,
+        preparing_attempt: ("local", "model-preparation-first-attempt"),
+      }
+      let recovery : NativeLocalCancelledSaveRecovery[Unit] = {
+        clock: () => abort("Preparation refusal must not start Run recovery"),
+        bind_publisher: (_, _) => {
+          abort("Preparation refusal must not open the Store")
+        },
+        read_error: _ => (),
+        save_error: _ => (),
+      }
+      let policy = capture
+        .bind_adopted_sdk_run_policy_in_original_read()
+        .unwrap()
+      let code = NativeClientModelHttpIssue::Egress(ClassificationDenied)
+        .egress_refusal_code()
+        .unwrap()
+      let problem = (code, @host.client_submit_problem_classification(code))
+      let refusal = Some((policy, problem))
+      guard capture.begin_prepared_local_submission(
+          input,
+          () => 1001.0,
+          recovery,
+          preparation_refusal=refusal,
+        )
+        is Ok(RefusedPreparation(saved, true)) else {
+        abort("The preparation refusal was not recorded")
+      }
+      assert_eq(
+        native_client_submitted_preparation_refusal_phase(saved),
+        "preparation_failed",
+      )
+      assert_eq(saved.revision, 1L)
+      assert_eq(saved.preparation_problem, Some(problem))
+      assert_eq(saved.reference.wire, reference.wire)
+      assert_true(saved.run_admission is None)
+      let changed_intent = @host.prepare_client_submitted_intent(
+        "{\"kind\":\"program\",\"input\":" +
+        preparation_values_document() +
+        ",\"parameters\":null,\"readOnly\":true}",
+        65536,
+        8192,
+        64,
+      ).unwrap()
+      assert_true(
+        capture.begin_prepared_local_submission(
+          { ..input, intent: changed_intent, },
+          () => 1002.0,
+          recovery,
+          preparation_refusal=refusal,
+        )
+        is Err(Recording(Journal(Journal(ChangedIntent)))),
+      )
+      guard capture.lookup_submitted_intent_in_original_read(
+          principal, connection, scope, reference, 1003.0,
+        )
+        is Ok(Submitted(replayed)) else {
+        abort("The original Submission was not found")
+      }
+      assert_eq(replayed.reference.wire, reference.wire)
+      assert_eq(replayed.revision, saved.revision)
+      assert_eq(replayed.preparation_problem, Some(problem))
+      assert_eq(
+        @host.client_submitted_intent_wire(replayed.intent),
+        @host.client_submitted_intent_wire(intent),
+      )
+      assert_true(replayed.run_admission is None)
     })
   })
 }

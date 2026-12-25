@@ -10,6 +10,7 @@ import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const adoptedOnly = process.argv.includes('--adopted-only');
 const egressPolicyOnly = process.argv.includes('--egress-policy-only');
+const nativeEgressPolicyOnly = process.argv.includes('--native-egress-policy-only');
 const revision = spawnSync('git', ['rev-parse', 'HEAD'], {cwd: repository,
   encoding: 'utf8'});
 if (revision.status !== 0) throw new Error('PackedAcquiredRevisionUnavailable');
@@ -53,6 +54,13 @@ async ({root, directory, run, recordTarball}) => {
     '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, env: runtimeEnv, timeout: 30000});
   const adopter = join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs');
+  if (nativeEgressPolicyOnly) {
+    for (const phase of ['cli-egress-denied', 'cli-egress-denied-reread']) {
+      console.log(run(process.execPath, ['adopted-acceptance.mjs', 'local', phase, adopter],
+        {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')}, timeout: 120000}).trimEnd());
+    }
+    return;
+  }
   const adoptedPhases = ['submit', 'reread', 'egress-denied', 'egress-denied-reread'];
   if (!egressPolicyOnly) adoptedPhases.push('usage', 'usage-reread');
   for (const transport of ['local', 'remote']) {

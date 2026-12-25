@@ -20,7 +20,10 @@ priv struct LocalCommandBusinessPreparation {
   preparation : @local_host.NativeClientSubmittedPreparation
   profile : @local_host.NativeLocalSubmissionProfile?
   requirements : @local_values.ClientLocalRequirements?
-  model_compilation : LocalCommandModelCompilation?
+  model_compilation : Result[
+    LocalCommandModelCompilation?,
+    (@local_host.NativeClientModelHttpIssue, String),
+  ]
   normalization : @run_host.ClientLocalNormalization?
   authoring : @run_host.ClientAuthoringContextPreparation?
   file_source : @local_host.NativeLocalDeclaredFileSources?
@@ -220,11 +223,15 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     ) {
     (Some(installation), Computation(prepared)) =>
       self.prepare_model_compilation(capture, prepared, installation, runtime)
-    _ => None
+    _ => Ok(None)
   }
   let inputs = match
-    @local_host.native_client_submitted_preparation(preparation) {
-    Computation(prepared) => {
+    (
+      model_compilation,
+      @local_host.native_client_submitted_preparation(preparation),
+    ) {
+    (Err(_), _) => None
+    (Ok(model), Computation(prepared)) => {
       guard normalization is Some(_) else {
         stop("LocalOriginalNormalizationNotInstalled")
       }
@@ -235,8 +242,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         .map(business => business.profile.limits)
         .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
       let declarations = self.business_file_declarations()
-      if model_compilation is Some(model) &&
-        !physical_equal(model.program, prepared) {
+      if model is Some(original) && !physical_equal(original.program, prepared) {
         stop("LocalBusinessOriginalUnavailable")
       }
       let selected = self.with_business_request(capture, () => {
@@ -249,7 +255,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             runtime.installed_contracts,
             runtime.assets,
             supplied,
-            model_installed=model_compilation is Some(_),
+            model_installed=model is Some(_),
             use_supplied_runtime_budget=false,
             site=http_ports is Some(_),
             project_listing=self.file.has_project_listings(),
@@ -282,7 +288,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       }
       Some(selected)
     }
-    EffectComputation(_) => None
+    (_, EffectComputation(_)) => None
   }
   let (requirements, file_source, resident_source) = match inputs {
     Some(Values(requirements)) => (Some(requirements), None, None)
