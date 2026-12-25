@@ -34,5 +34,9 @@ test "public Host errors retain named codes and hide private failures" {
     client_public_http_error("PrivateStorageFailure"),
     (500, "ClientHostFailure"),
   )
+  assert_eq(
+    client_public_http_error("ResultReadFailed"),
+    (500, "ResultReadFailed"),
+  )
   assert_eq(client_public_http_error(""), (500, "ClientHostFailure"))
 }

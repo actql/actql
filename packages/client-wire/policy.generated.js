@@ -227,13 +227,14 @@ var _M0MPB4Iter4nextN6constrS233GsE = 0;
 var _M0MPB4Iter4IterN6constrS250GcE = 0;
 var _M0MPB4Iter4IterN6constrS256GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
 var _M0MPB4Iter4IterN6constrS262GsE = 0;
-var _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS557 = new _M0TP35actql5actql13connector__io8RestAuth("authorization", "Bearer ");
-var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS567 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
-var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS568 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS567);
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS643 = "darwin-arm64";
-var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS644 = "linux-x64-gnu";
-var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS646 = "darwin-x64";
+var _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS558 = new _M0TP35actql5actql13connector__io8RestAuth("authorization", "Bearer ");
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS568 = new _M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue14RequestHeaders(0);
+var _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS569 = new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS568);
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS644 = "darwin-arm64";
+var _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS645 = "linux-x64-gnu";
+var _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS647 = "darwin-x64";
 var _M0MPB4Iter4dropN6constrS494GcE = 0;
+var _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS540 = { _0: 500, _1: "ClientHostFailure" };
 function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGRP45actql5actql20client__wire__policy6export9WireValueEE(dst, dst_offset, src, src_offset, len) {
   if (dst === src && dst_offset < src_offset) {
     let _tmp = 0;
@@ -1454,7 +1455,15 @@ function _M0FP35actql5actql20client__wire__policy27client__error__http__status(c
 }
 function _M0FP35actql5actql20client__wire__policy27client__public__http__error(code) {
   const status = _M0FP35actql5actql20client__wire__policy27client__error__http__status(code);
-  return { _0: status, _1: status === 500 ? "ClientHostFailure" : code };
+  if (status === 500) {
+    if (code === "ResultReadFailed") {
+      return { _0: 500, _1: code };
+    } else {
+      return _M0FP35actql5actql20client__wire__policy27client__public__http__errorN5tupleS540;
+    }
+  } else {
+    return { _0: status, _1: code };
+  }
 }
 function _M0FP35actql5actql13connector__io31alphanumeric__header__character(character) {
   return character >= 97 && character <= 122 || character >= 48 && character <= 57;
@@ -1570,7 +1579,7 @@ function _M0FP35actql5actql13connector__io23http__read__poll__delay(boundary, co
   }
 }
 function _M0FP35actql5actql13connector__io32credential__http__header__counts(request_count, response_count) {
-  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS568 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
+  return request_count < 0 || request_count > 16 ? _M0FP35actql5actql13connector__io32credential__http__header__countsN6constrS569 : response_count < 0 || response_count > 16 ? new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE3Err(_M0DTP35actql5actql13connector__io28CredentialHttpAdmissionIssue19ResponseHeaderNames__) : new _M0DTPB6ResultGuRP35actql5actql13connector__io28CredentialHttpAdmissionIssueE2Ok(undefined);
 }
 function _M0MP35actql5actql24https__server__operation10BodyBudget3new(maximum) {
   return new _M0TP35actql5actql24https__server__operation10BodyBudget(maximum, 0n);
@@ -1750,10 +1759,10 @@ function _M0FP45actql5actql20physical__operations7startup21node__state__location
 function _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(observed) {
   switch (observed) {
     case 1: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS643;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS644;
     }
     case 2: {
-      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS644;
+      return _M0FP45actql5actql20physical__operations7startup24compiled__platform__nameN6constrS645;
     }
     default: {
       return undefined;
@@ -1769,7 +1778,7 @@ function _M0FP45actql5actql20physical__operations7startup27node__files__platform
             return _M0FP45actql5actql20physical__operations7startup24compiled__platform__name(1);
           }
           case "x64": {
-            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS646;
+            return _M0FP45actql5actql20physical__operations7startup27node__files__platform__nameN6constrS647;
           }
           default: {
             break _L;
@@ -2630,7 +2639,7 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__auth
   let selection;
   switch (presentation) {
     case "bearer": {
-      selection = _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS557;
+      selection = _M0FP35actql5actql13connector__io18rest__bearer__authN6recordS558;
       break;
     }
     case "kintone-api-token": {
@@ -2653,7 +2662,7 @@ function _M0FP45actql5actql20client__wire__policy6export40credential__http__auth
   return [[_name, `${_prefix}${secret}`]];
 }
 function _M0FP45actql5actql20client__wire__policy6export32credential__http__bearer__prefix() {
-  return _M0MP35actql5actql13connector__io8RestAuth6header(_M0FP35actql5actql13connector__io18rest__bearer__authN6recordS557)._1;
+  return _M0MP35actql5actql13connector__io8RestAuth6header(_M0FP35actql5actql13connector__io18rest__bearer__authN6recordS558)._1;
 }
 function _M0FP45actql5actql20client__wire__policy6export24admit__attach__reference(value, check_shape) {
   return check_shape(value) ? value : _M0FP45actql5actql20client__wire__policy6export19missing__attachment();
