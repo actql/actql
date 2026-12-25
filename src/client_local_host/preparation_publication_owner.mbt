@@ -351,6 +351,17 @@ fn reserve_publication_constructor(
 }
 
 ///|
+/// Back only the measured reference-table growth of the current Result.
+/// The ordinary publication body still owns retirement of this reservation.
+pub fn ClientProgramPublication::reserve_result_reference_growth(
+  self : Self,
+  retained_add : Int64,
+  temporary : Int64,
+) -> Result[Unit, ClientClosedValuesPreparationIssue] {
+  reserve_publication_constructor(self, retained_add, temporary)
+}
+
+///|
 // The existing publication failure stays ForeignOriginal when its exact
 // manager borrow was returned during currentness. This is one typed Result
 // projection, not another check/current call or an error-code whitelist.

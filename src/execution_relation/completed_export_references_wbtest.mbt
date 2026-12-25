@@ -302,7 +302,37 @@ test "completed Content identity projection reads nested cached references witho
     )
     is None,
   )
-  let receipt = nested_reference_test_export(source, limits)
+  let stream = nested_reference_test_stream(source, limits)
+  let funded = Ref([])
+  let fund = (retained, scratch) => {
+    funded.val.push((retained, scratch))
+    true
+  }
+  while !advance_completed_output_export_whole_rows(
+          stream,
+          64,
+          256,
+          1,
+          fund_references=Some(fund),
+        ).unwrap().0.complete {
+    ()
+  }
+  let (receipt, _) = finish_completed_relation_export(stream).unwrap()
+  let exact = completed_export_reference_capacity_for_slots(3L, 5L, 2L).unwrap()
+  assert_eq(funded.val.length(), 3)
+  assert_eq(
+    funded.val[0].0 + funded.val[1].0 + funded.val[2].0,
+    execution_capacity_retained_bytes(exact),
+  )
+  assert_eq(
+    funded.val[2].1,
+    execution_capacity_execution_bytes(exact) -
+    execution_capacity_retained_bytes(exact),
+  )
+  assert_true(
+    execution_capacity_retained_bytes(exact) <
+    execution_capacity_retained_bytes(cap),
+  )
   // One row array, two cell arrays and two original occurrence records
   // on this stream. Price the cap independently with eight allowed nodes:
   // four Arrays, up to eleven entries, eight Some records and the owner/
@@ -376,9 +406,9 @@ test "completed reference-free nested values need no retained reference quote" {
 }
 
 ///|
-test "empty typed reference Results keep the schema without reserving row reference slots" {
+test "typed reference Results fund only their actual structure and reference occurrences" {
   let resource = select_checked_contract(
-    "{\"type\":\"resource_ref\",\"nullable\":true,\"resource_kind\":\"file\"}",
+    "{\"type\":\"resource_ref\",\"nullable\":true,\"resource_kind\":\"mail/message\"}",
   )
   let id_contract = @contract.primitive(NumberType, nullable=false)
   let schema = @schema.from_fields(
@@ -433,24 +463,75 @@ test "empty typed reference Results keep the schema without reserving row refere
     max_depth: 0,
     max_text_bytes: 0,
   }).unwrap()
-  let null = @admitted.admit(resource, input_cursor("null"), {
-    max_nodes: 1,
-    max_depth: 0,
-    max_text_bytes: 0,
-  }).unwrap()
-  let nonempty = nested_reference_test_output(schema, Some([id, null]))
-  assert_true(
-    prepare_completed_relation_export(
-      nonempty,
+  let ref_wire = managed_reference_wire()
+  let checked = @admitted.issue_reference(
+    @admitted.bind_reference_issuer((_, candidate) => candidate == ref_wire, _ => {
+      true
+    }),
+    resource,
+    ref_wire,
+    { max_bytes: 4096, max_nodes: 64, max_depth: 4, max_text_units: 4096, },
+  ).unwrap()
+  let nonempty = nested_reference_test_output(schema, Some([id, checked]))
+  // One row, two columns and one actual reference. The selected logical
+  // node allowance is Int32 max in both the empty and the nonempty cases.
+  let exact = completed_export_reference_capacity_for_slots(3L, 4L, 1L).unwrap()
+  for short in [1L, 0L] {
+    let stream = nested_reference_test_stream(nonempty, limits)
+    let references = stream.references.unwrap()
+    let retained = Ref(0L)
+    let requests = Ref(0)
+    let allowance = execution_capacity_execution_bytes(exact) - short
+    let fund = (additional, scratch) => {
+      requests.val += 1
+      if retained.val + additional + scratch > allowance {
+        return false
+      }
+      retained.val += additional
+      true
+    }
+    let first = advance_completed_output_export_whole_rows(
+      stream,
+      10000,
+      256,
       1,
-      limits,
-      wire,
-      wire,
-      publication_schema_limits(),
-      4096,
+      fund_references=Some(fund),
     )
-    is Err(Admission(InvalidCaptureLimits)),
-  )
+    assert_eq(requests.val, 2)
+    if short != 0L {
+      assert_true(first is Err(Admission(CaptureLimit)))
+      assert_eq(references.workspace.live, 3)
+      assert_true(references.rows[0][1].is_empty())
+      assert_true(finish_completed_relation_export(stream) is Err(Closed))
+      assert_false(advance_cancel_completed_output_export(stream, 1))
+      assert_true(advance_cancel_completed_output_export(stream, 2))
+    } else {
+      assert_true(first is Ok(_))
+      assert_true(
+        advance_completed_output_export_whole_rows(
+          stream,
+          64,
+          256,
+          1,
+          fund_references=Some(fund),
+        ).unwrap().0.complete,
+      )
+      let (receipt, _) = finish_completed_relation_export(stream).unwrap()
+      let original = checked.value
+      guard original is @admitted.Reference(original) &&
+        references.rows[0][1][0] is Some(actual) else {
+        fail("original ResourceRef")
+      }
+      assert_true(physical_equal(actual, original))
+      assert_eq(references.workspace.live, 4)
+      assert_false(advance_cancel_completed_export_receipt(receipt.rows, 1))
+      assert_true(advance_cancel_completed_export_receipt(receipt.rows, 3))
+      assert_true(@admitted.reference_available(original))
+    }
+    assert_eq(references.workspace.live, 0)
+    assert_eq(references.rows.capacity(), 0)
+    assert_true(completed_output_available(nonempty))
+  }
 }
 
 ///|
@@ -485,11 +566,11 @@ fn nested_reference_test_output(
 }
 
 ///|
-fn nested_reference_test_export(
+fn nested_reference_test_stream(
   source : CompletedOutput,
   limits : ValueLimits,
-) -> CompletedRelationExportReceipt {
-  let stream = prepare_completed_relation_export(
+) -> CompletedOutputExport {
+  prepare_completed_relation_export(
     source,
     1,
     limits,
@@ -498,6 +579,14 @@ fn nested_reference_test_export(
     publication_schema_limits(),
     4096,
   ).unwrap()
+}
+
+///|
+fn nested_reference_test_export(
+  source : CompletedOutput,
+  limits : ValueLimits,
+) -> CompletedRelationExportReceipt {
+  let stream = nested_reference_test_stream(source, limits)
   while next_completed_output_export(stream).unwrap() is Some(_) {
     ()
   }

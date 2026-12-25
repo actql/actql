@@ -290,6 +290,7 @@ fn record_completed_export_cell_usage(
 fn advance_completed_export_row_frame(
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
+  fund_references : ((Int64, Int64) -> Bool)?,
 ) -> CompletedExportIssue? {
   try {
     match cursor.phase {
@@ -302,6 +303,12 @@ fn advance_completed_export_row_frame(
           return Some(Admission(CaptureLimit))
         }
         if stream.references is Some(references) {
+          if stream.row == 0 &&
+            fund_references is Some(fund) &&
+            fund_completed_export_references(stream, references, 0L, fund)
+            is Some(issue) {
+            return Some(issue)
+          }
           if !reserve_slots(references.workspace, 1) {
             return Some(Admission(CaptureLimit))
           }
@@ -400,6 +407,22 @@ fn advance_completed_export_row_frame(
             references.revoked ||
             !reserve_slots(references.workspace, 1) {
             return Some(Admission(InvalidCheckedRow))
+          }
+          if fund_references is Some(fund) {
+            // These rows already have all their column slots. The remainder
+            // of the live census is the references measured through this step.
+            let occurrence_count = references.workspace.live.to_int64() -
+              completed_export_reference_structure(
+                stream.row + 1,
+                IndexedRows::column_count(stream.rows),
+              )
+            if fund_completed_export_references(
+                stream, references, occurrence_count, fund,
+              )
+              is Some(issue) {
+              release_slots(references.workspace, 1)
+              return Some(issue)
+            }
           }
           let column = stream.order.columns[cursor.column].1
           references.rows[stream.row][column].push(Some(reference))
@@ -778,11 +801,15 @@ pub fn completed_output_export_emitted_bytes(
 ///|
 /// Batch complete rows under the original per-row and transport wire ceiling.
 /// The save owner may stop at a row observation boundary before draining.
+/// An owner funding the reference inventory lends the same reservation from
+/// the first poll. It receives new retained bytes and the current table's
+/// growth workspace before any corresponding slot is held.
 pub fn advance_completed_output_export_whole_rows(
   stream : CompletedOutputExport,
   quantum : Int32,
   max_workspace_slots : Int32,
   max_rows : Int32,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue] {
   let start_row = stream.row
   advance_completed_output_export_with_row_start(
@@ -793,6 +820,7 @@ pub fn advance_completed_output_export_whole_rows(
     None,
     None,
     whole_rows=Some(max_rows),
+    fund_references~,
   ).map(progress => (progress, stream.row - start_row))
 }
 
@@ -805,6 +833,7 @@ fn advance_completed_output_export_with_row_start(
   before_batch_growth : ((Int32) -> Result[Bool, CompletedExportIssue])?,
   before_row_start : (() -> Result[Bool, CompletedExportIssue])?,
   whole_rows~ : Int32? = None,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[CompletedOutputExportAdvance, CompletedExportIssue] {
   if stream.reading {
     return Err(Closed)
@@ -961,7 +990,8 @@ fn advance_completed_output_export_with_row_start(
       // Record entry before a frame can fail and clear its private cursor.
       // This is traversal progress, not another logical value-admission charge.
       stream.poll_steps += 1
-      if advance_completed_export_row_frame(stream, cursor) is Some(issue) {
+      if advance_completed_export_row_frame(stream, cursor, fund_references)
+        is Some(issue) {
         return Err(issue)
       }
       if stream.source is None {

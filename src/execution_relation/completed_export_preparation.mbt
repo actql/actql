@@ -255,7 +255,12 @@ fn complete_export_metadata(
           IndexedRows::row_count(rows),
           value.wire.max_nodes,
         ) {
-        match prepare_completed_export_references(value.budget.limits) {
+        match
+          prepare_completed_export_references(
+            IndexedRows::row_count(rows),
+            IndexedRows::column_count(rows),
+            value.budget.limits,
+          ) {
           Ok(references) => Some(references)
           Err(issue) => return Err(issue)
         }

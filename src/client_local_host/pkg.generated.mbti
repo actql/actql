@@ -2837,6 +2837,7 @@ pub(all) enum ClientProgramJsonPreparationIssue {
 }
 
 type ClientProgramPublication
+pub fn ClientProgramPublication::reserve_result_reference_growth(Self, Int64, Int64) -> Result[Unit, ClientClosedValuesPreparationIssue]
 
 type ClientProgramSnapshot
 

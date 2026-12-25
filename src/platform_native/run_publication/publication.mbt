@@ -578,13 +578,29 @@ fn persist_native_result_rows(
     output.cancel()
     return Err(Output(issue))
   }
+  let reference_failure : Ref[@local.ClientClosedValuesPreparationIssue?] = Ref(
+    None,
+  )
+  let fund_references = publication.map(original => {
+    (retained, scratch) => {
+      match original.reserve_result_reference_growth(retained, scratch) {
+        Ok(_) => true
+        Err(issue) => {
+          reference_failure.val = Some(issue)
+          false
+        }
+      }
+    }
+  })
   let mut identified = false
   while !identified {
     let next = native_result_next(
       work_remaining,
       () => output.rows_complete(),
       cancellation,
-      (quantum, rows) => output.advance_whole_rows(quantum, rows),
+      (quantum, rows) => {
+        output.advance_whole_rows(quantum, rows, fund_references~)
+      },
       encoded_bytes=if staging is None {
         Some(() => output.emitted_bytes())
       } else {
@@ -600,7 +616,11 @@ fn persist_native_result_rows(
         }
       Ok(None) => identified = true
       Err(NativeResultCursorFailure(issue)) => {
-        let failure = native_result_output_issue(output, issue)
+        let failure = match reference_failure.val {
+          Some(refusal) if issue is Output(Admission(CaptureLimit)) =>
+            NativePublicationOutputIssue::Preparation(refusal)
+          _ => native_result_output_issue(output, issue)
+        }
         output.cancel()
         return Err(failure)
       }

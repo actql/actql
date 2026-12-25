@@ -280,17 +280,29 @@ fn completed_export_reference_array_capacity(
   let slot_limit = slot_limit.to_int64()
   let children = Int64::min(
     slot_limit,
-    rows.to_int64() * (1L + columns.to_int64()),
+    completed_export_reference_structure(rows, columns),
   )
   let refs = if columns == 0 { 0L } else { limits.max_nodes.to_int64() }
-  let items = Int64::min(slot_limit, children + refs)
+  completed_export_reference_capacity_for_slots(
+    children,
+    Int64::min(slot_limit, children + refs),
+    refs,
+  )
+}
+
+///|
+fn completed_export_reference_capacity_for_slots(
+  structure : Int64,
+  slots : Int64,
+  references : Int64,
+) -> ExecutionCapacity? {
   let cost = fn(growing) {
-    preparation_array_representation(children + 1L, items, growing).bind(arrays => {
+    preparation_array_representation(structure + 1L, slots, growing).bind(arrays => {
       preparation_representation_cost({
         ..arrays,
-        record_headers: arrays.record_headers + 2L + refs,
-        reference_slots: arrays.reference_slots + 2L + refs,
-        scalar_words: arrays.scalar_words + 5L + refs,
+        record_headers: arrays.record_headers + 2L + references,
+        reference_slots: arrays.reference_slots + 2L + references,
+        scalar_words: arrays.scalar_words + 5L + references,
       })
     })
   }
@@ -301,20 +313,80 @@ fn completed_export_reference_array_capacity(
 }
 
 ///|
+fn completed_export_reference_structure(rows : Int32, columns : Int32) -> Int64 {
+  rows.to_int64() * (1L + columns.to_int64())
+}
+
+///|
 /// Row and column entries are bounded by admitted row/key nodes, and authority
 /// entries by admitted value nodes. Logical value work is not charged twice.
 fn prepare_completed_export_references(
+  rows : Int32,
+  columns : Int32,
   limits : ValueLimits,
 ) -> Result[CompletedExportReferences, CompletedExportIssue] {
-  guard checked_row_slots_add(limits.max_nodes, limits.max_nodes) is Some(slots) else {
+  let structural_slots = completed_export_reference_structure(rows, columns)
+  if structural_slots > 2147483647L {
     return Err(Admission(InvalidCaptureLimits))
   }
+  let slots = Int64::min(
+    2147483647L,
+    structural_slots + limits.max_nodes.to_int64(),
+  ).to_int()
   Ok({
     workspace: row_workspace(slots),
     rows: [],
     complete: false,
     revoked: false,
   })
+}
+
+///|
+// The original owner's growth receives retained growth and serial scratch.
+// Fund all row/column slots before the first push and each measured reference
+// before holding it. The admitted value and the already measured wire stay
+// borrowed from the same export.
+fn fund_completed_export_references(
+  stream : CompletedOutputExport,
+  references : CompletedExportReferences,
+  occurrences : Int64,
+  fund : (Int64, Int64) -> Bool,
+) -> CompletedExportIssue? {
+  let structure = completed_export_reference_structure(
+    IndexedRows::row_count(stream.rows),
+    IndexedRows::column_count(stream.rows),
+  )
+  guard completed_export_reference_capacity_for_slots(
+      structure,
+      structure + occurrences,
+      occurrences,
+    )
+    is Some(next) else {
+    return Some(Admission(CaptureLimit))
+  }
+  let retained = if occurrences == 0L {
+    next.retained_bytes
+  } else {
+    guard completed_export_reference_capacity_for_slots(
+        structure,
+        structure + occurrences - 1L,
+        occurrences - 1L,
+      )
+      is Some(previous) else {
+      return Some(Admission(CaptureLimit))
+    }
+    next.retained_bytes - previous.retained_bytes
+  }
+  let scratch = next.execution_bytes - next.retained_bytes
+  let accepted = fund(retained, scratch)
+  // The original owner can revoke the active stream while reserving backing.
+  if stream.source is None || references.revoked {
+    return Some(Unavailable)
+  }
+  if !accepted {
+    return Some(Admission(CaptureLimit))
+  }
+  None
 }
 
 ///|

@@ -687,7 +687,7 @@ pub fn PublicationOutputReplay::advance_whole_rows(
   guard !self.finished && self.origin is Completed(stream, _, slots) else {
     return (None, 0, 0, Some(InvalidState))
   }
-  advance_publication_output_whole_rows(stream, quantum, slots, max_rows)
+  advance_publication_output_whole_rows(stream, quantum, slots, max_rows, None)
 }
 
 ///|
@@ -853,6 +853,7 @@ pub fn PublicationOutputExport::advance_whole_rows(
   self : PublicationOutputExport,
   quantum : Int32,
   max_rows : Int32,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> (
   @execution.CompletedOutputExportAdvance?,
   Int32,
@@ -862,7 +863,13 @@ pub fn PublicationOutputExport::advance_whole_rows(
   guard self.advance_workspace_slots() is Some(slots) else {
     return (None, 0, 0, Some(InvalidState))
   }
-  advance_publication_output_whole_rows(self.stream, quantum, slots, max_rows)
+  advance_publication_output_whole_rows(
+    self.stream,
+    quantum,
+    slots,
+    max_rows,
+    fund_references,
+  )
 }
 
 ///|
@@ -908,6 +915,7 @@ fn advance_publication_output_whole_rows(
   quantum : Int32,
   slots : Int32,
   max_rows : Int32,
+  fund_references : ((Int64, Int64) -> Bool)?,
 ) -> (
   @execution.CompletedOutputExportAdvance?,
   Int32,
@@ -915,7 +923,11 @@ fn advance_publication_output_whole_rows(
   PublicationOutputExportIssue?,
 ) {
   let result = @execution.advance_completed_output_export_whole_rows(
-    stream, quantum, slots, max_rows,
+    stream,
+    quantum,
+    slots,
+    max_rows,
+    fund_references~,
   )
   let used = @execution.completed_output_export_poll_steps(stream)
   match result {
