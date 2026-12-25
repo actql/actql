@@ -488,20 +488,33 @@ fn NodeConfiguredHttpsSite::physical_ports(
           input.issuer,
         )
         .wait() catch {
-          _ => return { capture: None, close: () => false, stopped: false, }
+          _ =>
+            return {
+              capture: None,
+              close: () => false,
+              stopped: false,
+              failure: None,
+            }
         }
       original.read_fields(
-        (capture, close) => { capture: Some(capture), close, stopped: false, },
+        (capture, close) => {
+          capture: Some(capture),
+          close,
+          stopped: false,
+          failure: None,
+        },
         (capture, close) => {
           capture: Some(capture),
           close: retry_site_physical_close(close),
           stopped: false,
+          failure: None,
         },
-        (close, stopped) => { capture: None, close, stopped, },
+        (close, stopped) => { capture: None, close, stopped, failure: None, },
         recover => {
           capture: None,
           close: retry_site_physical_close(recover),
           stopped: false,
+          failure: None,
         },
       )
     },

@@ -333,6 +333,7 @@ pub(all) struct NativeLocalSiteKeyedOutcome {
   capture : @rows.RowKeyedSourceCapture?
   close : () -> Bool
   stopped : Bool
+  failure : NativeLocalSourceReadFailure?
 }
 
 ///|

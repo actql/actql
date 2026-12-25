@@ -427,7 +427,9 @@ fn native_project_listing_sources(
         },
       )
     },
-    read_keyed: fn(_) { { capture: None, close: () => true, stopped: true, } },
+    read_keyed: fn(_) {
+      { capture: None, close: () => true, stopped: true, failure: None, }
+    },
   })
 }
 

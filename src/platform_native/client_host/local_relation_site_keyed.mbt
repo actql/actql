@@ -378,7 +378,10 @@ async fn NativeClientRelationFileWork::receive_site_keyed_input(
         })
         retain_cleanup(observed.close)
         guard observed.capture is Some(original) else {
-          return Err(Configuration)
+          return match observed.failure {
+            Some(issue) => Err(KeyedHttpSource(issue))
+            None => Err(Configuration)
+          }
         }
         match
           @local.begin_client_original_keyed_lookup_response(

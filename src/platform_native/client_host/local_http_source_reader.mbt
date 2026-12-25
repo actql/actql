@@ -143,7 +143,12 @@ pub fn[CodecIssue, ExchangeIssue] prepare_native_local_http_site_source(
         stopped: close_transport(),
       }
     },
-    read_keyed: _ => { capture: None, close: () => true, stopped: true, },
+    read_keyed: _ => {
+      capture: None,
+      close: () => true,
+      stopped: true,
+      failure: None,
+    },
   }
 }
 
@@ -165,9 +170,8 @@ fn[CodecIssue, ExchangeIssue] installed_http_source_failure(
     DuplicateKey => Some(HttpDuplicateKey)
     Codec(issue) => Some(codec(issue))
     Exchange(issue) => Some(exchange(issue))
-    Row(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
-      Some(HttpResponseLimit)
+    Row(issue) => Some(native_local_http_source_charge_failure(issue))
     ForeignResponse => Some(HttpInvalidResponse)
-    Read(_) | Row(_) => Some(SourceUnavailable)
+    Read(_) => Some(SourceUnavailable)
   }
 }

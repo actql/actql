@@ -13,6 +13,7 @@ pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistra
 // Types and methods
 pub(all) struct InstalledHttpSourceRegistration {
   name : String
+  fixed_origin : String?
   site_version : String
   site_fields : Array[String]
   connection : @client_local_host.InstalledHttpSiteConnection

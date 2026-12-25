@@ -224,23 +224,16 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           guard exchanges.get(request.operation) is Some((_, exchange)) else {
             return Err(InvalidSourceRequest)
           }
-          let returned = native_local_http_source_row_charge(
-            (exchange.exchange)(request, ordinal, enter, charge),
+          observe_native_local_http_source_row(
+            exchange, request, ordinal, enter, charge, credential,
           )
-          if returned is Err(issue) {
-            invalidate_confirmed_http_source_token(issue, credential.val)
-          }
-          returned
         },
         close: () => {
           guard (physical.close)() &&
             codec.retire.map_or(true, retire => retire()) else {
             return false
           }
-          if credential.val is Some(original) {
-            (original.clear)()
-            credential.val = None
-          }
+          clear_native_local_http_source_token(credential)
           true
         },
         returned_credentials: () => {
@@ -959,7 +952,8 @@ pub fn combine_native_local_site_sources(
     read_keyed: async fn(request) noraise {
       match select(request.source) {
         Some(site) => (site.read_keyed)(request)
-        None => { capture: None, close: () => true, stopped: true, }
+        None =>
+          { capture: None, close: () => true, stopped: true, failure: None, }
       }
     },
   })

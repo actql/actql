@@ -55,9 +55,21 @@ fn[Issue] native_local_http_source_send(
   scope : @credential_resource.NativeCredentialScope,
   access : NativeLocalHttpSourceAccess,
   credential : Ref[NativeLocalHttpSourceToken?],
+  deadline_ms? : Int64,
 ) -> NativeBoundedSourceHttpExchange[Issue] {
   let send = (physical.exchange)(scope, access)
-  async fn(request, bound, permitted) noraise {
+  async fn(original, bound, permitted) noraise {
+    let request = match deadline_ms {
+      None => original
+      Some(deadline) =>
+        {
+          ..original,
+          expires_at_milliseconds: Int64::min(
+            original.expires_at_milliseconds,
+            deadline,
+          ),
+        }
+    }
     let token = match credential.val {
       Some(token) => token
       None =>
@@ -279,6 +291,43 @@ fn[Issue] native_local_http_source_row_charge(
 }
 
 ///|
+/// Both the Source page and keyed reads meter the original returned body
+/// through their RowRun and invalidate only a confirmed refused credential.
+async fn[Issue] observe_native_local_http_source_row(
+  operation : NativeLocalHttpSourceOperationExchange[
+    Issue,
+    Result[@rows.RowPageCharge, @rows.RowHostIssue],
+  ],
+  request : @connector_io.Request,
+  ordinal : Int32,
+  enter : () -> Bool,
+  charge : (Bytes) -> Result[@rows.RowPageCharge, @rows.RowHostIssue],
+  credential : Ref[NativeLocalHttpSourceToken?],
+) -> Result[
+  (@local.InstalledHttpSourceObservation, @rows.RowPageCharge),
+  NativeLocalHttpSourceExchangeIssue[Issue],
+] noraise {
+  let returned = native_local_http_source_row_charge(
+    (operation.exchange)(request, ordinal, enter, charge),
+  )
+  if returned is Err(issue) {
+    invalidate_confirmed_http_source_token(issue, credential.val)
+  }
+  returned
+}
+
+///|
+fn native_local_http_source_charge_failure(
+  issue : @rows.RowHostIssue,
+) -> NativeLocalSourceReadFailure {
+  match issue {
+    Physical(RetentionLimit | ExecutionLimit | TransferLimit) =>
+      HttpResponseLimit
+    _ => SourceUnavailable
+  }
+}
+
+///|
 fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
   self : Self[PhysicalIssue],
   classify : (PhysicalIssue) -> NativeLocalHttpPhysicalFailure,
@@ -286,9 +335,7 @@ fn[PhysicalIssue] NativeLocalHttpSourceExchangeIssue::source_failure(
   match self {
     InvalidSourceRequest => HttpInvalidResponse
     Wait(_) => HttpRetryWaitFailed
-    Charge(Physical(RetentionLimit | ExecutionLimit | TransferLimit)) =>
-      HttpResponseLimit
-    Charge(_) => SourceUnavailable
+    Charge(issue) => native_local_http_source_charge_failure(issue)
     ReadScope(SourceDelegationUnavailable) => DelegationUnavailable
     ReadScope(AuthorizationDenied)
     | Grant(AccessDenied | Credential(@credential.CredentialGrantInactive))

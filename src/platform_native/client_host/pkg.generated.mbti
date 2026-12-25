@@ -1467,6 +1467,7 @@ pub(all) enum NativeClientSourceWorkIssue {
   InstalledCapture(@client_local_host.ClientInstalledCaptureHostIssue)
   SourceEvidence(@client_row_source_host.RowHostIssue)
   KeyedSource(@run_publication_host.ClientKeyedRequestIssue)
+  KeyedHttpSource(NativeLocalSourceReadFailure)
   InputLogical(@run_publication_host.ClientCapturedSourceLogicalIssue)
   Preparation(@client_local_host.ClientClosedValuesPreparationIssue)
   LocalExport(@client_local_host.LocalValuesResultExportIssue)
@@ -4309,6 +4310,7 @@ pub(all) struct NativeLocalSiteKeyedOutcome {
   capture : @client_row_source_host.RowKeyedSourceCapture?
   close : () -> Bool
   stopped : Bool
+  failure : NativeLocalSourceReadFailure?
 }
 
 type NativeLocalSiteKeyedPlan

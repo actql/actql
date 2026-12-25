@@ -1075,7 +1075,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           })
         })
         .map_err(issue => {
-          acquisition_failure = Some((issue, None))
+          let failure = match issue {
+            KeyedHttpSource(original) => Some(original)
+            _ => None
+          }
+          acquisition_failure = Some((issue, failure))
           @local.Fenced
         })
       },

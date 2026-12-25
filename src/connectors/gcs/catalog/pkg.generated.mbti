@@ -183,10 +183,6 @@ pub fn prepare_object_upload_binding(ObjectCollectionBinding, String, Array[Stri
 
 pub fn read_funded_installed_gcs_effect_original(@decode_core.Cursor, Bytes, (String, Bytes, String), (String, Bytes), @check_environment.Limits, Int32, (Int64, Int64) -> Bool) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
 
-pub async fn[Charge] read_gcs_files(String, String, Int32, Int32, Int32, Bool, async (@connector_io.Request, Array[(String, String)], String?, Int32) -> Result[(@connector_io.Receipt, Charge), Unit] noraise, (String) -> @json.Json?, async (Bytes, Charge) -> Result[Unit, Unit] noraise) -> String noraise
-
-pub async fn[Charge] read_gcs_objects(String, String, Bytes, Int32, Int32, Int32, Int32, Int32, async (@connector_io.Request, Array[(String, String)], String?, Int32) -> Result[(@connector_io.Receipt, Charge), Unit] noraise, async (Int32, (Int32) -> Result[String, ObjectMetadataIssue], Charge) -> Result[Unit, Unit] noraise) -> String noraise
-
 pub fn read_installed_gcs_effect_original(@decode_core.Cursor, Bytes, (String, Bytes, String), (String, Bytes), @check_environment.Limits, Int32) -> Result[GcsInstalledEffectOriginal, GcsInstalledEffectOriginalIssue]
 
 pub fn recheck_object_compose(ObjectComposeBinding, ObjectComposeRequest, ObjectUploadObservation, Array[ObjectMetadata]) -> Result[Unit, ObjectUploadIssue]

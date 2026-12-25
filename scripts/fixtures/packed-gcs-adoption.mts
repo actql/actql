@@ -44,7 +44,8 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
       account_id: 'packed-gcs-read', entries: [{entry_id: 'read', outcome: 'allow', exclusions: [],
         principal: {all: true}, connection: {any_of: [sourceConnection]},
         resource: {any_of: ['contents', 'files']}, operation: {any_of: ['read']}}]}),
-    limits: {...gcsFixtureReadLimits, maxResponseBytes: pageBytes, perPage: 1}};
+    limits: {...gcsFixtureReadLimits,
+      maxResponseBytes: Math.min(pageBytes, manifest.limits.maxObjectBytes), perPage: 1}};
   const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
   const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
     sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {view_cid: string}).view_cid,

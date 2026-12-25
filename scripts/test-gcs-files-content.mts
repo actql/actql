@@ -110,7 +110,8 @@ try {
       mediaType: configuration.expectedObjects[0].mediaType, siteProfilePath,
       accountConfigurationWire: account('gcs-read',
         {any_of: [`gcs:${configuration.project}/${configuration.bucket}`]}, ['read']),
-      limits: {...gcsFixtureReadLimits, maxResponseBytes: pageBytes, perPage: 1}};
+      limits: {...gcsFixtureReadLimits,
+      maxResponseBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes), perPage: 1}};
     const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
     const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
       sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {readonly view_cid: string}).view_cid,
