@@ -260,6 +260,14 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     let operations = range.resource_operations.get("range_target").unwrap()
     assert_eq(operations[0].name, range.definition.operations[0].name)
     assert_true(operations[0].verb is Get)
+    assert_true(
+      operations[0].route is FixedPath("/v4/spreadsheets/book", ExactPath),
+    )
+    let (_, request, query) = @catalog.range_target_http_read("book")
+    assert_eq(
+      request, "/v4/spreadsheets/book?fields=spreadsheetId%2Csheets(properties(sheetId%2CsheetType%2CgridProperties(rowCount%2CcolumnCount)))",
+    )
+    assert_true(query.is_empty())
     assert_true(range.definition.operations[0].verb is JsonPost)
   }
 }

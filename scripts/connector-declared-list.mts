@@ -258,9 +258,9 @@ export function checkDeclaredReadRequests(input: string, output: string, write: 
     });
     const hasSegment = segmentPath.test(request.path);
     const [prefix, suffix = ''] = request.path.split('{id}');
-    const target = request.queryInPath && query.length
-      ? suffix + '?' + query.map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&')
-      : suffix;
+    const querySuffix = request.queryInPath && query.length
+      ? '?' + query.map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&')
+      : '';
     const pairs = request.queryInPath ? [] : query;
     const returnTypes = ['@http.Method', 'String', 'Array[(String, String)]'];
     const result = `(${returnTypes.join(', ')})`;
@@ -276,7 +276,7 @@ export function checkDeclaredReadRequests(input: string, output: string, write: 
     const path = hasSegment ? 'prefix + id + suffix' : 'prefix + suffix';
     const literals = [
       `  let prefix = ${JSON.stringify(prefix)}`,
-      `  let suffix = ${JSON.stringify(target)}`,
+      `  let suffix = ${JSON.stringify(portable ? suffix : suffix + querySuffix)}`,
     ];
     const portablePath = portable ? [
       '///|',
@@ -286,12 +286,15 @@ export function checkDeclaredReadRequests(input: string, output: string, write: 
       '}',
       '',
     ] : [];
-    const requestPath = portable ? `${name}_http_read_path(${hasSegment ? 'id' : ''})` : path;
+    const targetQuery = portable && querySuffix.length > 0;
+    const requestPath = portable ? `${name}_http_read_path(${hasSegment ? 'id' : ''})`
+      + (targetQuery ? ' + query_suffix' : '') : path;
     return [
       ...portablePath,
       '///|',
       definition,
       ...(portable ? [] : literals),
+      ...(targetQuery ? [`  let query_suffix = ${JSON.stringify(querySuffix)}`] : []),
       ...pairs.map(([, value], index) => `  let value_${index} = ${JSON.stringify(value)}`),
       `  let query = [${pairs.map(([key], index) => `(${JSON.stringify(key)}, value_${index})`).join(', ')}]`,
       ...parameters.flatMap(({name, optional}, index) => optional ? [

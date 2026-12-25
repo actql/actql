@@ -19,7 +19,7 @@ pub fn grid_http_read(
 ///|
 pub fn range_target_http_read_path(id : String) -> String {
   let prefix = "/v4/spreadsheets/"
-  let suffix = "?fields=spreadsheetId%2Csheets(properties(sheetId%2CsheetType%2CgridProperties(rowCount%2CcolumnCount)))"
+  let suffix = ""
   prefix + id + suffix
 }
 
@@ -27,6 +27,7 @@ pub fn range_target_http_read_path(id : String) -> String {
 pub fn range_target_http_read(
   id : String,
 ) -> (@http.Method, String, Array[(String, String)]) {
+  let query_suffix = "?fields=spreadsheetId%2Csheets(properties(sheetId%2CsheetType%2CgridProperties(rowCount%2CcolumnCount)))"
   let query = []
-  (Get, range_target_http_read_path(id), query)
+  (Get, range_target_http_read_path(id) + query_suffix, query)
 }
