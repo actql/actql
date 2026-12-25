@@ -40,7 +40,8 @@ test "ordinary Run open and target lookup do not inspect unrelated history" {
     "begin",
     "read:client_run_custody:issued",
     "read:client_runs:" + @host.client_request_scope_cid(request),
-    "read:client_effect_custody:" + @host.client_request_scope_cid(request),
+    "read-bounded:client_effect_custody:" +
+    @host.client_request_scope_cid(request),
     "commit",
   ])
   assert_true(run_journal_custody(database, 8) is Err(CustodyLost))
