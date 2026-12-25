@@ -186,20 +186,71 @@ async test "Direct Effect refusal and lost dispatch ACK both prevent a send" {
 }
 
 ///|
+fn direct_effect_test_commit(
+  rows : Map[(String, String), ClientJournalPhysicalRow],
+  plan : ClientJournalPhysicalWritePlan,
+) -> Result[Unit, String] {
+  let matches = (expected : ClientJournalPhysicalExactRow) => {
+    rows.get((expected.namespace_name, expected.row.key)) is Some(row) &&
+    row.revision == expected.row.revision &&
+    row.body == expected.row.body
+  }
+  if !plan.guards.iter().all(matches) ||
+    (
+      plan.exact_replacement is Some(replacement) &&
+      !matches(replacement.original)
+    ) {
+    return Err("changed original")
+  }
+  for change in plan.mutations {
+    let key = (change.target.namespace_name, change.target.key)
+    if rows.get(key).map(row => row.revision) != change.expected_revision {
+      return Err("changed row")
+    }
+    rows[key] = inventory_row(
+      key.1,
+      change.body,
+      revision=change.successor_revision(),
+    )
+  }
+  if plan.exact_replacement is Some(replacement) {
+    let original = replacement.original
+    let key = (original.namespace_name, original.row.key)
+    rows[key] = inventory_row(
+      key.1,
+      replacement.body,
+      revision=replacement.revision,
+    )
+  }
+  Ok(())
+}
+
+///|
 async test "Direct Effect records a possibly sent request and refuses another send for the same row" {
-  let (_, prepared, claim, _) = direct_effect_test_plan()
+  let (_, prepared, claim, preview) = direct_effect_test_plan()
+  let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
+  rows[("client_runs", prepared.run_row.key)] = prepared.run_row
+  direct_effect_test_commit(rows, prepared.write).unwrap()
+  let read : ClientDirectEffectHttpRead[String] = (table, key, _) => {
+    Ok(rows.get((table, key)))
+  }
+  let fund = (_, _, _) => Ok(())
+  let unattempted = prepared
+    .read_receipts(preview, [[claim]], read, fund)
+    .unwrap()
+  assert_true(prepared.unpublished_guards(unattempted) is Err(InvalidOriginal))
   let sends = Ref(0)
   let dispatches = Ref(0)
   let observations = Ref(0)
   let journal : ClientDirectEffectHttpJournal[String] = {
-    commit_dispatch: (_, _) => {
+    commit_dispatch: (write, _) => {
       dispatches.val += 1
-      Ok(())
+      direct_effect_test_commit(rows, write)
     },
     with_response_read: _ => abort("A lost response supplies no body"),
-    commit_observation: (_, _) => {
+    commit_observation: (_, next) => {
       observations.val += 1
-      Ok(())
+      direct_effect_test_commit(rows, next.write)
     },
     fund_dispatch: (_, _, _) => Ok(()),
     fund_observation: (_, _, _) => Ok(()),
@@ -218,6 +269,17 @@ async test "Direct Effect records a possibly sent request and refuses another se
     fail("The original dispatch and its uncertainty must remain observable")
   }
   assert_true(observed.entries.last() is Some({ state: @effect.Unknown, .. }))
+  let receipts = observed.read_receipts(preview, [[claim]], read, fund).unwrap()
+  assert_true(
+    @publication.effect_set_apply_receipt_publication_disposition(
+      receipts.outcomes,
+    )
+    is NeedsReconciliation,
+  )
+  let exact = observed.unpublished_guards(receipts).unwrap()
+  assert_eq(exact.guards.length(), 2)
+  assert_true(direct_effect_test_commit(rows, exact) is Ok(_))
+  assert_true(prepared.unpublished_guards(receipts) is Err(InvalidOriginal))
   assert_true(
     observed.drive_http_row(claim, journal, send, 4096)
     is Err(DirectHttpDispatch(EffectDispatchNeedsReconciliation)),
@@ -233,41 +295,7 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
   let rows : Map[(String, String), ClientJournalPhysicalRow] = Map([])
   rows[("client_runs", prepared.run_row.key)] = prepared.run_row
   let read = (table, key, _) => Ok(rows.get((table, key)))
-  let commit = (plan : ClientJournalPhysicalWritePlan) => {
-    let matches = (expected : ClientJournalPhysicalExactRow) => {
-      rows.get((expected.namespace_name, expected.row.key)) is Some(row) &&
-      row.revision == expected.row.revision &&
-      row.body == expected.row.body
-    }
-    if !plan.guards.iter().all(matches) ||
-      (
-        plan.exact_replacement is Some(replacement) &&
-        !matches(replacement.original)
-      ) {
-      return Err("changed original")
-    }
-    for change in plan.mutations {
-      let key = (change.target.namespace_name, change.target.key)
-      if rows.get(key).map(row => row.revision) != change.expected_revision {
-        return Err("changed row")
-      }
-      rows[key] = inventory_row(
-        key.1,
-        change.body,
-        revision=change.successor_revision(),
-      )
-    }
-    if plan.exact_replacement is Some(replacement) {
-      let original = replacement.original
-      let key = (original.namespace_name, original.row.key)
-      rows[key] = inventory_row(
-        key.1,
-        replacement.body,
-        revision=replacement.revision,
-      )
-    }
-    Ok(())
-  }
+  let commit = plan => direct_effect_test_commit(rows, plan)
   commit(prepared.write).unwrap()
   let fund = (_, _, _) => Ok(())
   let journal : ClientDirectEffectHttpJournal[String] = {
@@ -331,6 +359,7 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
     @publication.effect_set_apply_receipt_disposition(receipts.outcomes),
     0,
   )
+  assert_true(settled.unpublished_guards(receipts) is Err(InvalidOriginal))
   assert_true(
     settled.drive_http_row(claim, journal, send, 4096)
     is Ok(@effect.Retained(_)),

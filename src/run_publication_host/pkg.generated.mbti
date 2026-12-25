@@ -5327,6 +5327,7 @@ pub fn ClientDirectEffectLedgerPlan::publication_definition(Self) -> @run_public
 pub fn ClientDirectEffectLedgerPlan::publication_guards(Self, ClientDirectEffectReceipts, @run_publication.EffectfulFinalRunEvidence) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
 pub fn ClientDirectEffectLedgerPlan::publication_request_scope(Self) -> String
 pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientDirectEffectReceipts, ClientEffectDispatchWriteIssue[E]]
+pub fn ClientDirectEffectLedgerPlan::unpublished_guards(Self, ClientDirectEffectReceipts) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
 
 pub struct ClientDirectEffectPredecessor {
   // private fields

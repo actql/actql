@@ -1328,13 +1328,39 @@ pub fn ClientDirectEffectLedgerPlan::publication_guards(
   receipts : ClientDirectEffectReceipts,
   evidence : @publication.EffectfulFinalRunEvidence,
 ) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
-  guard self.witness.revision == receipts.witness.revision &&
-    self.witness.body == receipts.witness.body &&
-    @publication.effect_set_apply_receipt_disposition(receipts.outcomes) == 0 &&
+  guard @publication.effect_set_apply_receipt_disposition(receipts.outcomes) ==
+    0 &&
     physical_equal(
       @publication.effectful_final_run_evidence_outcomes(evidence),
       receipts.outcomes,
     ) else {
+    return Err(InvalidOriginal)
+  }
+  self.receipt_guards(receipts)
+}
+
+///|
+/// Retain the exact original Run and ledger for an acknowledged disposition.
+pub fn ClientDirectEffectLedgerPlan::unpublished_guards(
+  self : Self,
+  receipts : ClientDirectEffectReceipts,
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard @publication.effect_set_apply_receipt_disposition(receipts.outcomes) !=
+    0 &&
+    !@publication.effect_set_apply_receipt_all_unattempted(receipts.outcomes) else {
+    return Err(InvalidOriginal)
+  }
+  self.receipt_guards(receipts)
+}
+
+///|
+fn ClientDirectEffectLedgerPlan::receipt_guards(
+  self : Self,
+  receipts : ClientDirectEffectReceipts,
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.witness.key == receipts.witness.key &&
+    self.witness.revision == receipts.witness.revision &&
+    self.witness.body == receipts.witness.body else {
     return Err(InvalidOriginal)
   }
   Ok({
