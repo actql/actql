@@ -248,6 +248,39 @@ pub fn[T, Issue] NativeLocalStoreOperation::with_original_work_read(
 }
 
 ///|
+fn NativeLocalStoreOperationReceiver::holds_original_work_read(
+  self : Self,
+  original : NativeLocalJournalOriginalResources,
+) -> Bool {
+  !self.borrowed_read &&
+  original.active_phase is Some(@arena.HostRead) &&
+  original.store_operation is None
+}
+
+///|
+/// Return the HTTP child in the original Read, which the direct driver may
+/// already have restored before asking for the transport's return ACK.
+pub fn NativeLocalStoreOperation::return_original_work_http_transport(
+  self : Self,
+  close : () -> Bool,
+) -> Bool {
+  let receiver = self.receiver
+  if !receiver.borrowed_read {
+    guard receiver.originals(receiver.library, true) is Ok((_, original)) &&
+      receiver.holds_original_work_read(original) else {
+      return false
+    }
+    return close()
+  }
+  self.with_original_work_read(
+    _ => (Ok(close()) : Result[Bool, Unit]),
+    _ => Ok(()),
+    () => (),
+  )
+  is Ok((Ok(true), Ok(_)))
+}
+
+///|
 /// Lend the active Run's control Read while its driver is in Business.
 pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
   self : Self,
@@ -337,9 +370,7 @@ pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
   }
   // A synchronous transport can already be borrowing the active Work's
   // original Read. Its send gate uses that same Read for its observation.
-  if !receiver.borrowed_read &&
-    original.active_phase is Some(@arena.HostRead) &&
-    original.store_operation is None {
+  if receiver.holds_original_work_read(original) {
     return Ok(observe(receiver.capture))
   }
   let adoption = issue => {

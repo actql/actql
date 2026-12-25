@@ -96,15 +96,7 @@ fn LocalCommandPreparationOriginal::registered_create_transport(
     unsent: @http.Closed,
     return_transport: () => {
       returned.val is None ||
-      operation.with_original_work_read(
-        _ => {
-          let closed : Result[Bool, Unit] = Ok(close())
-          closed
-        },
-        _ => Ok(()),
-        () => (),
-      )
-      is Ok((Ok(true), Ok(_)))
+      operation.return_original_work_http_transport(close)
     },
   }
 }
