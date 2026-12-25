@@ -370,11 +370,16 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
     .inspect_directory(location.directory_name)
     .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
     is None
+  let selects_project_sources = self.project is Some(project) &&
+    project.source_adoption is Some(_)
+  // The existing Store protects a project Source selection change with its
+  // Journal Write. Its installation can remain open for retained Run readers.
+  let shared_product_read = operation != "adopt" || selects_project_sources
   let configuration_name = if first {
     None
   } else {
     match
-      self.retained_product_settings(configuration_root, operation != "adopt") {
+      self.retained_product_settings(configuration_root, shared_product_read) {
       @run_host.SdkProduct(_) | @run_host.SdkEffectProduct(_) => None
       @run_host.OperatorProduct(name) => Some(name)
     }
