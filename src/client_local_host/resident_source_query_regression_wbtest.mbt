@@ -139,3 +139,69 @@ test "Source Query requirements follow the admitted capture occurrences" {
   assert_true(requirement_at(prepare(), 0) is Err(Sequences))
   assert_true(requirement_at(prepared, 2) is Err(MissingStage))
 }
+
+///|
+test "resident Source CTE keeps the original undeclared parameter cause" {
+  let environment = @publication_host.admit_client_check_environment(
+    source_query_original_environment,
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let publication = @source_publication.prepare_published_query_environment(
+    environment,
+    "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[{\"name\":\"records\",\"sourceRef\":\"connector://crm/main/r#v\"," +
+    "\"sourceViewContractCid\":\"sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3\"," +
+    "\"schemaContractCid\":\"sha256:2fe8005dbfa26b68a2e50a3fc86a54b14f4d845275acfd3770b09ba7d4316bc4\"}]}",
+  ).unwrap()
+  let parsed = @frontend.parse_query(
+    "WITH copied AS (FROM records |> WHERE amount >= @minimum |> SELECT id) FROM copied |> SELECT id",
+    @frontend.Text,
+  ).unwrap()
+  let limits = @publication_host.client_program_query_lowering_limits(
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+  let outcome = @source_publication.lower_prepared_published_parsed_query(
+    publication,
+    environment,
+    parsed,
+    None,
+    public_primary=true,
+    limits=Some(limits),
+  )
+  guard outcome is Err(Frontend(issue)) else {
+    fail("The original Source CTE must reach the published frontend refusal")
+  }
+  guard issue
+    is QueryLowering(
+      BindingPreparationSource(
+        SourceProgram(
+          Program(
+            Pipeline(
+              _,
+              {
+                kind: Operation(
+                  Expression(UnknownParameter("minimum"))
+                  | UnknownParameter("minimum"),
+                ),
+                ..
+              },
+            ),
+          ),
+        ),
+        _,
+      ),
+    ) else {
+    fail("The original Source CTE must retain its typed undeclared parameter")
+  }
+  assert_eq(
+    @local_preparation.client_query_frontend_submission_problem(issue),
+    Some(
+      (
+        @publication_host.client_authored_query_parameter_problem, "invalid_input",
+      ),
+    ),
+  )
+}

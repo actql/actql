@@ -149,6 +149,22 @@ fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String 
 pub fn client_query_frontend_submission_problem(
   issue : @frontend.Issue,
 ) -> (String, String)? {
+  // The Source CTE checks its bindings before the final Program exists.
+  if issue
+    is QueryLowering(
+      BindingPreparation(SourceProgram(cause))
+      | BindingPreparationSource(SourceProgram(cause), _),
+    ) &&
+    @checked.diagnostic_undeclared_parameter(
+      @checked.source_context_diagnostic(
+        @context.source_program_diagnostic_issue(cause),
+      ),
+    )
+    is Some(_) {
+    return Some(
+      (@host.client_authored_query_parameter_problem, "invalid_input"),
+    )
+  }
   if issue is QueryLowering(UnsupportedAnonymousProjection) {
     return Some(
       (
