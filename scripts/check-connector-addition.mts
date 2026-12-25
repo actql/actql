@@ -194,6 +194,10 @@ if (existsSync(join(isolated, 'src/connectors/reference_compute'))) throw new Er
 const restFixture = join(root, 'scripts/fixtures/independent-rest');
 const restProbe = 'src/connector_rest_acceptance';
 cpSync(join(restFixture, 'test'), join(isolated, restProbe), {recursive: true});
+const restRegistryPackage = 'src/connectors_builtin/http_sources';
+for (const test of readdirSync(join(root, restRegistryPackage)).filter(name => name.endsWith('_wbtest.mbt'))) {
+  cpSync(join(root, restRegistryPackage, test), join(isolated, restRegistryPackage, test));
+}
 const snapshot = () => new Map<string, string>([...inventory(join(isolated, 'src'), 'src/'),
   ...inventory(join(isolated, 'adapters'), 'adapters/'),
   ...inventory(join(isolated, 'packages/client-wire'), 'packages/client-wire/'),
@@ -212,8 +216,8 @@ writeFileSync(join(isolated,'common-before.json'),JSON.stringify(
 if (!restOnly) run('baseline-check', ['check', '--target', 'all', '--deny-warn', '--frozen']);
 
 const restRegistry = [
-  'src/connectors_builtin/http_sources/moon.pkg',
-  'src/connectors_builtin/http_sources/registry.generated.mbt',
+  join(restRegistryPackage, 'moon.pkg'),
+  join(restRegistryPackage, 'registry.generated.mbt'),
 ];
 const addedRestDefinition = 'src/connectors/sample_http/connector.json';
 const originalRegistry = restRegistry.map(path => readFileSync(join(isolated, path)));
@@ -223,7 +227,7 @@ try {
   checkNodeAssembly(isolated, true);
   run('rest-native-check', ['check', '--target', 'native', '--deny-warn', '--frozen', restProbe]);
   const {totals} = run('rest-two-pages', ['test', '--target', 'js', '--deny-warn', '--frozen', restProbe,
-    'src/connectors_builtin/http_sources/declared_column_layout_wbtest.mbt']);
+    join(restRegistryPackage, 'declared_column_layout_wbtest.mbt')]);
   assert.deepEqual(totals, ['Total tests: 2, passed: 2, failed: 0.']);
   const after = snapshot();
   const changed = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path)).sort();
