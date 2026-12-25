@@ -8,6 +8,33 @@ fn local_operator_http_effect_registration(cursor : @decode.Cursor) -> String? {
 }
 
 ///|
+priv struct NativeLocalPublishedEffectProfile {
+  connector_id : String
+  site_path : String
+  publication_path : String
+  writes : @decode.Cursor
+}
+
+///|
+fn local_published_effect_profile(
+  cursor : @decode.Cursor,
+) -> NativeLocalPublishedEffectProfile? {
+  guard @decode.closed_object(cursor, [
+      "version", "connectorId", "accountConfigurationWire", "siteProfilePath", "publicationPath",
+      "writes",
+    ])
+    is Ok(fields) &&
+    @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
+    @decode.nonempty_text_field(fields, "siteProfilePath") is Some(site_path) &&
+    @decode.nonempty_text_field(fields, "publicationPath")
+    is Some(publication_path) &&
+    @decode.required(fields, "writes") is Ok(writes) else {
+    return None
+  }
+  Some({ connector_id, site_path, publication_path, writes, })
+}
+
+///|
 fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
   match local_operator_http_effect_registration(cursor) {
     Some(registration) if @http_effects.installed_create_registration(
@@ -22,7 +49,8 @@ fn local_sdk_https_effect_registration(cursor : @decode.Cursor) -> String? {
         registration,
       )
       is Some(mutation) &&
-      (mutation.has_profile)(cursor) => Some(registration)
+      local_published_effect_profile(cursor) is Some(profile) &&
+      (mutation.admits_writes)(profile.writes) => Some(registration)
     _ => None
   }
 }
@@ -284,12 +312,19 @@ fn select_local_linked_effect_http_site(
 }
 
 ///|
-fn admit_local_effect_http_site(
+priv struct NativeLocalRegisteredEffectSite {
+  site : @local.InstalledHttpSourceSite
+  fields : Map[String, @decode.Cursor]
+  connection : String
+}
+
+///|
+fn admit_local_registered_effect_site(
   registered : @http_sources.InstalledHttpSourceRegistration,
   connector_id : String,
   profile : @decode.Cursor,
   site : @decode.Cursor,
-) -> Result[NativeLocalEffectHttpSite, NativeLocalAdoptionIssue] {
+) -> Result[NativeLocalRegisteredEffectSite, NativeLocalAdoptionIssue] {
   let admitted = match
     @local.admit_installed_http_source_site_with_fields(
       site,
@@ -300,23 +335,42 @@ fn admit_local_effect_http_site(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
-  guard admitted.secret is Environment(credential_environment) &&
-    adopted_http_source_connection_subject(
+  let fields = adopted_http_source_site_field_values(
+    site,
+    registered.site_fields,
+  )
+  guard adopted_http_source_connection_subject(
       registered.connection,
       admitted,
-      adopted_http_source_site_field_values(site, registered.site_fields),
+      fields,
       connector_id,
       profile,
     )
     is Some(connection) else {
     return Err(InvalidInput)
   }
-  Ok({
-    origin: admitted.origin,
-    authority: admitted.credential.issuer,
-    connection: registered.name + ":" + connection,
-    credential_environment,
-  })
+  Ok({ site: admitted, fields, connection: registered.name + ":" + connection, })
+}
+
+///|
+fn admit_local_effect_http_site(
+  registered : @http_sources.InstalledHttpSourceRegistration,
+  connector_id : String,
+  profile : @decode.Cursor,
+  site : @decode.Cursor,
+) -> Result[NativeLocalEffectHttpSite, NativeLocalAdoptionIssue] {
+  admit_local_registered_effect_site(registered, connector_id, profile, site).bind(original => {
+      guard original.site.secret is Environment(credential_environment) else {
+        return Err(InvalidInput)
+      }
+      Ok({
+        origin: original.site.origin,
+        authority: original.site.credential.issuer,
+        connection: original.connection,
+        credential_environment,
+      })
+    },
+  )
 }
 
 ///|
@@ -570,11 +624,11 @@ fn select_local_operator_http_effect_originals(
     Some(registration) if @http_effects.installed_published_effect_mutation(
         registration,
       )
-      is Some(mutation) => {
-      guard (mutation.references)(cursor, account)
-        is Some((site_path, publication_path)) &&
-        site_path == source_path + "/" + effect.site &&
-        publication_path == source_path + "/" + effect.publication else {
+      is Some(_) => {
+      guard registered_effect_profile_account_matches(cursor, account) &&
+        local_published_effect_profile(cursor) is Some(profile) &&
+        profile.site_path == source_path + "/" + effect.site &&
+        profile.publication_path == source_path + "/" + effect.publication else {
         return Err(CustodyLost)
       }
     }

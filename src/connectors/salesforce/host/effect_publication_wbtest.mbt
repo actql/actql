@@ -40,29 +40,6 @@ let test_publication_declaration_limits : @catalog.DeclarationLimits = {
 }
 
 ///|
-test "Salesforce Effect admits only the common Site origin setting" {
-  let original =
-    #|{"version":"actql-installed-salesforce-site/0.1","apiVersion":"v62.0","apiOrigin":"https://example.invalid","cliAlias":"actql-test","cliUsername":"user@example.invalid","connectionRevision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"key-a","credentialPrivateKeyPath":"/fixture/key.pem","environment":"test","journalRoot":"/fixture/credential-journal","namespaceId":"namespace-a","orgId":"00D000000000001EAA","siteGeneration":1,"siteKey":"site-a"}
-  let (site, _, _) = decode_salesforce_effect_site(
-    test_effect_publication_cursor(original),
-    "principal-a",
-  ).unwrap()
-  assert_eq(site.resource_origin, "https://example.invalid")
-  let legacy = original.replace(old="\"apiOrigin\"", new="\"instanceOrigin\"")
-  let both = "{\"instanceOrigin\":\"https://example.invalid\"," +
-    original[1:].to_owned()
-  for wire in [legacy, both] {
-    assert_true(
-      decode_salesforce_effect_site(
-        test_effect_publication_cursor(wire),
-        "principal-a",
-      )
-      is None,
-    )
-  }
-}
-
-///|
 fn test_restore_effect_publication(
   wire : String,
   site_generation : Int32,
@@ -71,7 +48,8 @@ fn test_restore_effect_publication(
 ) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue {
   restore_salesforce_effect_publication(
     test_publication_site(site_generation),
-    test_effect_publication_cursor(test_effect_publication_profile),
+    "salesforce",
+    test_effect_publication_writes(test_effect_publication_profile),
     test_effect_publication_cursor(wire),
     environment,
     test_publication_declaration_limits,
@@ -255,41 +233,34 @@ test "published Salesforce Source lends the original funded Catalog" {
 }
 
 ///|
-test "Operator HTTP Effect references keep the exact adopted Account" {
+fn test_effect_publication_writes(profile : String) -> @decode.Cursor {
+  @decode.lookup_original_field(
+    test_effect_publication_cursor(profile),
+    "writes",
+  ).unwrap()
+}
+
+///|
+test "Salesforce Effect validates only its published write shapes" {
   let profile =
-    #|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"salesforce","siteProfilePath":"/test/installed/source/site.json","publicationPath":"/test/installed/source/published.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[]}
-  let cursor = test_effect_publication_cursor(profile)
-  assert_eq(
-    salesforce_effect_profile_references(cursor, b"{\"account\":\"original\"}"),
-    Some(
-      (
-        "/test/installed/source/site.json", "/test/installed/source/published.json",
-      ),
-    ),
+    #|{"writes":[]}
+  assert_false(
+    salesforce_catalog_effect_writes(test_effect_publication_writes(profile)),
   )
-  assert_eq(
-    salesforce_effect_profile_references(cursor, b"{\"account\":\"other\"}"),
-    None,
-  )
-  assert_eq(
-    salesforce_effect_profile_references(cursor, b"{\"account\": \"original\"}"),
-    None,
-  )
-  assert_false(salesforce_catalog_effect_profile(cursor))
   let multiple = profile.replace(
     old="\"writes\":[]",
     new="\"writes\":[{\"resource\":\"First__c\",\"kind\":\"update\",\"fields\":[\"Name\"]},{\"resource\":\"Second__c\",\"kind\":\"update\",\"fields\":[\"Name\"]}]",
   )
   assert_true(
-    salesforce_catalog_effect_profile(test_effect_publication_cursor(multiple)),
+    salesforce_catalog_effect_writes(test_effect_publication_writes(multiple)),
   )
   let unsupported = multiple.replace(
     old="Second__c\",\"kind\":\"update",
     new="Second__c\",\"kind\":\"delete",
   )
   assert_false(
-    salesforce_catalog_effect_profile(
-      test_effect_publication_cursor(unsupported),
+    salesforce_catalog_effect_writes(
+      test_effect_publication_writes(unsupported),
     ),
   )
 }

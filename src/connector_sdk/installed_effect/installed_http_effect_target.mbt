@@ -219,16 +219,26 @@ pub(all) struct InstalledHttpEffectMissingTarget {
 }
 
 ///|
+/// Site facts used by the connector's publication codec after the Host has
+/// checked the original authority and connection.
+pub(all) struct InstalledHttpEffectPublishedSite {
+  namespace_id : String
+  principal : String
+  environment : String
+  site_key : String
+  site_generation : Int32
+  origin : String
+  fields : Map[String, @decode.Cursor]
+}
+
+///|
 /// Check the provider's publication and the same admitted Program before
 /// lending a target read from the original Member and Operation.
 pub(all) struct InstalledHttpEffectPublishedTargetInput {
-  profile : @decode.Cursor
-  site : @decode.Cursor
+  connector_id : String
+  writes : @decode.Cursor
+  site : InstalledHttpEffectPublishedSite
   publication : @decode.Cursor
-  principal : String
-  authority : String
-  connection : String
-  origin : String
   operation : String
   path : String
   environment_cid : String

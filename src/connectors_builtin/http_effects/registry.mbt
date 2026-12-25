@@ -20,8 +20,8 @@ pub struct InstalledCreateRegistration {
 
 ///|
 pub struct InstalledPublishedMutationRegistration {
-  has_profile : (@decode.Cursor) -> Bool
-  references : (@decode.Cursor, Bytes) -> (String, String)?
+  source_profile : String
+  admits_writes : (@decode.Cursor) -> Bool
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
@@ -118,8 +118,8 @@ let installed_http_effect_registrations : Map[
   (
     "salesforce",
     PublishedMutation({
-      has_profile: @salesforce.salesforce_catalog_effect_profile,
-      references: @salesforce.salesforce_effect_profile_references,
+      source_profile: @salesforce.salesforce_source_profile_version,
+      admits_writes: @salesforce.salesforce_catalog_effect_writes,
       admit_target: @salesforce.admit_installed_salesforce_effect_target,
       catalog_connection: @salesforce.installed_effect_catalog_connection,
       project_catalog: @salesforce.project_installed_effect_catalog,

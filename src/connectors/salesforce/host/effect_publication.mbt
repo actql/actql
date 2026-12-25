@@ -159,13 +159,8 @@ fn effect_publication_binding(
 
 ///|
 /// The adopted Host lends the checked named-Catalog write declarations.
-pub fn salesforce_catalog_effect_profile(profile : @decode.Cursor) -> Bool {
-  guard open_salesforce_effect_profile(profile) is Ok(fields) &&
-    @decode.lookup(fields, "version").bind(value => {
-      @decode.text(value).to_option()
-    }) ==
-    Some("actql-installed-salesforce-effect/0.1") &&
-    @decode.required(fields, "writes").bind(@decode.elements) is Ok(writes) &&
+pub fn salesforce_catalog_effect_writes(writes : @decode.Cursor) -> Bool {
+  guard @decode.elements(writes) is Ok(writes) &&
     !writes.is_empty() &&
     writes.length() <= 16 else {
     return false
@@ -431,35 +426,29 @@ pub fn restore_selected_salesforce_source_publication(
 /// Restore the existing 0.1 publication against the installed Site and the
 /// profile's authored writes. The unchanged Catalog and Mapping owners
 /// reconstruct the checked facts from retained evidence, without provider I/O.
-pub fn restore_salesforce_effect_publication(
+fn restore_salesforce_effect_publication(
   site : InstalledSalesforceSite,
-  profile : @decode.Cursor,
+  connector_id : String,
+  writes : @decode.Cursor,
   publication : @decode.Cursor,
   expected_environment : String,
   declaration_limits : @catalog.DeclarationLimits,
   mapping_limits : @catalog.DeclarationLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> SalesforceEffectPublication raise SalesforceEffectPublicationIssue {
-  let selected = require_effect_publication(
-    open_salesforce_effect_profile(profile),
-  )
   let record = require_effect_publication(
     @decode.closed_object(publication, [
       "environment_cid", "mappings", "source", "version",
     ]),
   )
   let environment_cid = effect_publication_text(record, "environment_cid")
-  guard effect_publication_text(selected, "version") ==
-    "actql-installed-salesforce-effect/0.1" &&
-    effect_publication_text(record, "version") ==
+  guard effect_publication_text(record, "version") ==
     "actql-salesforce-effect-publication/0.1" &&
     @publication.valid_contract_cid(environment_cid) &&
     environment_cid == expected_environment else {
     raise ForeignSalesforceEffectPublication
   }
-  let writes = require_effect_publication(
-    @decode.required(selected, "writes").bind(@decode.elements),
-  )
+  let writes = require_effect_publication(@decode.elements(writes))
   let entries = require_effect_publication(
     @decode.required(record, "mappings").bind(@decode.elements),
   )
@@ -478,7 +467,6 @@ pub fn restore_salesforce_effect_publication(
       resources.push(request.0)
     }
   }
-  let connector_id = effect_publication_text(selected, "connectorId")
   let (declaration, describe_bytes, describe_limits) = restore_salesforce_publication_declaration(
     site,
     require_effect_publication(@decode.required(record, "source")),
@@ -561,16 +549,30 @@ pub fn admit_installed_salesforce_effect_target(
   @installed_effect.InstalledHttpEffectMissingTarget?,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard decode_salesforce_effect_site(input.site, input.principal)
-    is Some((site, authority, _)) &&
-    authority == input.authority &&
-    input.connection == "salesforce:" + site.org_id &&
-    input.origin == site.resource_origin else {
+  let original = input.site
+  let text = name => {
+    original.fields.get(name).bind(value => @decode.text(value).to_option())
+  }
+  guard text("orgId") is Some(org) &&
+    text("connectionRevision") is Some(revision) &&
+    text("apiVersion") is Some(_) &&
+    installed_salesforce_site(
+      original.namespace_id,
+      original.principal,
+      original.environment,
+      revision,
+      org,
+      original.site_key,
+      original.site_generation,
+      original.origin,
+    )
+    is Ok(site) else {
     return Err(InvalidConfiguration)
   }
   let restored = restore_salesforce_effect_publication(
     site,
-    input.profile,
+    input.connector_id,
+    input.writes,
     input.publication,
     input.environment_cid,
     { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },

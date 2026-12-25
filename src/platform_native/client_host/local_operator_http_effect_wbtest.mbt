@@ -731,3 +731,69 @@ test "linked HTTP Effect borrows the adopted Source Site and connection" {
     is Err(HttpSourceConfiguration(Site)),
   )
 }
+
+///|
+test "published HTTP Effect borrows its Site and exact Account before provider projection" {
+  let decode = wire => {
+    local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true).unwrap()
+  }
+  let profile = decode(
+    (
+      #|{"version":"actql-installed-salesforce-effect/0.1","connectorId":"crm","siteProfilePath":"/install/site.json","publicationPath":"/install/publication.json","accountConfigurationWire":"{\"account\":\"original\"}","writes":[{"resource":"Account","kind":"update","fields":["Name"]}]}
+    ),
+  )
+  let original = local_published_effect_profile(profile).unwrap()
+  assert_eq(original.site_path, "/install/site.json")
+  assert_eq(original.publication_path, "/install/publication.json")
+  assert_true(
+    registered_effect_profile_account_matches(
+      profile, b"{\"account\":\"original\"}",
+    ),
+  )
+  assert_false(
+    registered_effect_profile_account_matches(
+      profile, b"{\"account\": \"original\"}",
+    ),
+  )
+  assert_false(
+    registered_effect_profile_account_matches(
+      profile, b"{\"account\":\"other\"}",
+    ),
+  )
+  assert_eq(local_sdk_https_effect_registration(profile), Some("salesforce"))
+  let registration = @http_effects.installed_published_effect_mutation(
+    "salesforce",
+  ).unwrap()
+  let source = @http_sources.installed_http_source_registration(
+    registration.source_profile,
+  ).unwrap()
+  let site =
+    #|{"version":"actql-installed-salesforce-site/0.1","apiVersion":"v62.0","apiOrigin":"https://example.invalid","cliAlias":"actql-test","cliUsername":"user@example.invalid","connectionRevision":"revision-a","credentialAuthorityId":"issuer-a","credentialKeyId":"fixture-key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"namespace-a","orgId":"00D000000000001EAA","siteGeneration":1,"siteKey":"salesforce-site"}
+  let admitted = admit_local_registered_effect_site(
+    source,
+    original.connector_id,
+    profile,
+    decode(site),
+  ).unwrap()
+  assert_eq(admitted.connection, "salesforce:00D000000000001EAA")
+  assert_eq(admitted.site.origin, "https://example.invalid")
+  assert_eq(admitted.site.credential.issuer, "issuer-a")
+  assert_true(admitted.site.secret is Resolver)
+  assert_eq(admitted.fields.length(), 5)
+  assert_false(admitted.fields.contains("credentialPrivateKeyPath"))
+  assert_false(admitted.fields.contains("credentialAuthorityId"))
+  let legacy = site.replace(old="\"apiOrigin\"", new="\"instanceOrigin\"")
+  let both = "{\"instanceOrigin\":\"https://example.invalid\"," +
+    site[1:].to_owned()
+  for wire in [legacy, both] {
+    assert_true(
+      admit_local_registered_effect_site(
+        source,
+        original.connector_id,
+        profile,
+        decode(wire),
+      )
+      is Err(HttpSourceConfiguration(_)),
+    )
+  }
+}

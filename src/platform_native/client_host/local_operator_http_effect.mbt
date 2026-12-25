@@ -406,18 +406,47 @@ fn validate_registered_effect_profile(
             registration,
           )
           is Some(mutation) => {
-          guard row.registration == registration else {
+          guard row.registration == registration &&
+            registered_effect_profile_account_matches(profile_cursor, account) &&
+            local_published_effect_profile(profile_cursor) is Some(profile) &&
+            @http_sources.installed_http_source_registration(
+              mutation.source_profile,
+            )
+            is Some(source) &&
+            source.name == registration else {
+            return Err(CustodyLost)
+          }
+          let original = match
+            admit_local_registered_effect_site(
+              source,
+              profile.connector_id,
+              profile_cursor,
+              site_cursor,
+            ) {
+            Ok(value) => value
+            Err(issue) => return Err(issue)
+          }
+          let site = original.site
+          let credential = site.credential
+          guard original.connection == row.connection &&
+            credential.issuer == row.authority &&
+            site.origin == row.operation.resource_origin else {
             return Err(CustodyLost)
           }
           local_operator_http_effect_cursor(publication.body, fund).bind(published => {
             (mutation.admit_target)({
-              profile: profile_cursor,
-              site: site_cursor,
+              connector_id: profile.connector_id,
+              writes: profile.writes,
+              site: {
+                namespace_id: credential.namespace_id,
+                principal,
+                environment: credential.environment,
+                site_key: credential.site_key,
+                site_generation: credential.site_generation,
+                origin: site.origin,
+                fields: original.fields,
+              },
               publication: published,
-              principal,
-              authority: row.authority,
-              connection: row.connection,
-              origin: row.operation.resource_origin,
               operation: row.operation.operation,
               path: row.operation.path,
               environment_cid: @host.prepared_client_effect_computation_environment_cid(
