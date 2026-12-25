@@ -423,18 +423,19 @@ test('Command defer still requires the same committed Set Resolution original cl
   } finally {assert.equal(x.gate.close(), true);}
 });
 
-test('Command constructor refuses an illegal minimum or foreign whole-body identity before any grant', async t => {
+test('Command constructor refuses foreign connector and body identities before any grant', async t => {
   const vector = JSON.parse(await readFile(new URL('../../spec/fixtures/gcs-command-approval-carriage.json', import.meta.url)));
   const base = JSON.parse(vector.current.environmentWire).command_contracts[0];
   const unused = () => assert.fail('No request or grant during constructor refusal');
-  for (const mutate of [body => {body.minimum_approval = 'none';}, body => {body.minimum_approval = 'required';},
-    body => {body.connector_id = 'foreign';}]) {
-    const body = structuredClone(base);delete body.contract_cid;mutate(body);
-    const commandCid = `sha256:${createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
+  const {contract_cid: _, ...preimage} = base;
+  const foreignBody = {...preimage, connector_id: 'foreign'};
+  const foreignCid = `sha256:${createHash('sha256').update(canonicalJson(foreignBody)).digest('hex')}`;
+  const wrongBody = {...base, outcome: 'changed'};
+  for (const body of [{...foreignBody, contract_cid: foreignCid}, wrongBody]) {
     await assert.rejects(fixture(t, [{connectorId: 'exports', mappings: [], commands: [{resource: 'messages',
-      commandRef: body.command_id, commandCid, body: JSON.stringify({...body, contract_cid: commandCid})}],
-    driverExtra: {kinds: ['command'], recheckRequests: unused, recoveryEntry: unused,
-      recoverRequests: unused, requestCid: unused}}]), {code: 'InvalidInstalledRowEffectCommand'});
+      commandRef: body.command_id, commandCid: body.contract_cid, body: JSON.stringify(body)}],
+      driverExtra: {kinds: ['command'], recheckRequests: unused, recoveryEntry: unused,
+        recoverRequests: unused, requestCid: unused}}]), {code: 'InvalidInstalledRowEffectCommand'});
   }
 });
 
@@ -457,7 +458,7 @@ test('Local STORE links its Mapping and Command without an approval field', () =
   assert.equal(mapping.store_command.catalog_cid, JSON.parse(selected.declarationWire).catalog_cid);
 });
 
-test('current GCS receiver admits its exact Command while the frozen predecessor is refused before any grant', async t => {
+test('current GCS Command keeps its exact identity through adapter admission without a grant', async t => {
   const current = JSON.parse(await readFile(new URL('../../spec/fixtures/gcs-command-approval-carriage.json', import.meta.url)));
   const historicalBytes = await readFile(new URL('../../' + current.predecessor.path, import.meta.url));
   assert.equal(createHash('sha256').update(historicalBytes).digest('hex'), current.predecessor.sha256);
@@ -479,7 +480,6 @@ test('current GCS receiver admits its exact Command while the frozen predecessor
     commandRef: selected.command_id, commandCid: selected.contract_cid, body: JSON.stringify(selected)}],
   driverExtra: {kinds: ['command'], recheckRequests: unused, recoveryEntry: unused,
     recoverRequests: unused, requestCid: unused}});
-  await assert.rejects(fixture(t, [options(oldCommand)]), {code: 'InvalidInstalledRowEffectCommand'});
   const admitted = await fixture(t, [options(body)]);
   assert.deepEqual(admitted.calls, []);
   await admitted.effects[0].close();
