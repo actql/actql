@@ -56,7 +56,9 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     largeListing?: boolean; prefix?: string; resources?: readonly string[]; maxPageItems?: number} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'gcs-installed-', label: 'GCS standard Source installation fixture'});
-  const siteProfilePath = join(scratch.path, 'installed-site.json');
+  const directory = join(scratch.path, 'host');
+  const siteFile = 'installed-site.json';
+  const siteProfilePath = join(directory, 'source', siteFile);
   const keyPath = join(scratch.path, 'credential.key');
   const keys = generateKeyPairSync('ed25519');
   await writeFile(keyPath, keys.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o600});
@@ -65,7 +67,6 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     environment: 'fixture', journalRoot: join(scratch.path, 'credential-journal'),
     namespaceId: 'fixture', siteGeneration: 1, siteKey: 'fixture-site',
     tokenEnvironment: 'ACTQL_GCS_TEST_ONLY_TOKEN'};
-  await writeFile(siteProfilePath, JSON.stringify(site));
   const accountConfigurationWire = canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'fixture', entries: [{entry_id: 'read', outcome: 'allow', exclusions: [],
       principal: {all: true}, connection: {any_of: ['gcs:fixture-project/actql-fixture']},
@@ -90,7 +91,7 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     for (const close of closers) await close();
     scratch.passed();
   });
-  return {scratch, site, profile, publication, queryAliases, resources,
+  return {scratch, directory, site, siteFile, profile, publication, queryAliases, resources,
     closers, secretCalls: () => secretCalls, resolveSecret};
 }
 
@@ -148,7 +149,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
   {lookup = true, lookupPolicy = hostLookupExecutionPolicy, results = ['files'], onConfigured,
     observe}: {lookup?: boolean; lookupPolicy?: HostLookupExecutionPolicy; results?: readonly string[];
     onConfigured?: (fixture: ConfiguredHostFixture) => void; observe?: LocalRunObserver} = {}) {
-  const directory = join(value.scratch.path, 'host');
+  const {directory, siteFile} = value;
   let client: Client | undefined;
   let host: Host | undefined;
   let server: Server | undefined;
@@ -169,7 +170,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
   const environment = gcsSourceFixtureEnvironment(base, value.publication).wire;
   const realization = 'row-source-acquired';
   const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
-    site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
+    site: value.site, siteFile, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
     resources: value.resources, results, cancellation: true});
   const observation = observe === undefined ? {} : {observe};
   if (entrance === 'Local') {
