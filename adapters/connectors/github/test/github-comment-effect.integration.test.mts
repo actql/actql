@@ -145,10 +145,11 @@ async function addRetainedModel(t: TestContext, source: string, artifactDirector
 }
 
 async function installation(t: TestContext, {faults = [], commit, existingCombined = false,
-  adoptedTransport = 'https', twoMappings = false, fileInput, valuesModel = false}: {faults?: Faults; commit?: string; existingCombined?: boolean;
+  adoptedTransport = 'https', twoMappings = false, fileInput, valuesModel = false, storeObjects}: {faults?: Faults; commit?: string; existingCombined?: boolean;
     twoMappings?: boolean;
     fileInput?: 'rows' | 'model';
     valuesModel?: boolean;
+    storeObjects?: number;
     adoptedTransport?: 'local' | 'https'} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
@@ -179,9 +180,11 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   }
   // The combined root retains eight Model evidence objects and the seed Result.
   // Its later GitHub Effect uses the same Store.
+  const combined = existingCombined || twoMappings || fileInput === 'model' || valuesModel;
+  const objectLimit = storeObjects ?? (combined ? 16 : undefined);
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
     directory: hostRoot, configuredHttps: adoptedTransport === 'https', resultName: 'answer',
-    ...(existingCombined || twoMappings || fileInput === 'model' || valuesModel ? {storeObjects: 16} : {})});
+    ...(objectLimit === undefined ? {} : {storeObjects: objectLimit})});
   const files = fileInput ? nativeJoinedFileInput() : undefined;
   const filePayload = join(hostRoot, 'source-data.json');
   if (files !== undefined) {
@@ -985,6 +988,74 @@ function assertPublishedEffectAudit(directory: string, ref: RunReference, bindin
     db.close();
   }
 }
+
+function assertModelStoreCapacityFailure(state: Awaited<ReturnType<Execution['status']>>) {
+  assert.equal(state.status, 'failed');
+  assert.equal(state.control?.physical_stop, 'confirmed');
+  assert.equal(state.result_available, false);
+  assert.deepEqual(state.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
+    message: 'Result publication exceeded the Store capacity.'});
+}
+
+for (const adoptedTransport of ['local', 'https'] as const) {
+  test(`a settled Model keeps the original Store capacity failure over ${adoptedTransport}`, async t => {
+    const setup = await installation(t, {valuesModel: true, adoptedTransport, storeObjects: 8});
+    const host = adoptedTransport === 'local' ? await setup.openLocal() : await setup.openHost();
+    const client = await host.as('owner-token');
+    const submissionRef = client.newSubmission({nonce: 'original-model-store-capacity'});
+    const execution = await client.start(modelProgram, {submissionRef, signal: AbortSignal.timeout(15_000)});
+    const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)});
+    assertModelStoreCapacityFailure(state);
+    await assert.rejects(execution.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
+    assert.equal(setup.model?.calls(), 1);
+    await host.close();
+
+    const cold = await readColdSaved({...setup.coldInput(execution.ref, false), submissionRef, expectedState: state});
+    assert.notEqual(cold.pid, process.pid);
+    assert.equal(cold.runId, state.run_id);
+    assert.equal(setup.model?.calls(), 1);
+    assert.deepEqual(commentSends(setup.api), []);
+  });
+}
+
+test('Native CLI settlement keeps the original Model Store capacity failure for a cold SDK', async t => {
+  const setup = await installation(t, {valuesModel: true, adoptedTransport: 'local', storeObjects: 8});
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const runtime = fileURLToPath(new URL('./_build/local-runtime', resolveGithubClientPackage('@actql/local-node')));
+  const env = {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
+  const native = (...args: string[]) => execFileAsync(cli, ['--mode', 'local',
+    '--config-root', join(setup.hostRoot, 'source'), '--config-file', 'config.json',
+    '--input-root', setup.hostRoot, ...args], {cwd: setup.hostRoot, encoding: 'utf8', timeout: 15_000, env});
+  const requestId = 'original-model-store-capacity';
+  const referenceFile = 'model-submission.json';
+  const programFile = 'model-store-capacity.json';
+  const {stdout: referenceWire} = await native('new-submission', '--request-id', requestId);
+  const submissionRef: ReturnType<Client['newSubmission']> = JSON.parse(referenceWire);
+  await writeFile(join(setup.hostRoot, referenceFile), referenceWire, {flag: 'wx', mode: 0o600});
+  await writeFile(join(setup.hostRoot, programFile), JSON.stringify(modelProgram), {flag: 'wx', mode: 0o600});
+  const producing = native('run', '--program-file', programFile, '--format', 'aql-json', '--json',
+    '--submission-ref-file', referenceFile, '--request-id', requestId, '--operation-attempt-id', requestId);
+  const producerExit = await producing.then(() => 0, (error: NodeJS.ErrnoException) => {
+    // A Local command may exit on the original publication refusal.
+    assert.equal(typeof error.code, 'number');
+    return error.code;
+  });
+  assert.equal(setup.model?.calls(), 1);
+  const lookingUp = native('lookup-submission', '--submission-ref-file', referenceFile);
+  const {ref}: {ref: RunReference} = JSON.parse((await lookingUp).stdout);
+  assert(ref);
+  const checking = native('status', '--submission-ref-file', referenceFile, '--json');
+  const state: Awaited<ReturnType<Execution['status']>> = JSON.parse((await checking).stdout);
+  assertModelStoreCapacityFailure(state);
+  const cold = await readColdSaved({...setup.coldInput(ref, false), submissionRef, expectedState: state});
+  assert.equal(cold.runId, state.run_id);
+  assert.equal(new Set([producing.child.pid, lookingUp.child.pid, checking.child.pid, cold.pid]).size, 4);
+  assert.equal(setup.model?.calls(), 1);
+  assert.deepEqual(commentSends(setup.api), []);
+  t.diagnostic(JSON.stringify({producerExit, producerPid: producing.child.pid, statusPid: checking.child.pid,
+    coldPid: cold.pid, runId: cold.runId}));
+});
 
 test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
   const setup = await installation(t, {existingCombined: true});
