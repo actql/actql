@@ -104,7 +104,8 @@ fn buffered_hash_writer_inventory(
     frames.record_headers,
     reference_slots: text.reference_slots +
     hash.reference_slots -
-    frames.reference_slots,
+    frames.reference_slots +
+    1L,
     scalar_words: text.scalar_words + hash.scalar_words - frames.scalar_words,
     owned_utf16_units: text.owned_utf16_units + hash.owned_utf16_units,
     owned_wire_bytes: hash.owned_wire_bytes,
@@ -134,8 +135,12 @@ pub fn buffered_hash_writer_next_construction_inventory(
   guard writer_next_live_keys(writer, additional_nodes) is Some(nodes) else {
     return None
   }
+  let previous_depth = match buffer.streaming_pair {
+    Some(pair) => Int32::max(writer.peak_depth, pair.depth_floor)
+    None => writer.peak_depth
+  }
   let depth = Int32::max(
-    writer.peak_depth,
+    previous_depth,
     writer.frames.length() +
     Int32::min(additional_depth, writer.max_depth - writer.frames.length()),
   )

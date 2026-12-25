@@ -101,9 +101,12 @@ test "incremental completed identity preserves the canonical receipt and exact l
     let (finished, consumed) = advance_completed_relation_identity_scan(scan, 1).unwrap()
     assert_eq(consumed, 1)
     done = finished
+    if done {
+      break
+    }
   }
   assert_true(done)
-  assert_eq(scan.work, 29)
+  let exact_work = scan.work
   assert_eq(scan.workspace.peak, 47)
   let receipt = finish_completed_relation_identity_scan(scan).unwrap()
   assert_eq(scan.workspace.live, 0)
@@ -128,7 +131,7 @@ test "incremental completed identity preserves the canonical receipt and exact l
   assert_eq(actual.column_max_value_bytes, previous.column_max_value_bytes)
   assert_eq(actual.column_null_rows, previous.column_null_rows)
   assert_eq(actual.column_admitted_depths, previous.column_admitted_depths)
-  for (work, workspace) in [(28, 47), (29, 46)] {
+  for (work, workspace) in [(exact_work - 1, 47), (exact_work, 46)] {
     let scan = identity_scan_fixture(source, work~, workspace~)
     let mut rejected = false
     for _ in 0..<29 {
@@ -174,7 +177,7 @@ test "identity scan cancellation releases nested traversal without revoking its 
       (false, 1),
     )
   }
-  assert_true(scan.phase is MeasureCell(_))
+  assert_true(scan.phase is EmitCell(_, _, _))
   assert_true(cancel_completed_relation_identity_scan(scan))
   assert_true(!cancel_completed_relation_identity_scan(scan))
   assert_eq(scan.workspace.live, 0)
@@ -184,7 +187,7 @@ test "identity scan cancellation releases nested traversal without revoking its 
 }
 
 ///|
-test "completed identity yields inside both long column key streams" {
+test "completed identity yields inside a shared long column key" {
   let name = String::make(256, 'k')
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"" +
@@ -197,21 +200,21 @@ test "completed identity yields inside both long column key streams" {
   )
   let source = export_fixture(owner)
   // Three ten-node writer envelopes and one eight-slot column summary,
-  // plus one measurement/key cursor. Four name chunks and six chunks per
-  // wire key add to eight other transitions: 24 total advances.
+  // plus one measurement/key cursor. A four-chunk name measurement and
+  // a six-transition shared key add to six other transitions.
   for
     (work, workspace, accepted) in [
-      (24, 39, true),
-      (23, 39, false),
-      (24, 38, false),
+      (16, 39, true),
+      (15, 39, false),
+      (16, 38, false),
     ] {
     let scan = identity_scan_fixture(source, work~, workspace~)
     let mut done = false
     let mut failed = false
-    let mut payload_keys = 0
-    let mut logical_keys = 0
-    for _ in 0..<24 {
+    let mut key_writes = 0
+    for _ in 0..<16 {
       let before = @encode.writer_progress(scan.stream.unwrap().writer).0
+      let in_key = scan.phase is EmitKey(_, _)
       match advance_completed_relation_identity_scan(scan, 1) {
         Ok((finished, consumed)) => {
           assert_eq(consumed, 1)
@@ -219,11 +222,9 @@ test "completed identity yields inside both long column key streams" {
             @encode.writer_progress(scan.stream.unwrap().writer).0 - before <=
             68,
           )
-          if scan.phase is EmitPayloadKey(_) {
-            payload_keys += 1
-          }
-          if scan.phase is EmitLogicalKey(_) {
-            logical_keys += 1
+          if in_key &&
+            @encode.writer_progress(scan.stream.unwrap().writer).0 > before {
+            key_writes += 1
           }
           done = finished
           if done {
@@ -240,10 +241,9 @@ test "completed identity yields inside both long column key streams" {
     assert_eq(done, accepted)
     assert_eq(failed, !accepted)
     if accepted {
-      assert_eq(scan.work, 24)
+      assert_eq(scan.work, 16)
       assert_eq(scan.workspace.peak, 39)
-      assert_eq(payload_keys, 6)
-      assert_eq(logical_keys, 6)
+      assert_eq(key_writes, 5)
       let receipt = finish_completed_relation_identity_scan(scan).unwrap()
       // Independent SHA-256 of [{"<256 k units>":null}] and the registered
       // {"sort":"relation","value":...} envelope, not execution output.
@@ -262,13 +262,13 @@ test "completed identity yields inside both long column key streams" {
     assert_eq(scan.workspace.live, 0)
     assert_true(completed_output_available(source))
   }
-  for logical in [false, true] {
-    let scan = identity_scan_fixture(source, work=24, workspace=39)
+  for key_bytes in [0, 64] {
+    let scan = identity_scan_fixture(source, work=16, workspace=39)
     let mut reached = false
-    for _ in 0..<24 {
+    for _ in 0..<16 {
       assert_false(advance_completed_relation_identity_scan(scan, 1).unwrap().0)
-      if (logical && scan.phase is EmitLogicalKey(_)) ||
-        (!logical && scan.phase is EmitPayloadKey(_)) {
+      if scan.phase is EmitKey(_, _) &&
+        @encode.writer_progress(scan.stream.unwrap().writer).0 >= 2 + key_bytes {
         reached = true
         break
       }

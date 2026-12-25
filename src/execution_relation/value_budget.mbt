@@ -473,6 +473,114 @@ fn step_stepped_measure_text_start(
 }
 
 ///|
+priv enum SteppedAdmittedValueCharge {
+  MeasuredAdmittedValue
+  MeasureAdmittedText(String)
+  MeasureReferenceText(String)
+  DescendAdmittedJson(@admitted.Value)
+  DescendAdmittedArray(@admitted.FrozenArray[@admitted.Value])
+  DescendAdmittedObject(@admitted.FrozenArray[(String, @admitted.Value)])
+  AdmittedMeasureLimit
+  AdmittedReferenceUnavailable
+}
+
+///|
+fn charge_stepped_admitted_text(
+  budget : ValueBudget,
+  text : String,
+  reference~ : Bool = false,
+) -> SteppedAdmittedValueCharge {
+  if text.length() <= 64 {
+    if charge_text(budget, text, accounted=true) {
+      MeasuredAdmittedValue
+    } else {
+      AdmittedMeasureLimit
+    }
+  } else if reference {
+    MeasureReferenceText(text)
+  } else {
+    MeasureAdmittedText(text)
+  }
+}
+
+///|
+/// Charge the admitted node and select any borrowed data that still needs
+/// advancing. Semantic depth excludes a JSON transport wrapper. The caller
+/// determines whether the children are measured or emitted in its own cursor.
+fn charge_stepped_admitted_value(
+  budget : ValueBudget,
+  value : @admitted.Value,
+  depth : Int32,
+) -> SteppedAdmittedValueCharge {
+  let storage = estimated_admitted_value_storage_bytes(value)
+  if value is @admitted.JsonData(payload) {
+    budget.storage_bytes += storage
+    return DescendAdmittedJson(payload)
+  }
+  if !charge_node(budget, depth, storage=Some(storage)) {
+    return AdmittedMeasureLimit
+  }
+  match value {
+    @admitted.Null
+    | @admitted.Boolean(_)
+    | @admitted.Number(_)
+    | @admitted.Signed64(_) => MeasuredAdmittedValue
+    @admitted.Text(text) | @admitted.Date(text) | @admitted.Timestamp(text) =>
+      charge_stepped_admitted_text(budget, text)
+    @admitted.Binary(bytes) =>
+      charge_stepped_admitted_text(budget, @admitted.bytes_wire_text(bytes))
+    @admitted.Decimal(decimal) =>
+      charge_stepped_admitted_text(budget, decimal.coefficient)
+    @admitted.Array(items) => {
+      let count = @admitted.element_count(items)
+      if count == 0 {
+        MeasuredAdmittedValue
+      } else if count <= budget.limits.max_nodes - budget.nodes &&
+        depth < budget.limits.max_depth {
+        DescendAdmittedArray(items)
+      } else {
+        AdmittedMeasureLimit
+      }
+    }
+    @admitted.Object(items) => {
+      let count = @admitted.element_count(items)
+      if count == 0 {
+        MeasuredAdmittedValue
+      } else if count <= budget.limits.max_nodes - budget.nodes &&
+        depth < budget.limits.max_depth {
+        DescendAdmittedObject(items)
+      } else {
+        AdmittedMeasureLimit
+      }
+    }
+    @admitted.Vector(items) => {
+      let count = @admitted.element_count(items)
+      if count > budget.limits.max_nodes - budget.nodes ||
+        count > remaining_value_work(budget) ||
+        (count > 0 && depth >= budget.limits.max_depth) {
+        AdmittedMeasureLimit
+      } else {
+        budget.nodes += count
+        budget.storage_nodes += count
+        budget.work += count
+        MeasuredAdmittedValue
+      }
+    }
+    @admitted.Reference(reference) =>
+      if @admitted.reference_available(reference) {
+        charge_stepped_admitted_text(
+          budget,
+          @admitted.reference_wire(reference),
+          reference=true,
+        )
+      } else {
+        AdmittedReferenceUnavailable
+      }
+    @admitted.JsonData(_) => MeasuredAdmittedValue
+  }
+}
+
+///|
 fn advance_stepped_measure_result(
   cursor : SteppedValueMeasure,
   budget : ValueBudget,
@@ -492,86 +600,23 @@ fn advance_stepped_measure_result(
       step_stepped_measure_text_start(cursor, text, budget)
     SteppedTextNext(text, index) =>
       step_stepped_measure_text(cursor, text, index, budget)
-    SteppedRead(value, depth) => {
-      let storage = estimated_admitted_value_storage_bytes(value)
-      if value is @admitted.JsonData(_) {
-        budget.storage_bytes += storage
-      } else if !charge_node(budget, depth, storage=Some(storage)) {
-        return SteppedMeasureLimit
-      }
-      match value {
-        @admitted.JsonData(payload) =>
-          push_stepped_measure(cursor, SteppedRead(payload, depth))
-        @admitted.Null
-        | @admitted.Boolean(_)
-        | @admitted.Number(_)
-        | @admitted.Signed64(_) => true
-        @admitted.Text(text)
-        | @admitted.Date(text)
-        | @admitted.Timestamp(text) =>
+    SteppedRead(value, depth) =>
+      match charge_stepped_admitted_value(budget, value, depth) {
+        MeasuredAdmittedValue => true
+        MeasureAdmittedText(text) | MeasureReferenceText(text) =>
           step_stepped_measure_text_start(cursor, text, budget)
-        @admitted.Binary(bytes) =>
-          step_stepped_measure_text_start(
-            cursor,
-            @admitted.bytes_wire_text(bytes),
-            budget,
-          )
-        @admitted.Decimal(decimal) =>
-          step_stepped_measure_text_start(cursor, decimal.coefficient, budget)
-        @admitted.Array(items) => {
-          let count = @admitted.element_count(items)
-          count <= budget.limits.max_nodes - budget.nodes &&
-          (
-            count == 0 ||
-            (
-              depth < budget.limits.max_depth &&
-              push_stepped_measure(
-                cursor,
-                SteppedArrayNext(items, 0, depth + 1),
-              )
-            )
-          )
+        DescendAdmittedJson(payload) =>
+          push_stepped_measure(cursor, SteppedRead(payload, depth))
+        DescendAdmittedArray(items) =>
+          push_stepped_measure(cursor, SteppedArrayNext(items, 0, depth + 1))
+        DescendAdmittedObject(items) =>
+          push_stepped_measure(cursor, SteppedObjectNext(items, 0, depth + 1))
+        AdmittedMeasureLimit => false
+        AdmittedReferenceUnavailable => {
+          cursor.reference_unavailable = true
+          false
         }
-        @admitted.Object(items) => {
-          let count = @admitted.element_count(items)
-          count <= budget.limits.max_nodes - budget.nodes &&
-          (
-            count == 0 ||
-            (
-              depth < budget.limits.max_depth &&
-              push_stepped_measure(
-                cursor,
-                SteppedObjectNext(items, 0, depth + 1),
-              )
-            )
-          )
-        }
-        @admitted.Vector(items) => {
-          let count = @admitted.element_count(items)
-          if count > budget.limits.max_nodes - budget.nodes ||
-            count > remaining_value_work(budget) ||
-            (count > 0 && depth >= budget.limits.max_depth) {
-            false
-          } else {
-            budget.nodes += count
-            budget.storage_nodes += count
-            budget.work += count
-            true
-          }
-        }
-        @admitted.Reference(reference) =>
-          if @admitted.reference_available(reference) {
-            step_stepped_measure_text_start(
-              cursor,
-              @admitted.reference_wire(reference),
-              budget,
-            )
-          } else {
-            cursor.reference_unavailable = true
-            false
-          }
       }
-    }
     SteppedArrayNext(items, index, depth) =>
       if @admitted.element_at(items, index) is Some(child) {
         (

@@ -82,6 +82,8 @@ pub fn end_array(Writer) -> Unit raise EncodeFailure
 
 pub fn end_object(Writer) -> Unit raise EncodeFailure
 
+pub fn end_streaming_array_hash_mirror(Writer) -> Unit raise EncodeFailure
+
 pub fn finish(Writer) -> String raise EncodeFailure
 
 pub fn finish_buffered_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
@@ -105,6 +107,8 @@ pub fn finish_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFai
 pub fn finish_row_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
 pub fn finish_text_usage(Writer) -> (String, Int32, Int32, Int32) raise EncodeFailure
+
+pub fn finish_writer_value_extent(Writer, WriterValueExtent) -> (Int32, Int32, Int32) raise EncodeFailure
 
 pub fn hash_writer_construction_inventory(Int32, Int32) -> HashWriterConstructionInventory?
 
@@ -136,6 +140,8 @@ pub fn observed_writer_usage(Writer) -> (Int32, Int32, Int32)
 
 pub fn ordered_key(Writer, String) -> Unit raise EncodeFailure
 
+pub fn ordered_key_emit_position(OrderedKeyEmitCursor) -> (String, Int32)?
+
 pub fn ordered_prepared_ascii_key(Writer, PreparedOrderedAsciiKey) -> Unit raise EncodeFailure
 
 pub fn prepare_ordered_ascii_key(String) -> PreparedOrderedAsciiKey?
@@ -150,7 +156,13 @@ pub fn start_ordered_key(Writer, String) -> OrderedKeyEmitCursor raise EncodeFai
 
 pub fn start_prefixed_string_value(Writer, String, String) -> StringEmitCursor raise EncodeFailure
 
+pub fn start_streaming_array_hash_mirror(Writer, Writer) -> Unit raise EncodeFailure
+
 pub fn start_string_value(Writer, String) -> StringEmitCursor raise EncodeFailure
+
+pub fn start_writer_value_extent(Writer) -> WriterValueExtent raise EncodeFailure
+
+pub fn string_emit_position(StringEmitCursor) -> (String, Int32)
 
 pub fn string_value(Writer, String) -> Unit raise EncodeFailure
 
@@ -173,6 +185,8 @@ pub fn work_writer(Int32, Int32, Int32, (Int32) -> Bool) -> Writer raise EncodeF
 pub fn writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn writer_next_frame_construction_extent(Writer, Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
+
+pub fn writer_open_depth(Writer) -> Int32
 
 pub fn writer_progress(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
@@ -253,6 +267,8 @@ pub(all) struct TextWriterConstructionInventory {
 }
 
 type Writer
+
+type WriterValueExtent
 
 // Type aliases
 

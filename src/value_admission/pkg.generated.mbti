@@ -290,6 +290,8 @@ pub fn wire_emit_bounded_construction_inventory(Int32) -> WireEmitConstructionIn
 
 pub fn wire_emit_fragment_byte_bound() -> Int32
 
+pub fn wire_emit_next_admission(WireEmitCursor) -> WireAdmissionEvent
+
 pub fn wire_emit_next_construction_inventory(WireEmitCursor) -> WireEmitConstructionInventory?
 
 pub fn wire_emit_next_reference(WireEmitCursor) -> ReferenceValue?
@@ -563,6 +565,14 @@ pub enum Value {
 }
 
 type VectorBuilder
+
+pub enum WireAdmissionEvent {
+  AdmitValue(Value, Int32)
+  AdmitElement
+  AdmitKey(String)
+  AdmitTextChunk(String, Int32)
+  NoAdmission
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireEmitConstructionInventory {

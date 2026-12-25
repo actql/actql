@@ -55,3 +55,85 @@ test "borrowed physical hashing cannot be drained outside its mirror" {
   assert_true(physical.is_closed())
   assert_eq(mirror.take_payload(), None)
 }
+
+///|
+test "streaming mirror shares escaped Unicode and nested values" {
+  let expected = "[{\"name\":[\"é😀\\n\",42]}]"
+  let domain = "{\"sort\":\"relation\",\"value\":" + expected + "}"
+  let physical = buffered_hashing_writer(
+    @utf8.encode(expected).length(),
+    5,
+    3,
+    128,
+  )
+  let logical = hashing_writer(@utf8.encode(domain).length(), 7, 4)
+  begin_array(physical)
+  begin_ordered_object(logical)
+  ordered_key(logical, "sort")
+  string_value(logical, "relation")
+  ordered_key(logical, "value")
+  begin_array(logical)
+  start_streaming_array_hash_mirror(physical, logical)
+  begin_ordered_object(physical)
+  ordered_key(physical, "name")
+  begin_array(physical)
+  string_value(physical, "é😀\n")
+  let head = drain_hash_output(physical)
+  number_value(physical, 42.0)
+  end_array(physical)
+  end_object(physical)
+  end_streaming_array_hash_mirror(physical)
+  end_array(physical)
+  end_array(logical)
+  end_object(logical)
+  assert_eq(head + drain_hash_output(physical), expected)
+  assert_eq(
+    finish_hash_metrics(physical),
+    (@sha256.text_hex(expected).unwrap(), @utf8.encode(expected).length(), 5, 3),
+  )
+  assert_eq(
+    finish_hash_metrics(logical),
+    (@sha256.text_hex(domain).unwrap(), @utf8.encode(domain).length(), 7, 4),
+  )
+}
+
+///|
+test "streaming mirror checks logical bytes nodes and depth independently" {
+  for dimension in 0..<3 {
+    let physical = buffered_hashing_writer(100, 10, 4, 100)
+    let logical = hashing_writer(
+      if dimension == 0 {
+        2
+      } else {
+        100
+      },
+      if dimension == 1 {
+        1
+      } else {
+        10
+      },
+      if dimension == 2 {
+        1
+      } else {
+        4
+      },
+    )
+    begin_array(physical)
+    begin_array(logical)
+    start_streaming_array_hash_mirror(physical, logical)
+    let refused = try {
+      if dimension == 2 {
+        begin_array(physical)
+      } else {
+        string_value(physical, "value")
+      }
+      false
+    } catch {
+      OutputLimit => true
+      _ => false
+    }
+    assert_true(refused)
+    cancel_writer(physical)
+    cancel_writer(logical)
+  }
+}

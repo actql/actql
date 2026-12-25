@@ -25,6 +25,7 @@ pub fn start_array_hash_mirror(
     physical.frames[0] is ArrayItems(true) &&
     physical.output is BufferedHashOutput(buffer) &&
     buffer.hash is Some(physical_hash) &&
+    buffer.streaming_pair is None &&
     buffer.text is Some(_) &&
     buffer.bytes == 1 &&
     physical.max_bytes - physical.remaining_bytes == 1 &&
@@ -155,4 +156,99 @@ pub fn ArrayHashMirror::take_payload(mirror : Self) -> Bytes? {
   let payload = mirror.payload
   mirror.payload = None
   payload
+}
+
+///|
+priv struct StreamingArrayPair {
+  logical : Writer
+  physical_hash : @sha256.Hasher
+  byte_offset : Int32
+  node_offset : Int32
+  depth_limit : Int32
+  mut depth_floor : Int32
+}
+
+///|
+/// Share the canonical body of independently opened arrays. Each writer owns
+/// its own framing and limits. Only the physical writer accepts body values.
+pub fn start_streaming_array_hash_mirror(
+  physical : Writer,
+  logical : Writer,
+) -> Unit raise EncodeFailure {
+  idle(physical)
+  idle(logical)
+  guard !physical_equal(physical, logical) &&
+    physical.frames.length() == 1 &&
+    physical.frames[0] is ArrayItems(true) &&
+    physical.output is BufferedHashOutput(buffer) &&
+    buffer.hash is Some(physical_hash) &&
+    buffer.streaming_pair is None &&
+    physical.max_bytes - physical.remaining_bytes == 1 &&
+    logical.output is HashOutput(_) &&
+    logical.frames.last() is Some(ArrayItems(true)) else {
+    fail(physical, InvalidStructure)
+  }
+  // Use the original writer checks with the tighter of the two policies.
+  // The offset changes the ceiling and remaining slots by the same amount,
+  // so used bytes and nodes are still the physical document's exact counts.
+  let byte_offset = Int32::max(
+    0,
+    physical.remaining_bytes - logical.remaining_bytes,
+  )
+  let node_offset = Int32::max(
+    0,
+    physical.remaining_nodes - logical.remaining_nodes,
+  )
+  let depth_limit = physical.max_depth
+  physical.max_bytes -= byte_offset
+  physical.remaining_bytes -= byte_offset
+  physical.max_nodes -= node_offset
+  physical.remaining_nodes -= node_offset
+  physical.max_depth = Int32::min(
+    depth_limit,
+    logical.max_depth - (logical.frames.length() - 1),
+  )
+  buffer.hash = None
+  buffer.streaming_pair = Some({
+    logical,
+    physical_hash,
+    byte_offset,
+    node_offset,
+    depth_limit,
+    depth_floor: 0,
+  })
+}
+
+///|
+/// Return delimiter emission to the original writers after the shared body.
+pub fn end_streaming_array_hash_mirror(
+  physical : Writer,
+) -> Unit raise EncodeFailure {
+  idle(physical)
+  guard physical.frames.length() == 1 &&
+    physical.frames[0] is ArrayItems(_) &&
+    physical.output is BufferedHashOutput(buffer) &&
+    buffer.streaming_pair is Some(pair) else {
+    fail(physical, InvalidStructure)
+  }
+  let logical = pair.logical
+  idle(logical)
+  guard logical.frames.last() is Some(ArrayItems(true)) else {
+    fail(physical, InvalidStructure)
+  }
+  // Only the body was shared. The independent opening brackets are already
+  // counted, and the closing delimiters still go to the original writers.
+  logical.remaining_bytes -= physical.max_bytes - physical.remaining_bytes - 1
+  logical.remaining_nodes -= physical.max_nodes - physical.remaining_nodes - 1
+  logical.peak_depth = Int32::max(
+    logical.peak_depth,
+    physical.peak_depth + (logical.frames.length() - 1),
+  )
+  physical.max_bytes += pair.byte_offset
+  physical.remaining_bytes += pair.byte_offset
+  physical.max_nodes += pair.node_offset
+  physical.remaining_nodes += pair.node_offset
+  physical.max_depth = pair.depth_limit
+  buffer.hash = Some(pair.physical_hash)
+  buffer.streaming_pair = None
 }

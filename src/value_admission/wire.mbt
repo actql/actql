@@ -184,6 +184,7 @@ struct WireEmitCursor {
   pending : Array[WireFrame]
   output : @encode.Writer
   mut reference_frames : Int32
+  mut json_frames : Int32
 }
 
 ///|
@@ -191,7 +192,7 @@ pub fn start_wire_emit(
   value : Value,
   output : @encode.Writer,
 ) -> WireEmitCursor {
-  { pending: [Read(value)], output, reference_frames: 0, }
+  { pending: [Read(value)], output, reference_frames: 0, json_frames: 0, }
 }
 
 ///|
@@ -208,6 +209,7 @@ pub fn cancel_wire_emit(cursor : WireEmitCursor) -> Unit {
   }
   cursor.pending.clear()
   cursor.reference_frames = 0
+  cursor.json_frames = 0
 }
 
 ///|
@@ -226,6 +228,46 @@ pub fn wire_emit_next_reference(cursor : WireEmitCursor) -> ReferenceValue? {
   match cursor.pending.last() {
     Some(Read(Reference(reference))) => Some(reference)
     _ => None
+  }
+}
+
+///|
+/// Data at the next canonical event, before the emitter advances it.
+/// Depth omits JSON transport wrappers; those wrappers are not admitted
+/// value nodes. A vector's children are charged by its whole value event.
+pub enum WireAdmissionEvent {
+  AdmitValue(Value, Int32)
+  AdmitElement
+  AdmitKey(String)
+  AdmitTextChunk(String, Int32)
+  NoAdmission
+}
+
+///|
+pub fn wire_emit_next_admission(cursor : WireEmitCursor) -> WireAdmissionEvent {
+  match cursor.pending.last() {
+    Some(Read(value)) =>
+      AdmitValue(
+        value,
+        @encode.writer_open_depth(cursor.output) - cursor.json_frames,
+      )
+    Some(ArrayNext(items, index)) if index < items.values.length() =>
+      AdmitElement
+    Some(ObjectNext(items, index)) =>
+      match items.values.get(index) {
+        Some((name, _)) => AdmitKey(name)
+        None => NoAdmission
+      }
+    Some(KeyNext(key)) =>
+      match @encode.ordered_key_emit_position(key) {
+        Some((source, position)) => AdmitTextChunk(source, position)
+        None => NoAdmission
+      }
+    Some(TextNext(text)) => {
+      let (source, position) = @encode.string_emit_position(text)
+      AdmitTextChunk(source, position)
+    }
+    _ => NoAdmission
   }
 }
 
@@ -276,6 +318,7 @@ pub fn advance_wire_emit(
         JsonData(value) => {
           @encode.begin_object(output)
           @encode.key(output, "$json")
+          cursor.json_frames += 1
           pending.push(JsonEnd)
           pending.push(Read(value))
         }
@@ -335,7 +378,10 @@ pub fn advance_wire_emit(
         cursor.reference_frames = @identity.emit_pending_frames(reference)
       }
     }
-    JsonEnd => @encode.end_object(output)
+    JsonEnd => {
+      @encode.end_object(output)
+      cursor.json_frames -= 1
+    }
   }
   pending.is_empty()
 }

@@ -3,13 +3,18 @@ priv enum RelationIdentityPhase {
   BeginRow
   PrepareReferenceColumns
   BeginColumn
-  MeasureName(SteppedValueMeasure)
-  MeasureCell(SteppedValueMeasure)
-  MeasureWire(IdentityWireCursor, @encode.Writer)
-  EmitPayloadKey(@encode.OrderedKeyEmitCursor)
-  EmitPayload(IdentityWireCursor)
-  EmitLogicalKey(@encode.OrderedKeyEmitCursor)
-  EmitLogical(IdentityWireCursor)
+  MeasureName(SteppedValueMeasure, Int32)
+  BeginCell(Value)
+  EmitKey(Value, @encode.OrderedKeyEmitCursor)
+  EmitCell(Value, IdentityWireCursor, @encode.WriterValueExtent)
+  EmitReference(Value, @admitted.WireEmitCursor, @encode.WriterValueExtent)
+  AdmitReference(
+    Value,
+    @admitted.WireEmitCursor,
+    @encode.WriterValueExtent,
+    String,
+    Int32,
+  )
   Done
 }
 
@@ -23,6 +28,8 @@ struct CompletedRelationIdentityScan {
   workspace : RowWorkspace
   max_work : Int32
   mut work : Int32
+  mut mirror_started : Bool
+  mut measured_names : Array[Int32]
   mut column : Int32
   mut phase : RelationIdentityPhase
   mut advancing : Bool
@@ -220,6 +227,8 @@ pub fn start_completed_relation_identity_scan(
     workspace,
     max_work,
     work: 0,
+    mirror_started: false,
+    measured_names: [],
     column: 0,
     phase: BeginRow,
     advancing: false,
@@ -299,16 +308,17 @@ pub fn cancel_completed_relation_identity_scan(
   value.completed_body = None
   value.body_receipt = None
   value.retained_body_units = 0L
+  value.measured_names = []
   if value.closed {
     return false
   }
   match value.phase {
-    MeasureName(cursor) | MeasureCell(cursor) => clear_stepped_measure(cursor)
-    MeasureWire(cursor, _) | EmitPayload(cursor) | EmitLogical(cursor) =>
-      cancel_identity_wire(cursor)
-    EmitPayloadKey(cursor) | EmitLogicalKey(cursor) =>
-      @encode.cancel_ordered_key(cursor)
-    BeginRow | PrepareReferenceColumns | BeginColumn | Done => ()
+    MeasureName(cursor, _) => clear_stepped_measure(cursor)
+    EmitCell(_, cursor, _) => cancel_identity_wire(cursor)
+    AdmitReference(_, cursor, _, _, _) | EmitReference(_, cursor, _) =>
+      @admitted.cancel_wire_emit(cursor)
+    EmitKey(_, cursor) => @encode.cancel_ordered_key(cursor)
+    BeginRow | PrepareReferenceColumns | BeginColumn | BeginCell(_) | Done => ()
   }
   if value.preparation is Some(preparation) {
     cancel_completed_output_export_preparation(preparation) |> ignore
@@ -354,9 +364,18 @@ fn advance_identity_scan_frame(
   }
   let stream = value.stream.unwrap()
   try {
+    if !value.mirror_started {
+      guard stream.logical_writer is Some(logical) else { return Err(Closed) }
+      @encode.start_streaming_array_hash_mirror(stream.writer, logical)
+      if value.retained_body is None {
+        @encode.keep_buffered_hash_only(stream.writer)
+      }
+      value.mirror_started = true
+    }
     match value.phase {
       BeginRow => {
         if stream.row == IndexedRows::row_count(stream.rows) {
+          @encode.end_streaming_array_hash_mirror(stream.writer)
           value.phase = Done
           return Ok(())
         }
@@ -368,9 +387,6 @@ fn advance_identity_scan_frame(
           return Err(Admission(CaptureLimit))
         }
         @encode.begin_ordered_object(stream.writer)
-        if stream.logical_writer is Some(writer) {
-          @encode.begin_ordered_object(writer)
-        }
         value.column = 0
         if stream.references is Some(references) {
           if !reserve_slots(references.workspace, 1) {
@@ -397,9 +413,6 @@ fn advance_identity_scan_frame(
       BeginColumn => {
         if value.column == stream.order.columns.length() {
           @encode.end_object(stream.writer)
-          if stream.logical_writer is Some(writer) {
-            @encode.end_object(writer)
-          }
           stream.row += 1
           value.phase = BeginRow
           return Ok(())
@@ -408,145 +421,120 @@ fn advance_identity_scan_frame(
         if !reserve_slots(value.workspace, 1) {
           return Err(Admission(CaptureLimit))
         }
-        value.phase = MeasureName({
-          frames: [SteppedTextNext(name, 0)],
-          workspace: value.workspace,
-          workspace_failed: false,
-          reference_unavailable: false,
-        })
+        if value.measured_names.get(value.column) is Some(bytes) {
+          let budget = stream.budget
+          if bytes > budget.limits.max_text_bytes - budget.text ||
+            bytes > remaining_value_work(budget) {
+            return Err(Admission(CaptureLimit))
+          }
+          budget.text += bytes
+          budget.work += bytes
+          budget.storage_text += bytes
+          release_slots(value.workspace, 1)
+          if !start_identity_cell_admission(value, stream) {
+            return Err(Admission(CaptureLimit))
+          }
+        } else {
+          value.phase = MeasureName(
+            {
+              frames: [SteppedTextNext(name, 0)],
+              workspace: value.workspace,
+              workspace_failed: false,
+              reference_unavailable: false,
+            },
+            stream.budget.text,
+          )
+        }
       }
-      MeasureName(cursor) | MeasureCell(cursor) =>
+      MeasureName(cursor, initial_text) =>
         match advance_stepped_measure_result(cursor, stream.budget) {
           SteppedMeasureContinue => ()
           SteppedMeasureLimit | SteppedMeasureWorkspaceLimit =>
             return Err(Admission(CaptureLimit))
           SteppedMeasureComplete => {
             clear_stepped_measure(cursor)
-            if value.phase is MeasureName(_) {
-              let column = stream.order.columns[value.column].1
-              if !IndexedRows::cell_present(stream.rows, stream.row, column) {
-                if !charge_node(stream.budget, 2) {
-                  return Err(Admission(CaptureLimit))
-                }
-                value.column += 1
-                value.phase = BeginColumn
-                return Ok(())
-              }
-              guard start_stepped_measure_result(
-                  identity_scan_cell(value),
-                  value.workspace,
-                )
-                is Some(measure) else {
-                return Err(Admission(CaptureLimit))
-              }
-              value.phase = MeasureCell(measure)
-            } else {
-              let writer = @encode.measuring_writer(
-                stream.measurement_max_bytes,
-                stream.measurement_max_nodes,
-                stream.measurement_max_depth,
-              )
-              value.phase = MeasureWire(
-                identity_scan_emit(identity_scan_cell(value), writer),
-                writer,
-              )
-            }
-          }
-        }
-      MeasureWire(cursor, writer) => {
-        if stream.references is Some(references) &&
-          cursor is CapturedWire(captured) &&
-          @admitted.wire_emit_next_reference(captured) is Some(reference) {
-          if !@admitted.reference_available(reference) ||
-            stream.source is None ||
-            references.revoked ||
-            !reserve_slots(references.workspace, 1) {
-            return Err(Admission(InvalidCheckedRow))
-          }
-          let column = stream.order.columns[value.column].1
-          references.rows[stream.row][column].push(Some(reference))
-        }
-        if advance_identity_wire(cursor) {
-          let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
-          let column = value.column
-          // Per-cell writer limits and aggregate value admission precede
-          // every checked accumulation into the export's column summaries.
-          if bytes > 2147483647 - stream.column_bytes[column] ||
-            nodes > 2147483647 - stream.column_nodes[column] {
-            return Err(Admission(CaptureLimit))
-          }
-          stream.column_rows[column] += 1
-          stream.column_bytes[column] += bytes
-          stream.column_nodes[column] += nodes
-          stream.column_max_value_bytes[column] = Int32::max(
-            stream.column_max_value_bytes[column],
-            bytes,
-          )
-          stream.column_admitted_depths[column] = Int32::max(
-            stream.column_admitted_depths[column],
-            depth,
-          )
-          let cell = identity_scan_cell(value)
-          if cell is Null || cell is Captured(@admitted.Null) {
-            stream.column_null_rows[column] += 1
-          }
-          let name = stream.order.columns[column].0
-          if name.length() > 64 {
-            if !reserve_slots(value.workspace, 1) {
+            value.measured_names.push(stream.budget.text - initial_text)
+            if !start_identity_cell_admission(value, stream) {
               return Err(Admission(CaptureLimit))
             }
-            value.phase = EmitPayloadKey(
-              @encode.start_ordered_key(stream.writer, name),
-            )
-          } else {
-            @encode.ordered_key(stream.writer, name)
-            value.phase = EmitPayload(identity_scan_emit(cell, stream.writer))
           }
+        }
+      BeginCell(cell) => {
+        if cell is Text(text) &&
+          text.length() > 64 &&
+          !(charge_node(
+            stream.budget,
+            2,
+            storage=Some(estimated_text_storage_bytes(text.length())),
+          ) &&
+          charge_identity_text_start(stream.budget, text)) {
+          return Err(Admission(CaptureLimit))
+        }
+        let name = stream.order.columns[value.column].0
+        if name.length() > 64 {
+          if !reserve_slots(value.workspace, 1) {
+            return Err(Admission(CaptureLimit))
+          }
+          value.phase = EmitKey(
+            cell,
+            @encode.start_ordered_key(stream.writer, name),
+          )
+        } else {
+          @encode.ordered_key(stream.writer, name)
+          start_identity_cell_output(value, stream, cell)
         }
       }
-      EmitPayloadKey(cursor) =>
+      EmitKey(cell, cursor) =>
         if @encode.advance_ordered_key(cursor) {
           release_slots(value.workspace, 1)
-          value.phase = EmitPayload(
-            identity_scan_emit(identity_scan_cell(value), stream.writer),
-          )
+          start_identity_cell_output(value, stream, cell)
         }
-      EmitPayload(cursor) =>
-        if advance_identity_wire(cursor) {
-          if stream.logical_writer is Some(writer) {
-            let name = stream.order.columns[value.column].0
-            if name.length() > 64 {
-              if !reserve_slots(value.workspace, 1) {
-                return Err(Admission(CaptureLimit))
-              }
-              value.phase = EmitLogicalKey(
-                @encode.start_ordered_key(writer, name),
-              )
-            } else {
-              @encode.ordered_key(writer, name)
-              value.phase = EmitLogical(
-                identity_scan_emit(identity_scan_cell(value), writer),
-              )
+      EmitCell(cell, cursor, start) => {
+        match cursor {
+          CapturedWire(captured) =>
+            if !charge_identity_wire_admission(
+                value, stream, cell, captured, start,
+              ) {
+              return Err(Admission(CaptureLimit))
+            } else if value.phase is AdmitReference(_, _, _, _, _) {
+              return Ok(())
             }
-          } else {
-            return Err(Closed)
+          ScalarWire(scalar, _) =>
+            if !charge_identity_scalar(stream.budget, scalar) {
+              return Err(Admission(CaptureLimit))
+            }
+          TextWire(text) => {
+            let (source, position) = @encode.string_emit_position(text)
+            if charge_stepped_measure_text(source, position, stream.budget)
+              is None {
+              return Err(Admission(CaptureLimit))
+            }
           }
         }
-      EmitLogicalKey(cursor) =>
-        if @encode.advance_ordered_key(cursor) {
-          release_slots(value.workspace, 1)
-          guard stream.logical_writer is Some(writer) else {
-            return Err(Closed)
-          }
-          value.phase = EmitLogical(
-            identity_scan_emit(identity_scan_cell(value), writer),
-          )
+        if advance_identity_cell_output(value, stream, cell, cursor, start)
+          is Some(issue) {
+          return Err(issue)
         }
-      EmitLogical(cursor) =>
-        if advance_identity_wire(cursor) {
-          value.column += 1
-          value.phase = BeginColumn
+      }
+      AdmitReference(cell, cursor, start, wire, position) => {
+        guard charge_stepped_measure_text(wire, position, stream.budget)
+          is Some(next) else {
+          return Err(Admission(CaptureLimit))
         }
+        if next == wire.length() {
+          value.phase = EmitReference(cell, cursor, start)
+        } else {
+          value.phase = AdmitReference(cell, cursor, start, wire, next)
+        }
+      }
+      EmitReference(cell, cursor, start) => {
+        let emitter = CapturedWire(cursor)
+        value.phase = EmitCell(cell, emitter, start)
+        if advance_identity_cell_output(value, stream, cell, emitter, start)
+          is Some(issue) {
+          return Err(issue)
+        }
+      }
       Done => ()
     }
     // Retention selects these SAME emitted bytes, not another traversal/hash.
@@ -565,6 +553,152 @@ fn advance_identity_scan_frame(
 }
 
 ///|
+fn start_identity_cell_admission(
+  value : CompletedRelationIdentityScan,
+  stream : CompletedOutputExport,
+) -> Bool {
+  let column = stream.order.columns[value.column].1
+  if !IndexedRows::cell_present(stream.rows, stream.row, column) {
+    if !charge_node(stream.budget, 2) {
+      return false
+    }
+    value.column += 1
+    value.phase = BeginColumn
+    return true
+  }
+  value.phase = BeginCell(identity_scan_cell(value))
+  true
+}
+
+///|
+fn start_identity_cell_output(
+  scan : CompletedRelationIdentityScan,
+  stream : CompletedOutputExport,
+  cell : Value,
+) -> Unit raise @encode.EncodeFailure {
+  let start = @encode.start_writer_value_extent(stream.writer)
+  let cursor = identity_scan_emit(cell, stream.writer)
+  scan.phase = EmitCell(cell, cursor, start)
+}
+
+///|
+fn charge_identity_text_start(budget : ValueBudget, text : String) -> Bool {
+  let available = Int32::min(
+    budget.limits.max_text_bytes - budget.text,
+    remaining_value_work(budget),
+  )
+  text.length() <= available
+}
+
+///|
+fn charge_identity_scalar(budget : ValueBudget, value : Value) -> Bool {
+  charge_node(
+    budget,
+    2,
+    storage=Some(estimated_runtime_value_storage_bytes(value)),
+  ) &&
+  (match value {
+    Text(text) => charge_text(budget, text, accounted=true)
+    _ => true
+  })
+}
+
+///|
+fn charge_identity_wire_admission(
+  scan : CompletedRelationIdentityScan,
+  stream : CompletedOutputExport,
+  cell : Value,
+  cursor : @admitted.WireEmitCursor,
+  start : @encode.WriterValueExtent,
+) -> Bool {
+  let budget = stream.budget
+  match @admitted.wire_emit_next_admission(cursor) {
+    @admitted.AdmitValue(value, depth) =>
+      match charge_stepped_admitted_value(budget, value, depth) {
+        MeasureAdmittedText(text) => charge_identity_text_start(budget, text)
+        MeasureReferenceText(text) => {
+          if !charge_identity_text_start(budget, text) {
+            return false
+          }
+          scan.phase = AdmitReference(cell, cursor, start, text, 0)
+          true
+        }
+        AdmittedMeasureLimit | AdmittedReferenceUnavailable => false
+        MeasuredAdmittedValue
+        | DescendAdmittedJson(_)
+        | DescendAdmittedArray(_)
+        | DescendAdmittedObject(_) => true
+      }
+    @admitted.AdmitKey(name) => {
+      budget.storage_bytes += estimated_text_storage_bytes(name.length())
+      if name.length() > 64 {
+        charge_identity_text_start(budget, name)
+      } else {
+        charge_text(budget, name, accounted=true)
+      }
+    }
+    @admitted.AdmitTextChunk(text, position) =>
+      charge_stepped_measure_text(text, position, budget) is Some(_)
+    @admitted.AdmitElement | @admitted.NoAdmission => true
+  }
+}
+
+///|
+fn advance_identity_cell_output(
+  value : CompletedRelationIdentityScan,
+  stream : CompletedOutputExport,
+  cell : Value,
+  cursor : IdentityWireCursor,
+  start : @encode.WriterValueExtent,
+) -> CompletedExportIssue? raise @encode.EncodeFailure {
+  if stream.references is Some(references) &&
+    cursor is CapturedWire(captured) &&
+    @admitted.wire_emit_next_reference(captured) is Some(reference) {
+    if !@admitted.reference_available(reference) ||
+      stream.source is None ||
+      references.revoked ||
+      !reserve_slots(references.workspace, 1) {
+      return Some(Admission(InvalidCheckedRow))
+    }
+    let column = stream.order.columns[value.column].1
+    references.rows[stream.row][column].push(Some(reference))
+  }
+  if advance_identity_wire(cursor) {
+    let (bytes, nodes, depth) = @encode.finish_writer_value_extent(
+      stream.writer,
+      start,
+    )
+    if bytes > stream.measurement_max_bytes ||
+      nodes > stream.measurement_max_nodes ||
+      depth > stream.measurement_max_depth {
+      raise @encode.OutputLimit
+    }
+    let column = value.column
+    if bytes > 2147483647 - stream.column_bytes[column] ||
+      nodes > 2147483647 - stream.column_nodes[column] {
+      return Some(Admission(CaptureLimit))
+    }
+    stream.column_rows[column] += 1
+    stream.column_bytes[column] += bytes
+    stream.column_nodes[column] += nodes
+    stream.column_max_value_bytes[column] = Int32::max(
+      stream.column_max_value_bytes[column],
+      bytes,
+    )
+    stream.column_admitted_depths[column] = Int32::max(
+      stream.column_admitted_depths[column],
+      depth,
+    )
+    if cell is Null || cell is Captured(@admitted.Null) {
+      stream.column_null_rows[column] += 1
+    }
+    value.column += 1
+    value.phase = BeginColumn
+  }
+  None
+}
+
+///|
 /// Return completion and work consumed in this call. Nested measurement and
 /// emission frames are included in the same quantum, not hidden in one row.
 pub fn advance_completed_relation_identity_scan(
@@ -572,8 +706,11 @@ pub fn advance_completed_relation_identity_scan(
   quantum : Int32,
   construction_capacity~ : ExecutionCapacity? = None,
 ) -> Result[(Bool, Int32), CompletedExportIssue] {
+  // This entry still receives a legacy work quantum. A shared step can
+  // replace up to four of those operations. Funded slices already pass steps.
+  let steps = if quantum > 0 { Int32::max(1, quantum / 4) } else { quantum }
   advance_completed_relation_identity_scan_owned(
-    value, quantum, construction_capacity, false,
+    value, steps, construction_capacity, false,
   )
 }
 
@@ -615,7 +752,9 @@ fn advance_completed_relation_identity_scan_owned(
   }
   let mut consumed = 0
   let mut issue : CompletedExportIssue? = None
-  while consumed < quantum && !(value.phase is Done) {
+  // Bound both entries by the maximum used when quoting a funded slice.
+  let steps = Int32::min(quantum, IDENTITY_SCAN_MAX_STEPS_PER_TURN)
+  while consumed < steps && !(value.phase is Done) {
     if value.work >= value.max_work {
       issue = Some(Admission(CaptureLimit))
       break
@@ -690,6 +829,7 @@ pub fn finish_completed_relation_identity_scan(
       return Err(issue)
     }
   }
+  value.measured_names = []
   release_slots(value.workspace, value.workspace.live)
   value.closed = true
   Ok(receipt)

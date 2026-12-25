@@ -25,6 +25,11 @@ const IDENTITY_BODY_SLICE_UNITS : Int64 = 16384L
 const IDENTITY_BODY_SLICE_PARTS : Int32 = 128
 
 ///|
+/// A combined emission can replace up to four old transitions. Limit the
+/// uninterrupted turn to one fourth of the previous 8,192-step ceiling.
+const IDENTITY_SCAN_MAX_STEPS_PER_TURN : Int32 = 2048
+
+///|
 /// Retained DATA of one completed export after its scan/writers have returned.
 /// The original completed output, Values and field-name Text stay borrowed at
 /// their existing owner. Only the new receipt, summaries, indexes and identity
@@ -367,7 +372,10 @@ pub fn completed_relation_identity_scan_slice_capacity(
     // still take multiple transitions, all individually charged by the scan.
     let remaining_rows = (IndexedRows::row_count(stream.rows) - stream.row).to_int64()
     let columns = Int64::max(1L, stream.order.columns.length().to_int64())
-    let quantum = Int64::min(8192L, remaining_rows * columns).to_int()
+    let quantum = Int64::min(
+      IDENTITY_SCAN_MAX_STEPS_PER_TURN.to_int64(),
+      remaining_rows * columns,
+    ).to_int()
     let quantum = Int32::max(
       1,
       Int32::min(quantum, value.max_work - value.work),
@@ -425,8 +433,8 @@ fn identity_scan_next_capacity(
       record_words: width,
       reference_arrays: 4L,
       reference_items: 3L * width + keys,
-      scalar_arrays: 6L,
-      scalar_items: 6L * width,
+      scalar_arrays: 7L,
+      scalar_items: 7L * width,
       maps: 0L,
       map_entries: 0L,
     })
@@ -434,15 +442,15 @@ fn identity_scan_next_capacity(
     return None
   }
   // Stream/Scan, receipt/measurement and scalar/key/phase/finish carriers.
-  let mut h = 24L +
+  let mut h = 26L +
     buffered.record_headers +
     hash.record_headers +
     arrays.record_headers
-  let mut r = 63L +
+  let mut r = 68L +
     buffered.reference_slots +
     hash.reference_slots +
     arrays.reference_slots
-  let mut w = 49L +
+  let mut w = 58L +
     buffered.scalar_words +
     hash.scalar_words +
     arrays.scalar_words
@@ -462,9 +470,9 @@ fn identity_scan_next_capacity(
     @admitted.wire_emit_bounded_construction_inventory(depth + 3)
   } else {
     match value.phase {
-      MeasureWire(CapturedWire(cursor), _)
-      | EmitPayload(CapturedWire(cursor))
-      | EmitLogical(CapturedWire(cursor)) =>
+      EmitCell(_, CapturedWire(cursor), _)
+      | AdmitReference(_, cursor, _, _, _)
+      | EmitReference(_, cursor, _) =>
         @admitted.wire_emit_next_construction_inventory(cursor)
       _ => Some(@admitted.wire_emit_start_construction_inventory())
     }
@@ -484,24 +492,9 @@ fn identity_scan_next_capacity(
     h += measurement.record_headers
     r += measurement.reference_slots
     w += measurement.scalar_words
-    let measuring = match value.phase {
-      MeasureWire(_, writer) =>
-        @encode.writer_next_frame_construction_extent(
-          writer, extra_keys, extra_depth,
-        )
-      _ =>
-        @encode.measuring_writer_construction_extent(
-          extra_keys,
-          stream.measurement_max_depth,
-        )
-    }
-    guard measuring is Some(writer) else { return None }
-    h += writer.record_headers + 2L
-    r += writer.reference_slots
-    w += writer.scalar_words + 4L
   } else {
     match value.phase {
-      MeasureName(measure) | MeasureCell(measure) => {
+      MeasureName(measure, _) => {
         let frames = measure.frames.capacity().to_int64() + 2L
         guard identity_scan_measurement_extent(frames) is Some(measurement) else {
           return None
@@ -510,14 +503,12 @@ fn identity_scan_next_capacity(
         r += measurement.reference_slots
         w += measurement.scalar_words
       }
-      MeasureWire(_, writer) => {
-        guard @encode.writer_next_frame_construction_extent(writer, 3, 2)
-          is Some(measurement) else {
-          return None
-        }
-        h += measurement.record_headers + 2L
-        r += measurement.reference_slots
-        w += measurement.scalar_words + 4L
+      EmitCell(_, _, _)
+      | EmitReference(_, _, _)
+      | AdmitReference(_, _, _, _, _) => {
+        // The extent holds the counters and the original nesting level.
+        h += 1L
+        w += 3L
       }
       _ => ()
     }

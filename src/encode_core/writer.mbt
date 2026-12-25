@@ -97,6 +97,7 @@ pub fn comparing_writer(
 priv struct BufferedHash {
   // A linked array mirror holds the hasher until its last drain.
   mut hash : @sha256.Hasher?
+  mut streaming_pair : StreamingArrayPair?
   mut text : StringBuilder?
   limit : Int32
   mut bytes : Int32
@@ -125,12 +126,12 @@ let writer_closed : WriterState = WriterState(0)
 struct Writer {
   mut output : OutputSink
   mut frames : Array[Frame]
-  max_bytes : Int32
-  max_nodes : Int32
+  mut max_bytes : Int32
+  mut max_nodes : Int32
   mut peak_depth : Int32
   mut remaining_bytes : Int32
   mut remaining_nodes : Int32
-  max_depth : Int32
+  mut max_depth : Int32
   mut root_written : Bool
   mut string_active : Bool
   mut state : WriterState
@@ -232,6 +233,7 @@ pub fn buffered_hashing_writer(
     max_depth,
     BufferedHashOutput({
       hash: Some(@sha256.hasher()),
+      streaming_pair: None,
       text: Some(StringBuilder()),
       limit: max_buffer_bytes,
       bytes: 0,
@@ -303,7 +305,8 @@ pub fn finish_buffered_usage(
 /// per-batch byte limits and SHA-256 state.
 pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
   active(w)
-  guard w.output is BufferedHashOutput(buffer) && buffer.hash is Some(_) else {
+  guard w.output is BufferedHashOutput(buffer) &&
+    (buffer.hash is Some(_) || buffer.streaming_pair is Some(_)) else {
     fail(w, InvalidStructure)
   }
   buffer.text = None
@@ -315,7 +318,8 @@ pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
 /// All pending text must be drained before finish_hash[_usage].
 pub fn drain_hash_output(w : Writer) -> String raise EncodeFailure {
   active(w)
-  guard w.output is BufferedHashOutput(buffer) && buffer.hash is Some(_) else {
+  guard w.output is BufferedHashOutput(buffer) &&
+    (buffer.hash is Some(_) || buffer.streaming_pair is Some(_)) else {
     fail(w, InvalidStructure)
   }
   drain_buffered_hash_fragment(buffer)
@@ -349,6 +353,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
   match w.output {
     TextOutput(text) | WorkTextOutput(text, _) => text.reset()
     BufferedHashOutput(buffer) => {
+      buffer.streaming_pair = None
       buffer.text = None
       buffer.bytes = 0
     }
@@ -412,6 +417,21 @@ fn hash_ascii_range(
     @sha256.ClosedHasher => fail(w, ClosedWriter)
     @sha256.MessageTooLong => fail(w, OutputLimit)
     @sha256.InvalidAsciiRange => fail(w, InvalidUnicode)
+  }
+}
+
+///|
+fn hash_streaming_ascii_range(
+  w : Writer,
+  buffer : BufferedHash,
+  text : String,
+  start : Int32,
+  end : Int32,
+) -> Unit raise EncodeFailure {
+  if buffer.streaming_pair is Some(pair) &&
+    pair.logical.output is HashOutput(logical_hash) {
+    hash_ascii_range(w, pair.physical_hash, text, start, end)
+    hash_ascii_range(w, logical_hash, text, start, end)
   }
 }
 
@@ -492,6 +512,8 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
     BufferedHashOutput(buffer) => {
       if buffer.hash is Some(hash) {
         hash_ascii_range(w, hash, text, 0, text.length())
+      } else {
+        hash_streaming_ascii_range(w, buffer, text, 0, text.length())
       }
       if buffer.text is Some(output) {
         output.write_string(text)
@@ -630,6 +652,10 @@ fn quoted_contents(
           BufferedHashOutput(buffer) => {
             if buffer.hash is Some(hash) {
               hash_scalar(w, hash, scalar)
+            } else if buffer.streaming_pair is Some(pair) &&
+              pair.logical.output is HashOutput(logical_hash) {
+              hash_scalar(w, pair.physical_hash, scalar)
+              hash_scalar(w, logical_hash, scalar)
             }
             if buffer.text is Some(output) {
               output.write_char(scalar.unsafe_to_char())
@@ -696,6 +722,8 @@ fn ascii_span(
     BufferedHashOutput(buffer) => {
       if buffer.hash is Some(hash) {
         hash_ascii_range(w, hash, text, start, end)
+      } else {
+        hash_streaming_ascii_range(w, buffer, text, start, end)
       }
       if buffer.text is Some(output) {
         output.write_view(ascii_span_view(text, start, end))
