@@ -672,7 +672,7 @@ fn local_project_source_change_notice(
     (NoSourceFile, None) => None
     (NoSourceFile, Some(_)) =>
       Some(
-        "No connections file is selected. Run actql adopt to update the adopted connections.",
+        "No connections file is selected. Select a connections file and run actql adopt.",
       )
     (SourceFileMissing, _) =>
       Some("The connections file is missing. Restore it and run actql adopt.")
