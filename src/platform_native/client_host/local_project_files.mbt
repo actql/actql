@@ -342,6 +342,7 @@ fn native_project_listing_sources(
         account: None,
         declaration: binding.catalog.declaration,
         provider: None,
+        standard_account: None,
         listing_report: Some(report),
         input_limits: @local.installed_row_input_policy(
           limits.max_files,

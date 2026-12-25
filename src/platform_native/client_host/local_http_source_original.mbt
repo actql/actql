@@ -213,9 +213,8 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
           access,
           grant_original=Some(grant),
           metadata=metadata_resource.map(resource => {
-            connection: self.describe.connection,
             resource,
-            account: self.describe.account,
+            authority: self.describe.source_authority(),
           }),
           native_local_http_source_send(physical, scope, access, credential),
         )
@@ -791,6 +790,7 @@ fn finish_native_local_http_source_preparation(
   let describe : NativeLocalSiteProfile = {
     connection: registration.name + ":" + connection_subject,
     account: Some(account),
+    standard_account: None,
     declaration: definition.declaration,
     provider: Some(provider),
     listing_report: admitted.listing.map(listing => listing.1),

@@ -162,3 +162,57 @@ test "a project REST alias uses the Account's physical connection" {
     assert_true(account.retains_original_bytes(@utf8.encode(wire)))
   }
 }
+
+///|
+test "adopted project reads extend only the original automatic Account" {
+  let automatic = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[]}
+    ),
+  ).unwrap()
+  let explicit = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"decline","outcome":"deny","principal":{"any_of":["local-cli"]},"connection":{"any_of":["calendar:physical"]},"resource":{"any_of":["calendars"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let selected = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local-cli","entries":[{"entry_id":"adopted","outcome":"allow","principal":{"any_of":["local-cli"]},"connection":{"any_of":["calendar:physical"]},"resource":{"any_of":["calendars"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let authority = NativeLocalSiteSourceAuthority::{
+    connection: "calendar:physical",
+    account: Some(selected),
+    standard_account: Some({ original_cid: automatic.configuration_cid(), }),
+  }
+  let tuple = @authorization.AccessTuple::{
+    principal: "local-cli",
+    connection: authority.connection,
+    resource: "calendars",
+    operation: "read",
+  }
+  let resolve = (account, target, site) => {
+    project_site_read_outcome(
+      account,
+      site,
+      @authorization.evaluate_account(account, target),
+      () => @authorization.evaluate_account(selected, target),
+    )
+  }
+  assert_true(
+    resolve(automatic, tuple, Some(authority)) is @authorization.Allow(_),
+  )
+  assert_true(resolve(automatic, tuple, None) is @authorization.Deny(NoMatch))
+  assert_true(
+    resolve(automatic, { ..tuple, resource: "events", }, Some(authority))
+    is @authorization.Deny(NoMatch),
+  )
+  assert_true(
+    resolve(explicit, tuple, Some(authority))
+    is @authorization.Deny(Explicit(_)),
+  )
+  assert_true(
+    resolve(explicit, { ..tuple, operation: "create", }, Some(authority))
+    is @authorization.Deny(NoMatch),
+  )
+}

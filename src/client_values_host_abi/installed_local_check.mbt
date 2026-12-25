@@ -711,11 +711,12 @@ fn InstalledLocalRuntime::check_installed_request(
     }
     let (principal, subject_connection) = policy.subjects()
     let (scope, https_visibility) = match https_subject {
-      Some((caller, caller_connection, scope, visible)) => {
-        guard caller == principal && caller_connection == subject_connection else {
+      Some(subject) => {
+        guard subject.principal == principal &&
+          subject.connection == subject_connection else {
           return unavailable()
         }
-        (scope, Some(visible))
+        (subject.scope, Some(subject.visible))
       }
       None => {
         guard journal.authority_scope_cid_in_original_read(
@@ -786,6 +787,8 @@ fn InstalledLocalRuntime::check_installed_request(
         describe_site=original
           .combine_site_source_ports(site.bind(value => value.physical_ports()))
           .map(ports => ports.describe),
+        project_http=original.project_http,
+        https_subject~,
       )
       .map_err(_ => "ClientHostFailure")
     })

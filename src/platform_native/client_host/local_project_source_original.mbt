@@ -9,6 +9,7 @@ priv struct NativeLocalProjectSourceDocument {
 priv struct NativeLocalProjectSourceOriginal {
   document : NativeLocalProjectSourceDocument
   adoption_cid : String
+  standard_account : String?
   signer : NativeLocalProjectSourceSigner
 }
 
@@ -18,6 +19,7 @@ pub struct NativeLocalProjectSourceSelection {
   connections : @host.ClientProjectConnections
   selection_cid : String
   priv adoption_cid : String
+  priv standard_account : String?
   priv signer : NativeLocalProjectSourceSigner
 }
 
@@ -54,7 +56,7 @@ fn local_project_source_original_data(
   read_local_installation_authenticated_payload(host, row.body, reads~).bind(payload => {
     local_adoption_fields(payload, [
       "adoption_cid", "connections_cid", "revision", "size", "source_grant_key_projection",
-      "source_grant_public_key", "version",
+      "source_grant_public_key", "standard_account", "version",
     ]).bind(fields => {
       let cid = fields[1]
       guard fields[0] == host.adoption_cid &&
@@ -62,7 +64,7 @@ fn local_project_source_original_data(
         epoch_hex_bytes(cid[7:].to_owned()) is Some(_) &&
         row.revision >= 0L &&
         fields[2] == row.revision.to_string() &&
-        fields[6] == local_project_source_selection_version else {
+        fields[7] == local_project_source_selection_version else {
         return Err(CustodyLost)
       }
       let bytes = @string.parse_int64(fields[3]) catch {
@@ -81,6 +83,14 @@ fn local_project_source_original_data(
         fields[5].length() == 113 else {
         return Err(CustodyLost)
       }
+      let standard_account = fields[6]
+      guard standard_account == "explicit" ||
+        (
+          standard_account.has_prefix("sha256:") &&
+          epoch_hex_bytes(standard_account[7:].to_owned()) is Some(_)
+        ) else {
+        return Err(CustodyLost)
+      }
       Ok({
         document: {
           path: "project-source-" + cid[7:].to_owned() + ".json",
@@ -88,6 +98,11 @@ fn local_project_source_original_data(
           bytes,
         },
         adoption_cid: fields[0],
+        standard_account: if standard_account == "explicit" {
+          None
+        } else {
+          Some(standard_account)
+        },
         signer: { projection, public_key: fields[5], },
       })
     })
@@ -171,6 +186,7 @@ fn NativeLocalHostConnection::select_project_source_original_locked(
     NativeClientRunJournalIssue,
   ],
   operations : NativeClientJournalOperationAccess,
+  standard_account~ : String? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   let existing = match
@@ -185,7 +201,8 @@ fn NativeLocalHostConnection::select_project_source_original_locked(
         local_project_source_original_data(self, row, reads) is Ok(previous) else {
         return Err(CustodyLost)
       }
-      if previous.document.cid == original.cid {
+      if previous.document.cid == original.cid &&
+        previous.standard_account == standard_account {
         return stage(true)
       }
       Some((row.revision, previous.signer))
@@ -214,6 +231,7 @@ fn NativeLocalHostConnection::select_project_source_original_locked(
       ("size", original.bytes.to_string()),
       ("source_grant_key_projection", @base64.encode(signer.projection)),
       ("source_grant_public_key", signer.public_key),
+      ("standard_account", standard_account.unwrap_or("explicit")),
       ("version", local_project_source_selection_version),
     ])
     is Ok(payload) else {
@@ -254,6 +272,7 @@ fn NativeLocalHostConnection::adopt_project_source_document(
   self : Self,
   body : Bytes,
   operations : NativeClientJournalOperationAccess,
+  standard_account~ : String? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let bytes = body.length().to_int64()
   guard bytes > 0L && bytes <= local_project_source_document_max_bytes else {
@@ -289,6 +308,7 @@ fn NativeLocalHostConnection::adopt_project_source_document(
           .map_err(record_failure)
         },
         operations,
+        standard_account~,
       )
     },
     reads~,
@@ -321,6 +341,7 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   directory : String,
   connections : @host.ClientProjectConnections,
   principal : String,
+  standard_account~ : String? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let wire = connections.original_wire()
   guard directory.has_prefix("/") &&
@@ -376,8 +397,12 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   let body = local_project_source_body(directory, wire)
   let written = Ref(false)
   self.with_current_adoption_material_in_original_read(
-    (host, _, operations) => {
-      host.adopt_project_source_document(body, operations)
+    (host, material, operations) => {
+      guard standard_account is None ||
+        standard_account == Some(material.account.configuration_cid()) else {
+        return Err(CustodyLost)
+      }
+      host.adopt_project_source_document(body, operations, standard_account~)
     },
     installation_written=Some(written),
   )
@@ -455,6 +480,7 @@ fn local_project_source_selection(
     connections,
     selection_cid: original.document.cid,
     adoption_cid: original.adoption_cid,
+    standard_account: original.standard_account,
     signer: original.signer,
   })
 }

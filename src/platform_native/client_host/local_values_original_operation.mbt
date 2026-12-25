@@ -237,27 +237,68 @@ fn NativeLocalValuesOriginalAccess::authorize_metadata_in_original_read(
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   let tuple : @authorization.AccessTuple = {
     principal: self.principal,
-    connection: metadata.connection,
+    connection: metadata.authority.connection,
     resource: metadata.resource,
     operation: "read",
   }
-  guard metadata.account is Some(site) else { return Err(AuthorizationDenied) }
-  let site = capture.evaluate_read_account(site, tuple)
-  let current = match self.configured_https {
+  guard metadata.authority.account is Some(site) else {
+    return Err(AuthorizationDenied)
+  }
+  let (account, current) = match self.configured_https {
     Some(authority) => {
       guard physical_equal(authority.host, host) &&
         authority.configured_https_write_account() is Some(current) else {
         return Err(AuthorizationDenied)
       }
-      capture.evaluate_read_account(current, tuple)
+      (current, capture.evaluate_read_account(current, tuple))
     }
     None =>
       match capture.operation_account(host, material, tuple) {
-        Ok(outcome) => outcome
+        Ok(outcome) => (material.account, outcome)
         Err(_) => return Err(AuthorizationDenied)
       }
   }
-  authorize_http_source_metadata(site, current)
+  let site = capture.evaluate_read_account(site, tuple)
+  authorize_http_source_metadata(
+    site,
+    project_site_read_outcome(account, Some(metadata.authority), current, () =>
+      site),
+  )
+}
+
+///|
+// Selection can extend the generated read policy for its declared Site only.
+// A changed Account or a matching denial/delegation keeps its current decision.
+fn project_site_read_outcome(
+  current : @authorization.AdmittedAccountConfiguration,
+  authority : NativeLocalSiteSourceAuthority?,
+  outcome : @authorization.AccountOutcome,
+  evaluate_site : () -> @authorization.AccountOutcome,
+) -> @authorization.AccountOutcome {
+  if outcome is @authorization.Deny(NoMatch) &&
+    authority is Some(site) &&
+    site.standard_account is Some(standard) &&
+    standard.original_cid == current.configuration_cid() {
+    evaluate_site()
+  } else {
+    outcome
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::site_read_outcome(
+  self : Self,
+  current : @authorization.AdmittedAccountConfiguration,
+  authority : NativeLocalSiteSourceAuthority?,
+  tuple : @authorization.AccessTuple,
+  outcome : @authorization.AccountOutcome,
+) -> @authorization.AccountOutcome {
+  project_site_read_outcome(current, authority, outcome, () => {
+    match authority.bind(site => site.account) {
+      Some(account) => self.evaluate_read_account(account, tuple)
+      None => outcome
+    }
+  })
 }
 
 ///|
@@ -847,14 +888,14 @@ fn NativeLocalValuesOriginalAccess::work_allowed_in_original_read(
   }
   native_local_work_source_allowed(self.principal, self.connection, source, (
     tuple,
-    _,
+    site,
   ) => {
     match capture.operation_account(host, material, tuple) {
       Ok(outcome) =>
         capture.work_source_read_allowed(
           material.account,
           tuple,
-          outcome,
+          capture.site_read_outcome(material.account, site, tuple, outcome),
           delegated,
         )
       Err(_) => false
@@ -879,12 +920,17 @@ fn NativeLocalPolicyAuthority::configured_https_source_current(
   }
   native_local_work_source_allowed(self.principal, self.connection, source, (
     tuple,
-    _,
+    site,
   ) => {
     capture.work_source_read_allowed(
       account,
       tuple,
-      capture.evaluate_read_account(account, tuple),
+      capture.site_read_outcome(
+        account,
+        site,
+        tuple,
+        capture.evaluate_read_account(account, tuple),
+      ),
       delegated,
     )
   })
@@ -933,12 +979,17 @@ fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
       policy.principal,
       policy.connection,
       source,
-      (tuple, site_account) => {
-        match self.evaluate_read_account(account, tuple) {
+      (tuple, site) => {
+        let current = self.evaluate_read_account(account, tuple)
+        match self.site_read_outcome(account, site, tuple, current) {
           @authorization.Allow(_) =>
             // The selected Site's funded Account can refuse this Source before
             // admission. Its acquisition still owns any later delegated answer.
-            match native_local_site_source_read_denial(site_account, tuple) {
+            match
+              native_local_site_source_read_denial(
+                site.bind(original => original.account),
+                tuple,
+              ) {
               Some(reason) => {
                 problem = @authorization.deny_reason_error_code(reason)
                 false
@@ -995,10 +1046,7 @@ fn native_local_work_source_allowed(
   principal : String,
   connection : String,
   source : NativeLocalWorkSourceOriginal,
-  allows : (
-    @authorization.AccessTuple,
-    @authorization.AdmittedAccountConfiguration?,
-  ) -> Bool,
+  allows : (@authorization.AccessTuple, NativeLocalSiteSourceAuthority?) -> Bool,
 ) -> Bool {
   match source {
     SourceFree => true
@@ -1045,7 +1093,7 @@ fn native_local_work_source_allowed(
           return false
         }
         let (read_connection, site_account) = match source.physical {
-          SiteRow(_, original, _, _) => (original.connection, original.account)
+          SiteRow(_, original, _, _) => (original.connection, Some(original))
           FileRow(_, _, _) => (declaration.connector_id, None)
           CatalogQuery(_) => return false
         }
@@ -1073,7 +1121,7 @@ fn native_local_work_source_allowed(
               resource: right.resource,
               operation: "read",
             },
-            right.authority.account,
+            Some(right.authority),
           ) {
           return false
         }
@@ -1088,7 +1136,7 @@ fn native_local_work_source_allowed(
         let resource = @rows.row_input_acquisition_target_resource(acquisition)
         let (read_connection, resource, site_account) = match source.physical {
           SiteInput(_, original, _, _) =>
-            (original.connection, resource, original.account)
+            (original.connection, resource, Some(original))
           CatalogInput(binding) => (connection, binding.source.source_ref, None)
           CapturedCatalogInput(source_ref, _) => (connection, source_ref, None)
           FileInput(_, _, _, _) => {

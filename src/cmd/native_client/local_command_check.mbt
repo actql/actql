@@ -450,6 +450,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
           location,
           configuration_root,
           selected_child,
+          first,
           mock=sdk_mock,
         )
       }
@@ -638,6 +639,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
   location : LocalProductLocation,
   parent : String,
   child : @argparse.Matches,
+  first : Bool,
   mock~ : @authorization.LocalMockAccountSubjects? = None,
 ) -> String raise ClientStop {
   guard self.native_storage.publication_snapshot_bytes is Some(_) &&
@@ -645,12 +647,14 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
     stop("LocalPublicationOriginalStorageUnavailable")
   }
   let source_path = parent + "/source"
-  self.stage_fresh_sdk_product(location, source_path, mock~)
+  if first {
+    self.stage_fresh_sdk_product(location, source_path, mock~)
+  }
   self.prepare_sdk_product_journal(
     parent,
     source_path,
     @run_host.client_local_product_sdk_settings(),
-    true,
+    first,
   )
   command_preparation_result(
     self.read_command(fn(host, capture) {
@@ -673,6 +677,13 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
               project.directory,
               connections,
               principal,
+              standard_account=if @run_host.client_local_product_has_automatic_account(
+                  account,
+                ) {
+                Some(account.configuration_cid())
+              } else {
+                None
+              },
             ),
           )
         }

@@ -493,6 +493,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
       is Err(_) {
       return Err("InstalledSourceInitializationUnavailable")
     }
+    original.project_http = authored
     let node_sources = []
     let node_selected_files = []
     let mut shared_index = 0

@@ -161,6 +161,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   checking~ : Bool = false,
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  project_http~ : NativeLocalProjectHttpSources? = None,
+  https_subject~ : NativeLocalConfiguredHttpsCheckSubject? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -241,17 +243,19 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
         ).map(pair => (environment, pair.0, pair.1))
       })
   }
-  let authored_http = match
-    journal.prepare_project_http_sources_in_original_read(
-      context.environment,
-      principal,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Authority(issue))
-  }
-  if authored_http is Some(original) {
+  if project_http is Some(original) {
+    let authored = match
+      original.prepare_request_check_in_original_read(
+        journal,
+        context.environment,
+        policy,
+        https_subject,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Authority(issue))
+    }
     return native_local_request_source_publication(
-      original.check.environment,
+      authored.environment,
       self.declared_sources(),
       installed=context.source,
       journal=Some(journal),
@@ -262,8 +266,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       },
       https_visibility~,
       describe_site~,
-      project_http=original.check,
-    ).map(pair => (original.check.environment, pair.0, pair.1))
+      project_http=authored,
+    ).map(pair => (authored.environment, pair.0, pair.1))
   }
   if context.source is None && project is Some(original) {
     let visibility = https_visibility.unwrap_or(

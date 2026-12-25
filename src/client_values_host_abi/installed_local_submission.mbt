@@ -2080,6 +2080,7 @@ async fn run_installed_local_submission(
               policy,
               scope,
               original.project_files,
+              project_http=original.project_http,
             )
             .map_err(issue => FilePreparation(issue))
           }),

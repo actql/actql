@@ -459,6 +459,15 @@ fn NativeLocalJournalCapture::observe_configured_https_subject(
 }
 
 ///|
+pub struct NativeLocalConfiguredHttpsCheckSubject {
+  principal : String
+  connection : String
+  scope : String
+  visible : (String, String) -> Bool
+  priv account : @authorization.AdmittedAccountConfiguration?
+}
+
+///|
 /// Static checking borrows only the authenticated subject and Source metadata
 /// visibility. It issues neither a RunRead grant nor a submission epoch.
 pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_read(
@@ -466,7 +475,7 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
   authenticated_principal : String,
   current_account_wire : Bytes?,
 ) -> Result[
-  (String, String, String, (String, String) -> Bool),
+  NativeLocalConfiguredHttpsCheckSubject,
   NativeLocalRunReadAdmissionIssue,
 ] {
   self
@@ -477,16 +486,18 @@ pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_rea
       Some(wire) =>
         self
         .configured_https_account_in_original_read(host, wire)
-        .map(account => Some(self.read_account_memo(account)))
+        .map(account => Some(account))
       None => Ok(None)
     }
     account.map(account => {
-      (
+      principal,
+      connection,
+      scope,
+      visible: original_read_resource_visibility(
+        account.map(value => self.read_account_memo(value)),
         principal,
-        connection,
-        scope,
-        original_read_resource_visibility(account, principal),
-      )
+      ),
+      account,
     })
   })
 }

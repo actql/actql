@@ -349,6 +349,7 @@ struct InstalledLocalRuntime {
   mut check_context_key : Bytes?
   project_files_enabled : Bool
   mut project_files : @installed_host.NativeLocalProjectFiles?
+  mut project_http : @installed_host.NativeLocalProjectHttpSources?
 }
 
 ///|
@@ -471,6 +472,7 @@ fn open_installed_local_runtime(
       host_component_cid: None,
       placed_file_site_close: None,
       site_material: None,
+      project_http: None,
       submissions: [],
       saved_read: None,
       static_check: None,
@@ -679,6 +681,7 @@ async fn InstalledLocalRuntime::close_runtime(
   }
   self.http_sources.clear()
   self.http_discoveries.clear()
+  self.project_http = None
   if self.site_material is Some(material) {
     guard material.close() else {
       return Err(Adoption(OriginalResourceScopePending))

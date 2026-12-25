@@ -250,6 +250,21 @@ the Host's Store. After editing the connections file, run `actql adopt` again
 and open a new SDK connection to use the updated selection. CLI `check` and
 `explain` report changes that are waiting for adoption.
 
+The following Calendar entry exposes `work_calendar.calendars`. For a private
+HTTPS endpoint, set `api_origin` and supply its CA file with `ca_path`.
+
+```json
+{
+  "version": "actql-connectors/0.1",
+  "connections": {
+    "work_calendar": {
+      "connector": "calendar",
+      "credentials": {"token": {"env": "CALENDAR_ACCESS_TOKEN"}}
+    }
+  }
+}
+```
+
 ```json
 {
   "version": "actql-connectors/0.1",

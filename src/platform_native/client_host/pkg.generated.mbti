@@ -1963,6 +1963,14 @@ pub(all) enum NativeLocalConfiguredEffectAction {
   Reconcile
 }
 
+pub struct NativeLocalConfiguredHttpsCheckSubject {
+  principal : String
+  connection : String
+  scope : String
+  visible : (String, String) -> Bool
+  // private fields
+}
+
 pub(all) struct NativeLocalConfiguredHttpsJournalSelection {
   policy : @run_publication_host.ClientLocalNodeValuesInstalledPolicy
   ttl_ms : Double
@@ -2713,7 +2721,7 @@ pub fn NativeLocalFileRun::has_project_listings(Self) -> Bool
 pub fn NativeLocalFileRun::has_work(Self) -> Bool
 pub fn NativeLocalFileRun::model_recovery(Self) -> NativeRecoveredWholeModelFiles?
 pub fn NativeLocalFileRun::new() -> Self
-pub fn NativeLocalFileRun::prepare_adopted_source_context(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalAdoptedRequestEnvironment, NativeLocalRunPolicyBinding, String, ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
+pub fn NativeLocalFileRun::prepare_adopted_source_context(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalAdoptedRequestEnvironment, NativeLocalRunPolicyBinding, String, ((String, Bool, () -> Bool, NativeLocalProjectDirectoryLimits) -> NativeLocalProjectDirectory)?, checking? : Bool, https_visibility? : ((String, String) -> Bool)?, describe_site? : ((String) -> NativeLocalSiteProfile?)?, project_http? : NativeLocalProjectHttpSources?, https_subject? : NativeLocalConfiguredHttpsCheckSubject?) -> Result[(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String), NativeLocalFilePreparationIssue]
 pub fn[I, Issue] NativeLocalFileRun::prepare_compiled_request(Self, @client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @client_local_host.ClientInstalledSequenceContracts, NativeLocalRequestSourceReaders, () -> Result[(String, String)?, Issue], (NativeLocalFilePreparationIssue) -> Issue) -> Result[@client_local_host.ClientInstalledManagedCapturePlan?, Issue]
 pub fn NativeLocalFileRun::prepare_declarations(Self, NativeLocalJournalCapture, NativeLocalDeclaredFileSourceOriginal, String, (Int64, Int64) -> Bool, effect_runtime? : NativeLocalPackagedRuntime?) -> Result[NativeLocalDeclaredFileSources, NativeLocalFilePreparationIssue]
 pub fn NativeLocalFileRun::prepare_installation(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, NativeLocalInstalledSources?, String, @program_check.CheckEnvironment) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
@@ -3137,7 +3145,7 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(Se
 pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(Self, String, String) -> Result[NativeLocalPolicyAuthority, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::admit_saved_model_http_installation_in_original_read(Self, NativeLocalPackagedRuntime, NativeModelHttpExecution, @run_publication_host.ClientInferOccurrence, @check_environment.Limits) -> Result[NativeModelHttpInstallation, NativeClientModelHttpIssue]
 pub fn NativeLocalJournalCapture::adopt_model_http_configurations_in_original_read(Self, Array[NativeModelHttpConfiguration]) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(Self, String, @run_publication_host.ClientProjectConnections, String) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(Self, String, @run_publication_host.ClientProjectConnections, String, standard_account? : String?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read(Self, NativeLocalInstalledSources, String, @program_check.CheckEnvironment) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_https_effects_in_original_read(Self) -> Result[Array[NativeLocalAdoptedHttpsEffectDocuments], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::adopted_sdk_model_authorization_in_original_read(Self) -> Result[(LocalHostSettings, NativeLocalModelAuthorizationOriginal)?, NativeLocalAdoptionIssue]
@@ -3173,7 +3181,7 @@ pub fn NativeLocalJournalCapture::close(Self) -> NativeLocalJournalCaptureReply
 pub fn NativeLocalJournalCapture::combined_cancellation_publication(Self, NativeClientSubmissionReference, String, String, Int64) -> Result[NativeClientCancellationPublication, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configuration_in_original_read(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_effect_site_seed_in_original_read(Self) -> Result[String, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_read(Self, String, Bytes?) -> Result[(String, String, String, (String, String) -> Bool), NativeLocalRunReadAdmissionIssue]
+pub fn NativeLocalJournalCapture::configured_https_check_subject_in_original_read(Self, String, Bytes?) -> Result[NativeLocalConfiguredHttpsCheckSubject, NativeLocalRunReadAdmissionIssue]
 pub fn NativeLocalJournalCapture::configured_https_checkpoint_scope_in_original_read(Self, String, Bytes) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_https_discovery_scope_in_original_read(Self, String) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(Self, String, NativeLocalAdoptedRequestEnvironment) -> Result[String, NativeLocalAdoptionIssue]
@@ -3703,7 +3711,9 @@ pub struct NativeLocalProjectHttpSources {
   originals : Array[NativeLocalHttpSourceOriginal]
   check : @run_publication_host.ClientProjectReadCheck
   selection_cid : String
+  // private fields
 }
+pub fn NativeLocalProjectHttpSources::prepare_request_check_in_original_read(Self, NativeLocalJournalCapture, @program_check.CheckEnvironment, NativeLocalRunPolicyBinding, NativeLocalConfiguredHttpsCheckSubject?) -> Result[@run_publication_host.ClientProjectReadCheck, NativeLocalAdoptionIssue]
 
 pub(all) enum NativeLocalProjectSelectionIssue {
   ProjectConfiguration
@@ -4350,6 +4360,7 @@ pub fn NativeLocalSiteKeyedRequest::row_acquisition(Self) -> Result[@client_row_
 pub(all) struct NativeLocalSiteProfile {
   connection : String
   account : @execution_authorization.AdmittedAccountConfiguration?
+  standard_account : NativeLocalStandardProjectAccount?
   declaration : @client_row_source_host.RowDeclaration
   provider : @execution_relation.ExecutionCapacity?
   listing_report : @execution_relation.ExecutionCapacity?
@@ -4359,9 +4370,8 @@ pub(all) struct NativeLocalSiteProfile {
 }
 
 pub struct NativeLocalSiteReadMetadata {
-  connection : String
   resource : String
-  account : @execution_authorization.AdmittedAccountConfiguration?
+  authority : NativeLocalSiteSourceAuthority
 }
 
 pub(all) enum NativeLocalSiteReadOccurrence {
@@ -4396,6 +4406,7 @@ pub struct NativeLocalSiteReadScope {
 pub(all) struct NativeLocalSiteSourceAuthority {
   connection : String
   account : @execution_authorization.AdmittedAccountConfiguration?
+  standard_account : NativeLocalStandardProjectAccount?
 }
 
 pub(all) struct NativeLocalSiteSources {
@@ -4461,6 +4472,10 @@ pub(all) struct NativeLocalSpecialRun[Output, Failure] {
   adopt : (NativeLocalValuesRunDefinition) -> Result[@client_local_host.ClientInstalledManagedRun?, NativeLocalRunAdoptionIssue[Failure]]
   infer_materials : (() -> @run_publication_host.ClientLocalNodeInferFirstWriteMaterials?)?
   prepare : (NativeLocalValuesRunDefinition, NativeLocalStoreOperation, @publication_store.Store) -> Result[async (NativeLocalAcceptedExecution) -> Result[Output, Failure] noraise, Failure]
+}
+
+pub struct NativeLocalStandardProjectAccount {
+  // private fields
 }
 
 pub(all) struct NativeLocalStatusPorts {

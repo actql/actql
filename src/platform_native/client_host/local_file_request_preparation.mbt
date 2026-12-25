@@ -5,15 +5,23 @@ pub(all) enum NativeLocalManagedFileSources {
 }
 
 ///|
+/// Issued by the Host from the authenticated automatic Account selection.
+pub struct NativeLocalStandardProjectAccount {
+  priv original_cid : String
+}
+
+///|
 pub(all) struct NativeLocalSiteSourceAuthority {
   connection : String
   account : @authorization.AdmittedAccountConfiguration?
+  standard_account : NativeLocalStandardProjectAccount?
 }
 
 ///|
 pub(all) struct NativeLocalSiteProfile {
   connection : String
   account : @authorization.AdmittedAccountConfiguration?
+  standard_account : NativeLocalStandardProjectAccount?
   declaration : @rows.RowDeclaration
   provider : @execution.ExecutionCapacity?
   listing_report : @execution.ExecutionCapacity?
@@ -26,7 +34,11 @@ pub(all) struct NativeLocalSiteProfile {
 fn NativeLocalSiteProfile::source_authority(
   self : Self,
 ) -> NativeLocalSiteSourceAuthority {
-  { connection: self.connection, account: self.account, }
+  {
+    connection: self.connection,
+    account: self.account,
+    standard_account: self.standard_account,
+  }
 }
 
 ///|

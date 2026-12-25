@@ -1713,6 +1713,8 @@ pub fn client_local_product_default_environment(String, ordinary~ : Bool, model_
 
 pub fn client_local_product_finite_originals(String, String, String, String, ClientLocalProductAssets, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
+pub fn client_local_product_has_automatic_account(@execution_authorization.AdmittedAccountConfiguration) -> Bool
+
 pub fn client_local_product_originals(String, String, String, String, ClientLocalProductAssets) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_python_worker_bootstrap_originals(String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]

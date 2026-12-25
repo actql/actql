@@ -146,19 +146,79 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
   guard version.rev_find("/") is Some(separator) else {
     return Err(HttpSourceConfiguration(Profile))
   }
-  finish_native_local_http_source_preparation(admitted, {
-    registration,
-    site: site.original,
-    profile,
-    profile_cursor,
-    project_signer: Some(selection.signer),
-    principal,
-    revision: registration.name + version[separator:].to_owned(),
-    max_ca_bytes: None,
-    site_fields: Map([]),
-    discovery_files: [],
-    account: () => Ok(account),
+  let original = match
+    finish_native_local_http_source_preparation(admitted, {
+      registration,
+      site: site.original,
+      profile,
+      profile_cursor,
+      project_signer: Some(selection.signer),
+      principal,
+      revision: registration.name + version[separator:].to_owned(),
+      max_ca_bytes: None,
+      site_fields: Map([]),
+      discovery_files: [],
+      account: () => Ok(account),
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard selection.standard_account is Some(original_cid) &&
+    original_cid == account.configuration_cid() else {
+    return Ok(original)
+  }
+  self
+  .prepare_standard_project_source_account(original.describe)
+  .map(read => {
+    let describe = {
+      ..original.describe,
+      account: Some(read),
+      standard_account: Some({ original_cid, }),
+    }
+    { ..original, describe, }
   })
+}
+
+///|
+// The automatic Account covers the selected Site's declared reads. Its
+// control records are never used to authorize Run or Effect operations.
+fn NativeLocalJournalCapture::prepare_standard_project_source_account(
+  self : Self,
+  source : NativeLocalSiteProfile,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalAdoptionIssue,
+] {
+  let views = source.declaration.views
+  guard @execution.preparation_array_representation(
+      2L,
+      views.length().to_int64(),
+      false,
+    ).bind(@execution.preparation_representation_cost)
+    is Some(bytes) &&
+    self.fund_saved_result_read_metadata(bytes, bytes) else {
+    return Err(ConfigurationLimit)
+  }
+  let targets : Array[(String, String)] = Array(capacity=views.length())
+  for view in views {
+    targets.push((source.connection, view.resource))
+  }
+  let prepare = (request : @authorization.AccountConfigurationConstruction) => {
+    local_account_construction_cost(request.retained) is Some(retained) &&
+    local_account_construction_cost(request.execution) is Some(execution) &&
+    self.fund_saved_result_read_metadata(retained, execution)
+  }
+  guard @authorization.local_standard_file_account_configuration_prepared(
+      targets, prepare,
+    )
+    is Some(Ok((_, wire))) else {
+    return Err(ConfigurationLimit)
+  }
+  guard @authorization.admit_account_configuration_json_prepared(wire, prepare)
+    is Some(Ok(account)) else {
+    return Err(ConfigurationLimit)
+  }
+  Ok(account)
 }
 
 ///|
@@ -166,6 +226,7 @@ pub struct NativeLocalProjectHttpSources {
   originals : Array[NativeLocalHttpSourceOriginal]
   check : @host.ClientProjectReadCheck
   selection_cid : String
+  priv aliases : Array[(String, NativeLocalHttpSourceOriginal)]
 }
 
 ///|
@@ -228,6 +289,67 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
   if inputs.is_empty() {
     return Ok(None)
   }
+  self
+  .prepare_project_http_check(inputs, environment, account, principal)
+  .map(check => {
+    let originals = inputs.map(entry => entry.1)
+    Some({
+      originals,
+      check,
+      selection_cid: selection.selection_cid,
+      aliases: inputs,
+    })
+  })
+}
+
+///|
+/// SDK and HTTPS reuse the selected Site originals from their opening Read.
+/// An explicit adoption cannot give that connection different physical ports.
+pub fn NativeLocalProjectHttpSources::prepare_request_check_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  environment : @checked.CheckEnvironment,
+  policy : NativeLocalRunPolicyBinding,
+  https_subject : NativeLocalConfiguredHttpsCheckSubject?,
+) -> Result[@host.ClientProjectReadCheck, NativeLocalAdoptionIssue] {
+  let current = match (https_subject, policy.https_write) {
+    (Some(subject), _) => Ok(subject.account)
+    (None, Some(write)) => Ok(write.authority.configured_https_write_account())
+    (None, None) =>
+      capture.configuration_in_original_read().map(account => Some(account))
+  }
+  current.bind(account => {
+    match account {
+      Some(account) =>
+        capture.prepare_project_http_check(
+          self.aliases,
+          environment,
+          account,
+          policy.principal,
+        )
+      None =>
+        capture
+        .configuration_in_original_read()
+        .bind(account => {
+          capture.prepare_project_http_check(
+            [],
+            environment,
+            account,
+            policy.principal,
+          )
+        })
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_project_http_check(
+  self : Self,
+  inputs : Array[(String, NativeLocalHttpSourceOriginal)],
+  environment : @checked.CheckEnvironment,
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+) -> Result[@host.ClientProjectReadCheck, NativeLocalAdoptionIssue] {
   @host.prepare_funded_client_project_read_check(
     environment,
     inputs,
@@ -240,7 +362,15 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
         short_listing_alias: false,
       }
     },
-    _ => account,
+    entry => {
+      let profile = entry.1.describe
+      if profile.standard_account is Some(standard) &&
+        standard.original_cid == account.configuration_cid() {
+        profile.account.unwrap_or(account)
+      } else {
+        account
+      }
+    },
     principal,
     units => {
       if @execution.preparation_representation_cost(units) is Some(bytes) &&
@@ -251,8 +381,5 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
       }
     },
     _ => HttpSourceConfiguration(Profile),
-  ).map(check => {
-    let originals = inputs.map(entry => entry.1)
-    Some({ originals, check, selection_cid: selection.selection_cid, })
-  })
+  )
 }
