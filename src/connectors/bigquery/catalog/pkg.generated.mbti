@@ -70,6 +70,8 @@ pub fn query_page_total_rows(QueryPage) -> Int64
 
 pub fn read_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
+pub fn read_declaration_limits(Int32, Int32, Int32, Int32) -> @client_row_source_host.RowDeclarationLimits
+
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
 pub fn read_projection_matches_description(ReadProjection, TableDescription) -> Bool

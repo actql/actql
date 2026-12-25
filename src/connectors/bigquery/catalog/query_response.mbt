@@ -615,7 +615,9 @@ pub fn project_query_page(
     return Err(QueryLimit)
   }
   let rows : Array[Array[@admitted.CheckedValue]] = []
-  guard column_contracts.map_or(true, value => value.length() == columns.length()) else {
+  guard column_contracts.map_or(true, value => {
+    value.length() == columns.length()
+  }) else {
     return Err(InvalidQueryResponse)
   }
   let budget : QueryValueBudget = {

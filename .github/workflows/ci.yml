@@ -1010,11 +1010,6 @@ jobs:
       - name: Test durable Remote Site dispatch admission
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: npm run test:remote-site-runtime
-      - name: Test installed Source attempts when HTTPS sends receive no body
-        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
-        run: >-
-          node --test --test-concurrency=1
-          adapters/connectors/bigquery/test/bigquery-sql-read.test.mjs
       - name: Test packed Remote coordinator
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: node scripts/test-packed-coordinator-core.mjs
@@ -1395,6 +1390,12 @@ jobs:
           export ACTQL_TEST_NATIVE_CLIENT_LAUNCHER="$consumer/node_modules/actql/bin/actql.mjs"
           export ACTQL_TEST_NATIVE_CLIENT_BINARY="$consumer/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
           node --test scripts/test-native-file-source-queries.test.mjs
+      - name: Exercise installed BigQuery Job custody through the SDK and another process
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          export ACTQL_TEST_BIGQUERY_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_BIGQUERY_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          node --test --test-concurrency=1 adapters/connectors/bigquery/test/adopted-bigquery-job.fixture.mjs
       - name: Exercise installed Calendar Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

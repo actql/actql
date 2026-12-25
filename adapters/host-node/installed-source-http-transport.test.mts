@@ -48,8 +48,8 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   assert.equal(credential.kind, 'acquired');
   const transport = await physical.prepare(server.ca, 4096, requestBytes, server.origin,
     server.origin + target, credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 30000, 'POST',
-    ['accept', 'content-type', 'user-agent', 'x-api-version'],
-    ['application/json', 'application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body);
+    ['accept', 'user-agent', 'x-api-version'],
+    ['application/json', 'fixture', '2026-01-01'], ['x-source-remaining'], body);
 
   try {
     assert.deepEqual(server.seen(), []);
@@ -69,6 +69,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
   assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
     [{method: 'POST', path: target, body, authorized: true}]);
   assert.equal(server.seen()[0]?.headers['x-api-version'], '2026-01-01');
+  assert.equal(server.seen()[0]?.headers['content-type'], 'application/json');
   assert.deepEqual(scopes, [{
     principal: scope.principal, namespaceId: scope.namespace_id, environment: scope.environment,
     operation: scope.operation, resourceOrigin: scope.resource_origin, siteKey: scope.site_key,

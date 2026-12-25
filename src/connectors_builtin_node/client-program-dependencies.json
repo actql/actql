@@ -65,18 +65,6 @@
       "alias": "kintone_host"
     },
     {
-      "path": "actql/actql/connectors/bigquery/catalog",
-      "alias": "bigquery_catalog"
-    },
-    {
-      "path": "actql/actql/connectors/bigquery/host_node",
-      "alias": "bigquery_node"
-    },
-    {
-      "path": "actql/actql/connectors/bigquery/read",
-      "alias": "bigquery_read"
-    },
-    {
       "path": "actql/actql/connectors/notion/catalog",
       "alias": "notion_catalog"
     },

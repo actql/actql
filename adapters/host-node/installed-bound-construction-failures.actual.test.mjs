@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFile, writeFile} from 'node:fs/promises';
-import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
-import {observeOwnScopedStateFds} from '../../scripts/fixtures/external-rest/conformance.mjs';
 import {boundConstructionActualFixture} from './fixtures/bound-construction-actual.fixture.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
@@ -21,8 +18,8 @@ function causedBy(error, code) {
 // A trusted erroneous installer is the fault supplier. Its checker/identity
 // and the generic loader, original parent, constructor, finish and cleanup
 // remain real; no runtime value or original adapter is fabricated.
-function faultyBigQuery(load) {
-  const original = installedConnectors.find(entry => entry.registration === 'bigquery');
+function faultySnowflake(load) {
+  const original = installedConnectors.find(entry => entry.registration === 'snowflake');
   return createInstalledConnectorTable([{...original, source: {...original.source,
     async load() {return {...await original.source.load(), load};}}}]);
 }
@@ -33,7 +30,7 @@ test('another scope cannot publish a live sibling adapter or close its physical 
   const sibling = await f.load(first);
   const second = await f.profile();
   let calls = 0;
-  const connectorTable = faultyBigQuery(async () => {calls++; return sibling;});
+  const connectorTable = faultySnowflake(async () => {calls++; return sibling;});
   await assert.rejects(f.load(second, {connectorTable}), error =>
     causedBy(error, 'InstalledSourceConstructorUnavailable'));
   assert.equal(calls, 1);
@@ -52,7 +49,7 @@ test('real initial Resource refuses oversized native demand before the domain pr
   const f = await boundConstructionActualFixture(t);
   const selected = await f.profile();
   let quotes = 0, projections = 0;
-  const connectorTable = faultyBigQuery(async (_profile, {construction, moon}) => {
+  const connectorTable = faultySnowflake(async (_profile, {construction, moon}) => {
     construction.prepareNativeDeclaration(Object.freeze({
       capacity() {
         quotes++;
@@ -80,7 +77,7 @@ test('an accidentally asynchronous native producer keeps the real parent pending
   let settle, calls = 0;
   const pending = new Promise(resolve => {settle = resolve;});
   // This is the erroneous provider callback, not a replacement cleanup ACK.
-  const connectorTable = faultyBigQuery(async (_profile, {construction, moon}) => {
+  const connectorTable = faultySnowflake(async (_profile, {construction, moon}) => {
     construction.prepareNativeDeclaration(Object.freeze({
       capacity() {return checked(moon.clientProgramInstalledSourceConstructionCapacity(1n, 1n, 1n, 1n, 1n, 1n));},
       project() {calls++; return pending;},
@@ -104,14 +101,14 @@ test('an accidentally asynchronous native producer keeps the real parent pending
 });
 
 test('a faulty installer returning a sibling still cleans its own registered adapter only', async t => {
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   const f = await boundConstructionActualFixture(t);
   const first = await f.profile();
   const sibling = await f.load(first);
   const second = await f.profile();
   let constructed;
-  const connectorTable = faultyBigQuery(async (profile, options) => {
-    constructed = await loadInstalledBigQuerySource(profile, options);
+  const connectorTable = faultySnowflake(async (profile, options) => {
+    constructed = await loadInstalledSnowflakeSource(profile, options);
     assert.notEqual(constructed, sibling);
     if (process.platform === 'linux') {
       assert.ok(f.openJournalDescriptors(second.journalPath).length > 0,
@@ -138,7 +135,7 @@ test('real journal cleanup refusal keeps its original carrier and parent pending
   const {generateKeyPairSync} = await import('node:crypto');
   const {openSqliteCredentialJournal} = await import('../site-node/sqlite-credential-journal.mjs');
   const {retainInstalledHostInitializationFailure} = await import('./installed-host-cleanup.mjs');
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   const f = await boundConstructionActualFixture(t);
   const selected = await f.profile();
   const directory = join(f.root, 'partially-acquired-journal');
@@ -148,9 +145,9 @@ test('real journal cleanup refusal keeps its original carrier and parent pending
   const closeFault = new Error('ExplicitExternalJournalCloseUnavailable');
   let available = false, closeAttempts = 0, physicalCloses = 0, constructions = 0;
   let originalFailure, observedFailure;
-  const connectorTable = faultyBigQuery(async (profile, options) => {
+  const connectorTable = faultySnowflake(async (profile, options) => {
     constructions++;
-    await loadInstalledBigQuerySource(profile, options);
+    await loadInstalledSnowflakeSource(profile, options);
     const journal = openSqliteCredentialJournal(directory, {
       credentialAuthorities: new Map([['authority', new Map([['key', authority.publicKey]])]]),
     });
@@ -205,7 +202,7 @@ test('real journal cleanup refusal keeps its original carrier and parent pending
 
 for (const variant of ['close-collision', 'accessor', 'then', 'symbol']) {
   test(`actual RowSource rejects ${variant} publication before registration and cleans its own Site`, async t => {
-    const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+    const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
     const f = await boundConstructionActualFixture(t);
     const first = await f.profile();
     const sibling = await f.load(first);
@@ -216,7 +213,7 @@ for (const variant of ['close-collision', 'accessor', 'then', 'symbol']) {
         get() {accessorCalls++; assert.fail('Publication accessors must not be invoked');}})
       : variant === 'then' ? {then: undefined} : {[Symbol('provider')]: 'value'};
     Object.freeze(publication);
-    const connectorTable = faultyBigQuery(async (profile, options) => {
+    const connectorTable = faultySnowflake(async (profile, options) => {
       const original = options.construction;
       // The fault is one domain publication argument. Every invocation still
       // enters the exact bound constructor and original cleanup/registration.
@@ -225,7 +222,7 @@ for (const variant of ['close-collision', 'accessor', 'then', 'symbol']) {
         if (process.platform === 'linux') assert.ok(f.openJournalDescriptors(selected.journalPath).length > 0);
         return original.createRowSource({...input, publication});
       }});
-      return loadInstalledBigQuerySource(profile, {...options, construction});
+      return loadInstalledSnowflakeSource(profile, {...options, construction});
     });
     const expected = variant === 'close-collision' ? 'InstalledSourcePublicationCollision' : 'InvalidInstalledSourcePublication';
     await assert.rejects(f.load(selected, {connectorTable}), error => causedBy(error, expected));
@@ -243,12 +240,12 @@ for (const variant of ['close-collision', 'accessor', 'then', 'symbol']) {
 }
 
 test('an unregistered projection cannot replace the actual registered adapter', async t => {
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   const f = await boundConstructionActualFixture(t);
   const selected = await f.profile();
   let original, projection;
-  const connectorTable = faultyBigQuery(async (profile, options) => {
-    original = await loadInstalledBigQuerySource(profile, options);
+  const connectorTable = faultySnowflake(async (profile, options) => {
+    original = await loadInstalledSnowflakeSource(profile, options);
     // Intentional author mistake: project the adapter into another object.
     // Its functions remain real, but copying shape must not copy registration.
     projection = Object.freeze({...original});
@@ -266,10 +263,10 @@ test('an unregistered projection cannot replace the actual registered adapter', 
 
 async function keyPairMaterialFaultInstaller({openCredentialJournal} = {}) {
   const {openSnowflakeKeyPairMaterial} = await import('../connectors/snowflake/site/snowflake-key-pair.mjs');
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   let original, created = 0, probes = 0;
   const probeFailure = new Error('NoSecretMaterialProvidedByFixture');
-  const connectorTable = faultyBigQuery(async (profile, options) => {
+  const connectorTable = faultySnowflake(async (profile, options) => {
     const real = options.construction;
     const construction = Object.freeze({...real, openRowSite(input) {
       return real.openRowSite({...input, ...(openCredentialJournal ? {openCredentialJournal} : {}),
@@ -281,7 +278,7 @@ async function keyPairMaterialFaultInstaller({openCredentialJournal} = {}) {
           return original;
         }});
     }});
-    return loadInstalledBigQuerySource(profile, {...options, construction});
+    return loadInstalledSnowflakeSource(profile, {...options, construction});
   });
   return {connectorTable, original: () => original, created: () => created,
     probes: () => probes, probeFailure};
@@ -471,11 +468,11 @@ test('specialized Salesforce Site physical cleanup refusal keeps its real parent
 });
 
 test('bound Site construction captures mutable provider data before its first asynchronous boundary', async t => {
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   const f = await boundConstructionActualFixture(t);
   const selected = await f.profile();
   let supplied, calls = 0;
-  const connectorTable = faultyBigQuery(async (profile, options) => {
+  const connectorTable = faultySnowflake(async (profile, options) => {
     const real = options.construction;
     const construction = Object.freeze({...real, openRowSite(input) {
       calls++;
@@ -486,11 +483,11 @@ test('bound Site construction captures mutable provider data before its first as
       supplied.journalRoot = `${f.root}/must-not-open-this-journal`;
       return pending;
     }});
-    return loadInstalledBigQuerySource(profile, {...options, construction});
+    return loadInstalledSnowflakeSource(profile, {...options, construction});
   });
   const source = await f.load(selected, {connectorTable});
   assert.equal(calls, 1);
-  assert.equal(source.connectorRegistration, 'bigquery');
+  assert.equal(source.connectorRegistration, 'snowflake');
   if (process.platform === 'linux') {
     assert.ok(f.openJournalDescriptors(selected.journalPath).length > 0,
       'the actual Site used its captured original journal target');
@@ -503,11 +500,11 @@ test('bound Site construction captures mutable provider data before its first as
 
 for (const variant of ['accessor', 'proxy']) {
   test(`bound Site profile rejects ${variant} without invoking provider code or opening a journal`, async t => {
-    const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+    const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
     const f = await boundConstructionActualFixture(t);
     const selected = await f.profile();
     let calls = 0;
-    const connectorTable = faultyBigQuery(async (profile, options) => {
+    const connectorTable = faultySnowflake(async (profile, options) => {
       const real = options.construction;
       const construction = Object.freeze({...real, openRowSite(input) {
         const supplied = {...input.profile};
@@ -519,7 +516,7 @@ for (const variant of ['accessor', 'proxy']) {
           get() {calls++; throw new Error('AccessorMustNotBeObserved');}});
         return real.openRowSite({...input, profile: invalid});
       }});
-      return loadInstalledBigQuerySource(profile, {...options, construction});
+      return loadInstalledSnowflakeSource(profile, {...options, construction});
     });
     await assert.rejects(f.load(selected, {connectorTable}), error => causedBy(error, 'InvalidInstalledSourceConstruction'));
     assert.equal(calls, 0);
@@ -533,13 +530,13 @@ for (const variant of ['accessor', 'proxy']) {
 
 test('an admitted pure Environment throw retains its failure through sibling reconciliation without a fake pending child', async t => {
   const {checked} = await import('../host-common/runtime-result.mjs');
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   const f = await boundConstructionActualFixture(t);
   const first = await f.profile();
   const sibling = await f.load(first);
   const selected = await f.profile();
   let projects = 0, error;
-  const connectorTable = faultyBigQuery(async (profile, options) => {
+  const connectorTable = faultySnowflake(async (profile, options) => {
     const real = options.construction;
     const construction = Object.freeze({...real, createRowSource(input) {
       real.prepareReadTargetWithMappings(Object.freeze({
@@ -554,7 +551,7 @@ test('an admitted pure Environment throw retains its failure through sibling rec
       }));
       return real.createRowSource(input);
     }});
-    return loadInstalledBigQuerySource(profile, {...options, construction});
+    return loadInstalledSnowflakeSource(profile, {...options, construction});
   });
   await assert.rejects(f.load(selected, {connectorTable}), failure => {
     error = failure;
@@ -610,7 +607,7 @@ test('failed native workspace stays on its original parent while completed works
 
 test('refused pure Environment workspace does not become ungranted debt on sibling reconciliation', async t => {
   const {checked} = await import('../host-common/runtime-result.mjs');
-  const {loadInstalledBigQuerySource} = await import('../connectors/bigquery/host/installed-bigquery-source.mjs');
+  const {loadInstalledSnowflakeSource} = await import('../connectors/snowflake/host/installed-snowflake-source.mjs');
   const f = await boundConstructionActualFixture(t);
   const limits = f.moon.clientLocalPreparationResourceLimits(f.moon.clientLocalResourcePolicyOriginal());
   assert.equal(limits[4], 536870912n); assert.equal(limits[5], 536870912n);
@@ -619,7 +616,7 @@ test('refused pure Environment workspace does not become ungranted debt on sibli
   // an unfunded product callback. Its native backing is acquired below.
   const wire = '[' + '0,'.repeat(599999) + '!';
   let projects = 0, failure;
-  const connectorTable = faultyBigQuery(async (profile, options) => {
+  const connectorTable = faultySnowflake(async (profile, options) => {
     const real = options.construction;
     const construction = Object.freeze({...real, createRowSource(input) {
       real.prepareReadTargetWithMappings(Object.freeze({
@@ -629,7 +626,7 @@ test('refused pure Environment workspace does not become ungranted debt on sibli
       }));
       return real.createRowSource(input);
     }});
-    return loadInstalledBigQuerySource(profile, {...options, construction});
+    return loadInstalledSnowflakeSource(profile, {...options, construction});
   });
   await assert.rejects(f.load(selected, {connectorTable}), error => {
     failure = error;
@@ -656,65 +653,7 @@ test('refused pure Environment workspace does not become ungranted debt on sibli
   // The refused Environment demand exceeds the normal parent. Incorrectly
   // adding it as debt would make this genuine later reconciliation fail too.
   const sibling = await f.load(await f.profile());
-  assert.equal(sibling.connectorRegistration, 'bigquery');
+  assert.equal(sibling.connectorRegistration, 'snowflake');
   await f.close();
   assert.equal(f.retire(), true);
-});
-
-// Same real Host constructor/parent as the existing bound-owner cases. Only
-// provider metadata and loopback Site DATA are authored here; no new owner.
-async function registeredBigQueryRefusalFixture(t) {
-  const f = await boundConstructionActualFixture(t);
-  const selected = await f.profile();
-  const api = await openHttpsExchangeFixture(t);
-  const site = JSON.parse(await readFile(selected.value.siteProfilePath, 'utf8'));
-  const metadata = JSON.parse(await readFile(selected.value.metadataPath, 'utf8'));
-  site.apiOrigin = api.origin;
-  site.caPath = api.caPath;
-  metadata.apiOrigin = api.origin;
-  await writeFile(selected.value.siteProfilePath, JSON.stringify(site));
-  await writeFile(selected.value.metadataPath, JSON.stringify(metadata));
-  return {f, selected, api, metadata};
-}
-
-test('registered BigQuery malformed binary input keeps original refusal and initial cleanup', async t => {
-  const {f, selected, api, metadata} = await registeredBigQueryRefusalFixture(t);
-  await writeFile(selected.value.metadataPath, JSON.stringify({...metadata, body: metadata.body + '\n'}));
-  await assert.rejects(f.load(selected), cause => {
-    assert.equal(cause.primaryFailure?.code, 'InvalidInstalledBigQueryMetadata');
-    assert.equal(cause.cleanupPending, false);
-    assert.deepEqual(cause.cleanupErrors, []);
-    return true;
-  });
-  assert.equal(f.secretReads(), 0);
-  assert.deepEqual(api.seen(), []);
-  assert.equal(f.sources.length, 0);
-  await f.close();
-  assert.equal(f.retire(), true);
-  assert.equal(observeOwnScopedStateFds([f.root]).scopedStateFd0, true);
-});
-
-test('registered BigQuery native schema refusal retires the same initial material before Site', async t => {
-  const {f, selected, api, metadata} = await registeredBigQueryRefusalFixture(t);
-  await writeFile(selected.value.metadataPath, JSON.stringify({...metadata,
-    body: Buffer.from('{}').toString('base64')}));
-  const {moon} = f, {limits} = selected.value;
-  const nativeLimits = moon.clientProgramBigQueryDescriptionLimits(limits.maxBytes,
-    limits.maxNodes, limits.maxDepth, limits.maxFields, limits.maxNameBytes, limits.maxSchemaBytes);
-  const expected = moon.clientProgramBigQueryDescribeTable(selected.value.project,
-    selected.value.dataset, selected.value.table, Buffer.from('{}'), nativeLimits);
-  assert.equal(expected.$tag, 0);
-  // Same original typed refusal, without replacing the Core constructor.
-  await assert.rejects(f.load(selected), cause => {
-    assert.deepEqual(cause.primaryFailure?.cause, expected._0);
-    assert.equal(cause.cleanupPending, false);
-    assert.deepEqual(cause.cleanupErrors, []);
-    return true;
-  });
-  assert.equal(f.secretReads(), 0);
-  assert.deepEqual(api.seen(), []);
-  assert.equal(f.sources.length, 0);
-  await f.close();
-  assert.equal(f.retire(), true);
-  assert.equal(observeOwnScopedStateFds([f.root]).scopedStateFd0, true);
 });

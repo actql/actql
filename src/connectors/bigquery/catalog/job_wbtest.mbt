@@ -39,6 +39,7 @@ test "query Job material is bounded before it can become a request candidate" {
   )
   assert_true(prepare_query_job_material(projection, qjob(), 0L, 4096) is Ok(_))
 }
+
 ///|
 test "the original acquisition fixes the BigQuery Job before its first submit" {
   let job = invocation => {

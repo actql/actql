@@ -135,13 +135,12 @@ pub fn admit_bigquery_http_source(
     max_name_bytes,
     max_schema_bytes,
   }
-  let declaration_limits : @rows.RowDeclarationLimits = {
-    max_bytes: size.declaration_bytes,
-    max_nodes: size.declaration_nodes,
-    max_depth: size.response_depth,
-    max_views: 1,
+  let declaration_limits = @catalog.read_declaration_limits(
+    size.declaration_bytes,
+    size.declaration_nodes,
+    size.response_depth,
     max_fields,
-  }
+  )
   let wire = match
     adoption.decode_base64_body(encoded, description_limits.max_bytes, (
       bytes,
