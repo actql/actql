@@ -13,7 +13,7 @@ import test, {type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import type {Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
+import type {CheckOutcome, Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
@@ -24,7 +24,7 @@ import {writeDeclaredQuerySource} from '../../../../scripts/fixtures/native-file
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute} from
+import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
@@ -334,9 +334,9 @@ async function openCalendarClients(transport: 'local' | 'https', fixture: {
   }
 }
 
-async function testProjectCalendarReadoption(t: TestContext) {
+async function openProjectCalendarFixture(t: TestContext, label: string) {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-project-',
-    label: 'Project Calendar adoption'});
+    label});
   t.after(() => scratch.close());
   const directory = join(scratch.path, 'store');
   const token = 'calendar-project-test-token';
@@ -354,22 +354,44 @@ async function testProjectCalendarReadoption(t: TestContext) {
   const requests = () => provider.seen().map(request => request.query.pageToken ?? null);
   const connection = {connector: 'calendar', api_origin: provider.origin, ca_path: provider.caPath,
     credentials: {token: {path: './calendar.token'}}};
-  const connections = (alias: string) => writeFile(join(scratch.path, 'connectors.json'),
-    JSON.stringify({version: 'actql-connectors/0.1', connections: {[alias]: connection}}), {mode: 0o600});
-  const query = (alias: string) => `SELECT id, summary, time_zone, access_role FROM ${alias}.calendars |> RESULT calendars`;
-  const oldQuery = query('work_calendar'), newQuery = query('new_calendar');
+  const connections = (...aliases: string[]) => writeFile(join(scratch.path, 'connectors.json'),
+    JSON.stringify({version: 'actql-connectors/0.1',
+      connections: Object.fromEntries(aliases.map(alias => [alias, connection]))}), {mode: 0o600});
   await Promise.all([
     connections('work_calendar'),
     writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
       version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
     }), {mode: 0o600, flag: 'wx'}),
     writeFile(join(scratch.path, 'calendar.token'), token, {mode: 0o600, flag: 'wx'}),
-    writeFile(join(scratch.path, 'old.sql'), oldQuery),
-    writeFile(join(scratch.path, 'new.sql'), newQuery),
   ]);
   const cli = join(consumer!, 'node_modules/actql/bin/actql.mjs');
   const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local', ...args],
     {cwd: scratch.path, timeout: 30_000, maxBuffer: 64 * 1024});
+  return {scratch, directory, native, connections, requests};
+}
+
+function projectCalendarQuery(alias: string) {
+  return `SELECT id, summary, time_zone, access_role FROM ${alias}.calendars |> RESULT calendars`;
+}
+
+function projectCalendarRunRecords(directory: string) {
+  const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+      WHERE namespace IN ('client_runs', 'client_run_execution_decisions')
+      ORDER BY namespace, record_key`).all();
+  } finally {
+    journal.close();
+  }
+}
+
+async function testProjectCalendarReadoption(t: TestContext) {
+  const {scratch, directory, native, connections, requests} = await openProjectCalendarFixture(t, 'Project Calendar adoption');
+  const oldQuery = projectCalendarQuery('work_calendar'), newQuery = projectCalendarQuery('new_calendar');
+  await Promise.all([
+    writeFile(join(scratch.path, 'old.sql'), oldQuery),
+    writeFile(join(scratch.path, 'new.sql'), newQuery),
+  ]);
   await native('adopt', '--json');
   const accountPath = join(directory, 'source', 'account.json');
   const account = await readFile(accountPath);
@@ -388,16 +410,6 @@ async function testProjectCalendarReadoption(t: TestContext) {
     credentials.mock.restore();
     syncBuiltinESMExports();
   });
-  const runRecords = () => {
-    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
-    try {
-      return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
-        WHERE namespace IN ('client_runs', 'client_run_execution_decisions')
-        ORDER BY namespace, record_key`).all();
-    } finally {
-      journal.close();
-    }
-  };
   const oneRead = [null, cursor];
   const reference = await (async () => {
     await using oldSelection = await connect({mode: 'local', owner: 'local', durability: 'durable',
@@ -421,7 +433,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
     const adopted = native('adopt', '--json');
     assert.notEqual(adopted.child.pid, process.pid);
     await adopted;
-    const saved = runRecords();
+    const saved = projectCalendarRunRecords(directory);
     assert(saved.some(record => record.namespace === 'client_runs'));
     const credentialBaseline = credentialOpens;
     const stale = oldSelection.newSubmission({nonce: 'calendar-project-stale'});
@@ -430,7 +442,7 @@ async function testProjectCalendarReadoption(t: TestContext) {
       t.diagnostic(`Stale selection submission: ${error.code}`);
       return true;
     });
-    assert.deepEqual(runRecords(), saved, 'The stale submission creates no Run or execution decision');
+    assert.deepEqual(projectCalendarRunRecords(directory), saved, 'The stale submission creates no Run or execution decision');
 
     const retained = await oldSelection.attach(execution.ref);
     assert.deepEqual(retained.ref, execution.ref);
@@ -469,6 +481,72 @@ async function testProjectCalendarReadoption(t: TestContext) {
     await remote.close();
   }
   assert.deepEqual(requests(), [...oneRead, ...oneRead, ...oneRead]);
+  scratch.passed();
+}
+
+function assertProjectCalendarSourceProtected(check: CheckOutcome) {
+  assert.equal(check.outcome, 'completed');
+  assert.equal(check.report.verdict, 'undetermined');
+  assert.deepEqual(check.report.coverage, {limits: [], unresolved: [
+    {boundary: 'source_resolution', reason: 'unresolved_protected'},
+  ]});
+  assert.deepEqual(check.report.runnable, {verdict: 'no', reasons: [{code: 'unresolved_protected'}]});
+}
+
+async function testProjectCalendarExplicitAccount(t: TestContext) {
+  const {scratch, directory, native, connections, requests} =
+    await openProjectCalendarFixture(t, 'Project Calendar explicit Account');
+  const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(nativeBinary, 'Select the installed Native CLI platform package');
+  const artifactDirectory = dirname(dirname(nativeBinary));
+  const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory});
+  const accountPath = join(configurationDirectory, 'account.json');
+  const account = await readFile(accountPath);
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory, cwd: scratch.path});
+  const initial = JSON.parse((await native('adopt', '--json')).stdout);
+  assert.equal(initial.kind, 'local_host_adopted');
+  assert.equal(initial.accountId, 'operator');
+  assert.deepEqual(await readFile(accountPath), account);
+
+  const selectionRevision = () => {
+    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const row = journal.prepare(`SELECT revision FROM actql_records
+        WHERE namespace = 'client_local_settings' AND record_key = 'project-source-selection'`).get();
+      assert(typeof row?.revision === 'number', 'Explicit adoption must retain the project selection');
+      return row.revision;
+    } finally {
+      journal.close();
+    }
+  };
+  const earlierSelection = selectionRevision();
+  const newQuery = projectCalendarQuery('new_calendar');
+  await writeFile(join(scratch.path, 'new.sql'), newQuery, {flag: 'wx'});
+  const check = (name: string) => native('check', name, '--format', 'sql', '--json');
+  assertProjectCalendarSourceProtected(JSON.parse((await check('new.sql')).stdout));
+
+  await connections('work_calendar', 'new_calendar');
+  const adopted = JSON.parse((await native('adopt', '--json')).stdout);
+  assert.deepEqual(adopted, initial, 'The same explicit Account and Host remain adopted');
+  assert.equal(selectionRevision(), earlierSelection + 1);
+  assert.deepEqual(await readFile(accountPath), account);
+  assertProjectCalendarSourceProtected(JSON.parse((await check('new.sql')).stdout));
+
+  const {ClientError, connect} = await connectInstalled();
+  {
+    await using client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    const options = {kind: 'text', scope: 'bound_input', format: 'sql'} as const;
+    const values = await client.check('SELECT 1 AS n', options);
+    assert.equal(values.outcome, 'completed');
+    assert.equal(values.report.verdict, 'verified', 'The explicit Account can Check an ordinary query');
+    assertProjectCalendarSourceProtected(await client.check(newQuery, options));
+    const submissionRef = client.newSubmission({nonce: 'calendar-project-explicit-account'});
+    await assert.rejects(client.startSource(newQuery, {format: 'sql', submissionRef}), ClientError);
+  }
+  assert.deepEqual(await readFile(accountPath), account);
+  assert.deepEqual(requests(), [], 'The newly adopted connection performs no physical GET');
+  assert.deepEqual(projectCalendarRunRecords(directory), [], 'The protected query creates no Run or execution decision');
   scratch.passed();
 }
 
@@ -615,6 +693,7 @@ if (process.argv[2] === coldMode) {
 } else {
   test('CLI adopts Calendar for Local SDK and HTTPS and preserves the old Run on readoption',
     testProjectCalendarReadoption);
+  test('CLI readoption does not grant Calendar read to an explicit Account', testProjectCalendarExplicitAccount);
   test('Calendar and declared File rows reach a physical DuckDB JOIN and the same cold Result', testFileCompute);
   testAdoptedHttpSourceContract({
     connector: 'Calendar', connect: (await connectInstalled()).connect,
