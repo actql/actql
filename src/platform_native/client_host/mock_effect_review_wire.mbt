@@ -21,6 +21,36 @@ pub(all) struct NativeLocalEffectReviewMaterials {
 }
 
 ///|
+fn NativeLocalEffectReviewMaterials::emit_continuation(
+  self : Self,
+  writer : @encode.Writer,
+  request : @host.ClientRequestIdentity,
+  review_projection_cid : String,
+  preview_wire_cid : String,
+) -> Unit raise @encode.EncodeFailure {
+  @mock_review.emit_effect_review_reference(
+    writer,
+    request,
+    self.materials.run_definition,
+    self.invocation,
+    self.definitions,
+    self.artifacts,
+    self.derivations,
+    self.orderings,
+    self.retentions,
+    self.schema_wires,
+    self.codec_cids,
+    self.manifest,
+    self.receipt,
+    self.captured,
+    review_projection_cid,
+    self.authoring_cid,
+    preview_wire_cid,
+    connector_recovery=self.connector_recovery,
+  )
+}
+
+///|
 pub(all) struct NativeLocalDirectEffectReviewOwner {
   first : NativeClientWorkFirstStart
   namespace_id : String
@@ -157,6 +187,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       )
       .map_err(issue => Original(issue)),
     )
+    let original = borrow_materials()
     let {
       materials,
       invocation,
@@ -175,8 +206,8 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       authoring_cid,
       store_authority,
       snapshots,
-      connector_recovery,
-    } = borrow_materials()
+      ..
+    } = original
     if model is Some(work) &&
       (
         materials.request != Some(work.request) ||
@@ -216,25 +247,11 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     let review_projection_cid = @publication.run_evidence_value_identity(review)
     let preview_wire_cid = "sha256:" + @sha.hex(@utf8.encode(review_wire))
     let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
-    @mock_review.emit_effect_review_reference(
+    original.emit_continuation(
       measure,
       first.request,
-      definition,
-      invocation,
-      definitions,
-      artifacts,
-      derivations,
-      orderings,
-      retentions,
-      schema_wires,
-      codec_cids,
-      manifest,
-      receipt,
-      captured,
       review_projection_cid,
-      authoring_cid,
       preview_wire_cid,
-      connector_recovery~,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
     mock_model_require(
@@ -256,25 +273,11 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       .map_err(issue => Original(issue)),
     )
     let writer = @encode.writer(bytes, nodes, depth)
-    @mock_review.emit_effect_review_reference(
+    original.emit_continuation(
       writer,
       first.request,
-      definition,
-      invocation,
-      definitions,
-      artifacts,
-      derivations,
-      orderings,
-      retentions,
-      schema_wires,
-      codec_cids,
-      manifest,
-      receipt,
-      captured,
       review_projection_cid,
-      authoring_cid,
       preview_wire_cid,
-      connector_recovery~,
     )
     let continuation = @encode.finish(writer)
     guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
