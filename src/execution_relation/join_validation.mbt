@@ -74,7 +74,7 @@ fn prepare_fixed_join_validation_layout(
   if count < 1 ||
     count > 2 ||
     inputs.length() != count ||
-    @lower.node_count(prepared) != 1 {
+    @lower.node_count(prepared) == 0 {
     return Err(InputMismatch)
   }
   let step = @lower.node_at(prepared, 0).unwrap()
