@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
@@ -15,8 +15,33 @@ const listPath = '/v1/entries';
 const cursor = 'opaque/+';
 // The same two pages and encoded cursor as test/receipt_wbtest.mbt.
 const targets = ['/v1/entries?limit=1', '/v1/entries?limit=1&after=opaque%2F%2B'];
+const entriesQuery = (alias: string) => `SELECT id, label FROM ${alias}.entries |> RESULT entries`;
 
-test('a definition-only REST connection is adopted by CLI and read by Local SDK and a cold CLI', async t => {
+async function sampleProvider(t: TestContext, scratchPath: string, token: string, expected: typeof rows) {
+  const tokenFile = `./${token}.token`;
+  await writeFile(join(scratchPath, tokenFile), token, {mode: 0o600, flag: 'wx'});
+  const provider = await openHttpsExchangeFixture(t, {
+    credential: {name: 'authorization', value: `Bearer ${token}`},
+    routes: [{method: 'GET', pathname: listPath, handle(request) {
+      assert.equal(request.query.limit, '1');
+      assert.equal(request.body, '');
+      if (request.query.after === undefined) {
+        return {body: {entries: [expected[0]], cursor}};
+      }
+      assert.equal(request.query.after, cursor);
+      return {body: {entries: [expected[1]]}};
+    }}],
+  });
+  return {
+    connection: {
+      connector: 'sample_http', api_origin: provider.origin, ca_path: provider.caPath,
+      credentials: {token: {path: tokenFile}},
+    },
+    targetsSeen: () => provider.seen().map(request => request.path),
+  };
+}
+
+async function restProject(t: TestContext) {
   const installation = process.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER;
   assert(installation, 'Select the installed CLI and SDK assembled with the sample_http definition');
   const consumer = resolve(installation);
@@ -31,69 +56,109 @@ test('a definition-only REST connection is adopted by CLI and read by Local SDK 
   });
   t.after(() => scratch.close());
   const directory = join(scratch.path, 'store');
-  const token = 'sample-rest-fixture-token';
-  const provider = await openHttpsExchangeFixture(t, {
-    credential: {name: 'authorization', value: `Bearer ${token}`},
-    routes: [{method: 'GET', pathname: listPath, handle(request) {
-      assert.equal(request.query.limit, '1');
-      assert.equal(request.body, '');
-      if (request.query.after === undefined) {
-        return {body: {entries: [rows[0]], cursor}};
-      }
-      assert.equal(request.query.after, cursor);
-      return {body: {entries: [rows[1]]}};
-    }}],
-  });
-  const targetsSeen = () => provider.seen().map(request => request.path);
-  const query = 'SELECT id, label FROM sample_api.entries |> RESULT entries';
-  await Promise.all([
-    writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
-      version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
-    }), {mode: 0o600, flag: 'wx'}),
-    writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
-      version: 'actql-connectors/0.1',
-      connections: {sample_api: {
-        connector: 'sample_http', api_origin: provider.origin, ca_path: provider.caPath,
-        credentials: {token: {path: './sample.token'}},
-      }},
-    }), {mode: 0o600, flag: 'wx'}),
-    writeFile(join(scratch.path, 'sample.token'), token, {mode: 0o600, flag: 'wx'}),
-    writeFile(join(scratch.path, 'entries.sql'), query, {flag: 'wx'}),
-  ]);
+  await writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
+    version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
+  }), {mode: 0o600, flag: 'wx'});
 
   const native = (...args: string[]) =>
     execute(process.execPath, [cli, '--mode', 'local', ...args], {
       cwd: scratch.path, timeout: 30_000, maxBuffer: 64 * 1024,
     });
-  await native('adopt', '--json');
-  const check = await native('check', 'entries.sql', '--format', 'sql', '--json');
-  assert.equal(JSON.parse(check.stdout).report.verdict, 'verified');
-  assert.deepEqual(targetsSeen(), [], 'Adoption and Check perform no Source requests');
-
-  const {submission, run} = await (async () => {
-    await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory}});
-    const submission = client.newSubmission({nonce: 'independent-rest-project'});
+  const openLocal = () => connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory}});
+  const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection']) =>
+    writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
+      version: 'actql-connectors/0.1', connections: {[alias]: connection},
+    }), {mode: 0o600});
+  const submit = async (query: string, nonce: string, expected: typeof rows) => {
+    await using client = await openLocal();
+    const submission = client.newSubmission({nonce});
     const execution = await client.startSource(query, {format: 'sql', submissionRef: submission});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     assert.equal(state.control?.physical_stop, 'confirmed');
-    assert.deepEqual(await execution.result('entries').all(), rows);
+    assert.deepEqual(await execution.result('entries').all(), expected);
     return {submission, run: execution.ref};
-  })();
-  assert.deepEqual(targetsSeen(), targets);
+  };
+  const readCold = async ({submission, run}: Awaited<ReturnType<typeof submit>>) => {
+    await Promise.all([
+      writeFile(join(scratch.path, 'run.json'), JSON.stringify(run), {flag: 'wx'}),
+      writeFile(join(scratch.path, 'submission.json'), JSON.stringify(submission), {flag: 'wx'}),
+    ]);
+    const cold = native('read', '--ref-file', 'run.json', '--submission-ref-file', 'submission.json',
+      '--result-name', 'entries', '--attempt-id', 'independent-rest-cold', '--purpose', 'inspection',
+      '--format', 'jsonl', '--max-output-bytes', '65536');
+    assert(cold.child.pid);
+    assert.notEqual(cold.child.pid, process.pid);
+    return (await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  };
 
+  return {scratch, directory, native, openLocal, select, submit, readCold};
+}
+
+test('a definition-only REST connection is adopted by CLI and read by Local SDK and a cold CLI', async t => {
+  const project = await restProject(t);
+  const provider = await sampleProvider(t, project.scratch.path, 'sample-rest-fixture-token', rows);
+  const query = entriesQuery('sample_api');
+  await project.select('sample_api', provider.connection);
+  await writeFile(join(project.scratch.path, 'entries.sql'), query, {flag: 'wx'});
+
+  await project.native('adopt', '--json');
+  const check = await project.native('check', 'entries.sql', '--format', 'sql', '--json');
+  assert.equal(JSON.parse(check.stdout).report.verdict, 'verified');
+  assert.deepEqual(provider.targetsSeen(), [], 'Adoption and Check perform no Source requests');
+
+  const original = await project.submit(query, 'independent-rest-project', rows);
+  assert.deepEqual(provider.targetsSeen(), targets);
+  assert.deepEqual(await project.readCold(original), rows);
+  assert.deepEqual(provider.targetsSeen(), targets, 'Cold Result read issues no additional Source requests');
+  project.scratch.passed();
+});
+
+test('explicit REST readoption preserves the old Run for a cold CLI and acquires only from the new Site', async t => {
+  const project = await restProject(t);
+  const replacementRows = [{id: 'three', label: 'third'}, {id: 'four', label: 'fourth'}];
+  const originalSite = await sampleProvider(t, project.scratch.path, 'sample-rest-original', rows);
+  const nextSite = await sampleProvider(t, project.scratch.path, 'sample-rest-replacement', replacementRows);
+  const originalQuery = entriesQuery('sample_api');
+  const nextQuery = entriesQuery('next_api');
+  await project.select('sample_api', originalSite.connection);
   await Promise.all([
-    writeFile(join(scratch.path, 'run.json'), JSON.stringify(run), {flag: 'wx'}),
-    writeFile(join(scratch.path, 'submission.json'), JSON.stringify(submission), {flag: 'wx'}),
+    writeFile(join(project.scratch.path, 'old.sql'), originalQuery, {flag: 'wx'}),
+    writeFile(join(project.scratch.path, 'new.sql'), nextQuery, {flag: 'wx'}),
   ]);
-  const cold = native('read', '--ref-file', 'run.json', '--submission-ref-file', 'submission.json',
-    '--result-name', 'entries', '--attempt-id', 'independent-rest-cold',
-    '--purpose', 'inspection', '--format', 'jsonl', '--max-output-bytes', '65536');
-  assert(cold.child.pid);
-  assert.notEqual(cold.child.pid, process.pid);
-  const {stdout} = await cold;
-  assert.deepEqual(stdout.trimEnd().split('\n').map(line => JSON.parse(line)), rows);
-  assert.deepEqual(targetsSeen(), targets, 'Cold Result read issues no additional Source requests');
-  scratch.passed();
+  await project.native('adopt', '--json');
+  const accountPath = join(project.directory, 'source', 'account.json');
+  const account = await readFile(accountPath);
+  const original = await project.submit(originalQuery, 'rest-before-readoption', rows);
+  assert.deepEqual(originalSite.targetsSeen(), targets);
+  assert.deepEqual(nextSite.targetsSeen(), []);
+
+  await project.select('next_api', nextSite.connection);
+  const before = await project.native('check', 'old.sql', '--format', 'sql', '--json');
+  assert.equal(JSON.parse(before.stdout).report.verdict, 'verified');
+  assert.match(before.stderr, /connections file has changed.*actql adopt/u);
+  {
+    await using client = await project.openLocal();
+    const pending = await client.check(nextQuery, {kind: 'text', scope: 'bound_input', format: 'sql'});
+    assert(pending.outcome !== 'completed' || pending.report.verdict !== 'verified',
+      'Editing connections.json does not authorize the replacement alias');
+  }
+  assert.deepEqual(originalSite.targetsSeen(), targets);
+  assert.deepEqual(nextSite.targetsSeen(), []);
+
+  await project.native('adopt', '--json');
+  assert.deepEqual(await readFile(accountPath), account, 'The adopted Account original is unchanged');
+  const after = await project.native('check', 'new.sql', '--format', 'sql', '--json');
+  assert.equal(JSON.parse(after.stdout).report.verdict, 'verified');
+  assert.doesNotMatch(after.stderr, /connections file has changed/u);
+  assert.deepEqual(await project.readCold(original), rows);
+  assert.deepEqual(originalSite.targetsSeen(), targets, 'The original Site receives no additional requests');
+  assert.deepEqual(nextSite.targetsSeen(), [], 'Reading the old Result does not contact the new Site');
+
+  const replacement = await project.submit(nextQuery, 'rest-after-readoption', replacementRows);
+  assert.notDeepEqual(replacement.run, original.run);
+  assert.deepEqual(originalSite.targetsSeen(), targets);
+  assert.deepEqual(nextSite.targetsSeen(), targets);
+  project.scratch.passed();
 });
