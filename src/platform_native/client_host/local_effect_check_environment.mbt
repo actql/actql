@@ -154,7 +154,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           return Err(CustodyLost)
         }
         let declared = local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
-            guard registered_create_profile_account_matches(
+            guard registered_effect_profile_account_matches(
               profile,
               host.session.source_body,
             ) else {

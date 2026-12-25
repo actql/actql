@@ -536,12 +536,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       Some(bytes)
     }
   }
-  let site_fields = Map([])
-  for name in registration.site_fields {
-    if @decode.lookup_original_field(site_cursor, name) is Some(value) {
-      site_fields[name] = value
-    }
-  }
+  let site_fields = adopted_http_source_site_field_values(
+    site_cursor,
+    registration.site_fields,
+  )
   let files = match registration.selected_files {
     None => []
     Some(select) =>
@@ -711,6 +709,20 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       execution_bytes: budget.bounds.execution_bytes,
     },
   })
+}
+
+///|
+fn adopted_http_source_site_field_values(
+  site : @decode.Cursor,
+  names : Array[String],
+) -> Map[String, @decode.Cursor] {
+  let fields = Map([])
+  for name in names {
+    if @decode.lookup_original_field(site, name) is Some(value) {
+      fields[name] = value
+    }
+  }
+  fields
 }
 
 ///|

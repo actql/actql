@@ -14,13 +14,11 @@ fn update_original_cursor(wire : String) -> @decode.Cursor {
 }
 
 ///|
-test "HubSpot installed UPDATE binds its nested Source, Site and publication to the adopted Account" {
+test "HubSpot installed UPDATE binds its nested Source and published portal" {
   let profile =
     #|{"version":"actql-installed-hubspot-effect/0.1","connectorId":"crm","sourceProfilePath":"/install/source.json","writes":[{"resource":"companies","fields":["name"],"markerProperty":"marker"}]}
   let source =
     #|{"version":"actql-installed-hubspot-source/0.1","connectorId":"crm","portalId":"7","siteProfilePath":"/install/site.json","metadataPath":"/install/metadata.json","metadataResources":{"hubspot:account:details":"identity","hubspot:properties:read":"schema"},"accountConfigurationWire":"{}","resources":[{"resource":"companies","objectType":"companies"}],"limits":{}}
-  let site =
-    #|{"version":"actql-installed-hubspot-site/0.1","apiOrigin":"https://hubspot.example","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/fixture/key","namespaceId":"test","environment":"test","siteKey":"site","siteGeneration":1,"journalRoot":"/fixture/journal","tokenEnvironment":"HUBSPOT_FIXTURE"}
   let publication =
     #|{"version":"actql-hubspot-read-metadata/0.1","connectorId":"crm","portalId":"7","apiOrigin":"https://hubspot.example","accountBody":"eyJwb3J0YWxJZCI6N30=","objects":[]}
   let selected = installed_update_source_reference(
@@ -30,28 +28,20 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
   let nested = read_installed_update_site_reference(
     selected,
     update_original_cursor(source),
-    b"{}",
   ).unwrap()
   assert_eq(nested.site_path, "/install/site.json")
   assert_eq(nested.metadata_path, "/install/metadata.json")
   assert_eq(nested.read_resources.0, "identity")
   assert_eq(nested.read_resources.1, "schema")
-  let original = read_installed_update_site(
-    selected,
-    nested,
-    update_original_cursor(site),
-    update_original_cursor(publication),
-  ).unwrap()
-  assert_eq(original.authority, "issuer")
-  assert_eq(original.secret_path, "HUBSPOT_FIXTURE")
-  assert_eq(original.origin, "https://hubspot.example")
+  let origin = "https://hubspot.example"
   assert_true(
-    read_installed_update_site_reference(
+    check_installed_update_publication(
       selected,
-      update_original_cursor(source),
-      b"{ }",
+      nested,
+      origin,
+      update_original_cursor(publication),
     )
-    is Err(ForeignAccount),
+    is Ok(_),
   )
   for
     (old, replacement) in [
@@ -65,7 +55,6 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
       read_installed_update_site_reference(
         selected,
         update_original_cursor(source.replace(old~, new=replacement)),
-        b"{}",
       )
       is Err(InvalidConfiguration),
     )
@@ -77,10 +66,10 @@ test "HubSpot installed UPDATE binds its nested Source, Site and publication to 
       ("https://hubspot.example", "https://foreign.example"),
     ] {
     assert_true(
-      read_installed_update_site(
+      check_installed_update_publication(
         selected,
         nested,
-        update_original_cursor(site),
+        origin,
         update_original_cursor(publication.replace(old~, new=replacement)),
       )
       is Err(InvalidConfiguration),

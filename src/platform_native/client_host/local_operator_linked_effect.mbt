@@ -258,11 +258,11 @@ fn NativeRegisteredLinkedEffectRequests::matches(
     row.operation.request_headers,
     row.operation.response_headers,
   ) &&
-  row.connection == linked.registration + ":" + linked.connector_id &&
+  row.connection == site.connection &&
   row.resource == self.resource &&
   row.authority == site.authority &&
   row.operation.resource_origin == site.origin &&
-  row.operation.credential == SecretFile(site.secret_path) &&
+  row.operation.credential == SecretFile(site.credential_environment) &&
   row.request.operation == row.operation.operation &&
   row.request.physical_method() == Some(row.operation.verb) &&
   row.request.path == row.operation.path &&

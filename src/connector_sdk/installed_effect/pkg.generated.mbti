@@ -174,18 +174,11 @@ pub(all) struct InstalledLinkedEffectBoundRow {
 
 pub(all) enum InstalledLinkedEffectConfigurationIssue {
   InvalidConfiguration
-  ForeignAccount
 }
 
 pub(all) struct InstalledLinkedEffectMapping {
   resource_type : String
   marker_field : String
-}
-
-pub(all) struct InstalledLinkedEffectSite {
-  origin : String
-  authority : String
-  secret_path : String
 }
 
 pub(all) struct InstalledLinkedEffectSiteReference {

@@ -47,20 +47,16 @@ pub struct InstalledLinkedMutationRegistration {
   site_reference : (
     @installed_effect.InstalledLinkedEffectSourceReference,
     @decode.Cursor,
-    Bytes,
   ) -> Result[
     @installed_effect.InstalledLinkedEffectSiteReference,
     @installed_effect.InstalledLinkedEffectConfigurationIssue,
   ]
-  original_site : (
+  check_publication : (
     @installed_effect.InstalledLinkedEffectSourceReference,
     @installed_effect.InstalledLinkedEffectSiteReference,
+    String,
     @decode.Cursor,
-    @decode.Cursor,
-  ) -> Result[
-    @installed_effect.InstalledLinkedEffectSite,
-    @installed_effect.InstalledLinkedEffectConfigurationIssue,
-  ]
+  ) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
   mapping : (@decode.Cursor, @decode.Cursor, @decode.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
   mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
   recovery_kind : String
@@ -120,7 +116,7 @@ let installed_http_effect_registrations : Map[
     LinkedMutation({
       select_source: @hubspot.installed_update_source_reference,
       site_reference: @hubspot.read_installed_update_site_reference,
-      original_site: @hubspot.read_installed_update_site,
+      check_publication: @hubspot.check_installed_update_publication,
       mapping: @hubspot.registered_update_mapping_original,
       mapping_path: @hubspot.registered_update_mapping_path,
       recovery_kind: @hubspot.registered_update_recovery_kind,

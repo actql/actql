@@ -377,7 +377,7 @@ fn validate_registered_effect_profile(
           is Some(create) => {
           guard saved_member.kind == "create" &&
             row.registration == registration &&
-            registered_create_profile_account_matches(profile_cursor, account) &&
+            registered_effect_profile_account_matches(profile_cursor, account) &&
             select_native_registered_create_site(
               create, registration, profile_cursor, site_cursor,
             )
@@ -495,7 +495,7 @@ fn NativeRegisteredCreateSite::matches_registered_row(
 }
 
 ///|
-fn registered_create_profile_account_matches(
+fn registered_effect_profile_account_matches(
   profile : @decode.Cursor,
   expected : Bytes,
 ) -> Bool {
@@ -644,7 +644,7 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
     )
     mapping.bind(mapping => {
       local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
-        guard registered_create_profile_account_matches(
+        guard registered_effect_profile_account_matches(
           profile,
           host.session.source_body,
         ) else {

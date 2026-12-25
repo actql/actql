@@ -21,6 +21,8 @@ pub fn account_initialization_construction_capacity(Int32, Int32, Int32, Int32, 
 
 pub fn bind_registered_update_request(@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledLinkedEffectApprovedRow) -> @installed_effect.InstalledLinkedEffectBoundRow?
 
+pub fn check_installed_update_publication(@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, String, @decode_core.Cursor) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+
 pub fn consume_property_response_source(Result[PropertyResponseSource, PropertyIssue], String, Bytes) -> Result[PropertyCatalog, PropertyIssue]
 
 pub fn effect_account_construction_capacity(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -115,9 +117,7 @@ pub fn property_response_source_geometry(Result[PropertyResponseSource, Property
 
 pub fn property_response_source_geometry_data(Result[PropertyResponseSource, PropertyIssue]) -> Array[Int32]
 
-pub fn read_installed_update_site(@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, @decode_core.Cursor, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSite, @installed_effect.InstalledLinkedEffectConfigurationIssue]
-
-pub fn read_installed_update_site_reference(@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor, Bytes) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+pub fn read_installed_update_site_reference(@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
 pub fn recheck_account_identity(AccountIdentity, String) -> Result[Unit, AccountIdentityIssue]
 

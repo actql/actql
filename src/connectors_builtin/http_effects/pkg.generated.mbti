@@ -35,8 +35,8 @@ pub struct InstalledCreateRegistration {
 
 pub struct InstalledLinkedMutationRegistration {
   select_source : (@decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
-  site_reference : (@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor, Bytes) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
-  original_site : (@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, @decode_core.Cursor, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSite, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+  site_reference : (@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+  check_publication : (@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, String, @decode_core.Cursor) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
   mapping : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
   mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
   recovery_kind : String

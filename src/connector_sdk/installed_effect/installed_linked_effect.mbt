@@ -1,7 +1,6 @@
 ///|
 pub(all) enum InstalledLinkedEffectConfigurationIssue {
   InvalidConfiguration
-  ForeignAccount
 }
 
 ///|
@@ -16,13 +15,6 @@ pub(all) struct InstalledLinkedEffectSiteReference {
   site_path : String
   metadata_path : String
   read_resources : (String, String)
-}
-
-///|
-pub(all) struct InstalledLinkedEffectSite {
-  origin : String
-  authority : String
-  secret_path : String
 }
 
 ///|

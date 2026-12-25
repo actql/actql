@@ -641,3 +641,51 @@ test "registered Effect keeps its original binding with Host-owned credential fi
   provider["credentialKeyId"] = "other"
   assert_eq(native_registered_create_binding_cid(provider, credentials), None)
 }
+
+///|
+test "linked HTTP Effect borrows the adopted Source Site and connection" {
+  let source_wire =
+    #|{"version":"actql-installed-hubspot-source/0.1","connectorId":"crm","accountConfigurationWire":"{}"}
+  let site_wire =
+    #|{"version":"actql-installed-hubspot-site/0.1","apiOrigin":"https://hubspot.example","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/fixture/key","namespaceId":"test","environment":"test","siteKey":"site","siteGeneration":1,"journalRoot":"/fixture/journal","tokenEnvironment":"HUBSPOT_FIXTURE"}
+  let cursor = wire => {
+    local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true).unwrap()
+  }
+  let source = cursor(source_wire)
+  let site = cursor(site_wire)
+  let selected = select_local_linked_effect_http_site(
+    "hubspot", "crm", source, site,
+  ).unwrap()
+  assert_eq(selected.origin, "https://hubspot.example")
+  assert_eq(selected.authority, "issuer")
+  assert_eq(selected.connection, "hubspot:crm")
+  assert_eq(selected.credential_environment, "HUBSPOT_FIXTURE")
+  assert_true(registered_effect_profile_account_matches(source, b"{}"))
+  assert_false(registered_effect_profile_account_matches(source, b"{ }"))
+  assert_true(
+    select_local_linked_effect_http_site("github", "crm", source, site)
+    is Err(InvalidInput),
+  )
+  let foreign_site = cursor(
+    site_wire.replace(
+      old="actql-installed-hubspot-site/0.1",
+      new="actql-installed-github-site/0.1",
+    ),
+  )
+  assert_true(
+    select_local_linked_effect_http_site("hubspot", "crm", source, foreign_site)
+    is Err(HttpSourceConfiguration(Site)),
+  )
+  let dual_credentials = cursor(
+    site_wire.replace(
+      old="\"tokenEnvironment\":\"HUBSPOT_FIXTURE\"",
+      new="\"tokenEnvironment\":\"HUBSPOT_FIXTURE\",\"credentialSecretPath\":\"/fixture/other\"",
+    ),
+  )
+  assert_true(
+    select_local_linked_effect_http_site(
+      "hubspot", "crm", source, dual_credentials,
+    )
+    is Err(HttpSourceConfiguration(Site)),
+  )
+}

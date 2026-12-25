@@ -154,6 +154,14 @@ fn NativeClientJournalReadAccess::http_effect_original_funding(
 }
 
 ///|
+priv struct NativeLocalLinkedEffectSite {
+  origin : String
+  authority : String
+  connection : String
+  credential_environment : String
+}
+
+///|
 /// One nested connector Source selected from the same signed inventory as
 /// the Effect and its Site/publication. No filesystem access is supplied.
 pub struct NativeLocalLinkedEffectSource {
@@ -167,7 +175,7 @@ pub struct NativeLocalLinkedEffectSource {
   priv read_resources : (String, String)
   priv connector_id : String
   priv site_scope : String
-  priv original_site : @installed_effect.InstalledLinkedEffectSite
+  priv original_site : NativeLocalLinkedEffectSite
 }
 
 ///|
@@ -195,13 +203,48 @@ fn NativeLocalLinkedEffectSource::check_issuer_subject(
 }
 
 ///|
-fn linked_effect_configuration_issue(
-  issue : @installed_effect.InstalledLinkedEffectConfigurationIssue,
-) -> NativeLocalAdoptionIssue {
-  match issue {
-    ForeignAccount => ForeignAccount
-    InvalidConfiguration => InvalidInput
+/// Use the Source registration's own Site and connection rules. The linked
+/// Effect retains just the original facts needed to compare a physical loan.
+fn select_local_linked_effect_http_site(
+  registration : String,
+  connector_id : String,
+  source : @decode.Cursor,
+  site : @decode.Cursor,
+) -> Result[NativeLocalLinkedEffectSite, NativeLocalAdoptionIssue] {
+  guard @decode.lookup_original_field(source, "version")
+    .bind(value => @decode.text(value).to_option())
+    .bind(@http_sources.installed_http_source_registration)
+    is Some(registered) &&
+    registered.name == registration else {
+    return Err(InvalidInput)
   }
+  let admitted = match
+    @local.admit_installed_http_source_site_with_fields(
+      site,
+      registered.site_version,
+      registered.site_fields,
+      fixed_origin?=registered.fixed_origin,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(HttpSourceConfiguration(issue))
+  }
+  guard admitted.secret is Environment(credential_environment) &&
+    adopted_http_source_connection_subject(
+      registered.connection,
+      admitted,
+      adopted_http_source_site_field_values(site, registered.site_fields),
+      connector_id,
+      source,
+    )
+    is Some(connection) else {
+    return Err(InvalidInput)
+  }
+  Ok({
+    origin: admitted.origin,
+    authority: admitted.credential.issuer,
+    connection: registration + ":" + connection,
+    credential_environment,
+  })
 }
 
 ///|
@@ -240,10 +283,12 @@ fn read_local_linked_effect_source(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let reference = match
-    (mutation.site_reference)(selected, source_cursor, account) {
+  let reference = match (mutation.site_reference)(selected, source_cursor) {
     Ok(value) => value
-    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+    Err(_) => return Err(InvalidInput)
+  }
+  guard registered_effect_profile_account_matches(source_cursor, account) else {
+    return Err(ForeignAccount)
   }
   guard reference.site_path == source_path + "/" + site.name &&
     reference.metadata_path == source_path + "/" + publication.name else {
@@ -268,11 +313,22 @@ fn read_local_linked_effect_source(
     Err(issue) => return Err(issue)
   }
   let original = match
-    (mutation.original_site)(selected, reference, site_cursor, metadata) {
+    select_local_linked_effect_http_site(
+      registration,
+      selected.connector_id,
+      source_cursor,
+      site_cursor,
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(linked_effect_configuration_issue(issue))
+    Err(issue) => return Err(issue)
   }
-  guard @credential.valid_origin(original.origin) else {
+  guard (mutation.check_publication)(
+      selected,
+      reference,
+      original.origin,
+      metadata,
+    )
+    is Ok(_) else {
     return Err(InvalidInput)
   }
   let issuer_cursor = match
@@ -302,13 +358,14 @@ fn read_local_linked_effect_source(
     reference.scope.length().to_int64() +
     original.origin.length().to_int64() +
     original.authority.length().to_int64() +
-    original.secret_path.length().to_int64() +
+    original.credential_environment.length().to_int64() +
+    original.connection.length().to_int64() +
     credential_issuer.issuer_authority.length().to_int64() +
     credential_issuer.principal.length().to_int64() +
     credential_issuer.connection.length().to_int64() +
     credential_issuer.expires_at.length().to_int64()
   let retained = operator_metadata_price(
-    operator_metadata_units(5L, 22L, 3L, 2L * retained_units),
+    operator_metadata_units(5L, 23L, 3L, 2L * retained_units),
   ) catch {
     _ => return Err(ConfigurationLimit)
   }
@@ -387,7 +444,7 @@ fn select_local_operator_http_effect_originals(
   if registration is Some(name) &&
     @http_effects.installed_linked_effect_mutation(name) is Some(mutation) {
     return (mutation.select_source)(cursor)
-      .map_err(linked_effect_configuration_issue)
+      .map_err(_ => NativeLocalAdoptionIssue::InvalidInput)
       .bind(selected => {
         read_local_linked_effect_source(
           effect, name, selected, mutation, settings, source_path, account, site,
@@ -397,7 +454,7 @@ fn select_local_operator_http_effect_originals(
   }
   if registration is Some(registration) &&
     @http_effects.installed_create_registration(registration) is Some(create) {
-    guard registered_create_profile_account_matches(cursor, account) &&
+    guard registered_effect_profile_account_matches(cursor, account) &&
       (create.originals)(cursor) is Some(admitted) &&
       admitted.site_path == source_path + "/" + effect.site &&
       admitted.publication_path == source_path + "/" + effect.publication else {

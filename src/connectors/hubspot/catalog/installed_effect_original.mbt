@@ -32,7 +32,6 @@ pub fn installed_update_source_reference(
 pub fn read_installed_update_site_reference(
   source_ref : @installed_effect.InstalledLinkedEffectSourceReference,
   source : @decode.Cursor,
-  source_account : Bytes,
 ) -> Result[
   @installed_effect.InstalledLinkedEffectSiteReference,
   @installed_effect.InstalledLinkedEffectConfigurationIssue,
@@ -46,7 +45,7 @@ pub fn read_installed_update_site_reference(
     Some("actql-installed-hubspot-source/0.1") &&
     installed_update_text(fields, "connectorId") ==
     Some(source_ref.connector_id) &&
-    installed_update_text(fields, "accountConfigurationWire") is Some(account) &&
+    installed_update_text(fields, "accountConfigurationWire") is Some(_) &&
     installed_update_text(fields, "portalId") is Some(portal_id) &&
     portal_id.length() <= 11 &&
     portal_id[0] != '0' &&
@@ -69,9 +68,6 @@ pub fn read_installed_update_site_reference(
     account_resource != properties_resource else {
     return Err(InvalidConfiguration)
   }
-  if @utf8.encode(account) != source_account {
-    return Err(ForeignAccount)
-  }
   Ok({
     scope: portal_id,
     site_path,
@@ -81,32 +77,13 @@ pub fn read_installed_update_site_reference(
 }
 
 ///|
-/// Bind the retained publication to this exact connector, portal and Site.
-pub fn read_installed_update_site(
+/// The Host lends the selected Site origin after it has admitted the Site.
+pub fn check_installed_update_publication(
   source_ref : @installed_effect.InstalledLinkedEffectSourceReference,
   reference : @installed_effect.InstalledLinkedEffectSiteReference,
-  site : @decode.Cursor,
+  origin : String,
   publication : @decode.Cursor,
-) -> Result[
-  @installed_effect.InstalledLinkedEffectSite,
-  @installed_effect.InstalledLinkedEffectConfigurationIssue,
-] {
-  guard @decode.closed_object(site, [
-      "version", "apiOrigin", "caPath", "credentialAuthorityId", "credentialKeyId",
-      "credentialPrivateKeyPath", "environment", "journalRoot", "namespaceId", "siteGeneration",
-      "siteKey", "tokenEnvironment",
-    ])
-    is Ok(fields) &&
-    installed_update_text(fields, "version") ==
-    Some("actql-installed-hubspot-site/0.1") &&
-    installed_update_text(fields, "apiOrigin") is Some(origin) &&
-    @credential.InstalledCredentialSite::admit(fields, path => {
-      path.has_prefix("/")
-    })
-    is Some(credential) &&
-    installed_update_text(fields, "tokenEnvironment") is Some(secret_path) else {
-    return Err(InvalidConfiguration)
-  }
+) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue] {
   guard @decode.closed_object(publication, [
       "version", "connectorId", "portalId", "apiOrigin", "accountBody", "objects",
     ])
@@ -119,5 +96,5 @@ pub fn read_installed_update_site(
     installed_update_text(metadata, "apiOrigin") == Some(origin) else {
     return Err(InvalidConfiguration)
   }
-  Ok({ origin, authority: credential.issuer, secret_path, })
+  Ok(())
 }
