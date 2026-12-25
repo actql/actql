@@ -82,6 +82,17 @@ fn[Issue] native_local_http_source_send(
           }
         }
     }
+    let request = match token.expires_at_milliseconds {
+      None => request
+      Some(expiry) =>
+        {
+          ..request,
+          expires_at_milliseconds: Int64::min(
+            request.expires_at_milliseconds,
+            expiry,
+          ),
+        }
+    }
     send(request, token.bytes, bound, permitted)
   }
 }

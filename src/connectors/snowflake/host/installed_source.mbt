@@ -1,0 +1,266 @@
+///|
+pub let snowflake_source_profile_version : String = "actql-installed-snowflake-source/0.1"
+
+///|
+let snowflake_adopted_limit_fields : Array[String] = [
+  "maxColumns", "maxNameBytes", "maxDescriptionBytes", "maxPartitions", "maxContractPairs",
+  "timeoutSeconds", "pollDelayMs",
+]
+
+///|
+fn snowflake_source_fields(
+  profile : @local.InstalledHttpSourceProfile,
+) -> Result[
+  (@decode.ObjectView, String),
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  guard profile.fields([
+      "connectorId", "resource", "database", "schema", "table", "metadataPath", "queryAliases",
+    ])
+    is Ok(fields) &&
+    @local.installed_http_source_absolute_path(fields, "metadataPath")
+    is Some(path) else {
+    return Err(Profile)
+  }
+  Ok((fields, path))
+}
+
+///|
+pub fn snowflake_source_selected_files(
+  profile : @local.InstalledHttpSourceProfile,
+) -> Result[Array[String], @local.InstalledHttpSourceInstallationIssue] {
+  snowflake_source_fields(profile).map(value => [value.1])
+}
+
+///|
+fn snowflake_statement_operations(
+  authentication : String,
+) -> FixedArray[@local.InstalledHttpSourceOperation] {
+  let submit : @local.InstalledHttpSourceOperation = {
+    name: snowflake_sql_read_operation,
+    route: FixedPath(@read.statement_collection_path, ExactPath),
+    verb: JsonPost,
+    metadata: NoMetadataAuthorization,
+    request_headers: [
+      ("user-agent", "actql-snowflake/0.1"),
+      ("x-snowflake-authorization-token-type", authentication),
+    ],
+    response_headers: ["content-encoding"],
+  }
+  [
+    submit,
+    {
+      ..submit,
+      route: FixedPath(@read.statement_collection_path, ChildPath),
+      verb: Get,
+    },
+  ]
+}
+
+///|
+pub fn admit_snowflake_http_source(
+  adoption : @local.InstalledHttpSourceAdoption,
+  site : @local.InstalledHttpSourceSiteRead,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  let profile = adoption.profile
+  let (fields, path) = match snowflake_source_fields(profile) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let site_text = name => {
+    adoption.site_fields
+    .get(name)
+    .bind(value => @decode.text(value).to_option())
+  }
+  guard site_text("warehouse") is Some(warehouse) &&
+    site_text("role") is Some(role) &&
+    !warehouse.is_empty() &&
+    !warehouse.contains("\u0000") &&
+    !role.is_empty() &&
+    !role.contains("\u0000") &&
+    site_text("authenticationType") is Some(authentication) else {
+    return Err(Site)
+  }
+  let key_pair = match
+    (authentication, site.site.secret, adoption.site_fields.get("keyPair")) {
+    ("OAUTH", Environment(_), None) => None
+    ("KEYPAIR_JWT", Resolver, Some(original)) => {
+      guard snowflake_adopted_key_pair(original) is Some(selected) else {
+        return Err(Site)
+      }
+      Some(selected)
+    }
+    _ => return Err(Site)
+  }
+  guard @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
+    @decode.nonempty_text_field(fields, "resource") is Some(resource) &&
+    @decode.nonempty_text_field(fields, "database") is Some(database) &&
+    @decode.nonempty_text_field(fields, "schema") is Some(schema) &&
+    @decode.nonempty_text_field(fields, "table") is Some(table) &&
+    adoption.files.get(path) is Some(file) &&
+    @decode.closed_object(file.cursor, [
+      "version", "connectorId", "resource", "database", "schema", "table", "apiOrigin",
+      "bodies",
+    ])
+    is Ok(metadata) &&
+    @decode.nonempty_text_field(metadata, "version") ==
+    Some("actql-snowflake-read-metadata/0.1") &&
+    @decode.nonempty_text_field(metadata, "apiOrigin") == Some(adoption.origin) &&
+    ["connectorId", "resource", "database", "schema", "table"].all(name => {
+      @decode.nonempty_text_field(metadata, name) ==
+      @decode.nonempty_text_field(fields, name)
+    }) &&
+    @decode.lookup(metadata, "bodies") is Some(bodies) &&
+    @decode.array_length(bodies) is Some(count) &&
+    count > 0 else {
+    return Err(Profile)
+  }
+  let positive = @local.installed_http_source_positive_int
+  guard profile.dimensions is Some(size) &&
+    profile.list_limits(snowflake_adopted_limit_fields) is Ok(limits) &&
+    positive(limits, "maxColumns") is Some(max_columns) &&
+    positive(limits, "maxNameBytes") is Some(max_name_bytes) &&
+    positive(limits, "maxDescriptionBytes") is Some(max_description_bytes) &&
+    positive(limits, "maxPartitions") is Some(max_partitions) &&
+    positive(limits, "maxIdentityBytes") is Some(max_handle) &&
+    positive(limits, "maxContractPairs") is Some(max_contract_pairs) &&
+    positive(limits, "timeoutSeconds") is Some(timeout) &&
+    @decode.lookup(limits, "pollDelayMs") is Some(raw_poll) &&
+    @decode.int32(raw_poll) is Ok(poll_delay) &&
+    poll_delay >= 0 &&
+    size.request_bytes > 0 &&
+    count <= max_partitions else {
+    return Err(Limits)
+  }
+  let response : @catalog.ResponseLimits = {
+    max_bytes: size.response_bytes,
+    max_nodes: size.response_nodes,
+    max_depth: size.response_depth,
+    max_columns,
+    max_name_units: max_name_bytes,
+    max_handle_units: max_handle,
+    max_partitions,
+    max_rows: size.page_size,
+    max_total_rows: size.rows.to_int64(),
+  }
+  let description_limits : @description.DescriptionLimits = {
+    max_columns,
+    max_name_bytes,
+    max_schema_bytes: max_description_bytes,
+    max_nodes: size.response_nodes,
+    max_depth: size.response_depth,
+  }
+  let declaration_limits = @description.read_declaration_limits(
+    size.declaration_bytes,
+    size.declaration_nodes,
+    size.response_depth,
+    max_columns,
+  )
+  let encoded = []
+  for index in 0..<count {
+    guard @decode.element_at(bodies, index) is Some(body) &&
+      @decode.text(body) is Ok(body) else {
+      return Err(Profile)
+    }
+    encoded.push(body)
+  }
+  let wire = match
+    adoption.decode_base64_bodies(encoded, response.max_bytes, (sizes, units) => {
+      @description.read_declaration_construction_capacity(
+        sizes,
+        units,
+        database.length() + schema.length() + table.length(),
+        resource.length(),
+        connector_id.length(),
+        "snowflake/0.1".length(),
+        response,
+        description_limits,
+        declaration_limits,
+      )
+    }) {
+    Ok(value) => value
+    Err(Capacity | BodyLimit) => return Err(Limits)
+    Err(InvalidEncoding) => return Err(Profile)
+  }
+  guard @description.table_target(database, schema, table, max_name_bytes)
+    is Ok(target) &&
+    @description.project_table_description_bodies(
+      target, wire, response, description_limits,
+    )
+    is Ok(description) else {
+    return Err(Profile)
+  }
+  let all_columns = Array::makei(
+    @description.description_column_count(description),
+    index => @description.description_column_name(description, index).unwrap(),
+  )
+  guard @description.prepare_read_projection(
+      description, all_columns, description_limits,
+    )
+    is Ok(full) &&
+    @description.generate_read_declaration(
+      full, resource, connector_id, "snowflake/0.1", declaration_limits,
+    )
+    is Ok(declaration) else {
+    return Err(Profile)
+  }
+  @local.admit_installed_projected_http_async_query(
+    adoption,
+    {
+      catalog: AdoptedDeclaration(declaration),
+      authentication: @http.rest_bearer_auth(),
+      operations: snowflake_statement_operations(authentication),
+      quota_refusal: None,
+      max_page_size: None,
+    },
+    selection => {
+      guard selection.target_resource() == Some(resource) &&
+        selection.columns() is Some(names) &&
+        @description.prepare_read_projection(
+          description, names, description_limits,
+        )
+        is Ok(projection) else {
+        return Err(InvalidResponse)
+      }
+      let request_id = @read.statement_request_id_for_invocation(
+        selection.invocation_cid,
+      )
+      guard @read.prepare_statement_request_material(
+          projection,
+          index => selection.column_contract(index),
+          request_id,
+          warehouse,
+          role,
+          timeout,
+          size.request_bytes,
+        )
+        is Ok(request) else {
+        return Err(InvalidResponse)
+      }
+      let contracts = []
+      for index, name in names {
+        guard selection.column_contract(index) is Some(contract) else {
+          return Err(InvalidResponse)
+        }
+        contracts.push((name, contract))
+      }
+      Ok(
+        snowflake_statement_codec(
+          request,
+          contracts,
+          response,
+          max_contract_pairs,
+          poll_delay.to_int64(),
+        ),
+      )
+    },
+    metadata_limit_fields=snowflake_adopted_limit_fields,
+  ).map(definition => {
+    ..@local.installed_http_source_admission(definition),
+    key_pair,
+    keyless_resource: Some(resource),
+  })
+}

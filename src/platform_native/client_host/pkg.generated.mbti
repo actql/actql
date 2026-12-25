@@ -2948,6 +2948,7 @@ pub struct NativeLocalHttpSourceOriginal {
   describe : NativeLocalSiteProfile
   credential_capacity : @execution_relation.ExecutionCapacity
   command : @client_local_host.InstalledHttpSourceCommandCredential?
+  key_pair : @client_local_host.InstalledHttpSourceKeyPair?
   discovery : @client_local_host.InstalledDiscoveryQueryDefinition?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   // private fields
@@ -2960,6 +2961,7 @@ pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @client_local_host.InstalledHttpSourceSecret
   command : @client_local_host.InstalledHttpSourceCommandCredential?
+  key_pair : @client_local_host.InstalledHttpSourceKeyPair?
   authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
@@ -2985,6 +2987,7 @@ pub(all) struct NativeLocalHttpSourceSelectedDocument {
 
 pub(all) struct NativeLocalHttpSourceToken {
   bytes : Bytes
+  expires_at_milliseconds : Int64?
   clear : () -> Unit
   authentication_refused : () -> Unit
 }

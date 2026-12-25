@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash, generateKeyPairSync, verify} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
@@ -147,6 +148,73 @@ test('an adopted Source resolves its named environment only when no Host resolve
   await send(fromFile.bytes);
   fromFile.bytes.fill(0);
   assert.deepEqual(authorized, [true, true, true, true]);
+});
+
+test('the Source physical port signs only with the selected RSA material', async t => {
+  const {privateKey, publicKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
+  const passphrase = 'test-only-secret';
+  const key = privateKey.export({format: 'pem', type: 'pkcs8', cipher: 'aes-256-cbc', passphrase});
+  const unsigned = Buffer.from('eyJhbGciOiJSUzI1NiJ9.eyJleGFtcGxlIjp0cnVlfQ');
+  const server = await openHttpsExchangeFixture(t, {
+    credential: {name: 'authorization', verify(value) {
+      const input = 'Bearer ' + unsigned.toString('ascii') + '.';
+      return value.startsWith(input)
+        && verify('RSA-SHA256', unsigned, publicKey, Buffer.from(value.slice(input.length), 'base64url'));
+    }},
+    routes: [{method: 'GET', pathname: '/page', handle: () => ({body: '{}'})}],
+  });
+  const files = createInstalledSourcePhysicalFiles();
+  t.after(() => files.close());
+  const scope = {principal: 'operator', namespace_id: 'workspace', environment: 'test',
+    operation: 'fixture:page:read', resource_origin: server.origin,
+    site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture'};
+  const grant = 'sha256:' + 'a'.repeat(64);
+  const expires = Date.now() + 60_000;
+  const resolved: string[] = [];
+  let issuedExpiry = 0;
+  const selected = {
+    lifetimeSeconds: 30,
+    privateKeyEnvironment: 'TEST_PRIVATE_KEY',
+    passphraseEnvironment: 'TEST_PASSPHRASE',
+    unsigned(fingerprint: Uint8Array, issued: number, expiration: number, limit: number) {
+      assert.deepEqual(Buffer.from(fingerprint), createHash('sha256').update(
+        publicKey.export({format: 'der', type: 'spki'})).digest());
+      assert.equal(expiration - issued, 30);
+      assert.equal(limit, 4096);
+      issuedExpiry = expiration * 1000;
+      return unsigned;
+    },
+  };
+  const physical = bindInstalledSourceHttp(files, ({materialEnvironment}: {materialEnvironment: string}) => {
+    resolved.push(materialEnvironment);
+    return materialEnvironment === 'TEST_PRIVATE_KEY' ? key.toString() : passphrase;
+  });
+  const selection = {$tag: 2} as const;
+  const denied = await bindInstalledSourceHttp(files, () => '\u0000').resolve(selection, 4096, expires,
+    scope, grant, selected);
+  assert.equal(denied.kind, 'refused');
+  assert.equal(await denied.close(), true);
+  assert.deepEqual(server.seen(), []);
+  const credential = await physical.resolve(selection, 4096, expires, scope, grant, selected);
+  assert.equal(credential.kind, 'acquired');
+  assert.equal(credential.expiresAt, issuedExpiry);
+  const prepare = (deadline: number) => physical.prepare(server.ca, 4096, 0, server.origin,
+    server.origin + '/page', credential.bytes, {name: 'authorization', prefix: 'Bearer '}, deadline,
+    30000, 'GET', [], [], [], '');
+  try {
+    await assert.rejects(prepare(Date.now() - 1), TypeError);
+    assert.deepEqual(server.seen(), []);
+    for (let page = 0; page < 2; page++) {
+      const transport = await prepare(issuedExpiry);
+      try {
+        const response = await transport.invoke();
+        assert.equal(response.status, 200);
+        await response.body.cancel();
+      } finally {assert.equal(await transport.cleanup(), true);}
+    }
+  } finally {credential.bytes.fill(0);}
+  assert.deepEqual(server.seen().map(({authorized}) => authorized), [true, true]);
+  assert.deepEqual(resolved, ['TEST_PRIVATE_KEY', 'TEST_PASSPHRASE']);
 });
 
 test('an installed Source credential command returns only bounded stdout', async () => {

@@ -25,9 +25,10 @@ export type Exchange = Readonly<{
   body: string;
 }>;
 type Match = {method?: string; pathname?: string | RegExp; bodyIncludes?: string};
-type Reply = {status?: number; headers?: Record<string, string>; body?: unknown};
+type Reply = {status?: number; headers?: Record<string, string>; body?: unknown; rawBody?: Uint8Array};
 type Route = Match & {handle: (exchange: Exchange) => Reply | PromiseLike<Reply>};
 type Fault = Match & {kind: 'lose-reply' | 'reply' | 'apply-then-lose-reply'; times?: number; reply?: Reply};
+type Credential = {name: string} & ({value: string} | {verify(value: string): boolean});
 
 function openssl(root: string, ...arguments_: string[]) {
   execFileSync('openssl', arguments_, {cwd: root, stdio: 'ignore'});
@@ -63,8 +64,8 @@ function matches({method, pathname, bodyIncludes}: Match, exchange: Exchange) {
     (bodyIncludes === undefined || exchange.body.includes(bodyIncludes));
 }
 
-function send(response: ServerResponse, {status = 200, headers = {}, body = ''}: Reply = {}) {
-  const bytes = Buffer.from(typeof body === 'string' ? body
+function send(response: ServerResponse, {status = 200, headers = {}, body = '', rawBody}: Reply = {}) {
+  const bytes = rawBody ?? Buffer.from(typeof body === 'string' ? body
     : JSON.stringify(body), 'utf8');
   response.writeHead(status, {'content-type': 'application/json', ...headers,
     'content-length': bytes.byteLength});
@@ -83,7 +84,7 @@ function send(response: ServerResponse, {status = 200, headers = {}, body = ''}:
 // An expected credential enforces its exact header and value before faults or routes run.
 export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | undefined, {routes = [],
   faults = [], additionalDnsName, credential}: {routes?: readonly Route[]; faults?: readonly Fault[];
-    additionalDnsName?: string; credential?: {name: string; value: string}} = {}) {
+    additionalDnsName?: string; credential?: Credential} = {}) {
   assert(credential === undefined || credentialHeaders.has(credential.name));
   const preserveScratch = process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1';
   const root = await mkdtemp(join(tmpdir(), 'actql-https-exchange-'));
@@ -101,14 +102,17 @@ export async function openHttpsExchangeFixture(t: Pick<TestContext, 'after'> | u
         if (!credentialHeaders.has(name)) headers[name] = value;
         else if (typeof value === 'string') credentialHeaderNames.push(name);
       }
+      const supplied = credential === undefined ? undefined : request.headers[credential.name];
+      const authorized = credential === undefined
+        ? ['authorization', 'x-cybozu-api-token', 'x-cybozu-authorization'].some(name =>
+          credentialHeaderNames.includes(name))
+        : typeof supplied === 'string' && ('value' in credential
+          ? supplied === credential.value : credential.verify(supplied));
       const exchange = Object.freeze({
         method: request.method, path: request.url, pathname: url.pathname,
         query: Object.freeze(Object.fromEntries(url.searchParams)),
         headers: Object.freeze(headers),
-        authorized: credential === undefined
-          ? ['authorization', 'x-cybozu-api-token', 'x-cybozu-authorization'].some(name =>
-            credentialHeaderNames.includes(name))
-          : request.headers[credential.name] === credential.value,
+        authorized,
         credentialHeaderNames: Object.freeze(credentialHeaderNames.sort()),
         body: Buffer.concat(chunks).toString('utf8'),
       });

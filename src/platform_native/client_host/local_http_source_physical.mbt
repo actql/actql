@@ -190,6 +190,7 @@ pub(all) struct NativeLocalHttpSourcePhysical {
   origin : String
   secret : @local.InstalledHttpSourceSecret
   command : @local.InstalledHttpSourceCommandCredential?
+  key_pair : @local.InstalledHttpSourceKeyPair?
   authentication : @connector_io.RestAuth
   ca : Bytes?
   max_response_bytes : Int32
@@ -243,6 +244,7 @@ fn[Issue] NativeLocalHttpSourceCleanup::assemble_source(
     origin: original.site.origin,
     secret: original.site.secret,
     command: original.command,
+    key_pair: original.key_pair,
     authentication: original.definition.authentication,
     ca,
     max_response_bytes,

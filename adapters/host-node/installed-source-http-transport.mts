@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import {constants as cryptoConstants, createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {promisify} from 'node:util';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
@@ -87,7 +88,11 @@ type SourceCredentialMaterial = Readonly<{$tag: 0 | 1; _0: string} | {$tag: 2}>;
 type PreparedSourceTransport = Pick<
   Awaited<ReturnType<ReturnType<typeof bindOriginalUndiciCredentialPort>>>, 'invoke' | 'cleanup'>;
 
-type SourceCredentialResolution = Readonly<{kind: 'acquired'; bytes: Uint8Array} |
+type SourceKeyPair = Readonly<{privateKeyEnvironment: string; passphraseEnvironment?: string;
+  lifetimeSeconds: number;
+  unsigned(fingerprint: Uint8Array, issued: number, expires: number, maximum: number): Uint8Array | undefined}>;
+
+type SourceCredentialResolution = Readonly<{kind: 'acquired'; bytes: Uint8Array; expiresAt?: number} |
   {kind: 'refused'; issue: Error; close: () => Promise<boolean>}>;
 
 
@@ -113,20 +118,64 @@ export async function runInstalledSourceCredentialCommand(executable: string, ar
 export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalledSourcePhysicalFiles>,
   resolveSecret?: unknown) {
   const resolve = async (selection: SourceCredentialMaterial, maxSecretBytes: number,
-    expiresAt: number, scope: SourceScope, grantCid: string): Promise<SourceCredentialResolution> => {
+    expiresAt: number, scope: SourceScope, grantCid: string, keyPair?: SourceKeyPair): Promise<SourceCredentialResolution> => {
     const controller = new AbortController();
+    const context = {grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
+      environment: scope.environment, operation: scope.operation, resourceOrigin: scope.resource_origin,
+      siteKey: scope.site_key, siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration};
+    const readKeyMaterial = async (materialEnvironment: string, allowEmpty: boolean) => {
+      if (Date.now() >= expiresAt) throw new TypeError('SourceCredentialExpired');
+      const value: unknown = typeof resolveSecret === 'function'
+        ? await resolveSecret(Object.freeze({...context, materialEnvironment}), controller.signal)
+        : process.env[materialEnvironment];
+      if (typeof value !== 'string' || !value.isWellFormed() || (!allowEmpty && value.length === 0) ||
+          Buffer.byteLength(value) > maxSecretBytes) throw new TypeError('SourceCredentialUnavailable');
+      return Buffer.from(value, 'utf8');
+    };
     try {
+      if (keyPair !== undefined) {
+        if (selection.$tag !== 2) throw new TypeError('SourceCredentialUnavailable');
+        const pem = await readKeyMaterial(keyPair.privateKeyEnvironment, false);
+        let passphrase: Buffer | undefined;
+        try {
+          if (keyPair.passphraseEnvironment !== undefined) {
+            passphrase = await readKeyMaterial(keyPair.passphraseEnvironment, true);
+          }
+          const now = Date.now();
+          if (now >= expiresAt) throw new TypeError('SourceCredentialExpired');
+          const issued = Math.floor(now / 1000);
+          const expires = issued + keyPair.lifetimeSeconds;
+          const privateKey = createPrivateKey({key: pem, format: 'pem',
+            ...(passphrase === undefined ? {} : {passphrase})});
+          if (privateKey.asymmetricKeyType !== 'rsa' || (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
+            throw new TypeError('SourceCredentialUnavailable');
+          }
+          const spki = createPublicKey(privateKey).export({type: 'spki', format: 'der'});
+          const fingerprint = createHash('sha256').update(spki).digest();
+          const unsigned = keyPair.unsigned(fingerprint, issued, expires, maxSecretBytes);
+          if (unsigned === undefined || unsigned.length >= maxSecretBytes) {
+            throw new TypeError('SourceCredentialUnavailable');
+          }
+          const signature = sign('RSA-SHA256', unsigned,
+            {key: privateKey, padding: cryptoConstants.RSA_PKCS1_PADDING}).toString('base64url');
+          if (unsigned.length + 1 + signature.length > maxSecretBytes) {
+            throw new TypeError('SourceCredentialUnavailable');
+          }
+          const keyExpiry = Math.min(expiresAt, expires * 1000);
+          if (Date.now() >= keyExpiry) throw new TypeError('SourceCredentialExpired');
+          return {kind: 'acquired', bytes: Buffer.concat([unsigned, Buffer.from('.' + signature, 'ascii')]),
+            expiresAt: keyExpiry};
+        } finally {
+          pem.fill(0);
+          passphrase?.fill(0);
+        }
+      }
       let token: unknown;
       if (selection.$tag === 0) {
         const bytes = await files.read(selection._0, maxSecretBytes);
         try {token = bytes.toString('latin1').replace(/[\r\n]+$/u, '');} finally {bytes.fill(0);}
       } else if (typeof resolveSecret === 'function') {
-        token = await resolveSecret(Object.freeze({
-          grantCid, principal: scope.principal, namespaceId: scope.namespace_id,
-          environment: scope.environment, operation: scope.operation,
-          resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
-          siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration,
-        }), controller.signal);
+        token = await resolveSecret(Object.freeze(context), controller.signal);
       } else if (selection.$tag === 1) {
         token = process.env[selection._0];
       }
@@ -137,7 +186,8 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
       return {kind: 'acquired', bytes: Buffer.from(token, 'ascii')};
     } catch (cause) {
       const issue = cause instanceof TypeError && cause.message === 'SourceCredentialExpired'
-        ? cause : Object.assign(new Error('SourceCredentialUnavailable', {cause}), {code: 'SourceCredentialUnavailable'});
+        ? cause : Object.assign(new Error('SourceCredentialUnavailable',
+          keyPair === undefined ? {cause} : undefined), {code: 'SourceCredentialUnavailable'});
       const close = cause instanceof SourceCredentialClosePending ? cause.retry : async () => true;
       return {kind: 'refused', issue, close};
     }

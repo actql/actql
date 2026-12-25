@@ -3336,6 +3336,7 @@ pub fn InstalledHttpSourceAcceptedReply::body(Self) -> Bytes
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
+  key_pair : InstalledHttpSourceKeyPair?
   published_catalog_cid : String
   resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
   reference : InstalledHttpSourceReference?
@@ -3353,6 +3354,7 @@ pub(all) struct InstalledHttpSourceAdoption {
   files : Map[String, InstalledHttpSourceSelectedFile]
   fund : (Int64, Int64) -> Bool
 }
+pub fn InstalledHttpSourceAdoption::decode_base64_bodies(Self, Array[String], Int32, (Array[Int32], Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Array[Bytes], InstalledHttpSourceBase64Issue]
 pub fn InstalledHttpSourceAdoption::decode_base64_body(Self, String, Int32, (Int32, Int32) -> @execution_relation.ExecutionCapacity?) -> Result[Bytes, InstalledHttpSourceBase64Issue]
 
 pub(all) enum InstalledHttpSourceBase64Issue {
@@ -3447,6 +3449,13 @@ pub(all) enum InstalledHttpSourceIssue[CodecIssue, ExchangeIssue] {
   Row(@client_row_source_host.RowHostIssue)
   Codec(CodecIssue)
   Exchange(ExchangeIssue)
+}
+
+pub(all) struct InstalledHttpSourceKeyPair {
+  private_key_environment : String
+  passphrase_environment : String?
+  lifetime_seconds : Int64
+  unsigned : (Bytes, Int64, Int64, Int32) -> Bytes?
 }
 
 pub(all) enum InstalledHttpSourceMetadataAuthorization {

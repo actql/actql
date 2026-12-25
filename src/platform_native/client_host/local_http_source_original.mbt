@@ -18,6 +18,7 @@ pub struct NativeLocalHttpSourceOriginal {
   describe : NativeLocalSiteProfile
   credential_capacity : @execution.ExecutionCapacity
   command : @local.InstalledHttpSourceCommandCredential?
+  key_pair : @local.InstalledHttpSourceKeyPair?
   discovery : @local.InstalledDiscoveryQueryDefinition?
   discovery_files : FixedArray[NativeLocalHttpSourceSelectedDocument]
   priv published_catalog_cid : String
@@ -701,6 +702,10 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     return Err(HttpSourceConfiguration(Site))
   }
   let command = if site.secret is Resolver { admitted.command } else { None }
+  guard admitted.key_pair is None ||
+    (site.secret is Resolver && command is None) else {
+    return Err(HttpSourceConfiguration(Site))
+  }
   guard native_local_http_source_metadata_resources(profile_cursor, definition)
     is Some(metadata_resources) else {
     return Err(HttpSourceConfiguration(Profile))
@@ -718,6 +723,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   guard native_local_http_source_credential_capacity(
       max_secret_bytes,
       command=command is Some(_),
+      key_pair=admitted.key_pair is Some(_),
     )
     is Some(credential_capacity) &&
     add_http_source_credential_capacity(
@@ -753,6 +759,7 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
     definition,
     credential_capacity,
     command,
+    key_pair: admitted.key_pair,
     discovery: admitted.discovery,
     discovery_files: FixedArray::from_array(discovery_files),
     published_catalog_cid: admitted.published_catalog_cid,

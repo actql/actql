@@ -22,6 +22,7 @@ test "only a returned 401 invalidates the token used by the original Source" {
   let invalidations = Ref(0)
   let held : NativeLocalHttpSourceToken = {
     bytes: b"original",
+    expires_at_milliseconds: None,
     clear: () => (),
     authentication_refused: () => invalidations.val += 1,
   }

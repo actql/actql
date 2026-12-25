@@ -32,7 +32,9 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     physical => {
       // The Library is loaned from the installed Runtime. Each Source owns
       // this Client until its original transport and request both return.
-      if physical.secret is Resolver && physical.command is None {
+      if physical.secret is Resolver &&
+        physical.command is None &&
+        physical.key_pair is None {
         return Err(InvalidInput)
       }
       let client = match
@@ -91,27 +93,38 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           let acquired : Ref[Bytes?] = Ref(None)
           match
             source.with_original_read(capture, _ => {
-              let found = match physical.secret {
-                File(path) =>
-                  client.read_http_credential_file(
-                    path,
+              let found = match physical.key_pair {
+                Some(plan) =>
+                  local_http_key_pair_credential(
+                    crypto,
+                    plan,
                     physical.max_secret_bytes,
                   )
-                Environment(name) =>
-                  match
-                    local_http_environment_bearer(
-                      name,
-                      physical.max_secret_bytes,
-                    )() {
-                    Some(token) => Ok(token)
-                    None => Err(@http.CredentialUnavailable)
-                  }
-                Resolver => Err(@http.CredentialUnavailable)
+                None =>
+                  (match physical.secret {
+                    File(path) =>
+                      client.read_http_credential_file(
+                        path,
+                        physical.max_secret_bytes,
+                      )
+                    Environment(name) =>
+                      match
+                        local_http_environment_bearer(
+                          name,
+                          physical.max_secret_bytes,
+                        )() {
+                        Some(token) => Ok(token)
+                        None => Err(@http.CredentialUnavailable)
+                      }
+                    Resolver => Err(@http.CredentialUnavailable)
+                  }).map(bytes => (bytes, None))
               }
-              found.map(bytes => {
+              found.map(value => {
+                let (bytes, expiry) = value
                 acquired.val = Some(bytes)
                 @local_host.NativeLocalHttpSourceToken::{
                   bytes,
+                  expires_at_milliseconds: expiry,
                   clear: () => @http.clear_native_http_credential(bytes),
                   authentication_refused: () => (),
                 }
@@ -179,6 +192,53 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
     sources=ports,
   )
   .map(_ => @local_host.combine_native_local_site_sources(ports, None))
+}
+
+///|
+fn local_http_key_pair_credential(
+  crypto : @local_crypto.Library,
+  plan : @local_values.InstalledHttpSourceKeyPair,
+  maximum : Int32,
+) -> Result[(Bytes, Int64?), @http.NativeHttpIssue] {
+  guard local_http_environment_bearer(plan.private_key_environment, maximum)()
+    is Some(pem) else {
+    return Err(CredentialUnavailable)
+  }
+  defer @http.clear_native_http_credential(pem)
+  let passphrase = match plan.passphrase_environment {
+    None => b""
+    Some(name) => {
+      guard local_http_environment_bearer(name, maximum)() is Some(value) else {
+        return Err(CredentialUnavailable)
+      }
+      value
+    }
+  }
+  defer @http.clear_native_http_credential(passphrase)
+  let now = @env.now().reinterpret_as_int64()
+  let issued = now / 1000L
+  guard now >= 0L &&
+    plan.lifetime_seconds > 0L &&
+    plan.lifetime_seconds <= 9223372036854775L - issued else {
+    return Err(DeadlineExpired)
+  }
+  let expires = issued + plan.lifetime_seconds
+  guard crypto.rs256_spki_sha256(pem, passphrase, maximum) is Ok(fingerprint) &&
+    (plan.unsigned)(fingerprint, issued, expires, maximum) is Some(unsigned) &&
+    crypto.sign_rs256(pem, passphrase, unsigned, maximum) is Ok(signature) else {
+    return Err(CredentialUnavailable)
+  }
+  let encoded = @base64.encode(
+    signature.exact_view(),
+    url_safe=true,
+    padding=false,
+  )
+  guard unsigned.length() < maximum &&
+    encoded.length() <= maximum - unsigned.length() - 1 else {
+    return Err(CredentialUnavailable)
+  }
+  let token = unsigned + @utf8.encode("." + encoded)
+  Ok((token, Some(expires * 1000L)))
 }
 
 ///|

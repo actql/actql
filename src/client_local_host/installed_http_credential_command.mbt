@@ -80,9 +80,18 @@ pub(all) struct InstalledHttpSourceReference {
 pub using @source_publication {type AdoptedStoreCommandDeclaration}
 
 ///|
+pub(all) struct InstalledHttpSourceKeyPair {
+  private_key_environment : String
+  passphrase_environment : String?
+  lifetime_seconds : Int64
+  unsigned : (Bytes, Int64, Int64, Int32) -> Bytes?
+}
+
+///|
 pub(all) struct InstalledHttpSourceAdmission {
   definition : InstalledHttpSourceDefinition
   command : InstalledHttpSourceCommandCredential?
+  key_pair : InstalledHttpSourceKeyPair?
   published_catalog_cid : String
   resource_operations : Map[String, FixedArray[InstalledHttpSourceOperation]]
   reference : InstalledHttpSourceReference?
@@ -100,6 +109,7 @@ pub fn installed_http_source_admission(
   {
     definition,
     command: None,
+    key_pair: None,
     published_catalog_cid: definition.declaration.catalog_cid,
     resource_operations: Map([]),
     reference: None,

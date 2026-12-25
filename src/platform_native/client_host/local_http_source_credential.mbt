@@ -2,6 +2,7 @@
 /// Owned by the original acquisition until its physical transport returns.
 pub(all) struct NativeLocalHttpSourceToken {
   bytes : Bytes
+  expires_at_milliseconds : Int64?
   clear : () -> Unit
   authentication_refused : () -> Unit
 }
@@ -10,6 +11,7 @@ pub(all) struct NativeLocalHttpSourceToken {
 fn native_local_http_source_credential_capacity(
   max_secret_bytes : Int32,
   command~ : Bool = false,
+  key_pair~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard max_secret_bytes > 0 else { return None }
   let lifetime = @execution.preparation_representation_cost({
@@ -42,6 +44,10 @@ fn native_local_http_source_credential_capacity(
     // One command at a time. Both physical streams and their collected
     // copies may share the credential execution reservation.
     4L * bytes.to_int64() + 1L + indexed + parse
+  } else if key_pair {
+    // Retained token, borrowed PEM and passphrase, plus the existing
+    // OpenSSL public projection and bounded signature/encoding workspace.
+    6L * max_secret_bytes.to_int64()
   } else {
     0L
   }
@@ -106,6 +112,7 @@ pub fn native_local_http_source_command_credential(
     let bytes = @utf8.encode(token)
     Some({
       bytes,
+      expires_at_milliseconds: None,
       clear: () => clear(bytes),
       authentication_refused: () => ignore(cache.invalidate(Some(token))),
     })

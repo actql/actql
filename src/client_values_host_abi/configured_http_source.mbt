@@ -14,6 +14,44 @@ pub type JsInstalledSourceCredentialResolution
 
 ///|
 #external
+pub type JsInstalledSourceKeyPair
+
+///|
+extern "js" fn js_source_key_pair(
+  private_key_environment : String,
+  passphrase_environment : String,
+  lifetime_seconds : Double,
+  unsigned : (Bytes, Double, Double, Int32) -> Bytes?,
+) -> JsInstalledSourceKeyPair = "(privateKeyEnvironment, passphraseEnvironment, lifetimeSeconds, unsigned) => ({privateKeyEnvironment, passphraseEnvironment: passphraseEnvironment || undefined, lifetimeSeconds, unsigned})"
+
+///|
+extern "js" fn js_no_source_key_pair() -> JsInstalledSourceKeyPair = "() => undefined"
+
+///|
+fn js_installed_source_key_pair(
+  selection : @client.InstalledHttpSourceKeyPair?,
+) -> JsInstalledSourceKeyPair {
+  match selection {
+    None => js_no_source_key_pair()
+    Some(plan) =>
+      js_source_key_pair(
+        plan.private_key_environment,
+        plan.passphrase_environment.unwrap_or(""),
+        plan.lifetime_seconds.to_double(),
+        (digest, issued, expires, maximum) => {
+          (plan.unsigned)(
+            digest,
+            issued.to_int64(),
+            expires.to_int64(),
+            maximum,
+          )
+        },
+      )
+  }
+}
+
+///|
+#external
 pub type JsInstalledHttpSourceDecodedBody
 
 ///|
@@ -29,6 +67,11 @@ extern "js" fn JsInstalledHttpSourceDecodedBody::body(self : Self) -> Bytes = "r
 extern "js" fn js_source_credential_bytes(
   result : JsInstalledSourceCredentialResolution,
 ) -> Bytes? = "(result) => result.kind === 'acquired' ? result.bytes : undefined"
+
+///|
+extern "js" fn js_source_credential_expiry(
+  result : JsInstalledSourceCredentialResolution,
+) -> Double = "result => result.expiresAt ?? 0"
 
 ///|
 extern "js" fn js_source_credential_error(
@@ -56,6 +99,7 @@ pub type JsResolveInstalledHttpSource = (
   Double,
   @credential_resource.NativeCredentialScope,
   String,
+  JsInstalledSourceKeyPair,
 ) -> @js_async.Promise[JsInstalledSourceCredentialResolution]
 
 ///|
@@ -209,6 +253,7 @@ fn configured_http_source_transport(
           request.expires_at_milliseconds.to_double(),
           scope,
           request.grant_cid,
+          js_installed_source_key_pair(physical.key_pair),
         ).wait() catch {
           error => return Err(@js_http.OriginalHttpTransport(error))
         }
@@ -218,8 +263,14 @@ fn configured_http_source_transport(
             @js_http.OriginalHttpTransport(js_source_credential_error(acquired)),
           )
         }
+        let expiry = js_source_credential_expiry(acquired)
         Ok(@installed_host.NativeLocalHttpSourceToken::{
           bytes,
+          expires_at_milliseconds: if expiry > 0.0 {
+            Some(expiry.to_int64())
+          } else {
+            None
+          },
           clear: () => js_clear_source_credential(bytes),
           authentication_refused: () => (),
         })
