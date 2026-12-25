@@ -25,6 +25,8 @@ const {installedConnectors} = await import(pathToFileURL(join(root,
 const {loadInstalledConnectorModule, loadInstalledEffectModule, providerBundleUrl} = await import(pathToFileURL(join(root,
   'adapters/host-node/installed-connectors.mjs')).href) as
   typeof import('../../adapters/host-node/installed-connectors.mjs');
+const sourceRoles = JSON.parse(process.argv[3]!) as Record<string, 'publication' | 'runtime'>;
+const installedSourceRoles = [];
 const providers = [];
 for (const entry of installedConnectors) {
   const url = providerBundleUrl(entry);
@@ -36,7 +38,11 @@ for (const entry of installedConnectors) {
     assert.ok(Object.keys(runtime).length > 0, entry.name);
   }
   if (entry.source) {
-    if (entry.name === 'sheets') {
+    const profile = entry.source.profileVersion;
+    const role = sourceRoles[profile];
+    assert.ok(role === 'publication' || role === 'runtime', profile);
+    installedSourceRoles.push(profile);
+    if (role === 'publication') {
       const publication = await loadInstalledConnectorModule(entry, 'publication');
       assert.equal(typeof publication.publish, 'function', entry.name);
     } else {
@@ -46,6 +52,7 @@ for (const entry of installedConnectors) {
   if (entry.effect) await loadInstalledEffectModule(entry, 'publication');
   providers.push(entry.name);
 }
+assert.deepEqual(installedSourceRoles.toSorted(), Object.keys(sourceRoles).toSorted());
 assert.ok(providers.includes('github'));
 const runtimeEntry = '@actql/local-node/runtime';
 const moon = await import(runtimeEntry);

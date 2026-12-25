@@ -14,6 +14,7 @@ import {prepareCopiedTypeScript} from './copied-typescript-preparation.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {readHostBundles} from './connector-host-bundles.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 
 type PackEntry = {filename: string; files: {path: string; size: number}[]};
@@ -134,7 +135,9 @@ run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
 await copyFile(join(repository, 'scripts/fixtures/packed-installed-connectors.mjs'),
   join(application, 'acceptance.mjs'));
 const setup = join(repository, 'scripts/fixtures/native-github-inventory-adoption.mjs');
-const output = run(process.execPath, ['acceptance.mjs', setup], application, 60000);
+const sourceRoles = Object.fromEntries(readHostBundles(producer).flatMap(({source}) => source === undefined ? [] :
+  [[source.profileVersion, source.exports.load === undefined ? 'publication' : 'runtime']]));
+const output = run(process.execPath, ['acceptance.mjs', setup, JSON.stringify(sourceRoles)], application, 60000);
 assert.match(output, /PACKED_INSTALLED_CONNECTORS/);
 console.log(output.trim());
 // Keep the source and packed campaigns on the exact same authored fixture.
