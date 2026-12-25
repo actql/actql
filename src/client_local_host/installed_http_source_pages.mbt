@@ -1,4 +1,8 @@
 ///|
+/// The shared transport request ceiling, also used by HTTP File Listing declarations.
+pub const INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS : Int32 = 30000
+
+///|
 pub(all) enum InstalledHttpSourceCodecIssue {
   ProviderQuotaExhausted
   RowBound

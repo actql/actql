@@ -6,7 +6,7 @@ import {canonicalJson} from '@actql/sdk/host-port';
 import {selectInstalledHostEnvironment} from '../../adapters/host-node/installed-host-policy.mjs';
 import {gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
 import {packedGcsProviderAsset} from '../packed-gcs-content-fixture.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 import {gcsContentFixturePageBytes as pageBytes, type checkGcsAcceptanceEnvironment}
   from '../gcs-files-content-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';

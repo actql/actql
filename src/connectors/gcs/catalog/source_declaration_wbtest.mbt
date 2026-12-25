@@ -134,7 +134,7 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
       pages: 4,
       attempts: 4,
       listing_bytes: 32768,
-      duration_ms: 10000,
+      duration_ms: @local.INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS,
       path_bytes: 1024,
       page_bytes: 8192,
     },

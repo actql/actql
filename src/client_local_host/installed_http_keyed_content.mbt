@@ -4,7 +4,6 @@
 pub(all) struct InstalledHttpKeyedContent {
   resource : String
   operation : InstalledHttpSourceOperation
-  duration_ms : Int32
   verify_reference : (String) -> Bool
   prepare : (@reader.KeyedFileContentKey, String) -> Result[
     InstalledHttpKeyedMetadata,

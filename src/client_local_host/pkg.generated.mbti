@@ -56,6 +56,8 @@ import {
 }
 
 // Values
+pub const INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS : Int32 = 30000
+
 pub fn abort_installed_effect_model_publication_transition(ClientInstalledEffectModelPublicationTransition) -> Unit
 
 pub fn[I] abort_request_preparation_after_cleanup(ClientRequestPreparation[I]) -> Result[Unit, ClientRequestPreparationIssue]
@@ -3233,7 +3235,6 @@ pub(all) struct InstalledHttpIdentityList {
 pub(all) struct InstalledHttpKeyedContent {
   resource : String
   operation : InstalledHttpSourceOperation
-  duration_ms : Int32
   verify_reference : (String) -> Bool
   prepare : (@connector_read.KeyedFileContentKey, String) -> Result[InstalledHttpKeyedMetadata, InstalledHttpSourceCodecIssue]
 }

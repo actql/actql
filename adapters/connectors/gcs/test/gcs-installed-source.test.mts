@@ -19,7 +19,7 @@ import type {LocalRunObserver} from '@actql/local-node';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';

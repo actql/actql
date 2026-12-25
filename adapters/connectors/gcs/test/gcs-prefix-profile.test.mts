@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile} from './gcs-source-declaration.fixture.mjs';
 
 const profile = (prefix: unknown) => ({version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
   project: 'fixture-project', bucket: 'actql-fixture', prefix,

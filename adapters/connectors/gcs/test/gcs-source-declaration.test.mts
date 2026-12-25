@@ -7,7 +7,7 @@ import * as moon from '../../../../_build/js/release/build/connectors_builtin_no
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
-import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
 
 const objectFixture = await import(new URL(
   '../../../../_build/js/release/build/connectors/gcs/fixtures/object_source_node/object_source_node.js', import.meta.url).href) as {
@@ -35,8 +35,10 @@ const profile = () => ({version: 'actql-installed-gcs-source/0.1', connectorId: 
 
 test('GCS two-view declaration binds current Query evidence and refuses old objects Catalog substitution', () => {
   // The query-acquisition contract transition advanced the capability pin
-  // on both Views without changing their Catalog identity.
-  const declared = restore(moon, profile()).declared;
+  // on both Views without changing their Catalog identity. Keep the authored
+  // duration in this pinned vector. The adopted Source tests use the current bound.
+  const originalVector = {listingDurationMs: 10000};
+  const declared = restore(moon, profile(), undefined, originalVector).declared;
   const queryEvidenceCid = 'sha256:47112468a7a5ff4ab42cc78e92dc667230a320ba3d9961bca3f738ae9f50c6f3';
   assert.equal(declared.catalog_cid,
     'sha256:8f89f35c41829a021e74d721c0be3fb6b8512fb8fdc10e2647abc1c66eafc5cf');
@@ -45,12 +47,12 @@ test('GCS two-view declaration binds current Query evidence and refuses old obje
   assert.equal(createHash('sha256').update(JSON.stringify(declared)).digest('hex'),
     'dc4a13e62afaa3f1f25fae96a203f16f54be63760ccc56dd80cbc38f12cbffdf');
   const oldObjectsCatalog = 'sha256:ac2a85c1b2979f61a3d71cec092eeb5d5735b9a18ef789b8faa686dcda2e205d';
-  const current = restore(moon, profile(), undefined, {includeObjects: true});
+  const current = restore(moon, profile(), undefined, {...originalVector, includeObjects: true});
   assert.notEqual(current.declared.catalog_cid, oldObjectsCatalog);
   assert.throws(() => restore(moon, profile(), oldObjectsCatalog,
-    {includeObjects: true}), {code: 'MoonBitHostFailure'});
+    {...originalVector, includeObjects: true}), {code: 'MoonBitHostFailure'});
   const same = restore(moon, profile(), current.declared.catalog_cid,
-    {includeObjects: true});
+    {...originalVector, includeObjects: true});
   assert.equal(same.declared.catalog, current.declared.catalog);
 });
 

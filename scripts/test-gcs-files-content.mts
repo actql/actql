@@ -18,7 +18,7 @@ import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.d.ts';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkoutState} from './packed-client-packages.mjs';

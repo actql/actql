@@ -41,7 +41,7 @@ fn LocalCommandPreparationOriginal::prepare_http_source_ports(
           RequestBearer,
           physical.max_response_bytes.to_int64(),
           5000,
-          30000,
+          @local_values.INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS,
           system_roots=true,
         ) {
         Ok(value) => value

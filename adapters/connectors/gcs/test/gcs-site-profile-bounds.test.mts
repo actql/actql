@@ -1,4 +1,4 @@
-import {gcsFixtureReadLimits} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import assert from 'node:assert/strict';
 import fs, {type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';

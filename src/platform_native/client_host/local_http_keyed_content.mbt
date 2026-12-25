@@ -156,8 +156,13 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
       }
       let invocation_cid = http_source_binding_cid([attempt_scope, wire])
       let started = native_file_monotonic_now()
-      guard started >= 0L else { return Err(SourceUnavailable) }
-      let read_deadline = started + definition.duration_ms.to_int64()
+      let allowance = match
+        @host.client_keyed_request_remaining_ms(input.request, started) {
+        Ok(remaining) if remaining > 0L => remaining
+        Ok(_) => return Err(HttpDurationLimit)
+        Err(issue) => return Err(keyed_http_lookup_failure(issue))
+      }
+      let read_deadline = started + allowance
       let read_remaining = now => {
         keyed_http_read_remaining_ms(current(), started, read_deadline, now)
       }
@@ -234,20 +239,13 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
           credential: material,
         }
         let now = native_file_monotonic_now()
-        let local_allowance = match read_remaining(now) {
+        let allowance = match read_remaining(now) {
           Ok(remaining) => remaining
           Err(issue) => return Err(issue)
         }
-        let allowance = match
-          @host.client_keyed_request_remaining_ms(input.request, now) {
-          Ok(remaining) if remaining > 0L => remaining
-          Ok(_) => return Err(HttpDurationLimit)
-          Err(issue) => return Err(keyed_http_lookup_failure(issue))
-        }
         // The original grant still owns authorization. Narrow only its
         // transport expiry with the checked keyed Work's remaining time.
-        let deadline = @env.now().reinterpret_as_int64() +
-          Int64::min(allowance, local_allowance)
+        let deadline = @env.now().reinterpret_as_int64() + allowance
         let exchange = prepare_native_local_http_source_exchange(
           journal,
           issuer,
@@ -316,6 +314,8 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
               Ok(_) => charge
               Err(LookupLimit("total_response_wire_bytes")) =>
                 Err(@rows.Physical(TransferLimit))
+              Err(LookupLimit("duration_ms")) =>
+                Err(@rows.Physical(DurationLimit))
               Err(_) => Err(@rows.InvalidState)
             }
           },
@@ -378,9 +378,7 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
           native_file_monotonic_now(),
         ) {
         Ok(_) => ()
-        Err(LookupLimit("total_response_decoded_bytes")) =>
-          return Err(HttpResponseLimit)
-        Err(_) => return Err(SourceUnavailable)
+        Err(issue) => return Err(keyed_http_lookup_failure(issue))
       }
       if @rows.begin_charged_row_run_keyed_page(run, media_charge, rows)
         is Err(issue) {
@@ -393,13 +391,15 @@ fn[Issue] NativeLocalHttpSourceOriginal::keyed_content_reader(
           _ => return Err(SourceUnavailable)
         }
       }
-      guard current() &&
-        @host.finish_client_keyed_request_io(
+      guard current() else { return Err(SourceUnavailable) }
+      if @host.finish_client_keyed_request_io(
           input.request,
           native_file_monotonic_now(),
         )
-        is Ok(_) &&
-        @rows.finish_row_run(run) is Ok(_) else {
+        is Err(issue) {
+        return Err(keyed_http_lookup_failure(issue))
+      }
+      guard @rows.finish_row_run(run) is Ok(_) else {
         return Err(SourceUnavailable)
       }
       @rows.retain_keyed_row_run(run).map_err(_ => SourceUnavailable)

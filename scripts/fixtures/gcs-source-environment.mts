@@ -3,7 +3,7 @@ import {rowSourceCheckEnvironment} from '../../adapters/host-node/installed-row-
 import {gcsCollectionUploadMapping, prepareGcsCollectionTarget}
   from '../../adapters/connectors/gcs/host/gcs-collection-target.mjs';
 import {gcsUploadCatalogDeclaration} from '../../adapters/connectors/gcs/host/gcs-upload-declaration.mjs';
-import type {restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/host/gcs-source-declaration.mjs';
+import type {restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 
 type Provider = Parameters<typeof prepareGcsCollectionTarget>[0] &
   Parameters<typeof gcsUploadCatalogDeclaration>[0];

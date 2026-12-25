@@ -9,7 +9,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {sourceEnvironmentConstructionGeometry, sourceEnvironmentRetainedGeometry, sourceAuthoredViewConstructionGeometry}
   from '../../../host-node/installed-source-construction-geometry.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
-import {gcsFixtureReadLimits, prepareGcsSourceDeclarationInputs} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, prepareGcsSourceDeclarationInputs} from './gcs-source-declaration.fixture.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {contentCid} from '../../../host-node/local-account-config.mjs';
 import {prepareGcsCollectionTarget, gcsCollectionUploadMapping} from '../host/gcs-collection-target.mjs';

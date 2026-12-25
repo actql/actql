@@ -17,7 +17,7 @@ import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 import {checkInstalledGcsEffectProfile} from '../host/installed-gcs-effect.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
 import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
 import {approveDelete, deleteInNewProcess, openGcsHttps, openGcsLocal, providerHostname,
   redirectProviderSocket, type GcsHost} from './adopted-gcs-delete-process.fixture.mjs';

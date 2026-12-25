@@ -11,9 +11,6 @@ let gcs_max_provider_page_items : Int32 = 1000
 let gcs_max_object_name_bytes : Int32 = 1024
 
 ///|
-let gcs_file_listing_duration_ms : Int32 = 10000
-
-///|
 fn gcs_adopted_source_scope(
   profile : @local.InstalledHttpSourceProfile,
 ) -> Result[GcsSourceScope, @local.InstalledHttpSourceInstallationIssue] {
@@ -83,7 +80,6 @@ fn gcs_keyed_http_codec(
       request_headers: [("accept-encoding", "identity"), ("range", "")],
       response_headers,
     },
-    duration_ms: gcs_file_listing_duration_ms,
     verify_reference: wire => gcs_source_file_reference_valid(catalog, wire),
     prepare: (key, path) => {
       guard catalog.check_file_locator(key, path) &&
@@ -262,7 +258,7 @@ pub fn admit_gcs_registered_http_source(
     pages: size.pages,
     attempts: limits.requests,
     listing_bytes: limits.total_response_bytes,
-    duration_ms: gcs_file_listing_duration_ms,
+    duration_ms: @local.INSTALLED_HTTP_SOURCE_REQUEST_TIMEOUT_MS,
     path_bytes: gcs_max_object_name_bytes,
     page_bytes: limits.response_bytes,
   }
