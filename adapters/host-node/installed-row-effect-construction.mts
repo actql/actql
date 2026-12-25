@@ -281,8 +281,7 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
           body.command_id !== command.commandRef || selfCid !== command.commandCid ||
           cid(preimage) !== selfCid || body.connector_id !== connectorId ||
           !text(body.target?.resource_kind) ||
-          !Array.isArray(body.permissions) ||
-          Object.hasOwn(body, 'minimum_approval')) {
+          !Array.isArray(body.permissions)) {
         reject('InvalidInstalledRowEffectCommand');
       }
       return Object.freeze({...command, target: body.target.resource_kind,
