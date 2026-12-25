@@ -266,37 +266,59 @@ fn emit_requested_effect_stop_continuation(
       limits.max_nodes,
       limits.max_depth,
     )
-    @encode.begin_object(writer)
-    @encode.key(writer, "preview_cid")
-    @encode.string_value(writer, preview_cid)
-    @encode.key(writer, "provider")
-    @canonical.emit_value(provider, writer)
-    @encode.key(writer, "requested_stop")
-    @encode.begin_object(writer)
-    @encode.key(writer, "intent_cid")
-    @encode.string_value(writer, original.intent.cid)
-    @encode.end_object(writer)
-    @encode.key(writer, "run_definition_cid")
-    @encode.string_value(
+    emit_client_installed_effect_continuation(
       writer,
-      @publication.publication_contract_identity(original.definition),
-    )
-    if target is Some(value) {
-      @encode.key(writer, "target_read_binding")
-      @canonical.emit_value(value, writer)
-    }
-    @encode.key(writer, "unit_id")
-    @encode.string_value(
-      writer,
+      original.definition,
       client_effect_compilation_unit_id(original.allowed.compilation),
+      preview_cid,
+      value => @canonical.emit_value(provider, value),
+      target~,
+      requested_stop_cid=Some(original.intent.cid),
     )
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-installed-effect-continuation/0.1")
-    @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {
     _ => Err(Limit)
   }
+}
+
+///|
+/// The installed continuation envelope also identifies an original direct
+/// capture. Its provider value is supplied by the same captured Work.
+pub fn emit_client_installed_effect_continuation(
+  writer : @encode.Writer,
+  definition : @publication.PublicationContract,
+  unit_id : String,
+  preview_cid : String,
+  emit_provider : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
+  target~ : @canonical.CanonicalValue? = None,
+  requested_stop_cid~ : String? = None,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "preview_cid")
+  @encode.string_value(writer, preview_cid)
+  @encode.key(writer, "provider")
+  emit_provider(writer)
+  if requested_stop_cid is Some(cid) {
+    @encode.key(writer, "requested_stop")
+    @encode.begin_object(writer)
+    @encode.key(writer, "intent_cid")
+    @encode.string_value(writer, cid)
+    @encode.end_object(writer)
+  }
+  @encode.key(writer, "run_definition_cid")
+  @encode.string_value(
+    writer,
+    @publication.publication_contract_identity(definition),
+  )
+  if target is Some(value) {
+    @encode.key(writer, "target_read_binding")
+    @canonical.emit_value(value, writer)
+  }
+  @encode.key(writer, "unit_id")
+  @encode.string_value(writer, unit_id)
+  @encode.key(writer, "version")
+  @encode.string_value(writer, "actql-installed-effect-continuation/0.1")
+  @encode.end_object(writer)
 }
 
 ///|

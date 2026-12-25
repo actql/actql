@@ -162,6 +162,29 @@ pub fn NativePublicationRead::read_effect_review_continuation_wire(
 }
 
 ///|
+pub fn Store::stage_direct_effect_continuation_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _prepared : @run_host.ClientDirectEffectLedgerPlan,
+  _continuation : NativeDirectEffectContinuation,
+  _crypto : @signature.Library,
+  _key : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::read_direct_effect_continuation_wire(
+  _self : Self,
+  _anchor : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[String, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::prepare_effect_preview_custody(
   _self : Store,
   _identity : @publication.EffectPreviewIdentity,
@@ -373,9 +396,11 @@ pub fn Store::save_effect_capture_in_journal_write(
     ),
   ] = [],
   journal_owner~ : (String, String)? = None,
+  direct_owner~ : @run_host.ClientDirectEffectLedgerPlan? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   ignore(results)
   ignore(journal_owner)
+  ignore(direct_owner)
   Err(UnsupportedTarget)
 }
 

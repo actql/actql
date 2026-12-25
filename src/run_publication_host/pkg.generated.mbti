@@ -2815,6 +2815,8 @@ pub fn decode_native_client_run_journal_row_with_checkpoint_companion(Bytes, (Cl
 
 pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_effect_http_once(async () -> Result[@effect_application.EffectSendClaim[Ticket, Retained], Issue] noraise, (Ticket) -> @effect_application.EffectLedgerEntry, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32, Issue, async (Ticket, @connector_io.Receipt) -> Result[Recorded, Issue] noraise, (Ticket, Cause) -> Recorded, async (Ticket) -> Result[Observed, Issue] noraise, (Observed, @connector_io.HttpBodyReadIssue[Cause]) -> Recorded) -> Result[@effect_application.EffectSendClaim[Recorded, Retained], Issue]
 
+pub fn emit_client_installed_effect_continuation(@encode_core.Writer, @run_publication.PublicationContract, String, String, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, target? : @canonical_json.CanonicalValue?, requested_stop_cid? : String?) -> Unit raise @encode_core.EncodeFailure
+
 pub fn emit_client_run_execution_attempts(@encode_core.Writer, Array[ClientRunExecutionDecision]) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_prepared_client_program_definition(PreparedClientProgram, Int32, Int32, Int32) -> Result[String, ClientIdentityMaterialIssue]
@@ -4073,6 +4075,8 @@ pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOr
 
 pub fn read_client_confirmed_effect_capture_locator(ClientJournalPhysicalKey, ClientJournalPhysicalRow) -> ClientEffectCaptureLocator?
 
+pub fn[E] read_client_direct_effect_capture_identity(ClientRunJournalEncoding, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[(String, String), E]
+
 pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], ClientEffectWaitingBinding, fund_material_read? : ((Int64) -> Result[Unit, E])?, before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientEffectCheckpointOriginal?, E]
 
 pub fn[E] read_client_effect_material_journal_packet(String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, fund_workspace? : ((Int64) -> Result[Unit, E])?) -> Result[ClientEffectMaterialJournalPacket, E]
@@ -5321,6 +5325,7 @@ pub fn[E] ClientDirectEffectLedgerPlan::prepare_response(Self, FixedArray[@effec
 pub fn[E] ClientDirectEffectLedgerPlan::prepare_unknown(Self, FixedArray[@effect_application.EffectLedgerEntry], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Self?, ClientEffectDispatchWriteIssue[E]]
 pub fn ClientDirectEffectLedgerPlan::publication_definition(Self) -> @run_publication.PublicationContract
 pub fn ClientDirectEffectLedgerPlan::publication_guards(Self, ClientDirectEffectReceipts, @run_publication.EffectfulFinalRunEvidence) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
+pub fn ClientDirectEffectLedgerPlan::publication_request_scope(Self) -> String
 pub fn[E] ClientDirectEffectLedgerPlan::read_receipts(Self, @run_publication.EffectPreviewIdentity, FixedArray[FixedArray[ClientEffectDispatchClaim]], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientDirectEffectReceipts, ClientEffectDispatchWriteIssue[E]]
 
 pub struct ClientDirectEffectPredecessor {

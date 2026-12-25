@@ -308,7 +308,26 @@ pub fn Store::save_effect_capture_in_journal_write(
     ),
   ] = [],
   journal_owner~ : (String, String)? = None,
+  direct_owner~ : @run_host.ClientDirectEffectLedgerPlan? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  let owner : EffectResultJournalOwner? = match (journal_owner, direct_owner) {
+    (Some((run_key, checkpoint)), None) =>
+      Some({ run_key, capture: CheckpointCapture(checkpoint), })
+    (None, Some(plan)) => {
+      guard @publication.publication_contract_identity(
+          plan.publication_definition(),
+        ) ==
+        @publication.effect_capture_holding_run_definition_cid(binding) else {
+        return Err(StateCollision)
+      }
+      Some({
+        run_key: plan.publication_request_scope(),
+        capture: DirectCapture(plan.anchor_cid),
+      })
+    }
+    (None, None) => None
+    (Some(_), Some(_)) => return Err(InvalidConfiguration)
+  }
   self
   .prepare_effect_capture_custody_in_scope(binding, crypto, key)
   .bind(child => {
@@ -319,9 +338,7 @@ pub fn Store::save_effect_capture_in_journal_write(
     }
     retain(child)
     for (snapshot, ordering, codec) in results {
-      guard journal_owner is Some(owner) else {
-        return Err(InvalidConfiguration)
-      }
+      guard owner is Some(owner) else { return Err(InvalidConfiguration) }
       match
         child.persist_result_in_scope(write, owner, snapshot, ordering, codec) {
         Ok(_) => ()
@@ -665,12 +682,21 @@ fn NativePublicationRead::read_effect_review_wire(
   key : Bytes,
   fund : (PrivateEvidenceCustodyConstruction) -> Bool,
   projection_cid~ : String? = None,
+  reservation~ : String? = None,
 ) -> Result[String?, NativePublicationStoreIssue] {
   guard read.live else { return Err(InvalidConfiguration) }
   let header = match read.rows.observe_body_extent(namespace_name, holding) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Database(issue))
+  }
+  if reservation is Some(reservation) {
+    match read.rows.read_capacity("publication_payload", reservation) {
+      Ok(usage) if usage.reserved_bytes == header.body_bytes &&
+        usage.reserved_objects == 1L => ()
+      Ok(_) | Err(@sqlite.NotFound) => return Err(StateCollision)
+      Err(issue) => return Err(Database(issue))
+    }
   }
   guard header.revision == 0L &&
     header.body_bytes <= maximum.min(read.store.max_record_bytes).to_int64() &&
@@ -697,6 +723,92 @@ fn NativePublicationRead::read_effect_review_wire(
     projection_cid~,
   )
   .map(value => Some(value))
+}
+
+///|
+/// Stage the continuation with the original Prepared ledger. The caller owns
+/// the transaction and can lend a send only after its Write and Read return.
+pub fn Store::stage_direct_effect_continuation_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  prepared : @run_host.ClientDirectEffectLedgerPlan,
+  continuation : NativeDirectEffectContinuation,
+  crypto : @signature.Library,
+  key : Bytes,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.with_borrowed_journal_write(write, rows => {
+    guard physical_equal(self, continuation._retained_store) &&
+      prepared.matches_continuation(continuation.cid) else {
+      return Err(DigestMismatch)
+    }
+    let anchor = prepared.anchor_cid
+    let envelope = match
+      crypto.seal_private_evidence(
+        key,
+        "continuation_record",
+        anchor,
+        continuation._retained_plain,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(PrivateEvidence(issue))
+    }
+    guard envelope.length() <= self.max_record_bytes else {
+      return Err(InvalidConfiguration)
+    }
+    let extent = envelope.length().to_int64()
+    match
+      rows.reserve_capacity_in_transaction(
+        "publication_payload",
+        "effect-continuation:" + anchor,
+        extent,
+        1L,
+        self.capacity_bytes,
+        self.max_objects,
+      ) {
+      Ok(true) => ()
+      Ok(false) => return Err(StateCollision)
+      Err(issue) => return Err(Database(issue))
+    }
+    rows
+    .insert_with_body_extent(
+      "effect_continuation_custody", anchor, envelope, extent,
+    )
+    .map(_ => ())
+    .map_err(issue => Database(issue))
+  })
+}
+
+///|
+/// Read the private continuation under the exact direct anchor. The caller
+/// still admits the decoded continuation and Preview against the Run ledger.
+pub fn NativePublicationRead::read_direct_effect_continuation_wire(
+  self : Self,
+  anchor : String,
+  crypto : @signature.Library,
+  key : Bytes,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[String, NativePublicationStoreIssue] {
+  guard @publication.valid_contract_cid(anchor) else {
+    return Err(InvalidConfiguration)
+  }
+  self
+  .read_effect_review_wire(
+    "effect_continuation_custody",
+    anchor,
+    "continuation_record",
+    anchor,
+    self.store.max_record_bytes,
+    crypto,
+    key,
+    fund,
+    reservation=Some("effect-continuation:" + anchor),
+  )
+  .bind(wire => {
+    match wire {
+      Some(value) => Ok(value)
+      None => Err(Database(@sqlite.NotFound))
+    }
+  })
 }
 
 ///|

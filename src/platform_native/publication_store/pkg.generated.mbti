@@ -142,6 +142,9 @@ pub fn NativeCarrierSnapshotStage::release(Self) -> Result[Unit, NativePublicati
 pub fn NativeCarrierSnapshotStage::release_confirmed(Self) -> Bool
 pub fn NativeCarrierSnapshotStage::seal(Self, String, Int32) -> Result[Unit, NativePublicationStoreIssue]
 
+type NativeDirectEffectContinuation
+pub fn NativeDirectEffectContinuation::cid(Self) -> String
+
 pub struct NativeEffectCatalogResponse {
   catalog : @catalog.CatalogObservation
   use_cid : String
@@ -217,6 +220,7 @@ pub fn NativePublicationRead::model_entered_raw_read_construction(Self, @run_pub
 pub fn NativePublicationRead::model_settlement_restore_construction(Self, @run_publication.PublicationContract, String, String, String, ModelSettlementReadRole, String) -> Result[(ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_captured_model_source(Self, @run_publication.PublicationContract, Int32, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_checkpoint_review_holding(Self, String, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Bytes?, NativePublicationStoreIssue]
+pub fn NativePublicationRead::read_direct_effect_continuation_wire(Self, String, @signature.Library, Bytes, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[String, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_preview_original_bytes(Self, EffectPreviewReadExtent, @signature.Library, Bytes) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_preview_original_wire(Self, EffectPreviewReadExtent, @signature.Library, Bytes) -> Result[String, NativePublicationStoreIssue]
 pub fn NativePublicationRead::read_effect_result_payload(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.CapturedResultSnapshot, @run_publication.PublicationContract, String, @signature.Library, Bytes, @checkpoint_runtime.WireLimits) -> Result[@run_publication.CapturedResultSnapshot, NativePublicationStoreIssue]
@@ -426,6 +430,7 @@ pub fn Store::owns_exclusive_advisory_writer(Self) -> Bool
 pub fn Store::pending_result_writer_return(Self, String, String) -> (() -> Bool)?
 pub fn Store::prepare_captured_content_custody(Self, @run_publication.CapturedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_carrier_snapshot_stage(Self, @run_publication.PublicationContract, Int32, Int32) -> Result[NativeCarrierSnapshotStage, NativePublicationStoreIssue]
+pub fn Store::prepare_direct_effect_continuation(Self, String, (PrivateEvidenceCustodyConstruction) -> Bool) -> Result[NativeDirectEffectContinuation, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_capture_custody(Self, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes) -> Result[EffectCaptureCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_catalog_custody(Self, @catalog.CatalogObservation, @catalog.CatalogObservationBinding, String, String, Int32, Bytes, @catalog.DescribeLimits, @signature.Library, Bytes) -> Result[EffectCatalogCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_checkpoint_custody(Self, @checkpoint_runtime.SealedCheckpoint, String, String, @signature.Library, Bytes) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue]
@@ -472,12 +477,13 @@ pub fn Store::retire_answered_model_review_in_journal_write(Self, @sqlite.Native
 pub fn Store::retire_expired_model_review_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, @signature.Library, Bytes, (Int64) -> Bool, (Bytes, Bytes) -> @run_publication_host.ClientModelSavedReviewReference?) -> Result[@run_publication_host.ClientJournalPhysicalMutation, NativePublicationStoreIssue]
 pub fn Store::retire_terminal_effect_ciphertext_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, @run_publication.PublicationContract, @run_publication.PublicationContract, String, @signature.Library, Bytes, (PrivateEvidenceCustodyConstruction) -> Bool, String, (Int64) -> Bool, retain_review? : Bool) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::retry_pending_result_delivery_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
-pub fn Store::save_effect_capture_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes, (EffectCaptureCustody) -> Unit, results? : Array[(@run_publication.CapturedResultSnapshot, @run_publication.PublicationContract, String)], journal_owner? : (String, String)?) -> Result[Unit, NativePublicationStoreIssue]
+pub fn Store::save_effect_capture_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes, (EffectCaptureCustody) -> Unit, results? : Array[(@run_publication.CapturedResultSnapshot, @run_publication.PublicationContract, String)], journal_owner? : (String, String)?, direct_owner? : @run_publication_host.ClientDirectEffectLedgerPlan?) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::save_effect_checkpoint_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, String, String, @signature.Library, Bytes, (EffectCheckpointCustody) -> Unit) -> Result[@checkpoint_runtime.PersistedCheckpoint, NativePublicationStoreIssue]
 pub fn Store::save_effect_preview_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication.EffectPreviewIdentity, String, String, String, @signature.Library, Bytes, Int32, Int32, Int32, (EffectPreviewCustody) -> Unit) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::saved_generated_content_custody_construction_inventory(Self, Int32, @run_publication.StoredGeneratedContentReference) -> @execution_relation.PreparationRepresentationUnits?
 pub fn Store::select_committed_publication_store(Self, @run_publication_host.ClientLocalJournalInstallationOriginal, (UInt64, UInt64), String) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, NativePublicationStoreIssue]
 pub fn Store::stage_captured_model_sources_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication.PublicationContract, ArrayView[NativeModelWaitingSourceCapture], @signature.Library, Bytes, (Int64) -> Bool) -> Result[Unit, NativePublicationStoreIssue]
+pub fn Store::stage_direct_effect_continuation_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication_host.ClientDirectEffectLedgerPlan, NativeDirectEffectContinuation, @signature.Library, Bytes) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::stage_effect_checkpoint_review_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, @signature.Library, Bytes, (Int64) -> Bool) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::stage_model_captured_input_in_journal_write(Self, @sqlite.NativeStoreWrite, @run_publication_host.ClientModelCapturedInputReceipt, Bytes, @signature.Library, Bytes, (Int64) -> Bool) -> Result[@run_publication_host.ClientJournalPhysicalMutation, NativePublicationStoreIssue]
 pub fn Store::stage_model_waiting_holdings_in_journal_write(Self, @sqlite.NativeStoreWrite, @checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Bytes, @signature.Library, Bytes, (Int64) -> Bool, sources? : ArrayView[NativeModelWaitingSourceCapture]) -> Result[Array[@run_publication_host.ClientJournalPhysicalMutation], NativePublicationStoreIssue]

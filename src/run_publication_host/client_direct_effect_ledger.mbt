@@ -1134,6 +1134,14 @@ pub fn ClientDirectEffectLedgerPlan::publication_definition(
 }
 
 ///|
+/// The physical Run key of this direct capture. It conveys no dispatch right.
+pub fn ClientDirectEffectLedgerPlan::publication_request_scope(
+  self : Self,
+) -> String {
+  self.run_row.key
+}
+
+///|
 /// Compare the writer's physical Store binding with the Run's original.
 pub fn ClientDirectEffectLedgerPlan::matches_publication_binding(
   self : Self,
@@ -1178,6 +1186,35 @@ fn[E] read_direct_effect_preview(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   changed : E,
 ) -> Result[String?, E] {
+  read_direct_effect_capture_identity(run, read, changed).map(capture => {
+    Some(capture.1)
+  })
+}
+
+///|
+/// The direct capture anchor and its first Prepared entry's original Preview,
+/// both bound to the same claimed Run. This is a custody read only.
+pub fn[E] read_client_direct_effect_capture_identity(
+  run : ClientRunJournalEncoding,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[(String, String), E] {
+  guard run.checkpoint is None &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    run.effect_material_originals is Some(_) &&
+    run.publication_binding is Some(_) else {
+    return Err(changed)
+  }
+  read_direct_effect_capture_identity(run, read, changed)
+}
+
+///|
+fn[E] read_direct_effect_capture_identity(
+  run : ClientRunJournalEncoding,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  changed : E,
+) -> Result[(String, String), E] {
   let scope = client_request_scope_cid(run.request)
   let witness = match
     read("client_effect_custody", scope, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
@@ -1213,7 +1250,7 @@ fn[E] read_direct_effect_preview(
       original.state is @effect.Prepared else {
       return Err(changed)
     }
-    Ok(Some(original.effect_preview_cid))
+    Ok((anchor, original.effect_preview_cid))
   })
 }
 

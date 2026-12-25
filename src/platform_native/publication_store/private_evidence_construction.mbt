@@ -1,4 +1,36 @@
 ///|
+/// The measured private continuation remains borrowed from the same Store.
+/// It carries no Journal commit or physical permission.
+struct NativeDirectEffectContinuation {
+  _retained_store : Store
+  _retained_plain : Bytes
+  cid : String
+}
+
+///|
+pub fn NativeDirectEffectContinuation::cid(self : Self) -> String {
+  self.cid
+}
+
+///|
+pub fn Store::prepare_direct_effect_continuation(
+  self : Self,
+  wire : String,
+  fund : (PrivateEvidenceCustodyConstruction) -> Bool,
+) -> Result[NativeDirectEffectContinuation, NativePublicationStoreIssue] {
+  guard private_evidence_custody_wire_construction(wire) is Some(layout) &&
+    fund(layout) else {
+    return Err(InvalidConfiguration)
+  }
+  let plain = @utf8.encode(wire)
+  Ok({
+    _retained_store: self,
+    _retained_plain: plain,
+    cid: "sha256:" + @sha.hex(plain),
+  })
+}
+
+///|
 /// Construction DATA for the existing encrypted custody, not a reservation,
 /// disk quota, cryptographic key, physical acknowledgement or execution grant.
 /// Original wire/Run/Store/Library owners remain borrowed and separately backed.

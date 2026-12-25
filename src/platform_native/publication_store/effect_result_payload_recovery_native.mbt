@@ -5,32 +5,49 @@ const EFFECT_RESULT_OWNER_NAMESPACE = "effect_result_payload_owner"
 const EFFECT_RESULT_OWNER_FORMAT = "actql-native-effect-result-payload-owner/0.1"
 
 ///|
+const DIRECT_EFFECT_RESULT_OWNER_FORMAT = "actql-native-direct-effect-result-payload-owner/0.1"
+
+///|
+priv enum EffectResultCaptureOwner {
+  CheckpointCapture(String)
+  DirectCapture(String)
+}
+
+///|
+priv struct EffectResultJournalOwner {
+  run_key : String
+  capture : EffectResultCaptureOwner
+}
+
+///|
 priv struct EffectResultPayloadOwner {
   run_definition_cid : String
-  run_key : String
-  checkpoint_cid : String
+  journal : EffectResultJournalOwner
   request_cid : String
 }
 
 ///|
-// Persist before the allocator can create a file. The Store lock serializes
-// recovery with the whole original waiting transition, including its return.
-fn register_private_result_intent(
+// Persist the exact owner before the allocator can create a file.
+fn register_private_result_capture(
   write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
   run_definition_cid : String,
-  owner : (String, String),
+  owner : EffectResultJournalOwner,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let (run_key, checkpoint_cid) = owner
+  let { run_key, capture, } = owner
+  let (format, capture_cid) = match capture {
+    CheckpointCapture(cid) => (EFFECT_RESULT_OWNER_FORMAT, cid)
+    DirectCapture(cid) => (DIRECT_EFFECT_RESULT_OWNER_FORMAT, cid)
+  }
   guard @publication.valid_contract_cid(run_definition_cid) &&
     @publication.valid_contract_cid(run_key) &&
-    @publication.valid_contract_cid(checkpoint_cid) else {
+    @publication.valid_contract_cid(capture_cid) else {
     return Err(StateCollision)
   }
   let request_cid = @payload.publication_payload_request_identity(request)
   let generation = @payload.publication_payload_material_identity(request)
   let body = @utf8.encode(
-    "[\"\{EFFECT_RESULT_OWNER_FORMAT}\",\"\{run_definition_cid}\",\"\{run_key}\",\"\{checkpoint_cid}\",\"\{request_cid}\"]",
+    "[\"\{format}\",\"\{run_definition_cid}\",\"\{run_key}\",\"\{capture_cid}\",\"\{request_cid}\"]",
   )
   match write.insert(EFFECT_RESULT_OWNER_NAMESPACE, generation, body) {
     Ok(0L) => Ok(())
@@ -65,17 +82,24 @@ fn decode_effect_result_payload_owner(
     is Ok(cursor) &&
     @decode.elements(cursor) is Ok(fields) &&
     fields.length() == 5 &&
-    @decode.text(fields[0]) == Ok(EFFECT_RESULT_OWNER_FORMAT) &&
+    @decode.text(fields[0]) is Ok(format) &&
     @decode.text(fields[1]) is Ok(run_definition_cid) &&
     @decode.text(fields[2]) is Ok(run_key) &&
-    @decode.text(fields[3]) is Ok(checkpoint_cid) &&
+    @decode.text(fields[3]) is Ok(capture_cid) &&
     @decode.text(fields[4]) is Ok(request_cid) &&
-    [run_definition_cid, run_key, checkpoint_cid, request_cid].all(
+    [run_definition_cid, run_key, capture_cid, request_cid].all(
       @publication.valid_contract_cid,
     ) else {
     return None
   }
-  Some({ run_definition_cid, run_key, checkpoint_cid, request_cid, })
+  let capture = match format {
+    value if value == EFFECT_RESULT_OWNER_FORMAT =>
+      CheckpointCapture(capture_cid)
+    value if value == DIRECT_EFFECT_RESULT_OWNER_FORMAT =>
+      DirectCapture(capture_cid)
+    _ => return None
+  }
+  Some({ run_definition_cid, journal: { run_key, capture, }, request_cid, })
 }
 
 ///|
@@ -137,10 +161,11 @@ fn decode_private_effect_run(
 }
 
 ///|
-fn private_result_checkpoint_visible(
+fn private_result_capture_visible(
   store : Store,
   read : @sqlite.NativeStoreRead,
   owner : EffectResultPayloadOwner,
+  generation : String,
   quote : ((@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   // The exact Native Run row can include the publication and effect
@@ -152,7 +177,7 @@ fn private_result_checkpoint_visible(
     read_publication_bounded_row(
       read,
       "client_runs",
-      owner.run_key,
+      owner.journal.run_key,
       if quote is None {
         maximum.min(ordinary)
       } else {
@@ -160,7 +185,11 @@ fn private_result_checkpoint_visible(
       },
     ) {
     Ok(value) => value
-    Err(@sqlite.NotFound) => return Ok(false)
+    Err(@sqlite.NotFound) =>
+      return match owner.journal.capture {
+        CheckpointCapture(_) => Ok(false)
+        DirectCapture(_) => Err(StateCollision)
+      }
     // Cleanup-only Store access cannot fund a larger decode. Keep the
     // exact durable owner for the observation original; absence of a
     // decoded checkpoint is no evidence that retirement is safe.
@@ -172,11 +201,31 @@ fn private_result_checkpoint_visible(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @run_host.client_request_scope_cid(run.request) == owner.run_key &&
+  guard @run_host.client_request_scope_cid(run.request) == owner.journal.run_key &&
     @publication.publication_contract_identity(run.definition) ==
     owner.run_definition_cid else {
     return Err(StateCollision)
   }
+  match owner.journal.capture {
+    CheckpointCapture(checkpoint_cid) =>
+      private_result_checkpoint_visible(run, checkpoint_cid)
+    DirectCapture(anchor) =>
+      private_result_direct_capture_visible(
+        store,
+        read,
+        run,
+        anchor,
+        owner.request_cid,
+        generation,
+      )
+  }
+}
+
+///|
+fn private_result_checkpoint_visible(
+  run : @run_host.ClientRunJournalEncoding,
+  checkpoint_cid : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
   guard run.checkpoint is Some(wire) else { return Ok(false) }
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 65536,
@@ -205,8 +254,9 @@ fn private_result_checkpoint_visible(
     @decode.lookup(checkpoint_record, "checkpoint") is Some(checkpoint) &&
     @decode.text(checkpoint) is Ok(checkpoint_wire) &&
     @checkpoint.admit_checkpoint_wire(checkpoint_wire, limits) is Ok(artifact) &&
-    artifact.checkpoint_cid == owner.checkpoint_cid &&
-    artifact.checkpoint.run_definition_cid() == Some(owner.run_definition_cid) &&
+    artifact.checkpoint_cid == checkpoint_cid &&
+    artifact.checkpoint.run_definition_cid() ==
+    Some(@publication.publication_contract_identity(run.definition)) &&
     @decode.lookup(checkpoint_record, "state") is Some(state) &&
     @decode.text(state) is Ok(state_wire) &&
     @checkpoint.admit_run_state_wire(state_wire, limits) is Ok(observed) &&
@@ -218,6 +268,86 @@ fn private_result_checkpoint_visible(
     Preparing | Running | WaitingCheckpoint | Resuming | NeedsReconciliation =>
       Ok(true)
   }
+}
+
+///|
+/// An unpublished direct capture owns its payload through the original Run
+/// and durable ledger. Release requires the same capture in a committed index.
+fn private_result_direct_capture_visible(
+  store : Store,
+  read : @sqlite.NativeStoreRead,
+  run : @run_host.ClientRunJournalEncoding,
+  anchor : String,
+  request_cid : String,
+  generation : String,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  let capture = @run_host.read_client_direct_effect_capture_identity(
+    run,
+    (table, key, bound) => {
+      match read_publication_bounded_row(read, table, key, bound) {
+        Ok(row) => Ok(Some({ key, revision: row.revision, body: row.body, }))
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(NativePublicationStoreIssue::Database(issue))
+      }
+    },
+    StateCollision,
+  )
+  let preview = match capture {
+    Ok((original, preview)) if original == anchor => preview
+    Ok(_) => return Err(StateCollision)
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.run_definition_namespace(run.definition)
+    is Some(namespace_id) &&
+    @publication.effect_computation_record_holding_cid(
+      run.definition,
+      store.authority_cid,
+    )
+    is Some(holding) else {
+    return Err(StateCollision)
+  }
+  let index = match
+    store.inspect_committed_publication_in_scope(
+      read,
+      namespace_id,
+      @run_host.client_request_authority_scope_cid(run.request),
+      @publication.publication_contract_identity(run.definition),
+      store.max_record_bytes.min(65536),
+      4096,
+      64,
+    ) {
+    Ok(None) => return Ok(true)
+    Ok(Some(index)) => index
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.public_index_run_observation_cids(index)
+    is Ok((receipt_cid, captured)) else {
+    return Err(StateCollision)
+  }
+  let receipt = match
+    store.read_publication_contract_in_scope(read, "run_receipt", receipt_cid) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.saved_file_final_receipt_matches(
+    receipt, preview, captured,
+  ) else {
+    return Err(StateCollision)
+  }
+  let payload = match load_record(read, generation) {
+    Ok(value) => @payload.publication_payload_record_request(value)
+    Err(issue) => return Err(issue)
+  }
+  guard @payload.publication_payload_request_identity(payload) == request_cid &&
+    effect_result_payload_generation(
+      holding,
+      captured,
+      @payload.publication_payload_request_result_definition(payload),
+    ) ==
+    generation else {
+    return Err(StateCollision)
+  }
+  Ok(false)
 }
 
 ///|
@@ -239,9 +369,13 @@ fn reclaim_private_result_intent(
     decode_effect_result_payload_owner(row.body) is Some(owner) else {
     return Err(StateCollision)
   }
-  if exact_owner is Some(expected) &&
-    (owner.run_definition_cid, owner.run_key, owner.checkpoint_cid) != expected {
-    return Err(StateCollision)
+  if exact_owner is Some((definition, run_key, checkpoint)) {
+    guard owner.run_definition_cid == definition &&
+      owner.journal.run_key == run_key &&
+      owner.journal.capture is CheckpointCapture(cid) &&
+      cid == checkpoint else {
+      return Err(StateCollision)
+    }
   }
   match load_record(write.read_access(), generation) {
     Ok(record) => {
@@ -293,7 +427,7 @@ fn recover_private_effect_results(
       decode_effect_result_payload_owner(row.body) is Some(owner) else {
       return Err(StateCollision)
     }
-    match private_result_checkpoint_visible(store, read, owner, quote) {
+    match private_result_capture_visible(store, read, owner, row.key, quote) {
       Ok(true) => ()
       Err(issue) => return Err(issue)
       Ok(false) =>
