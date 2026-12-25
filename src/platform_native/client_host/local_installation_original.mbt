@@ -9,11 +9,6 @@ priv suberror LocalInstallationJournalStop {
 }
 
 ///|
-priv suberror LocalInstallationPreparationStop {
-  LocalInstallationPreparationStop(NativeLocalSalesforcePreparationIssue)
-}
-
-///|
 // These are additions to the existing private Host journal and its bounded
 // settings capacity. Missing witnesses never authorize installation bootstrap.
 fn initialize_local_installation_originals(
@@ -484,20 +479,6 @@ fn NativeLocalHostConnection::installation_custody(
 }
 
 ///|
-// Installation persistence and lookup collect the same current facts under
-// the existing journal lock. No Bool or public CID substitutes for live Work.
-fn NativeLocalSalesforcePreparationBinding::installation_current_locked(
-  self : NativeLocalSalesforcePreparationBinding,
-  target : NativeClientLocalPreparationTarget,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let before = self.host.journal.publication_read_locked
-  self.host.journal.publication_read_locked = true
-  let result = self.require_target(target)
-  self.host.journal.publication_read_locked = before
-  result.map_err(_ => AuthorizationDenied)
-}
-
-///|
 // The storage transaction is shared by append and restore. Only the public
 // binding supplies its original opaque Work/read check; custody alone is not
 // operational authorization and never issues a grant or enters HTTP.
@@ -650,104 +631,4 @@ fn NativeLocalHostConnection::installation_original_locked(
   } catch {
     LocalInstallationJournalStop(issue) => Err(issue)
   }
-}
-
-///|
-fn NativeLocalSalesforcePreparationBinding::original_installation(
-  self : NativeLocalSalesforcePreparationBinding,
-  target : NativeClientLocalPreparationTarget,
-  setting_name : String,
-  adopt : Bool,
-) -> Result[
-  @credential_resource.NativeLocalPreparationCredentialInstallation,
-  NativeLocalSalesforcePreparationIssue,
-] {
-  try {
-    self
-    .require_target(target)
-    .map_err(issue => LocalInstallationPreparationStop(issue))
-    .unwrap_or_error()
-    guard self.host.session.settings.files
-      .iter()
-      .find_first(file => file.name == setting_name)
-      is Some(file) else {
-      return Err(ForeignInstallation)
-    }
-    let selection = local_preparation_installation_selection(file.body)
-      .map_err(issue => NativeLocalSalesforcePreparationIssue::Adoption(issue))
-      .map_err(issue => LocalInstallationPreparationStop(issue))
-      .unwrap_or_error()
-    if selection.provider_file != self.file.name ||
-      self.host.session.settings.files.any(value => {
-        value.name == selection.credential_file
-      }) ||
-      selection.credential_file == self.host.session.source_name {
-      return Err(ForeignInstallation)
-    }
-    let projection = self.host.journal
-      .transaction(() => {
-        self.host.installation_original_locked(
-          file,
-          self.file,
-          selection,
-          adopt,
-          () => self.installation_current_locked(target),
-          operations=standalone_journal_access(self.host.database),
-        )
-      })
-      .map_err(issue => NativeLocalSalesforcePreparationIssue::Journal(issue))
-      .map_err(issue => LocalInstallationPreparationStop(issue))
-      .unwrap_or_error()
-    // Commit/ACK loss never creates a replacement original. A final current
-    // check precedes returning the opaque file to existing transport assembly.
-    self
-    .require_target(target)
-    .map_err(issue => LocalInstallationPreparationStop(issue))
-    .unwrap_or_error()
-    Ok({
-      operation: {
-        resource_origin: self.selection.resource_origin,
-        operation: "salesforce:record:observe",
-        path: @catalog.local_target_read_request_path(target.request),
-        // The real original basename is metadata only; the Local hook exclusively
-        // opens the opaque file. Remote/Resume secret path semantics are unchanged.
-        credential: SecretFile(selection.credential_file),
-        verb: @http.Get,
-        max_request_bytes: 0,
-        request_headers: None,
-        response_headers: None,
-      },
-      file: projection,
-    })
-  } catch {
-    LocalInstallationPreparationStop(issue) => Err(issue)
-  }
-}
-
-///|
-/// Explicitly persist one original selected installation before acknowledging
-/// it. Repetition reuses authenticated bytes; it does not issue or use a grant.
-pub fn NativeLocalSalesforcePreparationBinding::adopt_credential_installation(
-  self : NativeLocalSalesforcePreparationBinding,
-  target : NativeClientLocalPreparationTarget,
-  installation_setting : String,
-) -> Result[
-  @credential_resource.NativeLocalPreparationCredentialInstallation,
-  NativeLocalSalesforcePreparationIssue,
-] {
-  self.original_installation(target, installation_setting, true)
-}
-
-///|
-/// Restore only authenticated original custody under current Work/read policy.
-/// Missing/changed material is refusal; no stat-based adoption or send occurs.
-pub fn NativeLocalSalesforcePreparationBinding::restore_credential_installation(
-  self : NativeLocalSalesforcePreparationBinding,
-  target : NativeClientLocalPreparationTarget,
-  installation_setting : String,
-) -> Result[
-  @credential_resource.NativeLocalPreparationCredentialInstallation,
-  NativeLocalSalesforcePreparationIssue,
-] {
-  self.original_installation(target, installation_setting, false)
 }

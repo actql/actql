@@ -1,4 +1,33 @@
 ///|
+// This is request matching only, never an operational authorization. The
+// opaque acknowledgement below separately checks live Work and current Owner
+// authority. Credential use identity/lifetime/revocation remain with its Owner.
+fn local_preparation_credential_request_matches(
+  grant : @credential.LocalPreparationCredentialGrant,
+  authorization : @credential_resource.NativeLocalPreparationCredentialAuthorization,
+) -> Bool {
+  let scope = @credential.local_preparation_credential_grant_scope(grant)
+  if authorization.grant_cid !=
+    @credential.local_preparation_credential_grant_cid(grant) ||
+    authorization.scope != scope {
+    return false
+  }
+  // This live preparation acknowledgement is not a post-closure lookup or
+  // response disclosure permit. Those use their own current read authority.
+  match (authorization.stage, authorization.use_cid) {
+    ("claim", None) => ()
+    ("send", Some(cid)) if !cid.is_empty() => ()
+    _ => return false
+  }
+  guard authorization.request is Some(request) else { return false }
+  request.verb is @http.Get &&
+  request.path == scope.request_path &&
+  request.body.length() == 0 &&
+  scope.request_method == "GET" &&
+  scope.operation == "salesforce:record:observe"
+}
+
+///|
 // Authored identity-only material. No Host, started Work, installation, grant
 // adoption ACK or physical credential service is fabricated by this fixture.
 fn preparation_callback_fixture() -> (

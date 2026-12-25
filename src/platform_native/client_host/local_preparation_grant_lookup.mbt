@@ -12,23 +12,6 @@ pub(all) enum NativeLocalPreparationGrantLookup {
 }
 
 ///|
-/// Retain this exact original before invoking adoption. This serializes only
-/// the existing bounded original packet; it does not commit or issue anything.
-pub fn NativeLocalPreparationGrantOperation::reference_record(
-  self : NativeLocalPreparationGrantOperation,
-) -> Result[Bytes, NativeLocalSalesforcePreparationIssue] {
-  match self.require_current() {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  let packet = match local_grant_original_packet(self.original) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
-  self.require_current().map(_ => packet)
-}
-
-///|
 /// Validate identity through the same original packet/intent/grant reader.
 /// No authorization, journal mutation or physical entry is inferred from it.
 pub fn admit_native_local_preparation_grant_reference(

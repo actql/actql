@@ -9,22 +9,6 @@ priv struct NativeLocalPreparationOriginalTarget {
 }
 
 ///|
-fn NativeLocalPreparationGrantOperation::original_target_material(
-  self : NativeLocalPreparationGrantOperation,
-) -> Result[
-  NativeLocalPreparationOriginalTarget,
-  NativeLocalSalesforcePreparationIssue,
-] {
-  self
-  .require_current()
-  .map(_ => {
-    resource: self.provider.resource,
-    provider_file_name: self.provider.file.name,
-    provider_selection_cid: self.provider.file.content_cid,
-  })
-}
-
-///|
 // Borrow existing checked strings until the original bucket is reserved.
 // The payload is bounded before authentication; the envelope retains the
 // existing setting codec bound and uses the original private epoch key.
@@ -194,28 +178,4 @@ fn NativeLocalHostConnection::lookup_preparation_target_original_locked(
     Err(@sqlite.NotFound) => Ok(None)
     Err(issue) => Err(Physical(issue))
   }
-}
-
-///|
-// This comparison reuses authenticated original metadata. It obtains no
-// replacement target, grant, HTTP client, secret or issuer issue permission.
-fn NativeLocalPreparationGrantOperation::require_original_target_locked(
-  self : NativeLocalPreparationGrantOperation,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let target = match
-    self.provider.host.lookup_preparation_target_original_locked(
-      self.provider.crypto,
-      self.original,
-      operations=standalone_journal_access(self.provider.host.database),
-    ) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(CustodyLost)
-    Err(issue) => return Err(issue)
-  }
-  if target.resource != self.provider.resource ||
-    target.provider_file_name != self.provider.file.name ||
-    target.provider_selection_cid != self.provider.file.content_cid {
-    return Err(ChangedIntent)
-  }
-  self.require_current_locked()
 }

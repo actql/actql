@@ -1,4 +1,20 @@
 ///|
+// Caller holds the existing Run journal transaction and has admitted its
+// variant-specific operational fence. All grant variants share this bounded
+// immutable append, issuance witness and exact per-Run reservation.
+fn NativeLocalCredentialIssuerBinding::append_grant_original_locked(
+  self : NativeLocalCredentialIssuerBinding,
+  original : NativeLocalGrantOriginal,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+  target~ : NativeLocalPreparationOriginalTarget? = None,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if original.grant is SigningGrant(_) {
+    return Err(AuthorizationDenied)
+  }
+  self.append_owned_grant_original_locked(original, current, target~)
+}
+
+///|
 // Storage-only setup. The issuer setting provides an existing selected-file
 // original for codec/custody tests; it is not a live Salesforce installation,
 // checked Work token, Provider read authorization or operational grant ACK.

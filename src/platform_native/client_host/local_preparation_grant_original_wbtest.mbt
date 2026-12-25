@@ -1,4 +1,24 @@
 ///|
+// Trusted checked-request/credential installation assembly remains required
+// before this private storage seam is exposed through the CLI. It stores an
+// explicitly authorized original, never an automatic read or mutation grant.
+fn local_preparation_grant_original(
+  crypto : @crypto.Library,
+  operation_id : String,
+  request : @host.ClientRequestIdentity,
+  issuer_selection_cid : String,
+  grant : @credential.LocalPreparationCredentialGrant,
+) -> Result[NativeLocalGrantOriginal, NativeClientRunJournalIssue] {
+  local_owned_grant_original(
+    crypto,
+    operation_id,
+    request,
+    issuer_selection_cid,
+    PreparationGrant(grant),
+  )
+}
+
+///|
 // Storage-only fixture, not a started checked Effect Work or Provider permit.
 // Production append separately requires its unforgeable original Work fence.
 fn local_preparation_storage_original(

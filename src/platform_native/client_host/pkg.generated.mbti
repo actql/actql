@@ -2828,7 +2828,6 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(Self, NativeLocalS
 pub fn NativeLocalHostConnection::bind_result_read_policy(Self, @signature.Library, String, String, String) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue]
 pub fn NativeLocalHostConnection::bind_run_policy_profile(Self, @signature.Library, String, String, String, String, String, String, String) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::bind_run_policy_profile_for_read(Self, @signature.Library, String, String, String, String, String) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue]
-pub fn NativeLocalHostConnection::bind_salesforce_preparation(Self, @signature.Library, String, String, String, NativeClientEffectPreparationFence) -> Result[NativeLocalSalesforcePreparationBinding, NativeLocalSalesforcePreparationIssue]
 pub fn NativeLocalHostConnection::bind_submitted_effect_original_materials(Self, @signature.Library, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double) -> Result[@run_publication_host.ClientEffectRunMaterials, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::bind_upgraded_run_policy(Self, @signature.Library, String, String, String, String) -> Result[NativeLocalRunPolicyBinding?, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::check_binding(Self) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -3608,20 +3607,10 @@ pub(all) struct NativeLocalPolicyUpgradeReceipt {
   profile_cid : String
 }
 
-type NativeLocalPreparationGrantAcknowledgement
-pub fn NativeLocalPreparationGrantAcknowledgement::authorize_credential_request(Self, @credential_resource.NativeLocalPreparationCredentialAuthorization) -> Result[Unit, NativeLocalSalesforcePreparationIssue]
-pub fn NativeLocalPreparationGrantAcknowledgement::credential_authorizer(Self) -> (@credential_resource.NativeLocalPreparationCredentialAuthorization) -> Bool
-pub fn NativeLocalPreparationGrantAcknowledgement::grant(Self) -> Result[@remote_credential.LocalPreparationCredentialGrant, NativeLocalSalesforcePreparationIssue]
-pub fn NativeLocalPreparationGrantAcknowledgement::open_preparation_transport(Self, @http_client.Client, @publication_store.Store, String, String) -> Result[NativeLocalPreparationTransport, NativeLocalPreparationTransportIssue]
-
 pub(all) enum NativeLocalPreparationGrantLookup {
   RetainedOriginal
   UnresolvedOriginal
 }
-
-type NativeLocalPreparationGrantOperation
-pub fn NativeLocalPreparationGrantOperation::operation_cid(Self) -> String
-pub fn NativeLocalPreparationGrantOperation::reference_record(Self) -> Result[Bytes, NativeLocalSalesforcePreparationIssue]
 
 type NativeLocalPreparationGrantReference
 pub fn NativeLocalPreparationGrantReference::matches_original_request(Self, @run_publication_host.ClientRequestIdentity) -> Bool
@@ -3638,15 +3627,6 @@ pub(all) enum NativeLocalPreparationRawReadIssue {
 type NativeLocalPreparationRawReader
 pub fn NativeLocalPreparationRawReader::authorize_return(Self, String) -> Result[Unit, NativeLocalPreparationRawReadIssue]
 pub fn NativeLocalPreparationRawReader::lookup(Self, String) -> Result[@credential_resource.NativeLocalPreparationRawRecovery, NativeLocalPreparationRawReadIssue]
-
-type NativeLocalPreparationTransport
-pub fn NativeLocalPreparationTransport::lookup_raw_observation(Self, String) -> Result[@credential_resource.NativeLocalPreparationRawRecovery, NativeLocalPreparationTransportIssue]
-pub fn NativeLocalPreparationTransport::observe(Self, String) -> Result[@credential_resource.NativeCredentialResponse, NativeLocalPreparationTransportIssue]
-
-pub(all) enum NativeLocalPreparationTransportIssue {
-  Preparation(NativeLocalSalesforcePreparationIssue)
-  Resource(@credential_resource.NativeCredentialResourceIssue)
-}
 
 pub(all) struct NativeLocalPreparedSubmission {
   authority : NativeLocalSubmissionAuthority
@@ -4064,13 +4044,6 @@ pub(all) enum NativeLocalRuntimeSubmission {
   Accepted
   Pending((@run_publication_host.ClientLocalProductAssets, @client_local_host.ClientInstalledSequenceContracts)?)
 }
-
-type NativeLocalSalesforcePreparationBinding
-pub fn NativeLocalSalesforcePreparationBinding::adopt_credential_installation(Self, NativeClientLocalPreparationTarget, String) -> Result[@credential_resource.NativeLocalPreparationCredentialInstallation, NativeLocalSalesforcePreparationIssue]
-pub fn NativeLocalSalesforcePreparationBinding::adopt_grant_operation(Self, NativeLocalPreparationGrantOperation) -> Result[NativeLocalPreparationGrantAcknowledgement, NativeLocalSalesforcePreparationIssue]
-pub fn NativeLocalSalesforcePreparationBinding::catalog_binding(Self, String) -> Result[@catalog.LocalCatalogObservationBinding, NativeLocalSalesforcePreparationIssue]
-pub fn NativeLocalSalesforcePreparationBinding::prepare_grant_operation(Self, NativeClientLocalPreparationTarget, String, String, String) -> Result[NativeLocalPreparationGrantOperation, NativeLocalSalesforcePreparationIssue]
-pub fn NativeLocalSalesforcePreparationBinding::restore_credential_installation(Self, NativeClientLocalPreparationTarget, String) -> Result[@credential_resource.NativeLocalPreparationCredentialInstallation, NativeLocalSalesforcePreparationIssue]
 
 pub(all) enum NativeLocalSalesforcePreparationIssue {
   InvalidSelection

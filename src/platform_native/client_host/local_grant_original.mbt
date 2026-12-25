@@ -956,22 +956,6 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
 }
 
 ///|
-// Caller holds the existing Run journal transaction and has admitted its
-// variant-specific operational fence. All grant variants share this bounded
-// immutable append, issuance witness and exact per-Run reservation.
-fn NativeLocalCredentialIssuerBinding::append_grant_original_locked(
-  self : NativeLocalCredentialIssuerBinding,
-  original : NativeLocalGrantOriginal,
-  current : () -> Result[Unit, NativeClientRunJournalIssue],
-  target~ : NativeLocalPreparationOriginalTarget? = None,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if original.grant is SigningGrant(_) {
-    return Err(AuthorizationDenied)
-  }
-  self.append_owned_grant_original_locked(original, current, target~)
-}
-
-///|
 // Variant-specific opaque callers establish their own operational fence. This
 // is the same immutable append/counter/reservation Owner, not another issuer.
 fn NativeLocalCredentialIssuerBinding::append_owned_grant_original_locked(
