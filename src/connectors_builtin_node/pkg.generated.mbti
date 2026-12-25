@@ -7298,12 +7298,6 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded__js(@r
 
 pub fn strategy_committed_publication_finalization_action(@run_publication.PublicationContract?) -> Int32
 
-pub fn strategy_credential_authentication_operation_check(@remote_credential.CredentialAuthenticationOperation[OriginalCredentialAuthenticationMaterial], @remote_credential.CredentialAuthenticationRequest[OriginalCredentialAuthenticationMaterial], @remote_credential.RemoteCredentialUse, @remote_credential.RemoteCredentialUse, OriginalCredentialAuthenticationMaterial, String, String, String, Bytes, Int64) -> Unit raise NodeHostFailure
-
-pub fn strategy_credential_authentication_request(@remote_credential.RemoteCredentialUse, @remote_credential.RemoteCredentialGrant, OriginalCredentialAuthenticationMaterial, String, String, String, Bytes, Int32, Int64) -> @remote_credential.CredentialAuthenticationRequest[OriginalCredentialAuthenticationMaterial] raise NodeHostFailure
-
-pub fn strategy_credential_authentication_use_bind(@remote_credential.CredentialAuthenticationRequest[OriginalCredentialAuthenticationMaterial], @remote_credential.RemoteCredentialUse, @remote_credential.RemoteCredentialUse, OriginalCredentialAuthenticationMaterial, String, String, String, Bytes, Int64) -> @remote_credential.CredentialAuthenticationOperation[OriginalCredentialAuthenticationMaterial] raise NodeHostFailure
-
 pub fn strategy_delivery_failure_terminal_action(Bool) -> Int32
 
 pub fn strategy_delivery_record_retry_action(Int32, Int32) -> Int32
@@ -11256,8 +11250,6 @@ type NodeWaitState
 
 #external
 pub type OAuthHostValue
-
-type OriginalCredentialAuthenticationMaterial
 
 type OriginalModelJournalReference
 

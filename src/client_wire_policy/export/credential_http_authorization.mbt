@@ -1,13 +1,9 @@
 ///|
 #export_name("credentialHttpAuthorizationHeaders")
 pub fn credential_http_authorization_headers(
-  authentication_form : Bool,
   presentation : String,
   secret : String,
 ) -> FixedArray[FixedArray[String]] {
-  if authentication_form {
-    return []
-  }
   let selection : @http.RestAuth = match presentation {
     "bearer" => @http.rest_bearer_auth()
     "kintone-api-token" => @http.rest_auth("x-cybozu-api-token", "").unwrap()

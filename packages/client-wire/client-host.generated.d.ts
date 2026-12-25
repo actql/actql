@@ -2395,7 +2395,7 @@ export declare function ownerCursorTime(expiry: number, now: () => number): 'cur
 export declare function acceptedCredentialHttpStatus(accepted: boolean,
   status: () => number | undefined, requestedRange: boolean): boolean;
 export declare function credentialHttpBearerPrefix(): string;
-export declare function credentialHttpAuthorizationHeaders(authenticationForm: boolean,
+export declare function credentialHttpAuthorizationHeaders(
   presentation: string, secret: string): readonly (readonly [string, string])[];
 
 export declare function httpsRequestBodyBudget(maximum: number): Readonly<{

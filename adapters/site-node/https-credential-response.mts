@@ -94,7 +94,7 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
       accept: 'application/json',
       ...Object.fromEntries(headers),
       ...Object.fromEntries(credentialHttpAuthorizationHeaders(
-        false, binding?.secretPresentation ?? 'bearer', secret)),
+        binding?.secretPresentation ?? 'bearer', secret)),
       ...(body === undefined ? {} : {
         'content-type': bodyMediaType,
         'content-length': requestBytes,

@@ -2626,10 +2626,7 @@ function _M0FP45actql5actql20client__wire__policy6export40own__credential__respo
     return reject();
   }
 }
-function _M0FP45actql5actql20client__wire__policy6export40credential__http__authorization__headers(authentication_form, presentation, secret) {
-  if (authentication_form) {
-    return [];
-  }
+function _M0FP45actql5actql20client__wire__policy6export40credential__http__authorization__headers(presentation, secret) {
   let selection;
   switch (presentation) {
     case "bearer": {
