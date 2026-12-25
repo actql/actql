@@ -82,20 +82,27 @@ test('Native relation input preparation refuses dirty or missing current provena
   }
 });
 
-test('Native relation producer provenance retains nested compiled source inputs and refuses changed originals', t => {
-  const path = join(namespace(t), 'original.c'), body = 'original compiled source';
-  writeFileSync(path, body, {mode: 0o600});
-  const inputs = {[path]: {bytes: Buffer.byteLength(body), sha256: createHash('sha256').update(body).digest('hex')}};
-  const receipt: Parameters<typeof verifyNativeRelationProducerInputs>[0] = {source: 'a'.repeat(40), target: 'aarch64-apple-darwin', inputs,
-    static_source: {source: 'a'.repeat(40), target: 'aarch64-apple-darwin', inputs, compiled_inputs: inputs}};
+test('Native relation producer provenance verifies source inputs and installed archive bytes', t => {
+  const root = namespace(t);
+  const source = join(root, 'openssl.tar.gz'), archive = join(root, 'libcrypto.a');
+  const makeOriginal = (path: string, body: string) => {
+    writeFileSync(path, body, {mode: 0o600});
+    return {bytes: Buffer.byteLength(body), sha256: createHash('sha256').update(body).digest('hex')};
+  };
+  const inputs = {[source]: makeOriginal(source, 'original source archive')};
+  const installedFiles = {[archive]: makeOriginal(archive, 'original built library')};
+  const receipt: Parameters<typeof verifyNativeRelationProducerInputs>[0] = {
+    source: 'a'.repeat(40), target: 'aarch64-apple-darwin', inputs: {...inputs, ...installedFiles},
+    static_source: {source: 'a'.repeat(40), target: 'aarch64-apple-darwin', inputs, installed_files: installedFiles},
+  };
   verifyNativeRelationProducerInputs(receipt);
-  const omitted = structuredClone(receipt); delete omitted.inputs[path];
+  const omitted = structuredClone(receipt); delete omitted.inputs[archive];
   assert.throws(() => verifyNativeRelationProducerInputs(omitted));
   const foreign = structuredClone(receipt); foreign.static_source!.source = 'b'.repeat(40);
   assert.throws(() => verifyNativeRelationProducerInputs(foreign));
-  const incomplete = structuredClone(receipt); incomplete.static_source!.compiled_inputs = undefined;
+  const incomplete = structuredClone(receipt); delete incomplete.static_source!.installed_files[archive];
   assert.throws(() => verifyNativeRelationProducerInputs(incomplete));
-  writeFileSync(path, 'changed source');
+  writeFileSync(archive, 'changed library');
   assert.throws(() => verifyNativeRelationProducerInputs(receipt));
 });
 

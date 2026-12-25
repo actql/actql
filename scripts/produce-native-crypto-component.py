@@ -135,10 +135,11 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
                     'header_census_sha256': source_static['header_census_sha256']}
         minimum_macos = profile['minimum_macos']
         qualification = profile['qualification']
-        for name, item in source_static['inputs'].items():
-            if name in inputs and inputs[name] != item:
-                raise ValueError('Original source-built Crypto input identities differ')
-            inputs[name] = item
+        for inventory in (source_static['inputs'], source_static['installed_files']):
+            for name, item in inventory.items():
+                if name in inputs and inputs[name] != item:
+                    raise ValueError('Original source-built Crypto input identities differ')
+                inputs[name] = item
     headers = []
     for path in sorted((openssl / 'include').rglob('*')):
         if path.is_symlink():
@@ -324,6 +325,8 @@ def produce_darwin_source(output: Path, clang: Path, sdk: Path, seconds: int, *,
                 'bytes': item['bytes'], 'sha256': item['sha256']}
                for item in receipt['files'] if Path(item['path']).is_relative_to(prefix / 'include')]
     archive = prefix / 'lib/libcrypto.a'
+    installed_files = {item['path']: {name: item[name] for name in ('bytes', 'sha256')}
+                       for item in receipt['files']}
     inputs = {item['path']: {name: item[name] for name in ('bytes', 'sha256')}
               for item in receipt['inputs']}
     for path in (Path(__file__).resolve(), owned / 'build.json'):
@@ -332,7 +335,8 @@ def produce_darwin_source(output: Path, clang: Path, sdk: Path, seconds: int, *,
              'prefix': str(prefix), 'archive': {'path': str(archive), **original(archive)},
              'header_count': len(headers), 'header_census_sha256': hashlib.sha256(
                  json.dumps(headers, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-             'inputs': inputs, 'openssl': {'path': str(owned / 'build.json'), **inputs[str(owned / 'build.json')]},
+             'inputs': inputs, 'installed_files': installed_files,
+             'openssl': {'path': str(owned / 'build.json'), **inputs[str(owned / 'build.json')]},
              'loaded': False, 'providers': 0}
     (output / 'static-source.json').write_text(json.dumps(proof, indent=2) + '\n')
     if time.monotonic() >= deadline:

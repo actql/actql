@@ -25,7 +25,7 @@ type ProducerInputs = {
     source: string;
     target: string;
     inputs?: InputInventory;
-    compiled_inputs?: InputInventory;
+    installed_files: InputInventory;
   };
 };
 type ComponentReceipt = ProducerInputs & {
@@ -86,9 +86,9 @@ export function verifyNativeRelationProducerInputs(receipt: ProducerInputs) {
   if (receipt.static_source) {
     assert.equal(receipt.static_source.source, receipt.source);
     assert.equal(receipt.static_source.target, receipt.target);
-    // The existing source producer incorporates the upstream compiled census
-    // into its original input inventory. Do not omit those nested inputs.
-    for (const inventory of [receipt.static_source.inputs, receipt.static_source.compiled_inputs]) {
+    // The TLS producer verifies its selected inputs and staged build results.
+    // The signing component's original input inventory includes both sets.
+    for (const inventory of [receipt.static_source.inputs, receipt.static_source.installed_files]) {
       assert(inventory && Object.keys(inventory).length > 0);
       for (const [path, identity] of Object.entries(inventory))
         assert.deepEqual(receipt.inputs[path], identity);
