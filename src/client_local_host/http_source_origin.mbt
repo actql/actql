@@ -57,11 +57,84 @@ fn canonical_http_origin_host(host : StringView) -> Bool {
 }
 
 ///|
+fn canonical_http_origin_ipv6_groups(part : StringView) -> Array[StringView] {
+  if part.is_empty() {
+    []
+  } else {
+    part.split(":").collect()
+  }
+}
+
+///|
+fn http_origin_ipv6_zero_run(groups : Array[StringView]) -> Int32 {
+  let mut longest = 0
+  let mut run = 0
+  for group in groups {
+    run = if group == "0" { run + 1 } else { 0 }
+    longest = Int32::max(longest, run)
+  }
+  longest
+}
+
+///|
+fn canonical_http_origin_ipv6(host : StringView) -> Bool {
+  let parts = host.split_once("::")
+  let (left, right) = match parts {
+    None => (canonical_http_origin_ipv6_groups(host), [])
+    Some((left, right)) =>
+      (
+        canonical_http_origin_ipv6_groups(left),
+        canonical_http_origin_ipv6_groups(right),
+      )
+  }
+  for groups in [left, right] {
+    guard groups
+      .iter()
+      .all(group => {
+        group.length() >= 1 &&
+        group.length() <= 4 &&
+        (group.length() == 1 || !group.has_prefix("0")) &&
+        group
+        .iter()
+        .all(unit => {
+          ('0' <= unit && unit <= '9') || ('a' <= unit && unit <= 'f')
+        })
+      }) else {
+      return false
+    }
+  }
+  let omitted = 8 - left.length() - right.length()
+  if parts is None {
+    omitted == 0 && http_origin_ipv6_zero_run(left) < 2
+  } else {
+    // URL serialization compresses the first longest run of zero groups.
+    omitted >= 2 &&
+    left.last() != Some("0") &&
+    right.get(0) != Some("0") &&
+    http_origin_ipv6_zero_run(left) < omitted &&
+    http_origin_ipv6_zero_run(right) <= omitted
+  }
+}
+
+///|
 /// A Site binds the serialized HTTPS authority bytes across the two physical
 /// HTTP ports. Reject spellings that a transport would rewrite before sending.
 fn canonical_installed_http_source_origin(origin : String) -> Bool {
   guard @credential.valid_origin(origin) else { return false }
   let authority = origin.clamped_view(start=8)
+  if authority.has_prefix("[") {
+    guard authority.clamped_view(start=1).split_once("]")
+      is Some((host, suffix)) &&
+      canonical_http_origin_ipv6(host) else {
+      return false
+    }
+    return suffix.is_empty() ||
+      (
+        suffix.has_prefix(":") &&
+        suffix.clamped_view(start=1) != "443" &&
+        canonical_http_origin_decimal(suffix.clamped_view(start=1), 65535)
+      )
+  }
   match authority.split_once(":") {
     None => canonical_http_origin_host(authority)
     Some((host, port)) =>
