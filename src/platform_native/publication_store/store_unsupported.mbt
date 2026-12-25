@@ -21,6 +21,11 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 type Store
 
 ///|
+pub fn Store::owns_exclusive_advisory_writer(_self : Store) -> Bool {
+  false
+}
+
+///|
 pub fn Store::supports_capture_wire_replay(_self : Store) -> Bool {
   false
 }
