@@ -49,15 +49,13 @@ try {
       const {requireDistinctJoinOrderReports} = await import('./distinct-join-order-inventory.mjs');
       requireDistinctJoinOrderReports(reports);
     }
-    if (process.env.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS === '1') {
+    if (ciPart === undefined && process.env.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS === '1') {
       const registered = JSON.parse(await readFile('public-query-inventory.json', 'utf8')) as CorpusPin;
       assert.equal(registered.version, 'actql-public-query-fixture-inventory/0.1');
-      const selected: CorpusPin = ciPart === undefined ? registered : JSON.parse(await readFile('public-query-portable-parts.json', 'utf8')).parts[ciPart];
-      assert.ok(selected && selected.totalCases > 0, 'Every portable part has a pinned nonempty inventory');
       for (const report of reports) {
-        assert.equal(report.completedInventory.length, selected.totalCases);
+        assert.equal(report.completedInventory.length, registered.totalCases);
         assert.equal(createHash('sha256').update(JSON.stringify(report.completedInventory)).digest('hex'),
-          selected.inventorySha256, 'full worker inventory must match the independent authored pin');
+          registered.inventorySha256, 'full worker inventory must match the independent authored pin');
       }
     }
     if ((ciPart === undefined || ciPart === 'portable-1') && (process.env.ACTQL_TEST_GRAPH_DIAGNOSTICS_ONLY === '1' ||

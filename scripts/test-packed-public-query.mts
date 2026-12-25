@@ -273,7 +273,6 @@ for (const [source, destination] of [
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],
   ['scripts/fixtures/packed-query-journal.mjs', 'packed-query-journal.mjs'],
   ['scripts/fixtures/packed-query-transports.mjs', 'packed-query-transports.mjs'],
-  ['scripts/fixtures/public-query-portable-parts.json', 'public-query-portable-parts.json'],
   ['scripts/fixtures/packed-query-worker.mjs', 'packed-query-worker.mjs'],
   ['scripts/fixtures/packed-query-restart-transports.mjs', 'packed-query-restart-transports.mjs'],
   ['scripts/fixtures/packed-query-transport-owner.mjs', 'packed-query-transport-owner.mjs'],

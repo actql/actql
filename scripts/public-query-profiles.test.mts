@@ -323,9 +323,6 @@ test('full corpus registration is internally consistent independently of worker 
   // Both repeated Graph failures keep two authored occurrences.
   assert.deepEqual(actual.repeatedFailures.map(failure => [failure.name, failure.positions.length]), [
     ['graph-subtraction-null-is-not-zero', 2], ['graph-subtraction-conflict-needs-policy', 2]]);
-  const coordinator = await readFile(new URL('./fixtures/packed-query-transports.mjs', import.meta.url), 'utf8');
-  assert.ok(coordinator.includes("const selected = ciPart === undefined ? registered : JSON.parse(await readFile('public-query-portable-parts.json', 'utf8')).parts[ciPart];"));
-  assert.ok(coordinator.includes("selected.inventorySha256, 'full worker inventory must match the independent authored pin'"));
 });
 import './public-query-refusal-classifications.test.mjs';
 

@@ -1084,7 +1084,7 @@ test('abrupt coordinator death stops its worker through the owned IPC connection
   }
 });
 
-test('the serial tail runs once after both terminal workers and its failure is retained', async t => {
+test('a portable part completes from its authored inventory before the serial tail', async t => {
   const directory = await fixture(t);
   for (const name of ['packed-query-transports.mjs', 'packed-query-transport-owner.mjs',
     'packed-query-worker.mjs', 'retained-fixture-values.mjs',
@@ -1102,12 +1102,14 @@ test('the serial tail runs once after both terminal workers and its failure is r
     }
     const inventory = [JSON.stringify(['standard', 'refusals', 0, 'authored-case', 'a'.repeat(64)])];
     await writeFile('transport-completion.' + mode + '.json', JSON.stringify({mode, complete: true,
+      ciPart: process.env.ACTQL_TEST_QUERY_CI_PART,
       expectedInventory: inventory, completedInventory: inventory, expectedRetainedCohorts: 0, needsTail: true}));
     await writeFile('retained-cohort-results.' + mode + '.json', encodeRetainedFixture([]));
     await writeFile('finished.' + mode, 'finished');
   `);
   const child = spawn(process.execPath, [join(directory, 'packed-query-transports.mjs')], {
-    cwd: directory, env: {...process.env, ACTQL_TEST_QUERY_DEADLINE: String(Date.now() + 5000)},
+    cwd: directory, env: {...process.env, ACTQL_TEST_QUERY_CI_PART: 'portable-2',
+      ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS: '1', ACTQL_TEST_QUERY_DEADLINE: String(Date.now() + 5000)},
     stdio: ['ignore', 'pipe', 'pipe'], detached: false,
   });
   child.stdout.resume(); child.stderr.resume();
