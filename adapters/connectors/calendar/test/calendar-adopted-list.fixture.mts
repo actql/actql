@@ -334,7 +334,8 @@ async function openCalendarClients(transport: 'local' | 'https', fixture: {
   }
 }
 
-async function openProjectCalendarFixture(t: TestContext, label: string) {
+async function openProjectCalendarFixture(t: TestContext, label: string,
+  initialAliases: readonly string[] = ['work_calendar']) {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-calendar-project-',
     label});
   t.after(() => scratch.close());
@@ -358,7 +359,7 @@ async function openProjectCalendarFixture(t: TestContext, label: string) {
     JSON.stringify({version: 'actql-connectors/0.1',
       connections: Object.fromEntries(aliases.map(alias => [alias, connection]))}), {mode: 0o600});
   await Promise.all([
-    connections('work_calendar'),
+    connections(...initialAliases),
     writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
       version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
     }), {mode: 0o600, flag: 'wx'}),
@@ -386,15 +387,24 @@ function projectCalendarRunRecords(directory: string) {
 }
 
 async function testProjectCalendarReadoption(t: TestContext) {
-  const {scratch, directory, native, connections, requests} = await openProjectCalendarFixture(t, 'Project Calendar adoption');
+  const {scratch, directory, native, connections, requests} =
+    await openProjectCalendarFixture(t, 'Project Calendar adoption', []);
   const oldQuery = projectCalendarQuery('work_calendar'), newQuery = projectCalendarQuery('new_calendar');
   await Promise.all([
     writeFile(join(scratch.path, 'old.sql'), oldQuery),
     writeFile(join(scratch.path, 'new.sql'), newQuery),
   ]);
-  await native('adopt', '--json');
+  const initial = JSON.parse((await native('adopt', '--json')).stdout);
+  assert.equal(initial.kind, 'local_host_adopted');
   const accountPath = join(directory, 'source', 'account.json');
   const account = await readFile(accountPath);
+  await connections('work_calendar');
+  const check = () => native('check', 'old.sql', '--format', 'sql', '--json');
+  assert.notEqual(JSON.parse((await check()).stdout).report.verdict, 'verified');
+  assert.deepEqual(JSON.parse((await native('adopt', '--json')).stdout), initial,
+    'Adopting Calendar preserves the standard Host and Account');
+  assert.equal(JSON.parse((await check()).stdout).report.verdict, 'verified');
+  assert.deepEqual(requests(), [], 'Adoption and Check perform no Calendar GETs');
   const {ClientError, connect} = await connectInstalled();
   const credentialPaths = new Set([join(scratch.path, 'calendar.token'),
     join(await realpath(scratch.path), 'calendar.token')]);
