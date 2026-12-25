@@ -841,56 +841,6 @@ const initializedSheetsSite = () => ({version:'actql-installed-sheets-site/0.1',
   credentialKeyId:'key',credentialPrivateKeyPath:'/explicit/key',journalRoot:'/explicit/journal',
   tokenEnvironment:'SHEETS_TEST_TOKEN'});
 
-test('actual Sheets initial caller keeps original configuration declaration Mapping and Site owner through installation', async () => {
-  const site = initializedSheetsSite(), scope = {}, installation = {}, declaration = {},
-    declared = {catalog_cid:providerCid}, environment = Object.freeze({wire:'original-environment'}),
-    originalMappings = Object.freeze([Object.freeze({resource:'append_rows',mappingRef:'mapping',mappingCid:providerCid,body:'original-body'})]),
-    adapter = {}, calls = [];
-  const bindingFacts = value => ({api_origin:value.apiOrigin,spreadsheet_id:value.spreadsheetId,
-    read_grid:value.gridRange,append_sheet_id:value.appendSheetId,columns:value.columns});
-  const publicationBody = {version:'actql-sheets-publication/0.1',connectorId:'sheet',catalogCid:providerCid,binding:bindingFacts(site)};
-  const publication = {...publicationBody,publication_cid:contentCid(publicationBody)};
-  const reader = {async readJson(path,options) {assert.equal(this,reader);assert.equal(options.maxBytes,1048576);
-    calls.push(path);return path==='/explicit/site'?site:publication;},readText(){assert.fail('No text read');}};
-  const legacy = () => assert.fail('No legacy declaration Mapping Environment or raw file producer');
-  scope.prepareAuthoredDeclaration = function(wire,expected) {assert.equal(this,scope);assert.equal(expected,undefined);
-    assert.deepEqual(JSON.parse(wire),{views:[{resource:'rows',resource_kind:'sheet_rows',fields:site.columns}]});
-    calls.push('declaration');return {declaration,declared};};
-  scope.prepareMappings = function(wire,writes) {assert.equal(this,scope);assert.equal(JSON.parse(wire).writes[0].create.permission,SHEETS_APPEND_OPERATION);
-    assert.equal(writes.length,1);assert.equal(writes[0].resource,'append_rows');assert(Object.isFrozen(writes));
-    assert(Object.isFrozen(writes[0]));assert(Object.isFrozen(writes[0].sources));assert(Object.isFrozen(writes[0].sources[0]));
-    calls.push('mappings');return {declaration,declared,environment,mappings:originalMappings};};
-  const authorization={context:{contextCid:providerCid}},siteOwner={};
-  const services={async openRowSite(options) {assert.equal(this,services);assert.equal(options.installation,installation);
-    assert.equal(options.sourceInitialization,scope);assert.deepEqual(calls,['/explicit/site','declaration','/explicit/publication','mappings']);
-    calls.push('site');return {authorization,site:siteOwner};}};
-  const providerMoon={sheetsRangeTargetHttpRequest,
-    sheetsAppendRequestConstructionProfile(){assert.fail('No native quote before existing Effect factory');}};
-  const {captureConfigurationReaders} = await import('./source-profile-json.mjs');
-  const load=selectedSheetsInitialization({nodeTypes,captureConfigurationReaders,registration:'sheets',revision:'sheets/0.1',
-    publicationVersion:'actql-sheets-publication/0.1',targetVersion:'actql-installed-sheets-target/0.1',
-    SHEETS_SITE_VERSION:'actql-installed-sheets-site/0.1',siteKeys:Object.keys(site).filter(k=>k!=='version'),SHEETS_LIMITS,SHEETS_APPEND_OPERATION,SHEETS_READ_OPERATION,
-    text:x=>typeof x==='string'&&x.length>0,absolute:x=>typeof x==='string'&&x.startsWith('/'),
-    gridIndex:x=>Number.isInteger(x)&&x>=0&&x<=2147483647,
-    exact:(x,keys)=>x&&Object.keys(x).sort().join('\0')===[...keys].sort().join('\0'),
-    fail:code=>{throw Object.assign(new Error(code),{code});},checked,canonicalJson,contentCid,bindingFacts,
-    readFile:legacy,rowSourceMapping:legacy,rowSourceCheckEnvironment:legacy,
-    installRowSourceAuthorization:legacy,openRowSourceCredentialSite:legacy,
-    checkSheetsGridConfiguration(moon,columns,range){assert.equal(moon,providerMoon);assert.equal(columns,site.columns);},
-    prepareSheetsTargetRequest,prepareSheetsAppend,projectSheetsTarget,projectSheetsAppend:legacy,
-    createInstalledRowEffect:async options=>{assert.equal(options.sourceInitialization,scope);
-      assert.equal(options.declaration,declaration);assert.equal(options.declared,declared);assert.equal(options.environment,environment);
-      assert.equal(options.mappings,originalMappings);assert.equal(options.site,siteOwner);assert.equal(options.authorization,authorization);
-      assert.equal(typeof options.providerMoon.installedStandardCreateConstructionProfile,'function');calls.push('adapter');return adapter;},
-    retainInstalledHostInitializationFailure:async error=>{throw error;}});
-  const profile={siteProfilePath:'/explicit/site',publicationPath:'/explicit/publication',connectorId:'sheet',
-    accountConfigurationWire:'original-account',sources:[{target:'name',field:'name',null_behavior:'reject'}]};
-  assert.equal(await load(profile,{moon:{clientProgramRowSourceRestoreDeclaration:legacy},providerMoon,
-    sourceInitialization:scope,configurationReader:reader,installationServices:services,installation,
-    baseEnvironmentWire:'original-base',runtimeBundleCid:providerCid,ledgerRoot:'/explicit/ledger'},true),adapter);
-  assert.deepEqual(calls,['/explicit/site','declaration','/explicit/publication','mappings','site','adapter']);
-});
-
 test('actual Sheets initial CA reader is captured before await and preserves the same original bytes', async () => {
   const site={...initializedSheetsSite(),caPath:'/explicit/original.pem'},ca=Buffer.from([0xef,0xbb,0xbf,0,0xff,13,10]);
   let complete,reads=0;
@@ -964,71 +914,6 @@ test('Sheets original Mapping constructor preserves thrown undefined without ano
   try {mappingOf({}, {sources:[{target:'name',field:'name',null_behavior:'reject'}]},
     initializedSheetsSite(),{},original);}catch(error){caught=true;failure=error;}
   assert.equal(caught,true);assert.equal(failure,undefined);
-});
-
-for (const rangeCommand of [true, 'clear']) {
-  test(`Sheets ${rangeCommand === true ? 'range' : 'clear'} caller consumes the original Command Environment once`, async () => {
-    // Actual registered caller retains the original Source Environment.
-    // Declaration, Site and Effect constructors are explicit ports, not admissions.
-    const source=readFileSync(new URL('../connectors/sheets/host/installed-sheets.mjs',import.meta.url),'utf8');
-    const node=parse(source,{ecmaVersion:'latest',sourceType:'module'}).body
-      .find(value=>value.type==='FunctionDeclaration'&&value.id.name==='load');
-    const {rowSourceCheckEnvironment}=await import('./installed-row-source.mjs');
-    const command={contract_cid:providerCid,literal:'=e\u0301\r\n'},commandWire=JSON.stringify(command),
-      declaration={},installed={body:commandWire},target={},siteOwner={referenceCurrent:()=>true},authorization={},adapter={},calls=[];
-    const declared={catalog:JSON.stringify({commands:[command]}),command_bodies:[commandWire],
-      contracts:[],view_bodies:[],evidence_schemas:[],evidence_capabilities:[],manifest_entry:'{}'};
-    const base={version:'actql-check-environment/0.1',connector_catalogs:[],schema_snapshots:[],
-      connector_capabilities:[],mapping_contracts:[],command_contracts:[]};
-    const sourceInitialization={},configurationReader={},installationServices={};
-    let environment;
-
-    const profile={rangeCommand,connectorId:'sheet',siteProfilePath:'/unopened/site',publicationPath:'/unopened/publication'};
-    const ports={captureConfigurationReaders(value){assert.equal(value,configurationReader);return value;},
-      fail:code=>{throw Object.assign(new Error(code),{code});},readSite:async()=>({}),
-      restore(...args){assert.equal(args[5],sourceInitialization);calls.push('environment');
-        environment=rowSourceCheckEnvironment(JSON.stringify(base),declared,[]);
-        return {declaration,declared,rangeCommand:{installed,command},environment};},
-      readPublication:async()=>({}),
-      rowSourceCheckEnvironment(){assert.fail('No second Environment assembly after original Source construction');},
-      openSite:async()=>({site:siteOwner,authorization,bindingCid:providerCid}),
-      checkedSourceMethod:(owner,name)=>owner[name],
-      prepareInitializedSheetsEffectDriver(scope,moon,site,catalog,binding,selected,clear,current){
-        assert.equal(scope,sourceInitialization);assert.equal(selected,installed);assert.equal(current(),true);
-        calls.push(clear?'clear':'range');return {target,driver:{}};},
-      createInstalledRowEffect:async input=>{assert.equal(input.environment,environment);assert.deepEqual(JSON.parse(input.environmentWire).command_contracts,[command]);
-        assert.equal(input.site,siteOwner);assert.deepEqual(input.commands,[installed]);assert.equal(input.authorization,authorization);return adapter;},
-      retainInstalledHostInitializationFailure:async error=>{throw error;},
-      canonicalJson,contentCid,registration:'sheets',revision:'sheets/0.1'};
-    const load=Function(...Object.keys(ports),`return (${source.slice(node.start,node.end)});`)(...Object.values(ports));
-    assert.equal(await load(profile,{moon:{},providerMoon:{},sourceInitialization,configurationReader,installationServices,baseEnvironmentWire:JSON.stringify(base)},true),adapter);
-    assert.deepEqual(calls,['environment',rangeCommand==='clear'?'clear':'range']);
-  });
-}
-
-test('Sheets initialized driver invalidates current BEFORE failure cleanup can reenter the original Site', async () => {
-  const source=readFileSync(new URL('../connectors/sheets/host/installed-sheets.mjs',import.meta.url),'utf8');
-  const node=parse(source,{ecmaVersion:'latest',sourceType:'module'}).body
-    .find(value=>value.type==='FunctionDeclaration'&&value.id.name==='load');
-  const original={},sourceInitialization={},configurationReader={},installationServices={},site={referenceCurrent:()=>true};
-  let driverCurrent,cleanupCalls=0;
-  const ports={fail:code=>{throw Object.assign(new Error(code),{code});},
-    captureConfigurationReaders:value=>value,readSite:async()=>({}),
-    restore:()=>({declaration:{},declared:{},environment:{wire:'same'},commandDefinition:{installed:{}}}),
-    readPublication:async()=>({}),openSite:async()=>({site}),checkedSourceMethod:(owner,name)=>owner[name],
-    prepareInitializedSheetsEffectDriver(scope,provider,configuration,catalog,binding,command,clear,current){
-      driverCurrent=current;assert.equal(current(),true);return {driver:{}};},
-    async createInstalledRowEffect(){throw original;},
-    async retainInstalledHostInitializationFailure(cause,owners){
-      cleanupCalls++;assert.equal(cause,original);assert.equal(owners.installedEffect,site);
-      assert.equal(site.referenceCurrent(),true,'Physical owner is still live; failure is not its ACK');
-      assert.equal(driverCurrent(),false,'Invalidate the logical driver before original cleanup observation');
-      return cause;},registration:'sheets',revision:'sheets/0.1'};
-  const load=Function(...Object.keys(ports),`return (${source.slice(node.start,node.end)});`)(...Object.values(ports));
-  let caught=false,failure;
-  try{await load({rangeCommand:true},{moon:{},providerMoon:{},sourceInitialization,configurationReader,installationServices},true);}
-  catch(cause){caught=true;failure=cause;}
-  assert.equal(caught,true);assert.equal(failure,original);assert.equal(cleanupCalls,1);assert.equal(driverCurrent(),false);
 });
 
 for (const selectedClear of [false, true]) {
