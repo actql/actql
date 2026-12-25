@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
 import type {Client, ClientError, DynamicRow, Execution, NodeConnectionOptions, RunReference} from '@actql/node';
 import type {WireSubmissionAttempt, WireSubmissionOutcome} from '@actql/client-wire';
 
@@ -1203,6 +1205,12 @@ type NativeDuckDB = {
   DuckDBPreparedStatement: {prototype: NativeStatement};
 };
 type SourceReadCommand = {session: number | undefined; database: string; sql: string | undefined};
+
+export function installedDuckDbFixtureProvider() {
+  // The copied adapter resolves DuckDB from the installed Host package.
+  const anchor = fileURLToPath(import.meta.resolve('@actql/local-node'));
+  return {anchor, duckdb: createRequire(anchor)('@duckdb/node-api') as NativeDuckDB};
+}
 
 // Observe the real Native driver. Equal bytes cannot conceal use of the wrong
 // installed database, and installing an unused source must not open it.

@@ -4,19 +4,18 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {readFile, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {installedDuckDbFixtureProvider} from '../../scripts/fixtures/public-query-input.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures}
   from '../../scripts/fixtures/two-source-public-query.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const driver = fileURLToPath(new URL('../../scripts/fixtures/two-source-restart.mjs', import.meta.url));
 const fixtureDirectory = fileURLToPath(new URL('./fixtures/two-source/', import.meta.url));
-const duckdbPackage = resolve(repository, 'adapters/connectors/duckdb/node/package.json');
-const duckdb = createRequire(duckdbPackage)('@duckdb/node-api');
+const {anchor: duckdbPackage, duckdb} = installedDuckDbFixtureProvider();
 
 async function runChild(configuration, action, caseName = action, expectedSignal) {
   const child = spawn(process.execPath, [driver, configuration, action, caseName],

@@ -39,8 +39,8 @@ import {openHttpsExchangeFixture} from
   '../../../site-node/https-exchange-fixture.mjs';
 import {graphqlIssue, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
 import {cleanUpGitHubSourceFixture, githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
-import {observeTwoSourceProvider} from
-  '../../../../scripts/fixtures/two-source-public-query.mjs';
+import {installedDuckDbFixtureProvider, observeTwoSourceProvider} from
+  '../../../../scripts/fixtures/public-query-input.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION, restoreGitHubDeclaration} from
   '../host/installed-github-source.mjs';
 
@@ -1175,8 +1175,9 @@ testAdopted('mixed GitHub and DuckDB captures feed a retained Events window', as
   const cleanups = captureDispatchCleanup();
   const open = await setup.adoptMixed(['windowed', 'consumed'], {observe: cleanups.observe});
   assert.ok(setup.duckdb);
-  const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
-    join(setup.root, 'state', 'mixed-source.duckdb')});
+  const database = join(setup.root, 'state', 'mixed-source.duckdb');
+  const {duckdb} = installedDuckDbFixtureProvider();
+  const provider = observeTwoSourceProvider(duckdb, {mixed: database});
   t.after(() => provider.restore());
   const document = useDuckDBAsSecondSource(twoSourceEventsWindowProgram());
   document.id = 'github-duckdb-retained-events-window';
@@ -1184,8 +1185,8 @@ testAdopted('mixed GitHub and DuckDB captures feed a retained Events window', as
     'amount', 'window_start_ms', 'window_end_ms'];
   const wire = JSON.stringify(document);
   const {client, close} = await open(mode);
-  const run = await client.startSource(wire, {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'github-duckdb-retained-events-window'})});
+  const submissionRef = client.newSubmission({nonce: 'github-duckdb-retained-events-window'});
+  const run = await client.startSource(wire, {format: 'json', submissionRef});
   const state = await run.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const expected = [
@@ -1199,19 +1200,27 @@ testAdopted('mixed GitHub and DuckDB captures feed a retained Events window', as
     {number: '1', window_start_ms: 0},
     {number: '5', window_start_ms: 4},
   ]);
-  const providerReads = provider.snapshot().sourceReads;
-  assert.ok(providerReads > 0);
+  const providerAfterRun = provider.snapshot();
+  assert.deepEqual(providerAfterRun.sourceProviderOpens, [database]);
+  assert.ok(providerAfterRun.sourceReads > 0);
   const githubReads = listings(setup.api).length;
   assert.equal(githubReads, 2);
   await client.close();
   await close();
   cleanups.assertSettled([run.ref]);
   const reopened = await open(mode === 'https' ? 'local' : 'https');
-  const attached = await reopened.client.attach(run.ref);
-  assert.deepEqual(attached.ref, run.ref);
-  assert.deepEqual(await attached.result('windowed').all(), expected);
+  try {
+    const lookup = await reopened.client.lookupSubmission(submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, run.ref);
+    const attached = await reopened.client.attach(run.ref);
+    assert.deepEqual(attached.ref, run.ref);
+    assert.deepEqual(await attached.result('windowed').all(), expected);
+  } finally {
+    await reopened.close();
+  }
   assert.equal(listings(setup.api).length, githubReads);
-  assert.equal(provider.snapshot().sourceReads, providerReads);
+  assert.deepEqual(provider.snapshot(), providerAfterRun);
 });
 
 function failingTwoSourceEventsWindowProgram() {
