@@ -7,7 +7,7 @@ import {join, resolve} from 'node:path';
 import {DuckDBInstance} from '@duckdb/node-api';
 import {ClientError, connect, type NodeConnectionOptions} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
-import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
+import {getSubmissionOutcome, type Client, type RunReference, type SubmissionOutcome} from '@actql/sdk';
 import {expected, instructions, program} from './installed-acquired-infer-fixture.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 
@@ -27,9 +27,12 @@ const deniedProgram = {...program, stages: [{...source, steps: [...source.steps.
 const certificate = resolve('remote.crt');
 const tls = {cert: await readFile(certificate), key: await readFile('remote.key')};
 const model = 'packed-acquired-risk-model';
-const proof = join(directory, 'terminal-run.json');
-type Proof = {ref: RunReference; pid: number; port: number; runId: string; revision: number;
-  refusal?: {submissionRef: SubmissionReference; terminalError: NonNullable<RunState['terminal_error']>}};
+const proof = join(directory, denied ? 'preparation-refusal.json' : 'terminal-run.json');
+type Refusal = Extract<SubmissionOutcome, {kind: 'preparation_failed'}>;
+type Proof = {pid: number; port: number} & (
+  {kind: 'run'; ref: RunReference; runId: string; revision: number} |
+  {kind: 'preparation_failed'; original: Pick<Refusal, 'submissionRef' | 'intentCid' | 'problem'>}
+);
 const saved: Proof | undefined =
   reread ? JSON.parse(await readFile(proof, 'utf8')) : undefined;
 if (saved !== undefined) assert.notEqual(process.pid, saved.pid);
@@ -52,8 +55,8 @@ async function close(server: Server) {
 }
 
 let calls = 0;
+let connections = 0;
 const peer = packedInferHttpPeer(tls, text => {
-  calls++;
   assert.equal(calls, 1, 'the adopted Model has exactly one attempt');
   assert.equal(reread, false, 'a fresh reader must not send a Model request');
   assert.equal(denied, false, 'the adopted Provider must never receive a restricted row');
@@ -61,57 +64,76 @@ const peer = packedInferHttpPeer(tls, text => {
   return {id: 'packed-acquired-request', risk: 'high', completionTokens: usage ? 1000 : 2};
 }, {model, instructions});
 const provider = peer.server;
+provider.prependListener('request', () => { calls++; });
+provider.on('connection', () => { connections++; });
+
+async function exerciseRefusal(client: Client, port: number, signal: AbortSignal) {
+  let original: Extract<Proof, {kind: 'preparation_failed'}>['original'] | undefined;
+  if (saved === undefined) {
+    const submissionRef = client.newSubmission({nonce: 'packed-acquired-infer-egress-denied'});
+    await writeFile(join(directory, 'original-egress-submission.json'), JSON.stringify(submissionRef),
+      {mode: 0o600, flag: 'wx'});
+    await assert.rejects(client.start(deniedProgram, {submissionRef, signal}), error => {
+      assert(error instanceof ClientError);
+      assert.equal(error.code, 'SubmissionPreparationFailed');
+      const outcome = getSubmissionOutcome(error);
+      assert.equal(outcome?.kind, 'preparation_failed');
+      assert.equal(outcome.problem.code, 'ACTQL_E_EGRESS_POLICY_DENIED');
+      assert.deepEqual(outcome.submissionRef, submissionRef);
+      assert.equal(Object.hasOwn(outcome, 'admission'), false);
+      original = {submissionRef, intentCid: outcome.intentCid, problem: outcome.problem};
+      return true;
+    });
+  } else {
+    assert.equal(saved.kind, 'preparation_failed');
+    original = saved.original;
+  }
+  assert(original);
+  const found = await client.lookupSubmission(original.submissionRef, {signal});
+  assert.equal(found.kind, 'preparation_failed');
+  assert.deepEqual(found.submissionRef, original.submissionRef);
+  assert.equal(found.intentCid, original.intentCid);
+  assert.deepEqual(found.problem, original.problem);
+  assert.equal(Object.hasOwn(found, 'admission'), false);
+  assert.equal(calls, 0, 'the Provider receives no request for the refused original');
+  if (saved === undefined) {
+    const refusal: Proof = {kind: 'preparation_failed', original, pid: process.pid, port};
+    await writeFile(proof, JSON.stringify(refusal), {mode: 0o600, flag: 'wx'});
+  }
+  return {transport, phase, pid: process.pid, kind: found.kind, code: found.problem.code,
+    sameSubmission: true, runAdmission: false, calls, connections};
+}
 
 async function exercise(options: NodeConnectionOptions, port: number) {
   const client = await connect(options);
   try {
     const signal = AbortSignal.timeout(45_000);
+    if (denied) return await exerciseRefusal(client, port, signal);
     let run;
-    let submissionRef: SubmissionReference | undefined;
     if (saved === undefined) {
-      submissionRef = client.newSubmission({nonce: denied ? 'packed-acquired-infer-egress-denied' : 'packed-acquired-infer'});
-      if (denied) {
-        await writeFile(join(directory, 'original-egress-submission.json'), JSON.stringify(submissionRef),
-          {mode: 0o600, flag: 'wx'});
-      }
+      const submissionRef = client.newSubmission({nonce: 'packed-acquired-infer'});
       try {
-        run = await client.start(denied ? deniedProgram : program, {submissionRef, signal});
+        run = await client.start(program, {submissionRef, signal});
       } catch (error) {
-        if ((!usage && !denied) || !(error instanceof ClientError) || error.code !== 'SubmissionUnknown') throw error;
+        if (!usage || !(error instanceof ClientError) || error.code !== 'SubmissionUnknown') throw error;
         const lookup = await client.lookupSubmission(submissionRef, {signal});
         assert.equal(lookup.kind, 'ready', 'observe the original accepted Run after submission uncertainty');
         run = await client.attach(lookup.admission.ref, {signal});
       }
     } else {
-      if (denied) {
-        assert(saved.refusal);
-        const found = await client.lookupSubmission(saved.refusal.submissionRef, {signal});
-        assert.equal(found.kind, 'ready');
-        assert.deepEqual(found.submissionRef, saved.refusal.submissionRef);
-        assert.deepEqual(found.admission.ref, saved.ref);
-      }
+      assert.equal(saved.kind, 'run');
       run = await client.attach(saved.ref, {signal});
       assert.deepEqual(run.ref, saved.ref);
     }
     const terminal = saved === undefined ? await run.wait({until: 'terminal', signal}) : await run.status({signal});
-    assert.equal(terminal.status, usage || denied ? 'failed' : 'succeeded', JSON.stringify(terminal));
+    assert.equal(terminal.status, usage ? 'failed' : 'succeeded', JSON.stringify(terminal));
     if (saved !== undefined) {
       assert.equal(terminal.run_id, saved.runId);
       assert.equal(terminal.revision, saved.revision);
     }
     const result = run.result('answer');
     const rows: Awaited<ReturnType<typeof result.all>>[number][] = [];
-    if (denied) {
-      assert(terminal.terminal_error);
-      assert.equal(terminal.terminal_error.code, 'ACTQL_E_EGRESS_POLICY_DENIED');
-      assert.match(terminal.terminal_error.message, /\bINFER in stage 1, step 4\b/u);
-      assert.ok(!terminal.terminal_error.message.includes('urgent'), 'omit the classified input');
-      assert.equal(terminal.control?.physical_stop, 'confirmed');
-      assert.equal(terminal.result_available, false);
-      assert.equal(terminal.result_availability?.answer?.reason, 'not_published');
-      await assert.rejects(result.all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
-      if (saved !== undefined) assert.deepEqual(terminal.terminal_error, saved.refusal?.terminalError);
-    } else if (usage) {
+    if (usage) {
       assert.equal(terminal.terminal_error?.code, 'ACTQL_E_MODEL_BUDGET_EXCEEDED');
       assert.equal(terminal.result_available, false);
       assert.equal(terminal.result_availability?.answer?.reason, 'not_published');
@@ -127,25 +149,20 @@ async function exercise(options: NodeConnectionOptions, port: number) {
       assert.deepEqual(rows, expected);
       assert.equal(reader.state(), 'complete');
     }
-    assert.equal(calls, saved === undefined && !denied ? 1 : 0);
+    assert.equal(calls, saved === undefined ? 1 : 0);
     if (saved === undefined) {
-      const original: Proof = {ref: run.ref, pid: process.pid, port,
+      const original: Proof = {kind: 'run', ref: run.ref, pid: process.pid, port,
         runId: terminal.run_id, revision: terminal.revision};
-      if (denied) {
-        assert(submissionRef && terminal.terminal_error);
-        original.refusal = {submissionRef, terminalError: terminal.terminal_error};
-      }
       await writeFile(proof, JSON.stringify(original), {flag: 'wx'});
     }
-    console.log(JSON.stringify({transport, phase, pid: process.pid, status: terminal.status, calls,
-      ...(denied ? {terminalCode: terminal.terminal_error?.code, physicalStop: terminal.control?.physical_stop} : {}),
-      ref: run.ref, rows}));
+    return {transport, phase, pid: process.pid, status: terminal.status, calls, ref: run.ref, rows};
   } finally { await client.close(); }
 }
 
 const databaseName = 'acquired-records-' + transport + suffix + '.duckdb';
 const adoptedDatabase = join(directory, databaseName);
 const withheldDatabase = adoptedDatabase + '.withheld';
+let observed: Awaited<ReturnType<typeof exercise>>;
 try {
   const providerPort = await listen(provider, saved?.port);
   if (!reread) {
@@ -169,17 +186,17 @@ try {
   }
   try {
     if (transport === 'local') {
-      await exercise({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}}, providerPort);
+      observed = await exercise({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}}, providerPort);
     } else {
       const account = await readFile(join(directory, 'source', 'account.json'));
       const host = await openInstalledRemoteHttpHost({directory, authorization: {
         principal: 'operator', connection: 'cli', realization: 'duckdb-acquired',
-        currentAccount: subject => subject === 'operator' ? account : undefined,
+        currentAccount: (subject: string) => subject === 'operator' ? account : undefined,
       }, authenticate: header => header === 'Bearer fixture-token' ? 'operator' : undefined});
       const server = createServer(tls, host.handler);
       try {
         const port = await listen(server);
-        await exercise({mode: 'remote', durability: 'durable', token: 'fixture-token',
+        observed = await exercise({mode: 'remote', durability: 'durable', token: 'fixture-token',
           endpoint: `https://127.0.0.1:${port}/`}, providerPort);
       } finally {
         try { await close(server); }
@@ -194,3 +211,4 @@ try {
   peer.assertHealthy();
   if (denied) assert.equal(calls, 0, 'no request for the restricted input, even on refusal or cleanup');
 }
+console.log(JSON.stringify({...observed, closed: true}));

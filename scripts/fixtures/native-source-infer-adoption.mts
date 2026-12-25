@@ -96,10 +96,16 @@ const configured = await configureModelTask({
   itemCount: itemCount ?? task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
 });
 if (restrictedSource) {
-  const accepted = ['public', 'internal'];
-  assert.deepEqual(task.data_handling.accepted_classifications, accepted);
+  assert.deepEqual(task.data_handling.accepted_classifications, ['public', 'internal']);
   const {model_defaults: {models: [model]}} = await read(join(source, 'model-provider.json'));
-  assert.deepEqual(model.data_handling.body.accepted_classifications, accepted);
+  const {contract_cid: _contract, ...handling} = task.data_handling;
+  assert.deepEqual(model.data_handling.body, handling);
+  const {provider_region, provider_retention, provider_training_use} = await read(join(source, 'model-policy.json'));
+  assert.deepEqual(handling.allowed_regions, [provider_region]);
+  assert.equal(handling.retention, 'none');
+  assert.equal(handling.training_use, 'forbidden');
+  assert.equal(provider_retention, false);
+  assert.equal(provider_training_use, false);
 }
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));
 assert.deepEqual(environment.host_policy_profile.capacity, capacity);
