@@ -30,6 +30,7 @@ fn filesystem_issue_code(issue : @filesystem.NativeFilesystemIssue) -> String {
     @filesystem.InvalidLimit => "invalid-limit"
     @filesystem.RootOpen(_) => "root-open"
     @filesystem.Lock(_) => "lock"
+    @filesystem.AdvisoryLockHeld => "advisory-lock-held"
     @filesystem.WriterCreate(_) => "writer-create"
     @filesystem.CapacityExceeded => "capacity-exceeded"
     @filesystem.WriterClosed => "writer-closed"
