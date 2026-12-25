@@ -21,6 +21,9 @@ priv struct Frame {
   mut phase : Phase
   mut key : (String, Span)?
   mut skip_key : Bool
+  discard : Bool
+  retired_bytes_at_open : Int32
+  mut next_index : Int32
 }
 
 ///|
@@ -44,6 +47,8 @@ priv struct JsonDocument {
   frames : Array[Frame]
   mut need_value : Bool
   mut completed : Node?
+  mut discarded_child : Bool
+  mut discard_value : Bool
   mut string : (JsonString, Bool)?
   mut projection : JsonArrayProjection?
 }
@@ -54,7 +59,9 @@ priv struct JsonDocument {
 priv struct JsonArrayProjection {
   path : Array[String]
   mut depth : Int32
-  mut index : Int32
+  key_path : Array[String]?
+  mut discarded_nodes : Int32
+  mut discarded_text : Int32
   mut element_start : Int32
   mut consumed_through : Int32
   mut item : Node?
@@ -76,25 +83,57 @@ fn JsonDocument::make(parser : Parser) -> JsonDocument {
     frames: [],
     need_value: true,
     completed: None,
+    discarded_child: false,
+    discard_value: false,
     string: None,
     projection: None,
   }
 }
 
 ///|
-fn json_array_projection_path_matches(
+fn json_projection_path_prefix(
   path : Array[PathSegment],
   selected : Array[String],
 ) -> Bool {
-  if path.length() != selected.length() {
-    return false
-  }
-  for index in 0..<path.length() {
+  for index in 0..<Int32::min(path.length(), selected.length()) {
     if path[index] != Key(selected[index]) {
       return false
     }
   }
   true
+}
+
+///|
+fn JsonDocument::discard_path(document : JsonDocument) -> Bool {
+  guard document.projection is Some(projection) && projection.depth == 0 else {
+    return false
+  }
+  let path = document.parser.path
+  if document.frames.last() is Some(frame) && frame.discard {
+    return true
+  }
+  if path.length() <= projection.path.length() &&
+    json_projection_path_prefix(path, projection.path) {
+    return false
+  }
+  !(projection.key_path is Some(key) && json_projection_path_prefix(path, key))
+}
+
+///|
+/// Child values have already retired when their enclosing frame closes.
+/// Keep key admission live until then, and retire only the remaining bytes.
+fn JsonDocument::discard_child(
+  document : JsonDocument,
+  start_byte : Int32,
+  retired_at_start : Int32,
+) -> Unit {
+  let parser = document.parser
+  let window = parser.projection_window.unwrap()
+  let projection = document.projection.unwrap()
+  projection.discarded_nodes += 1
+  window.retired_nodes += 1
+  window.retired_bytes = retired_at_start + (parser.byte_offset - start_byte)
+  document.discarded_child = true
 }
 
 ///|
@@ -124,8 +163,17 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
             })
           }
         }
+        if document.discard_path() {
+          document.projection.unwrap().discarded_text += cursor.decoded_utf8_bytes(span)
+        }
         parent.key = Some((text, span))
         parent.phase = BeforeColon
+      } else if document.discard_value {
+        document.projection.unwrap().discarded_text += cursor.decoded_utf8_bytes(span)
+        document.discard_child(
+          span.start_byte,
+          self.projection_window.unwrap().retired_bytes,
+        )
       } else {
         document.completed = Some({ value: String(text), span, })
       }
@@ -174,6 +222,7 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     self.nodes += 1
     let start = self.point()
     document.need_value = false
+    document.discard_value = document.discard_path()
     match lookahead {
       Some(0x5b) | Some(0x7b) => {
         if frames.length() >= self.limits.max_depth {
@@ -182,7 +231,8 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
         self.deepest = Int32::max(self.deepest, frames.length() + 1)
         let container = if lookahead == Some(0x5b) {
           if document.projection is Some(projection) &&
-            json_array_projection_path_matches(self.path, projection.path) {
+            self.path.length() == projection.path.length() &&
+            json_projection_path_prefix(self.path, projection.path) {
             projection.depth = frames.length() + 1
             projection.consumed_through = self.byte_offset + 1
           }
@@ -197,29 +247,41 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
           phase: First,
           key: None,
           skip_key: false,
+          discard: document.discard_value,
+          retired_bytes_at_open: if document.discard_value {
+            self.projection_window.unwrap().retired_bytes
+          } else {
+            0
+          },
+          next_index: 0,
         })
       }
       Some(0x6e) => {
         self.consume_literal("null", self.path)
-        document.completed = Some({ value: Null, span: self.span(start), })
+        document.finish_scalar(Null, start)
       }
       Some(0x74) => {
         self.consume_literal("true", self.path)
-        document.completed = Some({ value: Bool(true), span: self.span(start), })
+        document.finish_scalar(Bool(true), start)
       }
       Some(0x66) => {
         self.consume_literal("false", self.path)
-        document.completed = Some({
-          value: Bool(false),
-          span: self.span(start),
-        })
+        document.finish_scalar(Bool(false), start)
       }
       Some(0x22) => {
         document.string = Some((self.start_string(self.path), false))
         return None
       }
       Some(unit) if unit == 0x2d || is_digit(unit) =>
-        document.completed = Some(self.parse_number(self.path))
+        if document.discard_value {
+          ignore(self.parse_number_value(self.path))
+          document.discard_child(
+            start.byte,
+            self.projection_window.unwrap().retired_bytes,
+          )
+        } else {
+          document.completed = Some(self.parse_number(self.path))
+        }
       None => self.fail(UnexpectedEnd, self.path)
       _ => self.fail(UnexpectedToken, self.path)
     }
@@ -227,34 +289,35 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     // or attaching a scalar and inspecting its parent's closing delimiter.
     return None
   }
-  if document.completed is Some(node) {
+  if document.completed is Some(_) || document.discarded_child {
     if frames.is_empty() {
       if lookahead != None {
         self.fail(TrailingContent, self.path)
       }
-      return Some(node)
+      return document.completed
     }
     let parent = frames[frames.length() - 1]
     let mut yielded = false
     match parent.container {
-      ArrayItems(items) =>
-        if document.projection is Some(projection) &&
-          projection.depth == frames.length() {
-          projection.item = Some(node)
-          projection.index += 1
-          // Ignore delimiters/whitespace already consumed between items. The
-          // enclosing document and current unconsumed item stay in the window.
-          let window = self.projection_window.unwrap()
-          window.retired_nodes += self.nodes - projection.element_start
-          window.retired_bytes += self.byte_offset - projection.consumed_through
-          projection.consumed_through = self.byte_offset
-          yielded = true
-        } else {
-          items.push(node)
+      ArrayItems(items) => {
+        parent.next_index += 1
+        if document.completed is Some(node) {
+          if document.projection is Some(projection) &&
+            projection.depth == frames.length() {
+            projection.item = Some(node)
+            let window = self.projection_window.unwrap()
+            window.retired_nodes += self.nodes - projection.element_start
+            window.retired_bytes += self.byte_offset - projection.consumed_through
+            projection.consumed_through = self.byte_offset
+            yielded = true
+          } else {
+            items.push(node)
+          }
         }
+      }
       ObjectFields(fields, _) => {
-        let (key, key_span) = parent.key.unwrap()
-        if !parent.skip_key {
+        if document.completed is Some(node) && !parent.skip_key {
+          let (key, key_span) = parent.key.unwrap()
           fields.push({ key, key_span, value: node, })
         }
         parent.key = None
@@ -264,6 +327,7 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     ignore(self.path.pop())
     parent.phase = AfterValue
     document.completed = None
+    document.discarded_child = false
     if yielded {
       return None
     }
@@ -281,11 +345,15 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
       projection.depth == frames.length() + 1 {
       projection.depth = 0
     }
-    let value = match frame.container {
-      ArrayItems(items) => Array(items)
-      ObjectFields(fields, _) => Object(fields)
+    if frame.discard {
+      document.discard_child(frame.start.byte, frame.retired_bytes_at_open)
+    } else {
+      let value = match frame.container {
+        ArrayItems(items) => Array(items)
+        ObjectFields(fields, _) => Object(fields)
+      }
+      document.completed = Some({ value, span: self.span(frame.start), })
     }
-    document.completed = Some({ value, span: self.span(frame.start), })
     return None
   }
   if frame.phase == AfterValue {
@@ -301,14 +369,13 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
     return None
   }
   match frame.container {
-    ArrayItems(items) =>
+    ArrayItems(_) => {
       if document.projection is Some(projection) &&
         projection.depth == frames.length() {
         projection.element_start = self.nodes
-        self.path.push(Index(projection.index))
-      } else {
-        self.path.push(Index(items.length()))
       }
+      self.path.push(Index(frame.next_index))
+    }
     ObjectFields(_, _) => {
       document.string = Some((self.start_string(self.path, key=true), true))
       return None
@@ -317,4 +384,18 @@ fn JsonDocument::step(document : JsonDocument) -> Node? raise ParseAbort {
   frame.phase = Waiting
   document.need_value = true
   None
+}
+
+///|
+fn JsonDocument::finish_scalar(
+  document : JsonDocument,
+  value : Value,
+  start : Point,
+) -> Unit {
+  let parser = document.parser
+  if document.discard_value {
+    document.discard_child(start.byte, parser.projection_window.unwrap().retired_bytes)
+  } else {
+    document.completed = Some({ value, span: parser.span(start), })
+  }
 }

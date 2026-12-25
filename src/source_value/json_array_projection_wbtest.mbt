@@ -1,11 +1,12 @@
 ///|
-test "selected JSON array keeps one item and preserves its envelope" {
+test "selected JSON array keeps one item and only the required envelope paths" {
   let cursor = start_json_array_projection(
     b"{\"records\":{\"rows\":[[1],[2],[3]],\"key\":[\"id\"]},\"suffix\":true}",
     { max_input_bytes: 100, max_nodes: 100, max_depth: 8, },
     ["records", "rows"],
     7,
     100,
+    key_path=Some(["records", "key"]),
   ).unwrap()
   let mut rows = 0
   while true {
@@ -20,14 +21,14 @@ test "selected JSON array keeps one item and preserves its envelope" {
           assert_eq(number, rows.to_double())
         }
       JsonParseComplete(parsed, ..) => {
-        guard parsed.node.value is Object([records, suffix]) &&
+        guard parsed.node.value is Object([records]) &&
           records.value.value is Object([body, key]) &&
           body.value.value is Array([]) &&
-          key.value.value is Array([_]) &&
-          suffix.value.value is Bool(true) else {
+          key.value.value is Array([_]) else {
           fail("envelope or selected array changed")
         }
         assert_eq(rows, 3)
+        assert_eq(json_projected_discarded_envelope(cursor), Some((1, 6)))
         break
       }
       JsonParseFailed(_, ..) => fail("valid envelope did not complete")
@@ -93,6 +94,7 @@ test "selected JSON array funds live syntax before retaining it" {
     ["rows"],
     1,
     1,
+    key_path=Some(["key"]),
     fund_window=Some((nodes, size) => {
       let (prior_nodes, prior_size) = funded.val
       assert_true(nodes >= prior_nodes && size >= prior_size) catch {
@@ -137,4 +139,49 @@ test "selected JSON array funds live syntax before retaining it" {
   }
   assert_true(issue.issue is NodeLimit)
   assert_true(take_json_projected_array_item(refused) is None)
+}
+
+///|
+test "pruned JSON siblings contribute their decoded UTF8 and nodes" {
+  let cursor = start_json_array_projection(
+    b"{\"discard\":[\"\\uD83D\\uDE00\",{\"x\":\"\\n\"}],\"rows\":[[1]],\"key\":[\"id\"]}",
+    { max_input_bytes: 128, max_nodes: 128, max_depth: 8, },
+    ["rows"],
+    30,
+    128,
+    key_path=Some(["key"]),
+  ).unwrap()
+  let mut rows = 0
+  while true {
+    match advance_json_parse(cursor, 100).unwrap() {
+      JsonParseContinue(..) =>
+        if take_json_projected_array_item(cursor) is Some(_) {
+          rows += 1
+        }
+      JsonParseComplete(parsed, ..) => {
+        assert_eq(rows, 1)
+        assert_true(parsed.node.value is Object([_, _]))
+        assert_eq(json_projected_discarded_envelope(cursor), Some((4, 13)))
+        break
+      }
+      JsonParseFailed(_, ..) => fail("valid discarded envelope failed")
+    }
+  }
+}
+
+///|
+test "pruned JSON siblings keep duplicate key and array refusal coordinates" {
+  let cursor = start_json_array_projection(
+    b"{\"skip\":[{}, {\"a\":1,\"\\u0061\":2}],\"rows\":[[1]]}",
+    { max_input_bytes: 128, max_nodes: 128, max_depth: 8, },
+    ["rows"],
+    20,
+    128,
+  ).unwrap()
+  guard advance_json_parse(cursor, 100).unwrap() is JsonParseFailed(issue, ..) else {
+    fail("duplicate in discarded array passed")
+  }
+  assert_eq(issue.issue, DuplicateKey("a"))
+  assert_eq(issue.path, Some(FixedArray::from_array([Key("skip"), Index(1), Key("a")])))
+  assert_true(json_projected_discarded_envelope(cursor) is None)
 }

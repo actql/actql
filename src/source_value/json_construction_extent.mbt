@@ -123,13 +123,15 @@ fn json_construction_extent_owned(
   // vectors and one current leaf. No complete path is copied per success node.
   let ancestry_headers = 6L * depth + 6L
   let ancestry_refs = 9L * depth + 2L * (12L + 3L * depth) + 2L
-  let ancestry_words = 9L * depth + 4L
+  let ancestry_words = 12L * depth + 4L
   // Fixed Parser, Limits, Document, String, Point/builder/completion, poll,
   // Result and error/path carriers. The scalar UTF8 scan's Result/tuple/issue
   // alternatives are conservatively co-counted (3H2R4W); it allocates no wire.
-  let control_headers = 49L + 3L
-  let control_refs = 60L + 2L * depth + 2L
-  let control_words = 83L + 4L
+  let control_headers = 54L + 3L
+  // The projected key path borrows its strings and copies at most max_depth
+  // path entries before parsing.
+  let control_refs = 63L + 2L * depth + 2L + 12L + 3L * max_depth.to_int64()
+  let control_words = 92L + 4L
   // Decoded tree text plus overlapping quoted builder/output and numeric
   // spelling/builder/output. Precision refusal occurs after taking the
   // original number spelling, so its input-bound text must also be covered.

@@ -67,6 +67,7 @@ priv struct JsonString {
   start : Point
   content_start : Int32
   mut output : StringBuilder?
+  mut escaped_overhead : Int32
   key : Bool
 }
 
@@ -81,7 +82,7 @@ fn Parser::start_string(
     self.fail(InvalidString, path)
   }
   ignore(self.advance_scalar(path))
-  { start, content_start: self.offset, output: None, key, }
+  { start, content_start: self.offset, output: None, escaped_overhead: 0, key, }
 }
 
 ///|
@@ -168,6 +169,7 @@ fn JsonString::advance(
       continue
     }
     let output = cursor.materialize_output(self)
+    let raw_start = self.byte_offset
     ignore(self.advance_scalar(path))
     let escaped = match self.peek() {
       Some(value) => value
@@ -175,18 +177,18 @@ fn JsonString::advance(
     }
     let escape_start = self.point()
     ignore(self.advance_scalar(path))
-    match escaped {
-      0x22 => output.write_char('"')
-      0x5C => output.write_char('\\')
-      0x2F => output.write_char('/')
-      0x62 => output.write_char('\b')
-      0x66 => output.write_char('\f')
-      0x6E => output.write_char('\n')
-      0x72 => output.write_char('\r')
-      0x74 => output.write_char('\t')
-      0x75 => output.write_char(self.parse_escape_scalar(path).unsafe_to_char())
+    let scalar = match escaped {
+      0x22 | 0x5C | 0x2F => escaped
+      0x62 => 8
+      0x66 => 12
+      0x6E => 10
+      0x72 => 13
+      0x74 => 9
+      0x75 => self.parse_escape_scalar(path)
       _ => raise self.failure_at(InvalidEscape, path, escape_start)
     }
+    output.write_char(scalar.unsafe_to_char())
+    cursor.escaped_overhead += self.byte_offset - raw_start - utf8_width(scalar)
   }
   ignore(cursor.materialize_output(self))
   None
@@ -279,4 +281,10 @@ fn Parser::consume_literal(
     }
     self.consume_ascii(path)
   }
+}
+
+///|
+/// Valid preserving JSON has already admitted every raw/escaped scalar.
+fn JsonString::decoded_utf8_bytes(cursor : JsonString, span : Span) -> Int32 {
+  span.end_byte - span.start_byte - 2 - cursor.escaped_overhead
 }

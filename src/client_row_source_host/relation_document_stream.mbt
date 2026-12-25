@@ -89,6 +89,7 @@ pub fn accept_charged_projected_relation_input(
       1,
       1,
       fund_window=Some(fund_window),
+      key_path~,
     ).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
     progress.parser = Some(parser)
     let identity = prepared.identity_index
@@ -236,9 +237,17 @@ pub fn accept_charged_projected_relation_input(
     } nobreak {
       raise RelationDocumentStop(InvalidPage)
     }
-    let envelope = @decode.admit(root, decode).unwrap_or_else(() => {
+    guard @source.json_projected_discarded_envelope(parser)
+      is Some((discarded_nodes, discarded_text)) &&
+      discarded_nodes <= decode.max_nodes &&
+      discarded_text <= decode.max_total_string_bytes else {
       raise RelationDocumentStop(InvalidPage)
-    })
+    }
+    let envelope = @decode.admit(root, {
+      ..decode,
+      max_nodes: decode.max_nodes - discarded_nodes,
+      max_total_string_bytes: decode.max_total_string_bytes - discarded_text,
+    }).unwrap_or_else(() => raise RelationDocumentStop(InvalidPage))
     guard @decode.array_length(relation_document_path(envelope, items_path)) ==
       Some(0) else {
       raise RelationDocumentStop(InvalidPage)

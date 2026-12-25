@@ -9,6 +9,7 @@ struct JsonParse {
   mut preflight_bytes : Int32
   mut preflight_done : Bool
   mut terminal : Bool
+  mut discarded_envelope : (Int32, Int32)?
 }
 
 ///|
@@ -49,8 +50,9 @@ pub fn start_json_parse(
 ///|
 /// Use the preserving JSON grammar on the complete original document. The
 /// consumer takes one selected array element at a time and validates the
-/// enclosing document on completion. The final tree contains that array's
-/// empty placeholder. The live node bound counts the envelope and one item.
+/// enclosing grammar on completion. The final tree contains the two selected
+/// paths, with the streamed items array left empty. Discarded syntax contributes
+/// to the original envelope's validation but is no longer held in the tree.
 pub fn start_json_array_projection(
   bytes : Bytes,
   limits : ParseLimits,
@@ -58,8 +60,11 @@ pub fn start_json_array_projection(
   max_live_nodes : Int32,
   max_live_bytes : Int32,
   fund_window~ : ((Int32, Int32) -> Bool)? = None,
+  key_path~ : Array[String]? = None,
 ) -> Result[JsonParse, ParseError] {
-  if max_live_nodes < 1 || max_live_bytes < 1 {
+  if max_live_nodes < 1 ||
+    max_live_bytes < 1 ||
+    (key_path is Some(path) && path.length() > limits.max_depth) {
     return Err(input_error(InvalidLimits, "<memory>", Unavailable))
   }
   if bytes.length() > limits.max_input_bytes {
@@ -80,8 +85,10 @@ pub fn start_json_array_projection(
     })
     cursor.document.projection = Some({
       path: path.copy(),
+      key_path: key_path.map(Array::copy),
       depth: 0,
-      index: 0,
+      discarded_nodes: 0,
+      discarded_text: 0,
       element_start: 0,
       consumed_through: 0,
       item: None,
@@ -96,6 +103,13 @@ pub fn take_json_projected_array_item(cursor : JsonParse) -> Node? {
   let item = projection.item
   projection.item = None
   item
+}
+
+///|
+/// Exact node and decoded UTF-8 debits of pruned envelope members. The
+/// selected rows retain their original, separate admission budgets.
+pub fn json_projected_discarded_envelope(cursor : JsonParse) -> (Int32, Int32)? {
+  cursor.discarded_envelope
 }
 
 ///|
@@ -120,6 +134,7 @@ fn make_json_parse(
     preflight_bytes: 0,
     preflight_done: false,
     terminal: false,
+    discarded_envelope: None,
   }
 }
 
@@ -226,6 +241,11 @@ pub fn advance_json_parse(
           nodes: parser.nodes,
           depth: parser.deepest,
         },
+      }
+      if cursor.document.projection is Some(projection) {
+        cursor.discarded_envelope = Some(
+          (projection.discarded_nodes, projection.discarded_text),
+        )
       }
       cancel_json_parse(cursor)
       return Ok(JsonParseComplete(parsed, work=used))
