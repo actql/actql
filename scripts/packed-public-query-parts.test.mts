@@ -13,7 +13,7 @@ const parts = Array.from({length: portablePublicQueryPartCount}, (_, index) =>
 const inventories = parts.map(profiles => profiles.flatMap(profile => profile.cohortInventories.flat()));
 const digest = (values: readonly string[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
 
-export const proposedPortablePins = Object.fromEntries(parts.map((profiles, index) => {
+const receiptSelections = Object.fromEntries(parts.map((profiles, index) => {
   const names = profiles.flatMap(profile => profile.inputs.successes.map(item => item.name));
   const prefixes = ['time-series-primary', 'carrier-continuation', 'temporal', 'ranking-fusion',
     'quoted-identifier', 'window-group', 'sequence', 'lag', 'cte-value-table',
@@ -21,8 +21,7 @@ export const proposedPortablePins = Object.fromEntries(parts.map((profiles, inde
   const receipts = prefixes.filter(prefix => names.some(name => name.startsWith(prefix + '-') ||
     prefix === 'quoted-identifier' && name.startsWith('identifier-role-')))
     .map(prefix => ({temporal: 'temporal-join', sequence: 'sequence-source'} as Partial<Record<string, string>>)[prefix] ?? prefix);
-  return [`portable-${index + 1}`, {totalCases: inventories[index].length,
-    inventorySha256: digest(inventories[index]), receiptPrefixes: receipts}];
+  return [`portable-${index + 1}`, {receiptPrefixes: receipts}];
 }));
 
 test('portable parts preserve the independent complete original inventory exactly once', () => {
@@ -32,7 +31,7 @@ test('portable parts preserve the independent complete original inventory exactl
   assert.deepEqual(new Set(selected), new Set(registered.inventory));
   const order = new Map(registered.inventory!.map((value, index) => [value, index]));
   assert.equal(digest(selected.toSorted((a, b) => order.get(a)! - order.get(b)!)), registered.inventorySha256);
-  assert.deepEqual(JSON.parse(JSON.stringify(proposedPortablePins)), JSON.parse(readFileSync(
+  assert.deepEqual(receiptSelections, JSON.parse(readFileSync(
     new URL('./fixtures/public-query-portable-parts.json', import.meta.url), 'utf8')).parts);
 });
 

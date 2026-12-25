@@ -253,6 +253,9 @@ test('parenthesized JOIN controls retain equality keys NULLs duplicates and expl
  assert.ok(cases.get('join-parenthesized-scalar-receivers')!.text.includes('((l))=(r)'));
  assert.equal(cases.get('join-parenthesized-acquired-source')!.sourceReadSessionCount,1);
  const refusals=queryCompositionRefusals.filter(item=>item.name.startsWith('join-parenthesized-refusal-'));
- assert.equal(refusals.length,3);
- assert.ok(refusals.every(item=>item.expectedCode==='ClientProgramImplementationLimit'));
+ assert.deepEqual(Object.fromEntries(refusals.map(item=>[item.name,item.expectedCode])),{
+  'join-parenthesized-refusal-ordinary-row':'ClientProgramImplementationLimit',
+  'join-parenthesized-refusal-arithmetic':'ClientProgramRejected',
+  'join-parenthesized-refusal-acquired-row':'ClientProgramImplementationLimit',
+ });
 });

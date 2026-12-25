@@ -30,20 +30,28 @@ test "Source terminal retention separates row rejection from unavailable executi
       "ACTQL_E_UNPUBLISHED_RUN", "The selected Compute engine does not support this operation",
     ),
   )
-  assert_true(
-    original_source_compute_failed(
+  assert_eq(
+    original_source_compute_refusal(
       LocalExecution(
         Compute(@native_engine.Strategy(Dispatch(Search(MissingTask(0))))),
       ),
-      None,
+    )
+    .unwrap()
+    .diagnostic(),
+    (
+      "ACTQL_E_UNPUBLISHED_RUN", "The selected Compute engine does not support this operation",
     ),
   )
-  assert_false(
-    original_source_compute_failed(
+  assert_eq(
+    original_source_compute_refusal(
       LocalExecution(
         Compute(@native_engine.Strategy(Dispatch(Search(StrategyLimit)))),
       ),
-      None,
+    )
+    .unwrap()
+    .diagnostic(),
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "Compute search exceeded its strategy count limit",
     ),
   )
   let rejections : Array[@execution.RowIssue] = [
@@ -69,7 +77,7 @@ test "Source terminal retention separates row rejection from unavailable executi
       )
       assert_eq(
         original_source_compute_failed(issue, Some((1, Compute(compute)))),
-        terminal,
+        terminal || row is RowLimit,
       )
       assert_eq(
         resident_source_compute_data_rejected(

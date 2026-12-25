@@ -1212,14 +1212,10 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
             None,
           )
       }
-      let compute_refusal = match (model_graphs, issue) {
-        (None, LocalExecution(Compute(@native_engine.Strategy(physical)))) =>
-          if physical.is_missing_task_offer() {
-            Some(NativeLocalSourceReadFailure::ComputeUnsupported)
-          } else {
-            physical.search_refusal().bind(source_compute_search_limit)
-          }
-        _ => None
+      let compute_refusal = if model_graphs is None {
+        original_source_compute_refusal(issue)
+      } else {
+        None
       }
       return Err(
         relation_file_work_failure(
@@ -1275,6 +1271,20 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         ),
       )
     Ok(_) => Ok(owner)
+  }
+}
+
+///|
+fn original_source_compute_refusal(
+  issue : NativeClientSourceWorkIssue,
+) -> NativeLocalSourceReadFailure? {
+  guard issue is LocalExecution(Compute(@native_engine.Strategy(physical))) else {
+    return None
+  }
+  if physical.is_missing_task_offer() {
+    Some(ComputeUnsupported)
+  } else {
+    physical.search_refusal().bind(source_compute_search_limit)
   }
 }
 
