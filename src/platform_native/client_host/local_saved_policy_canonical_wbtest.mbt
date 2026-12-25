@@ -408,22 +408,30 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
           read_error: _ => (),
           save_error: _ => (),
         }
-        guard capture.begin_prepared_local_submission(
-            refused_after_acceptance,
-            () => 1003.0,
-            no_recovery,
-            preparation_refusal=Some(
-              (binding, ("ACTQL_E_EGRESS_POLICY_DENIED", "operation_failed")),
-            ),
+        let problem = ("ACTQL_E_EGRESS_POLICY_DENIED", "operation_failed")
+        let observed_refusals = [
+          (refused_after_acceptance.authority, PreparedInput(binding, problem)),
+          (
+            AdoptedPolicy(binding, { name: None, restart: None, }),
+            InitialInput(binding, problem),
+          ),
+        ]
+        for (authority, refusal) in observed_refusals {
+          guard capture.begin_prepared_local_submission(
+              { ..refused_after_acceptance, authority, },
+              () => 1003.0,
+              no_recovery,
+              preparation_refusal=Some(refusal),
+            )
+            is Ok(ExistingRun(existing, same, None)) else {
+            abort("Later preparation refusal replaced the accepted Model input")
+          }
+          assert_eq(same.wire, reference.wire)
+          assert_eq(
+            existing.run_definition_cid,
+            @publication.publication_contract_identity(definition),
           )
-          is Ok(ExistingRun(existing, same, None)) else {
-          abort("Later preparation refusal replaced the accepted Model input")
         }
-        assert_eq(same.wire, reference.wire)
-        assert_eq(
-          existing.run_definition_cid,
-          @publication.publication_contract_identity(definition),
-        )
         // The accepted Write has retained its Policy, but no dispatch or
         // physical-start claim yet. Both readers can observe this exact Run.
         let (accepted, run, state) = capture
@@ -791,20 +799,13 @@ test "Native preparation refusal settles only the exact original preparing revis
       let refused_input : NativeLocalPreparedSubmission = {
         ..input,
         preparing_attempt: ("local", "preparation-refusal-attempt"),
-        authority: AdoptedPolicy(policy, {
-          name: None,
-          restart: None,
-          initial_problem: Some({
-            namespace_id: "local",
-            attempt_id: "preparation-refusal-attempt",
-            problem,
-          }),
-        }),
+        authority: AdoptedPolicy(policy, { name: None, restart: None, }),
       }
       guard capture.begin_prepared_local_submission(
           refused_input,
           () => 1002.0,
           recovery,
+          preparation_refusal=Some(InitialInput(policy, problem)),
         )
         is Ok(RefusedPreparation(refused, true)) else {
         abort("The refusal was not recorded on the original Submission")
@@ -896,7 +897,7 @@ test "Native selected subjects retain definite Model preparation refusal on the 
         .egress_refusal_code()
         .unwrap()
       let problem = (code, @host.client_submit_problem_classification(code))
-      let refusal = Some((policy, problem))
+      let refusal = Some(PreparedInput(policy, problem))
       guard capture.begin_prepared_local_submission(
           input,
           () => 1001.0,

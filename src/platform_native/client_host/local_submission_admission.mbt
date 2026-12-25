@@ -62,7 +62,12 @@ fn supports_unstarted_computation_replay(
 pub(all) struct NativeLocalSubmissionOptions {
   name : String?
   restart : (NativeClientSubmissionReference, String)?
-  initial_problem : @host.ClientNodeSubmissionInitialProblem?
+}
+
+///|
+pub(all) enum NativeLocalSubmissionPreparationRefusal {
+  InitialInput(NativeLocalRunPolicyBinding, (String, String))
+  PreparedInput(NativeLocalRunPolicyBinding, (String, String))
 }
 
 ///|
@@ -119,12 +124,22 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   input : NativeLocalPreparedSubmission,
   clock : () -> Double,
   recovery : NativeLocalCancelledSaveRecovery[Failure],
-  preparation_refusal~ : (NativeLocalRunPolicyBinding, (String, String))? = None,
+  preparation_refusal~ : NativeLocalSubmissionPreparationRefusal? = None,
 ) -> Result[
   NativeLocalPreparedSubmissionOutcome,
   NativeLocalPreparedSubmissionIssue[Failure],
 ] {
   let { authority, scope, reference, preparation, intent, preparing_attempt, } = input
+  let initial_problem : @host.ClientNodeSubmissionInitialProblem? = match
+    preparation_refusal {
+    Some(InitialInput(_, problem)) =>
+      Some({
+        namespace_id: preparing_attempt.0,
+        attempt_id: preparing_attempt.1,
+        problem,
+      })
+    _ => None
+  }
   let (principal, connection, https_write, recorded) = match authority {
     SelectedSubjects(principal, connection, current) =>
       (
@@ -141,6 +156,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
           intent,
           clock,
           selection_current=Some(current),
+          initial_problem~,
           preparing_attempt~,
         )
         .map(record => (record, false)),
@@ -176,7 +192,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
             clock,
             https_write=policy.https_write,
             restart=options.restart,
-            initial_problem=options.initial_problem,
+            initial_problem~,
             preparing_attempt~,
           )
           .map(record => (record, false))
@@ -250,13 +266,8 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
     AlreadyAdmitted(existing) =>
       Ok(ExistingRun(existing, original.reference, None))
     AwaitingAdmission => {
-      let refusal = match (preparation_refusal, authority) {
-        (Some(original), _) => Some(original)
-        (None, AdoptedPolicy(policy, options)) =>
-          options.initial_problem.map(problem => (policy, problem.problem))
-        _ => None
-      }
-      if refusal is Some((policy, problem)) {
+      if preparation_refusal
+        is Some(InitialInput(policy, problem) | PreparedInput(policy, problem)) {
         return self
           .record_local_preparation_refusal_in_original_read(
             policy, original, problem, clock,

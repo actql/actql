@@ -228,7 +228,10 @@ async fn local_submission_start(
           business=Some(business),
         ).unwrap_or_else(() => stop("LocalRunPolicyOriginalUnavailable"))
         Some(
-          (policy, (code, @run_host.client_submit_problem_classification(code))),
+          @local_host.PreparedInput(
+            policy,
+            (code, @run_host.client_submit_problem_classification(code)),
+          ),
         )
       }
       Ok(_) => None

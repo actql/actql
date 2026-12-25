@@ -737,11 +737,7 @@ test "adopted HTTPS settles only an exact delegated Source reservation without a
           .unwrap()
         capture.begin_prepared_local_submission(
           {
-            authority: AdoptedPolicy(policy, {
-              name: None,
-              restart: None,
-              initial_problem: None,
-            }),
+            authority: AdoptedPolicy(policy, { name: None, restart: None, }),
             scope,
             reference,
             preparation,

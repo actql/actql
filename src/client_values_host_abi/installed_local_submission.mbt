@@ -1045,11 +1045,6 @@ async fn InstalledLocalSubmission::run_computation(
           restart: submitted.restart.map(restart => {
             (restart.previous, restart.acknowledgement)
           }),
-          initial_problem: input_problem.map(problem => {
-            namespace_id: installation.namespace_id,
-            attempt_id: submitted.attempt,
-            problem,
-          }),
         }),
         scope,
         reference: submitted.reference,
@@ -1088,6 +1083,9 @@ async fn InstalledLocalSubmission::run_computation(
         read_error: issue => Journal(issue),
         save_error: issue => Journal(issue),
       },
+      preparation_refusal=input_problem.map(problem => {
+        @installed_host.InitialInput(policy, problem)
+      }),
     )
     let name_reply = selected => {
       installed_local_named_existing_reply(
