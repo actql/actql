@@ -642,13 +642,7 @@ fn native_mock_readme_request_payload(
                       })
                     },
                   ) {
-                  Ok(_) if !authored_predicate => ()
-                  Err(@run_host.UnknownClassification) if authored_predicate =>
-                    ()
-                  Ok(_) =>
-                    fail(
-                      "authored predicate must retain its unverified provenance",
-                    )
+                  Ok(_) => ()
                   Err(issue) =>
                     fail(
                       "original README egress: " +
@@ -1215,7 +1209,7 @@ test "Native README Effect result source is distinct from its retained Model roo
 }
 
 ///|
-test "Native README original Request retains Unknown for an authored TRUE predicate" {
+test "Native README original Request allows an authored TRUE predicate for Model egress" {
   native_project_mock_model_backed_read(
     false,
     readme_request=true,
