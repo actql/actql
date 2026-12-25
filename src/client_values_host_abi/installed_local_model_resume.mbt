@@ -805,7 +805,6 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
             definition,
             policy.run_installation_name(),
             original.store,
-            journal_operation=Some(original.operation),
             sdk_policy=Some(policy),
           )
           .map_err(issue => Publisher(issue))
