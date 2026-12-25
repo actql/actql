@@ -237,7 +237,7 @@ pub fn compile_fixed_inner_join(
     }
     sql_text(sql, " ORDER BY ")
     if sort is Some(sort) {
-      let schema = @join.output_schema(@lower.inner_join_checked(profile))
+      let schema = @lower.kernel_input_schema(sort)
       for index in 0..<@lower.kernel_sort_term_count(sort) {
         if work.val <= 0 {
           return Err(Limit)
