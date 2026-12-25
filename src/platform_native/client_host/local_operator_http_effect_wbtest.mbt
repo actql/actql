@@ -609,7 +609,7 @@ test "registered Effect target checks only borrow the exact declared resource an
 }
 
 ///|
-test "registered GitHub Effect keeps its original binding with Host-owned credential fields" {
+test "registered Effect keeps its original binding with Host-owned credential fields" {
   let site = local_operator_http_effect_cursor(
     @utf8.encode(
       (
@@ -623,15 +623,15 @@ test "registered GitHub Effect keeps its original binding with Host-owned creden
     path => path.has_prefix("/"),
   ).unwrap()
   let provider : Map[String, Json] = {
-    "version": "actql-installed-github-effect-binding/0.1",
+    "version": "actql-installed-test-effect-binding/0.1",
     "contextCid": Json("sha256:" + "a".repeat(64)),
-    "apiOrigin": "https://api.github.test",
+    "apiOrigin": "https://api.example.test",
     "repository": { "id": 9007199254740991, "node_id": "R_original" },
     "owner": Json("café"),
     "repo": "hello",
   }
   let expected = Some(
-    "sha256:51ddf5dc5bc0cfa5c1bf741432bac7fa095915c5195eee2c2a487ecc6677ff2d",
+    "sha256:b62bcd9bfc8cd4af7b79fcfdcf1ff5822923c4c36a93f696eaa5b4ba21041e91",
   )
   assert_eq(
     native_registered_create_binding_cid(provider, credentials),

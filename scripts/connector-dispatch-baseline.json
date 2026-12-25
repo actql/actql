@@ -436,7 +436,7 @@
   "src/client_local_run/moon.pkg": 1,
   "src/client_row_source_host/declaration_wbtest.mbt": 46,
   "src/client_row_source_host/get_read_request_wbtest.mbt": 2,
-  "src/client_row_source_host/mapping_wbtest.mbt": 22,
+  "src/client_row_source_host/mapping_wbtest.mbt": 20,
   "src/client_row_source_host/moon.pkg": 1,
   "src/client_row_source_host/relation_document_target_wbtest.mbt": 29,
   "src/client_row_source_host/relation_update_mapping_wbtest.mbt": 1,
