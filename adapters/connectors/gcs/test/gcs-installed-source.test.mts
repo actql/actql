@@ -507,11 +507,15 @@ for (const storedGzip of [false, true]) {
         assert.ok(object);
         assert.equal(url.searchParams.get('generation'), object.item.generation);
         const media = url.searchParams.get('alt') === 'media';
-        visits.push(`${media ? 'media' : 'metadata'}:${object.item.name}`);
-        if (media && object.item.contentEncoding === 'gzip') {
-          assert.equal(request.headers['accept-encoding'], 'gzip');
-          assert.equal(request.headers.range, `bytes=0-${object.body.length - 1}`);
+        const gzip = media && object.item.contentEncoding === 'gzip';
+        assert.equal(request.headers['accept-encoding'], gzip ? 'gzip' : 'identity');
+        if (media) {
+          assert.ok(visits.includes(`metadata:${object.item.name}`));
           assert.equal(url.searchParams.get('ifMetagenerationMatch'), object.item.metageneration);
+        }
+        visits.push(`${media ? 'media' : 'metadata'}:${object.item.name}`);
+        if (gzip) {
+          assert.equal(request.headers.range, `bytes=0-${object.body.length - 1}`);
           reply.writeHead(206, {'content-type': 'application/pdf', 'content-encoding': 'gzip',
             'content-range': `bytes 0-${object.body.length - 1}/${object.body.length}`,
             'x-goog-generation': object.item.generation, 'x-goog-metageneration': object.item.metageneration});

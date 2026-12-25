@@ -20,7 +20,6 @@ import {rowListingCallbacks} from './installed-row-listing.mjs';
 import {acquisitionFailure} from '../host-common/acquisition-outcome.mjs';
 import {runCapturedInternalStrategy} from './entry.mjs';
 import {openCombinedWorkspaceContent} from './fixtures/workspace-combined-content-store.fixture.mjs';
-import {retainCapturedContent} from './captured-content-holding.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {installRunKeyedContentCapture} from './installed-keyed-content-capture.mjs';
@@ -30,8 +29,6 @@ import {installNodePublicSourcePreparation} from './public-source-preparation.mj
 import {runGeneratedContentPrefix, stopGeneratedContentPrefix,
   identifyGeneratedContentInput} from './generated-content-write.mjs';
 import {localOutputLimits, localContractLimits} from './local-values-plan.mjs';
-import {readGcsKeyedContent} from '../connectors/gcs/site/gcs-keyed-content.mjs';
-import {fixtureHttpControl} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {canonical, cid, token, fileListingDeclaration, resource, item} from './fixtures/file-listing-source.fixture.mjs';
 
 const baseWire = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
@@ -1866,172 +1863,23 @@ test('per-Run keyed capture refuses invalid or ambiguous custody before reservat
   assert.equal(sends, 0);
 });
 
-for (const runCaptureContent of [false, true]) {
-for (const storedEncoding of ['identity', 'gzip']) {
-test(`GCS physical keyed read uses the original RowRun and real Store-backed Content custody (${runCaptureContent ? 'per-Run capture' : 'installed fixture capture'}, stored ${storedEncoding})`, async t => {
-  const gcsMoon = await import('../../_build/js/release/build/connectors/gcs/host_node/host_node.js');
-  const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
-    prefix: 'gcs-rowrun-', label: 'GCS keyed RowRun and Store fixture'});
-  const control = runtimeCore(moon).contentCaptureControl;
-  const contentLimits = {maxBytes: 4096, maxNodes: 100, maxDepth: 8, maxTextUnits: 4096};
-  const store = await openCombinedWorkspaceContent({directory: join(scratch.path, 'store'),
-    capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
-    maxContractNodes: 1000, maxContractDepth: 32});
-  const writers = [], preparations = [], holdings = [], issued = new Set();
-  const payload = storedEncoding === 'identity' ? Buffer.from('123456789')
-    : Buffer.from('1f8b080000000000001333343236313533b7b004002639f4cb09000000', 'hex');
-  const contentCid = storedEncoding === 'identity'
-    ? 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225'
-    : 'sha256:50362a01a8d29d0eaceb7640872bab3f6d7f980e33804a57e21c79a18fe25cb8';
-  const generation = '9007199254740993';
-  const meta = {bucket: 'actql-fixture', name: 'test/invoice.pdf', generation,
-    metageneration: '9007199254740995', size: String(payload.length), contentType: 'application/pdf',
-    crc32c: storedEncoding === 'identity' ? '4waSgw==' : 'zCyQIQ==',
-    ...(storedEncoding === 'gzip' ? {contentEncoding: 'gzip'} : {})};
-  const metadataBody = Buffer.from(JSON.stringify(meta));
-  const scope = {operation: 'gcs:file:read', resourceOrigin: 'https://storage.googleapis.com',
-    siteGeneration: 1, connectorRegistration: 'gcs', connectorRevision: 'gcs/0.1'};
-  // Only physical credential exchange is injected. Program preparation,
-  // original lookup, RowRun, Ledger, issuer and Store are real owners. MIME
-  // evidence is not a PDF decoder; these fixed bytes intentionally prove that.
-  let calls = 0, captured = 0, verifiedBytes = 0;
-  const operations = [];
-  const readOperations = {files: 'gcs:file:list', contents: 'gcs:file:read'};
-  let expectedRef;
-  let lookup, value, selectedCapture;
-  let disposed = false;
-  const dispose = async () => {
-    if (disposed) return;
-    await lookup?.close();
-    await value?.close();
-    for (const holding of holdings) await store.retirePhysicalHolding(holding.holding_cid);
-    for (const prepared of preparations) await prepared.retry();
-    for (const writer of writers) await writer.cancel();
-    await store.close();
-    disposed = true;
-  };
-  t.after(dispose);
-  value = await capturedListingForOriginalKeyedProgram({listedVersion: generation,
-    runCaptureContent,
-    authorizeRead: async () => {
-      if (selectedCapture !== undefined) {
-        selectedCapture.capture = () => assert.fail('Run capture was replaced after selection');
-        selectedCapture.referenceIssuer = {};
-      }
-      return {action: 'dispatch'};
-    },
-    allFiles: true, listingItems: [{...item('d', 'invoice.pdf', generation), path: meta.name}],
-    observeSend: false, contentValidator: wire => issued.has(wire),
-    readOperation: readOperations,
-    issueReadGrant: ({operation, resource}) => {
-      operations.push([resource, operation]);
-      return {grant: {}, scope: {...scope, operation}};
-    },
-    captureContent: async ({bytes, mediaType, keyedAcquisition, request, readSubjectCid,
-      verifyRead, signal}) => {
-      captured++;
-      assert.deepEqual(bytes, payload);
-      assert.equal(mediaType, 'application/pdf');
-      await verifyRead();
-      const facts = checked(moon.clientProgramKeyedAcquisitionSourceEvidenceFacts(keyedAcquisition));
-      const binding = {content_store_id: 'fixture', content_store_cid: store.storeAuthorityCid,
-        workspace_scope_cid: token('2'), storage_scope: 'workspace', retention_class: 'fixture',
-        availability_evidence_cid: token('3'), effective_data_policy_cid: facts[3],
-        data_classification: facts[4], issuer_contract_cid: token('5'), capture_authority_cid: readSubjectCid};
-      const candidate = control.candidate(keyedAcquisition, request, binding,
-        {mediaType, contentCid, sizeBytes: payload.length}, contentLimits);
-      const description = control.inspect(candidate);
-      const issuerBody = {version: 'actql-content-issuer-evidence/0.1', issuer_kind: 'connector_capture',
-        issuer_contract_cid: token('5'), content_store_cid: store.storeAuthorityCid, workspace_scope_cid: token('2'),
-        content_cid: contentCid, effective_data_policy_cid: facts[3], capture_authority_cid: readSubjectCid,
-        reported_media_type: mediaType};
-      const refBody = {$actql_ref: 'content', version: 'actql-content-ref/0.1', media_type: mediaType,
-        metadata: {content_store_id: 'fixture', content_cid: contentCid, media_type: mediaType,
-          storage_scope: 'workspace', retention_class: 'fixture', availability_evidence_cid: token('3'),
-          capture_authority: 'read_content', data_classification: facts[4], effective_data_policy_cid: facts[3],
-          size_bytes: payload.length, truncated: false, issuer_evidence: {...issuerBody, evidence_cid: cid(issuerBody)}}};
-      expectedRef = {...refBody, content_ref_cid: cid(refBody)};
-      assert.equal(description.wire, canonical(expectedRef));
-      const retained = await retainCapturedContent({store, control, candidate, bytes,
-        holdingCid: cid({capture: readSubjectCid, content: description.identity}),
-        workspaceScopeCid: token('2'), effectiveDataPolicyCid: facts[3],
-        available: () => !signal.aborted, authorize: () => !signal.aborted, limits: contentLimits, signal,
-        retainCustody: ({writer, prepared, holding}) => {
-          if (writer) writers.push(writer);
-          if (prepared) preparations.push(prepared);
-          if (holding) holdings.push(holding);
-        }});
-      issued.add(retained.wire);
-      return JSON.parse(retained.wire);
-    },
-    readKeyed: async options => {
-      const charge = options.chargeVerification;
-      return await readGcsKeyedContent({...options, moon: gcsMoon,
-        credential: {control: fixtureHttpControl, journal: {fixture: true}},
-        resolveResource: async ref => {
-          assert.deepEqual(ref, resource('d'));
-          const objectName = await options.capturedResourcePath();
-          assert.equal(objectName, 'test/invoice.pdf');
-          return {bucket: meta.bucket, objectName, prefix: 'test/'};
-        },
-        limits: {maxMetadataBytes: 4096, maxContentBytes: payload.length, maxRequestBytes: 4096,
-          maxAttempts: 2, maxTimeMs: 5000},
-        chargeVerification: async bytes => { await charge(bytes); verifiedBytes += bytes; },
-        callResource: async call => {
-          const media = ++calls === 2;
-          assert.deepEqual(call.operations.get('gcs:file:read').headers,
-            [['accept-encoding', media ? storedEncoding : 'identity'],
-              ...(media && storedEncoding === 'gzip' ? [['range', 'bytes=0-28']] : [])]);
-          return {accepted: true, statusCode: media && storedEncoding === 'gzip' ? 206 : 200,
-            headers: media && storedEncoding === 'gzip'
-              ? [['content-encoding', 'gzip'], ['content-range', 'bytes 0-28/29']] : [],
-            body: media ? payload : metadataBody};
-        }});
-    }});
-  readOperations.contents = 'gcs:file:list';
-  const requestIdentity = moon.clientProgramRequestIdentity(value.preparedProgram,
-    token('a'), 'gcs-original-keyed-rowrun', moon.clientProgramSourceFreeInputIntentCid());
-  assert.ok(requestIdentity);
-  const selectedRead = await value.adapter.prepareKeyed({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, requestIdentity});
-  selectedCapture = value.keyedContent === undefined ? undefined : {...value.keyedContent};
-  const ledger = lookupLedger();
-  lookup = await value.adapter.openKeyedLookup({preparedProgram: value.preparedProgram,
-    keyedAcquisition: value.acquisition, left: value.left, ledger, originalCapture: value.captured.capture,
-    keyedContent: selectedCapture, preparedKeyed: selectedRead.prepared});
-  assert.equal(calls, 2); assert.equal(captured, 1); assert.equal(verifiedBytes, payload.length);
-  assert.deepEqual(operations, [['files', 'gcs:file:list'], ['contents', 'gcs:file:read']],
-    'metadata and content use separate immutable registered credential operations');
-  assert.equal(lookup.capture.identity(), cid([{resource: resource('d'), version: generation,
-    content: expectedRef}]));
-  assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(ledger)).transferredBytes, BigInt(metadataBody.length + payload.length));
-  assert.deepEqual(moon.clientProgramKeyedLookupUsage(value.left).slice(0, 2), [1n, 2n]);
-  assert.equal(moon.clientProgramKeyedLookupUsage(value.left)[3], BigInt(metadataBody.length + payload.length));
-  assert.ok(await store.inspectPhysicalHolding(holdings[0].holding_cid));
-  const storedChunks = [];
-  await store.consumePhysicalHolding(holdings[0].holding_cid, 0,
-    bytes => storedChunks.push(Buffer.from(bytes)));
-  assert.deepEqual(Buffer.concat(storedChunks), payload,
-    'the encrypted Store retains exact compressed or identity bytes, not a transparently decoded payload');
-  await lookup.close();
-  assert.equal(moon.clientProgramKeyedLeftReadRows(value.left), 1,
-    'closing the right lookup never closes its borrowed original listing');
-  assert.deepEqual(ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
-  await dispose();
-  scratch.passed();
-});
-}
-}
-
-for (const failure of ['factory', 'close']) {
-test(`Run-bound capture preserves original workspace and retry handles after Store ${failure} failure`, async t => {
+for (const {failure, storedGzip = false} of [
+  {failure: 'factory'}, {failure: 'close'}, {failure: 'close', storedGzip: true},
+]) {
+test(`Run-bound capture preserves original workspace and retry handles after Store ${failure} failure${storedGzip ? ' with stored gzip' : ''}`, async t => {
+  const bytes = storedGzip
+    ? Buffer.from('H4sIAAAAAAAC/zM0MjYxNTO3sAQAJjn0ywkAAAA=', 'base64')
+    : Buffer.from('123456789');
+  const contentCid = storedGzip
+    ? 'sha256:0572c0ae17ae8a4668987e197bdc83f34dcbcc1120a489ffe42cde9b03b649f4'
+    : 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225';
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'capture-cleanup-', label: `Run capture ${failure} cleanup composition fixture`});
   const core = runtimeCore(moon), control = core.contentCaptureControl;
   const value = await capturedListingForOriginalKeyedProgram();
   const plan = acquiredTaskRunAdmission({moon, control: core.publicationControl,
     preparedProgram: value.preparedProgram, namespaceId: 'capture-cleanup', authorityScopeCid: token('a'),
-    requestId: failure, now: () => '2026-10-10T00:00:00.000Z'});
+    requestId: storedGzip ? 'close-stored-gzip' : failure, now: () => '2026-10-10T00:00:00.000Z'});
   const store = await openCombinedWorkspaceContent({directory: join(scratch.path, 'store'),
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
     maxContractNodes: 1000, maxContractDepth: 32});
@@ -2081,8 +1929,7 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
   assert.ok(emptyInventoryUsage.every(bytes => bytes > 0n));
   await assert.rejects(frame.capture({keyedAcquisition: value.acquisition, request,
     verifyRead: async () => {}, readSubjectCid: token('b'), mediaType: 'application/pdf',
-    contentCid: 'sha256:15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225',
-    bytes: Buffer.from('123456789')}),
+    contentCid, bytes}),
   {code: failure === 'factory' ? 'FixtureFactoryBeforeAllocation' : 'FixtureWriterClosePending'});
   assert.equal(allocations, 1);
   assert.equal(child.cleanupPending(), true);
@@ -2117,7 +1964,8 @@ test(`Run-bound capture preserves original workspace and retry handles after Sto
     const content = [];
     await store.consumePhysicalHolding(holding.holding_cid, 0,
       bytes => content.push(Buffer.from(bytes)));
-    assert.equal(Buffer.concat(content).toString('utf8'), '123456789');
+    assert.deepEqual(Buffer.concat(content), bytes,
+      'the Store returns the exact captured representation after Source cleanup');
     await store.retirePhysicalHolding(holding.holding_cid);
   }
   assert.deepEqual(store.status(), originalUsage);
