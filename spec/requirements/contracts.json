@@ -4338,7 +4338,7 @@
     },
     {
       "requirement_id": "actql.protocol.contracts/machine-contracts.exact-artifacts",
-      "statement_sha256": "7a846be6f0298f8ebb1749db9c1e0a6782e423185ed2d71c765de1321b62ce97",
+      "statement_sha256": "121700849b720352a60fa726bd92a84c685cb0db759b045b1ad424b026674472",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",

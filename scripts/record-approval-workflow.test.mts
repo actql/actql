@@ -708,9 +708,9 @@ for (const [connector, builder, resource, idField, valueField] of [
   ['salesforce', salesforceMock, 'Account', 'Id', 'Name'],
   ['hubspot', hubspotMock, 'companies', 'id', 'name'],
   ['kintone', kintoneMock, 'inquiries', '$id', 'Subject'],
-] as const) test(`shared ${connector} mock supplies explicit unchanged Program aliases and required approval`, () => {
+] as const) test(`shared ${connector} mock supplies explicit Program aliases and writable fields`, () => {
   const files = builder(selection), catalog = JSON.parse(files['mock/catalog.json']).connections[connector];
-  assert.equal(catalog.writes[0].approval, 'required');
+  assert.deepEqual(catalog.writes[0].aliases, [`${connector}.${resource}`]);
   assert.deepEqual(catalog.writes[0].writable_fields, [valueField]);
   assert.equal(catalog.writes[0].primary_identity, idField);
   const rows = JSON.parse(files['mock/data.json'])[connector][resource].rows;
