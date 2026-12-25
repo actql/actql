@@ -201,6 +201,20 @@ fn original_export_content_field(
 }
 
 ///|
+// Even a reference-typed schema has no row authority to retain when its
+// completed view has zero rows.
+fn completed_export_needs_reference_inventory(
+  schema : @schema.Schema,
+  rows : Int32,
+  max_schema_nodes : Int32,
+  reserve~ : ((Int32) -> Bool)? = None,
+) -> Bool {
+  rows != 0 &&
+  managed_schema_reference_free(schema, max_schema_nodes, reserve~) !=
+  Some(true)
+}
+
+///|
 /// Use the completed export's original schema predicate before quoting its
 /// reference table. The caller funds each new pending-schema extent first.
 /// A structural proof that exceeds its node limit retains the table, just
@@ -213,8 +227,9 @@ pub fn completed_export_reference_capacity(
   reserve_pending : (Int32) -> Bool,
 ) -> ExecutionCapacity? {
   let funded = Ref(true)
-  let reference_free = managed_schema_reference_free(
+  let needs_inventory = completed_export_needs_reference_inventory(
     schema,
+    rows,
     max_schema_nodes,
     reserve=Some(count => {
       funded.val = reserve_pending(count)
@@ -224,7 +239,7 @@ pub fn completed_export_reference_capacity(
   if !funded.val {
     return None
   }
-  if reference_free == Some(true) {
+  if !needs_inventory {
     return execution_capacity(0L, 0L)
   }
   completed_export_reference_array_capacity(
@@ -254,11 +269,7 @@ fn completed_export_reference_array_capacity(
     slot_limit,
     rows.to_int64() * (1L + columns.to_int64()),
   )
-  let refs = if rows == 0 || columns == 0 {
-    0L
-  } else {
-    limits.max_nodes.to_int64()
-  }
+  let refs = if columns == 0 { 0L } else { limits.max_nodes.to_int64() }
   let items = Int64::min(slot_limit, children + refs)
   let cost = fn(growing) {
     preparation_array_representation(children + 1L, items, growing).bind(arrays => {

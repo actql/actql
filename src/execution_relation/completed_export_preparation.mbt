@@ -250,17 +250,17 @@ fn complete_export_metadata(
       poll_steps: 0,
       pending_row: None,
       spare_row: None,
-      references: if managed_schema_reference_free(
+      references: if completed_export_needs_reference_inventory(
           rows.schema,
+          IndexedRows::row_count(rows),
           value.wire.max_nodes,
-        ) ==
-        Some(true) {
-        None
-      } else {
+        ) {
         match prepare_completed_export_references(value.budget.limits) {
           Ok(references) => Some(references)
           Err(issue) => return Err(issue)
         }
+      } else {
+        None
       },
     })
   } catch {

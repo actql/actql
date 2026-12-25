@@ -278,7 +278,7 @@ test "completed Content identity projection reads nested cached references witho
     max_depth: 0,
     max_text_bytes: 0,
   }).unwrap()
-  let source = nested_reference_test_output(schema, [id, nested])
+  let source = nested_reference_test_output(schema, Some([id, nested]))
   let limits = { ..stream_value_limits(), max_nodes: 8, }
   let pending_peak = Ref(0)
   let cap = completed_export_reference_capacity(
@@ -368,7 +368,7 @@ test "completed reference-free nested values need no retained reference quote" {
     max_depth: 0,
     max_text_bytes: 0,
   }).unwrap()
-  let source = nested_reference_test_output(schema, [id, nested])
+  let source = nested_reference_test_output(schema, Some([id, nested]))
   let receipt = nested_reference_test_export(source, limits)
   assert_true(receipt.rows.references is None)
   cancel_completed_relation_export_receipt(receipt)
@@ -376,9 +376,79 @@ test "completed reference-free nested values need no retained reference quote" {
 }
 
 ///|
+test "empty typed reference Results keep the schema without reserving row reference slots" {
+  let resource = select_checked_contract(
+    "{\"type\":\"resource_ref\",\"nullable\":true,\"resource_kind\":\"file\"}",
+  )
+  let id_contract = @contract.primitive(NumberType, nullable=false)
+  let schema = @schema.from_fields(
+    [(Unqualified("id"), id_contract), (Unqualified("resource"), resource)],
+    max_fields=2,
+    max_name_bytes=16,
+  ).unwrap()
+  let limits = { ..stream_value_limits(), max_nodes: 2147483647, }
+  let wire = row_wire_limits()
+  let capacity = completed_export_reference_capacity(
+    schema,
+    0,
+    wire.max_nodes,
+    limits,
+    _ => true,
+  )
+  let source = nested_reference_test_output(schema, None)
+  let stream = prepare_completed_relation_export(
+    source,
+    0,
+    limits,
+    wire,
+    wire,
+    publication_schema_limits(),
+    4096,
+  ).unwrap()
+  assert_eq(next_completed_output_export(stream).unwrap(), None)
+  let (receipt, payload) = finish_completed_relation_export(stream).unwrap()
+  let content = completed_relation_export_content(receipt)
+  assert_eq(payload, "[]")
+  assert_eq(content.rows, 0)
+  let field = @schema.field_at(content.schema, 1).unwrap()
+  assert_true(
+    @contract.type_equal(@schema.field_contract(field), resource, 100),
+  )
+  assert_true(receipt.rows.references is None)
+  assert_eq(execution_capacity_retained_bytes(capacity.unwrap()), 0L)
+  assert_eq(execution_capacity_execution_bytes(capacity.unwrap()), 0L)
+  cancel_completed_relation_export_receipt(receipt)
+  assert_true(completed_output_available(source))
+
+  let id = @admitted.admit(id_contract, input_cursor("1"), {
+    max_nodes: 1,
+    max_depth: 0,
+    max_text_bytes: 0,
+  }).unwrap()
+  let null = @admitted.admit(resource, input_cursor("null"), {
+    max_nodes: 1,
+    max_depth: 0,
+    max_text_bytes: 0,
+  }).unwrap()
+  let nonempty = nested_reference_test_output(schema, Some([id, null]))
+  assert_true(
+    prepare_completed_relation_export(
+      nonempty,
+      1,
+      limits,
+      wire,
+      wire,
+      publication_schema_limits(),
+      4096,
+    )
+    is Err(Admission(InvalidCaptureLimits)),
+  )
+}
+
+///|
 fn nested_reference_test_output(
   schema : @schema.Schema,
-  cells : Array[@admitted.CheckedValue],
+  cells : Array[@admitted.CheckedValue]?,
 ) -> CompletedOutput raise {
   let owner = presence_output_owner(schema~)
   let admitted = prepare_admitted_output(
@@ -387,7 +457,9 @@ fn nested_reference_test_output(
     1,
     stream_value_limits(),
   ).unwrap()
-  append_admitted_output(admitted, cells).unwrap()
+  if cells is Some(cells) {
+    append_admitted_output(admitted, cells).unwrap()
+  }
   let rows = finish_admitted_output(admitted).unwrap()
   let prepared = prepare_completion(
     registered_relation_contracts(),
