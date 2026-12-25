@@ -35,7 +35,14 @@ for (const entry of installedConnectors) {
     const runtime = await import(url!.href);
     assert.ok(Object.keys(runtime).length > 0, entry.name);
   }
-  if (entry.source) await loadInstalledConnectorModule(entry);
+  if (entry.source) {
+    if (entry.name === 'sheets') {
+      const publication = await loadInstalledConnectorModule(entry, 'publication');
+      assert.equal(typeof publication.publish, 'function', entry.name);
+    } else {
+      await loadInstalledConnectorModule(entry);
+    }
+  }
   if (entry.effect) await loadInstalledEffectModule(entry, 'publication');
   providers.push(entry.name);
 }
