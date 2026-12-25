@@ -423,7 +423,7 @@ fn other_namespaces() -> Array[Namespace] {
     namespace_row(
       "client_http_async_query_originals",
       Run,
-      "Source acquisition CID",
+      "Logical request scope CID : Run Definition CID : Source acquisition CID",
       "Adopted HTTP Source query Journal",
     ),
     namespace_row(

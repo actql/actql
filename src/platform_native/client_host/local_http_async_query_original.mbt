@@ -2,18 +2,120 @@
 const HTTP_ASYNC_QUERY_ORIGINALS = "client_http_async_query_originals"
 
 ///|
+priv struct NativeHttpAsyncQueryKey {
+  invocation : String
+  definition : String
+  request_scope : String
+}
+
+///|
+fn NativeHttpAsyncQueryKey::storage_key(self : Self) -> String {
+  self.request_scope + ":" + self.definition + ":" + self.invocation
+}
+
+///|
+priv enum NativeHttpAsyncQuerySaved {
+  SavedSubmit
+  SavedAcceptance
+  SavedRefusal(Int32)
+}
+
+///|
+fn observe_original_http_async_query(
+  journal : NativeClientRunJournal,
+  operations : NativeClientJournalOperationAccess,
+  key : NativeHttpAsyncQueryKey,
+) -> Result[NativeHttpAsyncQuerySaved?, NativeClientRunJournalIssue] {
+  let limit = Int64::min(journal.max_retained_intent_bytes, 2147483647L)
+  let row = match (operations.reads.read_bounded)(
+    HTTP_ASYNC_QUERY_ORIGINALS, key.storage_key(), limit,
+  ) {
+    Ok(row) => row
+    Err(@sqlite.NotFound) => return Ok(None)
+    Err(issue) => return Err(Physical(issue))
+  }
+  if submitted_encode_construction(journal.database, operations) is Some(fund) {
+    guard fund(row.body.length(), 16, 2) is Ok(_) else {
+      return Err(CapacityExceeded)
+    }
+  }
+  let object = local_read_evidence_object(
+    row.body,
+    ["run", "source", "request", "state", "handle", "receipt", "status"],
+    row.body.length(),
+  )
+  guard object is Ok(fields) &&
+    @decode.nonempty_text_field(fields, "run") == Some(key.definition) &&
+    @decode.nonempty_text_field(fields, "source") == Some(key.invocation) &&
+    @decode.nonempty_text_field(fields, "request") is Some(request) &&
+    @publication.valid_contract_cid(request) else {
+    return Err(CustodyLost)
+  }
+  match (@decode.nonempty_text_field(fields, "state"), row.revision) {
+    (Some("entered"), 0L) if @decode.lookup(fields, "handle") is None &&
+      @decode.lookup(fields, "receipt") is None &&
+      @decode.lookup(fields, "status") is None => Ok(Some(SavedSubmit))
+    (Some("accepted"), 1L) if @decode.nonempty_text_field(fields, "handle") is Some(_) &&
+      @decode.nonempty_text_field(fields, "receipt") is Some(_) &&
+      @decode.lookup(fields, "status") is None =>
+      Ok(Some(SavedAcceptance))
+    (Some("refused"), 1L) if @decode.nonempty_text_field(fields, "receipt") is Some(_) &&
+      @decode.lookup(fields, "handle") is None &&
+      @decode.lookup(fields, "status") is Some(raw) &&
+      @decode.safe_integer(raw) is Ok(status) &&
+      status >= 300L && status < 500L && status != 408L =>
+      Ok(Some(SavedRefusal(status.to_int())))
+    _ => Err(CustodyLost)
+  }
+}
+
+///|
+fn prepare_original_http_async_query(
+  input : NativeLocalSiteReadRequest,
+  invocation : String,
+) -> Result[@local.InstalledHttpAsyncQueryRecord, NativeLocalSourceReadFailure] {
+  let scope = input.read_scope
+  let key : NativeHttpAsyncQueryKey = {
+    invocation,
+    definition: @publication.publication_contract_identity(input.definition),
+    request_scope: @host.client_request_scope_cid(input.identity),
+  }
+  guard scope.phase is SourceExecution &&
+    @host.client_request_identity_relation(input.identity, scope.access.base.request) ==
+      @host.SameRequest else {
+    return Err(HttpAsyncQueryUnresolved)
+  }
+  scope.phase = OriginalReadBorrowed
+  defer { scope.phase = SourceExecution }
+  let access = scope.access.base
+  match access.in_original_read(
+    (operations, current) => {
+      guard current() else { return Err(AuthorizationDenied) }
+      observe_original_http_async_query(access.host.journal, operations, key)
+      .map_err(issue => Journal(issue))
+    },
+    source=scope.access.source,
+  ) {
+    Ok(None) => Ok(original_http_async_query_record(input, key))
+    Ok(Some(SavedRefusal(status))) => Err(HttpStatus(status))
+    Ok(Some(SavedSubmit | SavedAcceptance)) => Err(HttpAsyncQueryUnresolved)
+    Err(AuthorizationDenied | SourceAccountDenied) => Err(AccountDenied)
+    Err(_) => Err(HttpAsyncQueryUnresolved)
+  }
+}
+
+///|
 /// A selected occurrence may claim at most one submit, across all processes.
 /// The request commitment contains the exact target and body CID. It carries
 /// no authorization header, credential material or user response body.
 fn original_http_async_query_record(
   input : NativeLocalSiteReadRequest,
-  acquisition : String,
+  key : NativeHttpAsyncQueryKey,
 ) -> @local.InstalledHttpAsyncQueryRecord {
-  let definition = @publication.publication_contract_identity(input.definition)
+  let scope = input.read_scope
   let retained : Ref[(Int64, Bytes, String)?] = Ref(None)
   fn(observation) {
-    guard input.read_scope is Some(scope) &&
-      scope.phase is SourceExecution &&
+    guard scope.phase is SourceExecution &&
       @host.client_request_identity_relation(
         input.identity,
         scope.access.base.request,
@@ -41,7 +143,7 @@ fn original_http_async_query_record(
               Err(issue) => return Err(issue)
             }
             guard @publication.publication_contract_identity(run.definition) ==
-              definition &&
+              key.definition &&
               run.dispatch_reserved &&
               run.physical_start_claimed &&
               !run.cancellation_requested() else {
@@ -50,8 +152,7 @@ fn original_http_async_query_record(
             retain_original_http_async_query(
               journal,
               operations,
-              definition,
-              acquisition,
+              key,
               retained.val,
               observation,
             )
@@ -76,8 +177,7 @@ fn original_http_async_query_record(
 fn retain_original_http_async_query(
   journal : NativeClientRunJournal,
   operations : NativeClientJournalOperationAccess,
-  definition : String,
-  acquisition : String,
+  key : NativeHttpAsyncQueryKey,
   previous : (Int64, Bytes, String)?,
   observation : @local.InstalledHttpAsyncQueryObservation,
 ) -> Result[(Int64, Bytes, String), NativeClientRunJournalIssue] {
@@ -92,16 +192,16 @@ fn retain_original_http_async_query(
     // The same entered Read pays the JSON escaping and writer scratch.
     let bound = (
         text +
-        definition.length().to_int64() +
-        acquisition.length().to_int64() +
-        128L
+        key.definition.length().to_int64() +
+        key.invocation.length().to_int64() +
+        160L
       ) *
       6L
     guard bound <= 2147483647L && fund(bound.to_int(), 16, 2) is Ok(_) else {
       return Err(CapacityExceeded)
     }
   }
-  let (commitment, evidence) = match (previous, observation) {
+  let (commitment, fields) : (String, Map[String, Json]) = match (previous, observation) {
     (None, BeforeSend(request)) if request.verb is Post =>
       (
         http_source_binding_cid([
@@ -109,36 +209,33 @@ fn retain_original_http_async_query(
           request.path,
           "sha256:" + @sha.hex(request.body),
         ]),
-        Json::array([Json::string("entered")]),
+        { "state": Json::string("entered") },
       )
     (Some((_, _, commitment)), Accepted(handle, receipt)) =>
       (
         commitment,
-        Json::array([
-          Json::string("accepted"),
-          Json::string(handle),
-          Json::string(receipt),
-        ]),
+        {
+          "state": Json::string("accepted"),
+          "handle": Json::string(handle),
+          "receipt": Json::string(receipt),
+        },
       )
     (Some((_, _, commitment)), Refused(status, receipt)) =>
       (
         commitment,
-        Json::array([
-          Json::string("refused"),
-          Json::number(status.to_double()),
-          Json::string(receipt),
-        ]),
+        {
+          "state": Json::string("refused"),
+          "status": Json::number(status.to_double()),
+          "receipt": Json::string(receipt),
+        },
       )
     _ => return Err(CustodyLost)
   }
-  let body = @utf8.encode(
-    Json::array([
-      Json::string(definition),
-      Json::string(acquisition),
-      Json::string(commitment),
-      evidence,
-    ]).stringify(),
-  )
+  fields["run"] = Json::string(key.definition)
+  fields["source"] = Json::string(key.invocation)
+  fields["request"] = Json::string(commitment)
+  let body = @utf8.encode(Json::object(fields).stringify())
+  let acquisition = key.storage_key()
   let bytes = body.length().to_int64()
   let byte_limit = journal.max_retained_intent_bytes
   let record_limit = journal.max_records.to_int64()

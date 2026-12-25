@@ -50,7 +50,7 @@
   {"name":"client_pending_checkpoints/","role":"Control","key":"Hex of the UTF-8 persisted timestamp + ! + Checkpoint CID; namespace suffix is authority scope CID","owner":"Pending Checkpoint ordered index","prefix":true},
   {"name":"client_local_execution_owners","role":"Run","key":"Logical request scope CID","owner":"Local execution owner Journal"},
   {"name":"client_source_acquisition_originals","role":"Run","key":"Logical request scope CID : Run Definition CID","owner":"Configured Source first write and resumed Run"},
-  {"name":"client_http_async_query_originals","role":"Run","key":"Source acquisition CID","owner":"Adopted HTTP Source query Journal"},
+  {"name":"client_http_async_query_originals","role":"Run","key":"Logical request scope CID : Run Definition CID : Source acquisition CID","owner":"Adopted HTTP Source query Journal"},
   {"name":"client_run_explanation_originals","role":"Run","key":"Logical request scope CID","owner":"Values first write"},
   {"name":"client_run_execution_decisions","role":"Run","key":"Logical request scope CID : physical task ordinal : attempt number","owner":"Local Run Journal execution decisions"},
   {"name":"client_effect_run_explanation","role":"Run","key":"Logical request scope CID","owner":"Effect explanation writer","formatBinding":"EffectRunExplanation"},

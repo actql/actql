@@ -126,12 +126,18 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
       }
       let async_query = match self.definition.async_query {
         None => None
-        Some(prepare) =>
-          match prepare(selection) {
-            Err(issue) => return Err(Some(installed_http_source_codec_failure(issue)))
-            Ok(codec) =>
-              Some((codec, original_http_async_query_record(input, invocation_cid)))
+        Some(prepare) => {
+          let record = match
+            prepare_original_http_async_query(input, invocation_cid) {
+            Ok(record) => record
+            Err(issue) => return Err(Some(issue))
           }
+          match prepare(selection) {
+            Err(issue) =>
+              return Err(Some(installed_http_source_codec_failure(issue)))
+            Ok(codec) => Some((codec, record))
+          }
+        }
       }
       let routes = []
       let resource = selection.target_resource()
