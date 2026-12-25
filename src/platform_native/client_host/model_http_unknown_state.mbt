@@ -142,7 +142,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
     let retained = match self.observation {
       FailedModel(start, proof) =>
         capture.retain_original_work_failure_in_original_read(
-          start,
+          FirstValuesStart(start),
           self.publisher,
           self.reference,
           names,
@@ -152,7 +152,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
         )
       RefusedModel(start, refusal) =>
         capture.retain_original_work_failure_in_original_read(
-          start,
+          FirstValuesStart(start),
           self.publisher,
           self.reference,
           names,
@@ -163,7 +163,7 @@ fn NativeFileModelTerminal::retain_after_file_return(
         )
       UnknownModel(start, scope, slot, attempt) =>
         capture.retain_original_work_failure_in_original_read(
-          start,
+          FirstValuesStart(start),
           self.publisher,
           self.reference,
           names,
@@ -537,7 +537,7 @@ fn NativeClientMockModelWork::closed_http_dispatch_refusal(
 ///|
 // Only the acknowledged waiting producer's stop can precede a resumed
 // terminal save. The active locator owns that producer's exact revision.
-fn NativeClientMockModelWork::require_waiting_model_producer_stop(
+fn NativeClaimedModelResume::require_waiting_model_producer_stop(
   self : Self,
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
@@ -546,10 +546,9 @@ fn NativeClientMockModelWork::require_waiting_model_producer_stop(
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard !run.cancellation_requested() &&
     run.checkpoint is Some(checkpoint) &&
-    self.resumption is Some({ owner: CheckpointOwner(claim), .. }) &&
-    claim.lease.observes_saved_model_response(
+    self.lease.observes_saved_model_response(
       checkpoint,
-      claim.original.grant,
+      self.original.grant,
       observed_at,
     ) &&
     submitted.restored_state_original.bind(original => {
@@ -698,9 +697,13 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
           let supersede_producer_stop = match
             (original.run_state_original, original.run_state_observation) {
             (None, Some((0L, None))) => false
-            _ =>
+            _ => {
+              guard self.resumption
+                is Some({ owner: CheckpointOwner(claim), .. }) else {
+                return Err(CustodyLost)
+              }
               match
-                self.require_waiting_model_producer_stop(
+                claim.require_waiting_model_producer_stop(
                   original,
                   run,
                   observed_at,
@@ -709,6 +712,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
                 Ok(_) => true
                 Err(issue) => return Err(issue)
               }
+            }
           }
           let publication = match
             install_native_client_cancellation_publication(

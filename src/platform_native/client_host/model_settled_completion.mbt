@@ -404,12 +404,12 @@ fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
   observed_at : String,
 ) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
   self.retain_original_work_failure_in_original_read(
-    {
+    FirstValuesStart({
       journal: publisher.authority.host.journal,
       request: identity,
       definition_cid,
       observed_revision: revision,
-    },
+    }),
     publisher,
     reference,
     [],

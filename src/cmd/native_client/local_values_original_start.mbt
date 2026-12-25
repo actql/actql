@@ -730,6 +730,7 @@ fn LocalCommandBusinessOriginal::retain_original_values_publication_stage(
       }
     ObservedReceipt(receipt) =>
       business.run_receipt_original = Some(FreshRunReceipt(receipt))
+    ObservedCapacityFailure(_) => ()
     GeneratedTerminalContent(original) =>
       business.terminal_content_custody = Some(original)
     AbandonedTerminalContent => business.terminal_content_custody = None

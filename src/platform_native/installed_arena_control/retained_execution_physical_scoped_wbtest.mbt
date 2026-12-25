@@ -73,9 +73,22 @@ fn retained_execution_physical_work(
   )
   retained.val = Some(Array::make(32, 17))
   snapshot.val = Some(@resources.ledger_usage(ledger))
+  let original_resize = execution.resize_waiting_holdings
+  let resize_attempts = []
+  execution.resize_waiting_holdings = Some(waiting => {
+    resize_attempts.push(waiting)
+    Err(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
+  })
   host
   .leave_domain_retained_execution(execution)
   .retained_execution_value("retained stage 15: actual leave")
+  assert_true(resize_attempts.is_empty())
+  assert_true(
+    host.resize_retained_request_waiting_holdings(execution, true)
+    is Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending))),
+  )
+  assert_eq(resize_attempts, [true])
+  execution.resize_waiting_holdings = original_resize
   assert_eq(
     host
     .observe_domain_retained_execution_scope(execution)

@@ -317,7 +317,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
       .with_original_read(_ => {
         capture
         .retain_original_work_failure_in_original_read(
-          start,
+          FirstValuesStart(start),
           publisher,
           reference,
           @host.client_compiled_run_result_names(self.compiled),
@@ -341,7 +341,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     capture => {
       capture
       .retain_original_work_failure_in_original_read(
-        start,
+        FirstValuesStart(start),
         publisher,
         reference,
         @host.client_compiled_run_result_names(self.compiled),

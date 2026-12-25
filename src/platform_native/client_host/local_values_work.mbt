@@ -689,6 +689,7 @@ pub fn NativeClientValuesWork::publication_entry_limits(
 priv enum NativeLocalValuesTerminalFailure {
   UnpublishedValues(String?)
   ValuesCapacityExceeded(String)
+  ResultStoreCapacityExceeded
   ModelDispatchFailure(@local.LocalModelDispatchRefusal)
 }
 
@@ -700,6 +701,8 @@ fn NativeLocalValuesTerminalFailure::diagnostic(
     UnpublishedValues(message) => (None, message)
     ValuesCapacityExceeded(message) =>
       (Some("ACTQL_E_EXECUTION_LIMIT"), Some(message))
+    ResultStoreCapacityExceeded =>
+      (None, Some("Result publication exceeded the Store capacity."))
     ModelDispatchFailure(refusal) => {
       let (code, message) = match refusal {
         CredentialUnavailable =>

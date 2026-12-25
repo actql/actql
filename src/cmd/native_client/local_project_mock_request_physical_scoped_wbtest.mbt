@@ -490,7 +490,7 @@ fn native_mock_readme_request_payload(
       @local_values.abort_request_preparation_after_cleanup(facility.parent),
     )
     facility.arena
-    .leave_domain_retained_execution(facility.physical, retiring=true)
+    .leave_domain_retained_execution(facility.physical)
     .native_content_join_stage("leave same original Native Request frame")
     return issue
   }
@@ -1057,10 +1057,7 @@ fn native_mock_readme_request_payload(
     )
   }
   facility.arena
-  .leave_domain_retained_execution(
-    facility.physical,
-    retiring=facility.run is None,
-  )
+  .leave_domain_retained_execution(facility.physical)
   .native_content_join_stage("leave same original Native Request frame")
   issue
 }

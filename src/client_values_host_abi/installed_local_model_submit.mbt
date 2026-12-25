@@ -602,14 +602,16 @@ fn InstalledLocalSubmission::original_model_execution(
                     authoring,
                     pair.0,
                     pair.1,
-                    ports.retain,
+                    stage => {
+                      (ports.retain)(stage)
+                      if stage is ObservedCapacityFailure(state) {
+                        self.model.submitted_capacity_reply = Some(
+                          (ports.finish)(accepted, state, None),
+                        )
+                      }
+                    },
                     issue => ModelWork(issue),
                     issue => self.publication_issue(issue),
-                    observe_capacity_failure=Some(state => {
-                      self.model.submitted_capacity_reply = Some(
-                        (ports.finish)(accepted, state, None),
-                      )
-                    }),
                   )
                   .bind(state => (ports.finish)(accepted, state, None))
                 })

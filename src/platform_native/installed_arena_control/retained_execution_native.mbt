@@ -354,7 +354,6 @@ pub fn InstalledArenaHost::borrow_domain_retained_execution_ledger(
 pub fn InstalledArenaHost::leave_domain_retained_execution(
   self : InstalledArenaHost,
   record : InstalledArenaRetainedExecution,
-  retiring~ : Bool = false,
 ) -> Result[Unit, InstalledArenaRetainedExecutionIssue] {
   match self.original_retained_execution(record) {
     Err(issue) => return Err(issue)
@@ -370,13 +369,6 @@ pub fn InstalledArenaHost::leave_domain_retained_execution(
     }
     Ok(_) => {
       record.active = false
-      if !retiring &&
-        !record.closing &&
-        !record.scope_failed &&
-        record.resize_waiting_holdings is Some(resize) &&
-        resize(true) is Err(issue) {
-        return Err(Domain(issue))
-      }
       Ok(())
     }
   }
@@ -392,10 +384,13 @@ pub fn InstalledArenaHost::resize_retained_request_waiting_holdings(
   self
   .require_domain_retained_execution_current(record)
   .bind(_ => {
-    guard !record.active && record.resize_waiting_holdings is Some(resize) else {
+    guard !record.active else {
       return Err(Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)))
     }
-    resize(waiting).map_err(issue => Domain(issue))
+    match record.resize_waiting_holdings {
+      Some(resize) => resize(waiting).map_err(issue => Domain(issue))
+      None => Ok(())
+    }
   })
 }
 

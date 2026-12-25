@@ -269,7 +269,7 @@ fn NativeLocalJournalCapture::finish_closed_original_source_in_original_read(
   }
   match
     self.retain_original_work_failure_in_original_read(
-      source.start,
+      FirstValuesStart(source.start),
       publisher,
       reference,
       @host.client_compiled_run_result_names(compiled),
@@ -356,7 +356,7 @@ fn NativeLocalJournalCapture::finish_returned_run_in_original_read(
     Ok(Failed | Cancelled) =>
       self
       .retain_original_work_failure_in_original_read(
-        start,
+        FirstValuesStart(start),
         publisher,
         reference,
         @host.client_compiled_run_result_names(compiled),
@@ -409,7 +409,7 @@ fn NativeClientRunJournal::observe_returned_run(
 /// physical stop unknown. The Store has returned Business before this Write.
 fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
   self : Self,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   publisher : NativeLocalPublisherBinding,
   reference : NativeClientSubmissionReference,
   result_names : Array[String],
@@ -461,7 +461,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             is Ok(@authorization.Allow(_))
           }
           let (original, run) = match
-            journal.saved_run_state_locked(reference, start.request, reads~) {
+            journal.saved_run_state_locked(reference, start.request(), reads~) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           }
@@ -473,9 +473,11 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             is Some(control) else {
             return Err(CustodyLost)
           }
+          let mut supersede_producer_stop = false
           let prior_unknown = if stopped_http_entry
             is Some((scope, slot, attempt)) {
-            guard execution_unknown &&
+            guard start is FirstValuesStart(start) &&
+              execution_unknown &&
               model_failure is None &&
               physical_equal(start.journal, journal) &&
               @publication.publication_contract_identity(run.definition) ==
@@ -532,10 +534,55 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
               None
             }
           } else {
-            guard run.revision == start.observed_revision &&
-              original.run_state_original is None &&
-              original.run_state_observation == Some((0L, None)) else {
-              return Err(CustodyLost)
+            match start {
+              FirstValuesStart(start) => {
+                guard run.revision == start.observed_revision &&
+                  original.run_state_original is None &&
+                  original.run_state_observation == Some((0L, None)) else {
+                  return Err(CustodyLost)
+                }
+              }
+              ResumedModelValuesStart(start) => {
+                guard values_failure
+                  is Some(
+                    ValuesCapacityExceeded(_)
+                    | ResultStoreCapacityExceeded,
+                  ) &&
+                  !execution_unknown &&
+                  !run.cancellation_requested() &&
+                  physical_equal(start.journal, journal) &&
+                  run.publication_binding == Some(start.binding) &&
+                  start.owner.owns_recorded_model_response(run, observed_at) else {
+                  return Err(CustodyLost)
+                }
+                match
+                  journal.recheck_model_run_cut(
+                    start.owner.request(),
+                    operations.reads,
+                  ) {
+                  Err(issue) => return Err(issue)
+                  Ok(_) => ()
+                }
+                match
+                  (original.run_state_original, original.run_state_observation) {
+                  (None, Some((0L, None))) => ()
+                  _ => {
+                    guard start.owner is CheckpointOwner(claim) else {
+                      return Err(CustodyLost)
+                    }
+                    match
+                      claim.require_waiting_model_producer_stop(
+                        original,
+                        run,
+                        observed_at,
+                        operations.reads,
+                      ) {
+                      Err(issue) => return Err(issue)
+                      Ok(_) => supersede_producer_stop = true
+                    }
+                  }
+                }
+              }
             }
             None
           }
@@ -619,6 +666,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
             operations~,
             model_failure~,
             control=Some(control),
+            supersede_producer_stop~,
             returned_source_credentials~,
           )
         },
@@ -796,7 +844,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   }
   journal
   .retain_original_work_failure_in_original_read(
-    start,
+    FirstValuesStart(start),
     publisher,
     reference,
     names,

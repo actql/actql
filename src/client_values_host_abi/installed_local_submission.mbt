@@ -315,7 +315,7 @@ fn InstalledLocalSubmission::close_work(
       source_failure => {
         if source_failure && self.entered {
           self.scope
-          .leave(retiring=true)
+          .leave()
           .map_err(issue => RequestScope(issue))
           .map(_ => self.entered = false)
         } else {
@@ -357,7 +357,7 @@ fn InstalledLocalSubmission::close_request(
       // Closing returns the whole loan after leaving the physical scope.
       // Only a request that will reenter needs a new waiting allowance.
       require_installed_local_submission(
-        self.scope.leave(retiring=true).map_err(issue => RequestScope(issue)),
+        self.scope.leave().map_err(issue => RequestScope(issue)),
       )
       self.entered = false
     }

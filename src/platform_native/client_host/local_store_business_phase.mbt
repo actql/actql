@@ -80,7 +80,6 @@ pub fn NativeLocalStoreOperation::enter_business_from_original_read(
 /// they do not enter a replacement Read or resume another business installation.
 pub fn NativeLocalStoreOperation::return_business_to_original_read(
   self : NativeLocalStoreOperation,
-  retiring~ : Bool = false,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
   let receiver = self.receiver
   guard receiver.domain is StoreBusinessDomain(execution) else {
@@ -119,7 +118,7 @@ pub fn NativeLocalStoreOperation::return_business_to_original_read(
     original.host.observe_domain_retained_execution_scope(execution) {
     Ok(@resources.RetainedReadUnentered) => Ok(())
     Ok(@resources.RetainedReadEntered) | Err(_) =>
-      original.host.leave_domain_retained_execution(execution, retiring~)
+      original.host.leave_domain_retained_execution(execution)
   }
   match left {
     Err(issue) =>
@@ -535,7 +534,7 @@ fn NativeLocalStoreOperation::return_for_model_wait(
   }
   guard !read.returned &&
     receiver.waiting_model_read is None &&
-    receiver.domain is StoreBusinessDomain(_) &&
+    receiver.domain is StoreBusinessDomain(execution) &&
     capture.opening is JournalAcquired(host) &&
     receiver.original is Some(resources) &&
     resources.waiting_model_controls.get(control.key) is None else {
@@ -544,6 +543,11 @@ fn NativeLocalStoreOperation::return_for_model_wait(
   match self.return_business_to_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
+  }
+  if resources.host.resize_retained_request_waiting_holdings(execution, true)
+    is Err(issue) {
+    let _ = self.enter_business_from_original_read()
+    return Err(StoreOperationExecution(issue))
   }
   if self.return_idle_pinned_journal_route() is Err(issue) {
     let _ = self.enter_business_from_original_read()

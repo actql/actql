@@ -269,6 +269,21 @@ test "Values terminal identifies confirmed physical quota refusals" {
     ).diagnostic(),
     (None, None),
   )
+  let result_capacity : NativeOriginalValuesPublicationPreparationIssue = Prepare(
+    Publication(Prepare(Output(0, Store(Database(CapacityExceeded))))),
+  )
+  let failure = original_values_publication_capacity_failure(result_capacity)
+  assert_true(failure is Some(ResultStoreCapacityExceeded))
+  assert_eq(
+    failure.unwrap().diagnostic(),
+    (None, Some("Result publication exceeded the Store capacity.")),
+  )
+  assert_true(
+    original_values_publication_capacity_failure(
+      Prepare(Publication(Prepare(Output(0, Store(CleanupPending))))),
+    )
+    is None,
+  )
 }
 
 ///|

@@ -348,7 +348,7 @@ fn LocalCommandPreparationOriginal::close_business_execution(
         Ok(@initial_resources.RetainedReadEntered) | Err(_) =>
           // A failed observation is not inactivity. Retain/retry only the
           // original scope this invocation already attempted to enter.
-          match host.leave_domain_retained_execution(execution, retiring=true) {
+          match host.leave_domain_retained_execution(execution) {
             Err(issue) =>
               match
                 host.finish_domain_retained_execution_failed_entry_cleanup(

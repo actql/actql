@@ -11,6 +11,7 @@ pub(all) enum NativeLocalValuesPublicationStage {
   CommitEntered
   CommitObserved(@native_publication.NativeLocalPublicationAcknowledgement)
   ObservedReceipt(NativeLocalObservedRunState)
+  ObservedCapacityFailure(NativeClientSavedRunState)
   GeneratedTerminalContent(@publication_store.CapturedContentCustody)
   AbandonedTerminalContent
 }
@@ -263,7 +264,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     pending_carrier.val is Some(failure) &&
     failure.carrier_start is Some(start) &&
     self.retain_original_work_failure_in_original_read(
-      start,
+      FirstValuesStart(start),
       publisher,
       reference,
       @host.client_compiled_run_result_names(compiled),
@@ -279,7 +280,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
     saved is Err(work_issue) &&
     stopped.val is Some({ start, failure, diagnostic, }) &&
     self.retain_original_work_failure_in_original_read(
-      start,
+      FirstValuesStart(start),
       publisher,
       reference,
       @host.client_compiled_run_result_names(compiled),
@@ -379,11 +380,7 @@ fn original_values_publication_capacity_failure(
         ),
       )
     Prepare(Publication(Prepare(Output(_, Store(Database(CapacityExceeded)))))) =>
-      Some(
-        UnpublishedValues(
-          Some("Result publication exceeded the Store capacity."),
-        ),
-      )
+      Some(ResultStoreCapacityExceeded)
     _ => None
   }
 }
@@ -408,7 +405,6 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse_model : (NativeClientMockModelIssue) -> E,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
-  observe_capacity_failure : ((NativeClientSavedRunState) -> Unit)?,
 ) -> Result[NativeClientSavedRunState, E] {
   guard models.get(0) is Some(model) else {
     return Err(refuse_model(ForeignOriginal))
@@ -465,7 +461,6 @@ fn[E] NativeLocalJournalCapture::publish_completed_original_model_values(
     retain,
     refuse,
     model=Some(model),
-    observe_capacity_failure~,
   )
 }
 
@@ -490,7 +485,6 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
   refuse_file_binding~ : ((NativeClientSourcePublicationIssue) -> E)? = None,
   prepared_normalization~ : @host.ClientLocalNormalization? = None,
   saved_read~ : (() -> String, () -> Double)? = None,
-  observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   match work {
     WaitingOriginalModel(_) | DeferredOriginalFileModelRefusal =>
@@ -498,7 +492,7 @@ pub fn[E] NativeLocalJournalCapture::publish_completed_original_model(
     CompletedOriginalModelValues(values, policy) =>
       self.publish_completed_original_model_values(
         operation, publisher, reference, run, values, models, graphs, policy, result_payload_bytes,
-        authoring, intent, occurrence, retain, refuse_model, refuse, observe_capacity_failure,
+        authoring, intent, occurrence, retain, refuse_model, refuse,
       )
     CompletedOriginalWholeModelFiles(work, generations) => {
       guard models.get(0) is Some(leader) else {
@@ -846,10 +840,7 @@ async fn NativeLocalJournalCapture::drive_original_local_source_publication(
   let managed_return = stopped_source.map(source => {
     @local.retire_installed_managed_run(source.managed)
   })
-  if operation.return_business_to_original_read(
-      retiring=stopped_source is Some(_),
-    )
-    is Err(issue) {
+  if operation.return_business_to_original_read() is Err(issue) {
     return match saved {
       Err(primary) => Err(primary)
       Ok(_) => Err(BusinessReturn(issue))
@@ -1342,7 +1333,6 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
   retain : (NativeLocalValuesPublicationStage) -> Unit,
   refuse : (NativeLocalValuesExecutionPublicationIssue) -> E,
   model~ : NativeClientMockModelWork? = None,
-  observe_capacity_failure~ : ((NativeClientSavedRunState) -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, E] {
   let return_original_read = () => {
     operation
@@ -1378,13 +1368,19 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
     Err(issue) => {
       let returned = return_original_read()
       if returned is Ok(_) &&
-        observe_capacity_failure is Some(observe) &&
         original_values_publication_capacity_failure(issue) is Some(failure) &&
-        work.start is FirstValuesStart(start) &&
         operation.receiver.run_stop_after_return is None {
         // The Result failed before publication. Let the original cleanup
         // return both the Model and Values Work before recording that failure.
+        let start = work.start
         operation.receiver.run_stop_after_return = Some(() => {
+          let observed_at = match start {
+            FirstValuesStart(_) =>
+              @values.epoch_milliseconds_timestamp(
+                @env.now().reinterpret_as_int64(),
+              ).unwrap_or("")
+            ResumedModelValuesStart(original) => (original.clock)()
+          }
           self
           .with_original_read(_ => {
             self
@@ -1393,13 +1389,11 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
               publisher,
               reference,
               @host.client_compiled_run_result_names(compiled),
-              @values.epoch_milliseconds_timestamp(
-                @env.now().reinterpret_as_int64(),
-              ).unwrap_or(""),
+              observed_at,
               values_failure=Some(failure),
               returned_source_credentials=[],
             )
-            .map(observe)
+            .map(saved => retain(ObservedCapacityFailure(saved)))
           })
           .bind(value => value)
         })

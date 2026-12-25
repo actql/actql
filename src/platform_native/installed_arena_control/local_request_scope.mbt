@@ -48,13 +48,12 @@ pub fn[I] InstalledLocalRequestScope::enter(
 ///|
 pub fn[I] InstalledLocalRequestScope::leave(
   self : Self[I],
-  retiring~ : Bool = false,
 ) -> Result[Unit, InstalledLocalRequestScopeIssue] {
   guard self.execution is Some(execution) else {
     return Err(Host(@bootstrap.Unavailable))
   }
   self.host
-  .leave_domain_retained_execution(execution, retiring~)
+  .leave_domain_retained_execution(execution)
   .map_err(issue => Execution(issue))
 }
 
