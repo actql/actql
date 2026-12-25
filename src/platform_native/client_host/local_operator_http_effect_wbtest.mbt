@@ -763,6 +763,7 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
   let source : @http_sources.InstalledHttpSourceRegistration = {
     name: "service",
     fixed_origin: None,
+    declared_list: None,
     site_version: "fixture-site/0.1",
     site_fields: ["tenant", "revision"],
     connection: SiteField("tenant"),
