@@ -29,6 +29,8 @@ pub fn json_index_borrowed_construction_extent(Int32, Int32, Int64, keep_spans~ 
 
 pub fn json_literal_construction_extent(Int32, Int32, Int32) -> JsonLiteralConstructionExtent?
 
+pub fn json_projected_discarded_envelope(JsonParse) -> (Int32, Int32)?
+
 pub fn json_shaped_construction_extent(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, normalize_keys~ : Bool) -> JsonLiteralConstructionExtent?
 
 pub fn json_source_geometry_construction_extent(JsonSourceGeometry, Int32, Int32) -> JsonLiteralConstructionExtent?
@@ -76,8 +78,6 @@ pub fn preflight_json_source_with_width(String, ParseLimits, data_keys? : Bool) 
 pub fn replay_canonical_object(String, ParseLimits, (CanonicalObjectToken) -> Unit raise @encode_core.EncodeFailure) -> Unit raise @encode_core.EncodeFailure
 
 pub fn representation_extent(Node, Int32, Int32, Int32) -> Result[SourceRepresentationExtent, SourceRepresentationExtentIssue]
-
-pub fn json_projected_discarded_envelope(JsonParse) -> (Int32, Int32)?
 
 pub fn start_json_array_projection(Bytes, ParseLimits, Array[String], Int32, Int32, fund_window? : ((Int32, Int32) -> Bool)?, key_path? : Array[String]?) -> Result[JsonParse, ParseError]
 
