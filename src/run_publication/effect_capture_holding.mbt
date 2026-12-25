@@ -34,14 +34,40 @@ pub fn prepare_effect_capture_holding_binding(
       max_bytes, max_nodes, max_depth,
     ) {
     Ok(_) =>
-      Ok({
-        authority: store_authority,
-        holding,
-        capture: captured,
-        run_definition_cid: run.identity,
-      })
+      Ok(
+        effect_capture_holding_binding(run, captured, store_authority, holding),
+      )
     Err(issue) => Err(issue)
   }
+}
+
+///|
+fn effect_capture_holding_binding(
+  run : PublicationContract,
+  captured : PublicationContract,
+  authority : String,
+  holding : String,
+) -> EffectCaptureHoldingBinding {
+  { authority, holding, capture: captured, run_definition_cid: run.identity, }
+}
+
+///|
+/// Bind the already admitted computation to the selected Store. This has no
+/// execution meaning and does not revalidate the same captured evidence.
+pub fn RetainedEffectfulComputation::bind_capture_holding(
+  self : Self,
+  store_authority : String,
+) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue] {
+  let { run_definition, captured_run, .. } = self.inputs
+  guard effect_computation_record_holding_cid(run_definition, store_authority)
+    is Some(holding) else {
+    return Err(EvidenceReferenceMismatch("store_authority_cid"))
+  }
+  Ok(
+    effect_capture_holding_binding(
+      run_definition, captured_run, store_authority, holding,
+    ),
+  )
 }
 
 ///|

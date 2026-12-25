@@ -2210,6 +2210,19 @@ test "retained Effectful computation transfers SAME checked Result before final 
     @run_publication.retained_effectful_computation_result_count(original),
     1,
   )
+  let store = "sha256:" + String::make(64, 'a')
+  let holding = original.bind_capture_holding(store).unwrap()
+  assert_eq(
+    @run_publication.effect_capture_holding_identity(holding),
+    @run_publication.effect_computation_record_holding_cid(chain.run, store).unwrap(),
+  )
+  assert_true(
+    physical_equal(
+      @run_publication.effect_capture_holding_contract(holding),
+      captured,
+    ),
+  )
+  assert_true(original.bind_capture_holding("invalid") is Err(_))
   let snapshot = @run_publication.retained_effectful_computation_result_at(
     original, 0,
   ).unwrap()
