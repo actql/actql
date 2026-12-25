@@ -525,15 +525,14 @@ test('uneven GitHub pages stop at a refused execution reservation without anothe
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
   assert.equal(state.result_availability.issues.state, 'unavailable');
-  // The common RowRun test checks the execution refusal independently of
-  // retained capacity. The public receipt confirms the stopped, unpublished Run.
-  assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+  assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
   assert.equal(state.control?.physical_stop, 'confirmed');
   await assert.rejects(run.result('issues').all(), {code: 'ResultUnavailable', rowsYielded: 0});
   assert.equal(listings(setup.api).length, 1);
+  const requests = setup.api.seen().length;
   const attaching = await client.startSource(program, {format: 'json', submissionRef});
   assert.deepEqual(attaching.ref, run.ref);
-  assert.equal(listings(setup.api).length, 1);
+  assert.equal(setup.api.seen().length, requests);
 });
 
 const carrierSnapshots = async (root: string) => {
