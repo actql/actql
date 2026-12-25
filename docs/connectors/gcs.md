@@ -65,16 +65,23 @@ Operations:
 
 ## Setup
 
+On the adopted GCS Site, select the environment variable containing the
+OAuth bearer access token.
+
 ```json
-"gcs": {
-  "connector": "gcs",
-  "bucket": "acme-exports",
-  "prefix": "actql/",
-  "credentials": {"service_account": {"env": "GOOGLE_SERVICE_ACCOUNT_JSON"}}
+{
+  "version": "actql-installed-gcs-site/0.1",
+  "apiOrigin": "https://storage.googleapis.com",
+  "tokenEnvironment": "ACTQL_GCS_ACCESS_TOKEN"
 }
 ```
 
-The service account needs `storage.objects.list` and `storage.objects.get`
+These fields are part of the Site configuration. Supply the Site's journal and
+credential authority settings as well. Provision the token outside ActQL and
+make it available to the Host process.
+
+The Google identity associated with the token needs `storage.objects.list`
+and `storage.objects.get`
 to read, `storage.objects.create` to upload, `storage.objects.update` to
 change metadata, and `storage.objects.delete` to delete or replace;
 `roles/storage.objectViewer` and `roles/storage.objectAdmin` cover these.
@@ -85,10 +92,7 @@ replacing an object. The selected operation must also have any permissions
 needed to observe and preserve its applicable access controls, retention and
 other unchanged metadata. These technical requirements do not replace Account
 authorization or approval. See Google's [method permissions](https://docs.cloud.google.com/storage/docs/access-control/iam-json).
-`prefix` limits the connection to part of the bucket: a Program cannot name an
-object outside it. Workload identity or an attached service account can be
-used instead of a key file by omitting `credentials`. On ActQL Cloud the key
-is stored in the Cloud's secret store; the connection fields are the same.
+The adopted bucket and prefix limit the objects a Program can name.
 
 ## Capabilities and pushdown
 

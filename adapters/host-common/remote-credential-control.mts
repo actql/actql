@@ -135,18 +135,6 @@ type CommonCredentialBindings = {
     use: unknown, trustedNowMilliseconds: bigint, revoked: boolean, ...scope: ScopeFields
   ): unknown;
   strategyRemoteCredentialUseProjection(use: unknown): readonly string[];
-  strategyCredentialAuthenticationRequest(
-    parent: unknown, grant: unknown, material: unknown, httpMethod: string, path: string,
-    mediaType: string, body: Uint8Array, maxBodyBytes: number, deadlineUnixMilliseconds: bigint,
-  ): unknown;
-  strategyCredentialAuthenticationUseBind(
-    request: unknown, parent: unknown, credentialUse: unknown, material: unknown,
-    httpMethod: string, path: string, mediaType: string, body: Uint8Array, trustedNowMilliseconds: bigint,
-  ): unknown;
-  strategyCredentialAuthenticationOperationCheck(
-    operation: unknown, request: unknown, parent: unknown, credentialUse: unknown, material: unknown,
-    httpMethod: string, path: string, mediaType: string, body: Uint8Array, trustedNowMilliseconds: bigint,
-  ): unknown;
 };
 
 const remoteCredentialControls = new WeakMap<object, ReturnType<typeof createRemoteCredentialControl>>();
@@ -245,14 +233,5 @@ function createRemoteCredentialControl(moon: CommonCredentialBindings) {
       ));
     },
     useProjection: moon.strategyRemoteCredentialUseProjection,
-    prepareAuthenticationRequest: (...args: Parameters<CommonCredentialBindings['strategyCredentialAuthenticationRequest']>) => checked(
-      moon.strategyCredentialAuthenticationRequest(...args),
-    ),
-    bindAuthenticationUse: (...args: Parameters<CommonCredentialBindings['strategyCredentialAuthenticationUseBind']>) => checked(
-      moon.strategyCredentialAuthenticationUseBind(...args),
-    ),
-    checkAuthenticationOperation: (...args: Parameters<CommonCredentialBindings['strategyCredentialAuthenticationOperationCheck']>) => checked(
-      moon.strategyCredentialAuthenticationOperationCheck(...args),
-    ),
   });
 }

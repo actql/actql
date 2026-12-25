@@ -840,7 +840,6 @@ test('kintone presentation refuses foreign registration and unknown presentation
       {secretPresentation: 'x-cybozu-authorization' as OpenOptions['secretPresentation']},
       {secretPresentation: 'KINTONE-API-TOKEN' as OpenOptions['secretPresentation']},
       {secretPresentation: null as unknown as OpenOptions['secretPresentation']},
-      {authentication: {}},
     ]) {
       assert.throws(() => openHttpsCredentialBinding({scope: original, control,
         journal: setup.journal, resolveSecret, maxSecretBytes: 64,

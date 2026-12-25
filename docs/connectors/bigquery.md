@@ -96,27 +96,28 @@ identity, Preview entry and outcome.
 
 ## Setup
 
+On the adopted BigQuery Site, select the file containing the OAuth bearer
+access token.
+
 ```json
-"bigquery": {
-  "connector": "bigquery",
-  "project": "acme-analytics",
-  "dataset": "product",
-  "location": "EU",
-  "credentials": {"service_account": {"env": "BIGQUERY_SERVICE_ACCOUNT_JSON"}}
+{
+  "version": "actql-installed-bigquery-site/0.1",
+  "apiOrigin": "https://bigquery.googleapis.com",
+  "credentialSecretPath": "/etc/actql/secrets/bigquery-access-token"
 }
 ```
 
-The service account needs `bigquery.tables.getData` and `bigquery.jobs.create`
-in the project to read, `bigquery.tables.updateData` to write rows,
-`bigquery.tables.create` for `CREATE TABLE` and load jobs, and
-`bigquery.routines.get` to call procedures. `roles/bigquery.dataViewer` plus
-`roles/bigquery.jobUser` cover reads; `roles/bigquery.dataEditor` covers
-writes. A read-only connection and a writing connection can use two service
-accounts under two connection names.
+These fields are part of the Site configuration. Supply the Site's journal and
+credential authority settings as well. The Source profile selects the
+project, dataset, table and location. Provision the token outside ActQL and
+keep it current through the selected credential source.
 
-On ActQL Cloud the same fields apply; the service account key is stored in the
-Cloud's secret store, or the Cloud's own Google identity is granted the roles
-instead of a key.
+The Google identity associated with the token needs `bigquery.tables.getData`
+and `bigquery.jobs.create` in the project to read, `bigquery.tables.updateData`
+to write rows, `bigquery.tables.create` for `CREATE TABLE` and load jobs, and
+`bigquery.routines.get` to call procedures. `roles/bigquery.dataViewer` plus
+`roles/bigquery.jobUser` cover reads. `roles/bigquery.dataEditor` covers
+writes. Read and write connections can use separate identities.
 
 ## Capabilities and pushdown
 

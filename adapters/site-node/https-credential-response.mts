@@ -21,11 +21,9 @@ type ResponseReader = {
   binding: TransportBinding;
   observeResponseBytes: (count: number) => unknown;
 };
-type PhysicalAuthentication =
-  | {authenticationForm: true; secret?: undefined}
-  | {authenticationForm?: false; secret: string};
 type ReceiveOptions = Pick<RequestOptions, 'port' | 'ca' | 'cert' | 'key' | 'signal'> &
-    ResponseReader & PhysicalAuthentication & {
+    ResponseReader & {
+  secret: string;
   hostname: string;
   path: string;
   method: string;
@@ -64,7 +62,6 @@ export const httpsCredentialAuthorizationPrefix = credentialHttpBearerPrefix();
 export const httpsCredentialResponseReadQuantum = 16_384;
 
 export function receive({hostname, port, path, method, body, bodyMediaType, requestBytes, secret,
-  authenticationForm = false,
   headers, ca, cert, key, signal, maxResponseBytes, responseLimits, binding,
   retainRunResponseOriginal = false, observeResponseBytes}: ReceiveOptions, fail: Refuse) {
   const limit = BigInt(maxResponseBytes);
@@ -97,7 +94,7 @@ export function receive({hostname, port, path, method, body, bodyMediaType, requ
       accept: 'application/json',
       ...Object.fromEntries(headers),
       ...Object.fromEntries(credentialHttpAuthorizationHeaders(
-        authenticationForm, binding?.secretPresentation ?? 'bearer', secret ?? '')),
+        false, binding?.secretPresentation ?? 'bearer', secret)),
       ...(body === undefined ? {} : {
         'content-type': bodyMediaType,
         'content-length': requestBytes,

@@ -9,7 +9,7 @@ import {matchesSalesforceCredentialOrg} from
 import type {SalesforceRequestScope, SalesforceWriteScope} from './salesforce-single-write.mjs';
 
 import type {remoteCredentialControl} from '../../../host-common/remote-credential-control.mjs';
-import type {withHttpsCredentialRunResponseOriginal} from '../../../site-node/https-credential-resource.mjs';
+import type {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 
 type Runtime = Readonly<{
   salesforceCatalogObservationJson(observation: unknown): string;
@@ -25,12 +25,11 @@ type Runtime = Readonly<{
   salesforceWriteCapabilityRoute(evidence: unknown): number;
 }>;
 type CredentialOrg = NonNullable<Parameters<typeof matchesSalesforceCredentialOrg>[0]>;
-type RunOriginal = Parameters<typeof withHttpsCredentialRunResponseOriginal>;
 type GrantControl = ReturnType<typeof remoteCredentialControl>;
 type GrantScope = Parameters<GrantControl['prepare']>[0];
 type Credential = CredentialOrg & Readonly<{
   control: GrantControl;
-  journal: Pick<RunOriginal[2], 'checkGrant'>;
+  journal: Pick<ReturnType<typeof openSqliteCredentialJournal>, 'checkGrant'>;
   now?: () => number | bigint;
 }>;
 type Authority = Readonly<{scope: object}>;
