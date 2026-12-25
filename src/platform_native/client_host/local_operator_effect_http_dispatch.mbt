@@ -669,21 +669,26 @@ fn NativeRegisteredEffectProfileSelection::matches_saved_member(
     BoundLinkedRequests(value) =>
       index == 0 && physical_equal(value.preview, original.preview)
     InstalledProfileRequests =>
-      self.saved_member.matches_preview(original, index)
+      self.saved_member.matches_preview(
+        original.invocation,
+        original.preview,
+        original.preview_original,
+        index,
+      )
   }
 }
 
 ///|
 fn NativeRegisteredEffectRecoveryMember::matches_preview(
   self : Self,
-  original : NativeLocalSavedEffectApprovalOriginal,
+  invocation : @publication.PublicationContract,
+  preview : @publication.EffectPreviewIdentity,
+  original : @canonical.CanonicalValue,
   index : Int32,
 ) -> Bool {
-  let preview = original.preview
-  @publication.publication_contract_identity(original.invocation) ==
-  self.invocation_cid &&
+  @publication.publication_contract_identity(invocation) == self.invocation_cid &&
   self.matches_preview_member(preview, index) &&
-  @canonical.object_field(original.preview_original, "effects")
+  @canonical.object_field(original, "effects")
   is Some(@canonical.Array(effects)) &&
   @canonical.array_at(effects, index) is Some(effect) &&
   @canonical.object_field(effect, "target") is Some(@canonical.String(target)) &&

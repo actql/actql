@@ -127,10 +127,69 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   (NativeRegisteredEffectApplication[Cause], Int32),
   NativeLocalSavedEffectAnswerIssue,
 ] {
-  let preview = original.preview
-  let value = original.preview_original
-  guard original.connector_recovery is [recovery] &&
-    original.row_keys is [keys] &&
+  if journal.prepare_model_entry_construction(
+      None,
+      additional_controls=Some({
+        // The borrowed evidence record and its current-owner closure.
+        record_headers: 2L,
+        reference_slots: 9L,
+        scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      }),
+      retain_output=true,
+    )
+    is Err(issue) {
+    return Err(SavedEffectAnswerAdoption(issue))
+  }
+  journal.prepare_registered_effect_application(
+    {
+      materials: original.materials,
+      invocation: original.invocation,
+      preview: original.preview,
+      preview_original: original.preview_original,
+      preview_wire: original.preview_wire,
+      wire_limits: original.wire_limits,
+      row_keys: original.row_keys,
+      connector_recovery: original.connector_recovery,
+    },
+    () => !self.retired,
+    transport,
+    legacy,
+  )
+}
+
+///|
+priv struct NativeRegisteredEffectEvidence {
+  materials : @host.ClientEffectRunMaterials
+  invocation : @publication.PublicationContract
+  preview : @publication.EffectPreviewIdentity
+  preview_original : @canonical.CanonicalValue
+  preview_wire : String
+  wire_limits : @checkpoint.WireLimits
+  row_keys : Array[Array[@effect.EffectDispatchKey]]
+  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
+}
+
+///|
+/// The request projection borrows the checked computation and Preview.
+/// The calling Work owns live dispatch authority and all mutations.
+fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
+  journal : Self,
+  evidence : NativeRegisteredEffectEvidence,
+  current : () -> Bool,
+  transport : NativeRegisteredCreateTransport[Cause]?,
+  legacy : ((NativeRegisteredEffectRecoveryRead) -> Result[
+    NativeRegisteredEffectApplication[Cause],
+    NativeLocalInitialHostAttestationIssue,
+  ])?,
+) -> Result[
+  (NativeRegisteredEffectApplication[Cause], Int32),
+  NativeLocalSavedEffectAnswerIssue,
+] {
+  let { preview, preview_original: value, preview_wire, wire_limits, .. } = evidence
+  guard evidence.connector_recovery is [recovery] &&
+    evidence.row_keys is [keys] &&
     @publication.effect_preview_member_count(preview) == 1 &&
     @publication.effect_preview_row_count(preview, 0) is Some(count) &&
     @publication.effect_preview_member_effect_id(preview, 0) is Some(effect_id) &&
@@ -201,11 +260,11 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   let reserve = (extent, max_preview_bytes) => {
     reserved = journal.with_original_journal_queries((_, queries) => {
         let capacity = @local.installed_effect_operation_extent_capacity(extent)
-        let limit = original.wire_limits.max_wire_bytes
+        let limit = wire_limits.max_wire_bytes
         guard queries.operation_access().reads.http_effect_original_funding()
           is Some(fund) &&
           @scalar.utf8_length_within(
-            original.preview_wire,
+            preview_wire,
             Int32::min(limit, max_preview_bytes),
           )
           is Some(preview) &&
@@ -241,8 +300,9 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   let rows = FixedArray::from_array(rows)
   let after_value = ordinal => {
     guard reserved &&
-      !self.retired &&
-      original.ordered_row_original(0, ordinal) is Some(change) &&
+      current() &&
+      native_effect_ordered_row_original(preview, value, 0, ordinal)
+      is Some(change) &&
       @canonical.object_field(change, "after") is Some(after) else {
       return None
     }
@@ -252,42 +312,41 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
     selected_effect,
     recovery,
     rows,
-    preview_wire: original.preview_wire,
-    wire_limits: original.wire_limits,
+    preview_wire,
+    wire_limits,
     after_value,
     after_value_wire: ordinal => {
       guard after_value(ordinal) is Some(value) else { return None }
-      let limits = original.wire_limits
       Some(
         @canonical.stringify_value(
           value,
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
+          wire_limits.max_wire_bytes,
+          wire_limits.max_nodes,
+          wire_limits.max_depth,
         ),
       ) catch {
         _ => None
       }
     },
     checked_preview: () => {
-      if reserved && !self.retired {
+      if reserved && current() {
         Some(preview)
       } else {
         None
       }
     },
     bind_profile: profile => {
-      guard reserved && !self.retired else { return Err(CustodyLost) }
+      guard reserved && current() else { return Err(CustodyLost) }
       journal.bind_registered_effect_profile(
-        profile, selected_effect, original, rows,
+        profile, selected_effect, evidence, recovery, rows,
       )
     },
-    current: () => !self.retired,
+    current,
     reserve,
   }
   let material = match
     journal.select_saved_create_in_original_read(
-      selected_effect, original, rows, recovery,
+      selected_effect, evidence, rows, recovery,
     ) {
     Ok(material) => material
     Err(issue) =>

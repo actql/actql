@@ -862,7 +862,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
 fn NativeLocalJournalCapture::select_saved_create_in_original_read(
   self : Self,
   saved_member : NativeRegisteredEffectRecoveryMember,
-  approval : NativeLocalSavedEffectApprovalOriginal,
+  evidence : NativeRegisteredEffectEvidence,
   rows : FixedArray[NativeRegisteredEffectRecoveryRow],
   recovery : @mock_review.EffectConnectorRecovery,
 ) -> Result[
@@ -883,7 +883,7 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
       }
       registered_linked_effect_wire_cursor(
         recovery.wire,
-        approval.wire_limits,
+        evidence.wire_limits,
         fund,
       ).bind(record => {
         guard @decode.elements(record) is Ok([binding, _, runtime]) &&
@@ -904,7 +904,7 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
   }
   self
   .select_registered_create_in_original_read(
-    approval.materials.prepared,
+    evidence.materials.prepared,
     saved_member.target,
     saved_member.mapping_cid,
     ApprovedCreate(registration, saved_member.binding_cid),
@@ -914,7 +914,9 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
       return Err(CustodyLost)
     }
     self
-    .bind_registered_effect_profile(installation, saved_member, approval, rows)
+    .bind_registered_effect_profile(
+      installation, saved_member, evidence, recovery, rows,
+    )
     .map(profile => {
       Some({
         registration,

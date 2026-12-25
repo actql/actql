@@ -32,7 +32,8 @@ fn NativeLocalJournalCapture::bind_registered_effect_profile(
   self : Self,
   documents : NativeLocalAdoptedHttpsEffectDocuments,
   selected_effect : NativeRegisteredEffectRecoveryMember,
-  approval : NativeLocalSavedEffectApprovalOriginal,
+  evidence : NativeRegisteredEffectEvidence,
+  recovery : @mock_review.EffectConnectorRecovery,
   rows : FixedArray[NativeRegisteredEffectRecoveryRow],
 ) -> Result[NativeRegisteredEffectProfileSelection, NativeLocalAdoptionIssue] {
   let linked = match documents.linked_source {
@@ -58,7 +59,7 @@ fn NativeLocalJournalCapture::bind_registered_effect_profile(
           return Err(ConfigurationLimit)
         }
         bind_registered_linked_requests(
-          source, selected_effect, approval, rows, profile, fund,
+          source, selected_effect, evidence, recovery, rows, profile, fund,
         )
       })
       match checked {
@@ -81,7 +82,8 @@ fn NativeLocalJournalCapture::bind_registered_effect_profile(
 fn bind_registered_linked_requests(
   linked : NativeLocalLinkedEffectSource,
   saved : NativeRegisteredEffectRecoveryMember,
-  approval : NativeLocalSavedEffectApprovalOriginal,
+  evidence : NativeRegisteredEffectEvidence,
+  recovery : @mock_review.EffectConnectorRecovery,
   rows : FixedArray[NativeRegisteredEffectRecoveryRow],
   profile : NativeLocalSelectedFile,
   fund : (Int64, Int64) -> Bool,
@@ -90,9 +92,13 @@ fn bind_registered_linked_requests(
   guard @http_effects.installed_linked_effect_mutation(linked.registration)
     is Some(mutation) &&
     saved.kind == "update" &&
-    saved.matches_preview(approval, 0) &&
+    saved.matches_preview(
+      evidence.invocation,
+      evidence.preview,
+      evidence.preview_original,
+      0,
+    ) &&
     saved.target.has_prefix(prefix) &&
-    approval.connector_recovery is [recovery] &&
     recovery.kind == mutation.recovery_kind else {
     return Err(CustodyLost)
   }
@@ -110,7 +116,13 @@ fn bind_registered_linked_requests(
   }
   let mapping = match
     registered_linked_mapping(
-      linked, mutation, saved, approval, profile, source, resource,
+      linked,
+      mutation,
+      saved,
+      evidence.materials,
+      profile,
+      source,
+      resource,
     ) {
     Some(value) => value
     None => return Err(CustodyLost)
@@ -118,7 +130,7 @@ fn bind_registered_linked_requests(
   let recovery = match
     registered_linked_effect_wire_cursor(
       recovery.wire,
-      approval.wire_limits,
+      evidence.wire_limits,
       fund,
     ) {
     Ok(value) => value
@@ -145,13 +157,13 @@ fn bind_registered_linked_requests(
   for ordinal, row in rows {
     guard row.guard_version_cid is Some(_) &&
       @publication.effect_preview_ordered_row_intended_value_wire(
-        approval.preview,
+        evidence.preview,
         0,
         ordinal,
       )
       is Some(value_wire) &&
       @publication.effect_preview_ordered_row_correlation_wire(
-        approval.preview,
+        evidence.preview,
         0,
         ordinal,
       )
@@ -163,7 +175,7 @@ fn bind_registered_linked_requests(
       return Err(CustodyLost)
     }
     let cursor = match
-      registered_linked_effect_wire_cursor(wire, approval.wire_limits, fund) {
+      registered_linked_effect_wire_cursor(wire, evidence.wire_limits, fund) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -192,7 +204,7 @@ fn bind_registered_linked_requests(
   }
   Ok({
     source: linked,
-    preview: approval.preview,
+    preview: evidence.preview,
     resource,
     path: (mutation.mapping_path)(mapping),
     rows: FixedArray::from_array(bound),
@@ -204,13 +216,13 @@ fn registered_linked_mapping(
   linked : NativeLocalLinkedEffectSource,
   mutation : @http_effects.InstalledLinkedMutationRegistration,
   saved : NativeRegisteredEffectRecoveryMember,
-  approval : NativeLocalSavedEffectApprovalOriginal,
+  materials : @host.ClientEffectRunMaterials,
   profile : @decode.Cursor,
   source : @decode.Cursor,
   resource : String,
 ) -> @installed_effect.InstalledLinkedEffectMapping? {
   let candidate = @host.prepared_client_effect_computation_candidate(
-    approval.materials.prepared,
+    materials.prepared,
   )
   let environment = @checked.effect_program_static_environment(candidate)
   let count = @environment.member_count(environment, MappingContracts)

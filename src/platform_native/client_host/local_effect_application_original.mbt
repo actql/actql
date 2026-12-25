@@ -89,15 +89,28 @@ pub fn NativeLocalSavedEffectApprovalOriginal::ordered_row_original(
   member_index : Int32,
   row_ordinal : Int32,
 ) -> @canonical.CanonicalValue? {
+  native_effect_ordered_row_original(
+    self.preview,
+    self.preview_original,
+    member_index,
+    row_ordinal,
+  )
+}
+
+///|
+fn native_effect_ordered_row_original(
+  preview : @publication.EffectPreviewIdentity,
+  original : @canonical.CanonicalValue,
+  member_index : Int32,
+  row_ordinal : Int32,
+) -> @canonical.CanonicalValue? {
   guard @publication.effect_preview_ordered_row_identity(
-      self.preview,
-      member_index,
-      row_ordinal,
+      preview, member_index, row_ordinal,
     )
     is Some(row) &&
-    @publication.effect_preview_row_index(self.preview, member_index, row)
+    @publication.effect_preview_row_index(preview, member_index, row)
     is Some(raw_index) &&
-    @canonical.object_field(self.preview_original, "effects")
+    @canonical.object_field(original, "effects")
     is Some(@canonical.Array(effects)) &&
     @canonical.array_at(effects, member_index) is Some(effect_value) &&
     @canonical.object_field(effect_value, "changes")
