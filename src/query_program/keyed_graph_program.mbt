@@ -148,11 +148,13 @@ fn keyed_hop_node_fields(
     // discharged by every static reached definition, never by a property.
     if !graph.mapping.nodes.any(definition => {
         definition.labels.any(candidate => same_name(candidate.name, label))
-      }) ||
-      !candidates.all(definition => {
-        definition.labels.any(candidate => same_name(candidate.name, label))
       }) {
       raise Abort(UnsupportedGraph)
+    }
+    if !candidates.all(definition => {
+        definition.labels.any(candidate => same_name(candidate.name, label))
+      }) {
+      raise Abort(UnsupportedKeyedEndpointLabel)
     }
   }
   let fields : Array[String] = []

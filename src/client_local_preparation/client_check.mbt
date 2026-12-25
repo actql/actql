@@ -2841,6 +2841,7 @@ fn check_frontend_issue(
       | UnsupportedJoin
       | UnsupportedCte
       | UnsupportedGraph
+      | UnsupportedKeyedEndpointLabel
       | UnsupportedInfer
       | UnsupportedNearest
       | UnsupportedResult

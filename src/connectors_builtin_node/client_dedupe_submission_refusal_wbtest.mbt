@@ -240,10 +240,12 @@ extern "js" fn request_original_corresponding_fixture(
   #|    loader('../../../../../scripts/fixtures/set-corresponding-source-input.mjs');
   #|  const {setJoinRefusals} = loader('../../../../../scripts/fixtures/set-join-source-input.mjs');
   #|  const {graphRowSourceRefusals} = loader('../../../../../scripts/fixtures/graph-row-source-input.mjs');
+  #|  const {graphSourceRefusals} = loader('../../../../../scripts/fixtures/graph-source-input.mjs');
   #|  const fixture = setCorrespondingRefusals.find(item => item.name === name)
   #|    ?? setCorrespondingSuccesses.find(item => item.name === name)
   #|    ?? setJoinRefusals.find(item => item.name === name)
-  #|    ?? graphRowSourceRefusals.find(item => item.name === name);
+  #|    ?? graphRowSourceRefusals.find(item => item.name === name)
+  #|    ?? graphSourceRefusals.find(item => item.name === name);
   #|  if (!fixture || (fixture.sourceRows?.length ?? 0) !== 0)
   #|    throw new Error('ChangedOriginalCorrespondingFixture');
   #|  return {kind: 'aql', input: {format: fixture.format, text: fixture.text}, parameters: null};
@@ -359,6 +361,25 @@ fn check_request_original_corresponding_fixture(
     // The original joined named set is rejected by the joined-set lowering
     // owner. The parenthesized projection reaches the separate name check.
     let original_cause = match result {
+      Err(
+        QueryLowering(
+          Publication(
+            Frontend(QueryLowering(UnsupportedKeyedEndpointLabel) as issue),
+          ),
+        ),
+      ) => {
+        assert_eq(
+          @local_preparation.client_query_frontend_submission_problem(issue).map(problem => {
+              @publication_host.client_submission_problem_view(
+                problem.0,
+                problem.1,
+              )
+            },
+          ),
+          Some(("ClientProgramImplementationLimit", "implementation_limit")),
+        )
+        name == "keyed-unadapted-endpoint-label"
+      }
       Err(QueryLowering(Publication(Frontend(QueryLowering(UnsupportedJoin))))) =>
         name == "set-join-refuse-anonymous-by-name"
       Err(
@@ -421,5 +442,14 @@ test "Request double-parenthesized anonymous aggregate prepares with ordinary li
     "set-corresponding-positional-parenthesized-anonymous-aggregate",
     false,
     numeric=true,
+  )
+}
+
+///|
+test "Request original keyed endpoint retains its typed cause" {
+  check_request_original_corresponding_fixture(
+    "keyed-unadapted-endpoint-label",
+    true,
+    graph=true,
   )
 }

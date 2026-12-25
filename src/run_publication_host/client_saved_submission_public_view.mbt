@@ -251,6 +251,9 @@ pub let client_authored_ordinary_range_join_key_problem : String = "ClientAuthor
 pub let client_authored_anonymous_projection_problem : String = "ClientAuthoredAnonymousProjectionLimit"
 
 ///|
+pub let client_authored_graph_endpoint_label_problem : String = "ClientAuthoredGraphEndpointLabelLimit"
+
+///|
 /// An authored envelope rejected before a Program or any Source was selected.
 pub let client_authored_program_structure_problem : String = "ClientAuthoredProgramStructureInvalid"
 
@@ -298,7 +301,8 @@ pub fn client_submission_problem_view(
   if code == client_authored_source_free_star_problem ||
     code == client_authored_constant_analytic_partition_problem ||
     code == client_authored_ordinary_range_join_key_problem ||
-    code == client_authored_anonymous_projection_problem {
+    code == client_authored_anonymous_projection_problem ||
+    code == client_authored_graph_endpoint_label_problem {
     return if classification == "implementation_limit" {
       ("ClientProgramImplementationLimit", classification)
     } else {

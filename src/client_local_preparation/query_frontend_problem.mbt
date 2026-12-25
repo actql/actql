@@ -30,6 +30,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         | UnsupportedJoin
         | UnsupportedCte
         | UnsupportedGraph
+        | UnsupportedKeyedEndpointLabel
         | Expression({ issue: UnsupportedFunction | UnsupportedCast, .. }) =>
           "source_implementation_limit"
         BindingPreparation(issue) | BindingPreparationSource(issue, _) =>
@@ -163,6 +164,13 @@ pub fn client_query_frontend_submission_problem(
     is Some(_) {
     return Some(
       (@host.client_authored_query_parameter_problem, "invalid_input"),
+    )
+  }
+  if issue is QueryLowering(UnsupportedKeyedEndpointLabel) {
+    return Some(
+      (
+        @host.client_authored_graph_endpoint_label_problem, "implementation_limit",
+      ),
     )
   }
   if issue is QueryLowering(UnsupportedAnonymousProjection) {

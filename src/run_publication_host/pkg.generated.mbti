@@ -589,6 +589,8 @@ pub let client_authored_constant_analytic_partition_problem : String
 
 pub let client_authored_field_presence_problem : String
 
+pub let client_authored_graph_endpoint_label_problem : String
+
 pub let client_authored_ordinary_range_join_key_problem : String
 
 pub let client_authored_program_structure_problem : String

@@ -96,6 +96,7 @@ pub(all) enum Issue {
   UnsupportedJoin
   UnsupportedCte
   UnsupportedGraph
+  UnsupportedKeyedEndpointLabel
   UnsupportedInfer
   InferKeyLabel(InferKeyLabelIssue, @origin.Origin?)
   UnsupportedNearest
