@@ -561,7 +561,7 @@ fn installed_projected_http_capacity(
       received_bytes,
       received_responses,
       largest_body,
-      fund_row_keys=true,
+      measure_read_progress=true,
       observed_response_nodes=Some(structure.largest_nodes.max(1)),
       response_workspace=(bytes, nodes, depth) => {
         structure.workspace(bytes, nodes, depth)
