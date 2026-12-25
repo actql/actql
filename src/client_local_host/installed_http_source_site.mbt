@@ -1,7 +1,6 @@
 ///|
 pub(all) enum InstalledHttpSiteConnection {
   ConnectorId
-  PrefixedConnectorId(String)
   SiteField(String)
   ProfilePair(String, String)
   HttpsAuthorityAndSiteFields(Array[String])

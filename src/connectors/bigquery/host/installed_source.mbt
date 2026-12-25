@@ -3,7 +3,7 @@ pub let bigquery_source_profile_version : String = "actql-installed-bigquery-sou
 
 ///|
 let bigquery_adopted_limit_fields : Array[String] = [
-  "maxFields", "maxNameBytes", "maxSchemaBytes", "maxTotalRows", "timeoutMs", "pollDelayMs",
+  "maxFields", "maxNameBytes", "maxSchemaBytes", "maxResults", "timeoutMs", "pollDelayMs",
   "maximumBytesBilled",
 ]
 
@@ -43,17 +43,13 @@ fn bigquery_job_operations(
     route: FixedPath(project + "/jobs", ExactPath),
     verb: JsonPost,
     metadata: NoMetadataAuthorization,
-    request_headers: [
-      ("content-type", "application/json"),
-      ("user-agent", "actql-bigquery/0.1"),
-    ],
+    request_headers: [("user-agent", "actql-bigquery/0.1")],
     response_headers: ["content-encoding"],
   }
   let observe = {
     ..submit,
     route: FixedPath(project + "/jobs", ChildPath),
     verb: @local.InstalledHttpSourceMethod::Get,
-    request_headers: [("user-agent", "actql-bigquery/0.1")],
   }
   FixedArray::from_array([
     submit,
@@ -111,9 +107,9 @@ pub fn admit_bigquery_http_source(
     is Some(max_job_bytes) &&
     @local.installed_http_source_positive_int(limits, "maxCursorBytes")
     is Some(max_page_token_bytes) &&
-    @decode.lookup(limits, "maxTotalRows") is Some(raw_total) &&
-    @decode.safe_integer(raw_total) is Ok(max_total_rows) &&
-    max_total_rows >= size.page_size.to_int64() &&
+    @local.installed_http_source_positive_int(limits, "maxResults")
+    is Some(max_results) &&
+    size.rows >= size.page_size &&
     @decode.lookup(limits, "timeoutMs") is Some(raw_timeout) &&
     @decode.int32(raw_timeout) is Ok(timeout) &&
     timeout >= 0 &&
@@ -190,7 +186,7 @@ pub fn admit_bigquery_http_source(
   let query_limits : @catalog.QueryLimits = {
     description: description_limits,
     max_rows: size.page_size,
-    max_total_rows,
+    max_total_rows: size.rows.to_int64(),
     max_value_nodes: size.value_nodes,
     max_value_text_bytes: size.value_text_bytes,
     max_job_bytes,
@@ -221,7 +217,7 @@ pub fn admit_bigquery_http_source(
           projection,
           job,
           maximum,
-          size.page_size,
+          max_results,
           timeout,
           size.request_bytes,
         )

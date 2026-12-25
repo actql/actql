@@ -799,7 +799,6 @@ fn adopted_http_source_connection_subject(
   }
   match rule {
     ConnectorId => Some(connector_id)
-    PrefixedConnectorId(prefix) => Some(prefix + connector_id)
     SiteField(name) => field(name)
     ProfilePair(first, second) => {
       let text = name => {

@@ -3316,7 +3316,6 @@ pub(all) struct InstalledHttpQuotaRefusal {
 
 pub(all) enum InstalledHttpSiteConnection {
   ConnectorId
-  PrefixedConnectorId(String)
   SiteField(String)
   ProfilePair(String, String)
   HttpsAuthorityAndSiteFields(Array[String])
