@@ -94,17 +94,7 @@ fn native_mock_readme_request_facility() -> NativeMockReadmeRequestFacility rais
     @local_values.client_local_resource_policy(),
   ).unwrap()
   let payload = policy.retained_bytes + policy.execution_bytes
-  let mut domain_bytes = payload
-  for _ in 0..<16 {
-    let required = @initial_bootstrap.execution_domain_necessary_bytes(
-      domain_bytes, payload,
-    )
-    assert_true(required > 0L)
-    if required <= domain_bytes {
-      break
-    }
-    domain_bytes = required
-  }
+  let domain_bytes = local_command_domain_bytes(payload).unwrap()
   let bytes = domain_bytes * 2L
   let arena = @initial_arena.prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
