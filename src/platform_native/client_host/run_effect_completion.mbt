@@ -233,12 +233,67 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
   retain_service : (@native_publication.NativeRunPublicationService) -> Unit,
   restore_unstaged~ : Bool = false,
 ) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
-  let store = publisher.store
-  let limits = original.wire_limits
   let computation = original.computation
+  saved.stage_effect_publication(
+    publisher,
+    fn() raise NativeFileEffectCompletionIssue {
+      guard self.action is Some(Claimed(_)) else {
+        raise FileEffectServiceFailed(Construction)
+      }
+      let service = match
+        self.saved_publication_service(
+          publisher,
+          recover_prepared=restore_unstaged,
+          restore_unstaged~,
+        ) {
+        Ok(value) => value
+        Err(issue) => raise FileEffectServiceFailed(issue)
+      }
+      retain_service(service)
+      service
+    },
+    evidence,
+    original.wire_limits,
+    @publication.retained_effectful_computation_result_count(computation),
+    index => {
+      @publication.retained_effectful_computation_result_at(computation, index)
+    },
+    fn(index) raise NativeFileEffectCompletionIssue {
+      let schema = original
+        .result_schema_original(index)
+        .unwrap_or_else(() => raise FileEffectResultUnavailable)
+      (original.schema_wires[index], original.codec_cids[index], Some(schema))
+    },
+    max_payload_bytes,
+    now,
+  )
+}
+
+///|
+/// The writer borrows admitted material and the caller's original service.
+/// The service owns authorization and the transaction fence for the Run.
+fn NativeFileEffectPublication::stage_effect_publication(
+  saved : Self,
+  publisher : NativeLocalPublisherBinding,
+  acquire_service : () -> @native_publication.NativeRunPublicationService raise NativeFileEffectCompletionIssue,
+  evidence : @native_publication.NativeEffectfulPublicationEvidence,
+  limits : @checkpoint.WireLimits,
+  count : Int32,
+  snapshot_at : (Int32) -> @publication.CapturedResultSnapshot?,
+  schema_at : (Int32) -> (
+    String,
+    String,
+    @publication.CapturedEffectDependencyBody?,
+  ) raise NativeFileEffectCompletionIssue,
+  max_payload_bytes : Int64,
+  now : String,
+) -> NativeFileEffectPreparedPublication raise NativeFileEffectCompletionIssue {
+  let store = publisher.store
   let intent : @native_publication.NativeRunPublicationIntent = {
     namespace_id: publisher.namespace_id,
-    authority_scope_cid: @host.client_request_authority_scope_cid(self.request),
+    authority_scope_cid: @host.client_request_authority_scope_cid(
+      publisher.request,
+    ),
     publication_policy_cid: publisher.policy_cid,
     publication_target_cid: publisher.target_cid,
     requested_at: now,
@@ -254,22 +309,7 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
     started_at: now,
     committed_at: now,
   }
-  guard self.action is Some(Claimed(_)) else {
-    raise FileEffectServiceFailed(Construction)
-  }
-  let service = match
-    self.saved_publication_service(
-      publisher,
-      recover_prepared=restore_unstaged,
-      restore_unstaged~,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise FileEffectServiceFailed(issue)
-  }
-  retain_service(service)
-  let count = @publication.retained_effectful_computation_result_count(
-    computation,
-  )
+  let service = acquire_service()
   let material_generations = []
   for _ in 0..<count {
     material_generations.push(
@@ -286,19 +326,20 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
     Err(issue) => raise FileEffectCommitFailed(issue)
   }
   for index in 0..<count {
-    let snapshot = @publication.retained_effectful_computation_result_at(
-      computation, index,
-    ).unwrap_or_else(() => raise FileEffectResultUnavailable)
+    let snapshot = snapshot_at(index).unwrap_or_else(() => {
+      raise FileEffectResultUnavailable
+    })
     let generation = material_generations[index]
     // Retain the original occurrence BEFORE the helper can acquire a writer.
     // Only its successful payload or an explicit cleanup failure is reclaimed.
     saved.failed_generation = Some(generation)
+    let (schema_wire, codec_cid, schema_original) = schema_at(index)
     let result = match
       @native_publication.persist_effectful_result_snapshot_native(
         store,
         snapshot,
         {
-          run_definition: original.materials.run_definition,
+          run_definition: evidence.run_definition,
           invocation: evidence.invocation,
           retention: evidence.retentions[index],
           publication_attempt: preparation.publication_attempt(),
@@ -307,17 +348,13 @@ fn NativeLocalEffectResumeOriginal::stage_file_effect_publication_in_original_re
           max_payload_bytes,
         },
         evidence.orderings[index],
-        original.schema_wires[index],
-        original.codec_cids[index],
+        schema_wire,
+        codec_cid,
         limits.max_wire_bytes,
         limits.max_nodes,
         limits.max_depth,
         save_service=Some(service),
-        schema_original=Some(
-          original
-          .result_schema_original(index)
-          .unwrap_or_else(() => raise FileEffectResultUnavailable),
-        ),
+        schema_original~,
       ) {
       Ok(value) => value
       Err(SaveCancelled) => {

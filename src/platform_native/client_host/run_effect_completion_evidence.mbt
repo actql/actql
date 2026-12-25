@@ -82,6 +82,46 @@ pub fn NativeFileEffectPublication::prepare_file_effect_evidence(
 }
 
 ///|
+/// The immutable computation and Preview used by both authorized paths. The
+/// caller retains its own claim or witness and the original publication owner.
+priv struct NativeFileEffectFinalMaterials {
+  run_definition : @publication.PublicationContract
+  invocation : @publication.PublicationContract
+  definitions : Array[@publication.PublicationContract]
+  artifacts : Array[@publication.PublicationContract]
+  derivations : Array[@publication.PublicationContract]
+  orderings : Array[@publication.PublicationContract]
+  retentions : Array[@publication.PublicationContract]
+  manifest : @publication.PublicationContract
+  computation_receipt : @publication.PublicationContract
+  captured : @publication.PublicationContract
+  preview : @publication.EffectPreviewIdentity
+  computation : @publication.RetainedEffectfulComputation
+  limits : @checkpoint.WireLimits
+}
+
+///|
+fn NativeLocalSavedEffectApprovalOriginal::final_materials(
+  self : Self,
+) -> NativeFileEffectFinalMaterials {
+  {
+    run_definition: self.materials.run_definition,
+    invocation: self.invocation,
+    definitions: self.definitions,
+    artifacts: self.artifacts,
+    derivations: self.derivations,
+    orderings: self.orderings,
+    retentions: self.retentions,
+    manifest: self.manifest,
+    computation_receipt: self.receipt,
+    captured: self.captured,
+    preview: self.preview,
+    computation: self.computation,
+    limits: self.wire_limits,
+  }
+}
+
+///|
 fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
   saved : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
@@ -89,10 +129,20 @@ fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
   @native_publication.NativeEffectfulPublicationEvidence,
   NativeFileEffectEvidenceIssue,
 ] {
-  let preview = original.preview
-  let limits = original.wire_limits
+  saved.prepare_effect_final_evidence(original.final_materials())
+}
+
+///|
+fn NativeFileEffectPublication::prepare_effect_final_evidence(
+  saved : Self,
+  material : NativeFileEffectFinalMaterials,
+) -> Result[
+  @native_publication.NativeEffectfulPublicationEvidence,
+  NativeFileEffectEvidenceIssue,
+] {
+  let limits = material.limits
   let set_receipt = match
-    original.issue_applied_file_effect_set(saved.members) {
+    material.issue_applied_file_effect_set(saved.members) {
     Ok(value) => value
     Err(issue) => return Err(Set(issue))
   }
@@ -100,10 +150,10 @@ fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
   let member_wires = saved.members.map(@publication.publication_contract_json)
   let receipt = match
     @publication.issue_effectful_final_run_receipt(
-      original.materials.run_definition,
-      original.receipt,
-      original.captured,
-      preview,
+      material.run_definition,
+      material.computation_receipt,
+      material.captured,
+      material.preview,
       set_wire,
       member_wires,
       limits.max_wire_bytes,
@@ -114,36 +164,36 @@ fn NativeFileEffectPublication::prepare_file_effect_members_evidence(
     Err(issue) => return Err(Final(issue))
   }
   let final_evidence = match
-    original.admit_file_effect_final(set_wire, member_wires, receipt) {
+    material.admit_file_effect_final(set_wire, member_wires, receipt) {
     Ok(value) => value
     Err(issue) => return Err(Admission(issue))
   }
   Ok({
     final_evidence,
-    run_definition: original.materials.run_definition,
-    invocation: original.invocation,
-    definitions: original.definitions,
-    artifacts: original.artifacts,
-    derivations: original.derivations,
-    orderings: original.orderings,
-    retentions: original.retentions,
+    run_definition: material.run_definition,
+    invocation: material.invocation,
+    definitions: material.definitions,
+    artifacts: material.artifacts,
+    derivations: material.derivations,
+    orderings: material.orderings,
+    retentions: material.retentions,
     bindings: saved.bindings,
     binding_schema_wires: saved.schemas,
-    manifest: original.manifest,
+    manifest: material.manifest,
     receipt,
-    captured_run: original.captured,
+    captured_run: material.captured,
   })
 }
 
 ///|
-fn NativeLocalSavedEffectApprovalOriginal::issue_applied_file_effect_set(
+fn NativeFileEffectFinalMaterials::issue_applied_file_effect_set(
   self : Self,
   members : Array[@publication.PublicationContract],
 ) -> Result[
   @publication.PublicationContract,
   @publication.EffectSetApplyReceiptIssuanceIssue,
 ] {
-  let limits = self.wire_limits
+  let limits = self.limits
   @publication.issue_effect_set_apply_receipt_from_members(
     self.preview,
     members,
@@ -155,7 +205,7 @@ fn NativeLocalSavedEffectApprovalOriginal::issue_applied_file_effect_set(
 }
 
 ///|
-fn NativeLocalSavedEffectApprovalOriginal::admit_file_effect_final(
+fn NativeFileEffectFinalMaterials::admit_file_effect_final(
   self : Self,
   set_wire : String,
   member_wires : Array[String],
@@ -164,9 +214,9 @@ fn NativeLocalSavedEffectApprovalOriginal::admit_file_effect_final(
   @publication.EffectfulFinalRunEvidence,
   @publication.EffectfulPublicationCommitIssue,
 ] {
-  let limits = self.wire_limits
+  let limits = self.limits
   @publication.admit_retained_effectful_final_run_evidence(
-    self.materials.run_definition,
+    self.run_definition,
     self.invocation,
     self.definitions,
     self.artifacts,
@@ -174,7 +224,7 @@ fn NativeLocalSavedEffectApprovalOriginal::admit_file_effect_final(
     self.orderings,
     self.retentions,
     self.manifest,
-    self.receipt,
+    self.computation_receipt,
     self.captured,
     self.preview,
     set_wire,
