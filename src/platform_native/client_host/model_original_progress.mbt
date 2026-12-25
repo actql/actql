@@ -741,8 +741,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
       file_reads is Some(reads) &&
       self.resumption is None &&
       self.settlement is Some(saved) &&
-      saved.slot == saved.count - 1 &&
-      @model.model_call_settlement_success_raw(saved.original) is Some(_) {
+      saved.slot == 0 {
       if in_request(() => {
           guard reads.file_work() is Some(file) else {
             return Err(issue(ForeignOriginal))

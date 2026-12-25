@@ -154,8 +154,9 @@ fn claim_native_client_retained_work_start(
 }
 
 ///|
-// Operational evidence retained only by the original Work. It is not a public
-// body/CID, lease generation, resume claim or permission to send a request.
+// Operational evidence of the original physical start. A recovery Read can
+// observe its saved revision for the same failure Write. It supplies no
+// lease, resume claim or permission to send a request.
 struct NativeClientWorkFirstStart {
   journal : NativeClientRunJournal
   request : @host.ClientRequestIdentity

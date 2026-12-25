@@ -196,17 +196,16 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               Some(usage.reserved_objects) {
               return Err(CustodyLost)
             }
-            // The final settled slot can hand off the complete invocation.
-            // A Source-backed invocation hands off its captured Whole inputs.
+            // Retain the invocation inventory with its first settlement.
+            // A later Read can authenticate the saved prefix even if no
+            // subsequent slot ever enters. Whole inputs follow that same cut.
             if initial_publication is Some((submitted, publisher)) &&
               self.resumption is None &&
-              saved.slot == saved.count - 1 &&
+              saved.slot == 0 &&
               (
                 !@host.prepared_client_has_checked_sources(self.compiled.owner) ||
                 !source_captures.is_empty()
               ) &&
-              @model.model_call_settlement_success_raw(saved.original)
-              is Some(_) &&
               !record.cancellation_requested() &&
               publisher.current_in_mode(true, reads=Some(operations.reads)) {
               guard borrowed is Some(write) else { return Err(CustodyLost) }

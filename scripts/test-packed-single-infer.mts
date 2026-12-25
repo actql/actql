@@ -82,7 +82,8 @@ async ({root, directory, run, recordTarball}) => {
     if (!recoveryOnly && !approvalOnly) {
       modes.push('settled-cancel', 'settled-cancel-replay');
     }
-    if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-unstarted', 'replay-unstarted',
+    if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-partial', 'replay-partial',
+      'capture-unstarted', 'replay-unstarted',
       'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign', 'concurrent-capacity');
     if (transport === 'http' && (withAcquired || cancellationOnly)) {
       modes.push('concurrent-admission', 'concurrent-admission-replay',
@@ -109,7 +110,7 @@ async ({root, directory, run, recordTarball}) => {
         ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
-      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'replay-unstarted',
+      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial', 'replay-unstarted',
         'decision-allow', 'decision-permit', 'concurrent-capacity', 'concurrent-capacity');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
@@ -124,7 +125,7 @@ async ({root, directory, run, recordTarball}) => {
     }
     for (const transport of ['local', 'http']) {
       if (approvalOnly || cancellationOnly) continue;
-      for (const [mode, slots] of [['capture', 1], ['capture-multi', 3]] as const) {
+      for (const [mode, slots] of [['capture', 1], ['capture-multi', 3], ['capture-partial', 1]] as const) {
         const boundary = JSON.parse(await readFile(join(root,
           `${mode}-boundary-${transport}.json`), 'utf8'));
         if (boundary.calls !== slots || boundary.boundary !== 'infer_model_settlement_committed') {

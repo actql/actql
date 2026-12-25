@@ -109,8 +109,11 @@ fn read_native_model_scope_recovery_slot(
       @publication.run_evidence_value_identity(attempt)
     }
     None => {
-      guard ordinal is Some(row) &&
-        @model.read_model_call_recovery_ordinal(row.revision, row.body)
+      // The initial send commits its Entry and ordinal together. The
+      // enclosing prefix/capacity check proves that an absent ordinal has
+      // no unaccounted Entry. An absent row alone proves nothing.
+      guard ordinal is Some(row) else { return Ok((Untouched, 0L)) }
+      guard @model.read_model_call_recovery_ordinal(row.revision, row.body)
         is Ok(attempt) else {
         return Err(CustodyLost)
       }

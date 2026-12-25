@@ -786,6 +786,24 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
         @client.Fenced
       },
       _ => @client.Fenced,
+      definition => {
+        current_policy().bind(policy => {
+          let (principal, connection) = policy.subjects()
+          host
+          .bind_original_run_publisher(
+            original.operation,
+            principal,
+            connection,
+            @installed_host.native_client_submitted_run_request(admitted),
+            definition,
+            policy.run_installation_name(),
+            original.store,
+            journal_operation=Some(original.operation),
+            sdk_policy=Some(policy),
+          )
+          .map_err(issue => Publisher(issue))
+        })
+      },
       registered=Some((graph, limits) => {
         owner
         .prepare_registered_model_materials(

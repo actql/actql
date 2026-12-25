@@ -26,7 +26,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
   'concurrent-capacity',
-  'capture-multi', 'replay-multi',
+  'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
@@ -75,10 +75,12 @@ const observeStarts: LocalRunObserver = (event, {ref}) => {
 const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll ||
   concurrentAdmission || concurrentCarrierReturn || concurrentCapacity;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
-const multiSlot = mode === 'capture-multi' || mode === 'replay-multi';
-const captureMode = multiSlot ? 'capture-multi' : 'capture';
+const partial = mode === 'capture-partial' || mode === 'replay-partial';
+const multiSlot = mode === 'capture-multi' || mode === 'replay-multi' || partial;
+const captureMode = partial ? 'capture-partial' : multiSlot ? 'capture-multi' : 'capture';
+const captureCalls = partial ? 1 : multiSlot ? 3 : 1;
 const capturing = mode === captureMode;
-const captureReplay = mode === 'replay' || mode === 'replay-multi';
+const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial';
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
 const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay;
 const reopening = cold || replayUnstarted || mode === 'approval-approve' || mode === 'approval-stop-cancel';
@@ -309,9 +311,9 @@ async function exercise(client: Client) {
   }
   if (capturing) {
     stopAfterCommittedModelSettlement({
-      accepts: () => !multiSlot || calls === slots.length,
+      accepts: () => calls === captureCalls,
       stop(boundary, _detail, runId) {
-        assert.equal(calls, slots.length);
+        assert.equal(calls, captureCalls);
         const captured: CaptureBoundary = {boundary, calls, runId, pid: process.pid};
         writeFileSync(boundaryPath, JSON.stringify(captured), {flag: 'wx', mode: 0o600});
         writeSync(1, JSON.stringify({mode, transport, ...captured}) + '\n');
@@ -324,7 +326,7 @@ async function exercise(client: Client) {
   const retained = captured !== undefined || replayUnstarted ? await client.lookupSubmission(submissionRef, {signal}) : undefined;
   if (captured !== undefined) {
     assert.equal(captured.boundary, 'infer_model_settlement_committed');
-    assert.equal(captured.calls, slots.length);
+    assert.equal(captured.calls, captureCalls);
     assert.notEqual(captured.pid, process.pid);
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
@@ -634,6 +636,20 @@ async function exercise(client: Client) {
   }
   const terminal = observed === undefined || (captureReplay && observed.status === 'running')
     ? await run.wait({until: 'terminal', signal}) : observed;
+  if (mode === 'replay-partial') {
+    assert.equal(terminal.status, 'needs_reconciliation');
+    assert.equal(terminal.control?.physical_stop, 'unknown');
+    assert.equal(terminal.result_available, false);
+    assert.equal(terminal.run_id, captured?.runId);
+    await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
+    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    assert.deepEqual(duplicate.ref, run.ref);
+    assert.deepEqual(await duplicate.status({signal}), terminal);
+    assert.equal(calls, 0);
+    console.log(JSON.stringify({mode, transport, producerPid: captured?.pid,
+      pid: process.pid, status: terminal.status, calls}));
+    return;
+  }
   assert.equal(terminal.status, approvalStop ? 'needs_reconciliation' : overrun ? 'failed' : 'succeeded',
     JSON.stringify(terminal));
   assert.equal(terminal.result_available, !overrun && !approvalStop);

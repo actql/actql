@@ -1,6 +1,6 @@
 ///|
-/// The same Store's current owner can complete a fully settled Model Work.
-/// The saved revision and scope constrain publication and reads only.
+/// The same Store's current owner can inspect a saved Model Work. Only a
+/// fully settled inventory can use the initial Run's read-only completion.
 struct NativeSettledModelCompletion {
   request : @host.ClientRequestIdentity
   definition_cid : String
@@ -27,6 +27,12 @@ fn NativeSettledModelCompletion::matches_run(
 }
 
 ///|
+fn NativeSettledModelCompletion::is_complete(self : Self) -> Bool {
+  let inventory = self.saved.inventory.inventory
+  !inventory.unresolved && inventory.entered_slots == inventory.slots
+}
+
+///|
 /// Select a possible completion before opening the exclusive Store. A
 /// terminal or unretained Run takes the ordinary accepted-reply path.
 pub fn NativeLocalJournalCapture::has_settled_model_completion_in_original_read(
@@ -50,6 +56,18 @@ pub fn NativeLocalJournalCapture::has_settled_model_completion_in_original_read(
           submitted.owns_model_run(run) &&
           @publication.publication_contract_identity(run.definition) ==
           admitted.run_definition_cid else {
+          return Ok(false)
+        }
+        // A retry while the original producer still owns the parked Work
+        // observes its admission. Only a cold owner can reconcile that Work.
+        if self.original_resources is Some(resources) &&
+          @publication.run_definition_namespace(run.definition)
+          is Some(namespace_id) &&
+          resources.waiting_model_controls.contains({
+            namespace_id,
+            scope: @host.client_request_authority_scope_cid(run.request),
+            definition_cid: admitted.run_definition_cid,
+          }) {
           return Ok(false)
         }
         queries
@@ -213,18 +231,16 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               self.max_snapshot_bytes,
               fund,
             ).bind(inventory => {
-              guard !inventory.inventory.unresolved &&
-                inventory.inventory.slots > 0 &&
-                inventory.inventory.entered_slots == inventory.inventory.slots &&
-                current() else {
+              guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
                 return Err(CustodyLost)
               }
               let at = (request.clock)()
-              // The settled owner cannot send. Authenticate every original
-              // Entry and settlement on this snapshot before lending Work.
-              // The scheduler later authenticates the response leaves.
+              // Authenticate each saved settlement on this snapshot.
+              // Pending slots are possible sends and Untouched slots belong
+              // to the verified unsent suffix. Neither can enter this owner.
               for slot, observed in inventory.slots {
-                guard observed is Settled(attempt) && attempt.has_ordinal else {
+                guard observed is Settled(attempt) else { continue }
+                if !attempt.has_ordinal {
                   return Err(CustodyLost)
                 }
                 let selection = ResumeSettlement({
@@ -310,8 +326,9 @@ fn NativeModelCompletionOwner::owns_recorded_model_response(
 }
 
 ///|
-/// Attach only to the existing accepted Run with a single complete census.
-/// The signed path is the only caller that supplies an approval or a lease.
+/// Attach to the existing accepted Run's original call census. The initial
+/// path can replay saved responses only. The signed continuation is the only
+/// path that can resume proven-unsent originals with approval and a lease.
 pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
@@ -333,6 +350,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   issue : (NativeOriginalModelResumeIssue) -> Issue,
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
+  bind_reconciliation_publisher : (@publication.PublicationContract) -> Result[
+    NativeLocalPublisherBinding,
+    Issue,
+  ],
   registered~ : NativeRegisteredModelRecoverySelector? = None,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
@@ -352,6 +373,29 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   .map_err(cause => issue(ResumeJournal(cause)))
   .bind(original => {
     guard original is Some((saved, settled)) else { return Ok(None) }
+    if !settled.is_complete() {
+      // Compare the existing failure Write against the observed first-start
+      // revision. A cold Read cannot supply the producer's physical stop.
+      return bind_reconciliation_publisher(saved.definition).bind(publisher => {
+        self
+        .retain_original_work_failure_in_original_read(
+          {
+            journal: publisher.authority.host.journal,
+            request: settled.request,
+            definition_cid: settled.definition_cid,
+            observed_revision: settled.revision,
+          },
+          publisher,
+          reference,
+          [],
+          (request.clock)(),
+          execution_unknown=true,
+          returned_source_credentials=[],
+        )
+        .map_err(cause => issue(ResumeJournal(cause)))
+        .map(_ => None)
+      })
+    }
     self
     .prepare_original_model_recovery_plan(
       saved,

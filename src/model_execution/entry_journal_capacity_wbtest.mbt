@@ -165,6 +165,20 @@ test "Model recovery keeps a partially recorded call out of the send mask" {
 }
 
 ///|
+test "Model recovery distinguishes a three-slot saved prefix from missing evidence" {
+  let inventory = model_call_recovery_inventory(3, Some((16L, 2L)), slot => {
+    Ok(if slot == 0 { (Some(true), 16L) } else { (None, 0L) })
+  }).unwrap()
+  assert_eq(inventory.entered_slots, 1)
+  assert_false(inventory.unresolved)
+  assert_eq(inventory.send_mask(), [false, true, true])
+  let mismatched = model_call_recovery_inventory(3, Some((27L, 3L)), slot => {
+    Ok(if slot == 0 { (Some(true), 16L) } else { (None, 0L) })
+  })
+  assert_true(mismatched is Err(ForeignOriginal))
+}
+
+///|
 test "Model recovery refuses missing Entry and does not treat a gap as a fresh suffix" {
   let read_points : Array[String] = []
   let missing : Result[(Bool?, Int64), ModelCallEntryJournalIssue] = read_model_call_recovery_points(
