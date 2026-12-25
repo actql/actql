@@ -119,7 +119,7 @@ class SignedInputs(unittest.TestCase):
 class LinuxInspectionTools(unittest.TestCase):
     """Real input/alias/receipt checks with explicit build and inspector ports."""
 
-    def produce(self, root, *, change_tool=False, missing_tool=False):
+    def produce(self, root, *, change_tool=False, missing_tool=False, repeat=False):
         source='a'*40
         (root/'scripts').mkdir()
         lifetime=root/'src/platform_native/http_client'
@@ -189,11 +189,28 @@ class LinuxInspectionTools(unittest.TestCase):
                 patch.object(P.HTTP.subprocess,'run',side_effect=execute):
             result=P.HTTP.build(source,archive,signature,paths['keyring'],stage,paths['cc'],None,
                                 paths['make'],paths['gpgv'],output,30,owned,'linux-x64')
+            if repeat:
+                first_command_count=len(commands)
+                changed_alias=aliases['nm'].readlink()
+                aliases['nm'].unlink()
+                aliases['nm'].symlink_to(paths['nm'])
+                reused=P.HTTP.build(source,archive,signature,paths['keyring'],stage,paths['cc'],None,
+                                    paths['make'],paths['gpgv'],root/'reused',30,owned,'linux-x64')
+                aliases['nm'].unlink()
+                aliases['nm'].symlink_to(changed_alias)
+                self.assertFalse(result['dependencyCache']['hit'])
+                self.assertTrue(reused['dependencyCache']['hit'])
+                self.assertEqual(len(commands),first_command_count)
+                first,second=result['library'],reused['library']
+                self.assertEqual(second,P.HTTP.original(Path(second['path'])))
+                self.assertEqual(first['sha256'],second['sha256'])
+                self.assertNotEqual(first['ino'],second['ino'])
         return result,commands,paths,aliases
 
     def test_aliases_pin_and_invoke_the_same_original_inspection_tools(self):
         with tempfile.TemporaryDirectory() as raw:
-            result,commands,paths,aliases=self.produce(Path(raw).resolve())
+            result,commands,paths,aliases=self.produce(Path(raw).resolve(),repeat=True)
+            self.assertEqual(result['library'],P.HTTP.original(Path(result['library']['path'])))
             for name in ('nm','readelf'):
                 item=next(item for item in result['inputs'] if item['path']==str(paths[name]))
                 self.assertEqual(item,P.HTTP.original(paths[name]))

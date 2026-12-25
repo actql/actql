@@ -263,10 +263,14 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
         def member(relative):
             return {'path': str(destination / relative), **artifacts[relative]}
 
+        library_original = original(library)
+        require(all(library_original[name] == artifacts['bundle/' + library_name][name]
+                    for name in ('bytes', 'sha256')),
+                'Original HTTP library changed before receipt publication')
         (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
         receipt = {'source': source, 'target': target, 'upstream': recipe['upstream'],
                    'recipe_sha256': hashlib.sha256(RECIPE.read_bytes()).hexdigest(), 'inputs': inputs,
-                   'library': member('bundle/' + library_name), 'loaded': 0, 'initialized': 0,
+                   'library': library_original, 'loaded': 0, 'initialized': 0,
                    'installed_supplier': False, 'normal_profile': None, 'public_e2e': 0,
                    'minimumMacOS': build['minimumMacOS'], 'systemDependencies': build['systemDependencies'],
                    'dependencyCache': {'key': key, 'hit': hit},

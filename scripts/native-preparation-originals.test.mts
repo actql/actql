@@ -334,13 +334,33 @@ test('compiled command export and adoption refuse incomplete execution foreign e
 
 test('compiled command input scope refuses unknown files before payload reads',t=>{
   for(const path of ['/unavailable/private/state.sqlite','/unavailable/keys.json','/unavailable/arbitrary-tool',
-    'scripts/other-runtime.json','packages/other/moon.work']) {
+    'scripts/other-runtime.json','packages/other/moon.work','.mooncakes/moonbitlang/x/other/moon.pkg']) {
     const f=compiledCommandFixture(t),file=join(f.directory,'inputs.json');
     const inputs=JSON.parse(readFileSync(file) as unknown as string) as Descriptor[];inputs.push({path:path.startsWith('/')?path:join(f.context.repository,path),bytes:1,sha256:'0'.repeat(64)});
     f.put(file,JSON.stringify(inputs));
     assert.throws(()=>f.publish(),/Unknown stable compiler input/u);
     assert(!existsSync(f.artifact));
   }
+});
+
+test('compiled resident command verifies the pinned checksum package in the receiving checkout', t => {
+  const create = () => {
+    const f = compiledCommandFixture(t, 'native_remote_resident_site');
+    const path = '.mooncakes/moonbitlang/x/crypto/md5.mbt';
+    const input = f.put(join(f.context.repository, path), 'original checksum implementation');
+    f.put(join(f.current.repository, path), 'original checksum implementation');
+    const file = join(f.directory, 'inputs.json');
+    const originals = JSON.parse(readFileSync(file, 'utf8')) as Descriptor[];
+    f.put(file, JSON.stringify([...originals, descriptor(input)]));
+    return {f, path};
+  };
+  const {f: unchanged} = create();
+  assert.equal(unchanged.receive(unchanged.publish()), join(unchanged.destination, 'received-command.exe'));
+  const {f: changed, path} = create();
+  const input = changed.publish();
+  changed.put(join(changed.current.repository, path), 'changed checksum implementation');
+  assert.throws(() => changed.receive(input));
+  assert(!existsSync(changed.destination));
 });
 
 test('compiled command external tools bind the current selected bytes and original finite receiver budget',t=>{
