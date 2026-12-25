@@ -62,8 +62,6 @@ pub fn sheets_grid_read_construction_capacity(Int32, Int32, Int32, Int32, Int32,
 
 pub fn sheets_grid_request(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[String, (String, String?)]
 
-pub fn sheets_project_tabs(Bytes, String, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@catalog.SheetTabsPage, @catalog.SheetTabsIssue]
-
 pub fn sheets_range_binding(String, String, String, String, Int32, Int32, Int32, Int32) -> Result[@catalog.RangeBinding, @catalog.RangeFailure]
 
 pub fn sheets_range_capture_construction_profile(@catalog.RangeBinding, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
@@ -109,18 +107,6 @@ pub fn sheets_range_site_binding_cid(String, String, String, Int32, String, Stri
 pub fn sheets_range_target_http_request(String) -> SheetsReadRequestWire
 
 pub fn sheets_range_target_matches(@catalog.RangeBinding, String) -> Bool
-
-pub fn sheets_tabs_column_names() -> Array[String]
-
-pub fn sheets_tabs_column_names__js() -> FixedArray[String]
-
-pub fn sheets_tabs_row_count(@catalog.SheetTabsPage) -> Int32
-
-pub fn sheets_tabs_rows_wire(@catalog.SheetTabsPage, Array[String], Int32, Int32, Int32) -> Result[String, @catalog.SheetTabsIssue]
-
-pub fn sheets_tabs_rows_wire__js(@catalog.SheetTabsPage, FixedArray[String], Int32, Int32, Int32) -> Result[String, @catalog.SheetTabsIssue]
-
-pub fn sheets_tabs_schema_wire(Int32, Int32, Int32) -> Result[String, @catalog.SheetTabsIssue]
 
 pub fn sheets_update_request_json(String, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> String
 

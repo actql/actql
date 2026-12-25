@@ -225,25 +225,11 @@ response digest. Its canonical rows use the existing Int64 wire encoding;
 its schema uses the existing ValueContract emitter. Neither is a ResourceRef,
 publication, grant or proof of a currently authorized physical read.
 
-`site/sheets-tabs-pages.mjs::prepareSheetsTabsPages` supplies only synchronous
-GET metadata request and complete typed row-wire callbacks. Original provider
-methods/receiver, spreadsheet ID, full columns and finite limits are retained
-before callbacks. The existing read operation is reused; no new permission
-or Source request is issued. There is no I/O in the projection or callback
-factory. Actual credential/current, attempts/body charge, retained response,
-cancellation, stop and cleanup remain with the original shared Reader. An
-error retains its original cause through `SheetsTabsPagesFailure`.
-
-Raw body/decode workspace, typed rows, encoded row wire and the Reader's
-physical response may overlap. Finite byte/node/row/value/output limits are
-checks, not constructor, simultaneous-retention or failed-child funding.
-The existing installed loader is unchanged. Normal adoption still requires
-an original published Source, exact checked request, same-parent backing and
-the existing Account/Host lifetime; this helper enables no partial normal path.
+The tab metadata projection is covered by MoonBit catalog tests. It is
+available to connector code when the shared Host registers the metadata read.
 
 Google's [SheetProperties and GridProperties](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/sheets)
 define stable nonnegative sheetId, tab kinds and object-tab grid absence.
 The [spreadsheets.get](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/get)
-field mask supplies metadata without grid cell data. Pure provider tests
-retain independent complete rows and malformed-boundary expectations; Node
-tests exercise the actual standalone provider and separate explicit ports.
+field mask supplies metadata without grid cell data. Catalog tests cover
+complete typed rows and malformed provider responses.
