@@ -41,7 +41,7 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
   physical_stop_confirmed~ : Bool = true,
 ) -> T? {
   guard publisher is Some(publisher) else { return None }
-  if self.closed_http_unknown_observed() {
+  if self.http_unknown_observed() {
     retain_issue(Model(@infer.Model(@model.UnknownCalls)))
   } else if !physical_stop_confirmed ||
     (
@@ -344,7 +344,10 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
 ///|
 // Read only the entered transport retained by this Work. A reserved Run,
 // missing response row or accepted cancellation is insufficient evidence.
-fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool {
+fn NativeClientMockModelWork::http_unknown_observed(
+  self : Self,
+  awaiting_stop~ : Bool = false,
+) -> Bool {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
@@ -363,7 +366,11 @@ fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool 
         selected is Some(call) &&
         call.entry is Some(original) &&
         physical_equal(original, entry) &&
-        call.io is Stopped &&
+        (if awaiting_stop {
+          call.io is (StopPending(_) | Stopping)
+        } else {
+          call.io is Stopped
+        }) &&
         call.raw is None &&
         (
           call.outcome is Some(@model.PhysicalUnknown(_)) ||
@@ -371,7 +378,8 @@ fn NativeClientMockModelWork::closed_http_unknown_observed(self : Self) -> Bool 
         )
       })
   }
-  guard http.installation.runtime.model_http_load is Some(Ok(loaded)) &&
+  guard !awaiting_stop &&
+    http.installation.runtime.model_http_load is Some(Ok(loaded)) &&
     !loaded.stopping else {
     return false
   }
@@ -405,7 +413,7 @@ fn NativeLocalFileRun::defer_unknown_http_stop(
   reference : NativeClientSubmissionReference,
 ) -> Unit {
   guard self.model_terminal is None &&
-    work.closed_http_unknown_observed() &&
+    work.http_unknown_observed() &&
     work.active is Some(active) &&
     @infer.stopped_attempt_count(active) == Some(1) &&
     work.scope is Some(scope) &&
@@ -601,7 +609,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
     (
       !strict_failure &&
       dispatch_refusal is None &&
-      !self.closed_http_unknown_observed()
+      !self.http_unknown_observed()
     ) {
     return Err(Journal(ForeignRun))
   }
@@ -648,7 +656,7 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
         } else if dispatch_refusal is Some(_) {
           self.closed_http_dispatch_refusal() is Some(_)
         } else {
-          self.closed_http_unknown_observed()
+          self.http_unknown_observed()
         })
       }
       match
@@ -831,7 +839,7 @@ fn NativeClientMockModelWork::read_closed_dependent_model_entry_locked(
   guard http.installation.run_policy.egress is NativeEgressPending(_) else {
     return Ok(None)
   }
-  guard self.closed_http_unknown_observed() &&
+  guard self.http_unknown_observed() &&
     http.dependencies is Some(staged) &&
     staged.entered is Some(original) &&
     self.entry is Some(entry) &&
@@ -894,4 +902,42 @@ fn NativeClientMockModelWork::bind_stopped_http_failure(
     saved.leaves[3],
     raw,
   ).map_err(_ => CustodyLost)
+}
+
+///|
+/// Once the cooperative transport returns, give the original terminal writer
+/// the same Run and Store while the Work still holds its entered call.
+pub fn NativeResumedModelPublication::retain_returned_http_terminal(
+  self : Self,
+  metadata : NativeLocalReadMetadata,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard self.awaiting_http_stop is Some(work) else { return Ok(()) }
+  guard work.http_unknown_observed() else {
+    return Err(OriginalResourceScopePending)
+  }
+  let retained = work.observe_original_http_terminal(
+    Some(self.publisher),
+    self.reference,
+    self.publisher.authority.connection,
+    work.current_time,
+    _ => (),
+    observe => {
+      self.operation.with_returned_business_stop_read(() => {
+        self.journal
+        .with_original_read(
+          _ => observe().map(_ => ()),
+          retained_metadata=metadata,
+        )
+        .bind(result => result)
+      })
+    },
+  )
+  match retained {
+    Some(Ok(_)) | Some(Err(Journal(AuthorizationDenied))) => {
+      self.awaiting_http_stop = None
+      Ok(())
+    }
+    Some(Err(issue)) => Err(issue)
+    None => Err(OriginalResourceScopePending)
+  }
 }

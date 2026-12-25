@@ -280,9 +280,9 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
         None,
         additional_controls=Some({
           // The driver retains the publication cell, its optional value,
-          // and the failure observer for the same Work.
-          record_headers: 3L,
-          reference_slots: 8L,
+          // the failure observer, and a pending physical return of the same Work.
+          record_headers: 4L,
+          reference_slots: 10L,
           scalar_words: 0L,
           owned_utf16_units: 0L,
           owned_wire_bytes: 0L,
@@ -318,6 +318,15 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
         physical_stop_confirmed : Bool,
       ) => {
         if terminal.val is Some(publication) {
+          if publication.awaiting_http_stop is Some(_) {
+            return
+          }
+          if requirements is Some(_) &&
+            physical_stop_confirmed &&
+            model.http_unknown_observed(awaiting_stop=true) {
+            publication.awaiting_http_stop = Some(model)
+            return
+          }
           model.retain_scheduled_http_terminal(
             operation,
             publication.publisher,
@@ -593,6 +602,7 @@ pub struct NativeResumedModelPublication {
   priv operation : NativeLocalStoreOperation
   priv reference : NativeClientSubmissionReference
   priv models : Array[NativeClientMockModelWork]
+  priv mut awaiting_http_stop : NativeClientMockModelWork?
   priv graphs : Array[@host.ClientInferPlanGraph]
   priv result_payload_bytes : Int64
   priv authoring : @publication.RunEvidenceValue
@@ -670,6 +680,7 @@ pub fn NativeOriginalModelResumeExecution::prepare_publication(
           },
           operation: self.operation,
           models: self.works,
+          awaiting_http_stop: None,
           graphs: plan.materials.compilation.infers,
           result_payload_bytes,
           authoring,

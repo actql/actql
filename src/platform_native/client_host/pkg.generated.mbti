@@ -5255,6 +5255,7 @@ pub struct NativeResumedModelPublication {
   // private fields
 }
 pub fn[E] NativeResumedModelPublication::publish(Self, NativeCompletedOriginalModelWork, (NativeLocalValuesPublicationStage) -> Unit, (NativeClientMockModelIssue) -> E, (NativeLocalValuesExecutionPublicationIssue) -> E) -> Result[NativeClientSavedRunState, E]
+pub fn NativeResumedModelPublication::retain_returned_http_terminal(Self, NativeLocalReadMetadata) -> Result[Unit, NativeLocalAdoptionIssue]
 
 pub enum NativeResumedModelPublicationIssue {
   ResumePublisher(NativeLocalPublisherBindingIssue)

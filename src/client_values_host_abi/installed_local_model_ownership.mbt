@@ -80,5 +80,11 @@ async fn InstalledLocalSubmission::finish_original_model_transport(
       return Err(ModelWork(CleanupPending))
     }
   }
+  if self.model.publication is Some(publication) &&
+    self.read_metadata is Some((_, metadata)) {
+    return publication
+      .retain_returned_http_terminal(metadata)
+      .map_err(issue => Journal(issue))
+  }
   Ok(())
 }
