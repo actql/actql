@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -134,11 +135,10 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
                     'header_census_sha256': source_static['header_census_sha256']}
         minimum_macos = profile['minimum_macos']
         qualification = profile['qualification']
-        for inventory in (source_static['inputs'], source_static['compiled_inputs']):
-            for name, item in inventory.items():
-                if name in inputs and inputs[name] != item:
-                    raise ValueError('Original source-built Crypto input identities differ')
-                inputs[name] = item
+        for name, item in source_static['inputs'].items():
+            if name in inputs and inputs[name] != item:
+                raise ValueError('Original source-built Crypto input identities differ')
+            inputs[name] = item
     headers = []
     for path in sorted((openssl / 'include').rglob('*')):
         if path.is_symlink():
@@ -279,7 +279,7 @@ def source_archive_members(archive: Path, expected: dict, prefix: str, destinati
 def produce_darwin_source(output: Path, clang: Path, sdk: Path, seconds: int, *,
                           source_archive: Path | None = None,
                           component_output: Path | None = None, command_heap: bool = False) -> dict:
-    """Build the selected compatible static source; keep the Homebrew recipe separate."""
+    """Link the signer to the same macOS 11 static OpenSSL produced for HTTP."""
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise ValueError('Source-built Crypto requires the selected Darwin arm64 target')
     if type(seconds) is not int or not 0 < seconds <= 1800:
@@ -287,14 +287,15 @@ def produce_darwin_source(output: Path, clang: Path, sdk: Path, seconds: int, *,
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True):
         raise ValueError('Source-built Crypto requires exact clean committed source')
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    recipe_path = SOURCE / 'source.json'
-    recipe = json.loads(recipe_path.read_bytes())
+    recipe = json.loads((SOURCE / 'source.json').read_bytes())
     profile = recipe['source_builds']['darwin-arm64-macos11']
-    if (profile['configure'] != ['darwin64-arm64-cc', 'no-shared', 'no-tests', 'no-module']
+    http_recipe = ROOT / 'scripts/native-http-component-source.json'
+    chosen = json.loads(http_recipe.read_bytes())['ownedOpenSSLSource']
+    if (profile['openssl_recipe'] != http_recipe.relative_to(ROOT).as_posix()
             or profile['minimum_macos'] != '11.0' or profile['target'] != 'aarch64-apple-darwin'
-            or profile['optimization'] != '-O2' or profile['cpu_threads'] != 2
-            or profile['make_target'] != 'build_libs' or profile['installed_supplier'] is not False
-            or profile['normal_profile'] is not None):
+            or profile['installed_supplier'] is not False or profile['normal_profile'] is not None
+            or chosen['version'] != recipe['upstream']['version']
+            or chosen['archive'] != {name: recipe['upstream'][name] for name in ('bytes', 'sha256')}):
         raise ValueError('Unselected compatible Crypto source build profile')
     output.mkdir(parents=True, exist_ok=False)
     deadline = time.monotonic() + seconds
@@ -304,113 +305,36 @@ def produce_darwin_source(output: Path, clang: Path, sdk: Path, seconds: int, *,
             raw = response.read(recipe['upstream']['bytes'] + 1)
         with source_archive.open('xb') as stream:
             stream.write(raw)
-    members = source_archive_members(source_archive, recipe['upstream'],
-                                     'openssl-' + recipe['upstream']['version'], output / 'source')
-    source = output / 'source' / ('openssl-' + recipe['upstream']['version'])
-    tools = {name: Path('/Library/Developer/CommandLineTools/usr/bin') / name
-             for name in ('ar', 'ranlib', 'otool', 'lipo')}
-    tools.update(make=Path('/usr/bin/make'), perl=Path('/usr/bin/perl'))
-    inputs, tool_aliases = original_tool_inputs(tools)
-    inputs.update({str(path): original(path, 512 * 1024 * 1024)
-              for path in (clang, sdk / 'SDKSettings.json', recipe_path,
-                           Path(__file__).resolve(), Path(sys.executable).resolve(), source_archive)})
-    receipts = output / 'compiler-receipts'; receipts.mkdir()
-    driver = output / 'cc'
-    # Dependency capture alone changes -MMD to -MD. Original compile/link flags
-    # and source remain selected by the pinned upstream build. Each invocation
-    # records the actual compiler inputs immediately after it returns.
-    driver.write_text('#!' + str(Path(sys.executable).resolve()) + '\n' + r'''
-import hashlib,json,os,subprocess,sys,uuid
-from pathlib import Path
-original=sys.argv[1:]; selected=['-MD' if value=='-MMD' else value for value in original]
-result=subprocess.run([COMPILER,*selected])
-record={'original':original,'selected':selected,'exit':result.returncode,'inputs':{}}
-if result.returncode==0 and '-MF' in selected:
-    dependency=Path(selected[selected.index('-MF')+1])
-    import shlex
-    names=shlex.split(dependency.read_text().replace(chr(92)+chr(10),' ').split(':',1)[1])
-    for name in names:
-        path=Path(name).resolve(strict=True)
-        with path.open('rb') as stream:
-            before=os.fstat(stream.fileno())
-            if before.st_size>16*1024*1024:raise ValueError('Oversized original compiler input')
-            raw=stream.read(before.st_size+1);after=os.fstat(stream.fileno())
-        fields=('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')
-        if len(raw)!=before.st_size or any(getattr(before,key)!=getattr(after,key) for key in fields):
-            raise ValueError('Original static compiler input changed')
-        record['inputs'][str(path)]={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
-with (RECEIPTS/(uuid.uuid4().hex+'.json')).open('x') as stream:json.dump(record,stream)
-raise SystemExit(result.returncode)
-'''.replace('COMPILER', repr(str(clang))).replace('RECEIPTS', 'Path(' + repr(str(receipts)) + ')'))
-    driver.chmod(0o755)
-    inputs[str(driver)] = original(driver)
-    flags = ['-O2', '-fPIC', '-mmacosx-version-min=' + profile['minimum_macos'], '-isysroot', str(sdk)]
-    environment = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'LANG': 'C', 'LC_ALL': 'C',
-        'CC': str(driver), 'AR': str(tools['ar']), 'RANLIB': str(tools['ranlib']),
-        'CFLAGS': shlex.join(flags), 'SDKROOT': str(sdk),
-        'MACOSX_DEPLOYMENT_TARGET': profile['minimum_macos']}
-    steps = []
-    def run(name, arguments):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise ValueError('Source-built Crypto preparation budget exhausted')
-        result = subprocess.run(arguments, cwd=source, env=environment, capture_output=True,
-                                text=True, timeout=remaining)
-        (output / (name + '.stdout')).write_text(result.stdout)
-        (output / (name + '.stderr')).write_text(result.stderr)
-        steps.append({'name': name, 'command': arguments, 'exit': result.returncode})
-        (output / 'steps.json').write_text(json.dumps(steps, indent=2) + '\n')
-        if result.returncode:
-            raise ValueError('Source-built Crypto command failed: ' + name)
-        return result.stdout
-    target = run('compiler-target', [str(clang), '-dumpmachine']).strip()
-    if re.fullmatch(r'(?:arm64|aarch64)-apple-darwin[0-9.]*', target) is None:
-        raise ValueError('Source-built Crypto compiler is not Darwin arm64')
-    run('configure', [str(tools['perl']), 'Configure', *profile['configure']])
-    run('build-static', [str(tools['make']), '-j', str(profile['cpu_threads']), 'build_libs'])
-    compiled = {}
-    records = [json.loads(path.read_bytes()) for path in sorted(receipts.iterdir())]
-    if not records or any(record['exit'] != 0 for record in records):
-        raise ValueError('Original static compiler invocation did not succeed')
-    for record in records:
-        for path, item in record['inputs'].items():
-            if path in compiled and compiled[path] != item:
-                raise ValueError('Original static compiler input changed between invocations')
-            compiled[path] = item
-    if not compiled:
-        raise ValueError('No actual original static compiler inputs observed')
-    prefix = output / 'prefix'
-    (prefix / 'lib').mkdir(parents=True)
-    for name in ('libcrypto.a', 'LICENSE.txt'):
-        target_path = prefix / ('lib/' + name if name.endswith('.a') else name)
-        with target_path.open('xb') as stream:
-            stream.write((source / name).read_bytes())
-    headers = []
-    for path in sorted((source / 'include/openssl').rglob('*.h')):
-        if path.is_symlink():
-            raise ValueError('Source-built public header is an alias')
-        relative = path.relative_to(source / 'include')
-        target_path = prefix / 'include' / relative
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        with target_path.open('xb') as stream:
-            stream.write(path.read_bytes())
-        headers.append({'path': str(relative), **original(target_path)})
+    remaining = int(deadline - time.monotonic())
+    if remaining <= 0:
+        raise ValueError('Source-built Crypto preparation budget exhausted')
+    spec = importlib.util.spec_from_file_location('native_crypto_tls', ROOT / 'scripts/produce-native-http-tls.py')
+    tls = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tls)
+    owned = output / 'owned-tls'
+    receipt = tls.build(head, source_archive, owned, clang, sdk,
+                        Path('/usr/bin/make').resolve(strict=True),
+                        Path('/usr/bin/perl').resolve(strict=True), remaining,
+                        'darwin-arm64', profile['minimum_macos'], jobs=2)
+    tls.validate_receipt_profile(receipt, 'darwin-arm64', profile['minimum_macos'])
+    prefix = Path(receipt['stage'])
+    if prefix != owned / 'stage' or receipt['upstream'] != chosen:
+        raise ValueError('Foreign compatible Crypto source archive receipt')
+    headers = [{'path': Path(item['path']).relative_to(prefix / 'include').as_posix(),
+                'bytes': item['bytes'], 'sha256': item['sha256']}
+               for item in receipt['files'] if Path(item['path']).is_relative_to(prefix / 'include')]
     archive = prefix / 'lib/libcrypto.a'
-    archive_members = run('archive-members', [str(tools['ar']), '-t', str(archive)]).splitlines()
-    if not archive_members or run('archive-target', [str(tools['lipo']), '-archs', str(archive)]).strip() != 'arm64':
-        raise ValueError('Static source archive does not contain the selected arm64 members')
-    verify_original_inputs(inputs, compiled)
-    verify_tool_aliases(tool_aliases)
-    proof = {'source': head, 'target': 'aarch64-apple-darwin', 'profile': profile,
-        'prefix': str(prefix), 'archive': {'path': str(archive), **original(archive)},
-        'archive_members': archive_members, 'source_members': members,
-        'header_count': len(headers), 'header_census_sha256': hashlib.sha256(
-            json.dumps(headers, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-        'compiler_target': target, 'compiler_flags': flags, 'compiler_invocations': len(records),
-        'compiler_tool_aliases': tool_aliases,
-        'inputs': inputs, 'compiled_inputs': compiled, 'loaded': False, 'providers': 0}
+    inputs = {item['path']: {name: item[name] for name in ('bytes', 'sha256')}
+              for item in receipt['inputs']}
+    for path in (Path(__file__).resolve(), owned / 'build.json'):
+        inputs[str(path)] = original(path)
+    proof = {'source': head, 'target': profile['target'], 'profile': profile,
+             'prefix': str(prefix), 'archive': {'path': str(archive), **original(archive)},
+             'header_count': len(headers), 'header_census_sha256': hashlib.sha256(
+                 json.dumps(headers, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+             'inputs': inputs, 'openssl': {'path': str(owned / 'build.json'), **inputs[str(owned / 'build.json')]},
+             'loaded': False, 'providers': 0}
     (output / 'static-source.json').write_text(json.dumps(proof, indent=2) + '\n')
-    inputs[str(output / 'static-source.json')] = original(output / 'static-source.json')
     if time.monotonic() >= deadline:
         raise ValueError('Source-built Crypto preparation budget exhausted')
     return produce(component_output or output / 'component', prefix, clang, sdk,

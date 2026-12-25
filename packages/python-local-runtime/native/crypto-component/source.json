@@ -93,15 +93,7 @@
       "qualification": "selected official OpenSSL source rebuilt privately for Darwin arm64 macOS11.0; same original process provider, no shared crypto loading",
       "target": "aarch64-apple-darwin",
       "minimum_macos": "11.0",
-      "configure": [
-        "darwin64-arm64-cc",
-        "no-shared",
-        "no-tests",
-        "no-module"
-      ],
-      "optimization": "-O2",
-      "cpu_threads": 2,
-      "make_target": "build_libs",
+      "openssl_recipe": "scripts/native-http-component-source.json",
       "installed_supplier": false,
       "normal_profile": null
     }

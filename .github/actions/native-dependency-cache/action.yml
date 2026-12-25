@@ -1,0 +1,76 @@
+name: Cache compiled Native dependencies
+description: Restore or save the verified OpenSSL and curl output for the selected toolchain.
+inputs:
+  operation:
+    description: restore before a component build or save after successful production
+    required: true
+  curl:
+    description: resident, model, both, or none
+    default: none
+runs:
+  using: composite
+  steps:
+    - id: keys
+      shell: bash
+      env:
+        OPS: ${{ inputs.operation }}
+        CURL_VARIANT: ${{ inputs.curl }}
+      run: |
+        set -euo pipefail
+        case "$OPS" in restore|save) ;; *) exit 1 ;; esac
+        case "$CURL_VARIANT" in resident|model|both|none) ;; *) exit 1 ;; esac
+        if [ "$(uname -s)" = Darwin ]; then
+          compiler=("$(xcrun --find clang)" --sdk "$(xcrun --show-sdk-path)" --target darwin-arm64)
+        else
+          compiler=("$(realpath /usr/bin/clang-19)" --target linux-x64)
+        fi
+        python3 -B scripts/native_dependency_cache.py --clang "${compiler[@]}" >> "$GITHUB_OUTPUT"
+        printf 'ACTQL_NATIVE_DEPENDENCY_CACHE=%s\n' "$RUNNER_TEMP/actql-native-dependency-builds" >> "$GITHUB_ENV"
+    - if: inputs.operation == 'restore'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/openssl
+        key: ${{ steps.keys.outputs.openssl }}
+    - if: inputs.operation == 'restore' && (inputs.curl == 'resident' || inputs.curl == 'both')
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/curl-resident
+        key: ${{ steps.keys.outputs.curl-resident }}
+    - if: inputs.operation == 'restore' && (inputs.curl == 'model' || inputs.curl == 'both')
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/c-ares
+        key: ${{ steps.keys.outputs.c-ares }}
+    - if: inputs.operation == 'restore' && (inputs.curl == 'model' || inputs.curl == 'both')
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/curl-model
+        key: ${{ steps.keys.outputs.curl-model }}
+    - if: inputs.operation == 'save'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/openssl
+        key: ${{ steps.keys.outputs.openssl }}
+    - if: inputs.operation == 'save' && (inputs.curl == 'resident' || inputs.curl == 'both')
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/curl-resident
+        key: ${{ steps.keys.outputs.curl-resident }}
+    - if: inputs.operation == 'save' && (inputs.curl == 'model' || inputs.curl == 'both')
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/c-ares
+        key: ${{ steps.keys.outputs.c-ares }}
+    - if: inputs.operation == 'save' && (inputs.curl == 'model' || inputs.curl == 'both')
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/actql-native-dependency-builds/curl-model
+        key: ${{ steps.keys.outputs.curl-model }}

@@ -181,6 +181,9 @@ class LinuxInspectionTools(unittest.TestCase):
             return subprocess.CompletedProcess(command,0,text,'')
         with patch.object(P.HTTP,'ROOT',root),patch.object(P.HTTP,'RECIPE',root/'scripts/native-http-component-source.json'),\
                 patch.object(P.HTTP,'Path',side_effect=selected_path),\
+                patch.object(P.HTTP.dependency_cache,'cache_root',return_value=root/'cache'),\
+                patch.object(P.HTTP.dependency_cache,'toolchain_identity',
+                             return_value={'target': 'linux-x64', 'compiler': 'selected compiler fixture'}),\
                 patch.object(P.HTTP.sys,'platform','linux'),patch.object(P.HTTP.platform,'machine',return_value='x86_64'),\
                 patch.object(P.HTTP.subprocess,'check_output',side_effect=lambda args,**kw:source+'\n' if 'rev-parse' in args else ''),\
                 patch.object(P.HTTP.subprocess,'run',side_effect=execute):
@@ -358,13 +361,27 @@ class OwnedTlsReceipt(unittest.TestCase):
                     (build/'include/openssl').mkdir(parents=True)
                     (build/'include/openssl/configuration.h').write_text('#define OPENSSL_NO_PINSHARED\n#define OPENSSL_NO_ATEXIT\n')
                 return subprocess.CompletedProcess(command,0,'','')
+            identity = {'target': 'linux-x64', 'compiler': 'selected compiler fixture'}
             with patch.object(P.HTTP.TLS,'ROOT',root),patch.object(P.HTTP.TLS.sys,'platform','linux'),\
                     patch.object(P.HTTP.TLS.platform,'machine',return_value='x86_64'),\
+                    patch.object(P.HTTP.TLS.dependency_cache,'cache_root',return_value=root/'cache'),\
+                    patch.object(P.HTTP.TLS.dependency_cache,'toolchain_identity',return_value=identity),\
                     patch.object(P.HTTP.TLS.subprocess,'check_output',
                         side_effect=lambda args,**kw:source+'\n' if 'rev-parse' in args else ''),\
                     patch.object(P.HTTP.TLS.subprocess,'run',side_effect=execute):
                 result=P.HTTP.TLS.build(source,archive,output,root/'cc',None,root/'make',root/'perl',30,'linux-x64',
                     **({} if jobs is None else {'jobs':jobs}))
+                before_reuse = list(commands)
+                source = 'b'*40
+                reused = P.HTTP.TLS.build(source,archive,root/'reused',root/'cc',None,root/'make',root/'perl',
+                                          30,'linux-x64')
+                self.assertEqual(commands,before_reuse)
+                self.assertEqual(reused['source'],source)
+                self.assertTrue(reused['dependencyCache']['hit'])
+                self.assertEqual(reused['dependencyCache']['key'],result['dependencyCache']['key'])
+                self.assertEqual(Path(reused['stage']),root/'reused/stage')
+            self.assertFalse((output/'source').exists())
+            self.assertFalse((output/'build').exists())
             self.assertEqual(result['target'],'linux-x64')
             receipt=json.loads((output/'build.json').read_text())
             self.assertEqual(receipt['target'],'linux-x64')

@@ -29,6 +29,11 @@ runs:
       uses: ./.github/actions/install-linux-clang
       with:
         reuse-installed: 'true'
+    - name: Restore compiled Native dependencies
+      uses: ./.github/actions/native-dependency-cache
+      with:
+        operation: restore
+        curl: resident
     - shell: bash
       env:
         SELECTED_SOURCE: ${{ inputs.source }}
@@ -53,3 +58,8 @@ runs:
           --source "$SELECTED_SOURCE" "${selected[@]}" \
           --make "$(tool make)" --perl "$(tool perl)" --gpg "$gpg" --gpgv "$gpgv" \
           --destination "$DESTINATION" --seconds 1200 --tls-jobs 2
+    - name: Save compiled Native dependencies
+      uses: ./.github/actions/native-dependency-cache
+      with:
+        operation: save
+        curl: resident

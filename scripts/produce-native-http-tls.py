@@ -12,6 +12,8 @@ import sys
 import tarfile
 import time
 
+import native_dependency_cache as dependency_cache
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('native_inputs', ROOT / 'scripts/produce-native-remote-scoped-runtime.py')
 NATIVE = importlib.util.module_from_spec(spec)
@@ -79,18 +81,60 @@ def build(source, archive, destination, clang, sdk, make, perl, seconds, target=
                 not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT), 'Exact clean Source required')
 
     clean()
-    recipe = json.loads((ROOT / 'scripts/native-http-component-source.json').read_bytes())['ownedOpenSSLSource']
+    recipe_path = ROOT / 'scripts/native-http-component-source.json'
+    recipe = json.loads(recipe_path.read_bytes())['ownedOpenSSLSource']
     original = NATIVE.original(archive)
     require({k: original[k] for k in ('bytes', 'sha256')} == recipe['archive'], 'Selected TLS source differs')
-    require(not destination.exists(), 'Original TLS output already exists')
-    destination.mkdir(parents=True)
-    selected = [archive, Path(__file__).resolve(), ROOT / 'scripts/native-http-component-source.json',
+    require(not destination.exists() and not destination.is_symlink(), 'Original TLS output already exists')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    selected = [archive, Path(__file__).resolve(), recipe_path,
                 ROOT / 'scripts/produce-native-remote-scoped-runtime.py', clang, make, perl,
-                Path(sys.executable).resolve()]
+                Path(sys.executable).resolve(), Path(dependency_cache.__file__).resolve()]
     if sdk is not None:
         selected.extend([sdk / 'SDKSettings.json', Path('/usr/bin/otool')])
     inputs = [NATIVE.original(p) for p in selected]
-    (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
+    key_inputs = {
+        'recipe': recipe,
+        'minimumMacOS': profile['minimumMacOS'],
+        'configureTarget': profile['configure'],
+        'compilerFlags': profile['environment']['CFLAGS'].replace(str(sdk), '$SDK')
+                         if sdk else profile['environment']['CFLAGS'],
+        'tools': dependency_cache.toolchain_identity(target, clang, sdk),
+        'inputs': [{key: item[key] for key in ('bytes', 'sha256')}
+                   for item in inputs if item['path'] != str(recipe_path)],
+    }
+    cache = dependency_cache.cache_root() / 'openssl'
+    key = dependency_cache.input_key(key_inputs)
+    stage = destination / 'stage'
+
+    def verify_inputs():
+        for item in inputs:
+            require(NATIVE.original(Path(item['path'])) == item, 'TLS original changed during production')
+        clean()
+
+    def finish(files, build_jobs, hit):
+        (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
+        receipt = {'source': source, 'target': target, 'minimumMacOS': profile['minimumMacOS'],
+                   'buildJobs': build_jobs, 'upstream': recipe, 'inputs': inputs,
+                   'stage': str(stage), 'files': files, 'compiledLibraries': 2, 'loaded': 0,
+                   'installedSupplier': False, 'normalProfile': None,
+                   'dependencyCache': {'key': key, 'hit': hit},
+                   'scope': 'Static TLS dependency only; no Runtime/Host/transport/physical-stop acceptance.'}
+        (destination / 'build.json').write_text(json.dumps(receipt, indent=2) + '\n')
+        return receipt
+
+    restored = dependency_cache.restore(cache, key_inputs, destination, required=(
+        'stage/lib/libssl.a', 'stage/lib/libcrypto.a', 'stage/LICENSE.txt',
+        'stage/include/openssl/configuration.h', 'dependency-build.json',
+    ))
+    if restored is not None:
+        verify_inputs()
+        files = [{'path': str(destination / name), **identity}
+                 for name, identity in restored.items() if name.startswith('stage/')]
+        build_jobs = json.loads((destination / 'dependency-build.json').read_bytes())['buildJobs']
+        return finish(files, build_jobs, True)
+
+    destination.mkdir()
     with tarfile.open(archive, 'r:gz') as tar:
         members = tar.getmembers()
         top = 'openssl-' + recipe['version']
@@ -121,7 +165,6 @@ def build(source, archive, destination, clang, sdk, make, perl, seconds, target=
         json.dumps(lock_patch, indent=2) + '\n')
     build_root = destination / 'build'
     build_root.mkdir()
-    stage = destination / 'stage'
     env = profile['environment']
     deadline, steps = time.monotonic() + seconds, []
 
@@ -155,16 +198,13 @@ def build(source, archive, destination, clang, sdk, make, perl, seconds, target=
     config = (stage / 'include/openssl/configuration.h').read_text()
     require(all(re.search(r'#\s*define\s+' + option + r'\b', config) for option in
                 ('OPENSSL_NO_PINSHARED', 'OPENSSL_NO_ATEXIT')), 'Observed TLS cleanup configuration differs')
-    for item in inputs:
-        require(NATIVE.original(Path(item['path'])) == item, 'TLS original changed during production')
-    clean()
+    verify_inputs()
     files = [NATIVE.original(p) for p in sorted(stage.rglob('*')) if p.is_file()]
-    receipt = {'source': source, 'target': target, 'minimumMacOS': profile['minimumMacOS'], 'buildJobs': jobs,
-               'upstream': recipe, 'inputs': inputs, 'stage': str(stage), 'files': files,
-               'compiledLibraries': 2, 'loaded': 0, 'installedSupplier': False, 'normalProfile': None,
-               'scope': 'Static TLS dependency only; no Runtime/Host/transport/physical-stop acceptance.'}
-    (destination / 'build.json').write_text(json.dumps(receipt, indent=2) + '\n')
-    return receipt
+    (destination / 'dependency-build.json').write_text(json.dumps({'buildJobs': jobs}) + '\n')
+    shutil.rmtree(destination / 'source')
+    shutil.rmtree(build_root)
+    dependency_cache.save(cache, key_inputs, destination)
+    return finish(files, jobs, False)
 
 
 if __name__ == '__main__':

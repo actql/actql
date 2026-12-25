@@ -3036,6 +3036,11 @@ jobs:
             ${{ runner.temp }}/actql-linux-component-archives/libssl-dev.deb
             ${{ runner.temp }}/actql-linux-component-archives/libssl3t64.deb
           key: ${{ steps.original-archive-cache.outputs.cache-primary-key }}
+      - name: Restore compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: restore
+          curl: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && 'resident' || 'model' }}
       - name: Prepare the verified Local HTTPS member
         timeout-minutes: 25
         env:
@@ -3054,6 +3059,11 @@ jobs:
             --perl "$(realpath /usr/bin/perl)" --gpg "$(realpath /usr/bin/gpg)" \
             --gpgv "$(realpath /usr/bin/gpgv)" \
             --seconds 1200 --tls-jobs 2 "${selected[@]}"
+      - name: Save compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: save
+          curl: ${{ github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && 'resident' || 'model' }}
       - name: Install ccache for selected Linux C compilation
         run: |
           if ! command -v ccache >/dev/null; then
@@ -3411,10 +3421,20 @@ jobs:
       - name: Select the original pinned Noble static Crypto inputs
         timeout-minutes: 5
         run: bash scripts/ci-install-noble-crypto.sh gnupg gpgv
+      - name: Restore compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: restore
+          curl: both
       - name: Prepare exact-source scoped Native commands and components once
         id: native-preparation
         timeout-minutes: 65
         run: node scripts/prepare-native-runtime-bundle-fixture.mjs --destination "${{ runner.temp }}/native-scoped-preparation" --entries all --seconds 900 --http-jobs 2 --lanes 2
+      - name: Save compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: save
+          curl: both
       - name: Start independent Native groups under the same preparation
         id: native-background-start
         if: ${{ !cancelled() && steps.native-preparation.outcome == 'success' }}
@@ -3791,12 +3811,22 @@ jobs:
           fi
           command -v gpg
           command -v gpgv
+      - name: Restore compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: restore
+          curl: both
       - name: Prepare exact-source scoped Native commands and components once
         id: native-preparation
         timeout-minutes: 70
         env:
           ACTQL_NATIVE_PREPARATION_RESOURCE_OBSERVER: '1'
         run: node scripts/prepare-native-runtime-bundle-fixture.mjs --destination "${{ runner.temp }}/native-scoped-preparation" --entries all --seconds 900 --http-jobs 2 --resident-seconds 1200 --lanes 2
+      - name: Save compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: save
+          curl: both
       - name: Start independent Native groups under the same preparation
         id: native-background-start
         if: ${{ !cancelled() && steps.native-preparation.outcome == 'success' }}

@@ -579,6 +579,11 @@ jobs:
               host['qualification'] = 'macOS 26 ARM producer host; installed acceptance is separate; binary ABI is recorded, not relabelled'
           (root / 'input-identities.json').write_text(json.dumps(host, indent=2) + '\n')
           PY
+      - name: Restore compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: restore
+          curl: model
       - name: Prepare the original Model HTTPS member
         timeout-minutes: 25
         shell: bash
@@ -598,6 +603,11 @@ jobs:
             --source "$SELECTED_SOURCE" "${selected[@]}" \
             --make "$(tool make)" --perl "$(tool perl)" --gpg "$(tool gpg)" --gpgv "$(tool gpgv)" \
             --model-resolver --destination "$output/model-http" --seconds 1200 --tls-jobs 2
+      - name: Save compiled Native dependencies
+        uses: ./.github/actions/native-dependency-cache
+        with:
+          operation: save
+          curl: model
       - name: Produce the exact normal Linux Local artifact with the selected compiled version
         if: matrix.platform == 'linux-x64-gnu'
         timeout-minutes: 40

@@ -422,7 +422,9 @@ class CompatibleDarwinSource(unittest.TestCase):
         profile = recipe['source_builds']['darwin-arm64-macos11']
         self.assertEqual(profile['minimum_macos'], '11.0')
         self.assertEqual(profile['target'], 'aarch64-apple-darwin')
-        self.assertEqual(profile['configure'], ['darwin64-arm64-cc', 'no-shared', 'no-tests', 'no-module'])
+        shared = json.loads((P.ROOT / profile['openssl_recipe']).read_bytes())['ownedOpenSSLSource']
+        self.assertEqual(shared['version'], recipe['upstream']['version'])
+        self.assertEqual(shared['archive']['sha256'], recipe['upstream']['sha256'])
         self.assertEqual(recipe['upstream']['sha256'],
             'aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f')
         with patch.object(P.platform, 'system', return_value='Linux'):

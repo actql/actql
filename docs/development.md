@@ -598,6 +598,20 @@ selecting Local for Remote connections. Coverage exclusion and an unavailable
 or declined Node cache keep the existing helper policy. This is no ActQL
 checking cache, funding evidence, admission result, or runtime identity claim.
 
+### Native dependency build cache
+
+Native OpenSSL, curl and c-ares builds share a cache across worktrees. The
+default is `$XDG_CACHE_HOME/actql/native-dependencies` or
+`~/.cache/actql/native-dependencies`. Set `ACTQL_NATIVE_DEPENDENCY_CACHE` to
+a shared persistent directory when running several developers' worktrees
+under a workspace sandbox.
+
+The cache records the pinned inputs, target, toolchain and output checksums.
+Each invocation verifies its restored files and records the selected ActQL
+source in its own producer receipt. A changed input or a damaged entry
+causes a build. Successful builds retain the artifacts and receipts and
+remove the extracted sources and intermediate build directories.
+
 ### Local Files native delivery
 
 The ordinary Local package producer builds the Local Files descriptor binding

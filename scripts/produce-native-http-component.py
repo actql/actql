@@ -17,7 +17,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from tempfile import TemporaryDirectory
 import time
+
+import native_dependency_cache as dependency_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / 'scripts/native-http-component-source.json'
@@ -96,6 +99,61 @@ def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[s
     return dependencies
 
 
+def prepare_model_resolver(archive, recipe, make, destination, key_inputs, run):
+    configure = ['--disable-shared', '--enable-static', '--disable-tests', '--disable-cares-threads']
+    prefix = destination / 'resolver-input'
+    license_path = prefix / 'LICENSE.md'
+    required = ('lib/libcares.a', 'include/ares.h', 'LICENSE.md')
+    selected = {**key_inputs, 'configure': configure, 'upstream': recipe}
+    cache = dependency_cache.cache_root() / 'c-ares'
+    key = dependency_cache.input_key(selected)
+
+    def relocate_metadata(directory, before, after):
+        for relative in ('lib/libcares.la', 'lib/pkgconfig/libcares.pc'):
+            path = directory / relative
+            if path.is_file():
+                text = path.read_text()
+                require(before in text, 'Model resolver installation path differs')
+                path.write_text(text.replace(before, after))
+
+    original_prefix = '@ACTQL_CARES_PREFIX@'
+    restored = dependency_cache.restore(cache, selected, prefix, required=required)
+    if restored is not None:
+        relocate_metadata(prefix, original_prefix, str(prefix))
+        return prefix, license_path, {'key': key, 'hit': True}
+
+    resolver_top = 'c-ares-' + recipe['version']
+    resolver_build = destination / 'resolver-build'
+    resolver_build.mkdir()
+    with tarfile.open(archive, 'r:gz') as tar:
+        members = tar.getmembers()
+        require(sum(item.size for item in members) <= 16 * 1024 * 1024 and
+                all(item.name == resolver_top or item.name.startswith(resolver_top + '/')
+                    for item in members), 'Unexpected Model resolver archive layout')
+        tar.extractall(resolver_build, filter='data')
+    source = resolver_build / resolver_top
+    run('configure-model-resolver', ['/bin/sh', str(source / 'configure'),
+        '--prefix=' + str(prefix), *configure], source)
+    run('build-model-resolver', [str(make), '-j1'], source)
+    run('stage-model-resolver', [str(make), 'install'], source)
+    require((prefix / 'lib/libcares.a').is_file() and not (prefix / 'lib/libcares.a').is_symlink(),
+            'Static Model resolver original is unavailable')
+    shutil.copy2(source / 'LICENSE.md', license_path)
+    require(original(archive) == {'path': str(archive), **recipe['archive']},
+            'Original Model resolver source changed during production')
+    with TemporaryDirectory(prefix='.resolver-artifacts-', dir=destination) as scratch:
+        staged = Path(scratch) / 'resolver'
+        shutil.copytree(prefix, staged, symlinks=True)
+        relocate_metadata(staged, str(prefix), original_prefix)
+        for signal in ('configure', 'build', 'stage'):
+            for stream in ('stdout', 'stderr'):
+                name = signal + '-model-resolver.' + stream
+                shutil.copy2(destination / name, staged / name)
+        dependency_cache.save(cache, selected, staged)
+    shutil.rmtree(resolver_build)
+    return prefix, license_path, {'key': key, 'hit': False}
+
+
 def build(source: str, archive: Path, signature: Path, keyring: Path,
           openssl: Path, clang: Path, sdk: Path | None, make: Path, gpgv: Path,
           destination: Path, seconds: int, owned_openssl_receipt: Path | None = None,
@@ -131,7 +189,8 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
     selected = [archive, signature, keyring, RECIPE,
                 Path(__file__).resolve(), ROOT / 'scripts/produce-native-remote-scoped-runtime.py',
                 ROOT / 'scripts/produce-native-http-tls.py',
-                clang, make, gpgv, Path(sys.executable).resolve(), nm]
+                clang, make, gpgv, Path(sys.executable).resolve(), nm,
+                Path(dependency_cache.__file__).resolve()]
     if model_resolver_archive is not None:
         require(owned_openssl_receipt is not None,
                 'Model HTTP requires the original owned TLS receipt')
@@ -176,9 +235,70 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
                 'Selected original OpenSSL input differs: ' + relative)
         selected.append(path)
     inputs = [original(path) for path in selected]
+    model = model_resolver_archive is not None
+    if sdk is not None:
+        library_name = 'libcurl-model.4.dylib' if model else 'libcurl.4.dylib'
+    else:
+        library_name = 'libcurl-model.so.4' if model else 'libcurl.so.4'
+    library = destination / 'bundle' / library_name
+    required = ['bundle/' + library_name, 'bundle/CURL-COPYING', 'bundle/OPENSSL-LICENSE.txt',
+                'dependency-build.json', 'verify-signed-source.stdout']
+    if model:
+        required.extend(['resolver-input/lib/libcares.a', 'bundle/CARES-LICENSE.md'])
+    key_inputs = {
+        'recipe': recipe,
+        'minimumMacOS': profile['minimumMacOS'],
+        'configureTarget': profile['configure'],
+        'compilerFlags': profile['environment']['CFLAGS'].replace(str(sdk), '$SDK')
+                         if sdk else profile['environment']['CFLAGS'],
+        'toolchain': dependency_cache.toolchain_identity(target, clang, sdk),
+        'ownedOpenSSL': owned_openssl_receipt is not None,
+        'modelResolver': model,
+        'inputs': [{name: item[name] for name in ('bytes', 'sha256')}
+                   for item in inputs if item['path'] != str(owned_openssl_receipt)],
+    }
+    cache = dependency_cache.cache_root() / ('curl-model' if model else 'curl-resident')
+    key = dependency_cache.input_key(key_inputs)
+
+    def finish(build, artifacts, hit):
+        def member(relative):
+            return {'path': str(destination / relative), **artifacts[relative]}
+
+        (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
+        receipt = {'source': source, 'target': target, 'upstream': recipe['upstream'],
+                   'recipe_sha256': hashlib.sha256(RECIPE.read_bytes()).hexdigest(), 'inputs': inputs,
+                   'library': member('bundle/' + library_name), 'loaded': 0, 'initialized': 0,
+                   'installed_supplier': False, 'normal_profile': None, 'public_e2e': 0,
+                   'minimumMacOS': build['minimumMacOS'], 'systemDependencies': build['systemDependencies'],
+                   'dependencyCache': {'key': key, 'hit': hit},
+                   'scope': 'File-backed dependency only. No Native Host/Read funding, transport/thread stop or runtime acceptance.'}
+        receipt['ownedOpenSSLReceipt'] = original(owned_openssl_receipt) if owned_openssl_receipt else None
+        if model:
+            receipt['modelResolver'] = {
+                'source': resolver_original, 'version': resolver['version'],
+                'recipe_sha256': resolver_recipe['sha256'],
+                'backend': 'c-ares', 'addressLookup': 'c-ares',
+                'staticLibrary': member('resolver-input/lib/libcares.a'),
+                'notice': member('bundle/CARES-LICENSE.md'),
+                'dependencyCache': build['resolverCache'],
+            }
+        (destination / 'build.json').write_text(json.dumps(receipt, indent=2) + '\n')
+        return receipt
+
+    def verify_inputs():
+        for item in inputs:
+            require(original(Path(item['path'])) == item, 'Original input changed during component production')
+        clean()
+
     require(not destination.exists() and not destination.is_symlink(), 'Output already exists')
-    destination.mkdir(parents=True)
-    (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    restored = dependency_cache.restore(cache, key_inputs, destination, required=tuple(required))
+    if restored is not None:
+        verify_inputs()
+        build_info = json.loads((destination / 'dependency-build.json').read_bytes())
+        return finish(build_info, restored, True)
+
+    destination.mkdir()
     deadline, steps = time.monotonic() + seconds, []
     scratch = destination / 'tmp'
     scratch.mkdir(mode=0o700)
@@ -209,32 +329,22 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
         require(result.returncode == 0, 'HTTP component command failed: ' + name)
         return result.stdout
 
-    model_resolver = None
     model_configure = []
-    if model_resolver_archive is not None:
-        resolver_top = 'c-ares-' + resolver['version']
-        resolver_build = destination / 'resolver-build'
-        resolver_build.mkdir()
-        with tarfile.open(model_resolver_archive, 'r:gz') as tar:
-            members = tar.getmembers()
-            require(sum(item.size for item in members) <= 16 * 1024 * 1024 and
-                    all(item.name == resolver_top or item.name.startswith(resolver_top + '/')
-                        for item in members), 'Unexpected Model resolver archive layout')
-            tar.extractall(resolver_build, filter='data')
-        resolver_source = resolver_build / resolver_top
-        resolver_prefix = destination / 'resolver-input'
-        run('configure-model-resolver', ['/bin/sh', str(resolver_source / 'configure'),
-            '--prefix=' + str(resolver_prefix), '--disable-shared', '--enable-static',
-            '--disable-tests', '--disable-cares-threads'], resolver_source)
-        run('build-model-resolver', [str(make), '-j1'], resolver_source)
-        run('stage-model-resolver', [str(make), 'install'], resolver_source)
+    resolver_cache = None
+    if model:
+        resolver_inputs = {
+            'toolchain': key_inputs['toolchain'],
+            'minimumMacOS': profile['minimumMacOS'],
+            'compilerFlags': key_inputs['compilerFlags'],
+            'make': dependency_cache.file_identity(make),
+            'producer': dependency_cache.file_identity(Path(__file__).resolve()),
+            'cache': dependency_cache.file_identity(Path(dependency_cache.__file__).resolve()),
+        }
+        resolver_prefix, resolver_license, resolver_cache = prepare_model_resolver(
+            model_resolver_archive, resolver, make, destination, resolver_inputs, run,
+        )
         resolver_library = resolver_prefix / 'lib/libcares.a'
-        require(resolver_library.is_file() and not resolver_library.is_symlink(),
-                'Static Model resolver original is unavailable')
-        model_resolver = {'source': resolver_original, 'version': resolver['version'],
-                          'recipe_sha256': resolver_recipe['sha256'],
-                          'backend': 'c-ares', 'addressLookup': 'c-ares',
-                          'staticLibrary': original(resolver_library)}
+        resolver_identity = original(resolver_library)
         model_configure = ['--enable-ares=' + str(resolver_prefix),
                            '--disable-threaded-resolver', '--disable-httpsrr']
 
@@ -273,7 +383,7 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
             *recipe['configure'], *model_configure], build_root)
         require('unrecognized options' not in configuration and 'unrecognized options' not in
                 (destination / 'configure.stderr').read_text(), 'Unknown component configure option')
-        if model_resolver is not None:
+        if model:
             config = (build_root / 'lib/curl_config.h').read_text()
             require(re.search(r'^#define USE_RESOLV_ARES 1$', config, re.M) is not None and
                     re.search(r'^#define HAVE_GETADDRINFO 1$', config, re.M) is not None and
@@ -292,21 +402,15 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
         # GNU libtool uses -release in both the file name and ELF SONAME.
         # Keep the original version-info expression and add the Model suffix
         # only on this resolver-aware Linux image.
-        if model_resolver is not None and sdk is None:
+        if model and sdk is None:
             build_command.append(
                 'VERSIONINFO=-version-info $(VERSIONCHANGE):$(VERSIONADD):$(VERSIONDEL) -release model')
         run('build-library', build_command, build_root)
-        if sdk is not None:
-            produced_name = 'libcurl.4.dylib'
-            library_name = 'libcurl-model.4.dylib' if model_resolver is not None else produced_name
-        else:
-            library_name = 'libcurl-model.so.4' if model_resolver is not None else 'libcurl.so.4'
-            produced_name = library_name
+        produced_name = 'libcurl.4.dylib' if sdk is not None else library_name
         produced = build_root / 'lib/.libs' / produced_name
         require(produced.is_file(), 'Expected shared HTTP library was not produced')
         bundle = destination / 'bundle'
         bundle.mkdir()
-        library = bundle / library_name
         shutil.copy2(produced.resolve(), library)
         minimum_macos = None
         if sdk is None:
@@ -322,7 +426,7 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
         require_local_curl_symbols(imports)
         shutil.copy2(source_root / 'COPYING', bundle / 'CURL-COPYING')
         shutil.copy2(openssl / 'LICENSE.txt', bundle / 'OPENSSL-LICENSE.txt')
-        if model_resolver is not None:
+        if model:
             exports = (destination / 'observed-exports.stdout').read_text()
             require_private_model_resolver(exports, imports)
             names = {line.split()[-1].split('@', 1)[0] for line in
@@ -330,11 +434,9 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
             prefix_name = '_' if sdk is not None else ''
             require({prefix_name + name for name in MODEL_MULTI_EXPORTS} <= names,
                     'Original Model HTTP multi operations are missing')
-            require(original(resolver_library) == model_resolver['staticLibrary'],
+            require(original(resolver_library) == resolver_identity,
                     'Original Model resolver changed during HTTP production')
-            notice = bundle / 'CARES-LICENSE.md'
-            shutil.copy2(resolver_source / 'LICENSE.md', notice)
-            model_resolver['notice'] = original(notice)
+            shutil.copy2(resolver_license, bundle / 'CARES-LICENSE.md')
     finally:
         returned = []
         for path, target_path in reversed(loans):
@@ -343,20 +445,18 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
             returned.append({'path': str(path), 'target': str(target_path)})
         (destination / 'input-alias-closure.json').write_text(json.dumps({'returned': returned, 'remainingOwnAliases': 0}, indent=2) + '\n')
     (destination / 'configure-summary.txt').write_text(configuration)
-    for item in inputs:
-        require(original(Path(item['path'])) == item, 'Original input changed during component production')
-    clean()
-    receipt = {'source': source, 'target': target, 'upstream': recipe['upstream'],
-               'recipe_sha256': hashlib.sha256(RECIPE.read_bytes()).hexdigest(), 'inputs': inputs,
-               'library': original(library), 'loaded': 0, 'initialized': 0,
-               'installed_supplier': False, 'normal_profile': None, 'public_e2e': 0,
-               'minimumMacOS': minimum_macos, 'systemDependencies': observed_dependencies,
-               'scope': 'File-backed dependency only. No Native Host/Read funding, transport/thread stop or runtime acceptance.'}
-    receipt['ownedOpenSSLReceipt'] = original(owned_openssl_receipt) if owned_openssl_receipt else None
-    if model_resolver is not None:
-        receipt['modelResolver'] = model_resolver
-    (destination / 'build.json').write_text(json.dumps(receipt, indent=2) + '\n')
-    return receipt
+    verify_inputs()
+    build_info = {'minimumMacOS': minimum_macos, 'systemDependencies': observed_dependencies,
+                  'resolverCache': resolver_cache}
+    (destination / 'dependency-build.json').write_text(json.dumps(build_info) + '\n')
+    for name in ('source', 'build', 'resolver-build', 'tmp', 'openssl-input', 'public-key-verifier'):
+        path = destination / name
+        if path.is_dir():
+            shutil.rmtree(path)
+    (destination / 'component-tls-lifetime.o').unlink(missing_ok=True)
+    artifacts = {name: dependency_cache.file_identity(destination / name) for name in required}
+    dependency_cache.save(cache, key_inputs, destination)
+    return finish(build_info, artifacts, False)
 
 
 def inspect_darwin_component(library, openssl, prefix, recipe, owned_openssl_receipt, run):
