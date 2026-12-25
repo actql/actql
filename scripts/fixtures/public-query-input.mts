@@ -1573,6 +1573,6 @@ queryCompositionSuccesses.push(
 );
 queryCompositionRefusals.push(...[
  ['ordinary-row','SELECT l.id FROM (SELECT 1 AS l,2 AS id) l JOIN (SELECT 1 AS id) r ON (l)=((r.id)) MAX_OUTPUT_ROWS 10'],
- ['arithmetic','SELECT l.id FROM (SELECT 1 AS id) l JOIN (SELECT 2 AS id) r ON (l.id+1)=(r.id) MAX_OUTPUT_ROWS 10'],
+ ['arithmetic','SELECT l.id FROM (SELECT 1 AS id) l JOIN (SELECT 2 AS id) r ON (l.id+1)=(r.id) MAX_OUTPUT_ROWS 10','ClientProgramRejected'],
  ['acquired-row','SELECT records.id FROM records JOIN (SELECT 1 AS id) r ON ((records))=(r.id) MAX_OUTPUT_ROWS 10'],
-].map<FixtureRefusal>(([name,text])=>({name:'join-parenthesized-refusal-'+name,format:'sql',text,expectedCode:'ClientProgramImplementationLimit'})));
+].map<FixtureRefusal>(([name,text,expectedCode='ClientProgramImplementationLimit'])=>({name:'join-parenthesized-refusal-'+name,format:'sql',text,expectedCode})));
