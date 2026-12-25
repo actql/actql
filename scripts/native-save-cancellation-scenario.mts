@@ -1293,7 +1293,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       })]);
       assert.equal(stopped.signal, null, stopped.stderr);
       assert.doesNotMatch(stopped.stderr, /CleanupPending|CleanupFailed/u);
-      if (caseName === 'acquisition') {
+      if (caseName !== 'export') {
         const outcome = json(stopped);
         assert.equal(outcome.status, 'cancelled');
         assert.equal(outcome.control.cancellation_requested, true);
@@ -1303,14 +1303,18 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       } else {
         assert.equal(stopped.code, 1, JSON.stringify({stdout: stopped.stdout, stderr: stopped.stderr}));
         assert.equal(stopped.stdout, '');
-        if (caseName !== 'export') {
-          assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
-        }
       }
       assert.equal(stopped.stderr.split('\n').filter(line => line === ack).length, 1, stopped.stderr);
       assert(acknowledgedAt !== undefined, stopped.stderr);
-      const pending = json(await command(['status', ...selector, '--json']));
-      assert.equal(pending.cancellation_requested, true);
+      const saved = json(await command(['status', ...selector, '--json']));
+      assert.deepEqual(saved.ref, original.ref);
+      assert.equal(saved.state.run_id, original.requestId);
+      assert.equal(saved.cancellation_requested, true);
+      assert.equal(saved.state.status, 'cancelled', JSON.stringify(saved.state.control));
+      assert.equal(saved.state.control?.physical_stop, 'confirmed');
+      assert.equal(saved.state.result_available, false);
+      assert.equal(saved.state.result_availability.answer.reason, 'not_published');
+      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get()!.count, 1);
       assert.deepEqual(originalResults(), [], 'The revoked execution did not enter the Save or publish a Result');
       assert.deepEqual(await readFile(path, 'utf8'), source);
       const report = {caseName, sourceRows: count, sourceBytes: Buffer.byteLength(source), stoppedAndReturned: true,

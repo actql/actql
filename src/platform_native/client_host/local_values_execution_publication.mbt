@@ -996,17 +996,11 @@ async fn NativeLocalJournalCapture::publish_original_resident_source(
             Err(failure) => {
               let (issue, finish_stopped, diagnostic) = match failure {
                 Acquisition(issue) => (issue, true, None)
-                // The original Run's currentness fence can stop the DAG.
-                // A committed cancellation does not explain a provider error.
+                // The original start fence can observe a cancellation from
+                // another process. Re-read the saved control after return.
                 Progress(
                   OriginalOperation(Start(NeedsOriginalReconciliation)) as issue,
-                ) =>
-                  (
-                    issue,
-                    operation.receiver.source_control
-                    is Some({ stop_requested: true, .. }),
-                    None,
-                  )
+                ) => (issue, true, None)
                 Progress(issue) => {
                   let diagnostic = resident_source_search_limit(issue)
                   (
@@ -1185,6 +1179,12 @@ async fn NativeLocalJournalCapture::publish_original_local_file(
         let managed = match (work.access.source, issue) {
           (ManagedRelationFiles(owner, _), _) if work.placed_execution =>
             Some(owner)
+          (
+            ManagedRelationFiles(owner, _)
+            | ManagedWholeRelationFiles(owner, _),
+            _,
+          ) if work.access.base.primary
+            is Some(Start(NeedsOriginalReconciliation)) => Some(owner)
           (
             ManagedRelationFiles(owner, _),
             SourceSave(

@@ -1113,6 +1113,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     operation.receiver.source_control is Some({ stop_requested: true, .. })
   }
   let failed_source = (
+    issue : NativeClientSourceWorkIssue,
     failure : NativeLocalSourceReadFailure?,
     deterministic_compute : Bool,
   ) => {
@@ -1121,7 +1122,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         acquisition_failure is Some(_) ||
         owner.placed_execution ||
         deterministic_compute ||
-        cancellation_requested()
+        cancellation_requested() ||
+        (
+          model_graphs is None &&
+          issue is OriginalOperation(Start(NeedsOriginalReconciliation))
+        )
       ) else {
       return None
     }
@@ -1231,6 +1236,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           access=Some(access.base),
           entry=Some(entry),
           failed_acquisition=failed_source(
+            issue,
             diagnostic,
             model_graphs is None &&
             original_source_compute_failed(
@@ -1267,7 +1273,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
           issue,
           access=Some(access.base),
           entry=Some(entry),
-          failed_acquisition=failed_source(None, false),
+          failed_acquisition=failed_source(issue, None, false),
           cleanup=Some(() => owner.close_children()),
         ),
       )
