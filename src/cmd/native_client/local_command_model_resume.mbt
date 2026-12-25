@@ -1,4 +1,19 @@
 ///|
+priv struct LocalInitialModelReplay {
+  admission : @local_host.NativeClientSubmittedRunAdmission
+  intent : @run_host.ClientSubmittedIntent
+}
+
+///|
+priv enum LocalOriginalModelReplay {
+  CheckpointModelReplay(@local_host.NativeLocalCheckpointSelection)
+  InitialModelReplay(
+    @local_host.NativeClientOriginalRunSelection,
+    LocalInitialModelReplay,
+  )
+}
+
+///|
 fn local_original_model_store_selection(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
@@ -28,9 +43,17 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
 ) -> String raise ClientStop {
   self.present_command((host, capture) => {
     let reply = self.run_original_model_resume(
-      host, capture, configuration, selected, input_root, command, child,
+      host,
+      capture,
+      configuration,
+      CheckpointModelReplay(selected),
+      input_root,
+      command,
+      child,
     )
-    PresentedCommand(reply)
+    PresentedCommand(
+      reply.unwrap_or_else(() => stop("LocalOriginalModelClaimUnavailable")),
+    )
   })
 }
 
@@ -40,18 +63,17 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-  selected : @local_host.NativeLocalCheckpointSelection,
+  selected : LocalOriginalModelReplay,
   input_root : String,
   command : String,
   child : @argparse.Matches,
-) -> String raise ClientStop {
+) -> String? raise ClientStop {
   guard self.business is Some(business) &&
     self.host is Some(arena) &&
     self.pair is Some(pair) &&
     self.inner_library is Some(crypto) &&
     self.runtime is Some(runtime) &&
     configuration.settings.run_file is Some(run_file) &&
-    configuration.model_authorization is Some(authorization) &&
     runtime.installed_assets() is Ok((assets, contracts)) else {
     stop("LocalBusinessOriginalUnavailable")
   }
@@ -85,14 +107,22 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     installation.store_record_bytes <= 2147483647L else {
     stop("LocalOriginalModelPreparationUnavailable")
   }
-  let intent = local_host_result(
-    capture.read_original_model_resume_intent_in_original_read(
-      selected,
-      principal,
-      connection,
-      installation.namespace_id,
-    ),
-  )
+  let (reference, intent) = match selected {
+    CheckpointModelReplay(checkpoint) =>
+      (
+        checkpoint.reference(),
+        local_host_result(
+          capture.read_original_model_resume_intent_in_original_read(
+            checkpoint,
+            principal,
+            connection,
+            installation.namespace_id,
+          ),
+        ),
+      )
+    InitialModelReplay(original, replay) =>
+      (original.reference(), replay.intent)
+  }
   let input : LocalCommandBusinessInput = {
     root: input_root,
     operation: command,
@@ -100,7 +130,11 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     retained_intent: Some(intent),
   }
   command_preparation_result(
-    self.prepare_business_request_capacity(capture, input, saved_model=true),
+    self.prepare_business_request_capacity(
+      capture,
+      input,
+      saved_model=selected is CheckpointModelReplay(_),
+    ),
   )
   self.begin_business_request(capture)
   guard business.request_parent is Some(parent) &&
@@ -132,100 +166,176 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     self.retain_primary(CommandStoreOperation(issue))
     @local_values.Fenced
   }
-  let resumed = command_preparation_result(
-    capture.prepare_original_model_resume_driver(
-      runtime,
-      selected,
-      {
-        parent,
-        input,
-        operation,
-        store,
-        claimant,
-        contracts,
-        namespace_id: installation.namespace_id,
-        subjects: (principal, connection),
-        account_source: @local_host.LocalModelAccount,
-        store_record_bytes: installation.store_record_bytes,
-        result_policy,
-        installations: configured[:],
-        clock: local_utc_now,
-      },
-      () => {
-        let approval = if configuration.adopted_sdk() is Some(_) {
-          capture.adopted_sdk_model_recovery_approval_in_original_read()
-        } else {
-          let environment = local_model_resume_environment(
-            capture, configuration,
-          ) catch {
-            ClientStop(message) => return Err(CommandApplication(message))
-          }
-          match configuration.sources.declared_file() {
-            Some(source) =>
-              capture.declared_file_model_approval_in_original_read(
-                settings, authorization, environment, source,
-              )
-            None =>
-              capture.source_free_model_approval_in_original_read(
-                settings, authorization, environment,
-              )
-          }
-        }
-        approval.map_err(_ => {
-          CommandApplication("LocalModelAuthorizationOriginalNotSelected")
-        })
-      },
-      (plan, index, prefix, suffix) => {
+  let request : @local_host.NativeOriginalModelResumeRequest[
+    LocalCommandBusinessInput,
+  ] = {
+    parent,
+    input,
+    operation,
+    store,
+    claimant,
+    contracts,
+    namespace_id: installation.namespace_id,
+    subjects: (principal, connection),
+    account_source: @local_host.LocalModelAccount,
+    store_record_bytes: installation.store_record_bytes,
+    result_policy,
+    installations: configured[:],
+    clock: local_utc_now,
+  }
+  let provider = fn(
+    plan : @local_host.NativeOriginalModelHttpRecoveryPlan,
+    index : Int32,
+    prefix : @execution.GeneratedSequence,
+    suffix : @execution.GeneratedSequence?,
+  ) {
+    self.configured_native_model_provider(
+      business,
+      plan.materials.compilation.infers[index],
+      plan.bounds[index],
+      index,
+      prefix,
+      suffix,
+    )
+  }
+  let retain_reads = fn(owner : @local_host.NativeLocalModelReadOwnership) {
+    business.model_run = Some({ owner, requirements: None, })
+  }
+  let retain_managed = fn(
+    managed : @local_values.ClientInstalledManagedRun,
+    requirements : @local_values.ClientLocalRequirements?,
+  ) {
+    if business.model_run is Some(model) {
+      business.model_run = Some({ ..model, requirements, })
+    }
+    business.request_run = Some(managed)
+    business.request_parent = None
+  }
+  let retain_work = fn(work : @local_host.NativeClientMockModelWork) {
+    business.model_work.push(work)
+  }
+  let file_admission = fn(
+    request : @local_host.NativeOriginalModelResumeRequest[
+      LocalCommandBusinessInput,
+    ],
+    recovery : @local_host.NativeWholeModelRecovery,
+    retain_reads : (@local_host.NativeLocalModelReadOwnership) -> Unit,
+    retain_managed : (@local_values.ClientInstalledManagedRun) -> Unit,
+  ) {
+    business.file
+    .admit_installed_whole_model_resume(
+      capture,
+      request,
+      recovery,
+      (index, prefix, suffix) => {
         self.configured_native_model_provider(
           business,
-          plan.materials.compilation.infers[index],
-          plan.bounds[index],
+          recovery.plan.materials.compilation.infers[index],
+          recovery.plan.bounds[index],
           index,
           prefix,
           suffix,
         )
       },
-      owner => business.model_run = Some({ owner, requirements: None, }),
-      (managed, requirements) => {
-        if business.model_run is Some(model) {
-          business.model_run = Some({ ..model, requirements, })
-        }
-        business.request_run = Some(managed)
-        business.request_parent = None
-      },
-      work => business.model_work.push(work),
-      local_original_model_resume_issue,
-      model_issue,
-      operation_issue,
-      file_admission=Some((request, recovery, retain_reads, retain_managed) => {
-        business.file
-        .admit_installed_whole_model_resume(
-          capture,
+      retain_reads,
+      retain_managed,
+      declared_source=configuration.sources.declared_file(),
+    )
+    .map_err(local_whole_model_resume_issue)
+  }
+  let execution = match selected {
+    CheckpointModelReplay(checkpoint) => {
+      let resumed = command_preparation_result(
+        capture.prepare_original_model_resume_driver(
+          runtime,
+          checkpoint,
           request,
-          recovery,
-          (index, prefix, suffix) => {
-            self.configured_native_model_provider(
-              business,
-              recovery.plan.materials.compilation.infers[index],
-              recovery.plan.bounds[index],
-              index,
-              prefix,
-              suffix,
-            )
+          () => {
+            let approval = if configuration.adopted_sdk() is Some(_) {
+              capture.adopted_sdk_model_recovery_approval_in_original_read()
+            } else {
+              guard configuration.model_authorization is Some(authorization) else {
+                return Err(
+                  CommandApplication(
+                    "LocalModelAuthorizationOriginalNotSelected",
+                  ),
+                )
+              }
+              let environment = local_model_resume_environment(
+                capture, configuration,
+              ) catch {
+                ClientStop(message) => return Err(CommandApplication(message))
+              }
+              match configuration.sources.declared_file() {
+                Some(source) =>
+                  capture.declared_file_model_approval_in_original_read(
+                    settings, authorization, environment, source,
+                  )
+                None =>
+                  capture.source_free_model_approval_in_original_read(
+                    settings, authorization, environment,
+                  )
+              }
+            }
+            approval.map_err(_ => {
+              CommandApplication("LocalModelAuthorizationOriginalNotSelected")
+            })
           },
+          provider,
           retain_reads,
           retain_managed,
-          declared_source=configuration.sources.declared_file(),
-        )
-        .map_err(local_whole_model_resume_issue)
-      }),
-    ),
-  )
-  let execution = match resumed {
-    @local_host.OriginalModelResumeReady(execution) => execution
-    @local_host.OriginalModelResumeStopped(state) => return state
-    @local_host.OriginalModelResumeNotClaimed(_) =>
-      stop("LocalOriginalModelClaimUnavailable")
+          retain_work,
+          local_original_model_resume_issue,
+          model_issue,
+          operation_issue,
+          file_admission=Some(file_admission),
+        ),
+      )
+      match resumed {
+        @local_host.OriginalModelResumeReady(execution) => execution
+        @local_host.OriginalModelResumeStopped(state) => return Some(state)
+        @local_host.OriginalModelResumeNotClaimed(_) =>
+          stop("LocalOriginalModelClaimUnavailable")
+      }
+    }
+    InitialModelReplay(original, replay) => {
+      let resumed = command_preparation_result(
+        capture.prepare_settled_model_completion_in_original_read(
+          runtime,
+          replay.admission,
+          reference,
+          request,
+          provider,
+          retain_reads,
+          retain_managed,
+          retain_work,
+          local_original_model_resume_issue,
+          model_issue,
+          operation_issue,
+          definition => {
+            host
+            .bind_original_run_publisher(
+              operation,
+              principal,
+              connection,
+              original.request(),
+              definition,
+              run_file,
+              store,
+              sdk_policy=configuration
+                .adopted_sdk()
+                .map(adopted => adopted.policy),
+            )
+            .map_err(_ => {
+              CommandApplication("LocalPublicationAuthorityUnavailable")
+            })
+          },
+          file_admission=Some(file_admission),
+        ),
+      )
+      guard resumed is Some(execution) else { return None }
+      execution
+    }
   }
   let plan = execution.plan
   let definition = execution.original.definition
@@ -234,7 +344,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       host,
       capture,
       run_file,
-      selected.reference(),
+      reference,
       installation.retention,
       installation.result_payload_bytes,
       claimant,
@@ -304,7 +414,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     Err(ModelValuesUnavailable) => stop("LocalOriginalModelWorkUnavailable")
   }
   if work is @local_host.WaitingOriginalModel(wire) {
-    return wire
+    return Some(wire)
   }
   let published = publication.publish(
     work,
@@ -316,7 +426,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     issue => local_original_model_publication_refusal(business, issue),
   )
   match published {
-    Ok(saved) => saved.wire()
+    Ok(saved) => Some(saved.wire())
     Err(message) => stop(message)
   }
 }

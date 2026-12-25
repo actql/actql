@@ -60,11 +60,11 @@ test "rejected competing Lock carries original constructor and does not release 
       return
     }
   }
-  assert_true(failure.issue() is Lock(_))
+  assert_true(failure.issue() is AdvisoryLockHeld)
   assert_true(failure.lock is Some(_))
   failure.retry_cleanup().unwrap()
   failure.retry_cleanup().unwrap()
-  assert_true(failure.issue() is Lock(_))
+  assert_true(failure.issue() is AdvisoryLockHeld)
   // Cleaning the rejected descriptor never releases the genuine owner.
   let still_refused = match root.acquire_lock_with_custody(name) {
     Err(original) => original

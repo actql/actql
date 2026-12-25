@@ -167,6 +167,45 @@ static void local_fs_lock_directory(local_fs_original *original) {
   do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
   if (locked != 0) original->failure = errno;
 }
+
+/* The installed Host lends the existing Store flock as a physical descriptor.
+ * Busy is reported only after this unsuccessful descriptor is closed. */
+static napi_value local_fs_open_advisory_lock(napi_env env, napi_callback_info info) {
+  napi_value args[3], result;
+  size_t count = 3;
+  char path[LOCAL_ROOT_BYTES + 1];
+  bool directory, shared;
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+      !local_fs_text(env, args[0], path, LOCAL_ROOT_BYTES, true, false) ||
+      napi_get_value_bool(env, args[1], &directory) != napi_ok ||
+      napi_get_value_bool(env, args[2], &shared) != napi_ok)
+    return unavailable(env, "InvalidLocalAdvisoryLock");
+
+  int access = directory ? O_RDONLY | O_DIRECTORY : O_RDWR | O_CREAT;
+  int descriptor = open(path, access | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
+  if (descriptor < 0) return unavailable(env, "LocalAdvisoryLockOpenFailed");
+  struct stat original;
+  if (fstat(descriptor, &original) != 0 ||
+      (directory ? !S_ISDIR(original.st_mode) : !S_ISREG(original.st_mode))) {
+    if (close(descriptor) != 0) return unavailable(env, "LocalAdvisoryLockReturnFailed");
+    return unavailable(env, "InvalidLocalAdvisoryLock");
+  }
+
+  int locked;
+  do {
+    locked = flock(descriptor, (shared ? LOCK_SH : LOCK_EX) | LOCK_NB);
+  } while (locked != 0 && errno == EINTR);
+  if (locked != 0) {
+    int cause = errno;
+    if (close(descriptor) != 0) return unavailable(env, "LocalAdvisoryLockReturnFailed");
+    if (cause == EAGAIN || cause == EWOULDBLOCK)
+      return unavailable(env, "LocalAdvisoryLockHeld");
+    return unavailable(env, "LocalAdvisoryLockFailed");
+  }
+  if (napi_create_int32(env, descriptor, &result) == napi_ok) return result;
+  if (close(descriptor) != 0) return unavailable(env, "LocalAdvisoryLockReturnFailed");
+  return NULL;
+}
 static napi_value local_fs_open_root_original(napi_env env, napi_callback_info info, bool lock) {
   napi_value args[1]; size_t count = 1; void *data = NULL;
   char path[LOCAL_ROOT_BYTES + 1];
@@ -569,14 +608,14 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
     "localFileWriteConstructionProfile",
     "openLockedFileDirectory", "createPayloadArea", "syncPayloadArea", "openPayloadAreaFile", "syncPayloadAreaFile",
     "withPayloadFileStaging", "withPayloadFileStop", "withPayloadFilePublication", "openStateSourceFileWriter",
-    "withFileRootDirectory", "withFileRootCleanup"};
+    "withFileRootDirectory", "withFileRootCleanup", "openAdvisoryLock"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_locked_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_with_writer, local_fs_with_writer_publication,
     local_fs_write_construction_profile,
     local_fs_open_locked_directory, local_fs_create_payload_area, local_fs_sync_payload_area, local_fs_open_payload_area_file, local_fs_sync_payload_area_file,
     local_fs_with_payload_staging, local_fs_with_payload_stop, local_fs_with_payload_publication, local_fs_open_source_writer,
-    local_fs_with_directory, local_fs_with_writer_cleanup};
+    local_fs_with_directory, local_fs_with_writer_cleanup, local_fs_open_advisory_lock};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {
     napi_value function;
     if (napi_create_function(env, names[index], NAPI_AUTO_LENGTH, callbacks[index], owner, &function) != napi_ok ||

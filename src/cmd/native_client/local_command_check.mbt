@@ -128,6 +128,7 @@ fn command_adoption_capture_cause(
         InvalidLimit => "InvalidLimit"
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
+        AdvisoryLockHeld => "AdvisoryLockHeld"
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"
@@ -839,8 +840,13 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("journal-open"),
   )
   |> ignore
+  let retained_run_entrance = public_run &&
+    local_retained_run_entrance(operation, child)
   if local_cli_publication_work(operation, child, public_run) {
-    self.prepare_publication_entrance(settings.state_parent)
+    self.prepare_publication_entrance(
+      settings.state_parent,
+      allow_journal_status=retained_run_entrance,
+    )
   }
   if operation == "status" ||
     operation == "delivery-attempt" ||

@@ -225,6 +225,15 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
 }
 
 ///|
+/// Scope ordinals include a slot suffix. The bare Run CID selects the first
+/// invocation before the original input and settlement index are available.
+fn initial_model_run_ordinal_key(
+  definition_cid : String,
+) -> @host.ClientJournalPhysicalKey {
+  { namespace_name: "client_model_call_ordinals", key: definition_cid, }
+}
+
+///|
 /// Persist the exact original entry for the installed single-attempt Model.
 /// This observes durable entry only: it neither acknowledges Core nor
 /// supplies current dispatch permission. The caller retains the committed
@@ -482,6 +491,39 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           Err(@sqlite.NotFound) => return Err(CustodyLost)
           Err(issue) => return Err(Physical(issue))
         }
+        let initial_run_ordinal : @host.ClientJournalPhysicalMutation? = if slot ==
+          0 &&
+          self.resumption is None {
+          let target = initial_model_run_ordinal_key(
+            @publication.publication_contract_identity(definition),
+          )
+          match
+            (operations.reads.read_bounded)(
+              target.namespace_name,
+              target.key,
+              @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+            ) {
+            Err(@sqlite.NotFound) =>
+              Some({
+                target,
+                expected_revision: None,
+                body: @utf8.encode(scope),
+              })
+            Err(issue) => return Err(Physical(issue))
+            Ok(row) => {
+              guard @model.read_model_call_recovery_ordinal(
+                  row.revision,
+                  row.body,
+                )
+                is Ok(_) else {
+                return Err(CustodyLost)
+              }
+              None
+            }
+          }
+        } else {
+          None
+        }
         let recovered = self.resumption.bind(resumed => {
           resumed.owner
           .checkpoint_claim()
@@ -503,7 +545,11 @@ fn NativeClientMockModelWork::persist_model_entry_original(
             table,
             scope,
             usage,
-            body.length().to_int64() + ordinal.body.length().to_int64(),
+            body.length().to_int64() +
+            ordinal.body.length().to_int64() +
+            initial_run_ordinal
+            .map(row => row.body.length().to_int64())
+            .unwrap_or(0L),
             1L,
             capture.max_snapshot_bytes,
             count.to_int64() * 2L,
@@ -516,6 +562,16 @@ fn NativeClientMockModelWork::persist_model_entry_original(
         insert_client_journal_value(host.database, table, key, body, operations)
         .bind(_ => {
           apply_client_journal_mutation(host.database, ordinal, operations)
+        })
+        .bind(_ => {
+          match initial_run_ordinal {
+            Some(row) =>
+              apply_client_journal_mutation(host.database, row, operations).map(_ => {
+                  ()
+                },
+              )
+            None => Ok(())
+          }
         })
         .map(_ => dependent_original)
         .map_err(issue => Physical(issue))

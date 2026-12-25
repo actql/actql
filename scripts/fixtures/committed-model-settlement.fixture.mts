@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
+import type {RunState} from '@actql/sdk';
+
+export function readCommittedModelRunState(path: string, runDefinitionCid: string): RunState {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const saved = database.prepare(`
+      SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.state') AS state
+      FROM actql_records
+      WHERE namespace = 'client_submitted_intents'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_original'), '$.run_definition_cid') = ?
+    `).get(runDefinitionCid);
+    assert(typeof saved?.state === 'string', 'The original Model terminal state must be committed');
+    return JSON.parse(saved.state) as RunState;
+  } finally {database.close();}
+}
 
 export function stopAfterCommittedModelSettlement({
   execute = DatabaseSync.prototype.exec,
@@ -37,7 +52,8 @@ export function stopAfterCommittedModelSettlement({
   };
 }
 
-export function readOriginalModelCalls(path: string, runDefinitionCid: string, count: number) {
+export function readOriginalModelCalls(path: string, runDefinitionCid: string, count: number,
+  withoutCapturedInput = false) {
   const database = new DatabaseSync(path, {readOnly: true});
   const cid = 'sha256:[0-9a-f]{64}';
   try {
@@ -50,11 +66,25 @@ export function readOriginalModelCalls(path: string, runDefinitionCid: string, c
     assert(typeof run?.runId === 'string' && typeof run.record_key === 'string');
     const read = database.prepare('SELECT body, revision FROM actql_records WHERE namespace = ? AND record_key = ?');
     const scope = read.get('client_model_call_scopes', runDefinitionCid);
-    assert(scope?.revision === 0 && scope.body instanceof Uint8Array);
-    const location = new RegExp(`^(${cid})${cid}$`, 'u').exec(Buffer.from(scope.body).toString('utf8'));
-    assert(location, 'the Run retains one original Model scope and input locator');
-    const scopeCid = location[1]!;
+    const entryScope = read.get('client_model_call_ordinals', runDefinitionCid);
+    let scopeCid: string;
+    if (withoutCapturedInput) {
+      assert.equal(scope, undefined);
+      assert(entryScope?.revision === 0 && entryScope.body instanceof Uint8Array);
+      scopeCid = Buffer.from(entryScope.body).toString('utf8');
+      assert.match(scopeCid, new RegExp(`^${cid}$`, 'u'));
+    } else {
+      assert(scope?.revision === 0 && scope.body instanceof Uint8Array);
+      const location = new RegExp(`^(${cid})${cid}$`, 'u').exec(Buffer.from(scope.body).toString('utf8'));
+      assert(location, 'the Run retains one original Model scope and input locator');
+      scopeCid = location[1]!;
+    }
     let bytes = 0;
+    if (entryScope !== undefined) {
+      assert(entryScope.revision === 0 && entryScope.body instanceof Uint8Array);
+      assert.equal(Buffer.from(entryScope.body).toString('utf8'), scopeCid);
+      bytes += entryScope.body.length;
+    }
     let rows = 0;
     const calls = Array.from({length: count}, (_, slot) => {
       const ordinal = read.get('client_model_call_ordinals', `${scopeCid}:${slot}`);
@@ -94,4 +124,41 @@ export function readOriginalModelCalls(path: string, runDefinitionCid: string, c
     assert.equal(capacity?.reserved_objects ?? 0, rows, 'no unobserved Entry or settlement consumes the original capacity');
     return {runId: run.runId, calls};
   } finally {database.close();}
+}
+
+export function readFirstModelEntryBeforeSettlement(path: string) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  let runDefinitionCid: string;
+  try {
+    const found = database.prepare(`SELECT record_key FROM actql_records
+      WHERE namespace = 'client_model_call_ordinals' AND length(record_key) = 71`).all();
+    assert.equal(found.length, 1);
+    assert(typeof found[0]?.record_key === 'string');
+    runDefinitionCid = found[0].record_key;
+  } finally {database.close();}
+  const original = readOriginalModelCalls(path, runDefinitionCid, 3, true);
+  assert.deepEqual(original.calls.map(call => call.kind), ['unknown', 'unsent', 'unsent']);
+  const first = original.calls[0]!;
+  assert(first.kind === 'unknown');
+  return {attemptCid: first.attemptCid, slot: 0, runDefinitionCid, runId: original.runId};
+}
+
+export function readModelStartWithoutEntry(path: string) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const runs = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(runs.length, 1);
+    const run = runs[0]!;
+    const original = JSON.parse(Buffer.from(run.body as Uint8Array).toString('utf8'));
+    assert.equal(original.physical_start_claimed, true);
+    assert.equal(original.dispatch_reserved, true);
+    assert.equal(database.prepare(`
+      SELECT 1 FROM actql_records
+      WHERE namespace IN ('client_model_call_ordinals', 'client_model_call_originals',
+        'client_model_call_scopes', 'client_model_call_settlements')
+      LIMIT 1`).get(), undefined);
+    return {scope: run.record_key, runId: JSON.parse(original.run_definition).run_id};
+  } finally {
+    database.close();
+  }
 }

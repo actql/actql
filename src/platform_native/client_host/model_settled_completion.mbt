@@ -10,6 +10,15 @@ struct NativeSettledModelCompletion {
 }
 
 ///|
+priv enum NativeInitialModelRecovery {
+  WithoutCapturedInput(NativeClientRunRecord)
+  WithCapturedInput(
+    @host.ClientModelResumePreparationOriginal,
+    NativeSettledModelCompletion,
+  )
+}
+
+///|
 fn NativeSettledModelCompletion::matches_run(
   self : Self,
   run : NativeClientRunRecord,
@@ -33,9 +42,27 @@ fn NativeSettledModelCompletion::is_complete(self : Self) -> Bool {
 }
 
 ///|
+fn NativeLocalJournalCapture::has_saved_initial_model_materials(
+  self : Self,
+  snapshot : @host.ClientSavedSubmissionSnapshot,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  let (fund_read, _) = self.original_model_resume_read_funding()
+  snapshot
+  .has_model_original((_, bytes, nodes, depth) => {
+    fund_read(bytes, nodes, depth) is Ok(_)
+  })
+  .map_err(issue => {
+    match issue {
+      @host.MaterialsConstructionRefused(_) => CapacityExceeded
+      _ => CustodyLost
+    }
+  })
+}
+
+///|
 /// Select a possible completion before opening the exclusive Store. A
 /// terminal or unretained Run takes the ordinary accepted-reply path.
-pub fn NativeLocalJournalCapture::has_settled_model_completion_in_original_read(
+pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
   self : Self,
   admitted : NativeClientSubmittedRunAdmission,
   reference : NativeClientSubmissionReference,
@@ -77,8 +104,30 @@ pub fn NativeLocalJournalCapture::has_settled_model_completion_in_original_read(
             key: admitted.run_definition_cid,
           }),
         )
-        .map(value => value is Some(_))
-        .map_err(issue => Physical(issue))
+        .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+        .bind(value => {
+          if value is Some(_) {
+            return Ok(true)
+          }
+          read_initial_model_run_scope(admitted.run_definition_cid, reads).bind(scope => {
+              if scope is Some(_) {
+                return Ok(true)
+              }
+              if run.task_materials_cid is None {
+                return Ok(false)
+              }
+              host.journal
+              .read_saved_submission_snapshot(reference, Some(reads), Ref(None))
+              .bind(snapshot => {
+                match snapshot {
+                  Some(original) =>
+                    self.has_saved_initial_model_materials(original)
+                  None => Ok(false)
+                }
+              })
+            },
+          )
+        })
       })
       .map_err(issue => Journal(issue))
     })
@@ -91,10 +140,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
   admitted : NativeClientSubmittedRunAdmission,
   reference : NativeClientSubmissionReference,
   request : NativeOriginalModelResumeRequest[InstalledInput],
-) -> Result[
-  (@host.ClientModelResumePreparationOriginal, NativeSettledModelCompletion)?,
-  NativeLocalAdoptionIssue,
-] {
+) -> Result[NativeInitialModelRecovery?, NativeLocalAdoptionIssue] {
   let (principal, connection) = request.subjects
   let identity = admitted.request
   let scope = @host.client_request_authority_scope_cid(identity)
@@ -102,6 +148,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
     request.store.matches_original_operation(original) else {
     return Err(Journal(ForeignRun))
   }
+  guard request.store.owns_exclusive_advisory_writer() else { return Ok(None) }
   self.with_original_journal_queries((host, queries) => {
     let material = match
       self.current_original_adoption_material(host, queries) {
@@ -151,6 +198,18 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             return Ok(None)
           }
           let definition_cid = admitted.run_definition_cid
+          let store_authority = match
+            prepare_saved_model_store_binding(
+              request.store,
+              request.namespace_id,
+              reads,
+              queries.original.read,
+            ) {
+            Ok((actual, store_authority)) if actual == binding =>
+              store_authority
+            Ok(_) => return Err(CustodyLost)
+            Err(issue) => return Err(issue)
+          }
           let index = match
             (reads.read_bounded)(
               "client_model_call_scopes",
@@ -158,7 +217,20 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
             ) {
             Ok(value) => value
-            Err(@sqlite.NotFound) => return Ok(None)
+            Err(@sqlite.NotFound) =>
+              return initial_model_entry_without_input(
+                definition_cid,
+                queries,
+                reads,
+                self.max_snapshot_bytes,
+                () => self.has_saved_initial_model_materials(snapshot),
+              ).map(found => {
+                if found && current() {
+                  Some(WithoutCapturedInput(run))
+                } else {
+                  None
+                }
+              })
             Err(issue) => return Err(Physical(issue))
           }
           guard @model.read_model_scope_index(index.revision, index.body)
@@ -183,18 +255,6 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             run_id,
             run_definition_cid: definition_cid,
             cid: location.input_cid,
-          }
-          let store_authority = match
-            prepare_saved_model_store_binding(
-              request.store,
-              request.namespace_id,
-              reads,
-              queries.original.read,
-            ) {
-            Ok((actual, store_authority)) if actual == binding =>
-              store_authority
-            Ok(_) => return Err(CustodyLost)
-            Err(issue) => return Err(issue)
           }
           let input = self
             .read_saved_model_evidence_key(host, reads)
@@ -267,16 +327,13 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               .recheck_model_run_cut(identity, reads)
               .map(_ => {
                 Some(
-                  (
-                    preparation,
-                    {
-                      request: identity,
-                      definition_cid,
-                      revision: run.revision,
-                      binding,
-                      saved: { input, inventory, },
-                    },
-                  ),
+                  WithCapturedInput(preparation, {
+                    request: identity,
+                    definition_cid,
+                    revision: run.revision,
+                    binding,
+                    saved: { input, inventory, },
+                  }),
                 )
               })
             })
@@ -285,6 +342,81 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
       selected.map_err(issue => Journal(issue))
     })
   })
+}
+
+///|
+/// Prove that the selected Run entered Model Work in this same Store.
+fn initial_model_entry_without_input(
+  definition_cid : String,
+  queries : NativeLocalJournalReadQueries,
+  reads : NativeClientJournalReadAccess,
+  maximum : Int64,
+  has_materials : () -> Result[Bool, NativeClientRunJournalIssue],
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  let scope = match read_initial_model_run_scope(definition_cid, reads) {
+    Ok(Some(scope)) => scope
+    // The original owner already committed the physical start. If it
+    // disappeared before recording its first Entry, the admitted Model
+    // material identifies the same Run. It never permits another send.
+    Ok(None) => return has_materials()
+    Err(issue) => return Err(issue)
+  }
+  let key = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
+  match
+    (reads.read_bounded)(
+      key.namespace_name,
+      key.key,
+      @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+    ) {
+    Ok(ordinal) => {
+      guard @model.read_model_call_recovery_ordinal(
+          ordinal.revision,
+          ordinal.body,
+        )
+        is Ok(attempt) else {
+        return Err(CustodyLost)
+      }
+      read_native_model_recovery_slot(
+        attempt,
+        maximum,
+        point => queries.physical_header(@host.ReadKey(point)),
+        ordinal=Some(() => Ok(Some(ordinal))),
+      ).bind(value => {
+        guard value.0 is Pending(_) || value.0 is Settled(_) else {
+          return Err(CustodyLost)
+        }
+        Ok(true)
+      })
+    }
+    Err(@sqlite.NotFound) => Err(CustodyLost)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::retain_initial_model_recovery_needed(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  reference : NativeClientSubmissionReference,
+  identity : @host.ClientRequestIdentity,
+  definition_cid : String,
+  revision : Int64,
+  observed_at : String,
+) -> Result[NativeClientSavedRunState, NativeLocalAdoptionIssue] {
+  self.retain_original_work_failure_in_original_read(
+    {
+      journal: publisher.authority.host.journal,
+      request: identity,
+      definition_cid,
+      observed_revision: revision,
+    },
+    publisher,
+    reference,
+    [],
+    observed_at,
+    execution_unknown=true,
+    returned_source_credentials=[],
+  )
 }
 
 ///|
@@ -368,33 +500,39 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   }
   let operation = request.operation
   let store_issue = cause => issue(ResumeStore(cause))
+  let mark_unsettled = fn(
+    definition : @publication.PublicationContract,
+    identity : @host.ClientRequestIdentity,
+    revision : Int64,
+  ) {
+    bind_reconciliation_publisher(definition).bind(publisher => {
+      self
+      .retain_initial_model_recovery_needed(
+        publisher,
+        reference,
+        identity,
+        admitted.run_definition_cid,
+        revision,
+        (request.clock)(),
+      )
+      .map_err(cause => issue(ResumeJournal(cause)))
+      .map(_ => None)
+    })
+  }
   self
   .read_settled_model_completion(admitted, reference, request)
   .map_err(cause => issue(ResumeJournal(cause)))
   .bind(original => {
-    guard original is Some((saved, settled)) else { return Ok(None) }
+    if original is Some(WithoutCapturedInput(run)) {
+      return mark_unsettled(run.definition, run.request, run.revision)
+    }
+    guard original is Some(WithCapturedInput(saved, settled)) else {
+      return Ok(None)
+    }
     if !settled.is_complete() {
       // Compare the existing failure Write against the observed first-start
       // revision. A cold Read cannot supply the producer's physical stop.
-      return bind_reconciliation_publisher(saved.definition).bind(publisher => {
-        self
-        .retain_original_work_failure_in_original_read(
-          {
-            journal: publisher.authority.host.journal,
-            request: settled.request,
-            definition_cid: settled.definition_cid,
-            observed_revision: settled.revision,
-          },
-          publisher,
-          reference,
-          [],
-          (request.clock)(),
-          execution_unknown=true,
-          returned_source_credentials=[],
-        )
-        .map_err(cause => issue(ResumeJournal(cause)))
-        .map(_ => None)
-      })
+      return mark_unsettled(saved.definition, settled.request, settled.revision)
     }
     self
     .prepare_original_model_recovery_plan(

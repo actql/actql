@@ -503,8 +503,17 @@ pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(
         None => Ok(())
       }
     }
-    self
-    .drive_http_in_original_read(call)
+    let driven = self.drive_http_in_original_read(call)
+    if driven is Err(issue) &&
+      issue.native_http_dispatch_refusal() is Some(_) &&
+      !call.started &&
+      call.start_refusal is Some(_) &&
+      !call.stop_scope_pending {
+      // Return the unsent Client before leaving the Read that attempted it.
+      // Cleanup retains its own duty and the Run keeps the dispatch refusal.
+      ignore(call.retire_client_in_original_cleanup_read())
+    }
+    driven
     .map_err(transport_issue)
     .bind(finished => {
       if !finished {

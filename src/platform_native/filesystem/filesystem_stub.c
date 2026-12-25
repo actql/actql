@@ -96,6 +96,7 @@ typedef struct {
   int fd;
   char *error;
   bool ready;
+  bool advisory_lock_held;
   // 0: not attempted, 1: retired, -1: consumed/unconfirmed; never reclose.
   int32_t close_result;
   char *close_error;
@@ -1784,6 +1785,7 @@ static void *actql_native_filesystem_acquire_lock_impl(
         }
       } else if (!exclusive_path && flock(lock->fd, LOCK_EX | LOCK_NB) != 0) {
         int lock_error = errno;
+        lock->advisory_lock_held = lock_error == EWOULDBLOCK || lock_error == EAGAIN;
         actql_native_filesystem_lock_close_checked(lock);
         actql_replace_bounded_errno_error(&lock->error, root->diagnostic_ceiling, "acquire Store lock", lock_error);
       } else {
@@ -1815,6 +1817,12 @@ int32_t actql_native_filesystem_lock_ready(
   actql_native_filesystem_lock *lock
 ) {
   return lock != NULL && lock->ready && lock->fd >= 0;
+}
+
+int32_t actql_native_filesystem_advisory_lock_held(
+  actql_native_filesystem_lock *lock
+) {
+  return lock != NULL && lock->advisory_lock_held;
 }
 
 moonbit_bytes_t actql_native_filesystem_lock_error(

@@ -380,11 +380,41 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
   child : @argparse.Matches,
 ) -> LocalCommandPresentation raise ClientStop {
   let settings = configuration.settings
+  let original_store_held = self.publication_entrance is Some(_)
   let preflight = local_explicit_submission_preflight(
-    host, capture, settings, crypto, input_root, operation, child,
+    host,
+    capture,
+    settings,
+    crypto,
+    input_root,
+    operation,
+    child,
+    original_store_held~,
   )
   let json = child.flags.get("json").unwrap_or(false)
-  if preflight is RetainedSubmissionRun(reply) {
+  if preflight is RetainedSubmissionRun(reply, model_recovery) {
+    let reply = if original_store_held && model_recovery is Some(recovery) {
+      let original = reply.original()
+      self.run_original_model_resume(
+        host,
+        capture,
+        configuration,
+        InitialModelReplay(original, recovery),
+        input_root,
+        operation,
+        child,
+      )
+      |> ignore
+      local_public_run_state_selection(
+        host,
+        settings,
+        crypto,
+        original.reference(),
+        capture=Some(capture),
+      )
+    } else {
+      reply
+    }
     let result = self.present_retained_run(
       host, capture, configuration, runtime, crypto, child, reply,
     )
@@ -399,6 +429,9 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
         rendered
       })
     }
+  }
+  if !original_store_held {
+    stop("LocalPublicationStoreLockUnavailable")
   }
   let original_input = match preflight {
     ExplicitSubmissionInput(selection, intent) => Some((selection, intent))

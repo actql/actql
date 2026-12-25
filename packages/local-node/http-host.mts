@@ -54,7 +54,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     Object.assign(new Error(code, {cause}), {code}));
   const binderUrl = new URL('./adapters/host-node/configured-https-host.mjs', import.meta.url);
   const runtimeUrl = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
-  const [{bindConfiguredHttpsHost: bind}, runtime, {runtime: root, artifact, io}]: [
+  const [{bindConfiguredHttpsHost: bind}, runtime, {runtime: root, artifact, io, filesystem}]: [
     {bindConfiguredHttpsHost: typeof bindConfiguredHttpsHost}, FixedHost['runtime'],
     Awaited<ReturnType<typeof loadInstalledNodeRuntimeOriginals>>,
   ] = await Promise.all([
@@ -63,7 +63,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
 
   return bind({abi: host, runtime,
     startup:{root, artifact, state, operatorHome, options:selected,
-      filesystem:io.nodeLocalFilesystem(), crypto:io.nodeLocalCrypto(),
+      filesystem, crypto:io.nodeLocalCrypto(),
       openConfiguredHttpsJournal:io.openNodeConfiguredHttpsJournal,
       adopted:{principal,connection,account},
       fileSite: {componentCid, openBundleJournal: io.openNodeLocalJournal}},

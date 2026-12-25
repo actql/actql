@@ -80,6 +80,10 @@ extern "C" fn lock_ready_ffi(lock : Lock) -> Bool = "actql_native_filesystem_loc
 
 ///|
 #borrow(lock)
+extern "C" fn advisory_lock_held_ffi(lock : Lock) -> Bool = "actql_native_filesystem_advisory_lock_held"
+
+///|
+#borrow(lock)
 extern "C" fn lock_error_ffi(lock : Lock) -> Bytes = "actql_native_filesystem_lock_error"
 
 ///|
@@ -464,7 +468,7 @@ pub fn Root::acquire_lock(
   if lock_ready_ffi(lock) {
     Ok(lock)
   } else {
-    Err(Lock(decode_message(lock_error_ffi(lock))))
+    Err(advisory_lock_open_issue(lock))
   }
 }
 
@@ -491,10 +495,19 @@ pub fn Root::acquire_lock_with_custody(
     Ok(lock)
   } else {
     Err({
-      original_issue: Lock(decode_diagnostic_message(lock_error_ffi(lock))),
+      original_issue: advisory_lock_open_issue(lock),
       lock: Some(lock),
       advisory_port_absent: false,
     })
+  }
+}
+
+///|
+fn advisory_lock_open_issue(lock : Lock) -> NativeFilesystemIssue {
+  if advisory_lock_held_ffi(lock) {
+    AdvisoryLockHeld
+  } else {
+    Lock(decode_diagnostic_message(lock_error_ffi(lock)))
   }
 }
 

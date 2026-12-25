@@ -532,6 +532,25 @@ fn read_client_run_materials_envelope(
 }
 
 ///|
+fn read_client_run_materials_infer_originals(
+  object : @decode.ObjectView,
+) -> Result[((String, String)?, String?), ClientValuesRunMaterialsIssue] {
+  read_client_effect_original_infer_input(
+    @decode.lookup(object, "infer_execution_contract_cid"),
+    @decode.lookup(object, "infer_execution_contract_json"),
+  ).bind(input => {
+    match @decode.lookup(object, "infer_execution_contracts_json") {
+      None => Ok((input, None))
+      Some(cursor) if input is None =>
+        @decode.text(cursor)
+        .map(wire => (None, Some(wire)))
+        .map_err(_ => MaterialsMalformed)
+      _ => Err(MaterialsMalformed)
+    }
+  })
+}
+
+///|
 // Parsing/checking is shared; no caller-supplied compilation or authority is
 // accepted from the materials.
 fn read_client_run_materials_body(
@@ -681,11 +700,8 @@ fn read_client_run_materials_body(
         Err(_) => return Err(MaterialsMalformed)
       }
   }
-  let infer_input = match
-    read_client_effect_original_infer_input(
-      @decode.lookup(object, "infer_execution_contract_cid"),
-      @decode.lookup(object, "infer_execution_contract_json"),
-    ) {
+  let (infer_input, infer_inputs_wire) = match
+    read_client_run_materials_infer_originals(object) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -696,18 +712,6 @@ fn read_client_run_materials_body(
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  let infer_inputs_wire = match
-    @decode.lookup(object, "infer_execution_contracts_json") {
-    None => None
-    Some(value) =>
-      match @decode.text(value) {
-        Ok(wire) => Some(wire)
-        Err(_) => return Err(MaterialsMalformed)
-      }
-  }
-  if infer_input is Some(_) && infer_inputs_wire is Some(_) {
-    return Err(MaterialsMalformed)
   }
   let source_free_policy_input = match
     read_client_effect_original_source_free_policy_input(

@@ -90,6 +90,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   first : Bool,
 ) -> String raise ClientStop {
   let quick_query = local_quick_query_requested(operation, child)
+  let retained_run_entrance = local_retained_run_entrance(operation, child)
   let checking = operation == "check"
   let status = operation == "status"
   let explain = operation == "explain"
@@ -132,7 +133,10 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     first && !retained_command,
   )
   if !retained_command {
-    self.prepare_publication_entrance(parent)
+    self.prepare_publication_entrance(
+      parent,
+      allow_journal_status=retained_run_entrance,
+    )
   }
   if status ||
     checkpoint_action ||

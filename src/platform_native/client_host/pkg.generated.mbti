@@ -3188,7 +3188,7 @@ pub fn NativeLocalJournalCapture::flush_observation_callbacks(Self) -> Unit
 pub fn NativeLocalJournalCapture::fund_saved_result_read_metadata(Self, Int64, Int64, retain_output? : Bool) -> Bool
 pub fn NativeLocalJournalCapture::graph_snapshot_store_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::has_checkpoint_review_holdings_in_original_read(Self) -> Result[Bool, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::has_settled_model_completion_in_original_read(Self, NativeClientSubmittedRunAdmission, NativeClientSubmissionReference) -> Result[Bool, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(Self, NativeClientSubmittedRunAdmission, NativeClientSubmissionReference) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::initialize_observation_budget(Self, @sqlite.NativeJournalObservationKey, String, String, String, String?, Int32) -> Bool
 pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32), (@publication_store.Store, String, NativeLocalStoreOperation)) -> Result[Result[String, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::install_authorization_observer(Self, (String, String, String) -> Unit, (String, String, String, @physical_resources.Ledger) -> Unit, accepted? : ((String, String, String, String) -> Unit)?) -> Bool

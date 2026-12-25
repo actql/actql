@@ -9836,6 +9836,7 @@ pub struct ClientSavedSubmissionSnapshot {
   physically_unstarted : Bool
 }
 pub fn ClientSavedSubmissionSnapshot::cancellation_requested(Self) -> Bool
+pub fn ClientSavedSubmissionSnapshot::has_model_original(Self, (String, Int32, Int32, Int32) -> Bool) -> Result[Bool, ClientValuesRunMaterialsIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientSavedSubmissionViewIssue {

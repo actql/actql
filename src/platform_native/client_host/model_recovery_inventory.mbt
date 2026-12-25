@@ -20,6 +20,27 @@ pub struct NativeModelRecoveryInventory {
 }
 
 ///|
+fn read_initial_model_run_scope(
+  definition_cid : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  let key = initial_model_run_ordinal_key(definition_cid)
+  match
+    (reads.read_bounded)(
+      key.namespace_name,
+      key.key,
+      @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64(),
+    ) {
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(Physical(issue))
+    Ok(row) =>
+      @model.read_model_call_recovery_ordinal(row.revision, row.body)
+      .map(scope => Some(scope))
+      .map_err(_ => CustodyLost)
+  }
+}
+
+///|
 /// Receive the original Read that selected the approved Run and fixed input.
 /// Capacity and attempt keys are observed in that same snapshot.
 fn read_native_model_recovery_inventory(
@@ -39,10 +60,23 @@ fn read_native_model_recovery_inventory(
     fund(16384, 256, 8) else {
     return Err(CustodyLost)
   }
+  let (_, definition_cid, _) = @publication.model_invocation_scope_run(scope)
+  let initial_ordinal_bytes = match
+    read_initial_model_run_scope(definition_cid, operations.reads) {
+    Ok(Some(original)) if original == scope_cid =>
+      @model.MODEL_SCOPE_INDEX_CID_BYTES.to_int64()
+    Ok(_) => 0L
+    Err(issue) => return Err(issue)
+  }
   let quota = match
     (operations.read_capacity)("client_model_call_originals", scope_cid) {
-    Ok(value) => Some((value.reserved_bytes, value.reserved_objects))
-    Err(@sqlite.NotFound) => None
+    Ok(value) if value.reserved_bytes > initial_ordinal_bytes =>
+      Some(
+        (value.reserved_bytes - initial_ordinal_bytes, value.reserved_objects),
+      )
+    Ok(_) => return Err(CustodyLost)
+    Err(@sqlite.NotFound) if initial_ordinal_bytes == 0L => None
+    Err(@sqlite.NotFound) => return Err(CustodyLost)
     Err(issue) => return Err(Physical(issue))
   }
   let slots : FixedArray[NativeRecoveredModelSlot] = FixedArray::make(

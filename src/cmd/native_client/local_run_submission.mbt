@@ -172,7 +172,10 @@ fn local_run_submission_failure(
 priv enum LocalRunSubmissionPreflight {
   FreshSubmissionInput
   ExplicitSubmissionInput(LocalRunSubmission, @run_host.ClientSubmittedIntent)
-  RetainedSubmissionRun(@local_host.NativeClientSavedRunStateSelection)
+  RetainedSubmissionRun(
+    @local_host.NativeClientSavedRunStateSelection,
+    LocalInitialModelReplay?,
+  )
 }
 
 ///|
@@ -188,6 +191,7 @@ fn local_explicit_submission_preflight(
   input_root : String,
   operation : String,
   child : @argparse.Matches,
+  original_store_held~ : Bool,
 ) -> LocalRunSubmissionPreflight raise ClientStop {
   let (file, attempt) = match
     (
@@ -260,7 +264,16 @@ fn local_explicit_submission_preflight(
       match @local_host.native_local_submission_record_phase(record) {
         PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
         AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
-        AlreadyAdmitted(_) =>
+        AlreadyAdmitted(admission) => {
+          let model_recovery = local_host_result(
+            capture.has_initial_model_recovery_in_original_read(
+              admission,
+              selection.reference,
+            ),
+          )
+          if !original_store_held && !model_recovery {
+            stop("LocalPublicationStoreLockUnavailable")
+          }
           RetainedSubmissionRun(
             local_public_run_state_selection(
               host,
@@ -269,7 +282,13 @@ fn local_explicit_submission_preflight(
               selection.reference,
               capture=Some(capture),
             ),
+            if model_recovery {
+              Some({ admission, intent: original_intent, })
+            } else {
+              None
+            },
           )
+        }
       }
     }
   }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {sign} from 'node:crypto';
 import {once} from 'node:events';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, writeSync} from 'node:fs';
@@ -18,17 +18,29 @@ import {instructions as acquiredInstructions, program as acquiredProgram} from '
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {observeNativeSubmissions, verifyNativeModelCapacity} from './packed-native-model-capacity.mjs';
-import {readOriginalModelCalls, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {readCommittedModelRunState, readFirstModelEntryBeforeSettlement, readModelStartWithoutEntry, readOriginalModelCalls,
+  stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
 const [mode, transport, input] = process.argv.slice(2);
+if (mode === 'capture-first-unknown' || mode === 'capture-before-model-entry') {
+  const cut = mode === 'capture-first-unknown' ? 'produce-first-unknown' : 'produce-before-model-entry';
+  const producer = spawn(process.execPath, [process.argv[1]!, cut, transport!],
+    {stdio: 'inherit'});
+  const [code, signal] = await once(producer, 'exit');
+  assert.equal(code, null);
+  assert.equal(signal, 'SIGKILL');
+  process.exit(0);
+}
 assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay', 'approval-wait', 'approval-approve',
   'approval-replay', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
-  'concurrent-capacity', 'concurrent-capacity-cli',
+  'concurrent-capacity', 'concurrent-capacity-cli', 'model-during-body-receive',
   'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
+  'produce-first-unknown', 'observe-first-unknown', 'replay-first-unknown', 'complete-first-owner',
+  'produce-before-model-entry', 'replay-before-model-entry',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
@@ -41,14 +53,22 @@ const settledCancel = mode === 'settled-cancel';
 const settledCancelReplay = mode === 'settled-cancel-replay';
 const captureUnstarted = mode === 'capture-unstarted';
 const replayUnstarted = mode === 'replay-unstarted';
+const firstOwnerCompletes = mode === 'complete-first-owner';
+const observingLiveFirstOwner = mode === 'observe-first-unknown' && input === 'continue';
+const liveFirstOwner = firstOwnerCompletes || observingLiveFirstOwner;
 const acquired = input === 'duckdb';
 const cliCapacity = mode === 'concurrent-capacity-cli';
 assert(cliCapacity ? transport === 'http' && input && !acquired :
-  input === undefined || acquired && (settledCancel || settledCancelReplay));
+  input === undefined || observingLiveFirstOwner || acquired && (settledCancel || settledCancelReplay));
 const httpsCut = settledCancel && transport === 'http' ? {
   queued: Promise.withResolvers<void>(),
   release: Promise.withResolvers<void>(),
 } : undefined;
+const receiveCut = mode === 'model-during-body-receive' ? {
+  received: Promise.withResolvers<void>(),
+  remaining: Promise.withResolvers<void>(),
+} : undefined;
+assert(receiveCut === undefined || transport === 'http');
 async function stageHttpsCancellation(request: IncomingMessage): Promise<void> {
   if (httpsCut === undefined || request.method !== 'POST' ||
       request.url !== '/actql/client/0.1/cancel') return;
@@ -71,24 +91,37 @@ const concurrentAdmission = mode === 'concurrent-admission';
 const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
 const concurrentCapacity = mode === 'concurrent-capacity' || cliCapacity;
 const concurrentReplay = mode === 'concurrent-admission-replay' || mode === 'concurrent-carrier-replay';
+const beforeModelEntry = mode === 'produce-before-model-entry';
+const replayBeforeModelEntry = mode === 'replay-before-model-entry';
 assert(!(concurrentAdmission || concurrentCarrierReturn || concurrentReplay) || transport === 'http');
 const physicalStarts: RunReference[] = [];
 const observeStarts: LocalRunObserver = (event, {ref}) => {
-  if (event === 'physical_start_reserved') physicalStarts.push(ref);
+  if (event !== 'physical_start_reserved') return;
+  physicalStarts.push(ref);
+  if (beforeModelEntry) {
+    assert.equal(calls, 0);
+    const original = readModelStartWithoutEntry(join(directory, 'state/client.sqlite3'));
+    save('before-model-entry.json', {pid: process.pid, ref, original});
+    process.kill(process.pid, 'SIGKILL');
+  }
 };
 const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll ||
-  concurrentAdmission || concurrentCarrierReturn || concurrentCapacity;
+  concurrentAdmission || concurrentCarrierReturn || concurrentCapacity || receiveCut !== undefined;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const partial = mode === 'capture-partial' || mode === 'replay-partial';
 const unknown = mode === 'capture-unknown' || mode === 'replay-unknown';
-const interrupted = partial || unknown;
-const multiSlot = mode === 'capture-multi' || mode === 'replay-multi' || interrupted;
-const captureMode = unknown ? 'capture-unknown' : partial ? 'capture-partial' : multiSlot ? 'capture-multi' : 'capture';
-const captureCalls = unknown ? 2 : multiSlot && !partial ? 3 : 1;
-const capturing = mode === captureMode;
-const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial' || mode === 'replay-unknown';
+const firstUnknown = mode === 'produce-first-unknown' || mode === 'observe-first-unknown' ||
+  mode === 'replay-first-unknown' || firstOwnerCompletes;
+const interrupted = partial || unknown || (firstUnknown && !firstOwnerCompletes);
+const multiSlot = mode === 'capture-multi' || mode === 'replay-multi' || interrupted || firstOwnerCompletes;
+const captureMode = liveFirstOwner ? 'complete-first-owner' : firstUnknown ? 'capture-first-unknown' : unknown ? 'capture-unknown'
+  : partial ? 'capture-partial' : multiSlot ? 'capture-multi' : 'capture';
+const captureCalls = unknown ? 2 : multiSlot && !partial && !firstUnknown ? 3 : 1;
+const capturing = (mode === captureMode && !firstOwnerCompletes) || mode === 'produce-first-unknown';
+const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial' ||
+  mode === 'replay-unknown' || (firstUnknown && !capturing && !firstOwnerCompletes);
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
-const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay;
+const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay || replayBeforeModelEntry;
 const reopening = cold || replayUnstarted || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
 const valuesProgram = structuredClone(program);
@@ -120,8 +153,9 @@ function secondCapacityProgram() {
   return secondInput;
 }
 const parent = realpathSync(process.cwd());
-const directory = join(parent, transport, acquired ? 'settled-cancel-duckdb' :
-  approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay ? captureMode :
+const directory = join(parent, transport, beforeModelEntry || replayBeforeModelEntry ? 'before-model-entry' :
+  acquired ? 'settled-cancel-duckdb' :
+  approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay || firstUnknown ? captureMode :
     settledCancelReplay ? 'settled-cancel' : replayUnstarted ? 'capture-unstarted' :
       mode === 'concurrent-admission-replay' ? 'concurrent-admission' :
         mode === 'concurrent-carrier-replay' ? 'concurrent-carrier-return' : mode);
@@ -154,6 +188,7 @@ const priorCertificates = getCACertificates('default');
 const peerEntered = Promise.withResolvers<void>();
 const secondPeerEntered = Promise.withResolvers<void>();
 const releasePeer = Promise.withResolvers<void>();
+let liveObserver: {observe(): void; result: Promise<void>; stop(): void} | undefined;
 let calls = 0;
 let decisions = 0;
 let decisionArtifact: string | null | undefined;
@@ -164,7 +199,24 @@ const peer = packedInferHttpPeer(tls, async input => {
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
   appendFileSync(join(parent, 'provider-calls.jsonl'),
-    JSON.stringify({mode, transport, ...(acquired || interrupted ? {input} : {})}) + '\n');
+    JSON.stringify({mode: firstUnknown ? captureMode : mode, transport,
+      ...(acquired || interrupted ? {input} : {})}) + '\n');
+  if (mode === 'produce-first-unknown' || (firstOwnerCompletes && calls === 1)) {
+    assert.equal(calls, 1);
+    const entry = readFirstModelEntryBeforeSettlement(join(directory, 'state/client.sqlite3'));
+    const captured: CaptureBoundary = {boundary: firstOwnerCompletes ? 'first_provider_response_pending' :
+      'first_provider_response_lost',
+      ...entry, calls, pid: process.pid};
+    writeFileSync(boundaryPath, JSON.stringify(captured), {flag: 'wx', mode: 0o600});
+    assert(liveObserver);
+    liveObserver.observe();
+    await liveObserver.result;
+    writeSync(1, JSON.stringify({mode: captureMode, transport, ...captured}) + '\n');
+    if (!firstOwnerCompletes) {
+      process.kill(process.pid, 'SIGKILL');
+      await new Promise<never>(() => {});
+    }
+  }
   if (mode === 'capture-unknown' && calls === 2) {
     assert(firstSettlement, 'the first response must be committed before the second provider call');
     stopCaptured('provider_response_lost', firstSettlement);
@@ -182,10 +234,12 @@ let carrierFault: ReturnType<typeof holdOriginalSnapshot> | undefined;
 let verifiedCarrierOverlap = false;
 try {
   const port = reopening ? Number(new URL(read<string>('model-peer.json')).port) : 0;
-  await new Promise<void>((done, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', done);
-  });
+  if (mode !== 'observe-first-unknown') {
+    await new Promise<void>((done, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', done);
+    });
+  }
   if (!reopening) {
     const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER;
     assert(adopter);
@@ -221,13 +275,22 @@ try {
       ...(multiSlot ? [`--model-items=${slots.length}`] : []),
       ...(metadataPoll ? [`--retained-model-runs=${metadataRuns}`] : []),
       ...(concurrentCapacity ? ['--retained-model-runs=2'] : []),
-      ...(held || approvalStop ? ['--allow-run-cancellation', '--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
+      ...(held || approvalStop ? ['--allow-run-cancellation'] : []),
+      ...(held || approvalStop || firstUnknown ? ['--hold-provider'] : [])], {timeout: 30000, stdio: 'inherit'});
     save('model-peer.json', endpoint);
   }
   setDefaultCACertificates([...priorCertificates, tls.cert.toString('utf8')]);
   const attempts: WireSubmissionAttempt[] = [];
   const beforeRequest = cliCapacity ? observeNativeSubmissions(attempts) :
-    httpsCut === undefined ? undefined : stageHttpsCancellation;
+    receiveCut !== undefined ? (request: IncomingMessage) => {
+      if (request.headers['x-actql-fixture-held-body'] !== '1') return;
+      const read = request.read.bind(request);
+      request.read = size => {
+        const value = read(size);
+        if (Buffer.isBuffer(value) && value.length !== 0) receiveCut.received.resolve();
+        return value;
+      };
+    } : httpsCut === undefined ? undefined : stageHttpsCancellation;
   const ingress = hostMode === 'local' ? {mode: 'local'} as const
     : {mode: 'remote', tls, beforeRequest} as const;
   const coldDatabase = acquired && settledCancelReplay ? join(directory, databaseName) : undefined;
@@ -235,7 +298,8 @@ try {
   try {
     await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
-      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity) ? {observe: observeStarts} : {}),
+      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
+        beforeModelEntry || replayBeforeModelEntry) ? {observe: observeStarts} : {}),
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
         assert.equal(view.boundary, 'activation');
@@ -281,6 +345,7 @@ try {
     }
   }
 } finally {
+  liveObserver?.stop();
   releasePeer.resolve();
   server.closeAllConnections();
   try {
@@ -299,8 +364,73 @@ async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
   const submissionRef = reopening ? read<SubmissionRef>('submission.json') : client.newSubmission({nonce: 'packed-single-infer'});
   if (!reopening) save('submission.json', submissionRef);
+  if (mode === 'observe-first-unknown') {
+    assert(process.send);
+    const permission = once(process, 'message', {signal});
+    process.send('ready');
+    const [command] = await permission;
+    assert.equal(command, 'observe');
+    process.disconnect?.();
+  }
+  if (mode === 'produce-first-unknown' || firstOwnerCompletes) {
+    const child = spawn(process.execPath, [process.argv[1]!, 'observe-first-unknown', transport!,
+      ...(firstOwnerCompletes ? ['continue'] : [])], {stdio: ['inherit', 'inherit', 'inherit', 'ipc']});
+    const exited = once(child, 'exit');
+    const ready = once(child, 'message', {signal});
+    const deadline = setTimeout(() => child.kill('SIGTERM'), 30000);
+    liveObserver = {
+      observe: () => child.send('observe'),
+      result: exited.then(([code, childSignal]) => {
+        assert.equal(code, 0, 'The live observer must return the original Run');
+        assert.equal(childSignal, null);
+      }),
+      stop: () => {
+        clearTimeout(deadline);
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+      },
+    };
+    void liveObserver.result.catch(() => {});
+    const [message] = await Promise.race([ready, exited.then(() => {
+      throw new Error('The live observer exited before opening the original Host');
+    })]);
+    assert.equal(message, 'ready');
+  }
+  if (beforeModelEntry) {
+    const run = await client.start(submittedProgram, {submissionRef, signal});
+    await run.wait({until: 'terminal', signal});
+    assert.fail('The producer must stop after the first committed physical start');
+  }
+  if (replayBeforeModelEntry) {
+    const saved = read<{pid: number; ref: RunReference; original: ReturnType<typeof readModelStartWithoutEntry>}>(
+      'before-model-entry.json');
+    assert.notEqual(process.pid, saved.pid);
+    const lookup = await client.lookupSubmission(submissionRef, {signal});
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.submissionRef, submissionRef);
+    assert.deepEqual(lookup.admission.ref, saved.ref);
+    const run = await client.start(submittedProgram, {submissionRef, signal});
+    const state = await run.status({signal});
+    assert.deepEqual(run.ref, saved.ref);
+    assert.equal(state.run_id, saved.original.runId);
+    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'unknown');
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
+    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    assert.deepEqual(duplicate.ref, run.ref);
+    assert.deepEqual(await duplicate.status({signal}), state);
+    assert.equal(calls, 0);
+    assert.deepEqual(physicalStarts, []);
+    assert.deepEqual(readModelStartWithoutEntry(join(directory, 'state/client.sqlite3')), saved.original);
+    console.log(JSON.stringify({mode, transport, producerPid: saved.pid, pid: process.pid, status: state.status, calls}));
+    return;
+  }
   if (concurrentCapacity) {
     await verifyCapacityWhileModelsWait(client, submissionRef, signal);
+    return;
+  }
+  if (receiveCut !== undefined) {
+    await verifyModelWhileBodyIsHeld(client, submissionRef, signal, receiveCut);
     return;
   }
   if (concurrentReplay) {
@@ -352,7 +482,7 @@ async function exercise(client: Client) {
       assert.fail('The original process must stop after accepting the unstarted Run');
     } finally {restore();}
   }
-  if (capturing) {
+  if (capturing && !firstUnknown) {
     stopAfterCommittedModelSettlement({
       accepts: () => calls === (unknown ? 1 : captureCalls),
       stop(boundary, detail, runId) {
@@ -369,16 +499,19 @@ async function exercise(client: Client) {
   const journal = join(directory, 'state/client.sqlite3');
   let beforeReplay: ReturnType<typeof readOriginalModelCalls> | undefined;
   if (captured !== undefined) {
-    assert.equal(captured.boundary, unknown ? 'provider_response_lost' : 'infer_model_settlement_committed');
+    assert.equal(captured.boundary, liveFirstOwner ? 'first_provider_response_pending' :
+      firstUnknown ? 'first_provider_response_lost'
+      : unknown ? 'provider_response_lost' : 'infer_model_settlement_committed');
     assert.equal(captured.calls, captureCalls);
     assert.notEqual(captured.pid, process.pid);
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
     assert.equal(retained.admission.ref.runDefinitionCid, captured.runDefinitionCid);
     if (interrupted) {
-      beforeReplay = readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length);
+      beforeReplay = readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length, firstUnknown);
       assert.equal(beforeReplay.runId, captured.runId);
-      assert.deepEqual(beforeReplay.calls.map(call => call.kind), ['saved', unknown ? 'unknown' : 'unsent', 'unsent']);
+      assert.deepEqual(beforeReplay.calls.map(call => call.kind), firstUnknown
+        ? ['unknown', 'unsent', 'unsent'] : ['saved', unknown ? 'unknown' : 'unsent', 'unsent']);
       assert('attemptCid' in beforeReplay.calls[0]! && beforeReplay.calls[0].attemptCid === captured.attemptCid);
     }
   }
@@ -685,6 +818,15 @@ async function exercise(client: Client) {
     console.log(JSON.stringify({mode, transport, observation: 'first-status', status: observed.status,
       resultAvailable: observed.result_available, calls, runId: observed.run_id}));
   }
+  if (mode === 'observe-first-unknown') {
+    assert(captured && observed && beforeReplay);
+    assert.equal(observed.status, 'running');
+    assert.equal(observed.control?.physical_stop, 'unknown');
+    assert.equal(observed.result_available, false);
+    assert.equal(calls, 0);
+    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length, true), beforeReplay);
+    return;
+  }
   const terminal = observed === undefined || (captureReplay && observed.status === 'running')
     ? await run.wait({until: 'terminal', signal}) : observed;
   if (interrupted) {
@@ -698,7 +840,7 @@ async function exercise(client: Client) {
     assert.deepEqual(duplicate.ref, run.ref);
     assert.deepEqual(await duplicate.status({signal}), terminal);
     assert.equal(calls, 0);
-    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length), beforeReplay);
+    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length, firstUnknown), beforeReplay);
     console.log(JSON.stringify({mode, transport, producerPid: captured.pid,
       pid: process.pid, status: terminal.status, calls, originals: beforeReplay.calls.map(call => call.kind)}));
     return;
@@ -717,8 +859,80 @@ async function exercise(client: Client) {
   } else if (overrun) await assert.rejects(run.result('answer').all({signal}));
   else assert.deepEqual(await run.result('answer').all({signal}), expectedRows);
   assert.equal(calls, cold ? 0 : slots.length);
+  if (firstOwnerCompletes) {
+    const first = JSON.parse(readFileSync(boundaryPath, 'utf8')) as CaptureBoundary;
+    assert.equal(first.pid, process.pid);
+    assert.equal(first.runId, terminal.run_id);
+    assert.equal(first.runDefinitionCid, run.ref.runDefinitionCid);
+    assert.equal(terminal.control?.physical_stop, 'confirmed');
+    const settled = readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length);
+    assert.deepEqual(settled.calls.map(call => call.kind), slots.map(() => 'saved'));
+  }
   console.log(JSON.stringify({mode, transport, status: terminal.status, resultAvailable: terminal.result_available,
     calls, ref: run.ref, runId: terminal.run_id}));
+}
+
+async function verifyModelWhileBodyIsHeld(client: Client, submissionRef: SubmissionRef, signal: AbortSignal,
+  cut: NonNullable<typeof receiveCut>) {
+  const model = client.start(valuesProgram, {submissionRef, signal});
+  let query: Promise<Awaited<ReturnType<Client['startSource']>>> | undefined;
+  let intercept = false;
+  const originalFetch = globalThis.fetch;
+  const split = mock.method(globalThis, 'fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    if (!intercept || init?.method !== 'POST' || typeof init.body !== 'string' ||
+        !String(input).endsWith('/actql/client/0.1/submit-intent')) return originalFetch(input, init);
+    intercept = false;
+    const bytes = Buffer.from(init.body);
+    const offset = Math.floor(bytes.length / 2);
+    assert(offset > 0);
+    const headers = new Headers(init.headers);
+    headers.set('content-length', String(bytes.length));
+    headers.set('x-actql-fixture-held-body', '1');
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(bytes.subarray(0, offset));
+      },
+      async pull(stream) {
+        await cut.remaining.promise;
+        stream.enqueue(bytes.subarray(offset));
+        stream.close();
+      },
+    });
+    const options: RequestInit & {duplex: 'half'} = {...init, headers, body, duplex: 'half'};
+    return originalFetch(input, options);
+  });
+  try {
+    await Promise.race([peerEntered.promise, model.then(() => assert.fail('Expected a held Model response'))]);
+    intercept = true;
+    query = client.startSource(capacityQuery, {format: 'aql-text', signal,
+      submissionRef: client.newSubmission({nonce: 'query-with-held-body'})});
+    await Promise.race([cut.received.promise, query.then(() => assert.fail('The Query body was not held'))]);
+    releasePeer.resolve();
+    const modelRun = await model;
+    // The competing request still owns its body buffer here. Check the
+    // original terminal commit before releasing the body and fetching Results.
+    const saved = readCommittedModelRunState(join(directory, 'state/client.sqlite3'),
+      modelRun.ref.runDefinitionCid);
+    assert.equal(saved.status, 'succeeded');
+    assert.equal(saved.control?.physical_stop, 'confirmed');
+    cut.remaining.resolve();
+    const queryRun = await query;
+    const modelState = await modelRun.wait({until: 'terminal', signal});
+    assert.equal(modelState.status, 'succeeded');
+    assert.equal(modelState.run_id, saved.run_id);
+    assert.equal(modelState.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await modelRun.result('answer').all({signal}), expectedRows);
+    const queryState = await queryRun.wait({until: 'terminal', signal});
+    assert.equal(queryState.status, 'succeeded');
+    assert.equal(queryState.control?.physical_stop, 'confirmed');
+    assert.deepEqual(await queryRun.result('answer').all({signal}), [{id: 17}]);
+    assert.equal(calls, 1);
+  } finally {
+    split.mock.restore();
+    cut.remaining.resolve();
+    releasePeer.resolve();
+    await Promise.allSettled([model, query]);
+  }
 }
 
 async function verifyCapacityWhileModelsWait(client: Client, firstSubmission: SubmissionRef, signal: AbortSignal) {

@@ -799,7 +799,7 @@ test "native publication Store root has one live recovery owner" {
     .unwrap()
   assert_true(
     open_store(library, root, authority, 8L, 8L, 65536L)
-    is Err(Filesystem(@filesystem.Lock(_))),
+    is Err(Filesystem(@filesystem.AdvisoryLockHeld)),
   )
   writer.cancel().unwrap()
   assert_true(first.close().unwrap())
@@ -825,7 +825,7 @@ test "native publication Store enforces cross-process root ownership" {
   if mode == "held" {
     assert_true(
       open_store(library, root, authority, 8L, 8L, 65536L)
-      is Err(Filesystem(@filesystem.Lock(_))),
+      is Err(Filesystem(@filesystem.AdvisoryLockHeld)),
     )
   } else if mode == "released" {
     let successor = open_store(library, root, authority, 8L, 8L, 65536L).unwrap()
@@ -4078,7 +4078,7 @@ test "live carrier staging returns the original reservation after file release" 
     guard refused is Err(CleanupRequired(failure)) else {
       fail("another writer acquired the original carrier's Store")
     }
-    assert_true(failure.issue() is Filesystem(@filesystem.Lock(_)))
+    assert_true(failure.issue() is Filesystem(@filesystem.AdvisoryLockHeld))
     failure.retry_cleanup().unwrap()
   }
   require_writer_refused()

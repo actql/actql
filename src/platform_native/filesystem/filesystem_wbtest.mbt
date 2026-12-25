@@ -25,7 +25,8 @@ test "native filesystem grants one process owner per Store lock" {
     .unwrap()
     .unwrap()
   assert_true(
-    second_root.acquire_lock("runtime-bundle-test.lock") is Err(Lock(_)),
+    second_root.acquire_lock("runtime-bundle-test.lock")
+    is Err(AdvisoryLockHeld),
   )
   assert_true(owner.close())
   let successor = second_root

@@ -731,6 +731,10 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
   }
   let original = match original {
     Ok(original) => original
+    Err(Store(Filesystem(@local_filesystem.AdvisoryLockHeld))) =>
+      // The producer still holds this Store. The ordinary submission exit
+      // returns this slot after the Journal Read has actually left.
+      return Ok(())
     Err(issue) => return Err(issue)
   }
   let submission = original.submission
@@ -798,7 +802,6 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
             definition,
             policy.run_installation_name(),
             original.store,
-            journal_operation=Some(original.operation),
             sdk_policy=Some(policy),
           )
           .map_err(issue => Publisher(issue))

@@ -63,14 +63,16 @@ async ({root, directory, run, recordTarball}) => {
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
       if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial',
-        'capture-unknown', 'replay-unstarted', 'decision-allow', 'decision-permit',
+        'capture-unknown', 'capture-first-unknown', 'replay-unstarted', 'decision-allow', 'decision-permit',
         'concurrent-capacity', 'concurrent-capacity');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }
+      if (transport === 'http' && withAcquired) modes.push('model-during-body-receive');
       const expected = modes.flatMap(mode => mode === 'capture-unknown'
         ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
-        : [{mode, transport, ...(mode === 'capture-partial' ? {input: 'urgent'} : {})}]);
+        : [{mode, transport, ...(mode === 'capture-partial' || mode === 'capture-first-unknown'
+          ? {input: 'urgent'} : {})}]);
       // The DuckDB case records the verified provider input in the ledger.
       return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'urgent'}] : expected;
     });
@@ -82,7 +84,8 @@ async ({root, directory, run, recordTarball}) => {
       if (approvalOnly || cancellationOnly) continue;
       for (const [mode, calls, cut] of [['capture', 1, 'infer_model_settlement_committed'],
         ['capture-multi', 3, 'infer_model_settlement_committed'], ['capture-partial', 1, 'infer_model_settlement_committed'],
-        ['capture-unknown', 2, 'provider_response_lost']] as const) {
+        ['capture-unknown', 2, 'provider_response_lost'],
+        ['capture-first-unknown', 1, 'first_provider_response_lost']] as const) {
         const boundary = JSON.parse(await readFile(join(root,
           `${mode}-boundary-${transport}.json`), 'utf8'));
         if (boundary.calls !== calls || boundary.boundary !== cut) {
