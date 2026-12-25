@@ -79,6 +79,7 @@ fn relation_initial_open_filesystem_issue(
     InvalidLimit => "InvalidLimit"
     RootOpen(message) => "RootOpen: " + message
     Lock(message) => "Lock: " + message
+    AdvisoryLockHeld => "AdvisoryLockHeld"
     WriterCreate(message) => "WriterCreate: " + message
     CapacityExceeded => "CapacityExceeded"
     WriterClosed => "WriterClosed"
