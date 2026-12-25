@@ -179,7 +179,7 @@ fn target_selection_replace_field(
 test "original update selection has an independently fixed canonical concrete tuple" {
   let (prepared, allowed, _, _) = target_selection_fixture()
   let expected =
-    #|[{"check_environment_cid":"sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9999999999999999999999999999999999999999999999999999999999999999","mapping_cid":"sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283","mapping_ref":"mapping:crm.account.v1","stage_index":0,"target_ref":"connector://crm/account"}]
+    #|[{"check_environment_cid":"sha256:191e14115906f552e03f4307ca8c79939cf4d82f43a2154c08d5d7d462f54f45","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9999999999999999999999999999999999999999999999999999999999999999","mapping_cid":"sha256:8c1c3c78280b6872d218eac9dc46d8feb08d9617e8ac19b73370f2194399beb1","mapping_ref":"mapping:crm.account.v1","stage_index":0,"target_ref":"connector://crm/account"}]
   assert_eq(prepared_client_effect_target_selections(prepared), Some(expected))
   assert_true(allowed.compilation.compiled.plan.plan.wire.contains(expected))
   let (renamed, renamed_allowed, _, _) = target_selection_fixture(
@@ -305,13 +305,13 @@ test "selected update Run refuses removed substituted and malformed selection ev
     Some("[]"),
     Some(
       selection.replace(
-        old="sha256:dde2a4ab7160672ec8f2fc7fc49e1b9e0ebd7992b7a60851d57e5a9ea161694b",
+        old="sha256:191e14115906f552e03f4307ca8c79939cf4d82f43a2154c08d5d7d462f54f45",
         new="sha256:" + "5".repeat(64),
       ),
     ),
     Some(
       selection.replace(
-        old="sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283",
+        old="sha256:8c1c3c78280b6872d218eac9dc46d8feb08d9617e8ac19b73370f2194399beb1",
         new="sha256:" + "4".repeat(64),
       ),
     ),

@@ -31,9 +31,9 @@ fn ordered_file_normalization_environment(
     limits,
   ).unwrap()
   let facts = if operation == "delete" {
-    "{\"permission\":\"fixture:delete\",\"approval\":\"required\"}"
+    "{\"permission\":\"fixture:delete\"}"
   } else {
-    "{\"fields\":[\"value\"],\"permission\":\"fixture:write\",\"approval\":\"required\"}"
+    "{\"fields\":[\"value\"],\"permission\":\"fixture:write\"}"
   }
   let writes = "{\"writes\":[{\"resource\":\"records\",\"primary_identity\":{\"kind\":\"tuple\",\"fields\":[\"account\",\"sequence\"]},\"" +
     operation +

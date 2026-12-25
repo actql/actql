@@ -14,11 +14,11 @@ fn delete_selection_environment(
     )
     .replace(
       old="sha256:6df5f0733319066962e551af9efa0165155bf1451090b419b5fcda0619bc4bb5",
-      new="sha256:55ce9265a5942f223738fdfed6eb65129613d2baf21df320789592e2f15f7244",
+      new="sha256:8e5294f9ce6b540a7702c77b89d11bf69567e7538e837ad22d07415cc28f1c97",
     )
     .replace(
       old="sha256:1ea2e10352f0239a7c830dc32df5aa0971e5facfa3148599b83a2e89106e9aab",
-      new="sha256:da9d078c4dd1b6c2651f509c35863bc8cd04936144dd00eb8fbc563d290bdcdb",
+      new="sha256:03011cfdb4ef6e0223be2d84b4723cd19437dc72b4c3e348e80b1f28493a93f9",
     )
   } else {
     wire
@@ -26,7 +26,7 @@ fn delete_selection_environment(
   admit_client_check_environment(
     wire,
     if delete_only {
-      "sha256:da9d078c4dd1b6c2651f509c35863bc8cd04936144dd00eb8fbc563d290bdcdb"
+      "sha256:03011cfdb4ef6e0223be2d84b4723cd19437dc72b4c3e348e80b1f28493a93f9"
     } else {
       "sha256:1ea2e10352f0239a7c830dc32df5aa0971e5facfa3148599b83a2e89106e9aab"
     },
@@ -160,12 +160,12 @@ fn delete_selection_observations(update : Bool, delete : Bool) -> String raise {
 test "DELETE selection binds independent bytes and restores without UPDATE capability" {
   let owner = delete_selection_prepare(delete_only=true).unwrap()
   let expected =
-    #|[{"check_environment_cid":"sha256:da9d078c4dd1b6c2651f509c35863bc8cd04936144dd00eb8fbc563d290bdcdb","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:55ce9265a5942f223738fdfed6eb65129613d2baf21df320789592e2f15f7244","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"}]
+    #|[{"check_environment_cid":"sha256:03011cfdb4ef6e0223be2d84b4723cd19437dc72b4c3e348e80b1f28493a93f9","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:8e5294f9ce6b540a7702c77b89d11bf69567e7538e837ad22d07415cc28f1c97","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"}]
   assert_eq(prepared_client_effect_target_selections(owner), Some(expected))
   let original = client_effect_target_selection_original(owner)[0]
   assert_eq(
     client_effect_target_selection_cid(original),
-    "sha256:5ae7ae2aa2e1dd56e2e8ced29766d9529ca42fbd33190c0c2af8e11a58f8ba6b",
+    "sha256:73ab97d7857068969b6850a13636e88b6b2c0732e4e5ef0a2c5258616eed37c3",
   )
   let (allowed, definition, request) = published_selection_run(owner)
   let wire = issue_prepared_client_effect_run_materials(
@@ -214,7 +214,7 @@ test "DELETE selection purpose comes from original Header not equal eight-field 
   )
   assert_eq(
     client_effect_target_selection_cid(delete_original),
-    "sha256:adec984b4b8f321c6c75d36dc4cc1265b7db59b2779bf4d078f53f25b2bafb44",
+    "sha256:d7873e240c763eea8fad34cac170480bd920f81ca219c04996499ad50e36afa8",
   )
   assert_true(
     client_effect_target_selection_current(
@@ -285,12 +285,12 @@ test "DELETE selection purpose comes from original Header not equal eight-field 
 test "DELETE selection preserves mixed UPDATE DELETE published STORE original ordering and bounds" {
   let owner = delete_selection_prepare(mixed=true).unwrap()
   let expected =
-    #|[{"check_environment_cid":"sha256:430f124e4f1aebff56853581131874f5eafc2ade1bd01bfc1b97280dd4d71bec","effect_id":"remove","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:465a0d7eccdd82e285949be3f3a3b84f76e0a06bbd4ee3cc0093bcd8a4f61ee0","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"},{"check_environment_cid":"sha256:430f124e4f1aebff56853581131874f5eafc2ade1bd01bfc1b97280dd4d71bec","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:465a0d7eccdd82e285949be3f3a3b84f76e0a06bbd4ee3cc0093bcd8a4f61ee0","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"},{"check_environment_cid":"sha256:430f124e4f1aebff56853581131874f5eafc2ade1bd01bfc1b97280dd4d71bec","effect_id":"update","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:465a0d7eccdd82e285949be3f3a3b84f76e0a06bbd4ee3cc0093bcd8a4f61ee0","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"}]
+    #|[{"check_environment_cid":"sha256:1ea2e10352f0239a7c830dc32df5aa0971e5facfa3148599b83a2e89106e9aab","effect_id":"remove","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:6df5f0733319066962e551af9efa0165155bf1451090b419b5fcda0619bc4bb5","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"},{"check_environment_cid":"sha256:1ea2e10352f0239a7c830dc32df5aa0971e5facfa3148599b83a2e89106e9aab","effect_id":"save","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:6df5f0733319066962e551af9efa0165155bf1451090b419b5fcda0619bc4bb5","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"},{"check_environment_cid":"sha256:1ea2e10352f0239a7c830dc32df5aa0971e5facfa3148599b83a2e89106e9aab","effect_id":"update","installation_binding_cid":"sha256:8888888888888888888888888888888888888888888888888888888888888888","installation_owner_cid":"sha256:9ee844e04eda0aa8f6e901a0fdc3fcd2694aa4bf94ad053b2308a5ae3ef4a2ca","mapping_cid":"sha256:6df5f0733319066962e551af9efa0165155bf1451090b419b5fcda0619bc4bb5","mapping_ref":"mapping:fixture.archive.v1","stage_index":0,"target_ref":"connector://storage/archive"}]
   assert_eq(prepared_client_effect_target_selections(owner), Some(expected))
   let original = client_effect_target_selection_original(owner)[0]
   assert_eq(
     client_effect_target_selection_cid(original),
-    "sha256:2d01d86f679e391ce2b82b3b372310e7cb9c78c0b57f919420278d6413d798b8",
+    "sha256:93cb6b95aa7ac25927945c7235c576b13ae9d1c2933e7721efba2001758be64a",
   )
   assert_true(
     client_effect_target_selection_current(

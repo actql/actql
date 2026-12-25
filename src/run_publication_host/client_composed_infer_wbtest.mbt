@@ -434,7 +434,7 @@ fn client_composed_whole_sibling_test_program(
   // Confidential policy. Both controls keep the exact same Program and Tasks.
   let (environment_wire, environment_cid) = if unknown {
     (
-      local_normalization_environment_wire, "sha256:75951231ef9aee635b97739c0d11aba2a8b8b511972fa9d5c2f136436f2d4c67",
+      local_normalization_environment_wire, "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
     )
   } else if confidential {
     let wire = mixed_known_policy_environment

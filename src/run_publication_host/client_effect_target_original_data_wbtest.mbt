@@ -136,7 +136,7 @@ test "same-call typed installation shares full current purpose Mapping and uncha
   let (foreign, _, _, _) = target_selection_fixture()
   let original = client_effect_target_selection_original(prepared)[0]
   let compact =
-    #|[{"update":true,"mappings":[{"target":"connector://crm/account","mappingRef":"mapping:crm.account.v1","mappingCid":"sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283","update":true}]}]
+    #|[{"update":true,"mappings":[{"target":"connector://crm/account","mappingRef":"mapping:crm.account.v1","mappingCid":"sha256:8c1c3c78280b6872d218eac9dc46d8feb08d9617e8ac19b73370f2194399beb1","update":true}]}]
   assert_true(
     client_effect_target_selection_current_data(
       original,
@@ -248,7 +248,7 @@ test "virtual installation bytes preserve empty unrelated objects exactly at ori
   let (prepared, _, _, _) = target_selection_fixture(owner_cid=cid)
   let original = client_effect_target_selection_original(prepared)[0]
   let selected_observation =
-    #|{"update":true,"mappings":[{"target":"connector://crm/account","mappingRef":"mapping:crm.account.v1","mappingCid":"sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283","update":true}]}
+    #|{"update":true,"mappings":[{"target":"connector://crm/account","mappingRef":"mapping:crm.account.v1","mappingCid":"sha256:8c1c3c78280b6872d218eac9dc46d8feb08d9617e8ac19b73370f2194399beb1","update":true}]}
   let compact = "[" + selected_observation + ",{}]"
   let full_member = selected_observation.replace(
     old="{\"update\":true",
@@ -415,7 +415,7 @@ test "original DATA Owner checks opaque prepared occurrence installation generat
     target_original_quote(wire) +
     "}"
   let mappings =
-    #|[{"target":"connector://crm/account","mappingRef":"mapping:crm.account.v1","mappingCid":"sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283","update":true}]
+    #|[{"target":"connector://crm/account","mappingRef":"mapping:crm.account.v1","mappingCid":"sha256:8c1c3c78280b6872d218eac9dc46d8feb08d9617e8ac19b73370f2194399beb1","update":true}]
   let observations = "[{\"installation\":" +
     installation +
     ",\"update\":true,\"mappings\":" +
@@ -445,7 +445,7 @@ test "original DATA Owner checks opaque prepared occurrence installation generat
     )
   }
   let members =
-    #|[{"stage_index":0,"effect_id":"save","target_ref":"connector://crm/account","mapping_ref":"mapping:crm.account.v1","mapping_cid":"sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283"}]
+    #|[{"stage_index":0,"effect_id":"save","target_ref":"connector://crm/account","mapping_ref":"mapping:crm.account.v1","mapping_cid":"sha256:8c1c3c78280b6872d218eac9dc46d8feb08d9617e8ac19b73370f2194399beb1"}]
   assert_true(
     client_effect_target_selection_members_current(original, prepared, members),
   )

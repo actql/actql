@@ -164,7 +164,10 @@ const namedBindings = [{
     "src/run_publication_host/client_effect_serialized_infer_wbtest.mbt",
     "src/run_publication_host/client_serialization_effect_branch_wbtest.mbt",
     "src/run_publication_host/client_serialization_retained_task_wbtest.mbt",
-    "src/run_publication_host/client_serialization_whole_captured_input_wbtest.mbt"
+    "src/run_publication_host/client_serialization_whole_captured_input_wbtest.mbt",
+    "src/run_publication_host/client_local_assertion_normalization_wbtest.mbt",
+    "src/run_publication_host/client_local_dedupe_normalization_wbtest.mbt",
+    "src/run_publication_host/client_local_group_normalization_wbtest.mbt"
   ]
 }, {
   owner: 'src/run_publication_host/client_effect_source_request_binding_wbtest.mbt',
