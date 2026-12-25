@@ -107,22 +107,9 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
     ),
     (
       installed_http_source_profile_version("notion"),
-      {
-        name: "notion",
-        site_version: "actql-installed-notion-site/0.1",
-        site_fields: [],
-        connection: ConnectorId,
-        keyless_resource: None,
-        node_discovery: false,
-        selected_files: None,
-        reader: Custom(Configured, (adoption, _) => {
-          @local.admit_installed_declared_http_list(
-            adoption,
-            @notion.notion_users_http_list(),
-            (),
-          ).map(@local.installed_http_source_admission)
-        }),
-      },
+      declared_rest_source_registration("notion", () => {
+        Ok(@notion.notion_users_rest_list())
+      }),
     ),
     (
       installed_http_source_profile_version("salesforce"),

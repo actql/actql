@@ -24,8 +24,6 @@ const users=[
 const rows=[{id:'bot-two',name:'東京',type:'bot',email:null},
   {id:'partial-three',name:null,type:null,email:null},
   {id:'person-one',name:'e\u0301',type:'person',email:'first@example.invalid'}];
-const targets=['/v1/users?page_size=2',
-  '/v1/users?page_size=1&start_cursor=next%20e%CC%81%2B%E6%9D%B1%E4%BA%AC'];
 
 export function notionUsersProgram(connectorId: string){
   return {version:'actql/0.1',id:'notion-users-read',stages:[{id:'read',
@@ -35,7 +33,9 @@ export function notionUsersProgram(connectorId: string){
     results:{rows:{from:{stage:'read',result:'rows'}}}};
 }
 
-export function notionUsersProvider(){
+export function notionUsersProvider(pageSizes: readonly [number, number] = [2, 1]){
+  const targets = [`/v1/users?page_size=${pageSizes[0]}`,
+    `/v1/users?page_size=${pageSizes[1]}&start_cursor=next%20e%CC%81%2B%E6%9D%B1%E4%BA%AC`];
   const requests: Request[]=[];
   return Object.freeze({
     targets: Object.freeze([...targets]),

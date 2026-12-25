@@ -20,8 +20,9 @@ fn notion_read_fixture(wire : String) -> @decode.Cursor {
 ///|
 test "Notion admits bounded installed users and issues the original version and cursor" {
   let input = notion_read_fixture(notion_profile_fixture)
-  let definition = notion_users_http_list()
-  let original = @local.admit_installed_declared_http_list(
+  let definition = notion_users_rest_list()
+  assert_eq(definition.origin, "https://api.notion.com")
+  let original = @local.admit_installed_rest_list(
     {
       profile: @local.installed_http_source_profile(input),
       origin: "https://127.0.0.1:12345",
@@ -31,7 +32,6 @@ test "Notion admits bounded installed users and issues the original version and 
       fund: (_, _) => true,
     },
     definition,
-    (),
   ).unwrap()
   assert_eq(original.operations.length(), 1)
   assert_eq(original.operations[0].name, "notion:users:list")
@@ -44,7 +44,7 @@ test "Notion admits bounded installed users and issues the original version and 
   let excessive = notion_read_fixture(
     notion_profile_fixture.replace(old="\"perPage\":2", new="\"perPage\":101"),
   )
-  guard @local.admit_installed_declared_http_list(
+  guard @local.admit_installed_rest_list(
       {
         profile: @local.installed_http_source_profile(excessive),
         origin: "https://127.0.0.1:12345",
@@ -54,7 +54,6 @@ test "Notion admits bounded installed users and issues the original version and 
         fund: (_, _) => true,
       },
       definition,
-      (),
     )
     is Err(Limits) else {
     fail("The original provider page limit was not applied at admission")

@@ -18,12 +18,12 @@ fn read_users(
   key_bytes~ : Int32 = 64,
 ) -> Result[@list.Page, @list.ListIssue] {
   @list.read_response(
-    notion_user_list_definition(),
+    notion_users_rest_list().list,
     (),
     body,
     bound,
     max_key_text_bytes=Some(key_bytes),
-    provider_page_limit=Some(notion_user_list_page_size_limit()),
+    provider_page_limit=notion_users_rest_list().page_limit,
   )
 }
 
@@ -64,7 +64,7 @@ test "Notion original user variants Unicode and field order survive checked proj
   assert_eq(
     @list.rows_wire(
       page,
-      @list.column_names(notion_user_list_definition())[:],
+      @list.column_names(notion_users_rest_list().list)[:],
       4096,
       100,
       8,
@@ -91,7 +91,7 @@ test "Notion nullable absence preserves withheld email without manufacturing use
   assert_eq(
     @list.rows_wire(
       page,
-      @list.column_names(notion_user_list_definition())[:],
+      @list.column_names(notion_users_rest_list().list)[:],
       4096,
       100,
       8,
@@ -251,11 +251,11 @@ test "Notion schema and output budgets are owned contracts not caller-selected c
   )
   assert_eq(@list.rows_wire(page, ["id"][:], 1, 20, 8), Err(BudgetExceeded))
   assert_eq(
-    @list.schema_wire(notion_user_list_definition(), 2048, 100, 8).unwrap(),
+    @list.schema_wire(notion_users_rest_list().list, 2048, 100, 8).unwrap(),
     "{\"email\":{\"nullable\":true,\"type\":\"string\"},\"id\":{\"nullable\":false,\"type\":\"string\"},\"name\":{\"nullable\":true,\"type\":\"string\"},\"type\":{\"nullable\":true,\"type\":\"string\"}}",
   )
   assert_eq(
-    @list.schema_wire(notion_user_list_definition(), 1, 100, 8),
+    @list.schema_wire(notion_users_rest_list().list, 1, 100, 8),
     Err(BudgetExceeded),
   )
 }
@@ -287,7 +287,7 @@ test "Notion rows use the single exact bounded writer" {
 ///|
 test "Notion user key declaration matches the original checked id inventory" {
   assert_eq(
-    @list.facts_wire(notion_user_list_definition()),
+    @list.facts_wire(notion_users_rest_list().list),
     "{\"relation_keys\":{\"candidate_keys\":[[\"id\"]]}}",
   )
 }

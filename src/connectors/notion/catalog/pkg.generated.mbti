@@ -188,11 +188,7 @@ pub fn notion_read_source_selection_id(NotionReadSourceSelection) -> String
 
 pub fn notion_read_source_selection_matches(NotionReadSourceSelection, NotionDatabaseReadDeclaration, NotionDatabaseCatalog) -> Bool
 
-pub fn notion_user_list_definition() -> @declared_list.ListSpec[Unit]
-
-pub fn notion_user_list_page_size_limit() -> Int32
-
-pub fn notion_user_list_version_header() -> (String, String)
+pub fn notion_users_rest_list() -> @declared_list.RestListDefinition
 
 pub fn prepare_notion_date_range_property_write(NotionDataSourceCatalog, Int32, @value_admission.CheckedValue, @value_admission.CheckedValue, NotionPropertyWriteLimits) -> Result[NotionPropertyWrite, NotionPropertyWriteIssue]
 

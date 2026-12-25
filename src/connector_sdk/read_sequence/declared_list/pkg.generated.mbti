@@ -244,6 +244,7 @@ pub(all) struct RestListDefinition {
   resource_kind : String
   list : ListSpec[Unit]
   page_limit : Int32?
+  version_header : (String, String)?
 }
 
 #derive(Eq, @debug.Debug)

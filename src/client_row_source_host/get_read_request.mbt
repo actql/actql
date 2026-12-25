@@ -56,46 +56,6 @@ priv suberror GetReadStop {
 }
 
 ///|
-fn get_read_header(
-  name : String,
-  value : String,
-  limits : RowSourceGetReadLimits,
-) -> Bool {
-  if !name.has_suffix("version") ||
-    @scalar.admit_utf8_length(name, limits.max_header_name_bytes) is Err(_) ||
-    value.is_empty() ||
-    value.has_prefix(" ") ||
-    value.has_suffix(" ") ||
-    @scalar.admit_utf8_length(value, limits.max_header_value_bytes) is Err(_) {
-    return false
-  }
-  let mut segment = 0
-  for index in 0..<name.length() {
-    let c = name[index]
-    if c == '-' {
-      if segment == 0 {
-        return false
-      }
-      segment = 0
-    } else if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
-      segment += 1
-    } else {
-      return false
-    }
-  }
-  if segment != 7 {
-    return false
-  }
-  for index in 0..<value.length() {
-    let c = value[index]
-    if c < ' ' || c > '~' {
-      return false
-    }
-  }
-  true
-}
-
-///|
 fn get_read_text(
   object : @decode.ObjectView,
   name : String,
@@ -206,7 +166,12 @@ pub fn admit_row_source_get_definition(
       check_get_read_page_size(query, cursor_parameter, parameter, limit)
     }
     if version_header is Some((name, value)) &&
-      !get_read_header(name, value, limits) {
+      !@http.rest_version_header_valid(
+        name,
+        value,
+        limits.max_header_name_bytes,
+        limits.max_header_value_bytes,
+      ) {
       raise GetReadStop(InvalidHeader)
     }
     check_get_read_query_width(query, cursor_parameter, page_size, limits)
@@ -310,7 +275,12 @@ pub fn admit_row_source_get_read(
       }
       let name = get_read_text(header, "name")
       let value = get_read_text(header, "value")
-      if !get_read_header(name, value, limits) {
+      if !@http.rest_version_header_valid(
+          name,
+          value,
+          limits.max_header_name_bytes,
+          limits.max_header_value_bytes,
+        ) {
         raise GetReadStop(InvalidHeader)
       }
       Some((name, value))

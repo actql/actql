@@ -178,3 +178,71 @@ for (const permitted of [true, false]) {
     scratch.passed();
   });
 }
+
+test('Notion adopts the documented connection and preserves its original Result for the CLI', async t => {
+  const documentation = await readFile(new URL('../../../../docs/connectors/notion.md', import.meta.url), 'utf8');
+  const setup = documentation.split('## Setup\n')[1]?.match(/```json\n([\s\S]+?)```/u);
+  assert(setup);
+  const {notion: connection} = JSON.parse(`{${setup[1]}}`);
+  assert.equal(connection.connector, 'notion');
+  const variable = connection.credentials.token.env;
+  assert.equal(variable, 'NOTION_TOKEN');
+  const token = 'notion-project-secret';
+  const previous = process.env[variable];
+  process.env[variable] = token;
+  t.after(() => {
+    if (previous === undefined) delete process.env[variable];
+    else process.env[variable] = previous;
+  });
+
+  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-notion-project-',
+    label: 'Notion documented connection'});
+  const directory = join(scratch.path, 'store');
+  const scan = notionUsersProvider([100, 100]);
+  const provider = await openHttpsExchangeFixture(t, {
+    credential: {name: 'authorization', value: `Bearer ${token}`},
+    routes: [{method: 'GET', pathname: '/v1/users', handle(request) {
+      assert(request.authorized && request.path);
+      assert.equal(request.headers['notion-version'], '2026-03-11');
+      const reply = scan.handle({method: 'GET', target: request.path});
+      return {status: reply.statusCode, body: JSON.parse(reply.body)};
+    }}],
+  });
+  t.after(() => scratch.close());
+  await Promise.all([
+    writeFile(join(scratch.path, 'actql.config.json'), JSON.stringify({
+      version: 'actql-config/0.1', state_dir: './store', connectors: './connectors.json',
+    }), {mode: 0o600, flag: 'wx'}),
+    writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
+      version: 'actql-connectors/0.1',
+      connections: {notion: {...connection, api_origin: provider.origin, ca_path: provider.caPath}},
+    }), {mode: 0o600, flag: 'wx'}),
+  ]);
+  const native = (...args: string[]) => invoke(process.execPath, [cli, '--mode', 'local', ...args],
+    {cwd: scratch.path, timeout: 30_000, maxBuffer: 64 * 1024});
+  await native('adopt');
+  assert.deepEqual(provider.seen(), []);
+
+  const result = 'users';
+  let runId: string;
+  {
+    await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory}});
+    const submissionRef = client.newSubmission({nonce: 'notion-project-users'});
+    const execution = await client.startSource(
+      'SELECT id, name, type, email FROM notion.users ORDER BY id |> RESULT users',
+      {format: 'sql', submissionRef});
+    const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    assertSucceeded(state);
+    assert(state.run_id);
+    runId = state.run_id;
+    scan.assertRows(await execution.result(result).all());
+  }
+  scan.assertRequests(provider.seen());
+  const cold = native('result', runId, '--result', result, '--format', 'jsonl');
+  assert(cold.child.pid);
+  assert.notEqual(cold.child.pid, process.pid);
+  scan.assertRows((await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line)));
+  assert.equal(provider.seen().length, 2);
+  scratch.passed();
+});

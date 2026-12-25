@@ -81,25 +81,21 @@ Operations:
 
 ## Setup
 
+Add this connection under `connections` in `connectors.json` and adopt the
+project with the CLI.
+
 ```json
 "notion": {
   "connector": "notion",
-  "databases": {
-    "tasks": {"id": "a1b2c3d4-…", "unique": "external_id"},
-    "accounts": "e5f6a7b8-…"
-  },
-  "credentials": {"integration_token": {"env": "NOTION_TOKEN"}}
+  "credentials": {"token": {"env": "NOTION_TOKEN"}}
 }
 ```
 
-Create an internal integration in Notion and share each database and page
-tree with it; an integration sees only what has been shared. The `databases`
-map gives each database id a name to use in Programs and, optionally, the
-property that is unique for `UPSERT`. Reading needs the integration's read
-content capability; writing needs insert and update content; `notion.users`
-needs read user information. On ActQL Cloud a public Notion integration is
-offered through hosted OAuth where approved; the same internal integration
-token works there too.
+Create an internal Notion integration and give it the read user information
+capability for `notion.users`. The Host uses the integration token when the
+adopted Account permits the read. Database aliases and the database write
+operations above are planned. See [Configuration files](../reference/configuration.md)
+for adoption and credential reference options.
 
 ## Capabilities and pushdown
 

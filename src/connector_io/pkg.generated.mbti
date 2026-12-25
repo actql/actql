@@ -108,6 +108,8 @@ pub fn rest_next_position(RestPagination, RestPagePosition, @decode_core.Cursor,
 
 pub fn rest_request_text_valid(String, Bool) -> Bool
 
+pub fn rest_version_header_valid(String, String, Int32, Int32) -> Bool
+
 pub fn retry_after_delay_ms(Array[CredentialObservedHeader], Int64) -> Int64?
 
 pub fn valid_credential_request_bytes(Method, Int32, Int32) -> Bool

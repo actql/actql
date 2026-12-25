@@ -1,25 +1,71 @@
 {
   "version": "actql-rest-connector/0.1",
-  "resource": "users",
-  "operation": "notion:users:list",
-  "read": {
-    "method": "GET",
-    "path": "/v1/users",
-    "pageSize": {"parameter": "page_size", "limit": 100},
-    "versionHeader": {"name": "notion-version", "value": "2026-03-11"}
+  "id": "notion",
+  "origin": "https://api.notion.com",
+  "auth": {
+    "kind": "bearer"
   },
-  "pagination": {
-    "kind": "cursor",
-    "items": ["results"],
-    "next": ["next_cursor"],
-    "parameter": "start_cursor",
-    "flag": ["has_more"]
-  },
-  "fields": [
-    {"name": "id", "type": "string", "nullable": false, "at": ["id"]},
-    {"name": "name", "type": "string", "nullable": true, "at": ["name"]},
-    {"name": "type", "type": "string", "nullable": true, "at": ["type"]},
-    {"name": "email", "type": "string", "nullable": true, "derived": true}
-  ],
-  "uniqueKey": "id"
+  "connection": {},
+  "sources": {
+    "users": {
+      "resourceKind": "notion_users",
+      "operation": "notion:users:list",
+      "read": {
+        "method": "GET",
+        "path": "/v1/users",
+        "versionHeader": {
+          "name": "notion-version",
+          "value": "2026-03-11"
+        },
+        "sizeParameter": "page_size"
+      },
+      "pagination": {
+        "kind": "cursor",
+        "items": [
+          "results"
+        ],
+        "next": [
+          "next_cursor"
+        ],
+        "parameter": "start_cursor",
+        "flag": [
+          "has_more"
+        ],
+        "pageLimit": 100
+      },
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "nullable": false,
+          "at": [
+            "id"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "nullable": true,
+          "at": [
+            "name"
+          ]
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "nullable": true,
+          "at": [
+            "type"
+          ]
+        },
+        {
+          "name": "email",
+          "type": "string",
+          "nullable": true,
+          "derived": true
+        }
+      ],
+      "uniqueKey": "id"
+    }
+  }
 }

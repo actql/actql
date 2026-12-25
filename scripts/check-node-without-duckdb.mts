@@ -25,7 +25,6 @@ for (const path of [
   'scripts',
   'packages/client-wire',
   'package.json',
-  'src/connectors/notion/user-list-request.json',
   'src/connectors/slack/conversations-list.json',
 ]) {
   const destination = join(isolated,path);

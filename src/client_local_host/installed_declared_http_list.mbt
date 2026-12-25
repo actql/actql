@@ -114,6 +114,10 @@ pub fn admit_installed_rest_list(
   adoption : InstalledHttpSourceAdoption,
   selected : @list.RestListDefinition,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  let request_headers = [("accept", "application/json")]
+  if selected.version_header is Some(header) {
+    request_headers.push(header)
+  }
   admit_installed_declared_http_list(
     adoption,
     {
@@ -123,7 +127,7 @@ pub fn admit_installed_rest_list(
       authentication: @http.rest_bearer_auth(),
       list: selected.list,
       max_page_size: selected.page_limit,
-      request_headers: [("accept", "application/json")],
+      request_headers,
       response_headers: [],
     },
     (),

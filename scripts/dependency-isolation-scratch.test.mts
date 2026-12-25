@@ -56,7 +56,6 @@ export function adaptSharedHostRuntime(source) {
     mkdirSync(join(checkout, 'adapters/host-node'), {recursive: true});
     writeFileSync(join(checkout, 'adapters/host-node/ordinary-node-resource-runtime.cjs'), 'module.exports = true;');
     for (const [path, resource] of [
-      ['src/connectors/notion/user-list-request.json', 'users'],
       ['src/connectors/slack/conversations-list.json', 'conversations'],
     ]) {
       mkdirSync(join(checkout, path, '..'), {recursive: true});
@@ -83,7 +82,6 @@ for (const pkg of ['node_host_conformance', 'connectors_builtin_node', 'platform
 if (readFileSync('_build/native/directory-original.json', 'utf8') !== 'native Files build evidence') {
   throw new Error('missing isolated native Files build');
 }
-assert.deepEqual(JSON.parse(readFileSync('src/connectors/notion/user-list-request.json', 'utf8')), {resource: 'users'});
 assert.deepEqual(JSON.parse(readFileSync('src/connectors/slack/conversations-list.json', 'utf8')), {resource: 'conversations'});
 writeFileSync('diagnostic', 'node evidence');
 ${mode === 'failed' ? "throw new Error('original isolation child failure');" : ''}`);

@@ -10,3 +10,7 @@ import {
   "actql/actql/sha256" @sha,
   "moonbitlang/core/encoding/utf8",
 }
+
+import {
+  "actql/actql/client_local_host" @local,
+} for "wbtest"

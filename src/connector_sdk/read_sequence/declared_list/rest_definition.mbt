@@ -7,6 +7,7 @@ pub(all) struct RestListDefinition {
   resource_kind : String
   list : ListSpec[Unit]
   page_limit : Int32?
+  version_header : (String, String)?
 }
 
 ///|
@@ -140,9 +141,9 @@ fn rest_definition_get(
   value : @decode.Cursor,
   operation : String,
   cursor : String?,
-) -> RequestSpec raise InvalidRestList {
+) -> (RequestSpec, (String, String)?) raise InvalidRestList {
   guard @decode.closed_object(value, [
-      "method", "path", "fixed", "sizeParameter",
+      "method", "path", "fixed", "sizeParameter", "versionHeader",
     ])
     is Ok(read) &&
     rest_definition_text(read, "method", InvalidRequest) == "GET" else {
@@ -184,7 +185,26 @@ fn rest_definition_get(
       query.push((name, value))
     }
   }
-  { path, operation, fixed: query, size_arg: size, cursor_arg: cursor, }
+  let version_header = @decode.lookup(read, "versionHeader").map(value => {
+    guard @decode.closed_object(value, ["name", "value"]) is Ok(header) else {
+      raise InvalidRestList(InvalidRequest)
+    }
+    let name = rest_definition_text(header, "name", InvalidRequest)
+    let value = rest_definition_text(header, "value", InvalidRequest)
+    guard @http.rest_version_header_valid(
+      name,
+      value,
+      64,
+      @http.CREDENTIAL_MAX_HEADER_VALUE_BYTES,
+    ) else {
+      raise InvalidRestList(InvalidRequest)
+    }
+    (name, value)
+  })
+  (
+    { path, operation, fixed: query, size_arg: size, cursor_arg: cursor, },
+    version_header,
+  )
 }
 
 ///|
@@ -330,7 +350,7 @@ pub fn admit_rest_list_definition(
     let (rows_at, cursor, cursor_arg, page_limit) = rest_definition_pagination(
       rest_definition_required(source, "pagination", InvalidPagination),
     )
-    let request = rest_definition_get(
+    let (request, version_header) = rest_definition_get(
       rest_definition_required(source, "read", InvalidRequest),
       operation,
       cursor_arg,
@@ -353,6 +373,7 @@ pub fn admit_rest_list_definition(
       origin,
       resource_kind,
       page_limit,
+      version_header,
       list: {
         resource,
         request,

@@ -78,3 +78,45 @@ pub fn rest_get_path_valid(path : String, bound : Int32) -> Bool {
   }
   true
 }
+
+///|
+pub fn rest_version_header_valid(
+  name : String,
+  value : String,
+  max_name_bytes : Int32,
+  max_value_bytes : Int32,
+) -> Bool {
+  if !name.has_suffix("version") ||
+    reserved_credential_header(name) ||
+    name.length() > max_name_bytes ||
+    value.is_empty() ||
+    value.has_prefix(" ") ||
+    value.has_suffix(" ") ||
+    value.length() > max_value_bytes {
+    return false
+  }
+  let mut segment = 0
+  for index in 0..<name.length() {
+    let c = name[index]
+    if c == '-' {
+      if segment == 0 {
+        return false
+      }
+      segment = 0
+    } else if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+      segment += 1
+    } else {
+      return false
+    }
+  }
+  if segment != 7 {
+    return false
+  }
+  for index in 0..<value.length() {
+    let c = value[index]
+    if c < ' ' || c > '~' {
+      return false
+    }
+  }
+  true
+}

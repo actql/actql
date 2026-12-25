@@ -8,16 +8,18 @@
   },
   "acquisition": {
     "moonbit": {
-      "package": "host",
-      "kind": "list",
-      "factory": "notion_users_http_list",
-      "listAssets": [
-        {
-          "input": "user-list-request.json",
-          "name": "notion_users_list",
-          "output": "users_list"
-        }
-      ]
+      "package": "catalog",
+      "kind": "rest",
+      "definition": "notion_users_rest_list"
     }
+  },
+  "moonbitData": {
+    "package": "catalog",
+    "declarations": {
+      "notion_users_original": "user-list-request.json"
+    },
+    "original": [
+      "notion_users_original"
+    ]
   }
 }

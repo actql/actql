@@ -1,20 +1,16 @@
 ///|
-pub fn notion_user_list_definition() -> @list.ListSpec[Unit] {
-  let list = notion_users_list(
-    notion_user_email,
-    check_row=Some(check_notion_user),
-  )
-  { ..list, check_page: Some((_, root) => check_notion_users_envelope(root)), }
-}
-
-///|
-pub fn notion_user_list_version_header() -> (String, String) {
-  notion_users_list_version_header
-}
-
-///|
-pub fn notion_user_list_page_size_limit() -> Int32 {
-  notion_users_list_page_limit
+pub fn notion_users_rest_list() -> @list.RestListDefinition {
+  let selected = @list.admit_rest_list_definition(
+    @utf8.encode(notion_users_original),
+    resource="users",
+    derived=name => if name == "email" { Some(notion_user_email) } else { None },
+  ).unwrap()
+  let list = {
+    ..selected.list,
+    check_page: Some((_, root) => check_notion_users_envelope(root)),
+    check_row: Some(check_notion_user),
+  }
+  { ..selected, list, }
 }
 
 ///|

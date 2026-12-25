@@ -18,13 +18,12 @@ type LocalContribution = ReturnType<typeof localStrategyContribution> & {finish?
 
 test('declared lists reserve cursor parameters and accept only typed projection slots', () => {
   const read = (path: string) => admitDeclaredList(JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')));
-  const notion = read('../src/connectors/notion/user-list-request.json');
   const slack = read('../src/connectors/slack/conversations-list.json');
-  assert(notion.pagination.kind === 'cursor' && slack.pagination.kind === 'cursor');
-  assert.deepEqual(notion.pagination.flag, ['has_more']);
+  assert(slack.pagination.kind === 'cursor');
   assert.equal(slack.pagination.flag, undefined);
+  const cursorParameter = slack.pagination.parameter;
   assert.throws(() => admitDeclaredList({
-    ...notion, read: {...notion.read, fixed: [['start_cursor', 'replacement']]},
+    ...slack, read: {...slack.read, fixed: [[cursorParameter, 'replacement']]},
   }), /InvalidDeclaredListSourceDefinition/u);
   assert.throws(() => admitDeclaredList({
     ...slack, fields: [...slack.fields, {name: 'unsupported', type: 'string', nullable: true, derived: 'someFunction()'}],
