@@ -138,6 +138,25 @@ fn InstalledJsonSourceReaderLimits::within(self : Self, max : Self) -> Bool {
 }
 
 ///|
+fn installed_json_source_response_count(
+  rows : Int32,
+  page_rows : Int32,
+  additional_responses : Int32,
+) -> Int32? {
+  guard rows > 0 && page_rows > 0 && additional_responses >= 0 else {
+    return None
+  }
+  let pages = (rows.to_int64() + page_rows.to_int64() - 1L) /
+    page_rows.to_int64()
+  let requests = pages + additional_responses.to_int64()
+  if requests <= 2147483647L {
+    Some(requests.to_int())
+  } else {
+    None
+  }
+}
+
+///|
 /// The selected standard JSON Source implementation's codec rejection bounds.
 /// Metadata responses are declared by the installed sequence; the checked
 /// original Run still owns real attempts, transfer and preparation admission.
@@ -161,17 +180,15 @@ pub fn installed_json_source_reader_policy(
     is Some(rows) else {
     return None
   }
-  // The Site issuer bounds uses independently of materialized rows.
-  let site_uses = 10000L
-  let pages = (rows.to_int64() + page_rows.to_int64() - 1L) /
-    page_rows.to_int64()
-  if metadata_responses.to_int64() >= site_uses {
+  guard installed_json_source_response_count(
+      rows, page_rows, metadata_responses,
+    )
+    is Some(requests) else {
     return None
   }
-  let requests = Int64::min(site_uses, pages + metadata_responses.to_int64())
   let total = Int64::min(
     client_local_joint_byte_ceiling(),
-    requests * max_response_bytes.to_int64(),
+    requests.to_int64() * max_response_bytes.to_int64(),
   )
   let cursor_bytes = 4L * pointer_units.to_int64()
   let target = origin_units.to_int64() +
@@ -189,7 +206,7 @@ pub fn installed_json_source_reader_policy(
       response_depth: effect.effects.max_admission_depth,
       page_rows,
       max_rows: rows,
-      quoted_responses: requests.to_int(),
+      quoted_responses: requests,
       page_size: page_rows,
       cursor_bytes,
       identity_bytes: program.checking.compilation.values.text_bytes,

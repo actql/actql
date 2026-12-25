@@ -36,6 +36,7 @@ test "standard Source profile separates page width from whole-read budgets" {
   ).unwrap()
   let without = installed_json_source_reader_profile(0, 20).unwrap()
   let selected = installed_json_source_reader_profile(3, 20).unwrap()
+  let pages = (rows + 99) / 100
   assert_eq(selected, [
     1000000,
     client_local_joint_byte_ceiling().to_int(),
@@ -43,7 +44,7 @@ test "standard Source profile separates page width from whole-read budgets" {
     64,
     100,
     rows,
-    10000,
+    pages + 3,
     100,
     4000000,
     1000000,
@@ -64,7 +65,7 @@ test "standard Source profile separates page width from whole-read budgets" {
   assert_eq(selected[1], without[1])
   assert_eq(selected[4], without[4])
   assert_eq(selected[5], without[5])
-  assert_eq(selected[6], without[6])
+  assert_eq(selected[6], without[6] + 3)
   assert_eq(
     installed_json_source_reader_profile(3, 21).unwrap()[10] - selected[10],
     1,
@@ -85,7 +86,9 @@ test "standard Source profile separates page width from whole-read budgets" {
 test "standard Source profile refuses invalid counts and overflow without clipping" {
   assert_true(installed_json_source_reader_profile(-1, 20) is None)
   assert_true(installed_json_source_reader_profile(3, -1) is None)
-  assert_true(installed_json_source_reader_profile(10000, 20) is None)
+  let without = installed_json_source_reader_policy(0, 20).unwrap().limits
+  let selected = installed_json_source_reader_policy(10000, 20).unwrap().limits
+  assert_eq(selected.quoted_responses, without.quoted_responses + 10000)
   assert_true(installed_json_source_reader_profile(2147483647, 20) is None)
   assert_true(installed_json_source_reader_profile(3, 2147483647) is None)
 }

@@ -19,8 +19,13 @@ fn installed_declared_http_list_limits(
     let page_size = max_page_size.map_or(size.page_size, maximum => {
       Int32::min(size.page_size, maximum)
     })
-    let size = { ..size, page_size, }
     let limits = policy.limits
+    let requests = if followups {
+      size.requests
+    } else {
+      limits.quoted_responses
+    }
+    let size = { ..size, page_size, requests, }
     return Ok(
       installed_declared_http_list_dimensions(
         size,
@@ -120,7 +125,7 @@ pub fn[B] admit_installed_declared_http_list(
   }
   guard profile.dimensions is Some(size) &&
     installed_json_source_reader_policy(
-      if profile.default_policy is None && followup is Some(_) {
+      if followup is Some(_) {
         size.rows
       } else {
         0

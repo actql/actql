@@ -309,3 +309,29 @@ test "omitted HTTP Source limits accept more than one page of materialized rows"
   assert_eq(second_page.row_keys, Some(["100"]))
   assert_true(second_capacity.retained_bytes > first_capacity.retained_bytes)
 }
+
+///|
+test "omitted HTTP Source limits reserve one detail per admitted row" {
+  let profile = installed_http_source_profile(http_source_site_fixture("1", ""))
+  let size = profile.dimensions.unwrap()
+  let list = installed_declared_http_list_limits(
+    profile,
+    size,
+    None,
+    false,
+    false,
+  ).unwrap()
+  let details = installed_declared_http_list_limits(
+    profile,
+    size,
+    None,
+    false,
+    true,
+  ).unwrap()
+  assert_eq(list.quoted_responses, size.pages)
+  assert_eq(details.quoted_responses, size.requests)
+  assert_eq(size.requests, size.pages + size.rows)
+  assert_eq(list.max_rows, details.max_rows)
+  assert_eq(list.page_size, details.page_size)
+  assert_true(details.quoted_responses > 10000)
+}

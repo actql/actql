@@ -276,14 +276,21 @@ pub fn installed_http_source_profile(
     None => installed_http_source_dimensions(original)
     Some(policy) => {
       let limits = policy.limits
-      Some({
+      // The original Host budget can cover a response for each admitted
+      // detail row as well as the list pages. The selected reader still
+      // accounts for its own sequence, row and received byte limits.
+      installed_json_source_response_count(
+        limits.max_rows,
+        limits.page_size,
+        limits.max_rows,
+      ).map(requests => {
         response_bytes: limits.response_bytes,
         response_nodes: limits.response_nodes,
         response_depth: limits.response_depth,
         total_response_bytes: limits.total_response_bytes,
         rows: limits.max_rows,
         pages: limits.quoted_responses,
-        requests: limits.quoted_responses,
+        requests,
         page_size: limits.page_size,
         request_bytes: @http.CREDENTIAL_MAX_REQUEST_BYTES,
         value_nodes: limits.value_nodes,
