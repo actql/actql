@@ -446,12 +446,8 @@ pub fn object_collection_mapping_construction_capacity(
       limits,
     )
     is Some(pipeline) &&
-    // Only these five native fields escape collection_identity.mbt::
-    // prepare_object_collection_binding: installation_cid, target_ref,
-    // identity_wire, identity_cid, resource_wire. No Catalog/declaration field.
-    // gcs-collection-target.mjs retains that binding in WeakMap {moon,binding};
-    // its target borrows the three exported Strings. The installed projection
-    // adds {target,mappingWires:[mapping]} and no parsed Mapping/Catalog tree.
+    // Cover the authored collection, its adopted binding, and the Mapping
+    // projection while their original Catalog data is still retained.
     @shape.collection_construction_extent({
       records: 4L,
       record_references: 12L,

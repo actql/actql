@@ -31,16 +31,17 @@ const before = '{"bucket":"bucket","name":"in/é%2F.csv","generation":"90071992
 const cid = (value: string) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 const terminalStates = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 
-async function publicationOriginal(siteProfilePath: string, accountConfigurationWire: string, sourceSite?: object) {
+async function publicationOriginal(siteProfilePath: string, accountConfigurationWire: string, withSource = false) {
   const sourceProfile = {
     version: 'actql-installed-gcs-source/0.1', connectorId: 'exports', project: 'project', bucket: 'bucket',
     prefix: 'in/', mediaType: 'text/csv', siteProfilePath, accountConfigurationWire,
     limits: {...gcsFixtureReadLimits},
   };
-  const {declaration, declared} = restoreGcsSourceDeclaration(common, sourceProfile, undefined, {includeObjects: true});
-  const uploaded = sourceSite === undefined ? undefined : gcsSourceFixtureData(gcs, declared, sourceProfile, sourceSite);
-  const declarationWire = uploaded?.wire ?? common.clientProgramRowSourceDeclarationJson(declaration);
-  const catalogCid = uploaded?.catalog.catalog_cid ?? declared.catalog_cid;
+  const uploaded = withSource ? gcsSourceFixtureData(common, sourceProfile) : undefined;
+  const published = uploaded?.catalog ??
+    restoreGcsSourceDeclaration(common, sourceProfile, undefined, {includeObjects: true}).declared;
+  const declarationWire = JSON.stringify(published);
+  const catalogCid = published.catalog_cid;
   const binding = prepareGcsObjectBinding(gcs, {kind: 'delete', bucket: 'bucket', prefix: 'in/', catalogCid,
     installationCid: cid('GCS publication construction'), contractCid: cid('GCS Mapping construction'),
     permissions: ['storage.objects.delete', 'storage.objects.get'],
@@ -152,7 +153,7 @@ async function installation(t: TestContext, {withSource = false} = {}) {
     tokenEnvironment: alias,
   };
   const {publication, mappingRef, publicationEvidenceCid, catalogCid, sourceProfile} =
-    await publicationOriginal(siteProfilePath, accountConfigurationWire, withSource ? site : undefined);
+    await publicationOriginal(siteProfilePath, accountConfigurationWire, withSource);
   const profile = checkInstalledGcsEffectProfile({version: 'actql-installed-gcs-effect/0.1',
     connectorId: 'exports', project: 'project', bucket: 'bucket', prefix: 'in/',
     siteProfilePath, publicationPath, accountConfigurationWire, publicationEvidenceCid, catalogCid});

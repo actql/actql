@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
-import {prepareGcsCollectionTarget, prepareGcsCollectionUploadBinding} from '../host/gcs-collection-target.mjs';
+import {gcsUploadBindingFixture} from './gcs-object-upload-binding.fixture.mjs';
 import {admitGcsUploadObservation, prepareOwnedGcsMultipartUpload, ownedGcsUploadBody,
   recheckOwnedGcsUpload, ownedGcsUploadResponseMatches, sendOwnedGcsUpload,
   readGcsUploadTarget, projectOwnedGcsUploadResponse} from '../site/gcs-owned-upload-request.mjs';
@@ -28,18 +28,11 @@ type PhysicalInvocation = Readonly<{
 type PhysicalPort = (invocation: PhysicalInvocation) => unknown;
 const token = (digit: string) => `sha256:${digit.repeat(64)}`;
 const metadata = Object.freeze({maxBytes: 8192, maxNodes: 100, maxDepth: 8, maxEntries: 4});
-const limits = Object.freeze({metadata, maxContentBytes: 32, maxBodyBytes: 2048,
-  maxPathBytes: 4096, maxIdentityBytes: 4096});
 const name = 'in/e\u0301%2F.bin';
 const content = () => Buffer.from([0, 255, 13, 10]);
 const contentCid = 'sha256:e9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be';
-function binding(extra: Partial<Parameters<typeof prepareGcsCollectionUploadBinding>[1]> = {}) {
-  const collection = prepareGcsCollectionTarget(moon, {project: 'project', bucket: 'bucket',
-    prefix: 'in/', targetRef: 'connector://exports/objects', resourceKind: 'file_collection',
-    catalogCid: token('a'), installationCid: token('b'), maxBytes: 8192, maxNodes: 100, maxDepth: 8});
-  return {collection, binding: prepareGcsCollectionUploadBinding(collection,
-    {commandCid: token('c'), permissions: ['storage.objects.create', 'storage.objects.delete',
-      'storage.objects.get'], ...limits, ...extra})};
+function binding(options: Pick<Parameters<typeof gcsUploadBindingFixture>[1], 'permissions'> = {}) {
+  return {binding: gcsUploadBindingFixture(moon, {...options, metadata})};
 }
 const absent = (original: unknown) => admitGcsUploadObservation(moon, original,
   {name, statusCode: 404, body: Buffer.from('{"error":{"code":404}}')});
@@ -169,9 +162,6 @@ test('real upload refuses copied frames and same DATA under another original bin
   assert.throws(() => ownedGcsUploadBody({...request}), {code: 'ForeignGcsUploadRequest'});
   assert.throws(() => ownedGcsUploadBody(request, second.binding), {code: 'GcsForeignUploadBinding'});
   assert.throws(() => prepare(second.binding, absent(first.binding)), {code: 'GcsForeignUploadBinding'});
-  assert.throws(() => prepareGcsCollectionUploadBinding({...first.collection},
-    {commandCid: token('c'), permissions: ['storage.objects.create'], ...limits}),
-  {code: 'ForeignGcsCollectionTarget'});
   const foreign = binding({permissions: ['different.permission']});
   const changed = prepare(foreign.binding, absent(foreign.binding));
   assert.deepEqual(ownedGcsUploadBody(changed), ownedGcsUploadBody(request));

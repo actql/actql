@@ -163,6 +163,8 @@ pub fn object_upload_response_matches(ObjectUploadBinding, ObjectUploadRequest, 
 
 pub fn object_upload_response_projection_json(ObjectUploadBinding, ObjectUploadRequest, Int32, Bytes, Int32) -> Result[String, ObjectUploadIssue]
 
+pub fn prepare_gcs_source_catalog(@client_local_host.InstalledHttpSourceProfile, (Int64, Int64) -> Bool) -> Result[(GcsAdoptedReadCatalog, @client_local_host.InstalledHttpSourceDimensions), @client_local_host.InstalledHttpSourceInstallationIssue]
+
 pub fn prepare_gcs_versioned_content_target(String, String, String, String, Int32) -> GcsVersionedContentTarget?
 
 pub fn prepare_object_collection_binding(String, String, String, String, String, String, String, ObjectCollectionLimits) -> Result[ObjectCollectionBinding, ObjectCollectionIssue]
@@ -222,6 +224,7 @@ pub struct GcsAdoptedReadCatalog {
 pub fn GcsAdoptedReadCatalog::check_file_locator(Self, @connector_read.KeyedFileContentKey, String) -> Bool
 pub fn GcsAdoptedReadCatalog::file_reference(Self, String) -> @json.Json?
 pub fn GcsAdoptedReadCatalog::prepare_upload_collection(Self, String, (Int64, Int64) -> Bool) -> GcsAdoptedUploadCollection?
+pub fn GcsAdoptedReadCatalog::upload_publication_data(Self, (Int64, Int64) -> Bool) -> (String, String)?
 
 pub struct GcsAdoptedUploadCollection {
   binding : ObjectCollectionBinding

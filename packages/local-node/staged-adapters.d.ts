@@ -223,6 +223,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientProgramGcsCollectionMappingConstructionCapacity(declared_wire: string, project_units:
     number, bucket_units: number, prefix_units: number, target_ref_units: number, connector_units: number,
     max_bytes: number, max_nodes: number, max_depth: number): unknown;
+  export function clientProgramGcsSourcePublicationData(profile: string): string | undefined;
   export function clientProgramGcsUploadCatalogConstructionCapacity(declared_wire: string, connector_units:
     number, max_bytes: number, max_nodes: number, max_depth: number): unknown;
   export function clientProgramHubSpotObjectConstructionCapacity(body_bytes: number, encoded_units: number,
@@ -419,8 +420,6 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
 
 declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {
   type EffectSite = import('../../adapters/connectors/gcs/host/installed-gcs-site.mjs').GcsInstalledSiteFieldValidator;
-  type Installation = Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-collection-target.mjs').prepareGcsCollectionTarget>[0] &
-    Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-upload-declaration.mjs').gcsUploadCatalogDeclaration>[0];
   type ObjectMutation = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareOwnedGcsObjectDelete>[0]['moon'];
   type ObjectBinding = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareGcsObjectBinding>[0];
   type ObjectMetadata = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').admitGcsObjectMetadata>[0];
@@ -431,13 +430,12 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   type RawMetadata = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').projectGcsObjectMetadata>[0];
   type ReadUpload = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').readGcsUploadTarget>[0]['moon'];
 
+  export function gcsCollectionBinding(project: string, bucket: string, prefix: string, targetRef: string,
+    resourceKind: string, catalogCid: string, installationCid: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  export function gcsUploadBinding(collection: unknown, commandCid: string, permissions: readonly string[],
+    maxBytes: number, maxNodes: number, maxDepth: number, maxEntries: number, maxContentBytes: number,
+    maxBodyBytes: number, maxPathBytes: number, maxIdentityBytes: number): unknown;
   export const gcsInstalledSiteTextFieldValid: EffectSite['gcsInstalledSiteTextFieldValid'];
-  export const gcsCollectionCheckBinding: Installation['gcsCollectionCheckBinding'];
-  export const gcsCollectionResourceJson: Installation['gcsCollectionResourceJson'];
-  export const gcsCollectionIdentityCid: Installation['gcsCollectionIdentityCid'];
-  export const gcsCollectionIdentityJson: Installation['gcsCollectionIdentityJson'];
-  export const gcsCollectionBinding: Installation['gcsCollectionBinding'];
-  export const gcsCollectionFailureCode: Installation['gcsCollectionFailureCode'];
   export const gcsComposeResponseProjection: Compose['gcsComposeResponseProjection'];
   export const gcsComposeResponseMatches: Compose['gcsComposeResponseMatches'];
   export const gcsComposeRecheck: Compose['gcsComposeRecheck'];
@@ -472,10 +470,6 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsObjectResponseProjection: ObjectMutation['gcsObjectResponseProjection'];
   export const gcsObjectResponseMatches: ObjectMutation['gcsObjectResponseMatches'];
   export const gcsObjectRestoreMutationValue: ObjectMutation['gcsObjectRestoreMutationValue'];
-  export const gcsUploadMappingJson: Installation['gcsUploadMappingJson'];
-  export const gcsUploadCatalogJson: Installation['gcsUploadCatalogJson'];
-  export const gcsUploadCommandJson: Installation['gcsUploadCommandJson'];
-  export const gcsUploadDeclarationFailureCode: Installation['gcsUploadDeclarationFailureCode'];
   export const gcsUploadResponseProjection: Upload['gcsUploadResponseProjection'];
   export const gcsUploadResponseMatches: Upload['gcsUploadResponseMatches'];
   export const gcsUploadRecheck: Upload['gcsUploadRecheck'];
@@ -486,8 +480,7 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsUploadObservation: UploadTarget['gcsUploadObservation'];
   export const gcsUploadMetadataMaxBytes: ReadUpload['gcsUploadMetadataMaxBytes'];
   export const gcsUploadMetadataPath: ReadUpload['gcsUploadMetadataPath'];
-  export const gcsUploadBinding: Installation['gcsUploadBinding'];
-  export const gcsUploadFailureCode: Installation['gcsUploadFailureCode'];
+  export const gcsUploadFailureCode: Upload['gcsUploadFailureCode'];
 }
 
 declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.js' {

@@ -26,6 +26,14 @@ pub struct ObjectCollectionBinding {
 }
 
 ///|
+priv struct ObjectCollectionData {
+  target_ref : String
+  identity_wire : String
+  identity_cid : String
+  resource_wire : String
+}
+
+///|
 fn collection_json(
   body : Json,
   limits : ObjectCollectionLimits,
@@ -104,6 +112,22 @@ pub fn prepare_object_collection_binding(
   installation_cid : String,
   limits : ObjectCollectionLimits,
 ) -> Result[ObjectCollectionBinding, ObjectCollectionIssue] {
+  guard mutation_cid(installation_cid) else { return Err(InvalidBinding) }
+  prepare_object_collection_data(
+    project, bucket, prefix, target_ref, resource_kind, catalog_cid, limits,
+  ).map(data => data.bind_installation(installation_cid))
+}
+
+///|
+fn prepare_object_collection_data(
+  project : String,
+  bucket : String,
+  prefix : String,
+  target_ref : String,
+  resource_kind : String,
+  catalog_cid : String,
+  limits : ObjectCollectionLimits,
+) -> Result[ObjectCollectionData, ObjectCollectionIssue] {
   if limits.max_bytes < 1 || limits.max_nodes < 1 || limits.max_depth < 1 {
     return Err(InvalidBinding)
   }
@@ -112,8 +136,7 @@ pub fn prepare_object_collection_binding(
     resource_kind.is_empty() ||
     !target_ref.has_prefix("connector://") ||
     target_ref.length() <= 12 ||
-    !mutation_cid(catalog_cid) ||
-    !mutation_cid(installation_cid) {
+    !mutation_cid(catalog_cid) {
     return Err(InvalidBinding)
   }
   for value in [project, bucket, prefix, target_ref, resource_kind] {
@@ -171,13 +194,21 @@ pub fn prepare_object_collection_binding(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok({
+  Ok({ target_ref, identity_wire, identity_cid, resource_wire, })
+}
+
+///|
+fn ObjectCollectionData::bind_installation(
+  self : Self,
+  installation_cid : String,
+) -> ObjectCollectionBinding {
+  {
     installation_cid,
-    target_ref,
-    identity_wire,
-    identity_cid,
-    resource_wire,
-  })
+    target_ref: self.target_ref,
+    identity_wire: self.identity_wire,
+    identity_cid: self.identity_cid,
+    resource_wire: self.resource_wire,
+  }
 }
 
 ///|

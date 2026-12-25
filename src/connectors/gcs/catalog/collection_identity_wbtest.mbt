@@ -5,6 +5,8 @@ fn collection_limits() -> ObjectCollectionLimits {
 
 ///|
 fn collection_binding(
+  project~ : String = "project",
+  bucket~ : String = "bucket",
   prefix~ : String = "in/é%2F/",
   target~ : String = "connector://exports/objects",
   installation~ : String = "sha256:" + "b".repeat(64),
@@ -13,7 +15,7 @@ fn collection_binding(
   limits~ : ObjectCollectionLimits = collection_limits(),
 ) -> Result[ObjectCollectionBinding, ObjectCollectionIssue] {
   prepare_object_collection_binding(
-    "project", "bucket", prefix, target, kind, catalog, installation, limits,
+    project, bucket, prefix, target, kind, catalog, installation, limits,
   )
 }
 
@@ -46,6 +48,8 @@ test "GCS collection opaque text and explicit target are not normalized or infer
       collection_binding(prefix="in/é//"),
       collection_binding(target="connector://reader_alias/objects"),
       collection_binding(kind="file"),
+      collection_binding(project="other"),
+      collection_binding(bucket="other"),
     ] {
     assert_true(
       object_collection_identity_cid(original) !=

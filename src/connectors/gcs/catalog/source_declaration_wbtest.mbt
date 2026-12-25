@@ -54,6 +54,15 @@ test "GCS original Catalog keeps the published listing/content identity and exac
   let collection = with_upload
     .prepare_upload_collection(installation, (_, _) => true)
     .unwrap()
+  assert_true(with_upload.upload_publication_data((_, _) => false) is None)
+  let (publication, mapping) = with_upload
+    .upload_publication_data((_, _) => true)
+    .unwrap()
+  let document = @json.parse(publication)
+  assert_true(
+    document is Object(fields) && fields["catalog"] == Json(collection.catalog),
+  )
+  assert_eq(mapping, collection.mapping)
   assert_eq(
     object_collection_identity_cid(collection.binding),
     "sha256:d456e25d1d2a07499d9db78c5ed926b321dc6150977c6b31cda0b07dbbe3eb7b",
@@ -171,6 +180,19 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     )
     is Err(Limits),
   )
+  for value in ["0", "-1", "0.5", "4294975488"] {
+    let invalid_limits = explicit_limits.replace(
+      old="\"maxResponseBytes\":8192",
+      new="\"maxResponseBytes\":\{value}",
+    )
+    assert_true(
+      admit_gcs_registered_http_source(
+        { ..adoption, profile: read_profile(profile_prefix + invalid_limits), },
+        original,
+      )
+      is Err(Limits),
+    )
+  }
   let default_profile = read_profile(profile_prefix + "}")
   let defaulted = admit_gcs_registered_http_source(
     { ..adoption, profile: default_profile, },

@@ -1289,6 +1289,8 @@ pub fn client_program_gcs_source_facts_construction_capacity(Int32, String, Stri
 
 pub fn client_program_gcs_source_facts_construction_capacity__js(Int32, String, String, String, String, FixedArray[Int64]) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_program_gcs_source_publication_data(String) -> String?
+
 pub fn client_program_gcs_upload_catalog_construction_capacity(String, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_grow_request_result_read_frame(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, Int32) -> Result[(Int32, Int32), @client_local_host.ClientRequestPreparationIssue]

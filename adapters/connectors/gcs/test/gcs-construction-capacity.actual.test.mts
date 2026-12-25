@@ -4,16 +4,13 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as provider from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {sourceEnvironmentConstructionGeometry, sourceEnvironmentRetainedGeometry, sourceAuthoredViewConstructionGeometry}
   from '../../../host-node/installed-source-construction-geometry.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {gcsFixtureReadLimits, prepareGcsSourceDeclarationInputs} from './gcs-source-declaration.fixture.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
-import {contentCid} from '../../../host-node/local-account-config.mjs';
-import {prepareGcsCollectionTarget, gcsCollectionUploadMapping} from '../host/gcs-collection-target.mjs';
-import {gcsUploadCatalogDeclaration} from '../host/gcs-upload-declaration.mjs';
+import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 
 type ConstructionCapacity = typeof moon.clientProgramInstalledSourceConstructionCapacity;
 type GeometryUnits = [retainedNodes: bigint, retainedText: bigint, retainedWire: bigint,
@@ -64,7 +61,9 @@ test('GCS complete three-view source measures original declaration quantity with
   const finalBasis = 6n * BigInt(profile.connectorId.length + base.length + finalViewsWire.length) + 64n;
   const quantity = moon.clientProgramGcsUploadCatalogConstructionCapacity(wire,
     profile.connectorId.length, limits.maxBytes, limits.maxNodes, limits.maxDepth);
-  const extended = gcsUploadCatalogDeclaration(provider, wire, profile.connectorId, limits);
+  const publication = gcsSourceFixtureData(moon, profile);
+  const extended = JSON.stringify(publication.catalog);
+  assert.equal(publication.declared.catalog_cid, original.declared.catalog_cid);
   const mappingQuantity = moon.clientProgramGcsCollectionMappingConstructionCapacity(extended,
     profile.project.length, profile.bucket.length, profile.prefix.length,
     `connector://${profile.connectorId}/objects`.length, profile.connectorId.length,
@@ -94,14 +93,7 @@ test('GCS complete three-view source measures original declaration quantity with
   const exactTotal = checked(moon.clientProgramComposeInstalledSourceConstructionCapacity(actualCommon,
     [facts, checked(moon.clientProgramInstalledSourceRetainedConstructionCapacity(quantity))]));
   console.log(`GCS actual-shape constructor authored_nodes=${authored.nodes} environment_nodes=${assembled.nodes} environment_text=${assembled.text} facts_peak_bytes=${bytes(facts)} common_final_peak_bytes=${runtimeField(moon.clientProgramSerializationCapacityBytes(actualCommon), 1)} combined_pre_site_peak_bytes=${runtimeField(moon.clientProgramSerializationCapacityBytes(exactTotal), 1)}`);
-  // A genuine native DATA binding for this isolated producer fixture, never
-  // a Common Reference/installation permission or actual Host resource proof.
-  const target = prepareGcsCollectionTarget(provider, {project: profile.project,
-    bucket: profile.bucket, prefix: profile.prefix,
-    targetRef: `connector://${profile.connectorId}/objects`, resourceKind: 'file_collection',
-    catalogCid: JSON.parse(extended).catalog_cid,
-    installationCid: contentCid({purpose: 'construction-quantity-fixture', profile}), ...limits});
-  const mappingWire = gcsCollectionUploadMapping(target, extended, profile.connectorId, limits);
+  const mappingWire = publication.mapping;
   const beforeMapping = rowSourceCheckEnvironment(base, JSON.parse(extended));
   const oldRetained = sourceEnvironmentRetainedGeometry(beforeMapping);
   const mappingEnvironment = sourceEnvironmentConstructionGeometry(base, JSON.parse(extended), [mappingWire]);

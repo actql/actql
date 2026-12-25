@@ -374,6 +374,25 @@ pub fn object_upload_mapping_json(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  object_upload_mapping_from_catalog(
+    binding.target_ref,
+    binding.identity_cid,
+    binding.resource_wire,
+    complete,
+    connector_id,
+    limits,
+  )
+}
+
+///|
+fn object_upload_mapping_from_catalog(
+  target_ref : String,
+  identity_cid : String,
+  resource_wire : String,
+  complete : String,
+  connector_id : String,
+  limits : ObjectUploadDeclarationLimits,
+) -> Result[String, ObjectUploadDeclarationIssue] {
   guard upload_read_declaration_json(complete, limits) is Ok(Object(declared)) &&
     declared.get("catalog_cid") is Some(String(catalog_cid)) &&
     declared.get("manifest_entry") is Some(String(manifest_wire)) &&
@@ -384,11 +403,10 @@ pub fn object_upload_mapping_json(
     manifest_fields.get("connector") == Some(Json("gcs")) &&
     manifest_fields.get("connector_id") == Some(Json(connector_id)) &&
     manifest_fields.get("connector_version") == Some(Json("gcs/0.1")) &&
-    upload_read_declaration_json(binding.resource_wire, limits)
-    is Ok(Object(resource)) &&
+    upload_read_declaration_json(resource_wire, limits) is Ok(Object(resource)) &&
     resource.get("boundary_cid") == Some(Json(catalog_cid)) &&
     resource.get("resource_kind") == Some(Json("file_collection")) &&
-    binding.target_ref == "connector://" + connector_id + "/objects" else {
+    target_ref == "connector://" + connector_id + "/objects" else {
     return Err(InvalidBinding)
   }
   match upload_declaration_json(manifest, limits) {
@@ -439,9 +457,9 @@ pub fn object_upload_mapping_json(
     "schema": "actql.mapping_contract/0.1",
     "mapping_ref": Json(mapping_ref),
     "version": "gcs/0.1",
-    "target_ref": Json(binding.target_ref),
+    "target_ref": Json(target_ref),
     "connector_manifest_cid": Json(manifest_cid),
-    "resource_identity_cid": Json(binding.identity_cid),
+    "resource_identity_cid": Json(identity_cid),
     "target_schema_identity": Json(schema_cid),
     "target_schema": schema,
     "primary_identity": Json::null(),

@@ -10,7 +10,6 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as providerRuntime from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
@@ -18,8 +17,8 @@ import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/ho
 import type {LocalRunObserver} from '@actql/local-node';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
+import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
+import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
@@ -77,9 +76,9 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     limits: {...gcsFixtureReadLimits, maxRows: largeListing ? 64 : 3, perPage: maxPageItems,
       maxResponseBytes: largeListing ? 32768 : 8192, maxTotalResponseBytes: largeListing ? 65536 : 32768,
       maxNodes: largeListing ? 4096 : 512}};
-  const declared = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true}).declared;
-  const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
-    sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {view_cid: string}).view_cid,
+  const publication = gcsSourceFixtureData(moon, profile);
+  const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
+    sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
     schemaContractCid: view.carrier_schema_cid}));
   let secretCalls = 0;
   const resolveSecret = () => {
@@ -91,7 +90,7 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     for (const close of closers) await close();
     scratch.passed();
   });
-  return {scratch, site, profile, declared, queryAliases, resources,
+  return {scratch, site, profile, publication, queryAliases, resources,
     closers, secretCalls: () => secretCalls, resolveSecret};
 }
 
@@ -167,7 +166,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
   const base = lookup ? selectInstalledHostEnvironment(moon,
     baseEnvironmentWire.trimEnd(), undefined, lookupPolicy)
     : baseEnvironmentWire;
-  const environment = gcsSourceFixtureEnvironment(providerRuntime, base, value.declared, value.profile, value.site).wire;
+  const environment = gcsSourceFixtureEnvironment(base, value.publication).wire;
   const realization = 'row-source-acquired';
   const account = await adoptHttpsSiteForTest({directory, profile: {...value.profile, queryAliases: value.queryAliases},
     site: value.site, environment, realization, sourceConnection: `gcs:${value.profile.project}/${value.profile.bucket}`,
@@ -209,11 +208,10 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
 
 test('GCS adoption DATA supplies the three original Source Views and the upload Mapping without a credential', async t => {
   const value = await fixture(t);
-  const publication = gcsSourceFixtureEnvironment(providerRuntime, baseEnvironmentWire,
-    value.declared, value.profile, value.site);
+  const publication = gcsSourceFixtureEnvironment(baseEnvironmentWire, value.publication);
   const environment = JSON.parse(publication.wire);
-  assert.deepEqual(value.declared.views.map(({resource}) => resource).sort(), ['contents', 'files', 'objects']);
-  const viewCids = value.declared.views.map(view => (view as typeof view & {view_cid: string}).view_cid).sort();
+  assert.deepEqual(value.publication.declared.views.map(({resource}) => resource).sort(), ['contents', 'files', 'objects']);
+  const viewCids = value.publication.declared.views.map(view => view.view_cid).sort();
   assert.deepEqual(environment.connector_catalogs[0].source_views
     .map(({contract_cid}: {contract_cid: string}) => contract_cid).sort(), viewCids);
   assert.ok(environment.mapping_contracts.some(({mapping_ref}: {mapping_ref: string}) =>

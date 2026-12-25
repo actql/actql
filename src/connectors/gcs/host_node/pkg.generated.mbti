@@ -9,16 +9,6 @@ import {
 // Values
 pub fn gcs_collection_binding(String, String, String, String, String, String, String, Int32, Int32, Int32) -> Result[@catalog.ObjectCollectionBinding, @catalog.ObjectCollectionIssue]
 
-pub fn gcs_collection_check_binding(@catalog.ObjectCollectionBinding, @catalog.ObjectCollectionBinding, String, String) -> Result[Unit, @catalog.ObjectCollectionIssue]
-
-pub fn gcs_collection_failure_code(@catalog.ObjectCollectionIssue) -> String
-
-pub fn gcs_collection_identity_cid(@catalog.ObjectCollectionBinding) -> String
-
-pub fn gcs_collection_identity_json(@catalog.ObjectCollectionBinding) -> String
-
-pub fn gcs_collection_resource_json(@catalog.ObjectCollectionBinding) -> String
-
 pub fn gcs_compose_binding(@catalog.ObjectUploadBinding, Int32, Int64) -> Result[@catalog.ObjectComposeBinding, @catalog.ObjectUploadIssue]
 
 pub fn gcs_compose_body(@catalog.ObjectComposeBinding, @catalog.ObjectComposeRequest) -> Result[String, @catalog.ObjectUploadIssue]
@@ -103,15 +93,7 @@ pub fn gcs_upload_binding__js(@catalog.ObjectCollectionBinding, String, FixedArr
 
 pub fn gcs_upload_body(@catalog.ObjectUploadBinding, @catalog.ObjectUploadRequest) -> Result[Bytes, @catalog.ObjectUploadIssue]
 
-pub fn gcs_upload_catalog_json(String, String, Int32, Int32, Int32) -> Result[String, @catalog.ObjectUploadDeclarationIssue]
-
-pub fn gcs_upload_command_json(String, Int32, Int32, Int32) -> Result[String, @catalog.ObjectUploadDeclarationIssue]
-
-pub fn gcs_upload_declaration_failure_code(@catalog.ObjectUploadDeclarationIssue) -> String
-
 pub fn gcs_upload_failure_code(@catalog.ObjectUploadIssue) -> String
-
-pub fn gcs_upload_mapping_json(@catalog.ObjectCollectionBinding, String, String, Int32, Int32, Int32) -> Result[String, @catalog.ObjectUploadDeclarationIssue]
 
 pub fn gcs_upload_metadata_max_bytes(@catalog.ObjectUploadBinding) -> Int32
 

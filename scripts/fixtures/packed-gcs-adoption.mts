@@ -4,14 +4,13 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {canonicalJson} from '@actql/sdk/host-port';
 import {selectInstalledHostEnvironment} from '../../adapters/host-node/installed-host-policy.mjs';
-import {gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
-import {packedGcsProviderAsset} from '../packed-gcs-content-fixture.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
+import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
+import {gcsFixtureReadLimits} from '../../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 import {gcsContentFixturePageBytes as pageBytes, type checkGcsAcceptanceEnvironment}
   from '../gcs-files-content-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 
-type SourceRuntime = Parameters<typeof restoreGcsSourceDeclaration>[0] &
+type SourceRuntime = Parameters<typeof gcsSourceFixtureData>[0] &
   Parameters<typeof selectInstalledHostEnvironment>[0];
 
 export async function adoptPackedGcsFixture({application, root, entrance, manifest, privateKey}: {
@@ -23,12 +22,7 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
   const installed = await realpath(join(application, 'node_modules/@actql/local-node'));
   const runtimeUrl = pathToFileURL(join(installed,
     '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'));
-  const [moon, provider]: [
-    SourceRuntime, Parameters<typeof gcsSourceFixtureEnvironment>[0],
-  ] = await Promise.all([
-    import(runtimeUrl.href),
-    import(pathToFileURL(join(application, packedGcsProviderAsset)).href),
-  ]);
+  const moon: SourceRuntime = await import(runtimeUrl.href);
   const privateKeyPath = join(root, 'site-key.pem');
   const siteProfilePath = join(root, 'installed-site.json');
   const site = {version: 'actql-installed-gcs-site/0.1',
@@ -46,9 +40,9 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
         resource: {any_of: ['contents', 'files']}, operation: {any_of: ['read']}}]}),
     limits: {...gcsFixtureReadLimits,
       maxResponseBytes: Math.min(pageBytes, manifest.limits.maxObjectBytes), perPage: 1}};
-  const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
-  const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
-    sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {view_cid: string}).view_cid,
+  const publication = gcsSourceFixtureData(moon, profile);
+  const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
+    sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
     schemaContractCid: view.carrier_schema_cid}));
   const original = {...profile, queryAliases};
   const sourceProfilePath = join(root, 'source.json');
@@ -64,7 +58,7 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
     max_total_request_bytes: 73728, max_total_response_bytes: 49152,
     max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000,
   });
-  const environment = gcsSourceFixtureEnvironment(provider, baseEnvironmentWire, declared, profile, site).wire;
+  const environment = gcsSourceFixtureEnvironment(baseEnvironmentWire, publication).wire;
   await adoptHttpsSiteForTest({directory: join(root, 'host'), profile: original, site, environment,
     realization: 'row-source-acquired', sourceConnection, resources: ['contents', 'files'],
     results: ['files'], artifactDirectory: join(installed, '_build/local-runtime')});

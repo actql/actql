@@ -2479,6 +2479,8 @@ pub fn client_program_gcs_source_facts_construction_capacity(Int32, String, Stri
 
 pub fn client_program_gcs_source_facts_construction_capacity__js(Int32, String, String, String, String, FixedArray[Int64]) -> @execution_relation.ExecutionCapacity?
 
+pub fn client_program_gcs_source_publication_data(String) -> String?
+
 pub fn client_program_gcs_upload_catalog_construction_capacity(String, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_generated_content_candidate(@run_publication.ContentByteEncoder, String, Int32, Int32, Int32, Int32) -> Result[@run_publication.GeneratedContentReference, @run_publication.GeneratedContentReferenceIssue]

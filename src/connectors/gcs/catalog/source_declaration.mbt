@@ -463,6 +463,42 @@ pub fn GcsAdoptedReadCatalog::prepare_upload_collection(
   installation_cid : String,
   fund : (Int64, Int64) -> Bool,
 ) -> GcsAdoptedUploadCollection? {
+  guard mutation_cid(installation_cid) &&
+    self.upload_publication(fund) is Some(publication) else {
+    return None
+  }
+  let binding = publication.collection.bind_installation(installation_cid)
+  Some({
+    binding,
+    connector: self.scope.connector,
+    catalog: publication.catalog,
+    mapping: publication.mapping,
+  })
+}
+
+///|
+/// The Catalog and Mapping are authored before adoption. Only the Host binds
+/// their collection to a live installation and issues a ResourceRef.
+pub fn GcsAdoptedReadCatalog::upload_publication_data(
+  self : Self,
+  fund : (Int64, Int64) -> Bool,
+) -> (String, String)? {
+  self.upload_publication(fund).map(value => (value.declaration, value.mapping))
+}
+
+///|
+priv struct GcsUploadPublication {
+  collection : ObjectCollectionData
+  declaration : String
+  catalog : String
+  mapping : String
+}
+
+///|
+fn GcsAdoptedReadCatalog::upload_publication(
+  self : GcsAdoptedReadCatalog,
+  fund : (Int64, Int64) -> Bool,
+) -> GcsUploadPublication? {
   guard self.upload_declaration is Some(declared) else { return None }
   let document = @json.parse(declared) catch { _ => return None }
   guard document is Object(fields) &&
@@ -490,20 +526,26 @@ pub fn GcsAdoptedReadCatalog::prepare_upload_collection(
       @execution.execution_capacity_retained_bytes(quote),
       @execution.execution_capacity_execution_bytes(quote),
     ) &&
-    prepare_object_collection_binding(
+    prepare_object_collection_data(
       project,
       bucket,
       prefix,
       target,
       "file_collection",
       self.catalog_cid,
-      installation_cid,
       gcs_catalog_json_limits,
     )
     is Ok(original) &&
-    object_upload_mapping_json(original, declared, connector, limits)
+    object_upload_mapping_from_catalog(
+      original.target_ref,
+      original.identity_cid,
+      original.resource_wire,
+      declared,
+      connector,
+      limits,
+    )
     is Ok(mapping) else {
     return None
   }
-  Some({ binding: original, connector, catalog, mapping, })
+  Some({ collection: original, declaration: declared, catalog, mapping, })
 }

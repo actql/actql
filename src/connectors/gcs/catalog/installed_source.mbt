@@ -221,22 +221,18 @@ fn gcs_source_list_response(
 }
 
 ///|
-pub fn admit_gcs_registered_http_source(
-  adoption : @local.InstalledHttpSourceAdoption,
-  original : @local.InstalledHttpSourceSiteRead,
+pub fn prepare_gcs_source_catalog(
+  profile : @local.InstalledHttpSourceProfile,
+  fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  @local.InstalledHttpSourceAdmission,
+  (GcsAdoptedReadCatalog, @local.InstalledHttpSourceDimensions),
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  guard adoption.origin == gcs_source_origin &&
-    original.site.secret is Environment(_) else {
-    return Err(Site)
-  }
-  guard gcs_adopted_source_scope(adoption.profile) is Ok(scope) else {
+  guard gcs_adopted_source_scope(profile) is Ok(scope) else {
     return Err(Profile)
   }
-  guard adoption.profile.dimensions is Some(size) &&
-    adoption.profile.file_listing_duration_ms() is Ok(duration_ms) else {
+  guard profile.dimensions is Some(size) &&
+    profile.file_listing_duration_ms() is Ok(duration_ms) else {
     return Err(Limits)
   }
   let page_size = Int32::min(size.page_size, gcs_max_provider_page_items)
@@ -251,9 +247,33 @@ pub fn admit_gcs_registered_http_source(
     path_bytes: gcs_max_object_name_bytes,
     page_bytes: limits.response_bytes,
   }
-  guard restore_gcs_read_catalog(scope, catalog_limits, true, adoption.fund)
-    is Some(catalog) &&
-    @http.encode_async_query_component(scope.bucket, 3 * 222) is Some(bucket) else {
+  guard restore_gcs_read_catalog(scope, catalog_limits, true, fund)
+    is Some(catalog) else {
+    return Err(Profile)
+  }
+  Ok((catalog, limits))
+}
+
+///|
+pub fn admit_gcs_registered_http_source(
+  adoption : @local.InstalledHttpSourceAdoption,
+  original : @local.InstalledHttpSourceSiteRead,
+) -> Result[
+  @local.InstalledHttpSourceAdmission,
+  @local.InstalledHttpSourceInstallationIssue,
+] {
+  guard adoption.origin == gcs_source_origin &&
+    original.site.secret is Environment(_) else {
+    return Err(Site)
+  }
+  let (catalog, limits) = match
+    prepare_gcs_source_catalog(adoption.profile, adoption.fund) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let scope = catalog.scope
+  guard @http.encode_async_query_component(scope.bucket, 3 * 222)
+    is Some(bucket) else {
     return Err(Profile)
   }
   let list_path = "/storage/v1/b/" + bucket + "/o"

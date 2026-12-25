@@ -10,15 +10,14 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect as connectLocal} from '@actql/node';
-import * as provider from '../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {selectInstalledHostEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
-import {gcsSourceFixtureEnvironment} from './fixtures/gcs-source-environment.mjs';
+import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from './fixtures/gcs-source-environment.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../packages/local-node/host-policy.d.ts';
 import {canonicalJson} from '../packages/sdk/host-port.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from '../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
+import {gcsFixtureReadLimits} from '../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 import {fixtureCertificates} from '../adapters/site-node/https-exchange-fixture.mjs';
 import {createCommandEvidence} from './packed-query-evidence.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
@@ -112,9 +111,9 @@ try {
         {any_of: [`gcs:${configuration.project}/${configuration.bucket}`]}, ['read']),
       limits: {...gcsFixtureReadLimits,
       maxResponseBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes), perPage: 1}};
-    const {declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
-    const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
-      sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {readonly view_cid: string}).view_cid,
+    const publication = gcsSourceFixtureData(moon, profile);
+    const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
+      sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
       schemaContractCid: view.carrier_schema_cid}));
     const sourceProfilePath = join(root, 'source.json');
     await writeFile(sourceProfilePath, JSON.stringify({...profile, queryAliases}), {mode: 0o600});
@@ -136,7 +135,7 @@ try {
       const realization = 'row-source-acquired';
       const base = selectInstalledHostEnvironment(moon, baseEnvironmentWire.trimEnd(), undefined,
         hostLookupExecutionPolicy);
-      const environment = gcsSourceFixtureEnvironment(provider, base, declared, profile, site).wire;
+      const environment = gcsSourceFixtureEnvironment(base, publication).wire;
       const adoptedAccount = await adoptHttpsSiteForTest({directory,
         profile: {...profile, queryAliases}, site, environment, realization,
         sourceConnection: `gcs:${profile.project}/${profile.bucket}`, resources: ['contents', 'files'],

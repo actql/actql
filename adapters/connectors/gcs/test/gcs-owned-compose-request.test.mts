@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
-import {prepareGcsCollectionTarget, prepareGcsCollectionUploadBinding} from '../host/gcs-collection-target.mjs';
+import {gcsUploadBindingFixture} from './gcs-object-upload-binding.fixture.mjs';
 import {admitGcsUploadObservation} from '../site/gcs-owned-upload-request.mjs';
 import {admitGcsObjectMetadata} from '../site/gcs-owned-object-request.mjs';
 import {prepareGcsComposeBinding, prepareOwnedGcsComposition, ownedGcsCompositionBody,
@@ -33,16 +33,9 @@ const {vectors}: {vectors: Vector[]} = JSON.parse(
 const token = (digit: string) => `sha256:${digit.repeat(64)}`;
 const name = 'in/e\u0301%2F.bin', generation = '9007199254740993';
 const metadata = Object.freeze({maxBytes: 8192, maxNodes: 100, maxDepth: 8, maxEntries: 4});
-const limits = Object.freeze({metadata, maxContentBytes: 32, maxBodyBytes: 2048,
-  maxPathBytes: 4096, maxIdentityBytes: 4096});
-function binding(extra: Partial<Parameters<typeof prepareGcsCollectionUploadBinding>[1]> = {}, runtime = moon) {
-  const collection = prepareGcsCollectionTarget(runtime, {project: 'project', bucket: 'bucket',
-    prefix: 'in/', targetRef: 'connector://exports/objects', resourceKind: 'file_collection',
-    catalogCid: token('a'), installationCid: token('b'), maxBytes: 8192, maxNodes: 100, maxDepth: 8});
-  const target = prepareGcsCollectionUploadBinding(collection, {commandCid: token('c'),
-    permissions: ['storage.objects.create', 'storage.objects.delete', 'storage.objects.get'],
-    ...limits, ...extra});
-  return {target, binding: prepareGcsComposeBinding(runtime, target,
+function binding(options: Pick<Parameters<typeof gcsUploadBindingFixture>[1], 'permissions'> = {}) {
+  const target = gcsUploadBindingFixture(moon, {...options, metadata});
+  return {target, binding: prepareGcsComposeBinding(moon, target,
     {maxSources: 32, maxResultBytes: 1000000n})};
 }
 function source(changes: Data = {}) {
