@@ -1046,69 +1046,32 @@ fn native_local_effect_proposal_order_capacity(
 }
 
 ///|
-pub fn NativeLocalEffectCaptureConstruction::prepare_proposal_export(
+fn NativeLocalEffectCaptureConstruction::fund_proposal_export_order(
   self : Self,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  result : @strategy.CapturedAnyResultBorrow,
   limits : @infer.Limits,
   rows : Int32,
-) -> Int64? {
-  let order = native_local_effect_proposal_order_capacity(
-    Int32::min(rows, limits.output_workspace),
-  ).bind(capacity => {
-    native_local_effect_export_schema_workspace(0).bind(workspace => {
-      @execution.add_execution_capacity(capacity, workspace)
-    })
-  })
-  if !self.prepare_body(report, order) {
-    return None
-  }
-  let port = @execution.managed_result_occurrence_port(
-    @strategy.captured_any_result_borrow_occurrence(result),
-  )
-  let approved = Ref(0)
-  let capacity = @execution.completed_export_reference_capacity(
-    @results.port_schema(port),
-    Int32::min(rows, limits.output_rows),
-    limits.identity.wire.max_nodes,
-    limits.output_values,
-    count => {
-      if count > approved.val {
-        if !self.prepare_body(
-            report,
-            native_local_effect_export_schema_workspace(count),
-          ) {
-          return false
-        }
-        approved.val = count
-      }
-      true
-    },
-  )
-  guard capacity is Some(_) && self.prepare_body(report, capacity) else {
-    return None
-  }
-  // The same schema traversal runs once more when the stream opens its
-  // reference collector. Keep its observed frame bound alongside metadata.
-  native_local_effect_export_schema_workspace(approved.val).map(
-    @execution.execution_capacity_execution_bytes,
+) -> Bool {
+  self.prepare_body(
+    report,
+    native_local_effect_proposal_order_capacity(
+      Int32::min(rows, limits.output_workspace),
+    ),
   )
 }
 
 ///|
-pub fn NativeLocalEffectCaptureConstruction::export_metadata_funding(
+fn NativeLocalEffectCaptureConstruction::export_metadata_funding(
   self : Self,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  schema_workspace : Int64,
 ) -> (@execution.ExecutionCapacity) -> Bool {
   capacity => {
     self.prepare_body(
       report,
-      @execution.checked_preparation_add_product(
-        schema_workspace,
+      @execution.execution_capacity(
+        0L,
         @execution.execution_capacity_execution_bytes(capacity),
-        1L,
-      ).bind(workspace => @execution.execution_capacity(0L, workspace)),
+      ),
     )
   }
 }
@@ -1144,25 +1107,6 @@ pub fn NativeLocalEffectCaptureConstruction::retain_export_metadata(
 }
 
 ///|
-// The same proof owns one growing pending array. Its funded callbacks and
-// scalar results are local to the pre-walk; the same peak also covers the
-// export's later schema test on the same projected Result schema.
-fn native_local_effect_export_schema_workspace(
-  pending : Int32,
-) -> @execution.ExecutionCapacity? {
-  @execution.preparation_array_representation(1L, pending.to_int64(), true)
-  .bind(array => {
-    @execution.preparation_representation_cost({
-      ..array,
-      record_headers: array.record_headers + 6L,
-      reference_slots: array.reference_slots + 12L,
-      scalar_words: array.scalar_words + 6L,
-    })
-  })
-  .bind(workspace => @execution.execution_capacity(0L, workspace))
-}
-
-///|
 // The drained writer still owns its earlier buffer while the current row
 // is decoded. Both the Effect member and the additional Unit Result use
 // this quote against their original capture before either constructor runs.
@@ -1174,6 +1118,7 @@ pub fn NativeLocalEffectCaptureConstruction::export_row_funding(
   (@execution.ExecutionCapacity) -> Bool,
   (Int32, Int32, Int32) -> Bool,
   Ref[Int64],
+  (Int64, Int64) -> Bool,
 ) {
   let mut writer = 0L
   let decoded = Ref(0L)
@@ -1213,7 +1158,20 @@ pub fn NativeLocalEffectCaptureConstruction::export_row_funding(
     decoded.val = peak
     true
   }
-  (before_emit, before_decode, decoded)
+  let fund_references = fn(retained, scratch) {
+    let capacity = @execution.checked_preparation_add_product(
+        fixed_workspace, writer, 1L,
+      )
+      .bind(workspace => {
+        @execution.checked_preparation_add_product(workspace, scratch, 1L)
+      })
+      .bind(workspace => {
+        @execution.checked_preparation_add_product(workspace, retained, 1L)
+      })
+      .bind(peak => @execution.execution_capacity(retained, peak))
+    self.prepare_body(report, capacity)
+  }
+  (before_emit, before_decode, decoded, fund_references)
 }
 
 ///|

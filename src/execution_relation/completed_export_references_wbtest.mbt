@@ -280,28 +280,6 @@ test "completed Content identity projection reads nested cached references witho
   }).unwrap()
   let source = nested_reference_test_output(schema, Some([id, nested]))
   let limits = { ..stream_value_limits(), max_nodes: 8, }
-  let pending_peak = Ref(0)
-  let cap = completed_export_reference_capacity(
-    schema,
-    1,
-    row_wire_limits().max_nodes,
-    limits,
-    count => {
-      pending_peak.val = Int32::max(pending_peak.val, count)
-      true
-    },
-  ).unwrap()
-  assert_true(pending_peak.val >= 2)
-  assert_true(
-    completed_export_reference_capacity(
-      schema,
-      1,
-      row_wire_limits().max_nodes,
-      limits,
-      _ => false,
-    )
-    is None,
-  )
   let stream = nested_reference_test_stream(source, limits)
   let funded = Ref([])
   let fund = (retained, scratch) => {
@@ -329,18 +307,9 @@ test "completed Content identity projection reads nested cached references witho
     execution_capacity_execution_bytes(exact) -
     execution_capacity_retained_bytes(exact),
   )
-  assert_true(
-    execution_capacity_retained_bytes(exact) <
-    execution_capacity_retained_bytes(cap),
-  )
-  // One row array, two cell arrays and two original occurrence records
-  // on this stream. Price the cap independently with eight allowed nodes:
-  // four Arrays, up to eleven entries, eight Some records and the owner/
-  // workspace controls. Growing Arrays keep both replacement buffers.
+  // One row array, two cell arrays and two original occurrence records.
   let inventory = receipt.rows.references.unwrap()
   assert_eq(inventory.workspace.live, 5)
-  assert_eq(execution_capacity_retained_bytes(cap), 1000L)
-  assert_eq(execution_capacity_execution_bytes(cap), 1280L)
   callbacks.val = 0
   let cid = @admitted.reference_identity_cid(reference)
   assert_eq(
@@ -380,25 +349,42 @@ test "completed reference-free nested values need no retained reference quote" {
     max_text_bytes: 100,
   }).unwrap()
   let limits = { ..stream_value_limits(), max_nodes: 8, }
-  let cap = completed_export_reference_capacity(
-    schema,
-    1,
-    row_wire_limits().max_nodes,
-    limits,
-    _ => true,
-  ).unwrap()
-  assert_eq(execution_capacity_retained_bytes(cap), 0L)
-  assert_eq(execution_capacity_execution_bytes(cap), 0L)
-  let fallback = completed_export_reference_capacity(schema, 1, 1, limits, _ => {
-    true
-  }).unwrap()
-  assert_true(execution_capacity_retained_bytes(fallback) > 0L)
+  assert_eq(
+    managed_schema_reference_free(schema, row_wire_limits().max_nodes),
+    Some(true),
+  )
+  assert_true(managed_schema_reference_free(schema, 1) is None)
   let id = @admitted.admit(id_contract, input_cursor("1"), {
     max_nodes: 1,
     max_depth: 0,
     max_text_bytes: 0,
   }).unwrap()
   let source = nested_reference_test_output(schema, Some([id, nested]))
+  let preparation = start_completed_output_export(
+    source,
+    1,
+    limits,
+    row_wire_limits(),
+    4096,
+    100,
+  ).unwrap()
+  let schema_reservations = Ref(0)
+  let deny_schema_growth = fn(capacity) {
+    if execution_capacity_retained_bytes(capacity) != 0L {
+      return true
+    }
+    schema_reservations.val += 1
+    schema_reservations.val < 3
+  }
+  let denied = advance_completed_export_metadata_owned(
+    preparation,
+    100,
+    None,
+    before_metadata=Some(deny_schema_growth),
+  )
+  assert_true(denied is Err(Admission(CaptureLimit)))
+  assert_eq(schema_reservations.val, 3)
+  assert_true(preparation.closed && preparation.stream is None)
   let receipt = nested_reference_test_export(source, limits)
   assert_true(receipt.rows.references is None)
   cancel_completed_relation_export_receipt(receipt)
@@ -418,13 +404,6 @@ test "typed reference Results fund only their actual structure and reference occ
   ).unwrap()
   let limits = { ..stream_value_limits(), max_nodes: 2147483647, }
   let wire = row_wire_limits()
-  let capacity = completed_export_reference_capacity(
-    schema,
-    0,
-    wire.max_nodes,
-    limits,
-    _ => true,
-  )
   let source = nested_reference_test_output(schema, None)
   let stream = prepare_completed_relation_export(
     source,
@@ -445,8 +424,6 @@ test "typed reference Results fund only their actual structure and reference occ
     @contract.type_equal(@schema.field_contract(field), resource, 100),
   )
   assert_true(receipt.rows.references is None)
-  assert_eq(execution_capacity_retained_bytes(capacity.unwrap()), 0L)
-  assert_eq(execution_capacity_execution_bytes(capacity.unwrap()), 0L)
   assert_true(
     completed_relation_export_content_reference_cids(receipt, 0, 1) is Ok(cids) &&
     cids.is_empty(),
@@ -476,7 +453,7 @@ test "typed reference Results fund only their actual structure and reference occ
   // One row, two columns and one actual reference. The selected logical
   // node allowance is Int32 max in both the empty and the nonempty cases.
   let exact = completed_export_reference_capacity_for_slots(3L, 4L, 1L).unwrap()
-  for short in [1L, 0L] {
+  for (canonical, short) in [(false, 1L), (false, 0L), (true, 1L), (true, 0L)] {
     let stream = nested_reference_test_stream(nonempty, limits)
     let references = stream.references.unwrap()
     let retained = Ref(0L)
@@ -490,13 +467,23 @@ test "typed reference Results fund only their actual structure and reference occ
       retained.val += additional
       true
     }
-    let first = advance_completed_output_export_whole_rows(
-      stream,
-      10000,
-      256,
-      1,
-      fund_references=Some(fund),
-    )
+    let first = if canonical {
+      next_completed_output_export_canonical_row(
+        stream,
+        wire.max_nodes,
+        wire.max_depth,
+        wire.max_bytes,
+        fund_references=Some(fund),
+      ).map(_ => ())
+    } else {
+      advance_completed_output_export_whole_rows(
+        stream,
+        10000,
+        256,
+        1,
+        fund_references=Some(fund),
+      ).map(_ => ())
+    }
     assert_eq(requests.val, 2)
     if short != 0L {
       assert_true(first is Err(Admission(CaptureLimit)))
@@ -507,15 +494,28 @@ test "typed reference Results fund only their actual structure and reference occ
       assert_true(advance_cancel_completed_output_export(stream, 2))
     } else {
       assert_true(first is Ok(_))
-      assert_true(
-        advance_completed_output_export_whole_rows(
-          stream,
-          64,
-          256,
-          1,
-          fund_references=Some(fund),
-        ).unwrap().0.complete,
-      )
+      if canonical {
+        assert_true(
+          next_completed_output_export_canonical_row(
+            stream,
+            wire.max_nodes,
+            wire.max_depth,
+            wire.max_bytes,
+            fund_references=Some(fund),
+          ).unwrap()
+          is None,
+        )
+      } else {
+        assert_true(
+          advance_completed_output_export_whole_rows(
+            stream,
+            64,
+            256,
+            1,
+            fund_references=Some(fund),
+          ).unwrap().0.complete,
+        )
+      }
       let (receipt, _) = finish_completed_relation_export(stream).unwrap()
       let original = checked.value
       guard original is @admitted.Reference(original) &&

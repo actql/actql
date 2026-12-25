@@ -2055,8 +2055,7 @@ pub fn NativeLocalEffectCaptureConstruction::append_proposal_row(Self, Array[(St
 pub fn NativeLocalEffectCaptureConstruction::begin_source_copy(Self) -> Unit
 pub fn NativeLocalEffectCaptureConstruction::begin_source_snapshot(Self) -> Unit
 pub fn NativeLocalEffectCaptureConstruction::bind_dependency_inventory_sources(Self, @actql/actql/run_publication.PreparedCapturedEffectDependencyInventory, Array[@actql/actql/run_publication.CapturedLocalEffectSourceEvidence], Int32, Int32, Int32, Int64?) -> Result[@actql/actql/run_publication.PreparedCapturedEffectDependencyInventory, NativeLocalEffectProposalIssue]
-pub fn NativeLocalEffectCaptureConstruction::export_metadata_funding(Self, (NativeLocalEffectProposalIssue) -> Unit, Int64) -> (@execution_relation.ExecutionCapacity) -> Bool
-pub fn NativeLocalEffectCaptureConstruction::export_row_funding(Self, Int64, (NativeLocalEffectProposalIssue) -> Unit) -> ((@execution_relation.ExecutionCapacity) -> Bool, (Int32, Int32, Int32) -> Bool, @ref.Ref[Int64])
+pub fn NativeLocalEffectCaptureConstruction::export_row_funding(Self, Int64, (NativeLocalEffectProposalIssue) -> Unit) -> ((@execution_relation.ExecutionCapacity) -> Bool, (Int32, Int32, Int32) -> Bool, @ref.Ref[Int64], (Int64, Int64) -> Bool)
 pub fn NativeLocalEffectCaptureConstruction::finish(Self, (NativeLocalEffectProposalIssue) -> Unit, Array[@execution_relation.ExecutionCapacity]) -> Bool
 pub fn NativeLocalEffectCaptureConstruction::fund_preview_target_row(Self, String, Int64, (NativeLocalEffectProposalIssue) -> Unit) -> Int64 raise NativeLocalEffectPreviewIssue
 pub fn NativeLocalEffectCaptureConstruction::fund_result_definition(Self, @run_publication_host.PreparedClientEffectComputation, Int32, String) -> Result[Unit, NativeLocalEffectProposalIssue]
@@ -2066,7 +2065,6 @@ pub fn NativeLocalEffectCaptureConstruction::new(@client_local_host.ClientInstal
 pub fn NativeLocalEffectCaptureConstruction::prepare_body(Self, (NativeLocalEffectProposalIssue) -> Unit, @execution_relation.ExecutionCapacity?, previous_workspace_returned? : Bool) -> Bool
 pub fn NativeLocalEffectCaptureConstruction::prepare_body_result(Self, @execution_relation.ExecutionCapacity?, previous_workspace_returned? : Bool) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::prepare_canonical(Self, (NativeLocalEffectProposalIssue) -> Unit, Int32, Int32, Int32) -> Bool
-pub fn NativeLocalEffectCaptureConstruction::prepare_proposal_export(Self, (NativeLocalEffectProposalIssue) -> Unit, @physical_strategy_host.CapturedAnyResultBorrow, @client_infer_host.Limits, Int32) -> Int64?
 pub fn NativeLocalEffectCaptureConstruction::prepare_snapshot(Self, (NativeLocalEffectProposalIssue) -> Unit, Int32, Int32, Int32, previous_workspace_returned? : Bool) -> Bool
 pub fn NativeLocalEffectCaptureConstruction::rebase(Self, Array[@execution_relation.ExecutionCapacity]) -> Result[Unit, NativeLocalEffectProposalIssue]
 pub fn NativeLocalEffectCaptureConstruction::reserve_proposal_projection(Self, Int64, Int64) -> Result[Unit, NativeLocalEffectProposalIssue]

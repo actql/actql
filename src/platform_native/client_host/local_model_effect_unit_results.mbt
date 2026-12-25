@@ -42,11 +42,10 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
     // receipt. A Carrier without a checked count keeps the original basis.
     let before_metadata = if measure_results &&
       @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) {
-      guard construction.prepare_proposal_export(report, borrow, limits, rows)
-        is Some(schema_workspace) else {
+      guard construction.fund_proposal_export_order(report, limits, rows) else {
         refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
       }
-      Some(construction.export_metadata_funding(report, schema_workspace))
+      Some(construction.export_metadata_funding(report))
     } else {
       None
     }
@@ -100,6 +99,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
     }
     let before_emit = funding.map(original => original.0)
     let before_decode = funding.map(original => original.1)
+    let fund_references = funding.map(original => original.3)
     let before_measure = if before_metadata is Some(_) {
       before_emit
     } else {
@@ -112,7 +112,8 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
             limits.output_work,
             before_emit~,
             before_decode~,
-            before_measure~,
+            before_measure=before_emit,
+            fund_references~,
           )
           .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
           .require_native_local_effect_proposal(report)

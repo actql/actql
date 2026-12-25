@@ -425,16 +425,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       )
       let before_metadata = if measure_proposal_rows {
         let construction = held.construction.unwrap()
-        guard construction.prepare_proposal_export(
-            report,
-            @strategy.captured_effect_local_result_borrow(result),
-            limits,
-            staged_rows.unwrap(),
-          )
-          is Some(schema_workspace) else {
+        guard construction.fund_proposal_export_order(
+          report,
+          limits,
+          staged_rows.unwrap(),
+        ) else {
           refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
         }
-        Some(construction.export_metadata_funding(report, schema_workspace))
+        Some(construction.export_metadata_funding(report))
       } else {
         None
       }
@@ -525,8 +523,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         None
       }
       let before_decode = export_funding.map(funding => funding.1)
+      let fund_references = export_funding.map(funding => funding.3)
       let before_encode = construction.map(construction => {
-        let (_, _, row_decode_workspace) = export_funding.unwrap()
+        let row_decode_workspace = export_funding.unwrap().2
         fn(bytes, nodes, depth, prior_text_units) {
           // The exported bytes and decoded row are still held here. Keep
           // their conservative decoder envelope beside the next writer and
@@ -554,7 +553,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             limits.output_work,
             before_decode~,
             before_emit~,
-            before_measure=before_emit,
+            before_measure=export_funding.map(funding => funding.0),
+            fund_references~,
           )
           .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
           .require_native_local_effect_proposal(report)

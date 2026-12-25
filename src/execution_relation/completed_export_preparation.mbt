@@ -188,9 +188,78 @@ pub fn cancel_completed_output_export_preparation(
 }
 
 ///|
+// Fund each new stack extent on the same metadata reservation during the
+// projected schema's reference inventory decision.
+fn completed_export_needs_reference_inventory(
+  value : CompletedOutputExportPreparation,
+  source : CompletedOutput,
+  rows : CompletedExportRows,
+  funding : (ExecutionCapacity, (ExecutionCapacity) -> Bool)?,
+) -> Result[Bool, CompletedExportIssue] {
+  if IndexedRows::row_count(rows) == 0 {
+    return Ok(false)
+  }
+  guard funding is Some((base, fund)) else {
+    return Ok(
+      managed_schema_reference_free(rows.schema, value.wire.max_nodes) !=
+      Some(true),
+    )
+  }
+  let mut approved = -1
+  let mut refused : CompletedExportIssue? = None
+  let reserve = fn(pending) {
+    if pending <= approved {
+      return true
+    }
+    guard preparation_array_representation(1L, pending.to_int64(), true)
+      .bind(units => {
+        preparation_representation_cost({
+          ..units,
+          record_headers: units.record_headers + 6L,
+          reference_slots: units.reference_slots + 12L,
+          scalar_words: units.scalar_words + 6L,
+        })
+      })
+      .bind(bytes => {
+        checked_preparation_add_product(base.execution_bytes, bytes, 1L)
+      })
+      .bind(peak => execution_capacity(0L, peak))
+      is Some(capacity) else {
+      refused = Some(Admission(CaptureLimit))
+      return false
+    }
+    let funded = fund(capacity)
+    if value.closed {
+      refused = Some(Closed)
+    } else if !completed_output_available(source) || value.closed {
+      refused = Some(Unavailable)
+    } else if !funded {
+      refused = Some(Admission(CaptureLimit))
+    } else {
+      approved = pending
+      return true
+    }
+    false
+  }
+  if !reserve(0) {
+    return Err(refused.unwrap())
+  }
+  let proof = managed_schema_reference_free(
+    rows.schema,
+    value.wire.max_nodes,
+    reserve=Some(reserve),
+  )
+  match refused {
+    Some(issue) => Err(issue)
+    None => Ok(proof != Some(true))
+  }
+}
+
+///|
 fn complete_export_metadata(
   value : CompletedOutputExportPreparation,
   source : CompletedOutput,
+  funding : (ExecutionCapacity, (ExecutionCapacity) -> Bool)?,
 ) -> Result[CompletedOutputExport, CompletedExportIssue] {
   let rows = value.rows.unwrap()
   let schema_identity = value.schema_identity
@@ -200,6 +269,11 @@ fn complete_export_metadata(
       limits.max_order_work < value.wire.max_order_work
     ) {
     return Err(Wire(OrderLimit))
+  }
+  let needs_references = match
+    completed_export_needs_reference_inventory(value, source, rows, funding) {
+    Ok(needs_references) => needs_references
+    Err(issue) => return Err(issue)
   }
   try {
     let writer = @encode.buffered_hashing_writer(
@@ -250,11 +324,7 @@ fn complete_export_metadata(
       poll_steps: 0,
       pending_row: None,
       spare_row: None,
-      references: if completed_export_needs_reference_inventory(
-          rows.schema,
-          IndexedRows::row_count(rows),
-          value.wire.max_nodes,
-        ) {
+      references: if needs_references {
         match
           prepare_completed_export_references(
             IndexedRows::row_count(rows),
@@ -317,7 +387,7 @@ fn advance_completed_export_metadata_owned(
       if value.closed {
         return Err(Closed)
       }
-      if before_metadata is Some(fund) {
+      let funding = if before_metadata is Some(fund) {
         guard completed_export_metadata_next_inventory(value).bind(
             identity_scan_capacity,
           )
@@ -334,6 +404,9 @@ fn advance_completed_export_metadata_owned(
         if !funded {
           return Err(Admission(CaptureLimit))
         }
+        Some((capacity, fund))
+      } else {
+        None
       }
       if value.phase == 0 {
         let (done, used) = match
@@ -406,7 +479,7 @@ fn advance_completed_export_metadata_owned(
         steps += 1
         value.poll_work = steps
         value.stream = Some(
-          match complete_export_metadata(value, source) {
+          match complete_export_metadata(value, source, funding) {
             Ok(value) => value
             Err(issue) => return Err(issue)
           },

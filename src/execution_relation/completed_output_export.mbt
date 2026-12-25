@@ -607,6 +607,7 @@ fn next_completed_output_export_with_growth(
   batch : Bool,
   before_batch_growth : ((Int32) -> Result[Bool, CompletedExportIssue])?,
   before_row_start~ : (() -> Result[Bool, CompletedExportIssue])? = None,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[String?, CompletedExportIssue] {
   guard completed_output_export_workspace_slots(value.budget.limits, {
       max_columns: 0,
@@ -621,7 +622,13 @@ fn next_completed_output_export_with_growth(
   while true {
     let result = match
       advance_completed_output_export_with_row_start(
-        value, 64, slots, batch, before_batch_growth, before_row_start,
+        value,
+        64,
+        slots,
+        batch,
+        before_batch_growth,
+        before_row_start,
+        fund_references~,
       ) {
       Ok(result) => result
       Err(issue) => return Err(issue)
@@ -647,6 +654,7 @@ fn next_completed_output_export_with_growth(
 /// writers before traversal. before_emit uses the measured row bound before
 /// either writer emits it. before_decode then receives the emitted
 /// batch bytes, row nodes and enclosing-array-adjusted depth before decoding.
+/// The original owner can fund reference inventory at each measured slot.
 pub fn next_completed_output_export_canonical_row(
   value : CompletedOutputExport,
   max_nodes : Int32,
@@ -655,6 +663,7 @@ pub fn next_completed_output_export_canonical_row(
   before_decode~ : ((Int32, Int32, Int32) -> Bool)? = None,
   before_emit~ : ((ExecutionCapacity) -> Bool)? = None,
   before_measure~ : ((ExecutionCapacity) -> Bool)? = None,
+  fund_references~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[(Int32, String, @identity.CanonicalValue)?, CompletedExportIssue] {
   if max_nodes < 1 || max_depth < 1 || max_utf16_units < 0 {
     return Err(CanonicalRow)
@@ -715,6 +724,7 @@ pub fn next_completed_output_export_canonical_row(
       false,
       fund_emit,
       before_row_start=fund_measure,
+      fund_references~,
     ) {
     Ok(Some(batch)) => batch
     Ok(None) => return Ok(None)
