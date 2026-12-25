@@ -1,5 +1,5 @@
 ///|
-test "identity metadata is advanced on its original scan before the unchanged row traversal" {
+test "identity metadata is advanced before the shared row traversal" {
   let source = export_fixture(capture_fixture())
   let wire = { ..row_wire_limits(), max_nodes: 10, }
   let scan = start_completed_relation_identity_scan(
@@ -36,7 +36,7 @@ test "identity metadata is advanced on its original scan before the unchanged ro
       break
     }
   }
-  assert_eq(row_steps, 29)
+  assert_eq(row_steps, 19)
   assert_eq(
     completed_relation_identity_scan_work(scan),
     (metadata_steps + row_steps).to_int64(),
