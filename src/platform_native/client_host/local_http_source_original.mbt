@@ -656,85 +656,6 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       cursor,
     }
   }
-  self.admit_prepared_http_source_in_original_read(
-    host,
-    {
-      registration,
-      reader,
-      site,
-      profile,
-      profile_cursor,
-      principal: document.principal,
-      revision: registration.name + version[version_separator:].to_owned(),
-      max_ca_bytes,
-      site_fields,
-      selected_files,
-      discovery_files,
-      account: () => {
-        match
-          @authorization.admit_account_configuration_json_prepared(
-            account_wire,
-            construction => {
-              local_account_construction_cost(construction.retained)
-              is Some(retained) &&
-              local_account_construction_cost(construction.execution)
-              is Some(execution) &&
-              self.fund_saved_result_read_metadata(retained, execution)
-            },
-          ) {
-          Some(Ok(value)) => Ok(value)
-          Some(Err(issue)) => Err(Configuration(issue))
-          None => Err(ConfigurationLimit)
-        }
-      },
-    },
-    adopted_environment,
-  )
-}
-
-///|
-priv struct NativeLocalHttpSourcePreparation {
-  registration : @http_sources.InstalledHttpSourceRegistration
-  reader : @http_sources.PreparedHttpSourceReader
-  site : @local.InstalledHttpSourceSite
-  profile : @local.InstalledHttpSourceProfile
-  profile_cursor : @decode.Cursor
-  principal : String
-  revision : String
-  max_ca_bytes : Int64?
-  site_fields : Map[String, @decode.Cursor]
-  selected_files : Map[String, @local.InstalledHttpSourceSelectedFile]
-  discovery_files : Array[NativeLocalHttpSourceSelectedDocument]
-  account : () -> Result[
-    @authorization.AdmittedAccountConfiguration,
-    NativeLocalAdoptionIssue,
-  ]
-}
-
-///|
-/// Assemble the Source and select physical and budget facts under one entered
-/// Read. The selection of Project or retained Site documents has already ended.
-fn NativeLocalJournalCapture::admit_prepared_http_source_in_original_read(
-  self : Self,
-  host : NativeLocalHostConnection,
-  input : NativeLocalHttpSourcePreparation,
-  adopted_environment : @checked.CheckEnvironment,
-) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
-  let {
-    registration,
-    reader,
-    site,
-    profile,
-    profile_cursor,
-    max_ca_bytes,
-    site_fields,
-    selected_files,
-    discovery_files,
-    ..
-  } = input
-  let fund = (retained, execution) => {
-    self.fund_saved_result_read_metadata(retained, execution)
-  }
   let admitted = match
     (reader.admit)(
       {
@@ -750,7 +671,7 @@ fn NativeLocalJournalCapture::admit_prepared_http_source_in_original_read(
         fund,
       },
       {
-        principal: input.principal,
+        principal: document.principal,
         site,
         managed_root: host.session.managed_root_path(),
       },
@@ -758,6 +679,67 @@ fn NativeLocalJournalCapture::admit_prepared_http_source_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(HttpSourceConfiguration(issue))
   }
+  finish_native_local_http_source_preparation(admitted, {
+    registration,
+    site,
+    profile,
+    profile_cursor,
+    principal: document.principal,
+    revision: registration.name + version[version_separator:].to_owned(),
+    max_ca_bytes,
+    site_fields,
+    discovery_files,
+    account: () => {
+      match
+        @authorization.admit_account_configuration_json_prepared(account_wire, construction => {
+          local_account_construction_cost(construction.retained)
+          is Some(retained) &&
+          local_account_construction_cost(construction.execution)
+          is Some(execution) &&
+          self.fund_saved_result_read_metadata(retained, execution)
+        }) {
+        Some(Ok(value)) => Ok(value)
+        Some(Err(issue)) => Err(Configuration(issue))
+        None => Err(ConfigurationLimit)
+      }
+    },
+  })
+}
+
+///|
+priv struct NativeLocalHttpSourcePreparation {
+  registration : @http_sources.InstalledHttpSourceRegistration
+  site : @local.InstalledHttpSourceSite
+  profile : @local.InstalledHttpSourceProfile
+  profile_cursor : @decode.Cursor
+  principal : String
+  revision : String
+  max_ca_bytes : Int64?
+  site_fields : Map[String, @decode.Cursor]
+  discovery_files : Array[NativeLocalHttpSourceSelectedDocument]
+  account : () -> Result[
+    @authorization.AdmittedAccountConfiguration,
+    NativeLocalAdoptionIssue,
+  ]
+}
+
+///|
+/// Bind the already admitted connector declaration to its adopted Site.
+/// Both read and publication use these same budgets and authority.
+fn finish_native_local_http_source_preparation(
+  admitted : @local.InstalledHttpSourceAdmission,
+  input : NativeLocalHttpSourcePreparation,
+) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
+  let {
+    registration,
+    site,
+    profile,
+    profile_cursor,
+    max_ca_bytes,
+    site_fields,
+    discovery_files,
+    ..
+  } = input
   guard profile.dimensions is Some(dimensions) &&
     profile.secret_bytes() is Some(max_secret_bytes) else {
     return Err(HttpSourceConfiguration(Limits))
