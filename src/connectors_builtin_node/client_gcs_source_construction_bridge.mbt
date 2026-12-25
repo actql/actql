@@ -1,27 +1,3 @@
-// The SAME common runtime issues the opaque quantity consumed by its Resource
-// owner. The GCS provider runtime keeps its actual declaration/binding outputs.
-
-///|
-#export_name("clientProgramGcsListingReportCapacity")
-pub fn client_program_gcs_listing_report_capacity(
-  max_items : Int32,
-  max_page_bytes : Int32,
-  max_listing_bytes : Int32,
-) -> @execution.ExecutionCapacity? {
-  guard max_items > 0 && max_page_bytes > 0 && max_listing_bytes > 0 else {
-    return None
-  }
-  // The direct reader funds the configured envelope. Its version is at most
-  // 20 characters, and content type is at most 1024 bytes in the raw page.
-  let rows = max_items.to_int64()
-  let media = Int64::min(1024L, max_page_bytes.to_int64())
-  @client_row_source_host.row_listing_report_inventory(
-    rows,
-    Int64::min(rows * (20L + media), max_listing_bytes.to_int64()),
-    media,
-  )
-}
-
 ///|
 #export_name("clientProgramGcsUploadCatalogConstructionCapacity")
 pub fn client_program_gcs_upload_catalog_construction_capacity(

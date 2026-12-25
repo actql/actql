@@ -4,7 +4,7 @@
 pub(all) struct InstalledHttpKeyedContent {
   resource : String
   operation : InstalledHttpSourceOperation
-  verify_reference : (String) -> Bool
+  reference_scope : @admitted.ResourceReferenceScope
   prepare : (@reader.KeyedFileContentKey, String) -> Result[
     InstalledHttpKeyedMetadata,
     InstalledHttpSourceCodecIssue,

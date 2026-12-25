@@ -125,7 +125,50 @@ fn restore_installed_http_relation(
 }
 
 ///|
-pub fn admit_installed_projected_http_source_with_layout(
+/// Admit the original listing view and supply the same report quote to
+/// preparation and the selected read's response accounting.
+pub fn admit_installed_projected_http_file_listing(
+  adoption : InstalledHttpSourceAdoption,
+  definition : InstalledProjectedHttpSource,
+  codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[
+    InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
+    InstalledHttpSourceCodecIssue,
+  ],
+  resource~ : String,
+  version_bytes~ : Int32,
+  media_type_bytes~ : Int32,
+) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue] {
+  guard adoption.profile.dimensions is Some(size) &&
+    @row_source_host.row_http_listing_report_inventory(
+      size.rows,
+      size.response_bytes,
+      size.total_response_bytes,
+      version_bytes,
+      media_type_bytes,
+    )
+    is Some(report) else {
+    return Err(Limits)
+  }
+  admit_installed_projected_http_source_with_layout(
+    adoption,
+    definition,
+    (selection, read) => {
+      let listing = if selection.target_resource() == Some(resource) {
+        Some(report)
+      } else {
+        None
+      }
+      codec(selection, read).map(value => (value, listing))
+    },
+    metadata_limit_fields=["maxListingDurationMs"],
+  ).map(definition => {
+    ..installed_http_source_admission(definition),
+    listing: Some((resource, report)),
+  })
+}
+
+///|
+fn admit_installed_projected_http_source_with_layout(
   adoption : InstalledHttpSourceAdoption,
   definition : InstalledProjectedHttpSource,
   codec : (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[

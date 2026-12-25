@@ -86,13 +86,9 @@ pub fn[PhysicalIssue] NativeLocalHttpSourceOriginal::site_source(
     (issuer, original)
   })
   let dynamic_reference = self.keyed_content.map(keyed => {
-    @values.bind_reference_issuer(
-      (contract, wire) => {
-        contract.shape is ResourceRef(resource_kind="file") &&
-        (keyed.verify_reference)(wire)
-      },
-      _ => site_current(),
-    )
+    @values.bind_scoped_resource_reference_issuer(keyed.reference_scope, _ => {
+      site_current()
+    })
   })
   let file_listing = match (self.listing_resource, dynamic_reference) {
     (Some(resource), Some(issuer)) =>

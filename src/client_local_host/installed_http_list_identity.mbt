@@ -216,15 +216,3 @@ pub fn prepare_installed_http_relation_declaration(
     _ => Profile,
   )
 }
-
-///|
-/// Quote the reports retained by the existing File Listing receiver.
-pub fn installed_http_listing_report_capacity(
-  max_items : Int64,
-  report_text_bytes : Int64,
-  page_text_bytes : Int64,
-) -> @execution.ExecutionCapacity? {
-  @row_source_host.row_listing_report_inventory(
-    max_items, report_text_bytes, page_text_bytes,
-  )
-}

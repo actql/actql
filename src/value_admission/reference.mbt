@@ -16,7 +16,10 @@ struct ReferenceIssuerIdentity {
 
 ///|
 enum ReferenceIssuerMode {
-  Issue((@contract.Contract, String) -> Bool, (String) -> Bool)
+  Issue(
+    (@contract.Contract, @identity.CanonicalValue, String) -> Bool,
+    (String) -> Bool,
+  )
   Reissue((@contract.Contract, String) -> ReferenceValue?)
   Domains(ReferenceIssuer, ReferenceIssuer)
 }
@@ -64,6 +67,58 @@ pub(all) enum ReferenceIssue {
 ///|
 pub fn bind_reference_issuer(
   validate : (@contract.Contract, String) -> Bool,
+  authorize : (String) -> Bool,
+) -> ReferenceIssuer {
+  bind_reference_envelope_issuer(
+    (contract, _, wire) => validate(contract, wire),
+    authorize,
+  )
+}
+
+///|
+/// The original provider, authority, and publication boundary of a Resource.
+pub(all) struct ResourceReferenceScope {
+  provider_namespace : String
+  resource_kind : String
+  provider_identity_cid : String
+  authority_scope_cid : String
+  boundary_cid : String
+}
+
+///|
+/// Match the adopted scope against the already admitted Resource envelope.
+pub fn bind_scoped_resource_reference_issuer(
+  scope : ResourceReferenceScope,
+  authorize : (String) -> Bool,
+) -> ReferenceIssuer {
+  bind_reference_envelope_issuer(
+    (contract, envelope, _) => {
+      contract.shape is ResourceRef(resource_kind~) &&
+      resource_kind == scope.resource_kind &&
+      reference_string_equals(
+        @identity.object_field(envelope, "provider_namespace"),
+        scope.provider_namespace,
+      ) &&
+      reference_string_equals(
+        @identity.object_field(envelope, "provider_identity_cid"),
+        scope.provider_identity_cid,
+      ) &&
+      reference_string_equals(
+        @identity.object_field(envelope, "authority_scope_cid"),
+        scope.authority_scope_cid,
+      ) &&
+      reference_string_equals(
+        @identity.object_field(envelope, "boundary_cid"),
+        scope.boundary_cid,
+      )
+    },
+    authorize,
+  )
+}
+
+///|
+fn bind_reference_envelope_issuer(
+  validate : (@contract.Contract, @identity.CanonicalValue, String) -> Bool,
   authorize : (String) -> Bool,
 ) -> ReferenceIssuer {
   { identity: { token: Ref(()), }, mode: Issue(validate, authorize), }
@@ -251,7 +306,7 @@ fn admit_reference_envelope(
       return Ok({ contract, value: Reference(source), })
     }
     Issue(validate, authorize) => {
-      if !validate(contract, canonical) {
+      if !validate(contract, envelope, canonical) {
         return Err(IssuerRejected)
       }
       if !authorize(canonical) {

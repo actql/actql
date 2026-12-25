@@ -2539,8 +2539,6 @@ pub fn client_program_fund_request_result_read_wire_rows(@client_local_host.Clie
 
 pub fn client_program_gcs_collection_mapping_construction_capacity(String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn client_program_gcs_listing_report_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_program_gcs_source_facts_construction_capacity(Int32, String, String, String, String, Array[Int64]) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_gcs_source_facts_construction_capacity__js(Int32, String, String, String, String, FixedArray[Int64]) -> @execution_relation.ExecutionCapacity?

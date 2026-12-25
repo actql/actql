@@ -102,10 +102,16 @@ fn file_listing_timestamp(value : String, exact : Bool) -> String? {
 }
 
 ///|
+let gcs_file_generation_bytes : Int32 = 20
+
+///|
+let gcs_file_listing_media_type_bytes : Int32 = 1024
+
+///|
 /// Physical file generations are exact, positive decimal identifiers.
 pub fn gcs_file_generation(version : String) -> Bool {
   !version.is_empty() &&
-  version.length() <= 20 &&
+  version.length() <= gcs_file_generation_bytes &&
   version[0] >= '1' &&
   version[0] <= '9' &&
   version.iter().all(char => char >= '0' && char <= '9')
@@ -127,13 +133,17 @@ fn gcs_file_listing_item(
   }
   // File generations are opaque provider version tokens. They do not use the
   // signed integer contract of the separate Objects view.
-  guard metadata_text(item, "generation", 20) is Some(version) &&
+  guard metadata_text(item, "generation", gcs_file_generation_bytes)
+    is Some(version) &&
     gcs_file_generation(version) &&
     metadata_integer(item, "size", positive=false) is Some(size) &&
     size <= 9007199254740991L else {
     return Err(InvalidMetadata)
   }
-  let media_type = match file_listing_optional_text(item, "contentType", 1024) {
+  let media_type = match
+    file_listing_optional_text(
+      item, "contentType", gcs_file_listing_media_type_bytes,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

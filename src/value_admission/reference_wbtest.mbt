@@ -263,3 +263,52 @@ test "Host admission rejects invalid reference limits before issuer work" {
   )
   assert_false(called.val)
 }
+
+///|
+test "adopted resource issuer matches the original scope before live authorization" {
+  let scope : ResourceReferenceScope = {
+    provider_namespace: "mail",
+    resource_kind: "mail/message",
+    provider_identity_cid: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    authority_scope_cid: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    boundary_cid: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  }
+  let contract = reference_contract(
+    "{\"type\":\"resource_ref\",\"nullable\":false,\"resource_kind\":\"mail/message\"}",
+  )
+  let wire = resource_reference_wire()
+  let checks = Ref(0)
+  let live = Ref(true)
+  let issuer = bind_scoped_resource_reference_issuer(scope, _ => {
+    checks.val += 1
+    live.val
+  })
+  for
+    (old, new) in [
+      ("provider_namespace\":\"mail", "provider_namespace\":\"other"),
+      (scope.provider_identity_cid, scope.boundary_cid),
+      (scope.authority_scope_cid, scope.provider_identity_cid),
+      (scope.boundary_cid, scope.authority_scope_cid),
+    ] {
+    assert_true(
+      issue_reference(
+        issuer,
+        contract,
+        wire.replace(old~, new~),
+        reference_limits(),
+      )
+      is Err(IssuerRejected),
+    )
+  }
+  assert_eq(checks.val, 0)
+  let admitted = issue_reference(issuer, contract, wire, reference_limits()).unwrap()
+  guard admitted.value is Reference(reference) else { abort("reference value") }
+  assert_eq(reference_wire(reference), wire)
+  assert_eq(checks.val, 1)
+  live.val = false
+  assert_false(reference_available(reference))
+  assert_true(
+    issue_reference(issuer, contract, wire, reference_limits())
+    is Err(Unauthorized),
+  )
+}

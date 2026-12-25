@@ -42,26 +42,6 @@ fn gcs_adopted_source_scope(
 }
 
 ///|
-fn gcs_source_file_reference_valid(
-  catalog : GcsAdoptedReadCatalog,
-  wire : String,
-) -> Bool {
-  guard wire.length() <= 4096 else { return false }
-  let value = @json.parse(wire) catch { _ => return false }
-  guard value is Object(fields) else { return false }
-  fields.length() == 8 &&
-  fields.get("$actql_ref") == Some(Json("resource")) &&
-  fields.get("version") == Some(Json("actql-resource-ref/0.1")) &&
-  fields.get("provider_namespace") == Some(Json("gcs")) &&
-  fields.get("resource_kind") == Some(Json("file")) &&
-  fields.get("boundary_cid") == Some(Json(catalog.catalog_cid)) &&
-  fields.get("authority_scope_cid") == Some(Json(catalog.scope_cid)) &&
-  fields.get("provider_identity_cid") == Some(Json(catalog.provider_cid)) &&
-  fields.get("identity_cid") is Some(String(identity)) &&
-  mutation_cid(identity)
-}
-
-///|
 fn gcs_keyed_http_codec(
   catalog : GcsAdoptedReadCatalog,
   limits : @local.InstalledHttpSourceDimensions,
@@ -80,7 +60,13 @@ fn gcs_keyed_http_codec(
       request_headers: [("accept-encoding", "identity"), ("range", "")],
       response_headers,
     },
-    verify_reference: wire => gcs_source_file_reference_valid(catalog, wire),
+    reference_scope: {
+      provider_namespace: "gcs",
+      resource_kind: "file",
+      provider_identity_cid: catalog.provider_cid,
+      authority_scope_cid: catalog.scope_cid,
+      boundary_cid: catalog.catalog_cid,
+    },
     prepare: (key, path) => {
       guard catalog.check_file_locator(key, path) &&
         prepare_gcs_versioned_content_target(
@@ -271,16 +257,6 @@ pub fn admit_gcs_registered_http_source(
     return Err(Profile)
   }
   let list_path = "/storage/v1/b/" + bucket + "/o"
-  let media_text = Int64::min(1024L, limits.response_bytes.to_int64())
-  let count = limits.rows.to_int64()
-  guard @local.installed_http_listing_report_capacity(
-      count,
-      (count * (20L + media_text)).min(limits.total_response_bytes),
-      media_text,
-    )
-    is Some(report) else {
-    return Err(Limits)
-  }
   let projected : @local.InstalledProjectedHttpSource = {
     catalog: AdoptedDeclaration(catalog.declaration),
     authentication: @http.rest_bearer_auth(),
@@ -297,8 +273,8 @@ pub fn admit_gcs_registered_http_source(
       },
     ],
   }
-  let definition = match
-    @local.admit_installed_projected_http_source_with_layout(
+  let admission = match
+    @local.admit_installed_projected_http_file_listing(
       adoption,
       projected,
       (selection, read) => {
@@ -355,15 +331,17 @@ pub fn admit_gcs_registered_http_source(
           quota_refusal: None,
           retire: None,
         }
-        Ok((codec, if objects { None } else { Some(report) }))
+        Ok(codec)
       },
-      metadata_limit_fields=["maxListingDurationMs"],
+      resource="files",
+      version_bytes=gcs_file_generation_bytes,
+      media_type_bytes=gcs_file_listing_media_type_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   Ok({
-    ..@local.installed_http_source_admission(definition),
+    ..admission,
     published_catalog_cid: catalog.catalog_cid,
     keyed_content: Some(gcs_keyed_http_codec(catalog, limits, list_path)),
     collection: Some((installation, fund) => {
@@ -379,6 +357,5 @@ pub fn admit_gcs_registered_http_source(
         resource_wire: object_collection_resource_json(original.binding),
       })
     }),
-    listing: Some(("files", report)),
   })
 }

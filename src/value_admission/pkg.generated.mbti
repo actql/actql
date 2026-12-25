@@ -64,6 +64,8 @@ pub fn bind_reference_issuer((@value_contract.Contract, String) -> Bool, (String
 
 pub fn bind_reference_reissuer((@value_contract.Contract, String) -> ReferenceValue?) -> ReferenceIssuer
 
+pub fn bind_scoped_resource_reference_issuer(ResourceReferenceScope, (String) -> Bool) -> ReferenceIssuer
+
 pub fn boolean_value(Bool) -> Value
 
 pub fn bytes_at(BinaryValue, Int32) -> Byte?
@@ -510,6 +512,14 @@ pub struct ReferenceValue {
   envelope : @canonical_json.CanonicalValue
   wire : String
   authorize : () -> Bool
+}
+
+pub(all) struct ResourceReferenceScope {
+  provider_namespace : String
+  resource_kind : String
+  provider_identity_cid : String
+  authority_scope_cid : String
+  boundary_cid : String
 }
 
 type ScalarText

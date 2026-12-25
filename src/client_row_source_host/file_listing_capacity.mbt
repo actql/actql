@@ -63,6 +63,26 @@ pub fn row_listing_report_inventory(
 }
 
 ///|
+/// Quote report retention and live append space from the original HTTP
+/// listing limits and the decoder's bounds on the two retained text fields.
+pub fn row_http_listing_report_inventory(
+  max_items : Int32,
+  max_page_bytes : Int32,
+  max_listing_bytes : Int64,
+  version_bytes : Int32,
+  media_type_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard version_bytes >= 0 && media_type_bytes >= 0 else { return None }
+  let items = max_items.to_int64()
+  let media = Int32::min(media_type_bytes, max_page_bytes).to_int64()
+  row_listing_report_inventory(
+    items,
+    (items * (version_bytes.to_int64() + media)).min(max_listing_bytes),
+    media,
+  )
+}
+
+///|
 // Checked addition of the complete supplementary listing envelope to the
 // existing Source allowance. No value here is an allocation or a byte grant.
 fn row_listing_capacity_sum(

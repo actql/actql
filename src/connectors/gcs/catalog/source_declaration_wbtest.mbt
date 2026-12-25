@@ -200,7 +200,37 @@ test "GCS shared admission retains the adopted Site and prepares an exact keyed 
     resource: catalog.file_reference(path).unwrap(),
     version: "9007199254740993",
   }
-  assert_true((keyed.verify_reference)(key.resource.stringify()))
+  let resource_contract = @contract.read_checked(
+    metadata_cursor(
+      @utf8.encode(
+        (
+          #|{"type":"resource_ref","nullable":false,"resource_kind":"file"}
+        ),
+      ),
+      {
+        max_bytes: 4096,
+        max_nodes: 64,
+        max_depth: 4,
+        max_metadata_entries: 64,
+      },
+    ).unwrap(),
+    { max_nodes: 64, max_depth: 4, max_text_bytes: 4096, },
+  ).unwrap()
+  let issuer = @admitted.bind_scoped_resource_reference_issuer(
+    keyed.reference_scope,
+    _ => true,
+  )
+  let wire = collection_json(key.resource, gcs_catalog_json_limits).unwrap()
+  let reference = @admitted.issue_reference(issuer, resource_contract, wire, {
+    max_bytes: 4096,
+    max_nodes: 64,
+    max_depth: 4,
+    max_text_units: 4096,
+  }).unwrap()
+  guard reference.value is @admitted.Reference(reference) else {
+    abort("GCS file reference")
+  }
+  assert_eq(@admitted.reference_wire(reference), wire)
   let first = (keyed.prepare)(key, path).unwrap()
   assert_eq(
     first.request.path,

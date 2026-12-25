@@ -174,3 +174,23 @@ test "nonlisting capture keeps its prior settlement with no supplementary fields
   assert_eq(settled.reserved_execution_bytes, 0L)
   @resources.release_allocation(ledger, holding).unwrap()
 }
+
+///|
+test "HTTP listing report retains decoder text within the adopted response limits" {
+  for
+    (page, total, text, scratch) in [
+      (8192, 32768L, 3132L, 1024L),
+      (512, 1000L, 1000L, 512L),
+    ] {
+    let report = row_http_listing_report_inventory(3, page, total, 20, 1024).unwrap()
+    let expected = row_listing_report_inventory(3L, text, scratch).unwrap()
+    assert_eq(
+      @execution.execution_capacity_retained_bytes(report),
+      @execution.execution_capacity_retained_bytes(expected),
+    )
+    assert_eq(
+      @execution.execution_capacity_execution_bytes(report),
+      @execution.execution_capacity_execution_bytes(expected),
+    )
+  }
+}

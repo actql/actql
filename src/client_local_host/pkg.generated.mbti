@@ -104,9 +104,9 @@ pub fn admit_installed_http_source_site_with_fields(@decode_core.Cursor, String,
 
 pub fn admit_installed_prepared_http_list(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection) -> Result[InstalledHttpListPreparation, InstalledHttpSourceCodecIssue], metadata_limit_fields? : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_projected_http_file_listing(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue], resource~ : String, version_bytes~ : Int32, media_type_bytes~ : Int32) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_projected_http_source_with_layout(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[(InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], @execution_relation.ExecutionCapacity?), InstalledHttpSourceCodecIssue], metadata_limit_fields? : Array[String]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 
@@ -851,8 +851,6 @@ pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionC
 pub fn installed_http_list_catalog(InstalledHttpSourceAdoption, String, Array[@declared_list.HttpListDefinition[Unit]], InstalledHttpSourceOperation, related_views? : Array[InstalledHttpSourceRelationView], related_operations? : FixedArray[InstalledHttpSourceOperation]) -> Result[InstalledProjectedHttpSource, InstalledHttpSourceInstallationIssue]
 
 pub fn installed_http_list_json_body(Array[(String, InstalledHttpListJsonField)], Int32) -> String raise @encode_core.EncodeFailure
-
-pub fn installed_http_listing_report_capacity(Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_http_source_absolute_path(@decode_core.ObjectView, String) -> String?
 
@@ -3235,7 +3233,7 @@ pub(all) struct InstalledHttpIdentityList {
 pub(all) struct InstalledHttpKeyedContent {
   resource : String
   operation : InstalledHttpSourceOperation
-  verify_reference : (String) -> Bool
+  reference_scope : @value_admission.ResourceReferenceScope
   prepare : (@connector_read.KeyedFileContentKey, String) -> Result[InstalledHttpKeyedMetadata, InstalledHttpSourceCodecIssue]
 }
 
