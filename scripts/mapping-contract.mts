@@ -20,7 +20,7 @@ export function mappingContractBody() {
         'connector_manifest_cid','resource_identity_cid',
         'target_schema_identity','target_schema','primary_identity',
         'writable_fields','required_fields','conversions',
-        'permission_rules','required_permissions','minimum_approval',
+        'permission_rules','required_permissions',
         'row_mapping','mapping_contract_cid',
       ],
       properties:{
@@ -54,7 +54,6 @@ export function mappingContractBody() {
           },
         }},
         required_permissions:names,
-        minimum_approval:{enum:['none','required']},
         row_mapping:{type:'object',additionalProperties:valueSource},
         store_command:{type:'object',additionalProperties:false,
           required:['catalog_cid','command_ref','command_contract_cid'],

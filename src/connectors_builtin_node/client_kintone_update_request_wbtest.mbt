@@ -37,7 +37,6 @@ test "kintone UPDATE bridge binds the same original request id revision and comp
     original,
     "inquiries",
     [{ target: "Subject", field: "subject", null_behavior: "reject", }],
-    "required",
     kintone_update_bridge_limits(),
   ).unwrap()
   let page = @kintone_catalog.project_record_page(

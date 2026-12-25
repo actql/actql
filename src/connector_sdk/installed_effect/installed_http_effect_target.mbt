@@ -1,13 +1,9 @@
 ///|
-/// The original installation and current Account to match against a saved
-/// request. The Host supplies these from the same funded Read.
+/// Provider facts for a saved request. The Host matches the current Account
+/// and the selected Site to the original request before this projection.
 pub(all) struct InstalledHttpEffectTargetInput {
   profile : @decode.Cursor
-  site : @decode.Cursor
-  account : Bytes
-  authority : String
-  connection : String
-  origin : String
+  site : InstalledHttpEffectCreateSite
   resource : String
 }
 
@@ -26,11 +22,11 @@ pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) ->
 pub(all) struct InstalledHttpEffectOriginals {
   site_path : String
   publication_path : String
-  credential_authority : (@decode.Cursor, @decode.Cursor) -> String?
+  publication_matches : (InstalledHttpEffectCreateSite, @decode.Cursor) -> Bool
 }
 
 ///|
-pub type InstalledHttpEffectOriginalsAdmitter = (@decode.Cursor, Bytes) -> InstalledHttpEffectOriginals?
+pub type InstalledHttpEffectOriginalsAdmitter = (@decode.Cursor) -> InstalledHttpEffectOriginals?
 
 ///|
 pub(all) enum InstalledHttpEffectDeclarationIssue {
@@ -39,16 +35,10 @@ pub(all) enum InstalledHttpEffectDeclarationIssue {
 }
 
 ///|
-/// Public binding facts from the same admitted Site. The Host owns the
-/// certificate path, secret reference, and signing material.
+/// Provider fields from the selected Site. The Host binds Site identity and
+/// credential identity after the provider admits the write recipe.
 pub(all) struct InstalledHttpEffectCreateSite {
   origin : String
-  authority : String
-  signing_key : String
-  site_key : String
-  site_generation : Int32
-  namespace_id : String
-  environment : String
   fields : Map[String, @decode.Cursor]
 }
 
@@ -115,7 +105,6 @@ pub(all) struct InstalledHttpEffectCreateRow {
 ///|
 pub(all) struct InstalledHttpEffectCreate {
   revision : String
-  binding_cid : String
   resource : String
   footprint : Json
   recipe : InstalledHttpEffectSavedCreateRecipe
@@ -131,7 +120,12 @@ pub(all) struct InstalledHttpEffectCreate {
 }
 
 ///|
-pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> InstalledHttpEffectCreate?
+/// Provider binding fields and the recipe they describe. Site and credential
+/// fields are added by the Host from the original adopted Site.
+pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> (
+  Map[String, Json],
+  InstalledHttpEffectCreate,
+)?
 
 ///|
 /// The canonical identity of the installed connector's original Account

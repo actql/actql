@@ -322,8 +322,6 @@ pub fn prepare_execution_mapping(
     }
     @encode.ordered_key(writer, "mapping_ref")
     @encode.string_value(writer, mapping_ref)
-    @encode.ordered_key(writer, "minimum_approval")
-    @encode.string_value(writer, "none")
     @encode.ordered_key(writer, "permission_rules")
     @encode.begin_array(writer)
     @encode.begin_ordered_object(writer)

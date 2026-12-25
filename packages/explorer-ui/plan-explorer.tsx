@@ -220,7 +220,7 @@ export function OriginalPlanMetadata({model, workspace = false, locale = 'en'}: 
         <dt>{words.parameters}</dt><dd>{model.effectful.parameterValuesCid}</dd></dl>
       <table className="actql-explorer-table"><caption>{words.originalCheckedDeclarations}</caption>
         <thead><tr><th scope="col">{words.occurrence}</th><th scope="col">{words.contract}</th>
-          <th scope="col">{words.declaredInput}</th><th scope="col">{words.contractMinimum}</th></tr></thead>
+          <th scope="col">{words.declaredInput}</th></tr></thead>
         <tbody>{model.effectful.members.map(entry => <tr key={entry.member_ordinal}>
           <td>{words.stage(entry.stage_ordinal)} · {entry.effect_id} · {entry.effect_kind}</td>
           <td>{entry.contract.reference} · {entry.contract.contract_cid}<br/>
@@ -228,11 +228,8 @@ export function OriginalPlanMetadata({model, workspace = false, locale = 'en'}: 
               : words.commandResource(entry.contract.resource_kind)}</td>
           <td>{entry.input.kind === 'result' ? words.resultName(entry.input.result_name)
             : entry.input.kind === 'table' ? words.tableName(entry.input.table_name) : words.noRowInput}</td>
-          <td>{entry.minimum_approval.kind === 'contract_minimum'
-            ? entry.minimum_approval.value : words.notRepresented}</td>
         </tr>)}</tbody>
       </table>
-      {!workspace && <p>{words.approvalNote}</p>}
       {!workspace && <p>{words.effectUnknown}</p>}
     </section>}
   </>;

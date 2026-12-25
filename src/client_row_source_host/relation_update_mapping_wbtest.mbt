@@ -1,13 +1,13 @@
 ///|
 fn relation_update_write_wire() -> String {
-  "{\"writes\":[{\"resource\":\"records\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"choices\",\"amount\",\"label\"],\"permission\":\"fixture:update\",\"approval\":\"required\"}}]}"
+  "{\"writes\":[{\"resource\":\"records\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"choices\",\"amount\",\"label\"],\"permission\":\"fixture:update\"}}]}"
 }
 
 ///|
 test "file CREATE mapping requires all storage fields and an admissible separate Text key" {
   let declaration = relation_mapping_declaration()
   let wire =
-    #|{"writes":[{"resource":"records","primary_identity":"id","create":{"fields":["choices","amount","label"],"permission":"fixture:create","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":"id","create":{"fields":["choices","amount","label"],"permission":"fixture:create"}}]}
   let sources = [
     { target: "choices", field: "choices", null_behavior: "reject", },
     { target: "amount", field: "amount", null_behavior: "write_null", },
@@ -63,7 +63,7 @@ test "file CREATE mapping requires all storage fields and an admissible separate
     invalid in [
       wire.replace(old="\"label\"", new="\"id\""),
       wire.replace(old=",\"label\"", new=""),
-      wire.replace(old="\"required\"", new="\"none\""),
+      wire.replace(old="\"fixture:create\"", new="\"\""),
     ] {
     assert_true(
       prepare_row_file_create_mapping(declaration, invalid, "records", sources)
@@ -110,7 +110,6 @@ test "installed UPDATE mapping continuation reuses the original complete typed c
   assert_true(continued.body.contains("\"selector_class\":\"id\""))
   assert_true(continued.body.contains("\"precision\":18"))
   assert_true(continued.body.contains("\"type\":\"array\""))
-  assert_true(continued.body.contains("\"minimum_approval\":\"required\""))
 }
 
 ///|
@@ -195,12 +194,8 @@ test "installed UPDATE continuation refuses open duplicate foreign or malformed 
         new="\"permission\":\"\"",
       ),
       wire.replace(
-        old="\"approval\":\"required\"",
-        new="\"approval\":\"sometimes\"",
-      ),
-      wire.replace(
-        old="\"approval\":\"required\"",
-        new="\"approval\":\"required\",\"required\":[]",
+        old="\"permission\":\"fixture:update\"",
+        new="\"permission\":\"fixture:update\",\"required\":[]",
       ),
       wire.replace(
         old="\"resource\":\"records\"",
@@ -238,11 +233,11 @@ test "installed UPDATE validates every sibling specification before selecting a 
   let first = relation_update_write_wire()
   let duplicate = first.replace(
     old="]}",
-    new=",{\"resource\":\"records\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"label\"],\"permission\":\"fixture:update\",\"approval\":\"required\"}}]}",
+    new=",{\"resource\":\"records\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"label\"],\"permission\":\"fixture:update\"}}]}",
   )
   let foreign = first.replace(
     old="]}",
-    new=",{\"resource\":\"foreign\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"label\"],\"permission\":\"fixture:update\",\"approval\":\"required\"}}]}",
+    new=",{\"resource\":\"foreign\",\"primary_identity\":\"id\",\"update\":{\"fields\":[\"label\"],\"permission\":\"fixture:update\"}}]}",
   )
   assert_true(
     prepare_row_update_mapping(
@@ -268,7 +263,7 @@ test "installed UPDATE validates every sibling specification before selecting a 
 test "one guarded Relation issues distinct CREATE UPDATE and DELETE mappings" {
   let declaration = relation_mapping_declaration()
   let writes =
-    #|{"writes":[{"resource":"records","primary_identity":"id","create":{"fields":["choices","amount","label"],"permission":"fixture:create","approval":"required"},"update":{"fields":["choices","amount","label"],"permission":"fixture:update","approval":"required"},"delete":{"permission":"fixture:delete","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":"id","create":{"fields":["choices","amount","label"],"permission":"fixture:create"},"update":{"fields":["choices","amount","label"],"permission":"fixture:update"},"delete":{"permission":"fixture:delete"}}]}
   let create_sources = [
     { target: "choices", field: "choices", null_behavior: "reject", },
     { target: "amount", field: "amount", null_behavior: "write_null", },
@@ -412,7 +407,7 @@ test "declared File Mapping admits only its ordered typed key and selected opera
   let original = ordered_file_target_fixture()
   let tuple = "{\"kind\":\"tuple\",\"fields\":[\"site\",\"serial\"]}"
   let wire =
-    #|{"writes":[{"resource":"records","primary_identity":@key,"@operation":{"fields":["label"],"permission":"fixture:write","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":@key,"@operation":{"fields":["label"],"permission":"fixture:write"}}]}
   let wire = wire.replace(old="@key", new=tuple)
   let sources = [
     { target: "label", field: "incoming", null_behavior: "write_null", },
@@ -526,7 +521,7 @@ test "declared File Mapping admits only its ordered typed key and selected opera
 test "one ordered File resource selects separate mappings for UPDATE DELETE and UPSERT" {
   let original = ordered_file_target_fixture()
   let wire =
-    #|{"writes":[{"resource":"records","primary_identity":{"kind":"tuple","fields":["site","serial"]},"update":{"fields":["label"],"permission":"fixture:update","approval":"required"},"delete":{"permission":"fixture:delete","approval":"required"},"upsert":{"fields":["label"],"permission":"fixture:upsert","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":{"kind":"tuple","fields":["site","serial"]},"update":{"fields":["label"],"permission":"fixture:update"},"delete":{"permission":"fixture:delete"},"upsert":{"fields":["label"],"permission":"fixture:upsert"}}]}
   let sources = [
     { target: "label", field: "incoming", null_behavior: "write_null", },
   ]

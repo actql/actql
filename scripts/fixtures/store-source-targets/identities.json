@@ -54,7 +54,6 @@
               }
             ],
             "required_permissions": [],
-            "minimum_approval": "none",
             "row_mapping": {
               "id": {
                 "field": "id",
@@ -70,7 +69,7 @@
               "command_ref": "command:fixture.upload.v1",
               "command_contract_cid": "sha256:3768a016ccb69b496ebed661020966ce09ca6d836a89331937e131f891123853"
             },
-            "mapping_contract_cid": "sha256:8cb37a084de7d9c2092baffabb3ab29a8663aad8ad9a4b9d806e15fd98e77295"
+            "mapping_contract_cid": "sha256:cd21024db0e46fcca8b62d2edf3022542786de9205eec8b2a565483ea8338326"
           }
         ],
         "source_views": [],
@@ -267,10 +266,10 @@
             }
           ]
         },
-        "evidence_bundle_cid": "sha256:a3fc9bc8b36a77651425b10479d518ccfcaf89a0f6bb05a8c38690b003232a2a"
+        "evidence_bundle_cid": "sha256:3643282589b974cfb8159f846c280fa4a507a095cd4432a7a8fe64c43ca6a5b5"
       },
-      "expected_environment_cid": "sha256:a3fc9bc8b36a77651425b10479d518ccfcaf89a0f6bb05a8c38690b003232a2a",
-      "expected_mapping_cid": "sha256:8cb37a084de7d9c2092baffabb3ab29a8663aad8ad9a4b9d806e15fd98e77295",
+      "expected_environment_cid": "sha256:3643282589b974cfb8159f846c280fa4a507a095cd4432a7a8fe64c43ca6a5b5",
+      "expected_mapping_cid": "sha256:cd21024db0e46fcca8b62d2edf3022542786de9205eec8b2a565483ea8338326",
       "catalog_cid": "sha256:b68e536b6a4324573fc3ac3d39904dcab677c9ec0f1c624f12994b920270a2dd",
       "command_cid": "sha256:3768a016ccb69b496ebed661020966ce09ca6d836a89331937e131f891123853"
     },
@@ -327,7 +326,6 @@
               }
             ],
             "required_permissions": [],
-            "minimum_approval": "none",
             "row_mapping": {
               "id": {
                 "field": "id",
@@ -343,7 +341,7 @@
               "command_ref": "command:fixture.upload.v1",
               "command_contract_cid": "sha256:3768a016ccb69b496ebed661020966ce09ca6d836a89331937e131f891123853"
             },
-            "mapping_contract_cid": "sha256:152b98bd787fa182f0aaab6a8b7900b82517a285b1147cd65b11a5e43bb70351"
+            "mapping_contract_cid": "sha256:517f63e91be4f4fa37a1266a8adceed704f114a6bba3879f73b16d800623dece"
           }
         ],
         "source_views": [],
@@ -540,10 +538,10 @@
             }
           ]
         },
-        "evidence_bundle_cid": "sha256:c9fb61bd279c669b142589ee28e90b3e18030bcc78d60432ed56de8563eecd58"
+        "evidence_bundle_cid": "sha256:80a53b65d2662631d87e0896ff0e89e72909e4a10497cd072bcc5f7526593631"
       },
-      "expected_environment_cid": "sha256:c9fb61bd279c669b142589ee28e90b3e18030bcc78d60432ed56de8563eecd58",
-      "expected_mapping_cid": "sha256:152b98bd787fa182f0aaab6a8b7900b82517a285b1147cd65b11a5e43bb70351",
+      "expected_environment_cid": "sha256:80a53b65d2662631d87e0896ff0e89e72909e4a10497cd072bcc5f7526593631",
+      "expected_mapping_cid": "sha256:517f63e91be4f4fa37a1266a8adceed704f114a6bba3879f73b16d800623dece",
       "catalog_cid": "sha256:b68e536b6a4324573fc3ac3d39904dcab677c9ec0f1c624f12994b920270a2dd",
       "command_cid": "sha256:3768a016ccb69b496ebed661020966ce09ca6d836a89331937e131f891123853"
     },
@@ -600,7 +598,6 @@
               }
             ],
             "required_permissions": [],
-            "minimum_approval": "none",
             "row_mapping": {
               "content": {
                 "field": "content",
@@ -616,7 +613,7 @@
               "command_ref": "command:fixture.upload.v1",
               "command_contract_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2"
             },
-            "mapping_contract_cid": "sha256:7d2514050811313eeb33ef05a6a694c0dfb5bbfd6cf1347a072853b6320b459a"
+            "mapping_contract_cid": "sha256:61b3ba94a7bf5801018a1d815b6753d52987add79e4a80566dfe910cfe090b4b"
           }
         ],
         "source_views": [],
@@ -813,10 +810,10 @@
             }
           ]
         },
-        "evidence_bundle_cid": "sha256:7f95bc33d267e6ed3009a7a920c1cd7adc2f08736456b60e45068812bf4f0cb6"
+        "evidence_bundle_cid": "sha256:a3311b0d7b1f9a87792f869616d871518536db6c6d71af27edcb4180348dc345"
       },
-      "expected_environment_cid": "sha256:7f95bc33d267e6ed3009a7a920c1cd7adc2f08736456b60e45068812bf4f0cb6",
-      "expected_mapping_cid": "sha256:7d2514050811313eeb33ef05a6a694c0dfb5bbfd6cf1347a072853b6320b459a",
+      "expected_environment_cid": "sha256:a3311b0d7b1f9a87792f869616d871518536db6c6d71af27edcb4180348dc345",
+      "expected_mapping_cid": "sha256:61b3ba94a7bf5801018a1d815b6753d52987add79e4a80566dfe910cfe090b4b",
       "catalog_cid": "sha256:a937153e39e2f69f5d6893275d3b6a7457498cc22627a1152627d473897f8757",
       "command_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2",
       "collection_identity_body": {
@@ -886,7 +883,6 @@
               }
             ],
             "required_permissions": [],
-            "minimum_approval": "none",
             "row_mapping": {
               "content": {
                 "field": "content",
@@ -897,7 +893,7 @@
                 "null_behavior": "reject"
               }
             },
-            "mapping_contract_cid": "sha256:4d00b207b84dde08ce838671cd849200b4964537e3959d0422c7ba85e7e8b967"
+            "mapping_contract_cid": "sha256:0531d2423f84fa1a848821b4b1e64ad8c8fe7a1eb4c5cf7edb2b8878a9db1a9d"
           }
         ],
         "source_views": [],
@@ -1094,10 +1090,10 @@
             }
           ]
         },
-        "evidence_bundle_cid": "sha256:4111196f24f43e7e6ca25ea0d2c952e742e0ae7c7f9f98340728dd3e9e5bd775"
+        "evidence_bundle_cid": "sha256:0dd44913ec86b6a14ba7ece2612adfba2191bffea36aa89de1559ec0426dab67"
       },
-      "expected_environment_cid": "sha256:4111196f24f43e7e6ca25ea0d2c952e742e0ae7c7f9f98340728dd3e9e5bd775",
-      "expected_mapping_cid": "sha256:4d00b207b84dde08ce838671cd849200b4964537e3959d0422c7ba85e7e8b967",
+      "expected_environment_cid": "sha256:0dd44913ec86b6a14ba7ece2612adfba2191bffea36aa89de1559ec0426dab67",
+      "expected_mapping_cid": "sha256:0531d2423f84fa1a848821b4b1e64ad8c8fe7a1eb4c5cf7edb2b8878a9db1a9d",
       "catalog_cid": "sha256:a937153e39e2f69f5d6893275d3b6a7457498cc22627a1152627d473897f8757",
       "command_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2",
       "collection_identity_body": {
@@ -1167,7 +1163,6 @@
               }
             ],
             "required_permissions": [],
-            "minimum_approval": "none",
             "row_mapping": {
               "content": {
                 "field": "content",
@@ -1183,7 +1178,7 @@
               "command_ref": "command:fixture.upload.v1",
               "command_contract_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2"
             },
-            "mapping_contract_cid": "sha256:ee7b2d448c4cf51acb038f24bf3ce37721b8e89e84f098dd1925e1d99f602e70"
+            "mapping_contract_cid": "sha256:43799c51f6ca56127007b6b04751ee595916f08dfde8c851be6b52cc9767b17e"
           }
         ],
         "source_views": [],
@@ -1380,10 +1375,10 @@
             }
           ]
         },
-        "evidence_bundle_cid": "sha256:a62efc3aa9a23d4355f511b1e819f1bd549e475734990d4b84a28347bc407067"
+        "evidence_bundle_cid": "sha256:16f82ec47513ba6ce216fa9e7a06a7d5d62b1e2576c7221367ed60527e0776e6"
       },
-      "expected_environment_cid": "sha256:a62efc3aa9a23d4355f511b1e819f1bd549e475734990d4b84a28347bc407067",
-      "expected_mapping_cid": "sha256:ee7b2d448c4cf51acb038f24bf3ce37721b8e89e84f098dd1925e1d99f602e70",
+      "expected_environment_cid": "sha256:16f82ec47513ba6ce216fa9e7a06a7d5d62b1e2576c7221367ed60527e0776e6",
+      "expected_mapping_cid": "sha256:43799c51f6ca56127007b6b04751ee595916f08dfde8c851be6b52cc9767b17e",
       "catalog_cid": "sha256:a937153e39e2f69f5d6893275d3b6a7457498cc22627a1152627d473897f8757",
       "command_cid": "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2",
       "collection_identity_body": {

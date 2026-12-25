@@ -17439,7 +17439,7 @@
       }
     }
   },
-  "artifact_registry_cid": "sha256:22f2c12f24d39f5c37bfdee54ef17303ec894e1fc196dfa9314974cdac484e25",
+  "artifact_registry_cid": "sha256:726d18ef4c76499ccc3a91aa4ea1a809af55c6f7b1e80540c1a7cf61359dcb61",
   "artifact_schema_cids": {
     "authoring_context": "sha256:930efa0eff6819f19378cc397c0f268de71d9fcbb5f1543aa0ac4be30f676398",
     "parameter_values": "sha256:cf421ba9a3d602be0bf53fc646eb822c0fa96151a2c5cf72a2f271cc7c3a6d77",
@@ -17474,7 +17474,7 @@
     "result_manifest": "sha256:bd718c411677e83cdf33258176d09c6dd690789b3cc7bb897cbff2b629290e02",
     "result_delivery_receipt": "sha256:d68ae5fbe6b23410b08b4419e5ebfa10eb61c38d61273360399e71ae2681de21",
     "plan_document": "sha256:acd9139ef8b35163040b2bf87ee2bb94978476f8cb98b14db45691e2e9028ea8",
-    "plan_result": "sha256:30b762e781c467c305110ca83ad9b724275422380eb060b3c6654d7d6807583b",
+    "plan_result": "sha256:37751b3ea45d65d6cd4ad02cf1aae0070377257f04be57a75433522c137f5b7d",
     "run_state": "sha256:3fbfc2cc5a79449fd05fce58e0fad25f6eef0ecde8314a222417a2e233db28c2",
     "captured_run": "sha256:87532723dcbb7c4a545288d9d1ca37bb4ae31ca4edd33262271b63cdf1979a94",
     "execution_account_config": "sha256:12fabf23550cc9bb9ab5023865de0a8e6393a271d7f8c68d31fc1f6dfa41db20",
@@ -84834,8 +84834,6 @@
                       "author_guard",
                       "author_guard_binding",
                       "resolved_limit_cid",
-                      "contract_minimum_approval",
-                      "resolved_approval",
                       "executed"
                     ],
                     "properties": {
@@ -84928,19 +84926,6 @@
                       "resolved_limit_cid": {
                         "type": "string",
                         "pattern": "^sha256:[0-9a-f]{64}$"
-                      },
-                      "contract_minimum_approval": {
-                        "enum": [
-                          "none",
-                          "required",
-                          null
-                        ]
-                      },
-                      "resolved_approval": {
-                        "enum": [
-                          "none",
-                          "required"
-                        ]
                       },
                       "executed": {
                         "const": false
@@ -87879,8 +87864,6 @@
                       "author_guard",
                       "author_guard_binding",
                       "resolved_limit_cid",
-                      "contract_minimum_approval",
-                      "resolved_approval",
                       "executed"
                     ],
                     "properties": {
@@ -87973,19 +87956,6 @@
                       "resolved_limit_cid": {
                         "type": "string",
                         "pattern": "^sha256:[0-9a-f]{64}$"
-                      },
-                      "contract_minimum_approval": {
-                        "enum": [
-                          "none",
-                          "required",
-                          null
-                        ]
-                      },
-                      "resolved_approval": {
-                        "enum": [
-                          "none",
-                          "required"
-                        ]
                       },
                       "executed": {
                         "const": false

@@ -14,7 +14,6 @@ test "UPDATE Mapping initialization prices original construction and keeps compl
     original,
     "inquiries",
     update_mapping_sources(),
-    "required",
     limits,
   ).unwrap()
   assert_true(record_update_mapping_matches_declaration(mapping, original))
@@ -27,7 +26,6 @@ test "UPDATE Mapping initialization prices original construction and keeps compl
       original,
       "inquiries",
       [{ target: "Computed", field: "value", null_behavior: "reject", }],
-      "required",
       limits,
     )
     is Err(_),

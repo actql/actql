@@ -23,7 +23,6 @@ pub fn installed_row_effect_capability_value(String, String, String, String, Str
 // Types and methods
 pub(all) struct InstalledHttpEffectCreate {
   revision : String
-  binding_cid : String
   resource : String
   footprint : @json.Json
   recipe : InstalledHttpEffectSavedCreateRecipe
@@ -65,12 +64,6 @@ pub(all) struct InstalledHttpEffectCreateRow {
 
 pub(all) struct InstalledHttpEffectCreateSite {
   origin : String
-  authority : String
-  signing_key : String
-  site_key : String
-  site_generation : Int32
-  namespace_id : String
-  environment : String
   fields : Map[String, @decode_core.Cursor]
 }
 
@@ -93,7 +86,7 @@ pub(all) struct InstalledHttpEffectOriginalDocument {
 pub(all) struct InstalledHttpEffectOriginals {
   site_path : String
   publication_path : String
-  credential_authority : (@decode_core.Cursor, @decode_core.Cursor) -> String?
+  publication_matches : (InstalledHttpEffectCreateSite, @decode_core.Cursor) -> Bool
 }
 
 pub(all) struct InstalledHttpEffectPublishedTargetInput {
@@ -157,11 +150,7 @@ pub(all) struct InstalledHttpEffectTarget {
 
 pub(all) struct InstalledHttpEffectTargetInput {
   profile : @decode_core.Cursor
-  site : @decode_core.Cursor
-  account : Bytes
-  authority : String
-  connection : String
-  origin : String
+  site : InstalledHttpEffectCreateSite
   resource : String
 }
 
@@ -212,9 +201,9 @@ pub(all) struct InstalledLinkedEffectSourceReference {
 }
 
 // Type aliases
-pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> InstalledHttpEffectCreate?
+pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> (Map[String, @json.Json], InstalledHttpEffectCreate)?
 
-pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor, Bytes) -> InstalledHttpEffectOriginals?
+pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor) -> InstalledHttpEffectOriginals?
 
 pub type InstalledHttpEffectSavedOriginalAdmitter = (@decode_core.Cursor, Bytes, InstalledHttpEffectOriginalDocument, InstalledHttpEffectOriginalDocument, (Int64, Int64) -> Bool) -> Result[InstalledHttpEffectSavedOriginal, InstalledHttpEffectDeclarationIssue]
 

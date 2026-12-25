@@ -17,7 +17,6 @@ pub(all) struct RowWriteSpec {
   create_fields : Array[String]
   required_fields : Array[String]
   permission : String
-  approval : String
 }
 
 ///|
@@ -67,9 +66,7 @@ fn spec_strings(value : Json?) -> Array[String]? {
 ///|
 /// Parse a connector's write specification:
 /// `{"writes":[{"resource","resource_kind","primary_identity","fields":[...],
-/// "create":{"fields":[...],"required":[...],"permission":"...",
-/// "approval":"required"|"none"}}]}`. `approval` is the Mapping's existing
-/// `minimum_approval` requirement, stated by the connector for each write.
+/// "create":{"fields":[...],"required":[...],"permission":"..."}}]}`.
 /// A collection-only declaration requires explicit null `primary_identity`
 /// and a nonempty `collection_identity` object. Missing identity is invalid.
 fn parse_row_writes(text : String) -> Array[RowWriteSpec]? {
@@ -86,11 +83,10 @@ fn parse_row_writes(text : String) -> Array[RowWriteSpec]? {
       spec_text(write, "resource_kind") is Some(resource_kind) &&
       entries.get("fields") is Some(Array(fields)) &&
       entries.get("create") is Some(Object(create)) &&
-      create.length() == 4 &&
+      create.length() == 3 &&
       spec_strings(create.get("fields")) is Some(create_fields) &&
       spec_strings(create.get("required")) is Some(required_fields) &&
-      create.get("permission") is Some(String(permission)) &&
-      create.get("approval") is Some(String(approval)) else {
+      create.get("permission") is Some(String(permission)) else {
       return None
     }
     let (primary_identity, collection_identity) = match
@@ -130,7 +126,6 @@ fn parse_row_writes(text : String) -> Array[RowWriteSpec]? {
       create_fields,
       required_fields,
       permission,
-      approval,
     })
   }
   Some(specs)
@@ -180,8 +175,7 @@ fn check_write_spec(spec : RowWriteSpec) -> Bool {
   }) &&
   spec.required_fields.all(name => spec.create_fields.contains(name)) &&
   !spec.permission.is_empty() &&
-  spec.permission.length() <= 128 &&
-  (spec.approval == "required" || spec.approval == "none")
+  spec.permission.length() <= 128
 }
 
 ///|
@@ -388,7 +382,6 @@ pub fn prepare_row_mapping(
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", Json(spec.approval)),
         ("row_mapping", object(row_mapping)),
       ],
       "mapping_contract_cid",

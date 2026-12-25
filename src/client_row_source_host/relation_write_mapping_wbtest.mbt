@@ -37,7 +37,6 @@ fn relation_mapping_spec(kind : RowRelationWriteKind) -> RowRelationWriteSpec {
     } else {
       "fixture:update"
     },
-    approval: "required",
   }
 }
 
@@ -457,7 +456,6 @@ test "actual Relation UPSERT Mapping admits only the exact keyed write and both 
     writable_fields: ["memo"],
     required_fields: ["memo"],
     permission: "fixture:create",
-    approval: "required",
   }
   let sources : Array[RowMappingSource] = [
     { target: "memo", field: "next", null_behavior: "reject", },

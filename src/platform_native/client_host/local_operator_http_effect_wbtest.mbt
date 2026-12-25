@@ -607,3 +607,37 @@ test "registered Effect target checks only borrow the exact declared resource an
     authorized(target, "subject", { ..request, verb: "GET", }, declared),
   )
 }
+
+///|
+test "registered GitHub Effect keeps its original binding with Host-owned credential fields" {
+  let site = local_operator_http_effect_cursor(
+    @utf8.encode(
+      (
+        #|{"credentialAuthorityId":"authority","credentialKeyId":"key","credentialPrivateKeyPath":"/test/key","environment":"prod","journalRoot":"/test/journal","namespaceId":"e\u0301東京","siteGeneration":17,"siteKey":"published"}
+      ),
+    ),
+    (_, _) => true,
+  ).unwrap()
+  let credentials = @credential.InstalledCredentialSite::admit(
+    @decode.open_object(site).unwrap(),
+    path => path.has_prefix("/"),
+  ).unwrap()
+  let provider : Map[String, Json] = {
+    "version": "actql-installed-github-effect-binding/0.1",
+    "contextCid": Json("sha256:" + "a".repeat(64)),
+    "apiOrigin": "https://api.github.test",
+    "repository": { "id": 9007199254740991, "node_id": "R_original" },
+    "owner": Json("café"),
+    "repo": "hello",
+  }
+  let expected = Some(
+    "sha256:51ddf5dc5bc0cfa5c1bf741432bac7fa095915c5195eee2c2a487ecc6677ff2d",
+  )
+  assert_eq(
+    native_registered_create_binding_cid(provider, credentials),
+    expected,
+  )
+  assert_false(provider.contains("credentialKeyId"))
+  provider["credentialKeyId"] = "other"
+  assert_eq(native_registered_create_binding_cid(provider, credentials), None)
+}

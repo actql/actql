@@ -110,7 +110,7 @@ import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capt
 import type {createInstalledRowEffectPreview, createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import {createInstalledRowEffectFootprint} from './installed-row-effect-preview.mjs';
 import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
-import {approvalOf, createInstalledMappedRequestMatch} from './installed-row-effect-commit.mjs';
+import {createInstalledMappedRequestMatch} from './installed-row-effect-commit.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild,
   createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {InstalledEffectLocalDescribeLoan} from './installed-row-effect-physical-read.mjs';
@@ -240,7 +240,6 @@ type CreateTargetLoan = Readonly<{
     bindingCid: string;
     connection: string;
     permissions: readonly string[];
-    approval: string | undefined;
     rows: readonly Readonly<{identity: unknown; value: unknown; requestCid: string;
       identityWire: string; proposalWire: string; beforeWire?: string; versionCid?: string}>[];
     capabilityCid: string;
@@ -1119,7 +1118,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
           return Object.freeze({
             descriptor: Object.freeze({effectId: member.effectId, stageIndex: member.stageIndex,
               memberIndex: member.memberIndex, resource: member.resource}),
-            dispatchRequestCid, bindingCid, connection: targetConnection, approval: approvalOf(member),
+            dispatchRequestCid, bindingCid, connection: targetConnection,
             permissions: Object.freeze(permissionsOf(member)),
             capabilityCid: capability.identity, footprint,
             footprintWire: controlConstruction(undefined, JSON.stringify, [footprint]),

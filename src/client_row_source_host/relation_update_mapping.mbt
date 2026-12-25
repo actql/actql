@@ -219,17 +219,14 @@ fn prepare_row_guarded_mapping(
       }
       let is_delete = kind is FileDelete
       let keys = if is_delete {
-        ["permission", "approval"]
+        ["permission"]
       } else {
-        ["fields", "permission", "approval"]
+        ["fields", "permission"]
       }
       guard @decode.closed_object(operation, keys) is Ok(operation) &&
         @decode.lookup(operation, "permission").map(@decode.text)
         is Some(Ok(permission)) &&
-        @decode.lookup(operation, "approval").map(@decode.text)
-        is Some(Ok(approval)) &&
-        !permission.is_empty() &&
-        (approval == "none" || approval == "required") else {
+        !permission.is_empty() else {
         return Err(InvalidSpecification)
       }
       let writable_fields : Array[String] = []
@@ -256,8 +253,7 @@ fn prepare_row_guarded_mapping(
       if kind is FileCreate {
         // The selected file profile assigns a 64-character lowercase SHA-256
         // key. An enum or narrower Text contract cannot accept the key space.
-        guard approval == "required" &&
-          contract.shape is @contract.Object(fields) &&
+        guard contract.shape is @contract.Object(fields) &&
           @contract.field_count(fields) == writable_fields.length() + 1 &&
           @schema.lookup_reference(schema, identity) is Some(primary) &&
           !primary.contract.nullable &&
@@ -271,7 +267,6 @@ fn prepare_row_guarded_mapping(
       }
       if kind is FileUpsert {
         guard ordered is Some(fields) &&
-          approval == "required" &&
           contract.shape is @contract.Object(all) &&
           @contract.field_count(all) ==
           writable_fields.length() + fields.length() else {
@@ -297,7 +292,6 @@ fn prepare_row_guarded_mapping(
                 []
               },
               permission,
-              approval,
             },
           ),
         )
@@ -324,7 +318,6 @@ fn prepare_row_guarded_mapping(
       resource,
       identity,
       spec.permission,
-      spec.approval,
       limits,
     )
   } else {

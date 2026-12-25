@@ -8,6 +8,7 @@ import {
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/decode_core",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -26,10 +27,10 @@ pub struct InstalledCreateRegistration {
   site_version : String
   site_fields : Array[String]
   connection : @client_local_host.InstalledHttpSiteConnection
-  originals : (@decode_core.Cursor, Bytes) -> @installed_effect.InstalledHttpEffectOriginals?
+  originals : (@decode_core.Cursor) -> @installed_effect.InstalledHttpEffectOriginals?
   target : (@installed_effect.InstalledHttpEffectTargetInput) -> @installed_effect.InstalledHttpEffectTarget?
-  admit : (@installed_effect.InstalledHttpEffectCreateInput) -> @installed_effect.InstalledHttpEffectCreate?
-  declaration : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+  admit : (@installed_effect.InstalledHttpEffectCreateInput) -> (Map[String, @json.Json], @installed_effect.InstalledHttpEffectCreate)?
+  declaration : (@decode_core.Cursor, @installed_effect.InstalledHttpEffectCreateSite, @decode_core.Cursor, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 }
 
 pub struct InstalledLinkedMutationRegistration {

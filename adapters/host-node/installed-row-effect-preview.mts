@@ -1,6 +1,5 @@
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {approvalOf} from './installed-row-effect-commit.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -94,9 +93,7 @@ type PreviewControl = Readonly<{
   checkSourceFreeLocalEffectPreviewIdentities(prepared: unknown, inputs: unknown, wire: string,
     runIdentityCid: string, authoringCid: string, identities: readonly HeldResult[], limits: Bounds): unknown;
 }>;
-type PreviewMember = MemberRef & Readonly<{stageIndex: number}> & (
-  Readonly<{kind: MappingKind; mapping: Readonly<{approval?: string}>}>
-  | Readonly<{kind: 'command'}>);
+type PreviewMember = MemberRef & Readonly<{stageIndex: number}>;
 type PreviewRow = Readonly<{
   identity?: unknown; entry: Readonly<{value?: unknown; target?: unknown}>;
   state?: string; versionCid?: string; before?: unknown;
@@ -285,7 +282,6 @@ export function createInstalledRowEffectPreview<Member extends PreviewMember>({
         write_footprint: footprints[index],
         count: rows.length, max_items: rows.length,
         required_permissions: permissionsOf(member),
-        ...(member.kind === 'command' ? {} : {approval: approvalOf(member)}),
         on_item_failure: runtimeField(descriptor, 7),
         changes: rows.map(row => member.kind === 'create' ? {
           target_row_identity: row.identity,

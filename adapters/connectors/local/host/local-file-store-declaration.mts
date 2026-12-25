@@ -99,7 +99,7 @@ export function localFileStoreDeclaration(declaredWire: unknown,{connectorId,roo
     target_schema_identity:cid(schema),target_schema:schema,primary_identity:null,writable_fields:writable,
     required_fields:required,conversions:[],permission_rules:[required,writable].map(write_fields=>({
       effect_kind:'create',selector_class:'none',write_fields,permissions})),required_permissions:permissions,
-    minimum_approval:'required',row_mapping:Object.fromEntries(writable.map(field=>[field,{field,null_behavior:'reject'}])),
+    row_mapping:Object.fromEntries(writable.map(field=>[field,{field,null_behavior:'reject'}])),
     store_command:{catalog_cid:completed.catalog_cid,command_ref:command.command_id,
       command_contract_cid:command.contract_cid}},'mapping_contract_cid');
   const outputWires={declarationWire:canonical(declaration),commandWire:canonical(command),

@@ -98,7 +98,7 @@ test "UPDATE Mapping sibling results keep separate retained debt and original id
     delete_mapping_limits(),
   ).unwrap()
   let writes =
-    #|{"writes":[{"resource":"first","primary_identity":"id","update":{"fields":["value"],"permission":"fixture:update","approval":"required"}},{"resource":"second","primary_identity":"id","update":{"fields":["value"],"permission":"fixture:update","approval":"required"}}]}
+    #|{"writes":[{"resource":"first","primary_identity":"id","update":{"fields":["value"],"permission":"fixture:update"}},{"resource":"second","primary_identity":"id","update":{"fields":["value"],"permission":"fixture:update"}}]}
   let source_wire =
     #|[{"target":"value","field":"value","null_behavior":"reject"}]
   let first = row_update_mapping_construction_capacity(
@@ -139,7 +139,7 @@ test "UPDATE Mapping sibling results keep separate retained debt and original id
 test "Ordered File Mapping quotes and funds each original operation" {
   let declaration = ordered_file_target_fixture()
   let writes =
-    #|{"writes":[{"resource":"records","primary_identity":{"kind":"tuple","fields":["site","serial"]},"update":{"fields":["label"],"permission":"fixture:update","approval":"required"},"delete":{"permission":"fixture:delete","approval":"required"},"upsert":{"fields":["label"],"permission":"fixture:upsert","approval":"required"}}]}
+    #|{"writes":[{"resource":"records","primary_identity":{"kind":"tuple","fields":["site","serial"]},"update":{"fields":["label"],"permission":"fixture:update"},"delete":{"permission":"fixture:delete"},"upsert":{"fields":["label"],"permission":"fixture:upsert"}}]}
   let sources = [
     { target: "label", field: "incoming", null_behavior: "write_null", },
   ]

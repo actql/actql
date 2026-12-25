@@ -8,10 +8,9 @@ pub struct InstalledCreateRegistration {
   admit : @installed_effect.InstalledHttpEffectCreateAdmitter
   declaration : (
     @decode.Cursor,
+    @installed_effect.InstalledHttpEffectCreateSite,
     @decode.Cursor,
-    @decode.Cursor,
-    Bytes,
-    (String, String) -> Bool,
+    (String) -> Bool,
     (Int64, Int64) -> Bool,
   ) -> Result[
     (@rows.RowDeclaration, Array[@rows.RowMapping])?,

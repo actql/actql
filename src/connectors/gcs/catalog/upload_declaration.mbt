@@ -450,7 +450,6 @@ pub fn object_upload_mapping_json(
     "conversions": [],
     "permission_rules": Json::array(rules),
     "required_permissions": Json::array(permissions),
-    "minimum_approval": "required",
     "row_mapping": Json::object(row_mapping),
     "store_command": {
       "catalog_cid": Json(catalog_cid),

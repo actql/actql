@@ -392,14 +392,10 @@ fn prepare_installed_comment_row(
 ///|
 pub fn admit_installed_comment_create(
   input : @installed_effect.InstalledHttpEffectCreateInput,
-) -> @installed_effect.InstalledHttpEffectCreate? {
+) -> (Map[String, Json], @installed_effect.InstalledHttpEffectCreate)? {
   let resource = CreateComment.resource()
   let site = input.site
-  guard site.fields.get("owner").bind(value => @decode.text(value).to_option())
-    is Some(owner) &&
-    site.fields.get("repo").bind(value => @decode.text(value).to_option())
-    is Some(repo) &&
-    repository_access_valid(owner, repo) &&
+  guard installed_comment_repository(site) is Some((owner, repo)) &&
     read_comment_profile(input.profile) is Some(profile) &&
     input.selected_target ==
     "connector://" + profile.connector_id + "/" + resource &&
@@ -418,21 +414,15 @@ pub fn admit_installed_comment_create(
       input.registration,
     )
     is Some(context_cid) &&
-    comment_binding_cids({
+    installed_comment_provider_binding(
       context_cid,
-      origin: site.origin,
-      repository_node_id: publication.node_id,
-      repository_id: publication.database_id,
+      site.origin,
+      publication.node_id,
+      publication.database_id,
       owner,
       repo,
-      site_key: site.site_key,
-      site_generation: site.site_generation.to_int64(),
-      namespace_id: site.namespace_id,
-      environment: site.environment,
-      credential_authority_id: site.authority,
-      credential_key_id: site.signing_key,
-    })
-    is Some((binding_cid, boundary)) else {
+    )
+    is Some((binding, boundary)) else {
     return None
   }
   guard installed_standard_create_confirmed_construction_profile()
@@ -459,9 +449,8 @@ pub fn admit_installed_comment_create(
     database_id: publication.database_id,
     name_with_owner: owner + "/" + repo,
   }
-  Some({
+  let codec : @installed_effect.InstalledHttpEffectCreate = {
     revision: "github/0.1",
-    binding_cid,
     resource,
     footprint: {
       "kind": "opaque",
@@ -535,7 +524,8 @@ pub fn admit_installed_comment_create(
         },
       })
     },
-  })
+  }
+  Some((binding, codec))
 }
 
 ///|
@@ -565,7 +555,6 @@ fn comment_saved_metadata_units(
   "issue_comment".length() +
   boundary.length() +
   profile.connector_id.length() +
-  site.authority.length() +
   COMMENT_STAMP_SEPARATOR.length() +
   COMMENT_STAMP_PREFIX.length() +
   COMMENT_STAMP_SUFFIX.length()).to_int64() +

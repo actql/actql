@@ -77,8 +77,6 @@ pub fn client_acknowledge_journal_fact_rollback(@run_publication_host.ClientJour
 
 pub fn client_acknowledge_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalStampedWrite) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
-pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecision, () -> JsEffectCommitRow, () -> JsEffectCommitRefusal) -> JsEffectCommitRow
-
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
 pub fn client_admit_fresh_canonical_node_publication(() -> NodeCanonicalRootEntry, (String) -> Bool) -> Bool
@@ -4175,11 +4173,11 @@ pub fn client_program_kintone_page_request_body__js(@actql/actql/connectors/kint
 
 pub fn client_program_kintone_prepare_create_execution_proposal(@actql/actql/connectors/kintone/host.RecordCreateMapping, Bytes, Int32, @actql/actql/connectors/kintone/catalog.RecordWriteLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/catalog.RecordCreateRequest, @actql/actql/connectors/kintone/host.RecordCreateExecutionIssue]
 
-pub fn client_program_kintone_prepare_create_mapping(@actql/actql/connectors/kintone/host.RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], String, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordCreateMapping, @client_row_source_host.RowMappingIssue]
+pub fn client_program_kintone_prepare_create_mapping(@actql/actql/connectors/kintone/host.RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordCreateMapping, @client_row_source_host.RowMappingIssue]
 
-pub fn client_program_kintone_prepare_create_mapping__js(@actql/actql/connectors/kintone/host.RecordDeclaration, String, FixedArray[@client_row_source_host.RowMappingSource], String, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordCreateMapping, @client_row_source_host.RowMappingIssue]
+pub fn client_program_kintone_prepare_create_mapping__js(@actql/actql/connectors/kintone/host.RecordDeclaration, String, FixedArray[@client_row_source_host.RowMappingSource], @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordCreateMapping, @client_row_source_host.RowMappingIssue]
 
-pub fn client_program_kintone_prepare_delete_mapping(@actql/actql/connectors/kintone/host.RecordDeclaration, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordDeleteMapping, @client_row_source_host.RowMappingIssue]
+pub fn client_program_kintone_prepare_delete_mapping(@actql/actql/connectors/kintone/host.RecordDeclaration, String, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordDeleteMapping, @client_row_source_host.RowMappingIssue]
 
 pub fn client_program_kintone_prepare_delete_preview(@actql/actql/connectors/kintone/host.RecordDeleteMapping, @actql/actql/connectors/kintone/catalog.OriginalRecordTarget, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordDeletePreview, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
@@ -4193,9 +4191,9 @@ pub fn client_program_kintone_prepare_key_upsert_proposal(@actql/actql/connector
 
 pub fn client_program_kintone_prepare_read(@actql/actql/connectors/kintone/host.RecordDeclaration, @query_planning.QueryRequirement, String, String) -> Result[@actql/actql/connectors/kintone/host.PreparedRecordRead, @actql/actql/connectors/kintone/host.RecordReadIssue]
 
-pub fn client_program_kintone_prepare_update_mapping(@actql/actql/connectors/kintone/host.RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], String, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordUpdateMapping, @client_row_source_host.RowMappingIssue]
+pub fn client_program_kintone_prepare_update_mapping(@actql/actql/connectors/kintone/host.RecordDeclaration, String, Array[@client_row_source_host.RowMappingSource], @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordUpdateMapping, @client_row_source_host.RowMappingIssue]
 
-pub fn client_program_kintone_prepare_update_mapping__js(@actql/actql/connectors/kintone/host.RecordDeclaration, String, FixedArray[@client_row_source_host.RowMappingSource], String, @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordUpdateMapping, @client_row_source_host.RowMappingIssue]
+pub fn client_program_kintone_prepare_update_mapping__js(@actql/actql/connectors/kintone/host.RecordDeclaration, String, FixedArray[@client_row_source_host.RowMappingSource], @client_row_source_host.RowDeclarationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordUpdateMapping, @client_row_source_host.RowMappingIssue]
 
 pub fn client_program_kintone_prepare_update_preview(@actql/actql/connectors/kintone/host.RecordUpdateProposal, Bytes, @actql/actql/connectors/kintone/catalog.RecordPageLimits, @actql/actql/connectors/kintone/catalog.RecordValueLimits, @actql/actql/connectors/kintone/catalog.RecordMutationLimits) -> Result[@actql/actql/connectors/kintone/host.RecordUpdatePreview, @actql/actql/connectors/kintone/host.RecordUpdateExecutionIssue]
 
@@ -10332,15 +10330,6 @@ type JsClientSerializationOccurrences
 
 #external
 pub type JsEffectCommitDecision
-
-#external
-pub type JsEffectCommitMember
-
-#external
-pub type JsEffectCommitRefusal
-
-#external
-pub type JsEffectCommitRow
 
 #external
 pub type JsEffectCommitScopes

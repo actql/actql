@@ -6,7 +6,6 @@ import type {createInstalledRowEffectCaptureValues} from './installed-row-effect
 type MappingKind = 'create' | 'update' | 'upsert' | 'delete';
 type Mapping = Readonly<{
   resource: string; target: string; mappingCid: string; mappingRef: string; primaryIdentity: unknown;
-  approval?: string;
   rules: readonly Readonly<{effect_kind: string; permissions?: readonly string[]}>[];
 }>;
 type Command = Readonly<{resource: string; commandCid: string; commandRef: string; target: string; permissions: readonly string[]}>;

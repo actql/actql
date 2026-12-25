@@ -15,7 +15,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
   ).unwrap()
   let writes = "{\"writes\":[{\"resource\":\"append_rows\",\"resource_kind\":\"sheet_collection\",\"primary_identity\":null,\"collection_identity\":{\"spreadsheet_id\":\"book\",\"sheet_id\":7},\"fields\":" +
     columns +
-    ",\"create\":{\"fields\":[\"text\",\"number\",\"flag\"],\"required\":[\"text\",\"number\",\"flag\"],\"permission\":\"sheets:cells:append\",\"approval\":\"required\"}}]}"
+    ",\"create\":{\"fields\":[\"text\",\"number\",\"flag\"],\"required\":[\"text\",\"number\",\"flag\"],\"permission\":\"sheets:cells:append\"}}]}"
   let mapping = @row_source_host.prepare_row_mapping(
     declaration,
     writes,

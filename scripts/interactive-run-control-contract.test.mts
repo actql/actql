@@ -256,6 +256,8 @@ test('private Relation Sample seals preserve the current public schema and ident
   assert.equal(remainingSchemas.run_view, 'sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15');
   assert.equal(remainingSchemas.plan_view, 'sha256:96c085e289c370c4156cd5668fc8755512324923e45482b29db84f5a2626bd8a');
   assert.equal(hash({...remainingSchemas,
+    effectful_static_plan_view: 'sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645',
+    explanation_context: 'sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb',
     static_explanation_view: originalStaticExplanationSchemaCid,
     run_explanation_view: originalRunExplanationSchemaCid,
     run_plan_view: originalRunPlanSchemaCid,

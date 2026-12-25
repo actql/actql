@@ -2,7 +2,6 @@
 /// One declared write of `issue_comments`, written by hand.
 fn comment_write(
   permission~ : String = "github:issues:comment:create",
-  approval~ : String = "required",
   create_fields~ : String = "\"subject_id\",\"body\"",
   required~ : String = "\"subject_id\",\"body\"",
 ) -> String {
@@ -15,8 +14,6 @@ fn comment_write(
   required +
   "],\"permission\":\"" +
   permission +
-  "\",\"approval\":\"" +
-  approval +
   "\"}}"
 }
 
@@ -46,7 +43,6 @@ fn collection_write(sheet_id~ : Int32 = 7) -> String {
             "fields": ["body"],
             "required": ["body"],
             "permission": "fixture:append",
-            "approval": "required",
           },
         },
       ],
@@ -233,38 +229,9 @@ test "undeclared, incomplete or invalid writes are refused" {
 }
 
 ///|
-test "the declared approval requirement is the Mapping's minimum approval" {
-  let none = prepare_row_mapping(
-    github_declaration(),
-    writes([comment_write(approval="none")]),
-    "issue_comments",
-    sources(),
-  ).unwrap()
-  assert_true(none.body.contains("\"minimum_approval\":\"none\""))
-  let required = prepare_row_mapping(
-    github_declaration(),
-    writes_json,
-    "issue_comments",
-    sources(),
-  ).unwrap()
-  assert_true(none.mapping_cid != required.mapping_cid)
-  for approval in ["", "optional", "Required"] {
-    assert_true(
-      prepare_row_mapping(
-        github_declaration(),
-        writes([comment_write(approval~)]),
-        "issue_comments",
-        sources(),
-      )
-      is Err(InvalidSpecification),
-    )
-  }
-}
-
-///|
 test "a whole declaration with a repeated Resource or field is refused in any order" {
   let first = comment_write()
-  let second = comment_write(permission="github:issues:write", approval="none")
+  let second = comment_write(permission="github:issues:write")
   for declared in [[first, second], [second, first], [first, first]] {
     assert_true(
       prepare_row_mapping(
@@ -298,8 +265,8 @@ test "a whole declaration with a repeated Resource or field is refused in any or
     new="\"resource\":\"labels\"",
   )
   let broken = other.replace(
-    old="\"approval\":\"required\"",
-    new="\"approval\":\"x\"",
+    old="\"permission\":\"github:issues:comment:create\"",
+    new="\"permission\":\"\"",
   )
   assert_true(
     prepare_row_mapping(

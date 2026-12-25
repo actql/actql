@@ -29,12 +29,6 @@ pub struct MappingContractShape {
   priv primary_tuple : Array[String]?
   writable_fields : Array[String]
   required_fields : Array[String]
-  priv approval_required : Bool
-}
-
-///|
-pub fn mapping_shape_approval_required(value : MappingContractShape) -> Bool {
-  value.approval_required
 }
 
 ///|
@@ -308,8 +302,8 @@ pub fn check_mapping_contract_shapes(
           "schema", "mapping_ref", "version", "target_ref", "connector_manifest_cid",
           "resource_identity_cid", "target_schema_identity", "target_schema_reference",
           "target_schema", "primary_identity", "writable_fields", "required_fields",
-          "conversions", "permission_rules", "required_permissions", "minimum_approval",
-          "row_mapping", "mapping_contract_cid", "store_command",
+          "conversions", "permission_rules", "required_permissions", "row_mapping",
+          "mapping_contract_cid", "store_command",
         ]) {
         Ok(value) => value
         Err(_) => raise MappingShapeStop(InvalidMapping(index))
@@ -506,10 +500,6 @@ pub fn check_mapping_contract_shapes(
         }
         work.val += 4
       }
-      let minimum = mapping_shape_text(object, "minimum_approval", index)
-      if minimum != "none" && minimum != "required" {
-        raise MappingShapeStop(InvalidMapping(index))
-      }
       if by_ref.contains(mapping_ref) {
         raise MappingShapeStop(DuplicateMapping(mapping_ref))
       }
@@ -526,7 +516,6 @@ pub fn check_mapping_contract_shapes(
         primary_tuple,
         writable_fields: writable,
         required_fields: required,
-        approval_required: minimum == "required",
       })
     }
     Ok({ environment, entries, by_ref, work: work.val, })

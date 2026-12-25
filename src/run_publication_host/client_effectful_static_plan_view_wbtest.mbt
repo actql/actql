@@ -82,10 +82,9 @@ test "Effectful static envelope retains checked member coordinates not invented 
   let set = @canonical.object_field(value, "effect_set").unwrap()
   assert_eq(effectful_static_string_field(set, "unit_id"), "source")
   let wire = @canonical.stringify_value(set, 65536, 8192, 64)
-  // The Mapping CID is independent of this issuer, from the authored fixture.
   assert_true(
     wire.contains(
-      "sha256:ce8b7dc9c08beafcd15440c15026a857361f9e04a2c1d9dec4bc8c9ab9f40283",
+      "\"contract_cid\":\"" + static_update_fixture_mapping_cid() + "\"",
     ),
   )
   assert_true(wire.contains("\"declared_target\":\"connector://crm/account\""))
@@ -95,11 +94,7 @@ test "Effectful static envelope retains checked member coordinates not invented 
   assert_true(wire.contains("\"member_ordinal\":0"))
   assert_true(wire.contains("\"stage_ordinal\":0"))
   assert_true(wire.contains("\"effect_kind\":\"update\""))
-  assert_true(
-    wire.contains(
-      "\"minimum_approval\":{\"kind\":\"contract_minimum\",\"value\":\"none\"}",
-    ),
-  )
+  assert_false(wire.contains("\"minimum_approval\""))
   assert_true(!wire.contains("edge"))
   assert_true(!wire.contains("approved"))
 }
@@ -246,7 +241,7 @@ test "Effectful static read emit and metadata work preserve exact and minus one 
     8192,
     64,
     max_members=1,
-    max_work=7,
+    max_work=6,
   ).unwrap()
   let parsed = @source.parse_json_bytes_measured(@utf8.encode(wire), {
     max_input_bytes: 65536,
@@ -262,7 +257,7 @@ test "Effectful static read emit and metadata work preserve exact and minus one 
       usage.nodes,
       usage.depth,
       max_members=1,
-      max_work=7,
+      max_work=6,
     ).unwrap(),
     wire,
   )
@@ -304,7 +299,7 @@ test "Effectful static read emit and metadata work preserve exact and minus one 
       8192,
       64,
       max_members=1,
-      max_work=6,
+      max_work=5,
     )
     is Err(_),
   )
@@ -364,7 +359,7 @@ test "Effectful static envelope shares one declaration work allowance across bot
     8192,
     64,
     max_members=2,
-    max_work=20,
+    max_work=16,
   ).unwrap()
   assert_true(wire.contains("\"effect_id\":\"save2\""))
   assert_true(
@@ -375,7 +370,7 @@ test "Effectful static envelope shares one declaration work allowance across bot
       8192,
       64,
       max_members=2,
-      max_work=19,
+      max_work=15,
     )
     is Err(_),
   )
@@ -387,7 +382,7 @@ test "Effectful static envelope shares one declaration work allowance across bot
       8192,
       64,
       max_members=1,
-      max_work=20,
+      max_work=16,
     )
     is Err(_),
   )

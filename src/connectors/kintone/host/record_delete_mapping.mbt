@@ -12,7 +12,6 @@ pub struct RecordDeleteMapping {
 pub fn prepare_record_delete_mapping(
   original : RecordDeclaration,
   resource : String,
-  approval : String,
   limits : @rows.RowDeclarationLimits,
 ) -> Result[RecordDeleteMapping, @rows.RowMappingIssue] {
   if original.declaration.connector_registration != "kintone" {
@@ -24,7 +23,6 @@ pub fn prepare_record_delete_mapping(
       resource,
       "$id",
       "kintone:records:delete",
-      approval,
       limits,
     ) {
     Ok(mapping) => {

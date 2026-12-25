@@ -111,7 +111,6 @@ test "kintone delete Mapping and request retain the same original App Form and A
   let owned = prepare_record_delete_mapping(
     original,
     "inquiries",
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let mapping = record_delete_mapping(owned)
@@ -149,22 +148,12 @@ test "kintone delete Mapping and request retain the same original App Form and A
 }
 
 ///|
-test "kintone delete Mapping refuses a foreign Resource and invalid approval before I O" {
+test "kintone delete Mapping refuses a foreign Resource before I O" {
   let original = delete_original_declaration(delete_mapping_form())
   assert_true(
     prepare_record_delete_mapping(
       original,
       "foreign",
-      "required",
-      delete_declaration_limits(),
-    )
-    is Err(_),
-  )
-  assert_true(
-    prepare_record_delete_mapping(
-      original,
-      "inquiries",
-      "allow",
       delete_declaration_limits(),
     )
     is Err(_),
@@ -178,7 +167,6 @@ test "kintone delete Mapping refuses an incomplete original page despite equal A
   let owned = prepare_record_delete_mapping(
     original,
     "inquiries",
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_true(

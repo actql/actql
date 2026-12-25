@@ -4,7 +4,6 @@ fn update_execution_mapping() -> RecordUpdateMapping {
     update_mapping_declaration(update_mapping_form()),
     "inquiries",
     update_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
 }

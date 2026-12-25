@@ -69,7 +69,6 @@ pub fn prepare_record_key_upsert_mapping(
         writable_fields: writable,
         required_fields: required,
         permission: "kintone:records:create",
-        approval: "required",
       },
       sources,
       limits,

@@ -8,7 +8,6 @@ pub fn prepare_row_delete_mapping(
   resource : String,
   primary_identity : String,
   permission : String,
-  approval : String,
   limits : RowDeclarationLimits,
 ) -> Result[RowMapping, RowMappingIssue] {
   if limits.max_bytes <= 0 ||
@@ -20,7 +19,6 @@ pub fn prepare_row_delete_mapping(
   }
   if primary_identity.is_empty() ||
     permission.is_empty() ||
-    (approval != "none" && approval != "required") ||
     declaration.views.length() > limits.max_views {
     return Err(InvalidSpecification)
   }
@@ -107,7 +105,6 @@ pub fn prepare_row_delete_mapping(
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", Json(approval)),
         ("row_mapping", object([])),
       ],
       "mapping_contract_cid",

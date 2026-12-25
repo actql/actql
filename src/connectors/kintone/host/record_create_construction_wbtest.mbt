@@ -29,7 +29,6 @@ test "mapped CREATE inventory covers real native constructor and unmapped-field 
     original,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let write = create_construction_write(16)
@@ -93,7 +92,6 @@ test "CREATE constructor inventory refuses foreign Mapping invalid bounds and ba
     original,
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let copied : RecordCreateMapping = { ..mapping, }
@@ -144,7 +142,6 @@ test "proposal constructor envelope accompanies native fresh and exact cold body
     create_mapping_declaration(create_mapping_catalog()),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let write = create_construction_write(16)
@@ -202,7 +199,6 @@ test "proposal constructor envelope refuses invalid selection and covers supplie
     create_mapping_declaration(create_mapping_catalog()),
     "inquiries",
     create_mapping_sources(),
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let write = create_construction_write(16)

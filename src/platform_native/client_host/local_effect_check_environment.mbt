@@ -154,21 +154,34 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           return Err(CustodyLost)
         }
         let declared = local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
+            guard registered_create_profile_account_matches(
+              profile,
+              host.session.source_body,
+            ) else {
+              return Err(CustodyLost)
+            }
             local_operator_http_effect_cursor(site.body, fund).bind(site => {
-              local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
-                (registration.declaration)(
-                  profile,
-                  site,
-                  publication,
-                  host.session.source_body,
-                  visible,
-                  fund,
-                ).map_err(issue => {
-                  match issue {
-                    @installed_effect.ConfigurationCapacity =>
-                      ConfigurationLimit
-                    InvalidConfiguration => CustodyLost
-                  }
+              select_native_registered_create_site(
+                registration,
+                document.registration,
+                profile,
+                site,
+              ).bind(selected => {
+                let (site, fields) = selected
+                local_operator_http_effect_cursor(publication.body, fund).bind(publication => {
+                  (registration.declaration)(
+                    profile,
+                    { origin: site.origin, fields, },
+                    publication,
+                    resource => visible(site.connection, resource),
+                    fund,
+                  ).map_err(issue => {
+                    match issue {
+                      @installed_effect.ConfigurationCapacity =>
+                        ConfigurationLimit
+                      InvalidConfiguration => CustodyLost
+                    }
+                  })
                 })
               })
             })

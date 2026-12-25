@@ -21,9 +21,9 @@ pub fn add_comment_request(String, String) -> Result[String, CommentRequestIssue
 
 pub fn admit_bound_original_comment(Bytes, PageLimits, OriginalCommentBinding, OriginalCommentBinding, String) -> Result[Unit, GraphqlResponseIssue]
 
-pub fn admit_installed_comment_create(@installed_effect.InstalledHttpEffectCreateInput) -> @installed_effect.InstalledHttpEffectCreate?
+pub fn admit_installed_comment_create(@installed_effect.InstalledHttpEffectCreateInput) -> (Map[String, @json.Json], @installed_effect.InstalledHttpEffectCreate)?
 
-pub fn admit_installed_comment_originals(@decode_core.Cursor, Bytes) -> @installed_effect.InstalledHttpEffectOriginals?
+pub fn admit_installed_comment_originals(@decode_core.Cursor) -> @installed_effect.InstalledHttpEffectOriginals?
 
 pub fn admit_installed_comment_target(@installed_effect.InstalledHttpEffectTargetInput) -> @installed_effect.InstalledHttpEffectTarget?
 
@@ -50,8 +50,6 @@ pub fn check_comment_profile_writes(Array[CommentProfileWrite]) -> Result[Unit, 
 pub fn classify_comment_response(Int32, HeaderObservation?, Bytes, PageLimits, String) -> CommentOutcome
 
 pub fn classify_failure(Int32, HeaderObservation) -> ExchangeFailure
-
-pub fn comment_binding_cids(CommentSiteBinding) -> (String, String)?
 
 pub let comment_confirmation_query : String
 
@@ -95,7 +93,7 @@ pub fn graphql_issue_diagnostic(GraphqlResponseIssue) -> @json.Json
 
 pub fn header_value(HeaderObservation, String) -> String?
 
-pub fn installed_comment_declaration(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, Bytes, (String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+pub fn installed_comment_declaration(@decode_core.Cursor, @installed_effect.InstalledHttpEffectCreateSite, @decode_core.Cursor, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub let installed_comment_profile_version : String
 
@@ -183,8 +181,6 @@ pub let quota_retry_after_header : String
 
 pub fn rate_limit_basis(HeaderObservation) -> RateLimitBasis
 
-pub fn read_installed_comment_profile(@decode_core.Cursor, Bytes) -> InstalledCommentProfile?
-
 pub fn read_installed_repository_publication(@decode_core.Cursor, String, String, String, String) -> Result[InstalledRepositoryPublication, InstalledRepositoryPublicationIssue]
 
 pub fn read_installed_site(@decode_core.Cursor, (String) -> Bool, (String) -> Bool) -> Result[InstalledSiteIdentity, InstalledSiteIssue]
@@ -245,21 +241,6 @@ pub(all) enum CommentRequestIssue {
   InvalidBody
   InvalidRequestTag
   RequestIdentityUnavailable
-}
-
-pub(all) struct CommentSiteBinding {
-  context_cid : String
-  origin : String
-  repository_node_id : String
-  repository_id : Int64
-  owner : String
-  repo : String
-  site_key : String
-  site_generation : Int64
-  namespace_id : String
-  environment : String
-  credential_authority_id : String
-  credential_key_id : String
 }
 
 #derive(Eq, @debug.Debug)

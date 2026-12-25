@@ -87,7 +87,6 @@
           }
         },
         "conversions": [],
-        "minimum_approval": "required",
         "required_permissions": [],
         "permission_rules": [
           {
@@ -102,7 +101,7 @@
             ]
           }
         ],
-        "mapping_contract_cid": "sha256:f244d72c15ceb372a039ae524526709902dd9eb64b2ca965f82aade4d82e1a38"
+        "mapping_contract_cid": "sha256:d83e75f8b89cd9b82ef04e617c6a260da9e4870a9940ca4e3f3f9e431b6f83da"
       }
     ],
     "model_task_contracts": [
@@ -201,9 +200,9 @@
         "version": "actql-capacity-host-policy/0.1"
       }
     },
-    "evidence_bundle_cid": "sha256:71323fec3c9abd74d70944f57da798a448adfa0fe440ed8bba1cf495f90abf41"
+    "evidence_bundle_cid": "sha256:5e20b38526e753325a787619d3ab1bd4797620de939519f915ff7cbd45ce1309"
   },
-  "expected_environment_cid": "sha256:71323fec3c9abd74d70944f57da798a448adfa0fe440ed8bba1cf495f90abf41",
+  "expected_environment_cid": "sha256:5e20b38526e753325a787619d3ab1bd4797620de939519f915ff7cbd45ce1309",
   "declarations": {
     "salesforce.accounts": {
       "carrier": "relation",

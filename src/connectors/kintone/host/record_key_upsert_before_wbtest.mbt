@@ -354,7 +354,7 @@ test "keyed UPSERT Mapping binds the original Form key and both permissions, pre
   ).unwrap()
   let mapped = record_key_upsert_mapping(selected)
   let update = prepare_record_update_mapping(
-    original, "customers", sources, "required", limits,
+    original, "customers", sources, limits,
   ).unwrap()
   guard @json.parse(mapped.body) is Object(body) &&
     @json.parse(record_update_mapping(update).body) is Object(update_body) else {

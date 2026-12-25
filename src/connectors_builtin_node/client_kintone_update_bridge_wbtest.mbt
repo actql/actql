@@ -53,7 +53,6 @@ test "kintone UPDATE bridge keeps original declaration full Catalog and native m
     original,
     "inquiries",
     [{ target: "Subject", field: "subject", null_behavior: "reject", }],
-    "required",
     kintone_update_bridge_limits(),
   ).unwrap()
   assert_true(
@@ -86,7 +85,6 @@ test "kintone UPDATE bridge keeps original declaration full Catalog and native m
         original,
         "inquiries",
         [{ target: field, field: "subject", null_behavior: "reject", }],
-        "required",
         kintone_update_bridge_limits(),
       )
       is Err(FieldNotWritable(_)),
@@ -101,7 +99,6 @@ test "kintone UPDATE Node bridge refuses a copied private Mapping before exposin
     original,
     "inquiries",
     [{ target: "Subject", field: "subject", null_behavior: "reject", }],
-    "required",
     kintone_update_bridge_limits(),
   ).unwrap()
   let copied = kintone_update_copy_mapping(mapping)

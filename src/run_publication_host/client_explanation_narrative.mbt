@@ -211,20 +211,6 @@ fn explain_narrative_effect(
           )
         _ => raise InvalidExplanation
       }
-      text.say(
-        " · Contract minimum approval: ", " · 契約上の最低承認要件 ",
-      )
-      let minimum = explanation_narrative_field(declaration, "minimum_approval")
-      match explanation_narrative_string(minimum, "kind") {
-        "not_represented" => text.say("not represented", "未提供")
-        "contract_minimum" =>
-          match explanation_narrative_string(minimum, "value") {
-            "required" => text.say("required", "必要")
-            "none" => text.say("none", "なし")
-            _ => raise InvalidExplanation
-          }
-        _ => raise InvalidExplanation
-      }
       text.say(" · Current decision unknown", " · 現在の判断は不明")
     },
   )

@@ -13,7 +13,7 @@ type Awaitable<Value> = Value | PromiseLike<Value>;
 type Current = () => undefined;
 type MemberRef = Readonly<{resource: string; memberIndex: number}> & (
   Readonly<{kind: 'command'; command: object}>
-  | Readonly<{kind: 'create' | 'update' | 'upsert' | 'delete'; mapping: Readonly<{approval?: string}>}>);
+  | Readonly<{kind: 'create' | 'update' | 'upsert' | 'delete'; mapping: object}>);
 type Entry = Readonly<{request: unknown; requestCid: string; value?: unknown; target: unknown}>;
 type PreviewRow = Readonly<{
   row_preview_cid: string; before: Readonly<{state: string}>; target_guard?: Readonly<{state: string}>;
@@ -103,14 +103,13 @@ type RouteControls<Member extends MemberRef> = Readonly<{
   decideTargetRead: ReadAuthorization<Member>;
   resourceFields(member: Member): Readonly<{runOriginal?: object}>;
   readDecision: ReturnType<typeof createInstalledRowEffectReadDecision<Member>>;
-  admitCommittedRow: ReturnType<typeof createInstalledRowEffectCommit<Member>>['admitCommittedRow'];
   installedEffectWriteOperation(owned: Driver, member: Member, updateWriteSlot: UpdateSlot | undefined): unknown;
   projectOwnedResponse(member: Member, facts: object, controlConstruction: GrantControl | undefined): Projection | undefined;
 }> & ReadPorts<Member> & CommitPorts<Member> & CapabilityPorts<Member>;
 
 export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>({
   moon, recipeOf, ownerOf, fail, guarded, decideTargetRead, describeMember, resourceFields, checkRows,
-  observeRows, admitCapability, routeOf, readDecision, commitDecisions, admitCommittedRow, scopeKey,
+  observeRows, admitCapability, routeOf, readDecision, commitDecisions, scopeKey,
   admitRow, installedEffectWriteOperation, permissionsOf, projectOwnedResponse,
 }: RouteControls<Member>) {
   const reject: RouteControls<Member>['fail'] = fail;
@@ -270,22 +269,13 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
         start, unavailable);
     };
     const prepareDispatch = ({members: claims, subjectCid: activeSubject, signal,
-      decisions}: DispatchBinding<Member>, direct = false) => {
+      decisions}: DispatchBinding<Member>) => {
       requireOpen();
       assertCurrent?.();
       if (activeSubject !== subjectCid || !hasRefreshed) {
         reject('InvalidInstalledRowEffectRoute');
       }
       const commits = commitDecisions(decisions, subjectCid, members);
-      let admit = admitCommittedRow;
-      if (direct) {
-        // A Mapping's approval requirement covers its whole member. Check it
-        // before the direct caller can prepare the set in the Journal.
-        for (const member of members) {
-          admitCommittedRow(member, commits.get(scopeKey(member)), () => undefined);
-        }
-        admit = (_member, _decision, admitOriginal) => admitOriginal();
-      }
       return <Response extends Readonly<{claimed: boolean}>>(
         dispatch: (work: RowDispatchWork) => Promise<Response>) => async (input: DispatchInput) => {
         const {memberIndex, rowIndex, claim, currentPreflight} = input;
@@ -309,11 +299,8 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
           const {owned, site, beforeSendCheck, updateWriteSlot} = ownerOf(member);
           const managedPlanRecipe = recipeOf(member);
           signal?.throwIfAborted();
-          const {previewRow, ownedClaim} = admit(member, commits.get(scopeKey(member)), () => {
-            const previewRow = previewRows![memberIndex][sourceIndex!];
-            const ownedClaim = admitRow({applyPreview, memberIndex, rowIndex, claim, member, entry, previewRow});
-            return {previewRow, ownedClaim};
-          });
+          const previewRow = previewRows![memberIndex][sourceIndex!];
+          const ownedClaim = admitRow({applyPreview, memberIndex, rowIndex, claim, member, entry, previewRow});
           await owned.recheckRequests?.({member, entries: [entry],
             current: now[memberIndex], controlConstruction, ...resourceFields(member)});
           assertCurrent?.();
@@ -404,7 +391,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
     const bindDispatchThrough = <Response extends Readonly<{claimed: boolean}>>(
         dispatch: (work: RowDispatchWork) => Promise<Response>) =>
       (binding: DispatchBinding<Member>) => prepareDispatch(binding)(dispatch);
-    const prepareDirectDispatch = (binding: DispatchBinding<Member>) => prepareDispatch(binding, true);
+    const prepareDirectDispatch = prepareDispatch;
     return {current, bindDispatchThrough, prepareDirectDispatch, startResponseConfirmation, assertClaimedCurrent, retire};
   };
 

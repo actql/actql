@@ -3612,8 +3612,7 @@
                   "effect_kind",
                   "contract",
                   "input",
-                  "failure_policy",
-                  "minimum_approval"
+                  "failure_policy"
                 ],
                 "properties": {
                   "member_ordinal": {
@@ -3755,42 +3754,6 @@
                       "halt",
                       "continue"
                     ]
-                  },
-                  "minimum_approval": {
-                    "oneOf": [
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "kind",
-                          "value"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "const": "contract_minimum"
-                          },
-                          "value": {
-                            "type": "string",
-                            "enum": [
-                              "none",
-                              "required"
-                            ]
-                          }
-                        }
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "kind"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "const": "not_represented"
-                          }
-                        }
-                      }
-                    ]
                   }
                 },
                 "allOf": [
@@ -3813,13 +3776,6 @@
                               "const": "command"
                             }
                           }
-                        },
-                        "minimum_approval": {
-                          "properties": {
-                            "kind": {
-                              "const": "not_represented"
-                            }
-                          }
                         }
                       }
                     },
@@ -3829,13 +3785,6 @@
                           "properties": {
                             "kind": {
                               "const": "mapping"
-                            }
-                          }
-                        },
-                        "minimum_approval": {
-                          "properties": {
-                            "kind": {
-                              "const": "contract_minimum"
                             }
                           }
                         }
@@ -5496,8 +5445,7 @@
                             "effect_kind",
                             "contract",
                             "input",
-                            "failure_policy",
-                            "minimum_approval"
+                            "failure_policy"
                           ],
                           "properties": {
                             "member_ordinal": {
@@ -5639,42 +5587,6 @@
                                 "halt",
                                 "continue"
                               ]
-                            },
-                            "minimum_approval": {
-                              "oneOf": [
-                                {
-                                  "type": "object",
-                                  "additionalProperties": false,
-                                  "required": [
-                                    "kind",
-                                    "value"
-                                  ],
-                                  "properties": {
-                                    "kind": {
-                                      "const": "contract_minimum"
-                                    },
-                                    "value": {
-                                      "type": "string",
-                                      "enum": [
-                                        "none",
-                                        "required"
-                                      ]
-                                    }
-                                  }
-                                },
-                                {
-                                  "type": "object",
-                                  "additionalProperties": false,
-                                  "required": [
-                                    "kind"
-                                  ],
-                                  "properties": {
-                                    "kind": {
-                                      "const": "not_represented"
-                                    }
-                                  }
-                                }
-                              ]
                             }
                           },
                           "allOf": [
@@ -5697,13 +5609,6 @@
                                         "const": "command"
                                       }
                                     }
-                                  },
-                                  "minimum_approval": {
-                                    "properties": {
-                                      "kind": {
-                                        "const": "not_represented"
-                                      }
-                                    }
                                   }
                                 }
                               },
@@ -5713,13 +5618,6 @@
                                     "properties": {
                                       "kind": {
                                         "const": "mapping"
-                                      }
-                                    }
-                                  },
-                                  "minimum_approval": {
-                                    "properties": {
-                                      "kind": {
-                                        "const": "contract_minimum"
                                       }
                                     }
                                   }
@@ -6369,7 +6267,7 @@
     "run_sample": "sha256:2dd54eb2b19fa3a2711de876dea2b965a3490c69482df328915415f8c24f1bf6",
     "run_view": "sha256:daf99c1333c71d5369c71b9581aaefb894e3d71806def43f6da2db4c76094c15",
     "run_plan_view": "sha256:113e82a21de1061dfb8a59a8d97d45b7c8b9d35af9964b5ed1a7c974cdb902a5",
-    "effectful_static_plan_view": "sha256:290df7e7a6ceeab8d5198bc7fd39ba4a65d213fa80f83e5a6381b94c6dbde645",
+    "effectful_static_plan_view": "sha256:962844ac133c132601bcd969dec30a73085d601b00adf85e8304b92b695c3e54",
     "explanation_type": "sha256:3695d05cd5c60f600347cbe1eb2589a23374966eb9b3c681f9971b743b9417e3",
     "explanation_schema": "sha256:83f1ada252d57d81b8f64b4b7522ab3dff14b489a89e0f3aae29e5610a388b4b",
     "explanation_expression_node": "sha256:94384e11128cb1984bad30bd7f3a8867ab73cdfce8a18ded1dd17e4f0cdc00bd",
@@ -6382,7 +6280,7 @@
     "source_pushdown_step": "sha256:e190938f647457836caa744f91d3106edaf74f22e2b1d4ca09efae71715f18c6",
     "run_execution_attempt": "sha256:bb6c0f57cbabdd880a869704b43f4008a0724a049271904e6e352c921a70ca7b",
     "run_explanation_view": "sha256:70eae45d3d7bc077be961119b12005a35b9d16e90f0d124e468585bdb1c03f5f",
-    "explanation_context": "sha256:146f86ffe25bc0026368ee0a9d5a3ae03b7f3652de281c5534a95496c615b2fb",
+    "explanation_context": "sha256:920a30f941927fae7ade28351d50dc27fa20858959e2dfdf7eb48ba11d3bbe4f",
     "static_explanation_view": "sha256:4ef5925b41f5d0989fb3b1d45f8b6c8169118a874578fefa6a2b7e12c5a7f169",
     "run_explanation_context_view": "sha256:3cec5b8c56eea51ad6f570a730a7921725b1d98247c7c34b8792b5dc57e3959d",
     "sample_source_generation": "sha256:b5603e21c94f2aceacb6b2ca74783379e0cdbce58b3ae1ca36a62cd5c0e5dbb8",
@@ -6517,5 +6415,5 @@
     "observation": "non_atomic_owner_local",
     "schema_registration": "does_not_advertise_runtime_capabilities"
   },
-  "registry_cid": "sha256:25c78755e728ff84cea720ce0573f7243fe0625e325fe35fa30479bea4f6925e"
+  "registry_cid": "sha256:437eb864e8b13b97a15030c81cc02ed5394da7cd0cadd950738c558d1ae24232"
 }

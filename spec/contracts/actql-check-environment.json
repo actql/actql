@@ -2634,7 +2634,6 @@
         "conversions",
         "permission_rules",
         "required_permissions",
-        "minimum_approval",
         "row_mapping",
         "mapping_contract_cid"
       ],
@@ -2806,12 +2805,6 @@
             "minLength": 1
           }
         },
-        "minimum_approval": {
-          "enum": [
-            "none",
-            "required"
-          ]
-        },
         "row_mapping": {
           "type": "object",
           "additionalProperties": {
@@ -2982,7 +2975,6 @@
         "conversions",
         "permission_rules",
         "required_permissions",
-        "minimum_approval",
         "row_mapping",
         "mapping_contract_cid"
       ],
@@ -3178,12 +3170,6 @@
             "type": "string",
             "minLength": 1
           }
-        },
-        "minimum_approval": {
-          "enum": [
-            "none",
-            "required"
-          ]
         },
         "row_mapping": {
           "type": "object",

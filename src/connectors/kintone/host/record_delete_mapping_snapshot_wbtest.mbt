@@ -5,7 +5,6 @@ test "kintone delete Mapping refuses partial before fields after declaration met
   let owned = prepare_record_delete_mapping(
     original,
     "inquiries",
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   let request = delete_original_request(catalog, fields=[])
@@ -28,7 +27,6 @@ test "kintone delete Mapping takes before fields from its immutable original bod
   let owned = prepare_record_delete_mapping(
     original,
     "inquiries",
-    "required",
     delete_declaration_limits(),
   ).unwrap()
   assert_true(

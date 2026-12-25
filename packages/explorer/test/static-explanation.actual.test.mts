@@ -51,7 +51,7 @@ test('Static Context renders deterministic EN and JA from one unchanged Plan', a
   assert.equal(en.context[1].text, 'Apply model task "model-task:review" to each input row');
   assert.equal(ja.context[1].text, 'モデルタスク "model-task:review" を各入力行に適用');
   assert.equal(en.context[2].text, 'Declare Result "updates"');
-  assert.equal(en.context[3].text, 'Declared write update "connector://crm/account" on fields "tag" · Contract minimum approval: required · Current decision unknown');
+  assert.equal(en.context[3].text, 'Declared write update "connector://crm/account" on fields "tag" · Current decision unknown');
   assert.match(ja.context[3].text, /更新.*対象フィールド "tag".*現在の判断は不明/u);
   assert.equal(en.plan.effectful!.observations.approval.state, 'unknown');
   assert.deepEqual(en.story.capabilities.sample_capture, []);
