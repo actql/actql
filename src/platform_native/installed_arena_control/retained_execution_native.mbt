@@ -310,6 +310,11 @@ pub fn InstalledArenaHost::enter_domain_retained_execution(
   match self.enter_domain_read(record.domain) {
     Err(issue) => {
       record.scope_failed = true
+      if record.resize_waiting_holdings is Some(resize) {
+        // This entry failed before the Request could borrow a holding.
+        // Failed-frame cleanup still owns the original domain and ledger.
+        ignore(resize(true))
+      }
       Err(Domain(issue))
     }
     Ok(_) => Ok(())
