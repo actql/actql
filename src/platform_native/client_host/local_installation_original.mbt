@@ -479,6 +479,37 @@ fn NativeLocalHostConnection::installation_custody(
 }
 
 ///|
+// The caller owns the verified installation Write and its reservation.
+fn NativeLocalHostConnection::append_installation_record_locked(
+  self : Self,
+  key : String,
+  body : Bytes,
+  count : Int32,
+  revision : Int64,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  insert_client_journal_value(
+    self.database,
+    "client_local_installation_originals",
+    key,
+    body,
+    operations,
+  )
+  .bind(_ => {
+    compare_exchange_client_journal_value(
+      self.database,
+      "client_local_installation_custody",
+      "issued",
+      revision,
+      @utf8.encode((count + 1).to_string()),
+      operations,
+    )
+  })
+  .map(_ => ())
+  .map_err(issue => Physical(issue))
+}
+
+///|
 // The storage transaction is shared by append and restore. Only the public
 // binding supplies its original opaque Work/read check; custody alone is not
 // operational authorization and never issues a grant or enters HTTP.
@@ -597,29 +628,16 @@ fn NativeLocalHostConnection::installation_original_locked(
         current()
         .map_err(issue => LocalInstallationJournalStop(issue))
         .unwrap_or_error()
-        insert_client_journal_value(
-          self.database,
-          "client_local_installation_originals",
+        self
+        .append_installation_record_locked(
           file.name,
           packet,
-          operations,
-        )
-        .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
-        .map_err(issue => LocalInstallationJournalStop(issue))
-        .unwrap_or_error()
-        |> ignore
-        compare_exchange_client_journal_value(
-          self.database,
-          "client_local_installation_custody",
-          "issued",
+          count,
           revision,
-          @utf8.encode((count + 1).to_string()),
           operations,
         )
-        .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
         .map_err(issue => LocalInstallationJournalStop(issue))
         .unwrap_or_error()
-        |> ignore
         original
       }
       Err(issue) => return Err(Physical(issue))
