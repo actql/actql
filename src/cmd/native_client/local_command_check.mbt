@@ -857,7 +857,6 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     operation == "approve" ||
     operation == "reject" ||
     operation == "reconcile" ||
-    retained_run_entrance ||
     (public_run && !child.flags.get("json").unwrap_or(false)) {
     command_preparation_result(self.prepare_run_observation_operation())
   }

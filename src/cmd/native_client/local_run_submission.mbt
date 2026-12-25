@@ -172,7 +172,10 @@ fn local_run_submission_failure(
 priv enum LocalRunSubmissionPreflight {
   FreshSubmissionInput
   ExplicitSubmissionInput(LocalRunSubmission, @run_host.ClientSubmittedIntent)
-  RetainedSubmissionRun(@local_host.NativeClientSavedRunStateSelection, Bool)
+  RetainedSubmissionRun(
+    @local_host.NativeClientSavedRunStateSelection,
+    LocalInitialModelReplay?,
+  )
 }
 
 ///|
@@ -279,7 +282,11 @@ fn local_explicit_submission_preflight(
               selection.reference,
               capture=Some(capture),
             ),
-            model_recovery,
+            if model_recovery {
+              Some({ admission, intent: original_intent, })
+            } else {
+              None
+            },
           )
         }
       }

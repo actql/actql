@@ -393,9 +393,24 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
   )
   let json = child.flags.get("json").unwrap_or(false)
   if preflight is RetainedSubmissionRun(reply, model_recovery) {
-    let reply = if original_store_held && model_recovery {
-      self.reconcile_selected_initial_model(
-        host, capture, configuration, runtime, crypto, reply,
+    let reply = if original_store_held && model_recovery is Some(recovery) {
+      let original = reply.original()
+      self.run_original_model_resume(
+        host,
+        capture,
+        configuration,
+        InitialModelReplay(original, recovery),
+        input_root,
+        operation,
+        child,
+      )
+      |> ignore
+      local_public_run_state_selection(
+        host,
+        settings,
+        crypto,
+        original.reference(),
+        capture=Some(capture),
       )
     } else {
       reply
@@ -453,58 +468,5 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
     result
   } else {
     result.map_response(wire => self.prepare_human_run_reply(settings, wire))
-  }
-}
-
-///|
-fn LocalCommandPreparationOriginal::reconcile_selected_initial_model(
-  self : Self,
-  host : @local_host.NativeLocalHostConnection,
-  capture : @local_host.NativeLocalJournalCapture,
-  configuration : LocalCommandConfiguration,
-  runtime : LocalPackagedRuntime,
-  crypto : @local_crypto.Library,
-  selected : @local_host.NativeClientSavedRunStateSelection,
-) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop {
-  let settings = configuration.settings
-  let definition = selected.definition()
-  let namespace_id = @publication.run_definition_namespace(definition).unwrap_or_else(() => {
-      stop("LocalOriginalRunReferenceMismatch")
-    },
-  )
-  let run_file = self.bind_run_observation_runtime(
-    host, capture, configuration, runtime,
-  )
-  let (store, operation) = self.open_selected_run_observation_store(
-    capture, configuration, run_file, namespace_id,
-  )
-  let publisher = host
-    .bind_original_run_publisher(
-      operation,
-      settings.principal,
-      settings.connection,
-      selected.original().request(),
-      definition,
-      run_file,
-      store,
-      sdk_policy=configuration.adopted_sdk().map(adopted => adopted.policy),
-    )
-    .unwrap_or_else(() => stop("LocalOriginalRunPublisherUnavailable"))
-  if local_host_result(
-      capture.reconcile_initial_model_entry_in_original_read(
-        publisher,
-        selected.original(),
-        local_utc_now(),
-      ),
-    ) {
-    local_public_run_state_selection(
-      host,
-      settings,
-      crypto,
-      selected.reference(),
-      capture=Some(capture),
-    )
-  } else {
-    selected
   }
 }

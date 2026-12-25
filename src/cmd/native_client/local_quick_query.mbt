@@ -142,7 +142,6 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   }
   if status ||
     checkpoint_action ||
-    retained_run_entrance ||
     (
       !retained_command &&
       !simple_command &&
