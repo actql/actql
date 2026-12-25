@@ -343,7 +343,7 @@ for (const transport of ['Local', 'HTTPS'] as const) {
 
 const rejectedReads = [
   {outcome: 'missing-account', title: 'a data grant without account access',
-    code: 'ACTQL_E_SOURCE_CREDENTIAL_DENIED', requests: 0},
+    code: 'ACTQL_E_ACCOUNT_DENIED', requests: 0},
   {outcome: 'changed-properties', title: 'schema drift after accepting the final page',
     code: 'ACTQL_E_SOURCE_INVALID_RESPONSE', requests: 5},
   {outcome: 'duplicate-key', title: 'a duplicate record id across pages',
