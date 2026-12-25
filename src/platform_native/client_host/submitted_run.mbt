@@ -718,11 +718,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           }
           match
             self.save_with_operations(
-              {
-                ..run,
-                local_run_policy_originals: Some(packet),
-                project_source_selection_cid: project_source_selection,
-              },
+              { ..run, local_run_policy_originals: Some(packet), },
               operations~,
             ) {
             Ok(value) => value

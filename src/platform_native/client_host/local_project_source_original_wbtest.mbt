@@ -186,7 +186,10 @@ test "explicit project source adoption selects new bytes in the same Store" {
     first,
   )
   let run = reopened.journal.retained(request).unwrap().unwrap()
-  assert_eq(run.project_source_selection_cid, Some(first_original.document.cid))
+  assert_eq(
+    run.read_project_source_selection().unwrap(),
+    Some(first_original.document.cid),
+  )
   assert_eq(current.signer.public_key, first_original.signer.public_key)
   assert_eq(current.signer.projection, first_original.signer.projection)
   assert_true(current.signer.restore(reopened.session) is Ok(_))

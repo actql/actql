@@ -126,7 +126,6 @@ struct NativeClientRunRecord {
   effect_material_originals : String?
   task_materials_cid : String?
   local_run_policy_originals : String?
-  project_source_selection_cid : String?
   run_observation_originals : String?
   observation_original : NativeClientStoredRunObservation?
   debug_park : @host.ClientDebugPark?
@@ -309,19 +308,6 @@ fn read_run_record_in_mode(
     decoded.cancellation_head
   }
   let physical_start_claimed = decoded.physical_start_claimed
-  let project_source_selection_cid = match local_run_policy_originals {
-    None => None
-    Some(wire) =>
-      match
-        @host.client_saved_run_project_source_selection(
-          @utf8.encode(wire),
-          request,
-          definition,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(CustodyLost)
-      }
-  }
   match mode {
     @host.ValidatePublication =>
       if decoded.publication_policy_originals is Some(wire) {
@@ -453,7 +439,6 @@ fn read_run_record_in_mode(
     effect_material_originals: decoded.effect_material_originals,
     task_materials_cid: decoded.task_materials_cid,
     local_run_policy_originals,
-    project_source_selection_cid,
     run_observation_originals,
     observation_original,
     debug_park: decoded.debug_park,
@@ -1327,7 +1312,6 @@ fn NativeClientRunJournal::bind_run_locked(
     task_materials_cid,
     debug_park: None,
     local_run_policy_originals: None,
-    project_source_selection_cid: None,
     run_observation_originals,
     observation_original,
     revision: 0L,

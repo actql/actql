@@ -186,6 +186,21 @@ fn NativeLocalHostConnection::stage_project_source_original(
 }
 
 ///|
+fn NativeClientRunRecord::read_project_source_selection(
+  self : Self,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  match self.local_run_policy_originals {
+    None => Ok(None)
+    Some(wire) =>
+      @host.client_saved_run_project_source_selection(
+        @utf8.encode(wire),
+        self.request,
+        self.definition,
+      ).map_err(_ => CustodyLost)
+  }
+}
+
+///|
 // Use the same Write as adoption and first Run admission. Keep the selected
 // document even after staging its successor, since this Write may roll back.
 fn NativeLocalHostConnection::reclaim_unreferenced_project_sources(
@@ -200,10 +215,9 @@ fn NativeLocalHostConnection::reclaim_unreferenced_project_sources(
     self.journal.max_records,
     reads~,
     observe=Some((_, run) => {
-      if run.project_source_selection_cid is Some(cid) {
-        retained[cid] = ()
-      }
-      Ok(())
+      run
+      .read_project_source_selection()
+      .map(selection => if selection is Some(cid) { retained[cid] = () })
     }),
   )
   .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))

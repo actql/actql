@@ -17,7 +17,6 @@ test "Native Run admission consumes the canonical Common row without rebuilding 
     task_materials_cid: None,
     debug_park: None,
     local_run_policy_originals: None,
-    project_source_selection_cid: None,
     run_observation_originals: None,
     observation_original: None,
     revision: 0L,
