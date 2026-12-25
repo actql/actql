@@ -142,8 +142,8 @@ test "uninstalled project bindings cannot silently run live or fabricate a mock 
   let matches = command().parse(argv=["--mode", "local", "connect"])
   for
     field in [
-      "\"profile\":\"mock\"", "\"connectors\":\"connectors.json\"", "\"model_tasks\":\"tasks.json\"",
-      "\"lock\":\"lock.json\"", "\"mock\":{\"catalog\":\"catalog.json\"}", "\"mock\":{\"data\":\"data.json\"}",
+      "\"profile\":\"mock\"", "\"model_tasks\":\"tasks.json\"", "\"lock\":\"lock.json\"",
+      "\"mock\":{\"catalog\":\"catalog.json\"}", "\"mock\":{\"data\":\"data.json\"}",
       "\"mock\":{\"answers\":{\"task\":\"answers.yaml\"}}",
     ] {
     let project = local_project_select_loaded(
@@ -161,9 +161,8 @@ test "uninstalled project bindings cannot silently run live or fabricate a mock 
       }
       assert_true(rejected)
     }
-    // Adoption/connection do not execute project declarations. Saved operations
-    // still restore the original Run/Policy under current
-    // authorization; project metadata does not re-prepare or extend it.
+    // These operations do not require prepared execution bindings. Saved
+    // operations restore the original Run policy under current authorization.
     for
       operation in [
         "adopt", "connect", "status", "read", "cancel", "lookup-submission",
@@ -733,16 +732,15 @@ test "unsupported mock profile refuses before any declaration IO and retains def
 }
 
 ///|
-test "declaration facts cannot be transplanted across selected file roles" {
+test "connector declaration facts cannot supply a selected Model declaration" {
   let project = project_bindings_fixture(
-    "plain", "{\"version\":\"actql-config/0.1\",\"connectors\":\"connectors.json\"}",
+    "plain", "{\"version\":\"actql-config/0.1\",\"model_tasks\":\"model-tasks.json\"}",
   )
   let wrong = @run_host.admit_client_source_free_project_bindings(
+    Some("{\"version\":\"actql-connectors/0.1\",\"connections\":{}}"),
     None,
-    Some(
-      "{\"version\":\"actql-model-tasks/0.1\",\"tasks\":{},\"providers\":{}}",
-    ),
   ).unwrap()
+  assert_true(wrong.has_connectors_file())
   let selected = { ..project, source_free_bindings: Some(wrong), }
   assert_true(
     try {
