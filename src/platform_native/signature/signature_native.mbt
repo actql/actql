@@ -398,3 +398,74 @@ fn Library::private_cipher(
   }
   Ok(result[1:].to_owned())
 }
+
+///|
+#borrow(library, pem, passphrase)
+extern "C" fn rs256_spki_sha256_ffi(
+  library : Library,
+  pem : Bytes,
+  pem_length : Int32,
+  passphrase : Bytes,
+  passphrase_length : Int32,
+  maximum : Int32,
+) -> Bytes = "actql_native_signature_rs256_spki_sha256"
+
+///|
+#borrow(library, pem, passphrase, message)
+extern "C" fn sign_rs256_ffi(
+  library : Library,
+  pem : Bytes,
+  pem_length : Int32,
+  passphrase : Bytes,
+  passphrase_length : Int32,
+  message : Bytes,
+  message_length : Int32,
+  maximum : Int32,
+) -> Bytes = "actql_native_signature_sign_rs256"
+
+///|
+pub fn Library::rs256_spki_sha256(
+  self : Self,
+  pem : Bytes,
+  passphrase : Bytes,
+  maximum : Int32,
+) -> Result[Bytes, NativeSignatureIssue] {
+  let fingerprint = rs256_spki_sha256_ffi(
+    self,
+    pem,
+    pem.length(),
+    passphrase,
+    passphrase.length(),
+    maximum,
+  )
+  if fingerprint.length() == 32 {
+    Ok(fingerprint)
+  } else {
+    Err(InvalidInput)
+  }
+}
+
+///|
+pub fn Library::sign_rs256(
+  self : Self,
+  pem : Bytes,
+  passphrase : Bytes,
+  message : Bytes,
+  maximum : Int32,
+) -> Result[Bytes, NativeSignatureIssue] {
+  let signature = sign_rs256_ffi(
+    self,
+    pem,
+    pem.length(),
+    passphrase,
+    passphrase.length(),
+    message,
+    message.length(),
+    maximum,
+  )
+  if signature.is_empty() {
+    Err(InvalidInput)
+  } else {
+    Ok(signature)
+  }
+}

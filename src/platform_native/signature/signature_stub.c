@@ -910,6 +910,135 @@ cleanup:
   return result;
 }
 
+/* These operations receive borrowed bytes selected by the original Source
+ * Read. No file, key name, passphrase prompt, or request is selected here. */
+
+typedef struct {
+  const unsigned char *bytes;
+  int32_t length;
+} actql_rs256_passphrase;
+
+static int actql_rs256_copy_passphrase(char *output, int size, int writing, void *data) {
+  (void)writing;
+  const actql_rs256_passphrase *passphrase = data;
+  if (passphrase->length > size) return 0;
+  if (passphrase->length > 0)
+    memcpy(output, passphrase->bytes, (size_t)passphrase->length);
+  return passphrase->length;
+}
+
+static EVP_PKEY *actql_rs256_open_key(
+  actql_native_signature_library *library,
+  const unsigned char *pem,
+  int32_t pem_length,
+  actql_rs256_passphrase *passphrase,
+  int32_t maximum
+) {
+  if (!actql_signature_library_available(library) || maximum <= 0 ||
+      pem_length <= 0 || pem_length > maximum || passphrase->length < 0 ||
+      passphrase->length > maximum || memchr(pem, 0, (size_t)pem_length)) return NULL;
+
+  actql_pem_read_bio_pubkey_fn read_private = NULL;
+  int (*bits)(const EVP_PKEY *) = NULL;
+  if (!actql_load_symbol(library, (void **)&read_private, "PEM_read_bio_PrivateKey") ||
+      (!actql_load_symbol(library, (void **)&bits, "EVP_PKEY_get_bits") &&
+       !actql_load_symbol(library, (void **)&bits, "EVP_PKEY_bits"))) return NULL;
+
+  BIO *bio = library->bio_new_mem_buf(pem, pem_length);
+  if (bio == NULL) return NULL;
+  EVP_PKEY *key = read_private(bio, NULL, actql_rs256_copy_passphrase, passphrase);
+  library->bio_free(bio);
+  if (key == NULL) return NULL;
+  /* OpenSSL NID_rsaEncryption. RSA-PSS restricted keys do not use RS256. */
+  if (library->evp_pkey_get_base_id(key) != 6 || bits(key) < 2048) {
+    library->evp_pkey_free(key);
+    return NULL;
+  }
+  return key;
+}
+
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t actql_native_signature_rs256_spki_sha256(
+  actql_native_signature_library *library,
+  moonbit_bytes_t pem,
+  int32_t pem_length,
+  moonbit_bytes_t passphrase,
+  int32_t passphrase_length,
+  int32_t maximum
+) {
+  ACTQL_SIGNATURE_SCOPE(library, moonbit_make_bytes_raw(0));
+  actql_rs256_passphrase password = { passphrase, passphrase_length };
+  EVP_PKEY *key = actql_rs256_open_key(library, pem, pem_length, &password, maximum);
+  if (key == NULL) return moonbit_make_bytes_raw(0);
+  int (*project_spki)(const EVP_PKEY *, unsigned char **) = NULL;
+  int length = actql_load_symbol(library, (void **)&project_spki, "i2d_PUBKEY")
+    ? project_spki(key, NULL) : 0;
+  unsigned char *der = length > 0 && length <= maximum
+    ? actql_signature_allocate(library, (size_t)length) : NULL;
+  unsigned char *cursor = der;
+  int written = der == NULL ? 0 : project_spki(key, &cursor);
+  library->evp_pkey_free(key);
+  unsigned char fingerprint[32];
+  unsigned int fingerprint_length = 0;
+  EVP_MD_CTX *digest = der != NULL && written == length ? library->evp_md_ctx_new() : NULL;
+  bool ready = digest != NULL &&
+    library->evp_digest_init_ex(digest, library->evp_sha256(), NULL) == 1 &&
+    library->evp_digest_update(digest, der, (size_t)length) == 1 &&
+    library->evp_digest_final_ex(digest, fingerprint, &fingerprint_length) == 1 &&
+    fingerprint_length == sizeof(fingerprint);
+  if (digest != NULL) library->evp_md_ctx_free(digest);
+  if (der != NULL) actql_signature_free(library, der);
+  moonbit_bytes_t result = moonbit_make_bytes_raw(ready ? (int32_t)sizeof(fingerprint) : 0);
+  if (ready) memcpy(result, fingerprint, sizeof(fingerprint));
+  return result;
+}
+
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t actql_native_signature_sign_rs256(
+  actql_native_signature_library *library,
+  moonbit_bytes_t pem,
+  int32_t pem_length,
+  moonbit_bytes_t passphrase,
+  int32_t passphrase_length,
+  moonbit_bytes_t message,
+  int32_t message_length,
+  int32_t maximum
+) {
+  ACTQL_SIGNATURE_SCOPE(library, moonbit_make_bytes_raw(0));
+  if (message_length <= 0 || message_length > maximum) return moonbit_make_bytes_raw(0);
+  actql_evp_digest_verify_init_fn initialize = NULL;
+  int (*set_padding)(EVP_PKEY_CTX *, int) = NULL;
+  int (*sign)(EVP_MD_CTX *, unsigned char *, size_t *, const unsigned char *, size_t) = NULL;
+  if (!actql_signature_library_available(library) ||
+      !actql_load_symbol(library, (void **)&initialize, "EVP_DigestSignInit") ||
+      !actql_load_symbol(library, (void **)&set_padding, "EVP_PKEY_CTX_set_rsa_padding") ||
+      !actql_load_symbol(library, (void **)&sign, "EVP_DigestSign")) return moonbit_make_bytes_raw(0);
+
+  actql_rs256_passphrase password = { passphrase, passphrase_length };
+  EVP_PKEY *key = actql_rs256_open_key(library, pem, pem_length, &password, maximum);
+  if (key == NULL) return moonbit_make_bytes_raw(0);
+  EVP_MD_CTX *digest = library->evp_md_ctx_new();
+  EVP_PKEY_CTX *key_context = NULL;
+  size_t length = 0;
+  const int rsa_pkcs1_padding = 1;
+  bool ready = digest != NULL &&
+    initialize(digest, &key_context, library->evp_sha256(), NULL, key) == 1 &&
+    key_context != NULL && set_padding(key_context, rsa_pkcs1_padding) == 1 &&
+    sign(digest, NULL, &length, message, (size_t)message_length) == 1 &&
+    length > 0 && length <= (size_t)maximum;
+  moonbit_bytes_t result = moonbit_make_bytes_raw(ready ? (int32_t)length : 0);
+  if (ready) {
+    size_t written = length;
+    if (sign(digest, result, &written, message, (size_t)message_length) != 1 || written != length) {
+      moonbit_decref(result);
+      result = moonbit_make_bytes_raw(0);
+    }
+  }
+  if (digest != NULL) library->evp_md_ctx_free(digest);
+  library->evp_pkey_free(key);
+  return result;
+}
+
 #include "key_generation.h"
 
 #include "original_crypto_component.inc"

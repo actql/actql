@@ -23,6 +23,8 @@ options(
     "crypto_component_native.mbt": [ "native" ],
     "crypto_component_unsupported.mbt": [ "not", "native" ],
     "signature_native.mbt": [ "native" ],
+    "rs256_unsupported.mbt": [ "not", "native" ],
+    "rs256_native_wbtest.mbt": [ "native" ],
     "original_key_signing_native.mbt": [ "native" ],
     "original_key_signing_native_wbtest.mbt": [ "native" ],
     "original_key_signing_owner_native_wbtest.mbt": [ "native" ],
