@@ -19,14 +19,15 @@ import {instructions as acquiredInstructions, program as acquiredProgram} from '
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {observeNativeSubmissions, verifyNativeModelCapacity} from './packed-native-model-capacity.mjs';
-import {readFirstModelEntryBeforeSettlement, readOriginalModelCalls,
+import {readFirstModelEntryBeforeSettlement, readModelStartWithoutEntry, readOriginalModelCalls,
   stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
 const [mode, transport, input] = process.argv.slice(2);
-if (mode === 'capture-first-unknown') {
-  const producer = spawn(process.execPath, [process.argv[1]!, 'produce-first-unknown', transport!],
+if (mode === 'capture-first-unknown' || mode === 'capture-before-model-entry') {
+  const cut = mode === 'capture-first-unknown' ? 'produce-first-unknown' : 'produce-before-model-entry';
+  const producer = spawn(process.execPath, [process.argv[1]!, cut, transport!],
     {stdio: 'inherit'});
   const [code, signal] = await once(producer, 'exit');
   assert.equal(code, null);
@@ -40,6 +41,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'concurrent-capacity', 'concurrent-capacity-cli', 'model-during-body-receive',
   'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
   'produce-first-unknown', 'observe-first-unknown', 'replay-first-unknown',
+  'produce-before-model-entry', 'replay-before-model-entry',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
@@ -87,10 +89,19 @@ const concurrentAdmission = mode === 'concurrent-admission';
 const concurrentCarrierReturn = mode === 'concurrent-carrier-return';
 const concurrentCapacity = mode === 'concurrent-capacity' || cliCapacity;
 const concurrentReplay = mode === 'concurrent-admission-replay' || mode === 'concurrent-carrier-replay';
+const beforeModelEntry = mode === 'produce-before-model-entry';
+const replayBeforeModelEntry = mode === 'replay-before-model-entry';
 assert(!(concurrentAdmission || concurrentCarrierReturn || concurrentReplay) || transport === 'http');
 const physicalStarts: RunReference[] = [];
 const observeStarts: LocalRunObserver = (event, {ref}) => {
-  if (event === 'physical_start_reserved') physicalStarts.push(ref);
+  if (event !== 'physical_start_reserved') return;
+  physicalStarts.push(ref);
+  if (beforeModelEntry) {
+    assert.equal(calls, 0);
+    const original = readModelStartWithoutEntry(join(directory, 'state/client.sqlite3'));
+    save('before-model-entry.json', {pid: process.pid, ref, original});
+    process.kill(process.pid, 'SIGKILL');
+  }
 };
 const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCancel || metadataPoll ||
   concurrentAdmission || concurrentCarrierReturn || concurrentCapacity || receiveCut !== undefined;
@@ -108,7 +119,7 @@ const capturing = mode === captureMode || mode === 'produce-first-unknown';
 const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial' ||
   mode === 'replay-unknown' || (firstUnknown && !capturing);
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
-const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay;
+const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay || replayBeforeModelEntry;
 const reopening = cold || replayUnstarted || mode === 'approval-approve' || mode === 'approval-stop-cancel';
 const overrun = mode === 'failure';
 const valuesProgram = structuredClone(program);
@@ -140,7 +151,8 @@ function secondCapacityProgram() {
   return secondInput;
 }
 const parent = realpathSync(process.cwd());
-const directory = join(parent, transport, acquired ? 'settled-cancel-duckdb' :
+const directory = join(parent, transport, beforeModelEntry || replayBeforeModelEntry ? 'before-model-entry' :
+  acquired ? 'settled-cancel-duckdb' :
   approvalStop ? 'approval-stop' : approval ? 'approval' : captureReplay || firstUnknown ? captureMode :
     settledCancelReplay ? 'settled-cancel' : replayUnstarted ? 'capture-unstarted' :
       mode === 'concurrent-admission-replay' ? 'concurrent-admission' :
@@ -279,7 +291,8 @@ try {
   try {
     await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
-      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity) ? {observe: observeStarts} : {}),
+      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
+        beforeModelEntry || replayBeforeModelEntry) ? {observe: observeStarts} : {}),
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
         assert.equal(view.boundary, 'activation');
@@ -343,6 +356,36 @@ async function exercise(client: Client) {
   const signal = AbortSignal.timeout(20000);
   const submissionRef = reopening ? read<SubmissionRef>('submission.json') : client.newSubmission({nonce: 'packed-single-infer'});
   if (!reopening) save('submission.json', submissionRef);
+  if (beforeModelEntry) {
+    const run = await client.start(submittedProgram, {submissionRef, signal});
+    await run.wait({until: 'terminal', signal});
+    assert.fail('The producer must stop after the first committed physical start');
+  }
+  if (replayBeforeModelEntry) {
+    const saved = read<{pid: number; ref: RunReference; original: ReturnType<typeof readModelStartWithoutEntry>}>(
+      'before-model-entry.json');
+    assert.notEqual(process.pid, saved.pid);
+    const lookup = await client.lookupSubmission(submissionRef, {signal});
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.submissionRef, submissionRef);
+    assert.deepEqual(lookup.admission.ref, saved.ref);
+    const run = await client.start(submittedProgram, {submissionRef, signal});
+    const state = await run.status({signal});
+    assert.deepEqual(run.ref, saved.ref);
+    assert.equal(state.run_id, saved.original.runId);
+    assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
+    assert.equal(state.control?.physical_stop, 'unknown');
+    assert.equal(state.result_available, false);
+    await assert.rejects(run.result('answer').all({signal}), {code: 'ResultUnavailable'});
+    const duplicate = await client.start(submittedProgram, {submissionRef, signal});
+    assert.deepEqual(duplicate.ref, run.ref);
+    assert.deepEqual(await duplicate.status({signal}), state);
+    assert.equal(calls, 0);
+    assert.deepEqual(physicalStarts, []);
+    assert.deepEqual(readModelStartWithoutEntry(join(directory, 'state/client.sqlite3')), saved.original);
+    console.log(JSON.stringify({mode, transport, producerPid: saved.pid, pid: process.pid, status: state.status, calls}));
+    return;
+  }
   if (concurrentCapacity) {
     await verifyCapacityWhileModelsWait(client, submissionRef, signal);
     return;

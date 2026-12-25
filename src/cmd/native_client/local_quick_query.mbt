@@ -90,9 +90,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   first : Bool,
 ) -> String raise ClientStop {
   let quick_query = local_quick_query_requested(operation, child)
-  let retained_run_entrance = operation == local_run_original_operation() &&
-    optional(child, "submission-ref-file") is Some(_) &&
-    optional(child, "operation-attempt-id") is Some(_)
+  let retained_run_entrance = local_retained_run_entrance(operation, child)
   let checking = operation == "check"
   let status = operation == "status"
   let explain = operation == "explain"

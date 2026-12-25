@@ -841,9 +841,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   )
   |> ignore
   let retained_run_entrance = public_run &&
-    operation == local_run_original_operation() &&
-    optional(child, "submission-ref-file") is Some(_) &&
-    optional(child, "operation-attempt-id") is Some(_)
+    local_retained_run_entrance(operation, child)
   if local_cli_publication_work(operation, child, public_run) {
     self.prepare_publication_entrance(
       settings.state_parent,

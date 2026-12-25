@@ -25,6 +25,20 @@ pub fn client_saved_submission_task_materials_original(
 }
 
 ///|
+/// Inspect the Model contract fields in the same Run's admitted material.
+/// This makes a recovery candidate eligible for inspection without issuing
+/// authority, rebuilding the Program or proving that a call was sent.
+pub fn ClientSavedSubmissionSnapshot::has_model_original(
+  self : ClientSavedSubmissionSnapshot,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[Bool, ClientValuesRunMaterialsIssue] {
+  guard self.task_materials is Some(wire) else { return Ok(false) }
+  read_client_run_materials_envelope(wire, Some(before_body))
+  .bind(materials => read_client_run_materials_infer_originals(materials.object))
+  .map(originals => originals.0 is Some(_) || originals.1 is Some(_))
+}
+
+///|
 pub fn client_saved_submission_record(
   value : ClientSavedSubmissionSnapshot,
 ) -> ClientSubmittedJournalEncoding {

@@ -12,6 +12,16 @@ fn local_cli_publication_work(
 }
 
 ///|
+fn local_retained_run_entrance(
+  operation : String,
+  child : @argparse.Matches,
+) -> Bool raise ClientStop {
+  operation == local_run_original_operation() &&
+  optional(child, "submission-ref-file") is Some(_) &&
+  optional(child, "operation-attempt-id") is Some(_)
+}
+
+///|
 /// Acquire the Store's existing lock before preparing or accepting a request.
 /// Journal-only observation and short cancellation never enter this gate.
 /// Saved Result readers use the existing Store and its delivery fence.

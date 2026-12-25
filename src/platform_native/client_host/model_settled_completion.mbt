@@ -42,6 +42,24 @@ fn NativeSettledModelCompletion::is_complete(self : Self) -> Bool {
 }
 
 ///|
+fn NativeLocalJournalCapture::has_saved_initial_model_materials(
+  self : Self,
+  snapshot : @host.ClientSavedSubmissionSnapshot,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  let (fund_read, _) = self.original_model_resume_read_funding()
+  snapshot
+  .has_model_original((_, bytes, nodes, depth) => {
+    fund_read(bytes, nodes, depth) is Ok(_)
+  })
+  .map_err(issue => {
+    match issue {
+      @host.MaterialsConstructionRefused(_) => CapacityExceeded
+      _ => CustodyLost
+    }
+  })
+}
+
+///|
 /// Select a possible completion before opening the exclusive Store. A
 /// terminal or unretained Run takes the ordinary accepted-reply path.
 pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
@@ -91,9 +109,24 @@ pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
           if value is Some(_) {
             return Ok(true)
           }
-          read_initial_model_run_scope(admitted.run_definition_cid, reads).map(scope => {
-            scope is Some(_)
-          })
+          read_initial_model_run_scope(admitted.run_definition_cid, reads).bind(scope => {
+              if scope is Some(_) {
+                return Ok(true)
+              }
+              if run.task_materials_cid is None {
+                return Ok(false)
+              }
+              host.journal
+              .read_saved_submission_snapshot(reference, Some(reads), Ref(None))
+              .bind(snapshot => {
+                match snapshot {
+                  Some(original) =>
+                    self.has_saved_initial_model_materials(original)
+                  None => Ok(false)
+                }
+              })
+            },
+          )
         })
       })
       .map_err(issue => Journal(issue))
@@ -165,6 +198,18 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             return Ok(None)
           }
           let definition_cid = admitted.run_definition_cid
+          let store_authority = match
+            prepare_saved_model_store_binding(
+              request.store,
+              request.namespace_id,
+              reads,
+              queries.original.read,
+            ) {
+            Ok((actual, store_authority)) if actual == binding =>
+              store_authority
+            Ok(_) => return Err(CustodyLost)
+            Err(issue) => return Err(issue)
+          }
           let index = match
             (reads.read_bounded)(
               "client_model_call_scopes",
@@ -174,13 +219,11 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             Ok(value) => value
             Err(@sqlite.NotFound) =>
               return initial_model_entry_without_input(
-                run,
                 definition_cid,
-                request.store,
-                request.namespace_id,
                 queries,
-                operations,
+                reads,
                 self.max_snapshot_bytes,
+                () => self.has_saved_initial_model_materials(snapshot),
               ).map(found => {
                 if found && current() {
                   Some(WithoutCapturedInput(run))
@@ -212,18 +255,6 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             run_id,
             run_definition_cid: definition_cid,
             cid: location.input_cid,
-          }
-          let store_authority = match
-            prepare_saved_model_store_binding(
-              request.store,
-              request.namespace_id,
-              reads,
-              queries.original.read,
-            ) {
-            Ok((actual, store_authority)) if actual == binding =>
-              store_authority
-            Ok(_) => return Err(CustodyLost)
-            Err(issue) => return Err(issue)
           }
           let input = self
             .read_saved_model_evidence_key(host, reads)
@@ -316,32 +347,19 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
 ///|
 /// Prove that the selected Run entered Model Work in this same Store.
 fn initial_model_entry_without_input(
-  run : NativeClientRunRecord,
   definition_cid : String,
-  store : @publication_store.Store,
-  namespace_id : String,
   queries : NativeLocalJournalReadQueries,
-  operations : NativeClientJournalOperationAccess,
+  reads : NativeClientJournalReadAccess,
   maximum : Int64,
+  has_materials : () -> Result[Bool, NativeClientRunJournalIssue],
 ) -> Result[Bool, NativeClientRunJournalIssue] {
-  let reads = operations.reads
   let scope = match read_initial_model_run_scope(definition_cid, reads) {
     Ok(Some(scope)) => scope
-    Ok(None) => return Ok(false)
+    // The original owner already committed the physical start. If it
+    // disappeared before recording its first Entry, the admitted Model
+    // material identifies the same Run. It never permits another send.
+    Ok(None) => return has_materials()
     Err(issue) => return Err(issue)
-  }
-  let (binding, _) = match
-    prepare_saved_model_store_binding(
-      store,
-      namespace_id,
-      reads,
-      queries.original.read,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard run.publication_binding == Some(binding) else {
-    return Err(CustodyLost)
   }
   let key = @model.model_call_entry_journal_scope_ordinal_key(scope, 0)
   match

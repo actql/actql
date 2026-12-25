@@ -127,3 +127,23 @@ export function readFirstModelEntryBeforeSettlement(path: string) {
   assert(first.kind === 'unknown');
   return {attemptCid: first.attemptCid, slot: 0, runDefinitionCid, runId: original.runId};
 }
+
+export function readModelStartWithoutEntry(path: string) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  try {
+    const runs = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(runs.length, 1);
+    const run = runs[0]!;
+    const original = JSON.parse(Buffer.from(run.body as Uint8Array).toString('utf8'));
+    assert.equal(original.physical_start_claimed, true);
+    assert.equal(original.dispatch_reserved, true);
+    assert.equal(database.prepare(`
+      SELECT 1 FROM actql_records
+      WHERE namespace IN ('client_model_call_ordinals', 'client_model_call_originals',
+        'client_model_call_scopes', 'client_model_call_settlements')
+      LIMIT 1`).get(), undefined);
+    return {scope: run.record_key, runId: JSON.parse(original.run_definition).run_id};
+  } finally {
+    database.close();
+  }
+}
