@@ -17,6 +17,7 @@ pub(all) enum NativeFilesystemIssue {
   Read(String)
   Seal(String)
   Cleanup(String)
+  AdvisoryLockHeld
 }
 
 ///|

@@ -64,7 +64,7 @@ async function initializeInstalledHost() {
     await import(installedHost('./shared-local-host.mjs'));
   const cleanup: typeof import('../../adapters/host-node/installed-host-cleanup.mjs') =
     await import(installedHost('./adapters/host-node/installed-host-cleanup.mjs'));
-  const [{host: abi}, {runtime, artifact, io}] = await Promise.all([
+  const [{host: abi}, {runtime, artifact, io, filesystem}] = await Promise.all([
     shared.loadInstalledNodeHostAbi<BootstrapAbi>(), shared.loadInstalledNodeRuntimeOriginals(),
   ]);
   const selected = abi.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local'});
@@ -85,7 +85,7 @@ async function initializeInstalledHost() {
   const opened = abi.clientInitializeInstalledConfiguredHttps(runtime, artifact, root, hostName, {
     principal, connection, account_wire: account, ttl_ms: 604800000, max_records: 100000,
     max_snapshot_bytes: 67108864n, max_retained_intent_bytes: 67108864n,
-  }, selected._0, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeConfiguredHttpsJournal, Date.now());
+  }, selected._0, filesystem, io.nodeLocalCrypto(), io.openNodeConfiguredHttpsJournal, Date.now());
   const initialized = await cleanup.retainInstalledRuntimeOpening(opened,
     original => abi.clientCloseInstalledLocalRuntime(original), (code, cause) => new Error(code, {cause}));
   await initialized.close();

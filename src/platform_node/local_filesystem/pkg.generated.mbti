@@ -11,7 +11,9 @@ import {
 // Values
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives
 
-pub fn node_local_filesystem() -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
+pub fn node_local_filesystem(open_linux_advisory_descriptor? : (String, Bool, Bool) -> Int32) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
+
+pub fn node_local_filesystem_for_runtime((String, Bool, Bool) -> Int32) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
 
 pub fn open_node_configured_https_journal(String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]
 

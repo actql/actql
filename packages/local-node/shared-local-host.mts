@@ -89,7 +89,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientCloseInstalledLocalSdk(lease: unknown): Promise<MoonResult<void, OperationIssue>>;
 };
 type LocalIo = {
-  nodeLocalFilesystem(): unknown;
+  nodeLocalFilesystem(openLinuxAdvisoryDescriptor:
+    (path: string, directory: boolean, shared: boolean) => number): unknown;
   nodeLocalCrypto(): unknown;
   openNodeLocalJournal: OpenBundleJournal;
   openNodeConfiguredHttpsJournal: unknown;
@@ -127,7 +128,11 @@ export async function loadInstalledNodeRuntimeOriginals() {
   const [io, artifact]: [LocalIo, string] = await Promise.all([
     import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
   ]);
-  return {runtime: fileURLToPath(runtime).replace(/\/$/u, ''), io, artifact};
+  const {openLocalAdvisoryLock} = await import(
+    new URL('./adapters/host-node/local-files-native.mjs', import.meta.url).href) as
+    typeof import('../../adapters/host-node/local-files-native.mjs');
+  const filesystem = io.nodeLocalFilesystem(openLocalAdvisoryLock);
+  return {runtime: fileURLToPath(runtime).replace(/\/$/u, ''), io, artifact, filesystem};
 }
 
 export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp'] = async (...args) => {
@@ -158,11 +163,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   const stateDirectory = options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR;
   const directory = options.profile === 'mock' && stateDirectory === undefined
     ? '' : resolve(stateDirectory ?? resolve(homedir(), '.actql-node'));
-  const [{runtime, io, artifact}, {authorizedLocalResultFrames}] = await Promise.all([
+  const [{runtime, io, artifact, filesystem}, {authorizedLocalResultFrames}] = await Promise.all([
     loadInstalledNodeRuntimeOriginals(), import(frames.href) as Promise<ResultFrames>,
   ]);
   const opened = host.clientOpenInstalledLocalSdk(runtime,
-    artifact, directory, homedir(), selected, io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal,
+    artifact, directory, homedir(), selected, filesystem, io.nodeLocalCrypto(), io.openNodeLocalJournal,
     Date.now, projectDirectory);
   const {original, close: closeHost} = await retainInstalledRuntimeOpening(opened,
     owner => host.clientCloseInstalledLocalRuntime(owner), openFailure);

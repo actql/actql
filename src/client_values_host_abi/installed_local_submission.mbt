@@ -1983,7 +1983,7 @@ async fn run_installed_local_submission(
             original.retained_carrier_cleanup() is None &&
             require_installed_local_submission(
               journal
-              .has_settled_model_completion_in_original_read(
+              .has_initial_model_recovery_in_original_read(
                 admitted,
                 submitted.reference,
               )

@@ -18,7 +18,8 @@ fn advisory_open_issue(
   failure : PhysicalFileFailure,
 ) -> @filesystem.NativeFilesystemIssue {
   match failure.code() {
-    "EAGAIN" | "EWOULDBLOCK" => Lock("advisory lock is held")
+    "EAGAIN" | "EWOULDBLOCK" | "LocalAdvisoryLockHeld" => AdvisoryLockHeld
+    "LocalAdvisoryLockReturnFailed" => Cleanup(failure.message())
     _ => RootOpen(failure.message())
   }
 }

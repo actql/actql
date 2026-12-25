@@ -9,6 +9,7 @@ import {rejectLegacyHostControlRoot} from './host-root-format.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 import {instantiateInstalledNodeHost} from './installed-host-component.mjs';
+import {openLocalAdvisoryLock} from './local-files-native.mjs';
 import recipeModule from './host-journal-service-recipe.cjs';
 
 export const installedHostRuntimeUrl = new URL('../../_build/js/release/build/' +
@@ -34,7 +35,7 @@ type PublicationHost = Readonly<{
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply>;
 }>;
 type PublicationIo = Readonly<{
-  nodeLocalFilesystem(): unknown;
+  nodeLocalFilesystem(openLinuxAdvisoryDescriptor: typeof openLocalAdvisoryLock): unknown;
   nodeLocalCrypto(): unknown;
   openNodeLocalJournal: unknown;
 }>;
@@ -51,7 +52,7 @@ async function openRetainedPublication(root: string, principal: string) {
     readFile(new URL('../../_build/local-runtime/artifact.json', import.meta.url), 'utf8'),
   ]);
   const opened = host.clientOpenRetainedConnectorPublication(artifact, root, principal,
-    io.nodeLocalFilesystem(), io.nodeLocalCrypto(), io.openNodeLocalJournal);
+    io.nodeLocalFilesystem(openLocalAdvisoryLock), io.nodeLocalCrypto(), io.openNodeLocalJournal);
   const {original, close} = await retainInstalledRuntimeOpening(opened,
     owner => host.clientCloseInstalledLocalRuntime(owner), refusal);
   return {close, assertCurrent() {

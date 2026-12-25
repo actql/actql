@@ -36,6 +36,13 @@ export function localProjectFilesystem(): unknown {
   throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
 }
 
+export function openLocalAdvisoryLock(path: string, directory: boolean, shared: boolean): number {
+  const native = localProjectFilesystem() as Readonly<{
+    openAdvisoryLock(path: string, directory: boolean, shared: boolean): number;
+  }>;
+  return native.openAdvisoryLock(path, directory, shared);
+}
+
 type PublicationDirectories = Readonly<{
   openLockedFileRoot(root: string): object;
   fileRootCurrent(handle: object): void;

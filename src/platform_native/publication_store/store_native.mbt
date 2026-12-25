@@ -45,6 +45,17 @@ struct Store {
 }
 
 ///|
+/// Recovery needs the original cross-process writer without a live lender.
+pub fn Store::owns_exclusive_advisory_writer(self : Store) -> Bool {
+  !self.closed &&
+  !self.retiring &&
+  (
+    self.lock is Some(_) ||
+    self.writer_loan is Some({ custody: AdvisoryWriter(_), stores: 1, })
+  )
+}
+
+///|
 // The last Store returns the original writer custody, regardless of the
 // order in which the borrowers finish.
 priv struct NativePublicationWriterLoan {

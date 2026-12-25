@@ -811,6 +811,7 @@ fn command_preparation_cleanup_cause(
         InvalidLimit => "InvalidLimit"
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
+        AdvisoryLockHeld => "AdvisoryLockHeld"
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"

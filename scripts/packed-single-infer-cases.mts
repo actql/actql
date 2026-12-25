@@ -14,7 +14,8 @@ export function runPackedSingleInferCases({approvalOnly, cancellationOnly, recov
         'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'];
     if (!recoveryOnly && !approvalOnly) modes.push('settled-cancel', 'settled-cancel-replay');
     if (full) modes.push('capture-multi', 'replay-multi', 'capture-partial', 'replay-partial',
-      'capture-unknown', 'replay-unknown', 'capture-unstarted', 'replay-unstarted',
+      'capture-unknown', 'replay-unknown', 'capture-first-unknown', 'replay-first-unknown',
+      'capture-unstarted', 'replay-unstarted',
       'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign', 'concurrent-capacity');
     if (transport === 'http' && (full || cancellationOnly)) {
       modes.push('concurrent-admission', 'concurrent-admission-replay',

@@ -295,7 +295,7 @@ test "Native Store entrance hands the same held flock to the Store until close" 
   let competitor = @filesystem.open_root(store_path).unwrap()
   assert_true(
     competitor.acquire_lock(publication_store_lock_name)
-    is Err(@filesystem.Lock(_)),
+    is Err(@filesystem.AdvisoryLockHeld),
   )
   let store = open_store_owned_with_custody(
     StandaloneJournal(library),
@@ -313,7 +313,7 @@ test "Native Store entrance hands the same held flock to the Store until close" 
   entrance.close().unwrap()
   assert_true(
     competitor.acquire_lock(publication_store_lock_name)
-    is Err(@filesystem.Lock(_)),
+    is Err(@filesystem.AdvisoryLockHeld),
   )
   assert_true(store.close() is Ok(true))
   let succeeding = competitor

@@ -128,6 +128,7 @@ fn command_adoption_capture_cause(
         InvalidLimit => "InvalidLimit"
         RootOpen(_) => "RootOpen"
         Lock(_) => "Lock"
+        AdvisoryLockHeld => "AdvisoryLockHeld"
         WriterCreate(_) => "WriterCreate"
         CapacityExceeded => "CapacityExceeded"
         WriterClosed => "WriterClosed"
@@ -839,8 +840,15 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     stage=Some("journal-open"),
   )
   |> ignore
+  let retained_run_entrance = public_run &&
+    operation == local_run_original_operation() &&
+    optional(child, "submission-ref-file") is Some(_) &&
+    optional(child, "operation-attempt-id") is Some(_)
   if local_cli_publication_work(operation, child, public_run) {
-    self.prepare_publication_entrance(settings.state_parent)
+    self.prepare_publication_entrance(
+      settings.state_parent,
+      allow_journal_status=retained_run_entrance,
+    )
   }
   if operation == "status" ||
     operation == "delivery-attempt" ||
@@ -849,6 +857,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     operation == "approve" ||
     operation == "reject" ||
     operation == "reconcile" ||
+    retained_run_entrance ||
     (public_run && !child.flags.get("json").unwrap_or(false)) {
     command_preparation_result(self.prepare_run_observation_operation())
   }

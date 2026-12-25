@@ -18,6 +18,7 @@ fn local_cli_publication_work(
 fn LocalCommandPreparationOriginal::prepare_publication_entrance(
   self : Self,
   managed : String,
+  allow_journal_status~ : Bool = false,
 ) -> Unit raise ClientStop {
   let journal = self
     .command_journal()
@@ -25,7 +26,12 @@ fn LocalCommandPreparationOriginal::prepare_publication_entrance(
   let outcome = local_host_result(
     self.with_command_journal_read(journal, (_, _) => {
       try {
-        ignore(self.reserve_publication_entrance_in_read(managed))
+        ignore(
+          self.reserve_publication_entrance_in_read(
+            managed,
+            allow_journal_status~,
+          ),
+        )
         Ok(())
       } catch {
         ClientStop(message) => Err(message)
@@ -92,7 +98,7 @@ fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
     Err(CleanupRequired(failure)) => {
       self.publication_entrance_failure = Some(failure)
       match failure.issue() {
-        Filesystem(@local_filesystem.Lock(_)) if allow_journal_status => {
+        Filesystem(@local_filesystem.AdvisoryLockHeld) if allow_journal_status => {
           // The adopted directory already matched. A status may use the
           // authenticated Journal after returning both failed-open children.
           failure
@@ -105,7 +111,7 @@ fn LocalCommandPreparationOriginal::reserve_publication_entrance_in_read(
           self.publication_entrance_parent = None
           false
         }
-        Filesystem(@local_filesystem.Lock(_)) =>
+        Filesystem(@local_filesystem.AdvisoryLockHeld) =>
           stop("LocalPublicationStoreLockUnavailable")
         _ => stop("LocalPublicationEntranceUnavailable")
       }

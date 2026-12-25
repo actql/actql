@@ -206,7 +206,16 @@ extern "js" fn rename_file(from : String, to : String) -> Unit = "(from, to) => 
 /// The Node Local adapter supplies physical operations. Loading the common
 /// Host and using it in a Worker does not import this package.
 #export_name("nodeLocalFilesystem")
-pub fn node_local_filesystem() -> @filesystem.LocalRootPrimitives {
+pub fn node_local_filesystem_for_runtime(
+  open_linux_advisory_descriptor : (String, Bool, Bool) -> Int32,
+) -> @filesystem.LocalRootPrimitives {
+  node_local_filesystem(open_linux_advisory_descriptor~)
+}
+
+///|
+pub fn node_local_filesystem(
+  open_linux_advisory_descriptor? : (String, Bool, Bool) -> Int32,
+) -> @filesystem.LocalRootPrimitives {
   {
     real_path: path => {
       observe_local_io(() => realpath(path)).map_err(error => {
@@ -218,10 +227,14 @@ pub fn node_local_filesystem() -> @filesystem.LocalRootPrimitives {
         Read(error.message())
       })
     },
-    // Linux Local supports one writer per root. Do not emulate flock with a
-    // child process or an unlocked descriptor that appears to own a lock.
     open_advisory_lock: if lock_platform() == "linux" {
-      None
+      open_linux_advisory_descriptor.map(open => {
+        (path, directory, shared) => {
+          observe_local_io(() => open(path, directory, shared)).map_err(
+            advisory_open_issue,
+          )
+        }
+      })
     } else {
       Some(open_node_advisory_lock)
     },
