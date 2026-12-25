@@ -417,7 +417,15 @@ test "empty typed reference Results keep the schema without reserving row refere
   assert_true(receipt.rows.references is None)
   assert_eq(execution_capacity_retained_bytes(capacity.unwrap()), 0L)
   assert_eq(execution_capacity_execution_bytes(capacity.unwrap()), 0L)
+  assert_true(
+    completed_relation_export_content_reference_cids(receipt, 0, 1) is Ok(cids) &&
+    cids.is_empty(),
+  )
   cancel_completed_relation_export_receipt(receipt)
+  assert_true(
+    completed_relation_export_content_reference_cids(receipt, 0, 1)
+    is Err(Unavailable),
+  )
   assert_true(completed_output_available(source))
 
   let id = @admitted.admit(id_contract, input_cursor("1"), {

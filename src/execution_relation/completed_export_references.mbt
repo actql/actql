@@ -59,18 +59,31 @@ fn completed_export_content_reference_cids(
   if max_references < 0 || max_work < 1 {
     return Err(Wire(InvalidLimits))
   }
+  let references = value.references
+  let empty = value.content.rows == 0
   guard !value.binding &&
     value.source is Some(source) &&
-    value.references is Some(references) &&
-    references.complete &&
-    !references.revoked &&
+    (
+      empty ||
+      (
+        references is Some(inventory) &&
+        inventory.complete &&
+        !inventory.revoked
+      )
+    ) &&
     completed_output_available(source) else {
     return Err(Unavailable)
   }
   // This is the only external current callback. It can retire the export;
   // the following walk reads retained immutable metadata with no callbacks.
   guard !value.binding &&
-    value.source.map(current => physical_equal(current, source)) == Some(true) &&
+    value.source.map(current => physical_equal(current, source)) == Some(true) else {
+    return Err(Unavailable)
+  }
+  if empty {
+    return Ok([])
+  }
+  guard references is Some(references) &&
     value.references.map(current => physical_equal(current, references)) ==
     Some(true) &&
     references.complete &&
