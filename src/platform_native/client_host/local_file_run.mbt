@@ -347,8 +347,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
 }
 
 ///|
-pub fn NativeLocalFileRun::has_project_listings(self : Self) -> Bool {
-  self.project_site is Some(_)
+pub fn NativeLocalFileRun::has_project_source_inputs(self : Self) -> Bool {
+  self.project_site is Some(_) || self.project_source_selection is Some(_)
 }
 
 ///|

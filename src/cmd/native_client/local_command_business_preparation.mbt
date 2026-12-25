@@ -284,7 +284,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             model_installed=model_compilation is Some(_),
             use_supplied_runtime_budget=false,
             site=http_ports is Some(_),
-            project_listing=self.file.has_project_listings(),
+            project_sources=self.file.has_project_source_inputs(),
           ) {
           Ok(value) => value
           Err(ModelSourceUnavailable) =>
