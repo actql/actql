@@ -4165,7 +4165,7 @@ test "observation Store close retains the staged Result and reservation for a wr
     fail("The live writer should still own the Store lock")
     return
   }
-  assert_true(failure.issue() is @filesystem.Lock(_))
+  assert_true(failure.issue() is @filesystem.AdvisoryLockHeld)
   failure.retry_cleanup().unwrap()
   private_result_test_crash(store)
 
