@@ -1754,6 +1754,13 @@ test('REST demand controls have one prepared public package owner without narrow
   assert(!remote.calls.some(call => call.argv.includes(file)));
   const local = shell.run(packageScripts['check:distribution-client']);
   assert.equal(local.status, 0, local.stderr);
+  for (const call of [...remote.calls, ...local.calls]) {
+    for (const argument of call.argv.filter(value => /^(?:adapters|packages|scripts)\/[\w./-]+\.test\.mjs$/u.test(value))) {
+      const module = new URL('../' + argument, import.meta.url);
+      const source = new URL('../' + argument.replace(/\.mjs$/u, '.mts'), import.meta.url);
+      assert(existsSync(source) || existsSync(module), `Missing test selected by package.json: ${argument}`);
+    }
+  }
   const localOwners = local.calls.filter(call => call.argv.includes(file));
   assert.equal(localOwners.length, 1);
   const steps = jobs['client-distribution'].steps;
