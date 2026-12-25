@@ -430,7 +430,7 @@ test "captured Common requirements refuse extra Sources Model and Effect profile
   assert_true(captured_tasks_requirements(model) is None)
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

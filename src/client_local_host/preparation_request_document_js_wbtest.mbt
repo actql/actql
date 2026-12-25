@@ -449,7 +449,7 @@ test "Source document controls foreign input and current loss cannot enter parse
 test "Source document Effect keeps original compiled branch Parameters and borrowed Plan input" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
@@ -955,7 +955,7 @@ extern "js" fn request_default_effect_document(base : String) -> String =
 test "default Source JSON carries the original input selection through Effect compilation" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

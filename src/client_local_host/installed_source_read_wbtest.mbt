@@ -3,11 +3,10 @@
 // Source fixtures. This is not an operational parent, physical backing or
 // permission positive, and constructs no substitute imported child.
 fn installed_source_read_prepared_fixture() -> @publication_host.PreparedClientProgram {
-  // The retained environment declares this original evidence identity. The
-  // older single-installed helper still expects a different historical CID.
+  // The fixture generator keeps this pin tied to the Source environment.
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

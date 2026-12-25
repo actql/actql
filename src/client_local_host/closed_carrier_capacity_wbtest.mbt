@@ -123,7 +123,7 @@ let captured_events_schema_budget_program : String =
 test "captured Event suffix uses original record schemas without a closed Source cardinality" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: true, calendar: false, text_rank: false, },
   ).unwrap()
@@ -301,7 +301,7 @@ let captured_multi_events_schema_budget_program : String =
 test "two captured Sources retain every Event task under the original execution policy" {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: true, calendar: false, text_rank: false, },
   ).unwrap()

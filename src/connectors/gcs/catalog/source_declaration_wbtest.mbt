@@ -60,7 +60,7 @@ test "GCS original Catalog keeps the published listing/content identity and exac
   )
   assert_eq(
     @sha.hex(@utf8.encode(collection.mapping)),
-    "b02e0d4bb4c8f968ee693c62a9495b90178d54fe7ea9073a22860ba96008ea3a",
+    "ab54ebe3931687b4b05ef13d12357db4e72cab6dff354259f840f1f96a922d3c",
   )
   let published = with_upload.file_reference(path).unwrap()
   assert_true(

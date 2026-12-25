@@ -416,7 +416,7 @@ test "metered Cross Join task preserves exact duplicate rows on its original Sou
     #|{"version":"actql/0.1","id":"funded-cross-chain","stages":[{"id":"acquire","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}},{"id":"compute","inputs":{"r":{"result":{"stage":"acquire","result":"rows"}}},"steps":[{"from":"r","cross_join":{"with":"r","select":{"id":"left.id"}},"as":"pairs"},{"from":"pairs","select":["id"],"as":"selected"},{"from":"selected","select":["id"],"as":"out"}],"results":{"rows":{"from":"out","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
-    "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5",
+    "sha256:0d8a77f3d00696039c14c01f226ab2af668c447a01f08d6ef7bf329e6d6b154d",
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

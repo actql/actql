@@ -6,6 +6,10 @@ import {machineCid} from './actql-spec-family.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
 const definitions = [
   {
+    "path": "src/client_local_host/resident_source_query_regression_wbtest.mbt",
+    "original_cid": "sha256:bb4d718af122fa06dfd6d01e174434102b505902b1f74afc026d3390ea8d23d5"
+  },
+  {
     "path": "src/client_local_host/preparation_request_source_input_wbtest.mbt",
     "original_cid": "sha256:aeb50e7260b47a2a152ee593bac2956835f53570c6c5fc68b5caf39c1da3959e"
   },
