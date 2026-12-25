@@ -9,6 +9,7 @@ import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const adoptedOnly = process.argv.includes('--adopted-only');
+const egressPolicyOnly = process.argv.includes('--egress-policy-only');
 const revision = spawnSync('git', ['rev-parse', 'HEAD'], {cwd: repository,
   encoding: 'utf8'});
 if (revision.status !== 0) throw new Error('PackedAcquiredRevisionUnavailable');
@@ -52,14 +53,15 @@ async ({root, directory, run, recordTarball}) => {
     '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, env: runtimeEnv, timeout: 30000});
   const adopter = join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs');
-  for (const transport of ['local', 'remote']) {
-    for (const phase of ['submit', 'reread', 'usage', 'usage-reread']) {
+  for (const transport of egressPolicyOnly ? ['local'] : ['local', 'remote']) {
+    for (const phase of egressPolicyOnly ? ['submit', 'reread', 'egress-denied', 'egress-denied-reread']
+      : ['submit', 'reread', 'usage', 'usage-reread']) {
       console.log(run(process.execPath, ['adopted-acceptance.mjs', transport, phase, adopter],
         {cwd: root, env: {...runtimeEnv, NODE_EXTRA_CA_CERTS: join(root, 'remote.crt')},
           timeout: 120000}).trimEnd());
     }
   }
-  if (adoptedOnly) return;
+  if (adoptedOnly || egressPolicyOnly) return;
 
   // The adopted cohort above owns the token-limit case. Preserve the
   // existing post-response cancellation and late capture/replay cases.

@@ -30,6 +30,8 @@ const base = await read(baseOption?.slice('--base-environment='.length) ?? 'base
 const sourceEnvironment = options.find(option => option.startsWith('--source-environment='))
   ?.slice('--source-environment='.length) ?? 'source-environment.json';
 const acquiredDatabase = options.find(option => option.startsWith('--acquired-duckdb='))?.slice('--acquired-duckdb='.length);
+const restrictedSource = options.includes('--restricted-acquired-source');
+assert(!restrictedSource || acquiredDatabase !== undefined);
 const {installation} = acquiredDatabase === undefined ? configuration(base) : acquiredConfiguration(base);
 const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
 const inputLimit = options.includes('--host-infer-items');
@@ -52,7 +54,8 @@ const capacity = inputLimit
 assert(acquiredDatabase === undefined || (!declaredFile && !inputLimit));
 type AcquiredEnvironment = FixtureEnvironment & NonNullable<AdoptedDuckDbSources['checkedEnvironment']>;
 const acquired = acquiredDatabase === undefined ? undefined : {
-  ...configureAcquiredInferSource<AcquiredEnvironment>(await read(sourceEnvironment), base.host_policy_profile),
+  ...configureAcquiredInferSource<AcquiredEnvironment>(await read(sourceEnvironment), base.host_policy_profile,
+    restrictedSource ? 'restricted' : 'public'),
   database: acquiredDatabase,
 };
 const source = acquired !== undefined
@@ -92,6 +95,12 @@ const configured = await configureModelTask({
       tokens: 33, durationMs: providerDurationMs},
   itemCount: itemCount ?? task.max_items, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: cid(prompt)}},
 });
+if (restrictedSource) {
+  const accepted = ['public', 'internal'];
+  assert.deepEqual(task.data_handling.accepted_classifications, accepted);
+  const {model_defaults: {models: [model]}} = await read(join(source, 'model-provider.json'));
+  assert.deepEqual(model.data_handling.body.accepted_classifications, accepted);
+}
 const {evidence_bundle_cid: _, ...environment} = await read(join(source, 'environment.json'));
 assert.deepEqual(environment.host_policy_profile.capacity, capacity);
 environment.model_task_contracts = [configured.task];

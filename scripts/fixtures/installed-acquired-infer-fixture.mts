@@ -19,11 +19,11 @@ export const program = {version: 'actql/0.1', id: 'packed-acquired-infer',
   results: {answer: {from: {stage: 'main', result: 'captured'}}}};
 
 export function configureAcquiredInferSource<T extends FixtureEnvironment>(environment: T,
-  hostPolicy: FixtureEnvironment['host_policy_profile']) {
+  hostPolicy: FixtureEnvironment['host_policy_profile'], classification: 'public' | 'restricted' = 'public') {
   const policy = environment.contract_registry.find(item => item.kind === 'data_policy')!;
   const {cid: oldPolicy, ...policyBody} = policy;
   assert.equal(cid(policyBody), oldPolicy);
-  policy.body.classification = 'public';
+  policy.body.classification = classification;
   policy.cid = cid({...policyBody, body: policy.body});
   const schema = environment.contract_registry.find(item => item.kind === 'carrier_schema')!;
   const {cid: oldSchema, ...schemaBody} = schema;
@@ -53,7 +53,7 @@ export function configureAcquiredInferSource<T extends FixtureEnvironment>(envir
     snapshot.source_contract_cid = view.contract_cid;
     snapshot.source_view_contract_cid = view.contract_cid;
     snapshot.source_data_policy_cid = policy.cid;
-    snapshot.data_classification = 'public';
+    snapshot.data_classification = classification;
   }
   environment.host_policy_profile = hostPolicy;
   delete environment.evidence_bundle_cid;
@@ -61,7 +61,7 @@ export function configureAcquiredInferSource<T extends FixtureEnvironment>(envir
   // Use the contributing Source policy and the separately derived response
   // policy. Model output has unknown provenance even when input is public.
   const response = cid({version: 'actql-source-response-policy/0.1',
-    classification: 'public', minimum_classification: null,
+    classification, minimum_classification: null,
     source_data_policy_cid: policy.cid, source_ref: sourceRef,
     source_view_contract_cid: view.contract_cid});
   return {environment, dataPolicy: {
