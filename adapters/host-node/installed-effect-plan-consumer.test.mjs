@@ -91,7 +91,8 @@ test('Effect preadmission selects the checked Source without preparing its Query
 test('Effect native Source inputs retain complete physical bounds and each original mixed occurrence', () => {
   const prepared = {}, request = {}, declaration = {}, provider = {}, rowInput = {}, nativeInput = {};
   const contracts = Object.freeze(['original-query', 'original-evidence']);
-  const native = Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records', contracts});
+  const receive = Object.freeze({});
+  const native = Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records', contracts, receive});
   const originals = [Object.freeze({nativeSource: native, transferBytes: 37n, executionBytes: 109n}),
     Object.freeze({declaration, provider, transferBytes: 19n, executionBytes: 23n})];
   const calls = [];
@@ -114,7 +115,9 @@ test('Effect native Source inputs retain complete physical bounds and each origi
     },
     clientProgramInstalledEffectDuckDBSourceInputPrepare(ref, schema, table, ...bodies) {
       assert.strictEqual(this, moon); assert.deepEqual([ref, schema, table], [native.sourceRef, native.schema, native.table]);
-      assert.deepEqual(bodies, contracts); calls.push('native-input'); return ok(nativeInput);
+      assert.deepEqual(bodies.slice(0, 2), contracts);
+      assert.equal(bodies.length, 3); assert.strictEqual(bodies[2], receive);
+      calls.push('native-input'); return ok(nativeInput);
     },
     clientProgramEffectPrepareLocalQueryRequirement() {assert.fail('the same Plan constructs each Query once');},
     clientProgramPrepareDuckDBCaptureCapacity() {assert.fail('selecting inputs constructs no capture');},
@@ -130,7 +133,8 @@ test('Effect native Source inputs retain complete physical bounds and each origi
 
 test('Effect native Source selection refuses foreign or incomplete originals without row fallback', () => {
   const contracts = Object.freeze(['query', 'evidence']);
-  const native = Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records', contracts});
+  const receive = Object.freeze({});
+  const native = Object.freeze({sourceRef: 'source:native', schema: 'main', table: 'records', contracts, receive});
   let original = Object.freeze({nativeSource: native, transferBytes: 31n, executionBytes: 71n}), constructs = 0;
   const source = {admitsSource: ref => ref === 'source:native', managedEffectPlanSelection: () => original};
   const moon = {clientProgramEffectAcquisitionCount: () => 1,
@@ -146,7 +150,8 @@ test('Effect native Source selection refuses foreign or incomplete originals wit
     {nativeSource: Object.freeze({...native, sourceRef: 'source:foreign'})},
     {nativeSource: Object.freeze({...native, contracts: Object.freeze(contracts.slice(0, 1))})},
     {nativeSource: Object.freeze({...native, contracts: Object.freeze([...contracts, 'retired-receipt'])})},
-    {nativeSource: {...native}}, {declaration: {}}, {provider: {}}, {executionBytes: -1n},
+    {nativeSource: {...native}}, {nativeSource: Object.freeze({...native, receive: undefined})},
+    {declaration: {}}, {provider: {}}, {executionBytes: -1n},
   ]) {
     original = Object.freeze({nativeSource: native, transferBytes: 31n, executionBytes: 71n, ...change});
     assert.throws(() => selectAcquiredEffectPlanInputs(options), /InstalledSourceCapacityUnavailable/);
