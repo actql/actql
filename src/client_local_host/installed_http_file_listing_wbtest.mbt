@@ -138,7 +138,7 @@ async fn installed_http_file_listing_duration_fixture(
   }
   let original = drive_installed_http_source_pages(
     response,
-    codec,
+    Pages(codec),
     to_request,
     exchange,
     {
