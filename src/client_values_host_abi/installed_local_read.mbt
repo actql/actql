@@ -737,6 +737,13 @@ fn installed_saved_result_public_code(
       Result(SavedResultUnavailable)
       | Binding(Adoption(Journal(PublicationObservation(RecoveryRequired)))),
     ) => "ResultUnavailable"
+    SavedRead(
+      Result(
+        SavedResultAttemptMismatch
+        | SavedResultAttemptUnresolved
+        | SavedResultAttemptClosed,
+      ),
+    ) => "ClientHostFailure"
     _ if operation is LookupDeliveryAttempt => "ClientHostFailure"
     _ => "ResultReadFailed"
   }

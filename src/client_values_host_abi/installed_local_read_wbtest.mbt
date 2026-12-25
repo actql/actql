@@ -63,6 +63,24 @@ test "saved Result description and delivery agree on an original access refusal"
 }
 
 ///|
+test "saved delivery conflicts keep their Host failure distinct from an unreadable Result" {
+  let conflicts : Array[InstalledLocalRuntimeIssue] = [
+    SavedRead(Result(SavedResultAttemptMismatch)),
+    SavedRead(Result(SavedResultAttemptUnresolved)),
+    SavedRead(Result(SavedResultAttemptClosed)),
+  ]
+  for issue in conflicts {
+    assert_eq(installed_result_delivery_issue(issue).0, "ClientHostFailure")
+  }
+  assert_eq(
+    installed_result_delivery_issue(
+      SavedRead(Result(SavedResultOriginalMismatch)),
+    ).0,
+    "ResultReadFailed",
+  )
+}
+
+///|
 test "Host connect distinguishes a capacity mismatch from refused authority" {
   assert_eq(
     installed_connection_public_issue(

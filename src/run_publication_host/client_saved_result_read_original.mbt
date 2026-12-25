@@ -201,7 +201,7 @@ fn[Cause] confirm_saved_result(
     is Ok(expected) &&
     @publication.publication_contract_identity(expected) ==
     @publication.publication_contract_identity(attempt) else {
-    return Err(SavedResultOriginalMismatch)
+    return Err(SavedResultAttemptMismatch)
   }
   match @publication.prepare_existing_delivery_attempt(latest) {
     @publication.DeliveryConfirmSucceededRecord => ()

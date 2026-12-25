@@ -48,6 +48,7 @@ pub(all) enum ClientSavedResultReadIssue[Cause] {
   SavedResultAccessDenied
   SavedResultCancelled
   SavedResultOriginalMismatch
+  SavedResultAttemptMismatch
   SavedResultAttemptUnresolved
   SavedResultAttemptClosed
   SavedResultMaterialFailure(Cause)

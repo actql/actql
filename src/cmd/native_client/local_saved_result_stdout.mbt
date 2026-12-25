@@ -600,7 +600,8 @@ fn local_saved_result_issue(issue : LocalSavedResultIssue) -> String {
       "ResultAccessDenied"
     SavedResultAttemptUnresolved | SavedResultAttemptClosed =>
       "LocalReadAttemptAlreadyStarted"
-    SavedResultOriginalMismatch => "LocalReadOriginalMismatch"
+    SavedResultOriginalMismatch | SavedResultAttemptMismatch =>
+      "LocalReadOriginalMismatch"
     SavedResultCommitUnknown(SavedResultStartWrite, _, _) =>
       "LocalReadStartUnknown"
     SavedResultCommitUnknown(SavedResultTerminalWrite, _, _) =>
