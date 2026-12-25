@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 
 export function stopAfterCommittedModelSettlement({
@@ -8,7 +9,7 @@ export function stopAfterCommittedModelSettlement({
 }: Readonly<{
   execute?: DatabaseSync['exec'];
   accepts?(): boolean;
-  stop(boundary: string, detail: {attemptCid: string}, runId: string): void;
+  stop(boundary: string, detail: {attemptCid: string; slot: number; runDefinitionCid: string}, runId: string): void;
 }>) {
   const seenAttempts = new Set<unknown>();
   DatabaseSync.prototype.exec = function(sql) {
@@ -29,8 +30,68 @@ export function stopAfterCommittedModelSettlement({
       assert.equal(typeof definition.run_id, 'string');
       const attemptCid = settlement.record_key;
       assert.ok(typeof attemptCid === 'string');
-      stop('infer_model_settlement_committed', {attemptCid}, definition.run_id);
+      stop('infer_model_settlement_committed', {attemptCid, slot: evidence.slot,
+        runDefinitionCid: evidence.run_definition_cid}, definition.run_id);
     }
     return outcome;
   };
+}
+
+export function readOriginalModelCalls(path: string, runDefinitionCid: string, count: number) {
+  const database = new DatabaseSync(path, {readOnly: true});
+  const cid = 'sha256:[0-9a-f]{64}';
+  try {
+    database.exec('BEGIN');
+    const run = database.prepare(`SELECT record_key, json_extract(json_extract(CAST(body AS TEXT),
+      '$.run_definition'), '$.run_id') AS runId FROM actql_records
+      WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(runDefinitionCid);
+    assert(typeof run?.runId === 'string' && typeof run.record_key === 'string');
+    const read = database.prepare('SELECT body, revision FROM actql_records WHERE namespace = ? AND record_key = ?');
+    const scope = read.get('client_model_call_scopes', runDefinitionCid);
+    assert(scope?.revision === 0 && scope.body instanceof Uint8Array);
+    const location = new RegExp(`^(${cid})${cid}$`, 'u').exec(Buffer.from(scope.body).toString('utf8'));
+    assert(location, 'the Run retains one original Model scope and input locator');
+    const scopeCid = location[1]!;
+    let bytes = 0;
+    let rows = 0;
+    const calls = Array.from({length: count}, (_, slot) => {
+      const ordinal = read.get('client_model_call_ordinals', `${scopeCid}:${slot}`);
+      if (ordinal === undefined) return {kind: 'unsent'} as const;
+      assert(ordinal.revision === 0 && ordinal.body instanceof Uint8Array);
+      const attemptCid = Buffer.from(ordinal.body).toString('utf8');
+      assert.match(attemptCid, new RegExp(`^${cid}$`, 'u'));
+      const entry = read.get('client_model_call_originals', attemptCid);
+      assert(entry?.revision === 0 && entry.body instanceof Uint8Array);
+      const binding = {slot, request_scope_cid: run.record_key, run_definition_cid: runDefinitionCid};
+      const original = JSON.parse(Buffer.from(entry.body).toString('utf8'));
+      assert.deepEqual({slot: original.slot, request_scope_cid: original.request_scope_cid,
+        run_definition_cid: original.run_definition_cid}, binding);
+      bytes += ordinal.body.length + entry.body.length;
+      rows++;
+      const settlement = read.get('client_model_call_settlements', attemptCid);
+      if (settlement === undefined) return {kind: 'unknown', attemptCid} as const;
+      assert(settlement.revision === 0 && settlement.body instanceof Uint8Array);
+      const saved = JSON.parse(Buffer.from(settlement.body).toString('utf8'));
+      assert.deepEqual({slot: saved.slot, request_scope_cid: saved.request_scope_cid,
+        run_definition_cid: saved.run_definition_cid}, binding);
+      assert.equal(saved.scope_cid, scopeCid);
+      assert.equal(saved.attempt_cid, attemptCid);
+      const entryDigest = 'sha256:' + createHash('sha256').update(entry.body).digest('hex');
+      assert.equal(saved.entry_digest, entryDigest);
+      assert(saved.evidence.some(({role}: {role: string}) => role === 'model_slot_capture'));
+      bytes += settlement.body.length;
+      rows++;
+      return {kind: 'saved', attemptCid, settlementDigest: 'sha256:' + createHash('sha256')
+        .update(settlement.body).digest('hex')} as const;
+    });
+    const firstUnsent = calls.findIndex(call => call.kind === 'unsent');
+    assert(firstUnsent === -1 || calls.slice(firstUnsent).every(call => call.kind === 'unsent'));
+    const capacity = database.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+      WHERE namespace = 'client_model_call_originals' AND reservation_key = ?`).get(scopeCid);
+    assert.equal(capacity?.reserved_bytes ?? 0, bytes, 'the original capacity accounts for the entire call prefix');
+    assert.equal(capacity?.reserved_objects ?? 0, rows, 'no unobserved Entry or settlement consumes the original capacity');
+    return {runId: run.runId, calls};
+  } finally {database.close();}
 }

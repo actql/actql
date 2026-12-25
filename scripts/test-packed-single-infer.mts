@@ -8,6 +8,7 @@ import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const approvalOnly = process.argv.includes('--approval-only');
@@ -48,37 +49,10 @@ async ({root, directory, run, recordTarball}) => {
     ACTQL_TEST_INFER_SOURCE_ADOPTER: join(repository, 'scripts/fixtures/native-source-infer-adoption.mjs')};
   for (const name of ['MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE',
     'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_LOCAL_STATE_DIR']) delete runtimeEnv[name];
-  const modeFailures: Error[] = [];
-  for (const transport of ['local', 'http']) {
-    const modes = recoveryOnly ? [] : cancellationOnly
-      ? ['cancel', 'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'] : approvalOnly
-      ? ['approval-wait', 'approval-approve', 'approval-replay',
-        'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay']
-      : ['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
-        'approval-wait', 'approval-approve', 'approval-replay',
-        'approval-stop-wait', 'approval-stop-cancel', 'approval-stop-replay'];
-    if (!recoveryOnly && !approvalOnly) {
-      modes.push('settled-cancel', 'settled-cancel-replay');
-    }
-    if (withAcquired) modes.push('capture-multi', 'replay-multi', 'capture-partial', 'replay-partial',
-      'capture-unstarted', 'replay-unstarted',
-      'decision-allow', 'decision-permit', 'decision-defer', 'decision-reject', 'decision-foreign', 'concurrent-capacity');
-    if (transport === 'http' && (withAcquired || cancellationOnly)) {
-      modes.push('concurrent-admission', 'concurrent-admission-replay',
-        'concurrent-carrier-return', 'concurrent-carrier-replay');
-    }
-    const cases = modes.map(mode => [mode]);
-    if (withAcquired) cases.push(['settled-cancel', 'duckdb'], ['settled-cancel-replay', 'duckdb']);
-    for (const [mode, ...input] of cases) {
-      try {
-        console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport, ...input],
-          {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
-      } catch (cause) {
-        modeFailures.push(new Error([transport, mode, ...input].join(' '), {cause}));
-      }
-    }
-  }
-  if (modeFailures.length !== 0) throw new AggregateError(modeFailures, 'Packed single INFER modes failed');
+  runPackedSingleInferCases({approvalOnly, cancellationOnly, recoveryOnly}, (transport, mode, ...input) => {
+    console.log(run(process.execPath, ['packed-single-infer-adopted.mjs', mode, transport, ...input],
+      {cwd: root, env: runtimeEnv, timeout: 120000}).trimEnd());
+  });
   if (!recoveryOnly) {
     const calls = (await readFile(join(root, 'provider-calls.jsonl'), 'utf8'))
       .trim().split('\n').map(line => JSON.parse(line));
@@ -88,12 +62,15 @@ async ({root, directory, run, recordTarball}) => {
         ['success', 'cancel', 'failure', ...Array<string>(26).fill('metadata-poll'),
           'capture', 'approval-approve', 'approval-stop-cancel'];
       if (!approvalOnly) modes.push('settled-cancel');
-      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial', 'replay-unstarted',
-        'decision-allow', 'decision-permit', 'concurrent-capacity', 'concurrent-capacity');
+      if (withAcquired) modes.push('capture-multi', 'capture-multi', 'capture-multi', 'capture-partial',
+        'capture-unknown', 'replay-unstarted', 'decision-allow', 'decision-permit',
+        'concurrent-capacity', 'concurrent-capacity');
       if (transport === 'http' && (withAcquired || cancellationOnly)) {
         modes.push('concurrent-admission', 'concurrent-carrier-return');
       }
-      const expected = modes.map(mode => ({mode, transport}));
+      const expected = modes.flatMap(mode => mode === 'capture-unknown'
+        ? [{mode, transport, input: 'urgent'}, {mode, transport, input: 'routine'}]
+        : [{mode, transport, ...(mode === 'capture-partial' ? {input: 'urgent'} : {})}]);
       // The DuckDB case records the verified provider input in the ledger.
       return withAcquired ? [...expected, {mode: 'settled-cancel', transport, input: 'urgent'}] : expected;
     });
@@ -103,11 +80,13 @@ async ({root, directory, run, recordTarball}) => {
     }
     for (const transport of ['local', 'http']) {
       if (approvalOnly || cancellationOnly) continue;
-      for (const [mode, slots] of [['capture', 1], ['capture-multi', 3], ['capture-partial', 1]] as const) {
+      for (const [mode, calls, cut] of [['capture', 1, 'infer_model_settlement_committed'],
+        ['capture-multi', 3, 'infer_model_settlement_committed'], ['capture-partial', 1, 'infer_model_settlement_committed'],
+        ['capture-unknown', 2, 'provider_response_lost']] as const) {
         const boundary = JSON.parse(await readFile(join(root,
           `${mode}-boundary-${transport}.json`), 'utf8'));
-        if (boundary.calls !== slots || boundary.boundary !== 'infer_model_settlement_committed') {
-          throw new Error(`${transport} ${mode}: capture process did not stop at its accepted boundary`);
+        if (boundary.calls !== calls || boundary.boundary !== cut) {
+          throw new Error(`${transport} ${mode}: capture process did not stop at its expected boundary`);
         }
       }
     }

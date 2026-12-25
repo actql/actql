@@ -18,7 +18,7 @@ import {instructions as acquiredInstructions, program as acquiredProgram} from '
 import {observeCommittedUnstartedRun, withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {observeNativeSubmissions, verifyNativeModelCapacity} from './packed-native-model-capacity.mjs';
-import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {readOriginalModelCalls, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {holdOriginalSnapshot} from './graph-original-carrier-cleanup.mjs';
 import {graphGraftSourceSuccesses} from './graph-graft-source-input.mjs';
 
@@ -28,7 +28,7 @@ assert.ok(['success', 'cancel', 'failure', 'metadata-poll', 'capture', 'replay',
   'settled-cancel', 'settled-cancel-replay', 'concurrent-admission', 'concurrent-carrier-return',
   'concurrent-admission-replay', 'concurrent-carrier-replay',
   'concurrent-capacity', 'concurrent-capacity-cli',
-  'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial',
+  'capture-multi', 'replay-multi', 'capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown',
   'capture-unstarted', 'replay-unstarted', 'decision-allow', 'decision-permit',
   'decision-defer', 'decision-reject', 'decision-foreign'].includes(mode));
 assert(transport === 'local' || transport === 'http');
@@ -80,11 +80,13 @@ const held = mode === 'cancel' || mode === 'approval-stop-cancel' || settledCanc
   concurrentAdmission || concurrentCarrierReturn || concurrentCapacity;
 const waiting = mode === 'approval-wait' || mode === 'approval-stop-wait' || mode === 'decision-defer';
 const partial = mode === 'capture-partial' || mode === 'replay-partial';
-const multiSlot = mode === 'capture-multi' || mode === 'replay-multi' || partial;
-const captureMode = partial ? 'capture-partial' : multiSlot ? 'capture-multi' : 'capture';
-const captureCalls = partial ? 1 : multiSlot ? 3 : 1;
+const unknown = mode === 'capture-unknown' || mode === 'replay-unknown';
+const interrupted = partial || unknown;
+const multiSlot = mode === 'capture-multi' || mode === 'replay-multi' || interrupted;
+const captureMode = unknown ? 'capture-unknown' : partial ? 'capture-partial' : multiSlot ? 'capture-multi' : 'capture';
+const captureCalls = unknown ? 2 : multiSlot && !partial ? 3 : 1;
 const capturing = mode === captureMode;
-const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial';
+const captureReplay = mode === 'replay' || mode === 'replay-multi' || mode === 'replay-partial' || mode === 'replay-unknown';
 const approvalReplay = mode === 'approval-replay' || mode === 'approval-stop-replay';
 const cold = captureReplay || approvalReplay || settledCancelReplay || concurrentReplay;
 const reopening = cold || replayUnstarted || mode === 'approval-approve' || mode === 'approval-stop-cancel';
@@ -125,7 +127,16 @@ const directory = join(parent, transport, acquired ? 'settled-cancel-duckdb' :
         mode === 'concurrent-carrier-replay' ? 'concurrent-carrier-return' : mode);
 const databaseName = 'acquired-records.duckdb';
 const boundaryPath = join(parent, `${captureMode}-boundary-${transport}.json`);
-type CaptureBoundary = {boundary: string; calls: number; runId: string; pid: number};
+type SettlementCut = {attemptCid: string; slot: number; runDefinitionCid: string; runId: string};
+type CaptureBoundary = SettlementCut & {boundary: string; calls: number; pid: number};
+let firstSettlement: SettlementCut | undefined;
+function stopCaptured(boundary: string, settlement: SettlementCut): never {
+  assert.equal(calls, captureCalls);
+  const captured: CaptureBoundary = {boundary, ...settlement, calls, pid: process.pid};
+  writeFileSync(boundaryPath, JSON.stringify(captured), {flag: 'wx', mode: 0o600});
+  writeSync(1, JSON.stringify({mode, transport, ...captured}) + '\n');
+  process.exit(0);
+}
 const certificateRoot = join(parent, transport, 'adopted-tls');
 mkdirSync(certificateRoot, {recursive: true, mode: 0o700});
 const certificatePath = join(certificateRoot, 'host.crt');
@@ -153,7 +164,11 @@ const peer = packedInferHttpPeer(tls, async input => {
   assert.ok(slot, 'a call must match an authored slot');
   assert.equal(input, slot.text);
   appendFileSync(join(parent, 'provider-calls.jsonl'),
-    JSON.stringify({mode, transport, ...(acquired ? {input} : {})}) + '\n');
+    JSON.stringify({mode, transport, ...(acquired || interrupted ? {input} : {})}) + '\n');
+  if (mode === 'capture-unknown' && calls === 2) {
+    assert(firstSettlement, 'the first response must be committed before the second provider call');
+    stopCaptured('provider_response_lost', firstSettlement);
+  }
   if (held) {
     peerEntered.resolve();
     if (calls === 2) secondPeerEntered.resolve();
@@ -339,25 +354,33 @@ async function exercise(client: Client) {
   }
   if (capturing) {
     stopAfterCommittedModelSettlement({
-      accepts: () => calls === captureCalls,
-      stop(boundary, _detail, runId) {
-        assert.equal(calls, captureCalls);
-        const captured: CaptureBoundary = {boundary, calls, runId, pid: process.pid};
-        writeFileSync(boundaryPath, JSON.stringify(captured), {flag: 'wx', mode: 0o600});
-        writeSync(1, JSON.stringify({mode, transport, ...captured}) + '\n');
-        process.exit(0);
+      accepts: () => calls === (unknown ? 1 : captureCalls),
+      stop(boundary, detail, runId) {
+        const settlement = {...detail, runId};
+        if (interrupted) assert.equal(settlement.slot, 0);
+        if (unknown) firstSettlement = settlement;
+        else stopCaptured(boundary, settlement);
       },
     });
   }
   const captured: CaptureBoundary | undefined = captureReplay
     ? JSON.parse(readFileSync(boundaryPath, 'utf8')) : undefined;
   const retained = captured !== undefined || replayUnstarted ? await client.lookupSubmission(submissionRef, {signal}) : undefined;
+  const journal = join(directory, 'state/client.sqlite3');
+  let beforeReplay: ReturnType<typeof readOriginalModelCalls> | undefined;
   if (captured !== undefined) {
-    assert.equal(captured.boundary, 'infer_model_settlement_committed');
+    assert.equal(captured.boundary, unknown ? 'provider_response_lost' : 'infer_model_settlement_committed');
     assert.equal(captured.calls, captureCalls);
     assert.notEqual(captured.pid, process.pid);
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
+    assert.equal(retained.admission.ref.runDefinitionCid, captured.runDefinitionCid);
+    if (interrupted) {
+      beforeReplay = readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length);
+      assert.equal(beforeReplay.runId, captured.runId);
+      assert.deepEqual(beforeReplay.calls.map(call => call.kind), ['saved', unknown ? 'unknown' : 'unsent', 'unsent']);
+      assert('attemptCid' in beforeReplay.calls[0]! && beforeReplay.calls[0].attemptCid === captured.attemptCid);
+    }
   }
   let unstartedRunId: string | undefined;
   if (replayUnstarted) {
@@ -664,7 +687,8 @@ async function exercise(client: Client) {
   }
   const terminal = observed === undefined || (captureReplay && observed.status === 'running')
     ? await run.wait({until: 'terminal', signal}) : observed;
-  if (mode === 'replay-partial') {
+  if (interrupted) {
+    assert(beforeReplay && captured);
     assert.equal(terminal.status, 'needs_reconciliation');
     assert.equal(terminal.control?.physical_stop, 'unknown');
     assert.equal(terminal.result_available, false);
@@ -674,8 +698,9 @@ async function exercise(client: Client) {
     assert.deepEqual(duplicate.ref, run.ref);
     assert.deepEqual(await duplicate.status({signal}), terminal);
     assert.equal(calls, 0);
-    console.log(JSON.stringify({mode, transport, producerPid: captured?.pid,
-      pid: process.pid, status: terminal.status, calls}));
+    assert.deepEqual(readOriginalModelCalls(journal, run.ref.runDefinitionCid, slots.length), beforeReplay);
+    console.log(JSON.stringify({mode, transport, producerPid: captured.pid,
+      pid: process.pid, status: terminal.status, calls, originals: beforeReplay.calls.map(call => call.kind)}));
     return;
   }
   assert.equal(terminal.status, approvalStop ? 'needs_reconciliation' : overrun ? 'failed' : 'succeeded',

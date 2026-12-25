@@ -2,10 +2,12 @@
 // acceptance commands, not a replacement acceptance oracle.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
@@ -17,10 +19,13 @@ import './record-approval-ci-input.test.mjs';
 import './hubspot-oauth-operator.test.mjs';
 import {parse} from 'yaml';
 import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
-  type VariableDeclaration, type ExpressionStatement,
+  type ExpressionStatement,
   type Identifier, type Literal, type TemplateLiteral} from 'acorn';
 import {runRestActualCommon} from './ci-rest-actual-common.mjs';
-import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
+import {stagePackedModelDiagnostic, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
+import {readOriginalModelCalls, stopAfterCommittedModelSettlement} from './fixtures/committed-model-settlement.fixture.mjs';
+import {localSqliteCombinedFormat} from '../adapters/store-local/local-sqlite-format.generated.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 import {packedRecordApprovalInvocation, stagePackedRecordApprovalFixtures} from './record-approval-ci-input.mjs';
@@ -440,12 +445,8 @@ test('packed composition retains the first original Model admission event in com
     boundary:'model_execution',code:'MoonBitHostFailure',typedCause:'missing_body',issueTag:3}]);
 });
 
-test('both packed Model consumers copy their shared diagnostic without a checkout fallback', async t => {
+test('the packed Model diagnostic is executable from the consumer installation', async t => {
   const name = 'packed-infer-preparation-diagnostic.mjs';
-  for (const file of ['test-packed-single-infer.mjs', 'test-packed-salesforce-source.mjs']) {
-    const runner = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.match(runner, /\bawait stagePackedModelDiagnostic\s*\(/u, file);
-  }
   const scratch = mkdtempSync(join(tmpdir(), 'actql-packed-diagnostic-'));
   t.after(() => rmSync(scratch, {recursive: true, force: true}));
   await assert.rejects(stagePackedModelDiagnostic({repository: scratch, destination: scratch}), {code: 'ENOENT'});
@@ -457,25 +458,35 @@ test('both packed Model consumers copy their shared diagnostic without a checkou
     {boundary: 'model_provider', code: 'Original'});
 });
 
-test('packed INFER metadata uses the same installed Local policy without reidentifying its Model', async () => {
-  const script=readFileSync(new URL('./test-packed-single-infer.mjs',import.meta.url),'utf8');
-  const tree=parseJavaScript(script,{ecmaVersion:'latest',sourceType:'module'});
-  let writer: CallExpression | undefined;
-  const declarations = new Map<string, VariableDeclaration>();
-  (function visit(node: AnyNode){if(!node||typeof node!=='object')return;
-    if(node.type==='VariableDeclaration'&&node.declarations.length===1&&
-        ['baseEnvironment','hostCapacityPolicy'].includes((node.declarations[0].id as Identifier)?.name)){
-      const name=(node.declarations[0].id as Identifier).name;
-      assert.equal(declarations.has(name),false);declarations.set(name,node);
+test('packed INFER metadata uses the same installed Local policy without reidentifying its Model', async t => {
+  const destination = mkdtempSync(join(tmpdir(), 'actql-packed-infer-policy-'));
+  t.after(() => rmSync(destination, {recursive: true, force: true}));
+  const local = join(destination, 'node_modules/@actql/local-node');
+  mkdirSync(local, {recursive: true});
+  writeFileSync(join(local, 'package.json'), JSON.stringify({exports: {'./runtime': './runtime.mjs'}}));
+  const runtimePath = join(local, 'runtime.mjs');
+  writeFileSync(runtimePath, `const original = Object.freeze({});
+    let failure;
+    export function failResourcesWith(error) { failure = error; }
+    export function clientProgramCheckEnvironment(wire, cid) {
+      if (JSON.parse(wire).evidence_bundle_cid !== cid) throw Error('Unexpected environment CID');
+      return {};
     }
-    if(node.type==='CallExpression'&&(node.callee as Identifier).name==='writeFile'&&
-        node.arguments[0]?.type==='CallExpression'&&(node.arguments[0].callee as Identifier).name==='join'&&
-        node.arguments[0].arguments.some(arg=>arg.type==='Literal'&&arg.value==='base-environment.json')){
-      assert.equal(writer,undefined);writer=node;
+    export function clientLocalResourcePolicyOriginal() { return original; }
+    export function clientLocalResourcePolicyRowCeiling(value) {
+      if (failure) throw failure;
+      if (value !== original) throw Error('Unexpected Resource original');
+      return 203;
     }
-    for(const value of Object.values(node))if(Array.isArray(value))value.forEach(visit);
-    else if(value&&typeof value==='object')visit(value);
-  })(tree);assert(writer);
+    export function clientLocalResourcePolicyModelRequestByteCeiling(value) {
+      if (value !== original) throw Error('Unexpected Resource original');
+      return 65536n;
+    }`);
+  const staged = {repository: root, destination};
+  await stagePackedSingleInferFixtures(staged);
+  const diagnostic = await import(pathToFileURL(join(destination, 'packed-infer-preparation-diagnostic.mjs')).href);
+  assert.deepEqual(diagnostic.inferPreparationFailureData({boundary: 'model_provider', code: 'Original'}),
+    {boundary: 'model_provider', code: 'Original'});
   const wire=readFileSync(new URL('../spec/local-check-environment.json',import.meta.url),'utf8');
   const originalPolicy=Object.freeze({}), moon: FixturePolicyRuntime={
     clientLocalResourcePolicyOriginal(){return originalPolicy;},
@@ -488,18 +499,8 @@ test('packed INFER metadata uses the same installed Local policy without reident
   assert.notEqual(JSON.parse(actualHost).host_policy_profile.capacity.max_model_request_bytes_per_item,
     JSON.parse(selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime,wire.trimEnd()))
       .host_policy_profile.capacity.max_model_request_bytes_per_item);
-  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-  const bindings=['baseEnvironment','hostCapacityPolicy'].map(name=>{
-    const declaration=declarations.get(name);assert(declaration&&declaration.end<writer!.start);
-    return script.slice(declaration.start,declaration.end);
-  }).join('\n');
-  const produce=new AsyncFunction('root','repository','readFile','join','installedRuntime',
-    'selectInstalledLocalMaterializationEnvironment',bindings+'\nreturn ('+
-    script.slice(writer.arguments[1].start,writer.arguments[1].end)+');');
-  const prepared=await produce('/app','/repo',async(path: string, encoding: BufferEncoding)=>{
-    assert.equal(path,join('/repo','spec/local-check-environment.json'));
-    return encoding==='utf8'?wire:Buffer.from(wire);
-  },join,moon,selectInstalledLocalMaterializationEnvironment);
+  const prepared = await readFile(join(destination, 'base-environment.json'), 'utf8');
+  assert.equal(prepared, actualHost);
   const configured=inferConfiguration(JSON.parse(prepared));
   const composed=composeInstalledCheckEnvironment(moon,actualHost,actualHost,
     configured.installation.environmentWire);
@@ -518,9 +519,91 @@ test('packed INFER metadata uses the same installed Local policy without reident
     assert.equal((error as HookFault).code,'InstalledCheckEnvironmentConflict');assert.equal((error as HookFault).cause,'EnvironmentBase');return true;
   });
   const originalFailure=new Error('OriginalLocalPolicyUnavailable');
-  await assert.rejects(produce('/app','/repo',async()=>wire,join,
-    {...moon,clientLocalResourcePolicyRowCeiling(){throw originalFailure;}},
-    selectInstalledLocalMaterializationEnvironment), error=>error===originalFailure);
+  const installedRuntime = await import(pathToFileURL(runtimePath).href);
+  installedRuntime.failResourcesWith(originalFailure);
+  await assert.rejects(stagePackedSingleInferFixtures(staged), error => error === originalFailure);
+});
+
+test('the full packed INFER runner executes capacity and both process-loss cuts on each transport', () => {
+  const controls = ['capture-partial', 'replay-partial', 'capture-unknown', 'replay-unknown', 'concurrent-capacity'];
+  const full = {approvalOnly: false, cancellationOnly: false, recoveryOnly: false};
+  const observe = (fail?: string) => {
+    const called: string[] = [];
+    const cause = new Error('case rejected');
+    const execute = () => runPackedSingleInferCases(full, (transport, mode) => {
+      if (!controls.includes(mode)) return;
+      const selected = `${transport} ${mode}`;
+      called.push(selected);
+      if (selected === fail) throw cause;
+    });
+    if (fail === undefined) execute();
+    else assert.throws(execute, error => error instanceof AggregateError && error.errors.length === 1 &&
+      error.errors[0].message === fail && error.errors[0].cause === cause);
+    assert.deepEqual(called, ['local', 'http'].flatMap(transport => controls.map(mode => `${transport} ${mode}`)));
+  };
+  observe();
+  observe('local replay-partial');
+  observe('http concurrent-capacity');
+});
+
+test('the committed Model cut distinguishes saved, unknown and unsent from the original SQLite', t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'actql-model-settlement-cut-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const file = join(scratch, 'original.sqlite3');
+  const database = new DatabaseSync(file);
+  const execute = DatabaseSync.prototype.exec;
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  const [definition, scope, input, saved, unknown] = ['1', '2', '3', '4', '5'].map(cid);
+  const request = 'original-request';
+  const rows = (slot: number, attempt: string) => {
+    const binding = {slot, request_scope_cid: request, run_definition_cid: definition};
+    const entry = Buffer.from(JSON.stringify(binding));
+    const settlement = Buffer.from(JSON.stringify({...binding, scope_cid: scope, attempt_cid: attempt,
+      entry_digest: 'sha256:' + createHash('sha256').update(entry).digest('hex'),
+      evidence: [{role: 'model_slot_capture'}]}));
+    return {entry, settlement, ordinal: Buffer.from(attempt)};
+  };
+  try {
+    for (const object of localSqliteCombinedFormat.catalog.filter(object =>
+      ['actql_records', 'actql_capacity'].includes(object.name))) database.exec(object.ddl);
+    const insert = database.prepare('INSERT INTO actql_records VALUES (?, ?, 0, ?)');
+    const reserve = database.prepare('REPLACE INTO actql_capacity VALUES (?, ?, ?, ?)');
+    const first = rows(0, saved!);
+    const second = rows(1, unknown!);
+    database.exec('BEGIN');
+    insert.run('client_runs', request, Buffer.from(JSON.stringify({run_definition:
+      JSON.stringify({run_id: 'original-run', run_definition_cid: definition})})));
+    insert.run('client_model_call_scopes', definition!, Buffer.from(scope! + input));
+    insert.run('client_model_call_ordinals', `${scope}:0`, first.ordinal);
+    insert.run('client_model_call_originals', saved!, first.entry);
+    insert.run('client_model_call_settlements', saved!, first.settlement);
+    const bytes = first.ordinal.length + first.entry.length + first.settlement.length;
+    reserve.run('client_model_call_originals', scope!, bytes, 2);
+    let stopped = false;
+    stopAfterCommittedModelSettlement({execute, stop(boundary, detail, runId) {
+      assert.equal(boundary, 'infer_model_settlement_committed');
+      assert.deepEqual(detail, {attemptCid: saved, slot: 0, runDefinitionCid: definition});
+      assert.equal(runId, 'original-run');
+      assert.deepEqual(readOriginalModelCalls(file, definition!, 3).calls.map(call => call.kind),
+        ['saved', 'unsent', 'unsent']);
+      stopped = true;
+    }});
+    assert.equal(stopped, false);
+    database.exec('COMMIT');
+    assert.equal(stopped, true);
+    database.exec('BEGIN');
+    insert.run('client_model_call_ordinals', `${scope}:1`, second.ordinal);
+    insert.run('client_model_call_originals', unknown!, second.entry);
+    reserve.run('client_model_call_originals', scope!, bytes + second.ordinal.length + second.entry.length, 3);
+    database.exec('COMMIT');
+    assert.deepEqual(readOriginalModelCalls(file, definition!, 3).calls.map(call => call.kind),
+      ['saved', 'unknown', 'unsent']);
+    reserve.run('client_model_call_originals', scope!, bytes + second.ordinal.length + second.entry.length, 4);
+    assert.throws(() => readOriginalModelCalls(file, definition!, 3), /unobserved Entry or settlement/u);
+  } finally {
+    DatabaseSync.prototype.exec = execute;
+    database.close();
+  }
 });
 
 test('packed composition Source publications retain the authored Host policy before installation', async () => {
