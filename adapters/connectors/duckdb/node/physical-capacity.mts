@@ -1,4 +1,5 @@
 import { DuckDBTransportError, validateLimits } from './configuration.mjs';
+import {duckdbOperationFrameRows} from './operation-runtime.mjs';
 
 type LimitInput = Parameters<typeof validateLimits>[0];
 
@@ -12,8 +13,9 @@ export function sourceTransportLimits(limits: LimitInput, maxChunkRows: number, 
   if (![maxChunkRows, maxChunkBytes].every(value => Number.isSafeInteger(value) && value > 0)) {
     throw new DuckDBTransportError('InvalidLimits');
   }
+  const selectedRows = Math.min(limits.maxChunkRows ?? maxChunkRows, maxChunkRows);
   return Object.freeze({...limits,
-    maxChunkRows: Math.min(limits.maxChunkRows ?? maxChunkRows, maxChunkRows, limits.maxRows!),
+    maxChunkRows: duckdbOperationFrameRows(limits.maxRows!, selectedRows),
     maxChunkBytes: Math.min(limits.maxChunkBytes ?? maxChunkBytes, maxChunkBytes, limits.maxTransportBytes!),
     ...(limits.maxSingleRowBytes === undefined ? {} : {
       maxSingleRowBytes: Math.min(limits.maxSingleRowBytes, maxChunkBytes),
