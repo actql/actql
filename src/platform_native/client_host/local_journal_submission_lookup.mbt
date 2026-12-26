@@ -12,6 +12,10 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
   namespace_id~ : String? = None,
   run_read_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeLocalAdoptionIssue] {
+  if self.read_transfer is Some(read) &&
+    !read.matches(reference.request_id, None) {
+    return Err(Journal(AuthorizationDenied))
+  }
   let before_run = run_read_policy.map(policy => {
     () => {
       self

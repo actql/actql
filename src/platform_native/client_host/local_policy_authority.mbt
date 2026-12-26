@@ -25,6 +25,7 @@ struct NativeLocalPolicyAuthority {
     @sqlite.Database,
     NativeLocalAdoptionIssue,
   ]?
+  transfer : NativeLocalReadTransfer?
   configured_read_account : @authorization.AccountDecisionMemo?
 }
 
@@ -237,6 +238,7 @@ fn native_local_policy_authority_for(
     purpose,
     capture,
     material: Some(material),
+    transfer: None,
     configured_read_account: None,
   }
   let allowed = if fresh_account {

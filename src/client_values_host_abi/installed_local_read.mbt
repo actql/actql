@@ -70,9 +70,10 @@ fn installed_local_adopted_run(
 pub fn client_installed_local_attach(
   lease : InstalledLocalSdkLease,
   wire : String,
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
-    attach_installed_original(LocalStatus(lease), wire, None)
+    attach_installed_original(LocalStatus(lease, None), wire, None, decide)
   })
 }
 
@@ -84,12 +85,19 @@ pub fn client_installed_configured_https_attach(
   realization : String,
   current_account : () -> Bytes?,
   wire : String,
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     attach_installed_original(
-      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+      ConfiguredHttpsStatus(
+        original,
+        authenticated_principal,
+        current_account,
+        None,
+      ),
       wire,
       Some(realization),
+      decide,
     )
   })
 }
@@ -99,7 +107,8 @@ async fn attach_installed_original(
   owner : InstalledPublicationStatusOwner,
   wire : String,
   realization : String?,
-) -> Result[String, (String, InstalledLocalRuntimeIssue)] noraise {
+  decide : NodeConfiguredSourceDecision,
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   guard owner.current() else {
     return Err(("RunStateAccessDenied", Adoption(Closed)))
   }
@@ -109,25 +118,27 @@ async fn attach_installed_original(
   guard installed_local_run_ref(parsed) is Some(reference) else {
     return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
-  let revision = Ref(0L)
-  let select = () => {
-    owner.with_saved_run(reference, (_, _, selected, _) => Ok(selected), observe_revision=value => {
-      revision.val = value
-    })
-  }
   let denied = issue => {
     installed_run_read_public_issue(issue, "RunStateAccessDenied")
   }
-  let selected = match select() {
-    Ok(value) => value
-    Err(issue) => return Err(denied(issue))
-  }
-  match owner.complete_observed_model(selected, realization) {
-    Ok(true) => if select() is Err(issue) { return Err(denied(issue)) }
-    Ok(false) => ()
-    Err(issue) => return Err(denied(issue))
-  }
-  reference.attach_reply(revision.val).map_err(denied)
+  owner.with_authorized_run(reference, decide, denied, owner => {
+    let revision = Ref(0L)
+    let select = () => {
+      owner.with_saved_run(reference, (_, _, selected, _) => Ok(selected), observe_revision=value => {
+        revision.val = value
+      })
+    }
+    let selected = match select() {
+      Ok(value) => value
+      Err(issue) => return Err(denied(issue))
+    }
+    match owner.complete_observed_model(selected, realization) {
+      Ok(true) => if select() is Err(issue) { return Err(denied(issue)) }
+      Ok(false) => ()
+      Err(issue) => return Err(denied(issue))
+    }
+    reference.attach_reply(revision.val).map_err(denied)
+  })
 }
 
 ///|
@@ -292,6 +303,7 @@ async fn InstalledLocalSavedReadSelection::deliver(
   now : () -> Double,
   cancelled : () -> Bool,
   https_account~ : (() -> Bytes?)? = None,
+  transfer~ : @installed_host.NativeLocalReadTransfer?,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   let scope_failure = issue => @host.SavedResultStorageFailure(Storage(issue))
   let (journal, material) = @installed_host.bind_native_saved_result_ports(
@@ -334,6 +346,7 @@ async fn InstalledLocalSavedReadSelection::deliver(
           ).reply
         },
         resume_result=Some(self.binding),
+        transfer~,
       )
       .map_err(scope_failure)
       .bind(result => result)
@@ -460,32 +473,52 @@ async fn InstalledLocalRuntime::close_saved_read(
 }
 
 ///|
-fn InstalledLocalRuntime::saved_read_input(
+priv struct InstalledResultInput {
+  journal : @installed_host.NativeLocalJournalCapture
+  runtime : @installed_host.NativeLocalPackagedRuntime
+  parsed : Json
+  transfer : @installed_host.NativeLocalReadTransfer?
+}
+
+///|
+async fn[T, E] InstalledLocalRuntime::with_saved_read_input(
   self : Self,
   wire : String,
   connection : @host.ClientLocalConnectionLease?,
-) -> Result[
-  (
-    @installed_host.NativeLocalJournalCapture,
-    @installed_host.NativeLocalPackagedRuntime,
-    Json,
-  ),
-  InstalledLocalRuntimeIssue,
-] {
+  https : (String, () -> Bytes?)?,
+  decide : NodeConfiguredSourceDecision,
+  refuse : (InstalledLocalRuntimeIssue) -> E,
+  observe : async (InstalledResultInput) -> Result[T, E],
+) -> Result[T, E] {
   guard !(connection is Some(lease) && !lease.is_open()) &&
     self.journal is Some(journal) &&
     self.runtime is Some(runtime) else {
-    return Err(SavedRead(ReadPending))
+    return Err(refuse(SavedRead(ReadPending)))
   }
   // An active Work lends its Read for control only. A Result grant needs an
   // independent saved Read, which cannot open while the Work owns the scope.
   if self.foreground_submission() is Some(_) {
-    return Err(SavedRead(Result(SavedResultUnavailable)))
+    return Err(refuse(SavedRead(Result(SavedResultUnavailable))))
   }
   let parsed = @json.parse(wire) catch {
-    _ => return Err(Adoption(InvalidInput))
+    _ => return Err(refuse(Adoption(InvalidInput)))
   }
-  Ok((journal, runtime, parsed))
+  guard installed_local_run_ref(parsed) is Some(reference) &&
+    parsed is Object(fields) &&
+    fields.get("resultName") is Some(String(name)) &&
+    !name.is_empty() else {
+    return Err(refuse(Adoption(InvalidInput)))
+  }
+  self.with_read_transfer(
+    connection,
+    https,
+    reference.definition_cid,
+    Some(reference.scope),
+    Some(name),
+    decide,
+    refuse,
+    transfer => observe({ journal, runtime, parsed, transfer, }),
+  )
 }
 
 ///|
@@ -521,24 +554,19 @@ fn InstalledLocalRuntime::acquire_saved_read(
 ///|
 fn InstalledLocalRuntime::begin_saved_read(
   self : Self,
-  wire : String,
+  input : InstalledResultInput,
   connection : @host.ClientLocalConnectionLease?,
-) -> Result[
-  (
-    @installed_host.NativeLocalJournalCapture,
-    @installed_host.NativeLocalPackagedRuntime,
-    InstalledLocalSavedRead,
-    Json,
-  ),
-  InstalledLocalRuntimeIssue,
-] {
-  guard self.saved_read is None else { return Err(SavedRead(ReadPending)) }
-  self
-  .saved_read_input(wire, connection)
-  .map(input => {
-    let (journal, runtime, parsed) = input
-    (journal, runtime, self.own_saved_read(connection), parsed)
-  })
+) -> Result[InstalledLocalSavedRead, InstalledLocalRuntimeIssue] {
+  guard self.saved_read is None &&
+    self.foreground_submission() is None &&
+    self.journal is Some(journal) &&
+    physical_equal(journal, input.journal) &&
+    self.runtime is Some(runtime) &&
+    physical_equal(runtime, input.runtime) &&
+    !(connection is Some(lease) && !lease.is_open()) else {
+    return Err(SavedRead(ReadPending))
+  }
+  Ok(self.own_saved_read(connection))
 }
 
 ///|
@@ -546,11 +574,19 @@ fn InstalledLocalRuntime::begin_saved_read(
 pub fn client_installed_local_delivery_attempt(
   lease : InstalledLocalSdkLease,
   wire : String,
-  now : Double,
-) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  lease.original
-  .lookup_original_delivery_attempt(wire, now, Some(lease.connection))
-  .map_err(installed_delivery_attempt_issue)
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    lease.original
+    .lookup_original_delivery_attempt(
+      wire,
+      clock,
+      Some(lease.connection),
+      decide,
+    )
+    .map_err(installed_delivery_attempt_issue)
+  })
 }
 
 ///|
@@ -560,74 +596,89 @@ pub fn client_installed_configured_https_delivery_attempt(
   authenticated_principal : String,
   current_account : () -> Bytes?,
   wire : String,
-  now : Double,
-) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  guard original.configured_https_scope is Some(_) else {
-    return Err(installed_delivery_attempt_issue(Adoption(Closed)))
-  }
-  original
-  .lookup_original_delivery_attempt(
-    wire,
-    now,
-    None,
-    https=Some((authenticated_principal, current_account)),
-  )
-  .map_err(installed_delivery_attempt_issue)
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) else {
+      return Err(installed_delivery_attempt_issue(Adoption(Closed)))
+    }
+    original
+    .lookup_original_delivery_attempt(
+      wire,
+      clock,
+      None,
+      decide,
+      https=Some((authenticated_principal, current_account)),
+    )
+    .map_err(installed_delivery_attempt_issue)
+  })
 }
 
 ///|
-fn InstalledLocalRuntime::lookup_original_delivery_attempt(
+async fn InstalledLocalRuntime::lookup_original_delivery_attempt(
   original : Self,
   wire : String,
-  now : Double,
+  clock : () -> Double,
   connection : @host.ClientLocalConnectionLease?,
+  decide : NodeConfiguredSourceDecision,
   https~ : (String, () -> Bytes?)? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-    return Err(SavedRead(Clock))
-  }
-  let (journal, runtime, parsed) = match
-    original.saved_read_input(wire, connection) {
-    Ok(scope) => scope
-    Err(issue) => return Err(issue)
-  }
-  // Delivery owns the Store until its payload and terminal write return.
-  // Metadata lookup takes a fresh authorized Journal Read against that Store.
-  let (read, owned) = match original.acquire_saved_read(connection, _ => true) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let reply = journal
-    .with_original_read(_ => {
-      let https_subject = match https {
-        None => None
-        Some((principal, current_account)) => {
-          guard current_account() is Some(account) else {
-            return Err(Adoption(Journal(AuthorizationDenied)))
-          }
-          Some((principal, account))
-        }
+  original.with_saved_read_input(
+    wire,
+    connection,
+    https,
+    decide,
+    issue => issue,
+    input => {
+      let { journal, runtime, parsed, transfer, } = input
+      let now = clock()
+      guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+        return Err(SavedRead(Clock))
       }
-      original
-      .prepare_saved_read_in_original(
-        read,
-        journal,
-        runtime,
-        parsed,
-        now,
-        lookup=true,
-        https_subject~,
-        https_download=https_subject is Some(_),
-      )
-      .bind(selected => selected.lookup_delivery_in_original_read(at))
-    })
-    .map_err(issue => Adoption(issue))
-    .bind(value => value)
-  if owned {
-    original.return_saved_read(read, reply)
-  } else {
-    reply
-  }
+      // Delivery owns the Store until its payload and terminal write return.
+      // Metadata lookup takes a fresh authorized Journal Read against that Store.
+      let (read, owned) = match
+        original.acquire_saved_read(connection, _ => true) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let reply = journal
+        .with_original_read(
+          _ => {
+            let https_subject = match https {
+              None => None
+              Some((principal, current_account)) => {
+                guard current_account() is Some(account) else {
+                  return Err(Adoption(Journal(AuthorizationDenied)))
+                }
+                Some((principal, account))
+              }
+            }
+            original
+            .prepare_saved_read_in_original(
+              read,
+              journal,
+              runtime,
+              parsed,
+              now,
+              lookup=true,
+              https_subject~,
+              https_download=https_subject is Some(_),
+            )
+            .bind(selected => selected.lookup_delivery_in_original_read(at))
+          },
+          transfer~,
+        )
+        .map_err(issue => Adoption(issue))
+        .bind(value => value)
+      if owned {
+        original.return_saved_read(read, reply)
+      } else {
+        reply
+      }
+    },
+  )
 }
 
 ///|
@@ -652,20 +703,18 @@ fn InstalledLocalSavedReadSelection::lookup_delivery_in_original_read(
 pub fn client_installed_local_describe_result(
   lease : InstalledLocalSdkLease,
   wire : String,
-  now : Double,
-) -> Result[String, String] {
-  guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-    return Err("InvalidResultAccessClock")
-  }
-  let (journal, runtime, read, parsed) = match
-    lease.original.begin_saved_read(wire, Some(lease.connection)) {
-    Ok(scope) => scope
-    Err(issue) =>
-      return Err(installed_saved_result_public_code(issue, DescribeResult))
-  }
-  lease.original.describe_original_result(
-    journal, runtime, read, parsed, now, at,
-  )
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    lease.original.describe_original_result(
+      wire,
+      clock,
+      Some(lease.connection),
+      None,
+      decide,
+    )
+  })
 }
 
 ///|
@@ -673,29 +722,23 @@ pub fn client_installed_local_describe_result(
 pub fn client_installed_configured_https_describe_result(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
-  current_account_wire : Bytes,
+  current_account : () -> Bytes?,
   wire : String,
-  now : Double,
-) -> Result[String, String] {
-  guard original.configured_https_scope is Some(_) &&
-    @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
-    return Err("ResultDescriptionUnavailable")
-  }
-  let (journal, runtime, read, parsed) = match
-    original.begin_saved_read(wire, None) {
-    Ok(scope) => scope
-    Err(issue) =>
-      return Err(installed_saved_result_public_code(issue, DescribeResult))
-  }
-  original.describe_original_result(
-    journal,
-    runtime,
-    read,
-    parsed,
-    now,
-    at,
-    https_subject=Some((authenticated_principal, current_account_wire)),
-  )
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) else {
+      return Err("ResultDescriptionUnavailable")
+    }
+    original.describe_original_result(
+      wire,
+      clock,
+      None,
+      Some((authenticated_principal, current_account)),
+      decide,
+    )
+  })
 }
 
 ///|
@@ -747,73 +790,110 @@ fn installed_saved_result_public_code(
 }
 
 ///|
-fn InstalledLocalRuntime::describe_original_result(
+async fn InstalledLocalRuntime::describe_original_result(
   original : Self,
-  journal : @installed_host.NativeLocalJournalCapture,
-  runtime : @installed_host.NativeLocalPackagedRuntime,
-  read : InstalledLocalSavedRead,
-  parsed : Json,
-  now : Double,
-  at : String,
-  https_subject~ : (String, Bytes)? = None,
+  wire : String,
+  clock : () -> Double,
+  connection : @host.ClientLocalConnectionLease?,
+  https : (String, () -> Bytes?)?,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
-  let reply = if parsed is Object(fields) &&
-    fields.get("format") is Some(String("json" | "jsonl" | "csv" as format)) &&
-    fields.get("maxWireBytes") is Some(Number(bytes, ..)) &&
-    fields.get("maxNodes") is Some(Number(nodes, ..)) &&
-    fields.get("maxDepth") is Some(Number(depth, ..)) &&
-    bytes >= 1.0 &&
-    bytes <= 1048576.0 &&
-    bytes == bytes.to_int().to_double() &&
-    nodes >= 1.0 &&
-    nodes <= 10000.0 &&
-    nodes == nodes.to_int().to_double() &&
-    depth >= 1.0 &&
-    depth <= 64.0 &&
-    depth == depth.to_int().to_double() {
-    let describe = (selected : InstalledLocalSavedReadSelection) => {
-      selected.binding.describe_saved_result_in_original_read(
-        selected.original,
-        selected.store,
-        selected.namespace_id,
-        selected.request,
-        at,
-        {
-          wire_bytes: bytes.to_int(),
-          nodes: nodes.to_int(),
-          depth: depth.to_int(),
-        },
-      )
-    }
-    // The selection and description are synchronous and share the same
-    // admitted Run row. The Manifest use still checks its write snapshot.
-    journal
-    .with_original_read(_ => {
-      original
-      .prepare_saved_read_in_original(
-        read,
-        journal,
-        runtime,
-        parsed,
-        now,
-        format~,
-        https_subject~,
-        describe=true,
-      )
-      .map_err(issue => {
-        installed_saved_result_public_code(issue, DescribeResult)
+  original.with_saved_read_input(
+    wire,
+    connection,
+    https,
+    decide,
+    issue => installed_saved_result_public_code(issue, DescribeResult),
+    input => {
+      let { journal, runtime, parsed, transfer, } = input
+      let now = clock()
+      guard @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
+        return Err(
+          if https is None {
+            "InvalidResultAccessClock"
+          } else {
+            "ResultDescriptionUnavailable"
+          },
+        )
+      }
+      let https_subject = match https {
+        None => None
+        Some((peer, current)) => {
+          guard current() is Some(wire) else {
+            return Err("ResultAccessDenied")
+          }
+          Some((peer, wire))
+        }
+      }
+      let read = match original.begin_saved_read(input, connection) {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(installed_saved_result_public_code(issue, DescribeResult))
+      }
+      let reply = if parsed is Object(fields) &&
+        fields.get("format") is Some(String("json" | "jsonl" | "csv" as format)) &&
+        fields.get("maxWireBytes") is Some(Number(bytes, ..)) &&
+        fields.get("maxNodes") is Some(Number(nodes, ..)) &&
+        fields.get("maxDepth") is Some(Number(depth, ..)) &&
+        bytes >= 1.0 &&
+        bytes <= 1048576.0 &&
+        bytes == bytes.to_int().to_double() &&
+        nodes >= 1.0 &&
+        nodes <= 10000.0 &&
+        nodes == nodes.to_int().to_double() &&
+        depth >= 1.0 &&
+        depth <= 64.0 &&
+        depth == depth.to_int().to_double() {
+        let describe = (selected : InstalledLocalSavedReadSelection) => {
+          selected.binding.describe_saved_result_in_original_read(
+            selected.original,
+            selected.store,
+            selected.namespace_id,
+            selected.request,
+            at,
+            {
+              wire_bytes: bytes.to_int(),
+              nodes: nodes.to_int(),
+              depth: depth.to_int(),
+            },
+          )
+        }
+        // The selection and description are synchronous and share the same
+        // admitted Run row. The Manifest use still checks its write snapshot.
+        journal
+        .with_original_read(
+          _ => {
+            original
+            .prepare_saved_read_in_original(
+              read,
+              journal,
+              runtime,
+              parsed,
+              now,
+              format~,
+              https_subject~,
+              describe=true,
+            )
+            .map_err(issue => {
+              installed_saved_result_public_code(issue, DescribeResult)
+            })
+            .bind(describe)
+          },
+          transfer~,
+        )
+        .map_err(issue => {
+          installed_saved_result_public_code(Adoption(issue), DescribeResult)
+        })
+        .bind(value => value)
+      } else {
+        Err("InvalidResultAccessRequest")
+      }
+      let returned = original.return_saved_read(read, Ok(()))
+      reply.bind(value => {
+        returned.map(_ => value).map_err(_ => "ResultDescriptionUnavailable")
       })
-      .bind(describe)
-    })
-    .map_err(_ => "ResultDescriptionUnavailable")
-    .bind(value => value)
-  } else {
-    Err("InvalidResultAccessRequest")
-  }
-  let returned = original.return_saved_read(read, Ok(()))
-  reply.bind(value => {
-    returned.map(_ => value).map_err(_ => "ResultDescriptionUnavailable")
-  })
+    },
+  )
 }
 
 ///|
@@ -831,6 +911,7 @@ pub fn client_installed_local_read(
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
   signal : @js_async.AbortSignal,
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(
     () => {
@@ -842,6 +923,7 @@ pub fn client_installed_local_read(
         finish_sink,
         now,
         () => installed_result_read_aborted(signal),
+        decide,
       )
     },
     abort_signal=signal,
@@ -859,6 +941,7 @@ pub fn client_installed_configured_https_read(
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
   signal : @js_async.AbortSignal,
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(
     () => {
@@ -873,6 +956,7 @@ pub fn client_installed_configured_https_read(
         finish_sink,
         now,
         () => installed_result_read_aborted(signal),
+        decide,
         https=Some((authenticated_principal, current_account)),
       )
     },
@@ -889,46 +973,48 @@ async fn read_installed_result(
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
   cancelled : () -> Bool,
+  decide : NodeConfiguredSourceDecision,
   https~ : (String, () -> Bytes?)? = None,
 ) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] {
-  guard original.journal is Some(journal) else {
-    return Err(("ResultReadFailed", Adoption(Closed)))
-  }
-  journal.with_original_delivery_turn(() => {
-    guard !(connection is Some(lease) && !lease.is_open()) && !cancelled() else {
-      return Err(("ResultReadFailed", Adoption(Closed)))
-    }
-    finish_installed_result_read(
-      original,
-      original.begin_saved_read(wire, connection),
-      write_chunk,
-      finish_sink,
-      now,
-      cancelled,
-      https~,
-    )
-  })
+  original.with_saved_read_input(
+    wire,
+    connection,
+    https,
+    decide,
+    installed_result_delivery_issue,
+    input => {
+      input.journal.with_original_delivery_turn(() => {
+        guard !(connection is Some(lease) && !lease.is_open()) && !cancelled() else {
+          return Err(("ResultReadFailed", Adoption(Closed)))
+        }
+        finish_installed_result_read(
+          original,
+          input,
+          original.begin_saved_read(input, connection),
+          write_chunk,
+          finish_sink,
+          now,
+          cancelled,
+          https~,
+        )
+      })
+    },
+  )
 }
 
 ///|
 async fn finish_installed_result_read(
   original : InstalledLocalRuntime,
-  scope : Result[
-    (
-      @installed_host.NativeLocalJournalCapture,
-      @installed_host.NativeLocalPackagedRuntime,
-      InstalledLocalSavedRead,
-      Json,
-    ),
-    InstalledLocalRuntimeIssue,
-  ],
+  input : InstalledResultInput,
+  scope : Result[InstalledLocalSavedRead, InstalledLocalRuntimeIssue],
   write_chunk : (Bytes) -> @js_async.Promise[Bool],
   finish_sink : () -> @js_async.Promise[Bool],
   now : () -> Double,
   cancelled : () -> Bool,
   https~ : (String, () -> Bytes?)? = None,
 ) -> Result[Unit, (String, InstalledLocalRuntimeIssue)] noraise {
-  let (journal, runtime, read, parsed) = match scope {
+  let { journal, runtime, parsed, transfer, } = input
+  let read = match scope {
     Ok(scope) => scope
     Err(issue) => return Err(installed_result_delivery_issue(issue))
   }
@@ -968,6 +1054,7 @@ async fn finish_installed_result_read(
         )
       },
       retained_metadata=metadata,
+      transfer~,
     )
     .map_err(issue => Adoption(issue))
     .bind(value => value)
@@ -981,6 +1068,7 @@ async fn finish_installed_result_read(
         now,
         cancelled,
         https_account=https.map(subject => subject.1),
+        transfer~,
       )
     Err(issue) => Err(issue)
   }

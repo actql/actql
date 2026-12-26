@@ -12,6 +12,7 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
     host.journal.invalidate_operation_record()
   }
   self.read_material = None
+  self.read_transfer = None
   self.read_accounts = None
   self.read_configured_account = None
   // Native Array.clear keeps removed elements in its backing buffer. Drop

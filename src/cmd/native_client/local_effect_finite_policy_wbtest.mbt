@@ -108,6 +108,7 @@ fn effect_finite_cli_host(
     model_registered_sdk_installations: None,
     model_authorization_file: None,
     source_acquisition_answering_authorities: [],
+    read_answering_authorities: [],
     calendar_table: None,
     effect_http_installation: None,
   }

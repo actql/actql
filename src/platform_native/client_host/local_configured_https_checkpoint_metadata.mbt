@@ -125,6 +125,7 @@ fn NativeLocalJournalCapture::admit_configured_effect_checkpoint_read(
         purpose: ReadEffectCheckpointMetadata,
         capture: Some(self),
         material: None,
+        transfer: None,
         configured_read_account: Some(memo),
       })
     })

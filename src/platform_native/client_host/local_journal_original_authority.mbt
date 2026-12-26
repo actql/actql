@@ -737,6 +737,7 @@ fn NativeLocalJournalCapture::original_run_operation_allowed(
   connection : String,
   expected_scope : String,
   operation : String,
+  observed_run~ : String? = None,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
   // These immutable originals determine identity, never Allow. The material
   // was joined to this Host immediately before this closed operation. Account
@@ -749,6 +750,13 @@ fn NativeLocalJournalCapture::original_run_operation_allowed(
   }
   if current_scope != expected_scope {
     return Err(Epoch(ScopeMismatch))
+  }
+  if operation == "read" &&
+    observed_run is Some(subject) &&
+    self.read_transfer is Some(_) {
+    return self.observed_run_allowed(
+      host, material, principal, connection, subject, expected_scope,
+    )
   }
   match
     self.operation_account(host, material, {

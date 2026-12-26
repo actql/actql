@@ -223,7 +223,13 @@ fn NativeLocalJournalCapture::lookup_retained_sdk_run_for_operation(
     let authorize = () => {
       self
       .original_run_operation_allowed(
-        host, material, principal, connection, scope, operation,
+        host,
+        material,
+        principal,
+        connection,
+        scope,
+        operation,
+        observed_run=Some(definition_cid),
       )
       .bind(allowed => {
         if allowed {
@@ -344,6 +350,9 @@ fn NativeLocalJournalCapture::lookup_authorized_local_reference_in_original_read
     Err(issue) => return Err(issue)
   }
   guard scope == authority.scope else { return Err(Journal(ForeignRun)) }
+  if authority.transfer is Some(read) && read.subject != definition_cid {
+    return Err(Journal(AuthorizationDenied))
+  }
   self.with_original_journal_queries((host, queries) => {
     let reads = queries.access()
     match host.journal.check_transaction_context(reads=Some(reads)) {

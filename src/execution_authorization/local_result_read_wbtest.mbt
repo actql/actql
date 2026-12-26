@@ -99,3 +99,94 @@ test "installed File Result read uses its exact disjoint control connection" {
     None,
   )
 }
+
+///|
+test "read Transfer rejects missing, stale, foreign and non-immediate answers" {
+  let account = outcome => {
+    admit_account_configuration({
+      account_id: "owner",
+      bootstrap: None,
+      entries: [
+        {
+          entry_id: "run-observation",
+          outcome,
+          exclusions: [],
+          scope: {
+            principal: AnyOf(["p"]),
+            connection: AnyOf(["c"]),
+            resource: AnyOf(["run"]),
+            operation: AnyOf(["read"]),
+          },
+        },
+      ],
+    }).unwrap()
+  }
+  let original = account(Delegate)
+  let memo = AccountDecisionMemo::new(original)
+  let tuple : AccessTuple = {
+    principal: "p",
+    connection: "c",
+    resource: "run",
+    operation: "read",
+  }
+  let run = "sha256:" + "a".repeat(64)
+  let scope = "sha256:" + "b".repeat(64)
+  let prepare = authorities => {
+    memo.prepare_local_read(
+      "p",
+      "c",
+      run,
+      scope,
+      authorities,
+      run=true,
+      result_name=None,
+    )
+  }
+  assert_true(prepare([]) is None)
+  assert_true(
+    memo.prepare_local_read(
+      "p",
+      "c",
+      run,
+      scope,
+      ["reader"],
+      run=true,
+      result_name=Some("other"),
+    )
+    is None,
+  )
+  let subject = prepare(["reader"]).unwrap().pending().unwrap().subject()
+  let binding : AnswerBinding = { subject, authority: "reader", }
+  for
+    response in [
+      HostAnswer::Failure(Unavailable),
+      Defer(subject),
+      Reject(binding),
+      Permit({ ..binding, authority: "another", }, []),
+      Permit(binding, ["other"]),
+      Permit({ ..binding, subject: { ..subject, subject_cid: scope, }, }, []),
+    ] {
+    let read = prepare(["reader"]).unwrap()
+    assert_false(read.receive(original, response))
+    assert_false(read.permits(original, tuple, run, scope))
+    assert_true(read.pending() is None)
+  }
+  let changed = account(Allow)
+  let stale = prepare(["reader"]).unwrap()
+  assert_false(stale.receive(changed, Permit(binding, [])))
+  let admitted = prepare(["reader"]).unwrap()
+  assert_true(admitted.receive(original, Permit(binding, [])))
+  assert_false(admitted.permits(changed, tuple, run, scope))
+  assert_false(admitted.permits(original, tuple, scope, scope))
+  assert_false(admitted.permits(original, tuple, run, run))
+  assert_false(
+    admitted.permits(
+      original,
+      { ..tuple, resource: "result/other", },
+      run,
+      scope,
+    ),
+  )
+  assert_true(admitted.permits(account(Delegate), tuple, run, scope))
+  assert_eq(memo.evaluation_count(), 2)
+}

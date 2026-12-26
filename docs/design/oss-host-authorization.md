@@ -76,6 +76,18 @@ application answer and post-callback current check; it creates no approval or
 cleanup acknowledgment. Internal cleanup remains independent of public read
 permission.
 
+The adopted operator list `native.local.read_answering_authorities` supplies
+the answering identities for these two `transfer` decisions. A read binds
+the exact tuple and current Account entry to the Run definition CID and
+the original authority scope CID. Before a Run is known, a submission lookup
+uses the request ID as its subject. A named request lookup uses the digest
+of the exact UTF-8 label. The installed authority and subject checks run
+before any protected lookup. The Host releases the Journal Read for the
+application callback, reenters the same adoption, and requires both the
+original Account configuration and the same answering identities. Only an
+immediate permit with empty claims satisfies the delegated tuple. An
+independent named decision cannot be satisfied by a Run decision.
+
 ## Standard Local Account initialization
 
 The ordinary exclusive Host initializer materializes Common's complete

@@ -208,8 +208,8 @@ fn NodeConfiguredSourceDecision::host_answer(
       return @authorization.Failure(Unavailable)
     }
     match subject.boundary {
-      Acquisition | Activation | EffectCommit => ()
-      Preparation | Transfer => return @authorization.Failure(Unavailable)
+      Acquisition | Activation | EffectCommit | Transfer => ()
+      Preparation => return @authorization.Failure(Unavailable)
     }
     let binding = node_host_decision_subject_cid(subject)
     let view = node_host_decision_view(request, binding)

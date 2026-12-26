@@ -36,8 +36,11 @@ fn installed_local_inspect_failure(
 pub fn client_installed_local_inspect(
   lease : InstalledLocalSdkLease,
   wire : String,
-) -> Result[String, String] {
-  inspect_installed_run(LocalStatus(lease), wire)
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    inspect_installed_run(LocalStatus(lease, None), wire, decide)
+  })
 }
 
 ///|
@@ -47,17 +50,22 @@ pub fn client_installed_configured_https_inspect(
   principal : String,
   current_account : () -> Bytes?,
   wire : String,
-) -> Result[String, String] {
-  inspect_installed_run(
-    ConfiguredHttpsStatus(original, principal, current_account),
-    wire,
-  )
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    inspect_installed_run(
+      ConfiguredHttpsStatus(original, principal, current_account, None),
+      wire,
+      decide,
+    )
+  })
 }
 
 ///|
-fn inspect_installed_run(
+async fn inspect_installed_run(
   owner : InstalledPublicationStatusOwner,
   wire : String,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunInspectRequest")
@@ -69,41 +77,43 @@ fn inspect_installed_run(
     is Some(limits) else {
     return Err("InvalidRunInspectRequest")
   }
-  let (original, connection) = match owner {
-    LocalStatus(lease) => (lease.original, Some(lease.connection))
-    ConfiguredHttpsStatus(runtime, _, _) => (runtime, None)
-  }
-  let (runtime, read, store, _) = match
-    begin_saved_run_observation(original, connection, owner) {
-    Ok(value) => value
-    Err(issue) => return Err(installed_local_inspect_failure(issue))
-  }
-  let reply = owner.with_saved_run(run_ref, (
-    journal,
-    authority,
-    selected,
-    install,
-  ) => {
-    store
-    .open_saved_run_observation(
-      runtime,
+  owner.with_authorized_run(run_ref, decide, installed_local_inspect_failure, owner => {
+    let (original, connection) = match owner {
+      LocalStatus(lease, _) => (lease.original, Some(lease.connection))
+      ConfiguredHttpsStatus(runtime, _, _, _) => (runtime, None)
+    }
+    let (runtime, read, store, _) = match
+      begin_saved_run_observation(original, connection, owner) {
+      Ok(value) => value
+      Err(issue) => return Err(installed_local_inspect_failure(issue))
+    }
+    let reply = owner.with_saved_run(run_ref, (
       journal,
+      authority,
+      selected,
       install,
-      original.root_primitives,
-    )
-    .bind(opened => {
-      journal
-      .inspect_saved_run_in_original_read(
-        authority,
-        selected,
-        limits,
-        (opened.0, run_ref.namespace_id, opened.1),
+    ) => {
+      store
+      .open_saved_run_observation(
+        runtime,
+        journal,
+        install,
+        original.root_primitives,
       )
-      .map_err(issue => Adoption(issue))
-      .bind(view => view.map_err(issue => SavedState(issue)))
+      .bind(opened => {
+        journal
+        .inspect_saved_run_in_original_read(
+          authority,
+          selected,
+          limits,
+          (opened.0, run_ref.namespace_id, opened.1),
+        )
+        .map_err(issue => Adoption(issue))
+        .bind(view => view.map_err(issue => SavedState(issue)))
+      })
     })
+    original
+    .return_saved_read(read, reply)
+    .map_err(installed_local_inspect_failure)
   })
-  original
-  .return_saved_read(read, reply)
-  .map_err(installed_local_inspect_failure)
 }

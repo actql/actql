@@ -44,6 +44,7 @@ fn project_local_result_read_authority(
   named_tuple : AccessTuple,
   installed_original_result : Bool,
   decide : (AccessTuple) -> AccountOutcome,
+  accepted~ : Bool = false,
 ) -> String? {
   if named_tuple.operation != "read" ||
     !named_tuple.resource.has_prefix("result/") ||
@@ -51,10 +52,11 @@ fn project_local_result_read_authority(
     return None
   }
   let named = decide(named_tuple)
+  let permitted = named is Allow(_) || (named is Delegate(_) && accepted)
   if !installed_original_result {
-    return if named is Allow(_) { Some(named_tuple.resource) } else { None }
+    return if permitted { Some(named_tuple.resource) } else { None }
   }
-  guard named is (Allow(_) | Deny(NoMatch)) &&
+  guard (permitted || named is Deny(NoMatch)) &&
     local_account_has_installed_original_result_read_role(
       account,
       named_tuple.principal,

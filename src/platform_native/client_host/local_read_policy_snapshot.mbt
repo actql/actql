@@ -99,7 +99,47 @@ fn NativeLocalReadPolicyBinding::require_request_in_snapshot(
         | ConfiguredHttpsResultDelivery(authority)) {
         return if authority.purpose is ReadResultPolicy(name) &&
           name == request.result_name &&
-          authority.belongs_to_original_read(capture) {
+          authority.belongs_to_original_read(capture) &&
+          (match authority.transfer {
+            None => true
+            Some(read) => read.matches(request.run_definition_cid, Some(name))
+          }) {
+          Ok(())
+        } else {
+          Err(Journal(AuthorizationDenied))
+        }
+      }
+      if capture.read_transfer is Some(read) {
+        let subject = request.run_definition_cid
+        match
+          capture.observed_run_allowed(
+            self.host,
+            material,
+            self.principal,
+            self.connection,
+            subject,
+            self.scope,
+          ) {
+          Ok(true) => ()
+          Ok(false) => return Err(Journal(AuthorizationDenied))
+          Err(issue) => return Err(Adoption(issue))
+        }
+        let named : @authorization.AccessTuple = {
+          principal: self.principal,
+          connection: self.connection,
+          resource: "result/" + request.result_name,
+          operation: "read",
+        }
+        let installed = self.account_purpose
+          is InstalledOriginalResultRead(_, _)
+        return if read.admission.result_read_resource(
+            material.account,
+            named,
+            subject,
+            self.scope,
+            installed,
+          )
+          is Some(_) {
           Ok(())
         } else {
           Err(Journal(AuthorizationDenied))

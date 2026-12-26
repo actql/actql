@@ -352,6 +352,7 @@ pub async fn[T, Issue] NativeLocalStoreOperation::with_original_controlled_work(
 pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
   self : Self,
   observe : (NativeLocalJournalCapture) -> T,
+  retained_metadata? : NativeLocalReadMetadata,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
   guard receiver.source_control is Some(control) &&
@@ -360,12 +361,23 @@ pub fn[T] NativeLocalStoreOperation::with_original_source_control_read(
     return Err(OriginalResourceScopePending)
   }
   let run_metadata = original.metadata_read
-  let control_metadata = original.lend_metadata()
-  original.metadata_read = Some(control_metadata)
+  let control_metadata = retained_metadata.unwrap_or_else(() => {
+    original.lend_metadata()
+  })
+  original.metadata_read = None
+  if (
+      run_metadata is Some(current) && physical_equal(current, control_metadata)
+    ) ||
+    !original.use_metadata(control_metadata) {
+    original.metadata_read = run_metadata
+    return Err(OriginalResourceScopePending)
+  }
   control.reading = true
   defer {
     original.metadata_read = run_metadata
-    ignore(original.return_metadata(control_metadata))
+    if retained_metadata is None {
+      ignore(original.return_metadata(control_metadata))
+    }
     control.reading = false
   }
   // A synchronous transport can already be borrowing the active Work's

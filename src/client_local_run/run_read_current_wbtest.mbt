@@ -48,3 +48,83 @@ test "original Local Run observation requires independent current Account read" 
   )
   close_account_publisher_fixture(host)
 }
+
+///|
+test "live and saved Local reads consume distinct Transfer permits on the same Run" {
+  let entry = (id, resources, operations, outcome) => {
+    (
+      {
+        entry_id: id,
+        outcome,
+        exclusions: [],
+        scope: {
+          principal: AnyOf(["local-cli"]),
+          connection: AnyOf(["local"]),
+          resource: AnyOf(resources),
+          operation: AnyOf(operations),
+        },
+      } : @authorization.RawAccountEntry)
+  }
+  let account = @authorization.admit_account_configuration({
+    account_id: "local-cli",
+    bootstrap: None,
+    entries: [
+      entry("submission", ["run"], ["submit", "publish"], Allow),
+      entry("originals", ["run", "result/answer"], ["read"], Delegate),
+      entry("local-result-original-read", ["result"], ["read"], Allow),
+    ],
+  }).unwrap()
+  let fixture = sdk_read_fixture(bound_scope=true, read_account=Some(account))
+  defer (fixture.cleanup)()
+  let plan = fixture.preflight.intent.plan
+  let memo = @authorization.AccountDecisionMemo::new(account)
+  let scope = @host.client_request_authority_scope_cid(plan.request)
+  let run = local_run_definition_cid(plan)
+  let admitted = memo
+    .prepare_local_read(
+      "local-cli",
+      "local",
+      run,
+      scope,
+      ["reader"],
+      run=true,
+      result_name=Some("answer"),
+      installed_original_result=true,
+    )
+    .unwrap()
+  let admission = Some(admitted)
+  for resource in ["run", "result/answer"] {
+    assert_true(
+      sdk_saved_source(fixture, admission~)
+      is Err(Preflight(AuthorizationMismatch)),
+    )
+    let request = admitted.pending().unwrap()
+    let subject = request.subject()
+    assert_eq(subject.tuple.resource, resource)
+    assert_true(subject.boundary is Transfer)
+    assert_eq(subject.context_cid, scope)
+    assert_eq(subject.subject_cid, run)
+    assert_true(request.required_claims().is_empty())
+    assert_true(
+      admitted.receive(account, Permit({ subject, authority: "reader", }, [])),
+    )
+  }
+  assert_true(admitted.pending() is None)
+  let live = local_sdk_read_source(
+    fixture.preflight,
+    selection=fixture.selection,
+    admission~,
+  )
+  let saved = sdk_saved_source(fixture, admission~).unwrap()
+  for original in [live, saved] {
+    assert_eq(original.validate_current(account, "answer").unwrap(), "result")
+    assert_true(original.validate_current(account, "other") is Err(_))
+    assert_true(
+      original.validate_current(run_read_account(Allow), "answer") is Err(_),
+    )
+  }
+  assert_eq(memo.evaluation_count(), 3)
+  assert_true(
+    sdk_saved_source(fixture) is Err(Preflight(AuthorizationMismatch)),
+  )
+}

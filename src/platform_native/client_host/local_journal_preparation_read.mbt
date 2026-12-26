@@ -25,11 +25,34 @@ pub fn[T] NativeLocalJournalCapture::with_original_read(
   self : NativeLocalJournalCapture,
   operation : (NativeLocalHostConnection) -> T,
   resume_result~ : NativeLocalReadPolicyBinding? = None,
+  transfer~ : NativeLocalReadTransfer? = None,
   retained_metadata? : NativeLocalReadMetadata,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   let ownership = retained_metadata
     .map(owner => NativeOriginalReadMetadataUse::Borrowed(owner))
     .unwrap_or(Operation)
+  // An authorization refusal is the operation's reply. It cannot become a
+  // physical Read or cleanup failure on the next call to this same Host.
+  match transfer {
+    None => self.with_original_read_owned(operation, resume_result, ownership)
+    Some(read) =>
+      self
+      .with_original_read_owned(
+        host => read.with_original_read(self, () => operation(host)),
+        resume_result,
+        ownership,
+      )
+      .bind(value => value)
+  }
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_original_read_owned(
+  self : Self,
+  operation : (NativeLocalHostConnection) -> T,
+  resume_result : NativeLocalReadPolicyBinding?,
+  ownership : NativeOriginalReadMetadataUse,
+) -> Result[T, NativeLocalAdoptionIssue] {
   let entry = match self.begin_original_read(resume_result, ownership) {
     Ok(value) => value
     Err(issue) => return Err(issue)

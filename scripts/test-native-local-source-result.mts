@@ -337,12 +337,13 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
   omitRead, cancellation = false, resultName = 'main', resultNames = [resultName],
-  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, storeObjects, valuesMaxRows}: {
+  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, storeObjects, valuesMaxRows,
+  readAnsweringAuthorities, delegateResult = false}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
   directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
   resultNames?: string[]; computeOutcome?: 'allow' | 'delegate'; configuredHttps?: boolean;
   resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number; capacity?: JsonObject;
-  storeObjects?: number; valuesMaxRows?: number;
+  storeObjects?: number; valuesMaxRows?: number; readAnsweringAuthorities?: string[]; delegateResult?: boolean;
 }) {
   const sourceDirectory = join(directory, 'source');
   await mkdir(directory, {mode: 0o700});
@@ -366,7 +367,8 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
   const entries = account.entries.map(entry => {
     if (entry.entry_id === 'compute-write') return {...entry, outcome: computeOutcome};
     if (entry.entry_id !== 'result-main-read') return entry;
-    return {...entry, resource: {any_of: resultNames.map(name => `result/${name}`)}};
+    return {...entry, ...(delegateResult ? {outcome: 'delegate'} : {}),
+      resource: {any_of: resultNames.map(name => `result/${name}`)}};
   });
   const documents = {
     'account.json': {...account, entries},
@@ -375,6 +377,7 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
       local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: directory, state_name: 'state',
         managed_root: directory, sqlite_library: policy.sqlite, signature_library: policy.crypto,
         submission_ttl_ms: 60000, journal_record_limit: 32, journal_snapshot_bytes: 8388608,
+        ...(readAnsweringAuthorities === undefined ? {} : {read_answering_authorities: readAnsweringAuthorities}),
         installation_files: [...policy.files, 'read-installation.json', 'run-installation.json'].sort(),
         run_policy_profile_file: 'profile.json', read_file: 'read-installation.json', run_file: 'run-installation.json'},
     }},

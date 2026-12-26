@@ -33,16 +33,18 @@ pub fn client_installed_local_wait(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, String]] {
   @js_async.Promise::from_async(() => {
     wait_original_installed_run(
       lease.original,
       lease.connection,
-      LocalStatus(lease),
+      LocalStatus(lease, None),
       wire,
       now,
       stopped,
       delay,
+      decide,
     )
   })
 }
@@ -58,6 +60,7 @@ pub fn client_installed_configured_https_wait(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, String]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
@@ -71,11 +74,17 @@ pub fn client_installed_configured_https_wait(
     wait_original_installed_run(
       original,
       connection,
-      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+      ConfiguredHttpsStatus(
+        original,
+        authenticated_principal,
+        current_account,
+        None,
+      ),
       wire,
       now,
       stopped,
       delay,
+      decide,
       realization=Some(realization),
     ).map_err(code => {
       if code == "RunStateAccessDenied" {
@@ -96,6 +105,7 @@ async fn wait_original_installed_run(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
+  decide : NodeConfiguredSourceDecision,
   realization~ : String? = None,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
@@ -127,50 +137,62 @@ async fn wait_original_installed_run(
       _ => Some(Interrupted)
     }
   }
-  @installed_host.watch_original_local_run_status(
-    {
-      interrupted,
-      current: () => connection.is_open(),
-      pause_ms: milliseconds => {
-        if delay(milliseconds).wait() {
-          Ok(())
-        } else {
-          Err(interrupted().unwrap_or(WaitUnavailable))
-        }
-      },
-      read_original: () => {
-        // A scheduled Model on this connection can still own the original Read.
-        if original.foreground_submission() is Some(submission) &&
-          physical_equal(submission.connection, connection) &&
-          submission.model.resume_reference is Some(active) &&
-          active.namespace_id == reference.namespace_id &&
-          active.scope == reference.scope &&
-          active.definition_cid == reference.definition_cid {
-          return Ok(None)
-        }
-        let state = observe_installed_original_status(
-          original,
-          Some(connection),
-          owner,
-          reference,
-          now,
-          realization~,
-        )
-        state.map(wire => {
-          Some({
-            wire,
-            original_checkpoint: false,
-            cancellation_requested: false,
-            journal_only: false,
-          })
-        })
-      },
-      progress: _ => Ok(true),
+  if interrupted() is Some(reason) {
+    return Err(installed_local_wait_issue(reason))
+  }
+  owner.with_authorized_run(
+    reference,
+    decide,
+    issue => {
+      installed_local_wait_issue(interrupted().unwrap_or(Callback(issue)))
     },
-    @publication.Stable,
-    since~,
-    limits={ wire_bytes: 100000, nodes: 10000, depth: 64, },
+    owner => {
+      @installed_host.watch_original_local_run_status(
+        {
+          interrupted,
+          current: () => connection.is_open(),
+          pause_ms: milliseconds => {
+            if delay(milliseconds).wait() {
+              Ok(())
+            } else {
+              Err(interrupted().unwrap_or(WaitUnavailable))
+            }
+          },
+          read_original: () => {
+            // A scheduled Model on this connection can still own the original Read.
+            if original.foreground_submission() is Some(submission) &&
+              physical_equal(submission.connection, connection) &&
+              submission.model.resume_reference is Some(active) &&
+              active.namespace_id == reference.namespace_id &&
+              active.scope == reference.scope &&
+              active.definition_cid == reference.definition_cid {
+              return Ok(None)
+            }
+            let state = observe_installed_original_status(
+              original,
+              Some(connection),
+              owner,
+              reference,
+              now,
+              realization~,
+            )
+            state.map(wire => {
+              Some({
+                wire,
+                original_checkpoint: false,
+                cancellation_requested: false,
+                journal_only: false,
+              })
+            })
+          },
+          progress: _ => Ok(true),
+        },
+        @publication.Stable,
+        since~,
+        limits={ wire_bytes: 100000, nodes: 10000, depth: 64, },
+      )
+      .map(sample => sample.wire)
+      .map_err(installed_local_wait_issue)
+    },
   )
-  .map(sample => sample.wire)
-  .map_err(installed_local_wait_issue)
 }

@@ -176,6 +176,7 @@ pub fn AccountDecisionMemo::evaluate(Self, AccessTuple) -> AccountOutcome
 pub fn AccountDecisionMemo::evaluation_count(Self) -> Int32
 pub fn AccountDecisionMemo::local_result_read_authority_resource(Self, AccessTuple, Bool) -> String?
 pub fn AccountDecisionMemo::new(AdmittedAccountConfiguration) -> Self
+pub fn AccountDecisionMemo::prepare_local_read(Self, String, String, String, String, Array[String], run~ : Bool, result_name~ : String?, installed_original_result? : Bool) -> LocalReadAdmission?
 
 #derive(Eq, @debug.Debug)
 pub enum AccountOutcome {
@@ -375,6 +376,14 @@ pub(all) enum LocalMockProfileIssue {
   DuplicateUpdateTarget
   Configuration(ConfigurationIssue)
 }
+
+type LocalReadAdmission
+pub fn LocalReadAdmission::complete(Self) -> Bool
+pub fn LocalReadAdmission::matches(Self, AdmittedAccountConfiguration, String, String) -> Bool
+pub fn LocalReadAdmission::pending(Self) -> DecisionRequest?
+pub fn LocalReadAdmission::permits(Self, AdmittedAccountConfiguration, AccessTuple, String, String) -> Bool
+pub fn LocalReadAdmission::receive(Self, AdmittedAccountConfiguration, HostAnswer) -> Bool
+pub fn LocalReadAdmission::result_read_resource(Self, AdmittedAccountConfiguration, AccessTuple, String, String, Bool) -> String?
 
 pub(all) struct LocalStandardAccountSubjects {
   account_id : String

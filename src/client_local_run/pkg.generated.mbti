@@ -172,7 +172,7 @@ pub fn local_sdk_read_evidence_packet(LocalSDKReadOriginals) -> Result[(String, 
 
 pub fn local_sdk_read_original(LocalSDKReadOriginals, Int32) -> Result[(String, String), LocalSDKReadOriginalsIssue]
 
-pub fn local_sdk_read_source(LocalPublicationPreflight, selection~ : @run_publication.LocalSDKResultReadSelection) -> LocalSDKReadSource
+pub fn local_sdk_read_source(LocalPublicationPreflight, selection~ : @run_publication.LocalSDKResultReadSelection, admission? : @execution_authorization.LocalReadAdmission?) -> LocalSDKReadSource
 
 pub fn local_sdk_read_source_run_identity(LocalSDKReadSource) -> (@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract)
 
@@ -230,7 +230,7 @@ pub fn[Issue] prepare_local_saved_result_description(@run_publication_host.Clien
 
 pub fn[Store, E] prepare_local_saved_run_publication_binding(LocalRunPlan, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, UInt64, UInt64, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBindingPlan[Store, E], LocalRunPublicationBindingIssue[E]]
 
-pub fn prepare_local_saved_sdk_read_source(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyOriginal, (String, String), @execution_authorization.AdmittedAccountConfiguration, String, String, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, selection~ : @run_publication.LocalSDKResultReadSelection, fund_accepted_policy? : ((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue]
+pub fn prepare_local_saved_sdk_read_source(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyOriginal, (String, String), @execution_authorization.AdmittedAccountConfiguration, String, String, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, selection~ : @run_publication.LocalSDKResultReadSelection, admission? : @execution_authorization.LocalReadAdmission?, fund_accepted_policy? : ((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue]
 
 pub fn[E] prepare_local_sdk_delivery_deletion_write(String, String, String, String, LocalSDKDeliveryDeletionWrite, (@run_publication_host.ClientJournalPhysicalKey, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryStoragePlan?, @run_publication_host.LocalSDKDeliveryDeletionIssue[E]]
 
@@ -314,9 +314,9 @@ pub fn start_local_result_publication_snapshot(LocalResultPublication, @executio
 
 pub fn start_local_run_capture(LocalRunManifest, LocalRunNormalization, Array[@run_publication.CapturedResultSnapshot], @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32, Int32) -> Result[(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract), LocalResultPublicationIssue]
 
-pub fn validate_local_preflight_result_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[Unit, LocalPublicationIntentIssue]
+pub fn validate_local_preflight_result_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, String, admission? : @execution_authorization.LocalReadAdmission?) -> Result[Unit, LocalPublicationIntentIssue]
 
-pub fn validate_local_preflight_run_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration) -> Result[Unit, LocalPublicationIntentIssue]
+pub fn validate_local_preflight_run_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, admission? : @execution_authorization.LocalReadAdmission?) -> Result[Unit, LocalPublicationIntentIssue]
 
 pub fn validate_local_publication_preflight_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration) -> Result[Unit, LocalPublicationIntentIssue]
 

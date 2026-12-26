@@ -41,6 +41,18 @@ fn installed_run_read_admission_issue(
 }
 
 ///|
+/// No Run is selected at this point. A caller name is bound to the exact
+/// UTF-8 bytes that the named Request lookup will consume.
+pub fn native_local_request_lookup_subject(request_id : String) -> String? {
+  guard @host.client_request_lookup_label_valid(request_id) else { return None }
+  if @publication.valid_contract_cid(request_id) {
+    Some(request_id)
+  } else {
+    Some("sha256:" + @sha.hex(@utf8.encode(request_id)))
+  }
+}
+
+///|
 /// Observe the original admission and its lookup deadline in one read snapshot.
 /// A caller name uses the same authenticated binding as named submission.
 pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(
@@ -50,6 +62,11 @@ pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(
 ) -> Result[String, NativeLocalAdoptionIssue] {
   guard @host.client_request_lookup_label_valid(request_id) else {
     return Err(InvalidInput)
+  }
+  if self.read_transfer is Some(read) &&
+    !(native_local_request_lookup_subject(request_id) is Some(subject) &&
+    read.matches(subject, None)) {
+    return Err(Journal(AuthorizationDenied))
   }
   self
   .select_installed_run_read_policy(https_subject)

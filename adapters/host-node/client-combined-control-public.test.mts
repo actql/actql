@@ -342,6 +342,73 @@ for (const mode of ['local', 'remote'] as const) {
     });
   }
 
+  test(`${mode}: delegated reads require an immediate answer on the original observation`, async t => {
+    const scratch = await controlScratch(t);
+    const accountFile = await adoptValuesHost(join(scratch.path, 'host'), {
+      configuredHttps: mode === 'remote', resultNames: ['answer'],
+      readAnsweringAuthorities: ['reader'], delegateResult: true,
+    });
+    const original = JSON.parse(await readFile(accountFile, 'utf8'));
+    const runRead = original.entries.find((entry: {entry_id: string}) => entry.entry_id === 'run-read');
+    let account = Buffer.from(JSON.stringify(original));
+    const setRead = (outcome: 'allow' | 'delegate' | 'deny') => {
+      runRead.outcome = outcome;
+      account = Buffer.from(JSON.stringify(original));
+    };
+    let decision = 'permit';
+    const calls: string[] = [];
+    let ref: RunReference | undefined;
+    const fixture = await openCombinedControl(t, mode, {
+      scratch, accountFile, realization: 'source-free-values',
+      currentAccount: principal => principal === 'operator' ? account : undefined,
+      async decide(view, {signal}) {
+        assert.equal(signal.aborted, false);
+        assert.equal(view.boundary, 'transfer');
+        assert.deepEqual(view.answeringAuthorities, ['reader']);
+        assert.deepEqual(view.requiredClaims, []);
+        assert.equal(view.subjectArtifactCid, ref?.runDefinitionCid);
+        assert.equal(view.subject.context_cid, ref?.authorityScopeCid);
+        assert.equal(view.tuple.operation, 'read');
+        calls.push(view.tuple.resource);
+        await Promise.resolve();
+        if (decision === 'change') setRead('deny');
+        return {decision: decision === 'change' ? 'permit' : decision, authority: 'reader',
+          subject: view.subject, claims: []};
+      },
+    });
+    const run = await fixture.client.start(program);
+    ref = run.ref;
+    const state = await stoppedRun(run);
+    assert.deepEqual(calls, []);
+    const result = run.result('answer');
+    decision = 'reject';
+    await assert.rejects(result.describe(), {code: 'ResultAccessDenied'});
+    decision = 'defer';
+    await assert.rejects(result.all(), {code: 'ResultAccessDenied', rowsYielded: 0});
+    decision = 'permit';
+    assert.deepEqual((await result.describe()).ref, ref);
+    assert.deepEqual(await result.all(), [{id: 1}, {id: 2}]);
+    assert.deepEqual(await result.deliveryAttempt('unopened-delivery-attempt'), {kind: 'not_found'});
+    assert.deepEqual(calls.splice(0), Array(5).fill('result/answer'));
+    if (mode === 'remote') {
+      setRead('delegate');
+      const attached = await fixture.client.attach(ref);
+      assert.deepEqual(attached.ref, ref);
+      await assert.rejects(attached.wait({since: state.revision, signal: AbortSignal.timeout(250)}),
+        {code: 'WaitTimeout'});
+      assert.deepEqual(calls.splice(0), ['run', 'run']);
+      decision = 'change';
+      await assert.rejects(attached.status(), {code: 'ClientConnectionDenied'});
+      decision = 'permit';
+      await assert.rejects(attached.status(), {code: 'ClientConnectionDenied'});
+      assert.deepEqual(calls.splice(0), ['run']);
+      setRead('delegate');
+    }
+    assert.equal((await run.status()).revision, state.revision);
+    assert.deepEqual(calls, mode === 'remote' ? ['run'] : []);
+    fixture.passed();
+  });
+
   test(`${mode}: the original Result description outlives payload availability`, async t => {
     const wallClock = Date.now;
     let offset = 0;

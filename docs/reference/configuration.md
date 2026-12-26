@@ -210,6 +210,14 @@ each listed `source_ref`. Use the exact reference from the installed resident
 Source, declared File view or HTTPS Site profile. Omitting the setting selects
 no Source answering authorities.
 
+### Run and Result read answering authorities
+
+Set `native.local.read_answering_authorities` to a nonempty array of distinct
+identities in the same operator configuration. For example, use
+`"read_answering_authorities": ["data-reader"]` to let that authority answer
+delegated Run and named Result reads. Omitting this field leaves delegated
+reads disabled. Source and Effect answering identities are independent.
+
 ### Delegated Host decisions
 
 Pass `installation.authorization.decide` to Local Node `connect()` or
@@ -225,6 +233,11 @@ same Host decision for an Account `delegate`.
 - `activation` identifies the original Model invocation. The installed Model
   answering authorities and required claims govern the answer. A defer or
   omission of the callback uses the existing Model Checkpoint.
+- `transfer` identifies one `run` or `result/<name>` read on the actual control
+  connection. An immediate permit echoes `view.subject`, names a configured read
+  authority, and supplies `claims: []`. A rejected, deferred, missing or invalid
+  answer stops the read. The Host rechecks the Account after the callback.
+  A wait reuses one decision across its internal polls.
 - `effect_commit` identifies the checked Effect Set Preview and target. The
   existing Effect reviewer selection governs the answer. Effects that require
   signed approval still wait for a signed Checkpoint answer.

@@ -10,8 +10,8 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
     return Ok(false)
   }
   let original = match self {
-    LocalStatus(lease) => lease.original
-    ConfiguredHttpsStatus(runtime, _, _) => runtime
+    LocalStatus(lease, _) => lease.original
+    ConfiguredHttpsStatus(runtime, _, _, _) => runtime
   }
   guard original.submissions.is_empty() &&
     original.static_check is None &&
@@ -26,9 +26,9 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
     return Err(Adoption(Closed))
   }
   let (connection, authority) = match self {
-    LocalStatus(lease) =>
+    LocalStatus(lease, _) =>
       (lease.connection, InstalledLocalSubmitAuthority::AdoptedLocal)
-    ConfiguredHttpsStatus(_, principal, account) => {
+    ConfiguredHttpsStatus(_, principal, account, _) => {
       guard realization is Some(name) &&
         original.connections.connect() is Some(connection) else {
         return Err(Adoption(Closed))
@@ -36,7 +36,7 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
       (connection, ConfiguredHttps(principal, name, account))
     }
   }
-  defer (if self is ConfiguredHttpsStatus(_, _, _) {
+  defer (if self is ConfiguredHttpsStatus(_, _, _, _) {
     connection.seal()
     connection.release()
   })

@@ -32,15 +32,20 @@ fn sdk_read_fixture(
   bound_scope~ : Bool = false,
   sealed_payload~ : Bool = false,
   result_name~ : String = "answer",
+  read_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> SDKReadFixture raise {
   let at = "2026-10-13T00:00:00.001Z"
   let bootstrap = @host.client_local_product_sdk_bootstrap_originals(
     "/private/local", at,
   ).unwrap()
   let selection = memory_fixture_finite_result_read(bootstrap)
-  let current = @authorization.admit_account_configuration_json(
-    @utf8.decode(bootstrap.original.common.account),
-  ).unwrap()
+  let current = match read_account {
+    None =>
+      @authorization.admit_account_configuration_json(
+        @utf8.decode(bootstrap.original.common.account),
+      ).unwrap()
+    Some(value) => value
+  }
   let env = environment()
   let statement = if result_name == "answer" {
     "SELECT 1 AS n"

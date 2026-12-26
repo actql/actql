@@ -24,6 +24,7 @@ export function controlScratch(t: TestContext) {
 export async function openCombinedControl(t: TestContext, mode: 'local' | 'remote', original?: {
   scratch: Awaited<ReturnType<typeof controlScratch>>; accountFile: string; realization: string;
   observe?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['observe'];
+  decide?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['decide'];
   currentAccount?: Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']['currentAccount'];
 }) {
   const scratch = original?.scratch ?? await controlScratch(t);
@@ -32,8 +33,10 @@ export async function openCombinedControl(t: TestContext, mode: 'local' | 'remot
     {resultNames: ['answer'], cancellation: true});
   if (mode === 'local') {
     const observe = original?.observe;
+    const decide = original?.decide;
     const client = await connectLocal({mode, owner: mode, installation: {
-      directory, ...(observe === undefined ? {} : {authorization: {observe}}),
+      directory, ...(decide !== undefined ? {authorization: {observe, decide}} :
+        observe === undefined ? {} : {authorization: {observe}}),
     }});
     t.after(() => client.close());
     return {client, directory, passed: () => scratch.passed()};
@@ -60,7 +63,7 @@ export async function openCombinedControl(t: TestContext, mode: 'local' | 'remot
     authorization: {principal: sitePrincipal, connection: siteConnection,
       realization: original?.realization ?? 'source-free-values',
       currentAccount: original?.currentAccount ?? (principal => principal === sitePrincipal ? account : undefined),
-      observe: original?.observe},
+      observe: original?.observe, decide: original?.decide},
     authenticate: header => {
       if (header === 'Bearer combined-control') return sitePrincipal;
       if (header === 'Bearer another-control-principal') return 'another-control-principal';

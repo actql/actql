@@ -3,8 +3,11 @@
 pub fn client_installed_local_lookup_control_operation(
   lease : InstalledLocalSdkLease,
   wire : String,
-) -> Result[String, String] {
-  lookup_installed_control_operation(LocalStatus(lease), wire)
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    lookup_installed_control_operation(LocalStatus(lease, None), wire, decide)
+  })
 }
 
 ///|
@@ -14,17 +17,22 @@ pub fn client_installed_configured_https_lookup_control_operation(
   principal : String,
   current_account : () -> Bytes?,
   wire : String,
-) -> Result[String, String] {
-  lookup_installed_control_operation(
-    ConfiguredHttpsStatus(original, principal, current_account),
-    wire,
-  )
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    lookup_installed_control_operation(
+      ConfiguredHttpsStatus(original, principal, current_account, None),
+      wire,
+      decide,
+    )
+  })
 }
 
 ///|
-fn lookup_installed_control_operation(
+async fn lookup_installed_control_operation(
   owner : InstalledPublicationStatusOwner,
   wire : String,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
   let invalid = "InvalidClientHostControlOperationLookup"
   let request = @json.parse(wire) catch { _ => return Err(invalid) }
@@ -37,20 +45,22 @@ fn lookup_installed_control_operation(
     is Some(limits) else {
     return Err(invalid)
   }
-  owner
-  .with_saved_run(run_ref, (journal, authority, selected, _) => {
-    journal
-    .lookup_saved_control_operation_in_original_read(
-      authority, selected, operation, limits,
-    )
-    .map_err(issue => Adoption(issue))
+  owner.with_authorized_run(run_ref, decide, installed_local_inspect_failure, owner => {
+    owner
+    .with_saved_run(run_ref, (journal, authority, selected, _) => {
+      journal
+      .lookup_saved_control_operation_in_original_read(
+        authority, selected, operation, limits,
+      )
+      .map_err(issue => Adoption(issue))
+    })
+    .map_err(issue => {
+      match (owner, issue) {
+        (ConfiguredHttpsStatus(_, _, _, _), Adoption(Journal(ForeignRun))) =>
+          "ClientConnectionDenied"
+        _ => installed_local_inspect_failure(issue)
+      }
+    })
+    .bind(result => result)
   })
-  .map_err(issue => {
-    match (owner, issue) {
-      (ConfiguredHttpsStatus(_, _, _), Adoption(Journal(ForeignRun))) =>
-        "ClientConnectionDenied"
-      _ => installed_local_inspect_failure(issue)
-    }
-  })
-  .bind(result => result)
 }

@@ -4,6 +4,7 @@ pub fn client_installed_local_status(
   lease : InstalledLocalSdkLease,
   wire : String,
   now : () -> Double,
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let parsed = @json.parse(wire) catch {
@@ -12,13 +13,20 @@ pub fn client_installed_local_status(
     guard installed_local_run_ref(parsed) is Some(reference) else {
       return Err(installed_run_status_public_issue(Adoption(InvalidInput)))
     }
-    observe_installed_original_status(
-      lease.original,
-      Some(lease.connection),
-      LocalStatus(lease),
+    InstalledPublicationStatusOwner::LocalStatus(lease, None).with_authorized_run(
       reference,
-      now,
-    ).map_err(installed_run_status_public_issue)
+      decide,
+      installed_run_status_public_issue,
+      owner => {
+        observe_installed_original_status(
+          lease.original,
+          Some(lease.connection),
+          owner,
+          reference,
+          now,
+        ).map_err(installed_run_status_public_issue)
+      },
+    )
   })
 }
 
@@ -69,6 +77,7 @@ fn InstalledPublicationStatusOwner::saved_status(
 fn[T] installed_local_with_saved_run(
   lease : InstalledLocalSdkLease,
   reference : InstalledLocalRunRef,
+  transfer : @installed_host.NativeLocalReadTransfer?,
   observe : (
     @installed_host.NativeLocalJournalCapture,
     @installed_host.NativeLocalPolicyAuthority,
@@ -80,35 +89,44 @@ fn[T] installed_local_with_saved_run(
   let original = lease.original
   guard lease.connection.is_open() else { return Err(Adoption(Closed)) }
   original
-  .with_installed_source_control_read(journal => {
-    installed_local_adopted_run(journal, reference).bind(result => {
-      let (policy, installation, selected, revision) = result
-      let (principal, connection) = policy.subjects()
-      let authority = match
-        journal.admit_run_read_in_original_read(principal, connection) {
-        Ok(value) => value
-        Err(RunReadUnavailable) => return Err(Adoption(CustodyLost))
-        Err(RunReadDenied) => return Err(Adoption(Journal(AuthorizationDenied)))
-        Err(RunReadScope(issue)) => return Err(Adoption(issue))
-      }
-      observe(journal, authority, selected, installation, revision)
-    })
-  })
+  .with_installed_source_control_read(
+    journal => {
+      installed_local_adopted_run(journal, reference).bind(result => {
+        let (policy, installation, selected, revision) = result
+        let (principal, connection) = policy.subjects()
+        let authority = match
+          journal.admit_run_read_in_original_read(principal, connection) {
+          Ok(value) => value
+          Err(RunReadUnavailable) => return Err(Adoption(CustodyLost))
+          Err(RunReadDenied) =>
+            return Err(Adoption(Journal(AuthorizationDenied)))
+          Err(RunReadScope(issue)) => return Err(Adoption(issue))
+        }
+        observe(journal, authority, selected, installation, revision)
+      })
+    },
+    transfer~,
+  )
   .map_err(issue => Adoption(issue))
   .bind(value => value)
 }
 
 ///|
 priv enum InstalledPublicationStatusOwner {
-  LocalStatus(InstalledLocalSdkLease)
-  ConfiguredHttpsStatus(InstalledLocalRuntime, String, () -> Bytes?)
+  LocalStatus(InstalledLocalSdkLease, @installed_host.NativeLocalReadTransfer?)
+  ConfiguredHttpsStatus(
+    InstalledLocalRuntime,
+    String,
+    () -> Bytes?,
+    @installed_host.NativeLocalReadTransfer?,
+  )
 }
 
 ///|
 fn InstalledPublicationStatusOwner::current(self : Self) -> Bool {
   match self {
-    LocalStatus(lease) => lease.connection.is_open()
-    ConfiguredHttpsStatus(original, _, _) => original.journal is Some(_)
+    LocalStatus(lease, _) => lease.connection.is_open()
+    ConfiguredHttpsStatus(original, _, _, _) => original.journal is Some(_)
   }
 }
 
@@ -127,9 +145,14 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
   ) -> Result[T, InstalledLocalRuntimeIssue],
   observe_revision~ : (Int64) -> Unit = _ => (),
 ) -> Result[T, InstalledLocalRuntimeIssue] {
+  if self
+    is (LocalStatus(_, Some(read)) | ConfiguredHttpsStatus(_, _, _, Some(read))) &&
+    !read.matches(reference.definition_cid, None) {
+    return Err(Adoption(Journal(AuthorizationDenied)))
+  }
   match self {
-    LocalStatus(lease) =>
-      installed_local_with_saved_run(lease, reference, (
+    LocalStatus(lease, transfer) =>
+      installed_local_with_saved_run(lease, reference, transfer, (
         journal,
         authority,
         run,
@@ -139,48 +162,51 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
         observe_revision(revision)
         observe(journal, authority, run, () => Ok(installation))
       })
-    ConfiguredHttpsStatus(original, principal, account) => {
+    ConfiguredHttpsStatus(original, principal, account, transfer) => {
       guard original.runtime is Some(runtime) &&
         original.configured_https_scope is Some(_) &&
         self.current() else {
         return Err(Adoption(Closed))
       }
       original
-      .with_installed_source_control_read(journal => {
-        guard account() is Some(wire) else {
-          return Err(Adoption(Journal(AuthorizationDenied)))
-        }
-        journal
-        .select_configured_https_saved_run_in_original_read(
-          principal,
-          wire,
-          reference.namespace_id,
-          reference.scope,
-          reference.definition_cid,
-        )
-        .map_err(issue => Adoption(issue))
-        .bind(selected => {
-          let (authority, run, revision) = selected
-          observe_revision(revision)
-          observe(journal, authority, run, () => {
-            journal
-            .bind_configured_https_read_policy_in_original_read(authority)
-            .bind(policy => {
-              guard policy.sdk_publication_store() is Some(installation) else {
-                return Err(CustodyLost)
-              }
+      .with_installed_source_control_read(
+        journal => {
+          guard account() is Some(wire) else {
+            return Err(Adoption(Journal(AuthorizationDenied)))
+          }
+          journal
+          .select_configured_https_saved_run_in_original_read(
+            principal,
+            wire,
+            reference.namespace_id,
+            reference.scope,
+            reference.definition_cid,
+          )
+          .map_err(issue => Adoption(issue))
+          .bind(selected => {
+            let (authority, run, revision) = selected
+            observe_revision(revision)
+            observe(journal, authority, run, () => {
               journal
-              .bind_adopted_sdk_runtime_in_original_read(
-                runtime,
-                policy,
-                https_authority=Some(authority),
-              )
-              .map(_ => installation)
+              .bind_configured_https_read_policy_in_original_read(authority)
+              .bind(policy => {
+                guard policy.sdk_publication_store() is Some(installation) else {
+                  return Err(CustodyLost)
+                }
+                journal
+                .bind_adopted_sdk_runtime_in_original_read(
+                  runtime,
+                  policy,
+                  https_authority=Some(authority),
+                )
+                .map(_ => installation)
+              })
+              .map_err(issue => Adoption(issue))
             })
-            .map_err(issue => Adoption(issue))
           })
-        })
-      })
+        },
+        transfer~,
+      )
       .map_err(issue => Adoption(issue))
       .bind(value => value)
     }
@@ -196,6 +222,7 @@ pub fn client_installed_configured_https_status(
   current_account : () -> Bytes?,
   wire : String,
   now : () -> Double,
+  decide : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let parsed = @json.parse(wire) catch {
@@ -206,14 +233,26 @@ pub fn client_installed_configured_https_status(
       installed_local_run_ref(parsed) is Some(reference) else {
       return Err(("RunStateObservationUnavailable", Adoption(InvalidInput)))
     }
-    observe_installed_original_status(
+    InstalledPublicationStatusOwner::ConfiguredHttpsStatus(
       original,
+      authenticated_principal,
+      current_account,
       None,
-      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+    ).with_authorized_run(
       reference,
-      now,
-      realization=Some(realization),
-    ).map_err(installed_run_status_public_issue)
+      decide,
+      installed_run_status_public_issue,
+      owner => {
+        observe_installed_original_status(
+          original,
+          None,
+          owner,
+          reference,
+          now,
+          realization=Some(realization),
+        ).map_err(installed_run_status_public_issue)
+      },
+    )
   })
 }
 
@@ -372,9 +411,12 @@ pub fn client_installed_configured_https_reconcile(
     let lease = { original, connection, owns_runtime: false, }
     lease
     .reconcile_original_run(
-      ConfiguredHttpsStatus(original, authenticated_principal, () => {
-        current_account(authenticated_principal)
-      }),
+      ConfiguredHttpsStatus(
+        original,
+        authenticated_principal,
+        () => current_account(authenticated_principal),
+        None,
+      ),
       wire,
       now,
       yield_turn,
@@ -425,7 +467,7 @@ fn begin_saved_run_observation(
     let (read, owned) = selection
     let store = if owned {
       let live = match owner {
-        ConfiguredHttpsStatus(_, _, _) if original.foreground_submission()
+        ConfiguredHttpsStatus(_, _, _, _) if original.foreground_submission()
           is Some(active) => Some(active.publication_store)
         _ => original.retained_carrier_bound_store()
       }

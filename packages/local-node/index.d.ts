@@ -51,7 +51,7 @@ export type InferEvidenceCaptureScope = Readonly<{
 
 /** The exact delegated operation selected by the installed Host. */
 export type HostDecisionView = Readonly<{
-  boundary: 'acquisition' | 'activation' | 'effect_commit';
+  boundary: 'acquisition' | 'activation' | 'transfer' | 'effect_commit';
   tuple: Readonly<{principal: string; connection: string; resource: string; operation: string}>;
   subject: Readonly<Record<'account_id' | 'configuration_cid' | 'entry_id' | 'principal' |
     'connection' | 'resource' | 'operation' | 'boundary' | 'subject_cid' | 'context_cid', string>>;

@@ -21,8 +21,11 @@ fn installed_local_plan_failure(issue : InstalledLocalRuntimeIssue) -> String {
 pub fn client_installed_local_run_plan(
   lease : InstalledLocalSdkLease,
   wire : String,
-) -> Result[String, String] {
-  plan_installed_run(LocalStatus(lease), wire)
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    plan_installed_run(LocalStatus(lease, None), wire, decide)
+  })
 }
 
 ///|
@@ -32,17 +35,22 @@ pub fn client_installed_configured_https_run_plan(
   principal : String,
   current_account : () -> Bytes?,
   wire : String,
-) -> Result[String, String] {
-  plan_installed_run(
-    ConfiguredHttpsStatus(original, principal, current_account),
-    wire,
-  )
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    plan_installed_run(
+      ConfiguredHttpsStatus(original, principal, current_account, None),
+      wire,
+      decide,
+    )
+  })
 }
 
 ///|
-fn plan_installed_run(
+async fn plan_installed_run(
   owner : InstalledPublicationStatusOwner,
   wire : String,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunPlanRequest")
@@ -54,25 +62,27 @@ fn plan_installed_run(
     is Some(limits) else {
     return Err("InvalidRunPlanRequest")
   }
-  owner
-  .with_saved_run(run_ref, (journal, authority, selected, _) => {
-    journal
-    .lookup_submitted_run_plan_for_original_in_original_read(
-      authority, selected, limits,
-    )
-    .map_err(issue => Adoption(issue))
-    .bind(plan => plan.map_err(issue => SavedState(issue)))
-    .bind(plan => {
+  owner.with_authorized_run(run_ref, decide, installed_local_plan_failure, owner => {
+    owner
+    .with_saved_run(run_ref, (journal, authority, selected, _) => {
       journal
-      .saved_run_plan_reply_in_original_read(
-        plan,
-        authority.run_read_scope(),
-        max_wire_bytes=limits.0.to_int64(),
+      .lookup_submitted_run_plan_for_original_in_original_read(
+        authority, selected, limits,
       )
       .map_err(issue => Adoption(issue))
+      .bind(plan => plan.map_err(issue => SavedState(issue)))
+      .bind(plan => {
+        journal
+        .saved_run_plan_reply_in_original_read(
+          plan,
+          authority.run_read_scope(),
+          max_wire_bytes=limits.0.to_int64(),
+        )
+        .map_err(issue => Adoption(issue))
+      })
     })
+    .map_err(installed_local_plan_failure)
   })
-  .map_err(installed_local_plan_failure)
 }
 
 ///|
@@ -81,8 +91,11 @@ pub fn client_installed_local_run_explanation(
   lease : InstalledLocalSdkLease,
   wire : String,
   context : Bool,
-) -> Result[String, String] {
-  explain_installed_run(LocalStatus(lease), wire, context)
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    explain_installed_run(LocalStatus(lease, None), wire, context, decide)
+  })
 }
 
 ///|
@@ -93,19 +106,24 @@ pub fn client_installed_configured_https_run_explanation(
   current_account : () -> Bytes?,
   wire : String,
   context : Bool,
-) -> Result[String, String] {
-  explain_installed_run(
-    ConfiguredHttpsStatus(original, principal, current_account),
-    wire,
-    context,
-  )
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    explain_installed_run(
+      ConfiguredHttpsStatus(original, principal, current_account, None),
+      wire,
+      context,
+      decide,
+    )
+  })
 }
 
 ///|
-fn explain_installed_run(
+async fn explain_installed_run(
   owner : InstalledPublicationStatusOwner,
   wire : String,
   context : Bool,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunExplanationRequest")
@@ -117,21 +135,23 @@ fn explain_installed_run(
     is Some(limits) else {
     return Err("InvalidRunExplanationRequest")
   }
-  owner
-  .with_saved_run(run_ref, (journal, authority, selected, _) => {
-    journal
-    .saved_run_explanation_in_original_read(
-      authority, selected, limits, context,
-    )
-    .map_err(issue => Adoption(issue))
-  })
-  .map_err(issue => {
-    match issue {
-      Adoption(Journal(CapacityExceeded | Physical(BodyTooLarge))) =>
-        "RunExplanationReadLimit"
-      Adoption(Journal(ExplanationProjection(projection))) =>
-        @client.request_explanation_read_issue_code(Projection(projection))
-      _ => installed_local_plan_failure(issue)
-    }
+  owner.with_authorized_run(run_ref, decide, installed_local_plan_failure, owner => {
+    owner
+    .with_saved_run(run_ref, (journal, authority, selected, _) => {
+      journal
+      .saved_run_explanation_in_original_read(
+        authority, selected, limits, context,
+      )
+      .map_err(issue => Adoption(issue))
+    })
+    .map_err(issue => {
+      match issue {
+        Adoption(Journal(CapacityExceeded | Physical(BodyTooLarge))) =>
+          "RunExplanationReadLimit"
+        Adoption(Journal(ExplanationProjection(projection))) =>
+          @client.request_explanation_read_issue_code(Projection(projection))
+        _ => installed_local_plan_failure(issue)
+      }
+    })
   })
 }

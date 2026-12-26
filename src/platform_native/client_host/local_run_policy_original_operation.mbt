@@ -63,6 +63,24 @@ fn NativeLocalRunPolicyBinding::current_local_account_in_original_read(
         return Err(CustodyLost)
       }
     }
+    if !new_submission && capture.read_transfer is Some(read) {
+      return capture
+        .observed_run_allowed(
+          host,
+          material,
+          self.principal,
+          self.connection,
+          read.subject,
+          self.scope,
+        )
+        .bind(allowed => {
+          if allowed {
+            Ok(material.account)
+          } else {
+            Err(Journal(AuthorizationDenied))
+          }
+        })
+    }
     let operations = if new_submission {
       ["submit", "publish", "read"]
     } else {

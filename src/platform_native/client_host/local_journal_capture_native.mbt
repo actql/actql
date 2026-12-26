@@ -54,6 +54,8 @@ struct NativeLocalJournalCapture {
     @sqlite.Database,
     NativeLocalAdoptionIssue,
   ]?
+  mut read_transfer : NativeLocalReadTransfer?
+  mut configured_account_observation : NativeLocalConfiguredAccountObservation?
   mut read_accounts : @authorization.AccountDecisionMemo?
   mut read_configured_account : (
     Bytes,
@@ -114,6 +116,8 @@ pub fn prepare_native_local_journal_capture(
     read_operation: @host.client_journal_read_operation_idle(),
     async_read: None,
     read_material: None,
+    read_transfer: None,
+    configured_account_observation: None,
     read_accounts: None,
     read_configured_account: None,
     read_bindings: [],

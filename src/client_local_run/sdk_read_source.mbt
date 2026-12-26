@@ -28,15 +28,18 @@ priv enum LocalSDKReadOrigin {
 struct LocalSDKReadSource {
   origin : LocalSDKReadOrigin
   installed_original_result : Bool
+  admission : @authorization.LocalReadAdmission?
 }
 
 ///|
 fn live_sdk_read_source(
   preflight : LocalPublicationPreflight,
   selection~ : @publication.LocalSDKResultReadSelection,
+  admission~ : @authorization.LocalReadAdmission? = None,
 ) -> LocalSDKReadSource {
   {
     origin: Live(preflight),
+    admission,
     installed_original_result: @publication.local_sdk_result_read_selection_uses_installed_result_authority(
       selection,
     ),
@@ -59,6 +62,7 @@ pub fn prepare_local_saved_sdk_read_source(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   selection~ : @publication.LocalSDKResultReadSelection,
+  admission~ : @authorization.LocalReadAdmission? = None,
   fund_accepted_policy~ : ((@host.ClientTaskPolicyConstructionStage) -> Bool)? = None,
 ) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue] {
   guard @host.client_saved_submission_run_row(snapshot) is Some(row) &&
@@ -168,6 +172,7 @@ pub fn prepare_local_saved_sdk_read_source(
       view,
       index_cid: @publication.publication_contract_identity(index),
     }),
+    admission,
     installed_original_result: @publication.local_sdk_result_read_selection_uses_installed_result_authority(
       selection,
     ),
@@ -286,9 +291,11 @@ fn LocalSDKReadSource::validate_run_current(
 ) -> Result[Unit, LocalSDKReadOriginalsIssue] {
   match self.origin {
     Live(preflight) =>
-      validate_local_preflight_run_read_current(preflight, account).map_err(issue => {
-        Preflight(issue)
-      })
+      validate_local_preflight_run_read_current(
+        preflight,
+        account,
+        admission=self.admission,
+      ).map_err(issue => Preflight(issue))
     Saved(saved) => {
       let scope = match
         @host.client_local_authority_scope_body(
@@ -310,8 +317,13 @@ fn LocalSDKReadSource::validate_run_current(
         resource: "run",
         operation: "read",
       }
-      if @authorization.evaluate_account(account, tuple)
-        is @authorization.Allow(_) {
+      if local_run_read_permitted(
+          account,
+          tuple,
+          saved.request,
+          saved.definition,
+          self.admission,
+        ) {
         self.validate_view(saved.owner, saved.view)
       } else {
         Err(Preflight(AuthorizationMismatch))
@@ -333,6 +345,7 @@ fn LocalSDKReadSource::validate_current(
         account,
         result_name,
         self.installed_original_result,
+        admission=self.admission,
       ).map_err(issue => Preflight(issue))
     Saved(saved) => {
       match self.validate_run_current(account) {
@@ -362,10 +375,13 @@ fn LocalSDKReadSource::validate_current(
         operation: "read",
       }
       match
-        @authorization.local_result_read_authority_resource(
+        local_result_read_resource(
           account,
           tuple,
+          saved.request,
+          saved.definition,
           self.installed_original_result,
+          self.admission,
         ) {
         Some(resource) => Ok(resource)
         None => Err(Preflight(AuthorizationMismatch))
@@ -396,6 +412,7 @@ fn LocalSDKReadSource::validate_finite_original(
 pub fn local_sdk_read_source(
   preflight : LocalPublicationPreflight,
   selection~ : @publication.LocalSDKResultReadSelection,
+  admission~ : @authorization.LocalReadAdmission? = None,
 ) -> LocalSDKReadSource {
-  live_sdk_read_source(preflight, selection~)
+  live_sdk_read_source(preflight, selection~, admission~)
 }

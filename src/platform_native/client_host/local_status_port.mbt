@@ -297,13 +297,12 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
     return Err(RunReadUnavailable)
   }
   let account = host.session.configuration
-  if !(self.evaluate_read_account(account, {
+  if !self.observation_allowed(account, {
       principal,
       connection,
       resource: "run",
       operation: "read",
-    })
-    is @authorization.Allow(_)) {
+    }) {
     return Err(RunReadDenied)
   }
   @host.client_local_authority_scope_body(
@@ -326,6 +325,7 @@ pub fn NativeLocalJournalCapture::admit_run_read_in_original_read(
         purpose: ReadRunMaterials,
         capture: Some(self),
         material: None,
+        transfer: self.read_transfer,
         configured_read_account: None,
       } : NativeLocalPolicyAuthority)
   })
@@ -384,12 +384,19 @@ fn NativeLocalJournalCapture::admit_configured_https_operation_in_original_read(
     Err(issue) => return Err(issue)
   }
   let memo = self.read_account_memo(account)
-  guard observe_read_account_evaluations(memo, () => {
-      memo.evaluate({ principal, connection, resource, operation, })
-    })
-    is @authorization.Allow(_) else {
-    return Err(RunReadDenied)
+  let tuple : @authorization.AccessTuple = {
+    principal,
+    connection,
+    resource,
+    operation,
   }
+  let allowed = if operation == "read" &&
+    purpose is (ReadRunMaterials | ReadResultPolicy(_)) {
+    self.observation_allowed(account, tuple)
+  } else {
+    self.evaluate_read_account(account, tuple) is Allow(_)
+  }
+  guard allowed else { return Err(RunReadDenied) }
   Ok({
     host,
     crypto: self.crypto,
@@ -399,6 +406,7 @@ fn NativeLocalJournalCapture::admit_configured_https_operation_in_original_read(
     purpose,
     capture: Some(self),
     material: None,
+    transfer: self.read_transfer,
     configured_read_account: Some(memo),
   })
 }
@@ -629,9 +637,17 @@ fn NativeLocalJournalCapture::configured_https_account_in_original_read(
           )
           account
         }
-        Ok(_) | Err(Configuration(_) | Encoding) => return Err(RunReadDenied)
+        Ok(_) | Err(Configuration(_) | Encoding) => {
+          self.configured_account_observation = None
+          return Err(RunReadDenied)
+        }
         Err(issue) => return Err(RunReadScope(issue))
       }
+  }
+  let cid = account.configuration_cid()
+  if !(self.configured_account_observation is Some(observed) &&
+    observed.configuration == cid) {
+    self.configured_account_observation = Some({ configuration: cid, })
   }
   Ok(account)
 }
@@ -667,6 +683,11 @@ fn NativeLocalPolicyAuthority::belongs_to_original_read(
   capture : NativeLocalJournalCapture,
 ) -> Bool {
   self.belongs_to_original_read_owner(capture) &&
+  (match self.transfer {
+    Some(read) =>
+      capture.read_transfer is Some(current) && physical_equal(current, read)
+    None => true
+  }) &&
   (match self.configured_read_account {
     None => true
     Some(expected) =>

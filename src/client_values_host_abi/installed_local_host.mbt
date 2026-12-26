@@ -1250,6 +1250,14 @@ pub fn client_installed_local_connect(
   }
   original
   .with_installed_connect_read(journal, recovery => {
+    match journal.delegated_read_scope_in_original_read() {
+      Ok(Some(scope)) =>
+        return original
+          .installed_profile(false, scope, workspace, None)
+          .map_err(issue => Adoption(issue))
+      Err(issue) => return Err(Adoption(issue))
+      Ok(None) => ()
+    }
     journal
     .bind_adopted_sdk_run_policy_in_original_read()
     .map_err(issue => Adoption(issue))

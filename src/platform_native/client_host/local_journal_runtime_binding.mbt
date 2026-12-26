@@ -45,6 +45,17 @@ fn NativeLocalJournalCapture::runtime_binding_access(
           _ => false
         }
       }
+      if self.read_transfer is Some(read) {
+        return self.observed_run_allowed(
+            host,
+            material,
+            principal,
+            connection,
+            read.subject,
+            read.scope,
+          )
+          is Ok(true)
+      }
       self.operation_account(host, material, {
         principal,
         connection,

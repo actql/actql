@@ -67,6 +67,7 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
       ),
       capture: Some(self),
       material: None,
+      transfer: None,
       configured_read_account: Some(self.read_account_memo(account)),
     },
   })

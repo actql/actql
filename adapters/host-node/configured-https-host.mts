@@ -19,7 +19,8 @@ type CheckpointPorts = {
   decide: ReturnType<typeof bindHostDecision> | undefined;
 };
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
-type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string) => Reply<string, string>;
+type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string,
+  decide: CheckpointPorts['decide']) => Promise<Reply<string, string>>;
 export type InstalledEngineLoader = (registration: string) => Promise<unknown>;
 type ConsumeBytes = (bytes: Uint8Array) => Promise<boolean>;
 type FinishBytes = () => Promise<boolean>;
@@ -65,38 +66,50 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     ports: CheckpointPorts, realization: string): Reply<string, string>;
   clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
     checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
-  clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: Uint8Array,
-    requestId: string): Reply<string, string>;
+  clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: CurrentAccount,
+    requestId: string, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsLookupSubmission(original: unknown, principal: string, realization: string,
-    account: CurrentAccount, wire: string, now: number): Reply<string, string>;
+    account: CurrentAccount, wire: string, now: () => number,
+    decide: CheckpointPorts['decide']):
+    Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsCancelRequest(original: unknown, principal: string, account: CurrentAccount,
     requestId: string): Reply<string, string>;
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
     wire: string, record: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, realization: string,
-    account: CurrentAccount, wire: string): Promise<Reply<string, OperationIssue>>;
+    account: CurrentAccount, wire: string, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, realization: string, account: CurrentAccount,
-    wire: string, now: () => number): Promise<Reply<string, OperationIssue>>;
+    wire: string, now: () => number, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsReconcile(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     wire: string, now: () => number, yieldTurn: () => Promise<boolean>,
     ports: CheckpointPorts, realization: string): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, realization: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
-    delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string, string>>;
+    delay: (milliseconds: number) => Promise<boolean>,
+    decide: CheckpointPorts['decide']):
+    Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsObserveOwners(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, now: number): Reply<string, string>;
+    wire: string, now: () => number, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsInspect: AccountRead;
   clientInstalledConfiguredHttpsRunPlan: AccountRead;
   clientInstalledConfiguredHttpsRunExplanation(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, context: boolean): Reply<string, string>;
+    wire: string, context: boolean, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsLookupControlOperation: AccountRead;
-  clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: Uint8Array,
-    wire: string, now: number): Reply<string, string>;
+  clientInstalledConfiguredHttpsDescribeResult(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, now: () => number, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsDeliveryAttempt(original: unknown, principal: string, account: CurrentAccount,
-    wire: string, now: number): Reply<string, OperationIssue>;
+    wire: string, now: () => number, decide: CheckpointPorts['decide']):
+    Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsRead(original: unknown, principal: string, account: CurrentAccount,
     wire: string, write: ConsumeBytes, finish: FinishBytes, now: () => number,
-    signal: AbortSignal): Promise<Reply<void, OperationIssue>>;
+    signal: AbortSignal, decide: CheckpointPorts['decide']):
+    Promise<Reply<void, OperationIssue>>;
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<void>>;
 }>;
 type HttpInputs = Parameters<typeof createClientHttpHandler>[0];
@@ -204,8 +217,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     if (bytes === undefined) throw failure(code);
     return bytes;
   };
-  const readRun = (operation: AccountRead, request: Request) => JSON.parse(operationReply(
-    operation(original, request.principalId, observedAccount(request.principalId), requestWire(request))));
+  const decisionPort = (signal?: AbortSignal) => decide === undefined ? undefined :
+    bindHostDecision(decide, signal ?? uncancelledRequest);
+  const readRun = async (operation: AccountRead, request: Request) => JSON.parse(operationReply(
+    await operation(original, request.principalId, observedAccount(request.principalId), requestWire(request),
+      decisionPort(request.signal))));
   const cancellation = (request: Request, record: boolean) => JSON.parse(operationReply(
     abi.clientInstalledConfiguredHttpsCancellation(original, request.principalId,
       observedAccount(request.principalId), requestWire(request), record)));
@@ -224,7 +240,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
     const requestPorts = (signal?: AbortSignal): CheckpointPorts => ({
       site: requestSite(signal),
       engine: loadEngine(signal),
-      decide: decide === undefined ? undefined : bindHostDecision(decide, signal ?? uncancelledRequest),
+      decide: decisionPort(signal),
     });
     async function submitIntent(request: Request) {
       const {principalId, signal} = request;
@@ -277,20 +293,20 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           original, principalId, currentAccount, items, now, () => sleep(0, true), requestPorts(), realization);
         return JSON.parse(operationReply(result));
       },
-      lookupRequest({principalId, requestId}) {
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsLookupRequest(original, principalId,
-          accountBytes(principalId, 'ClientConnectionDenied'), requestId)));
+      async lookupRequest({principalId, requestId, signal}) {
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsLookupRequest(original, principalId,
+          observedAccount(principalId), requestId, decisionPort(signal))));
       },
-      lookupSubmission(request) {
+      async lookupSubmission(request) {
         const {principalId} = request;
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsLookupSubmission(original, principalId,
-          realization, observedAccount(principalId), requestWire(request), now())));
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsLookupSubmission(original, principalId,
+          realization, observedAccount(principalId), requestWire(request), now, decisionPort(request.signal))));
       },
       async attach(request) {
         const {principalId, signal} = request;
         signal?.throwIfAborted();
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsAttach(original, principalId,
-          realization, observedAccount(principalId), requestWire(request))));
+          realization, observedAccount(principalId), requestWire(request), decisionPort(signal))));
       },
       checkpointReview({principalId, signal, checkpointCid, maxBytes}) {
         signal?.throwIfAborted();
@@ -309,13 +325,13 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       async observeRun(request) {
         const {principalId} = request;
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
-          realization, observedAccount(principalId), requestWire(request), now)));
+          realization, observedAccount(principalId), requestWire(request), now, decisionPort(request.signal))));
       },
-      observeOwners(request) {
+      async observeOwners(request) {
         const {principalId, signal} = request;
         signal?.throwIfAborted();
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsObserveOwners(original, principalId,
-          observedAccount(principalId), requestWire(request), now())));
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsObserveOwners(original, principalId,
+          observedAccount(principalId), requestWire(request), now, decisionPort(signal))));
       },
       async reconcile(request) {
         const {principalId, signal} = request;
@@ -328,25 +344,28 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsWait(original, principalId,
           realization, observedAccount(principalId), requestWire(request), now,
           () => signal?.aborted ? (signal.reason?.name ?? 'AbortError') : '',
-          milliseconds => sleep(milliseconds, true, {signal}).catch(() => false))));
+          milliseconds => sleep(milliseconds, true, {signal}).catch(() => false), decisionPort(signal))));
       },
-      inspectRun: (request, consume) => consume(readRun(abi.clientInstalledConfiguredHttpsInspect, request)),
+      inspectRun: async (request, consume) =>
+        consume(await readRun(abi.clientInstalledConfiguredHttpsInspect, request)),
       runPlan: request => readRun(abi.clientInstalledConfiguredHttpsRunPlan, request),
-      runExplanation: (request, consume) => consume(readRun(
-        (...args) => abi.clientInstalledConfiguredHttpsRunExplanation(...args, false), request)),
-      runExplanationContext: (request, consume) => consume(readRun(
-        (...args) => abi.clientInstalledConfiguredHttpsRunExplanation(...args, true), request)),
-      lookupControlOperation: (request, consume) =>
-        consume(readRun(abi.clientInstalledConfiguredHttpsLookupControlOperation, request)),
-      describeResult({indexKey: ref, principalId, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}) {
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsDescribeResult(original, principalId,
-          accountBytes(principalId, 'ResultAccessDenied'),
-          JSON.stringify({ref, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}), now())));
+      runExplanation: async (request, consume) => consume(await readRun(
+        (host, peer, account, wire, decide) =>
+          abi.clientInstalledConfiguredHttpsRunExplanation(host, peer, account, wire, false, decide), request)),
+      runExplanationContext: async (request, consume) => consume(await readRun(
+        (host, peer, account, wire, decide) =>
+          abi.clientInstalledConfiguredHttpsRunExplanation(host, peer, account, wire, true, decide), request)),
+      lookupControlOperation: async (request, consume) =>
+        consume(await readRun(abi.clientInstalledConfiguredHttpsLookupControlOperation, request)),
+      async describeResult({indexKey: ref, principalId, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}, signal) {
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsDescribeResult(original, principalId,
+          observedAccount(principalId),
+          JSON.stringify({ref, resultName, format, attemptId, maxWireBytes, maxNodes, maxDepth}), now, decisionPort(signal))));
       },
-      deliveryAttempt(request) {
+      async deliveryAttempt(request) {
         const {principalId} = request;
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsDeliveryAttempt(original, principalId,
-          observedAccount(principalId), requestWire(request), now())));
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsDeliveryAttempt(original, principalId,
+          observedAccount(principalId), requestWire(request), now, decisionPort(request.signal))));
       },
       async deliverResult({indexKey: ref, principalId, resultName, format, attemptId}, sink, signal) {
         const result = await abi.clientInstalledConfiguredHttpsRead(original, principalId,
@@ -358,7 +377,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
           async () => {
             try {await finishResultDeliverySink(sink, signal); return true;}
             catch {return false;}
-          }, now, signal ?? uncancelledRequest);
+          }, now, signal ?? uncancelledRequest, decisionPort(signal));
         operationReply(result);
       },
     });

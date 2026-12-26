@@ -169,6 +169,7 @@ pub(all) struct LocalHostSettings {
   effect_http_installation : Array[NativeLocalHttpEffectFiles]?
   model_authorization_file : String?
   source_acquisition_answering_authorities : Array[(String, Array[String])]
+  read_answering_authorities : Array[String]
   calendar_table : String?
 }
 
@@ -600,6 +601,35 @@ fn local_host_journal_record_limit(records : Int64) -> Int32? {
 }
 
 ///|
+fn local_operator_answering_authorities(
+  values : @decode.Cursor,
+  funding : ((Int64, Int64) -> Bool)?,
+  invalid : String,
+) -> Array[String] raise NativeLocalOperatorSettingsIssue {
+  guard @decode.array_length(values) is Some(count) else {
+    operator_settings_stop(invalid)
+  }
+  // Fund both the original slots and the answering-authority owner's sorted list.
+  operator_settings_array_prepare(funding, count)
+  operator_settings_array_prepare(funding, count)
+  guard @decode.elements(values) is Ok(values) else {
+    operator_settings_stop(invalid)
+  }
+  let names : Array[String] = []
+  for value in values {
+    guard @decode.text(value) is Ok(name) else {
+      operator_settings_stop(invalid)
+    }
+    names.push(name)
+  }
+  guard @authorization.admit_decision_answering_authorities(names)
+    is Ok(authorities) else {
+    operator_settings_stop(invalid)
+  }
+  authorities
+}
+
+///|
 fn local_source_acquisition_answering_authorities(
   fields : @decode.ObjectView,
   funding : ((Int64, Int64) -> Bool)?,
@@ -629,27 +659,12 @@ fn local_source_acquisition_answering_authorities(
     let source = local_settings_text(fields, "source_ref")
     guard !source.contains("\u{0}") &&
       @shape.admit_key(scopes, source) &&
-      @decode.lookup(fields, "answering_authorities") is Some(values) &&
-      @decode.array_length(values) is Some(count) else {
+      @decode.lookup(fields, "answering_authorities") is Some(values) else {
       operator_settings_stop(invalid)
     }
-    // Fund both the original slots and the answering-authority owner's sorted list.
-    operator_settings_array_prepare(funding, count)
-    operator_settings_array_prepare(funding, count)
-    guard @decode.elements(values) is Ok(values) else {
-      operator_settings_stop(invalid)
-    }
-    let names : Array[String] = []
-    for value in values {
-      guard @decode.text(value) is Ok(name) else {
-        operator_settings_stop(invalid)
-      }
-      names.push(name)
-    }
-    guard @authorization.admit_decision_answering_authorities(names)
-      is Ok(authorities) else {
-      operator_settings_stop(invalid)
-    }
+    let authorities = local_operator_answering_authorities(
+      values, funding, invalid,
+    )
     selected.push((source, authorities))
   }
   selected
@@ -861,6 +876,14 @@ fn admit_native_local_operator_with_effect_review_readers(
     snapshot_bytes: snapshot,
     installation_files,
     calendar_table,
+    read_answering_authorities: match
+      @decode.lookup(fields, "read_answering_authorities") {
+      None => []
+      Some(values) =>
+        local_operator_answering_authorities(
+          values, funding, "InvalidLocalReadAnsweringAuthority",
+        )
+    },
     source_acquisition_answering_authorities: local_source_acquisition_answering_authorities(
       fields, funding,
     ),
@@ -1150,7 +1173,7 @@ pub fn native_local_operator_settings_object(
 }
 
 ///|
-// Call-expanded fixed schema work:32 lookup/element wrappers,18 text and
+// Call-expanded fixed schema work includes lookup/element wrappers, text and
 // six numeric Result alternatives, the number closure, four allowed-key
 // arrays and the optional signing validation array. The reader list itself is
 // quoted separately from the actual retained count.
@@ -1162,14 +1185,14 @@ fn operator_settings_fields_prepare(
   }
   let calls = @shape.scale_collection_construction_extent(
     @decode.indexed_child_construction_extent(),
-    35L,
+    36L,
   ).unwrap()
   let body = @shape.collection_construction_extent({
     records: 27L,
-    record_references: 31L,
+    record_references: 32L,
     record_words: 25L,
-    reference_arrays: 5L,
-    reference_items: 33L,
+    reference_arrays: 6L,
+    reference_items: 34L,
     scalar_arrays: 0L,
     scalar_items: 0L,
     maps: 0L,

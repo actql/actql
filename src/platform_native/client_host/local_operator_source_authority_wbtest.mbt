@@ -46,3 +46,37 @@ test "Operator Host settings admit answering identities only for explicit Source
     )
   }
 }
+
+///|
+test "Run and Result answering identities come only from the selected read declaration" {
+  let source =
+    #|{"source_ref":"connector://crm/main/r#v","answering_authorities":["source-reader"]}
+  let original = source_authority_operator_fixture(entries=Some(source))
+  let read = fn(value : String?) raise NativeLocalOperatorSettingsIssue {
+    let wire = match value {
+      None => original
+      Some(identities) =>
+        original.replace(
+          old="\"principal\":\"operator\"",
+          new="\"principal\":\"operator\",\"read_answering_authorities\":" +
+            identities,
+        )
+    }
+    admit_native_local_operator_settings(
+      native_local_operator_settings_cursor(None, wire),
+    ).read_answering_authorities
+  }
+  assert_eq(read(None), [])
+  assert_eq(read(Some("[\"owner-b\",\"owner-a\"]")), ["owner-a", "owner-b"])
+  for invalid in ["null", "[]", "[1]", "[\"\"]", "[\"x\",\"x\"]"] {
+    assert_eq(
+      try {
+        read(Some(invalid)) |> ignore
+        ""
+      } catch {
+        NativeLocalOperatorSettingsIssue(issue) => issue
+      },
+      "InvalidLocalReadAnsweringAuthority",
+    )
+  }
+}

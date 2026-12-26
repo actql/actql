@@ -166,7 +166,7 @@ async test "configured Source rejects a foreign artifact and discards a late dec
     )
     .host_answer()
     .unwrap()
-  assert_true(foreign(request) is Failure(MalformedAnswer))
+  assert_eq(foreign(request), @authorization.Failure(MalformedAnswer))
   let cancelled = Ref(false)
   let calls = Ref(0)
   let late = source_decision_test_callback(
@@ -205,4 +205,55 @@ async test "configured Source keeps technical callback failures and excludes uns
     is Failure(Unavailable),
   )
   assert_eq(calls.val, 1)
+}
+
+///|
+async test "the configured callback binds each transfer to its own read tuple" {
+  guard @authorization.admit_account_configuration_json(
+      (
+        #|{"version":"actql-execution-account-config/0.1","account_id":"owner","entries":[{"entry_id":"read","outcome":"delegate","principal":{"any_of":["reader"]},"connection":{"any_of":["local"]},"resource":{"any_of":["result/main","run"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+      ),
+    )
+    is Ok(account) else {
+    fail("invalid delegated read fixture")
+  }
+  let definition = "sha256:" + "c".repeat(64)
+  let context = "sha256:" + "d".repeat(64)
+  let read = @authorization.AccountDecisionMemo::new(account)
+    .prepare_local_read(
+      "reader",
+      "local",
+      definition,
+      context,
+      ["host-policy"],
+      run=true,
+      result_name=Some("main"),
+    )
+    .unwrap()
+  let calls = []
+  for resource in ["run", "result/main"] {
+    let request = read.pending().unwrap()
+    let port = source_decision_test_callback(
+        wire => {
+          calls.push(wire)
+          @js_async.Promise::from_async(() => {
+            source_decision_test_permit(request)
+          })
+        },
+        () => false,
+      )
+      .host_answer()
+      .unwrap()
+    let answer = port(request)
+    guard @json.parse(calls.last().unwrap()) is Object(view) else {
+      fail("missing decision")
+    }
+    assert_eq(view["boundary"], Json::string("transfer"))
+    assert_eq(view["subject"], authorization_subject_json(request.subject()))
+    assert_eq(view["requiredClaims"], Json::array([]))
+    assert_eq(request.subject().tuple.resource, resource)
+    assert_true(read.receive(account, answer))
+  }
+  assert_true(read.complete())
+  assert_eq(calls.length(), 2)
 }

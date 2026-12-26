@@ -159,7 +159,13 @@ pub fn client_installed_local_reconcile(
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   lease.start_local_work(lease => {
     lease
-    .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn, ports)
+    .reconcile_original_run(
+      LocalStatus(lease, None),
+      wire,
+      now,
+      yield_turn,
+      ports,
+    )
     .map_err(installed_reconcile_public_issue)
   })
 }
@@ -181,8 +187,9 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     return Err(Adoption(InvalidInput))
   }
   let configured_reviewer = match owner {
-    ConfiguredHttpsStatus(_, principal, account) => Some((principal, account))
-    LocalStatus(_) => None
+    ConfiguredHttpsStatus(_, principal, account, _) =>
+      Some((principal, account))
+    LocalStatus(_, _) => None
   }
   let status = (reconcile_unobserved_start : Bool) => {
     owner

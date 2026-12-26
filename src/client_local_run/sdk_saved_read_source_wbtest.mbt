@@ -93,6 +93,7 @@ fn sdk_saved_source(
   fixture : SDKReadFixture,
   observations~ : Bool = true,
   adoption~ : String = "sha256:" + "a".repeat(64),
+  admission~ : @authorization.LocalReadAdmission? = None,
 ) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue] raise {
   let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
     fixture.selection,
@@ -108,6 +109,7 @@ fn sdk_saved_source(
     fixture.owner,
     fixture.view,
     selection=fixture.selection,
+    admission~,
   )
 }
 

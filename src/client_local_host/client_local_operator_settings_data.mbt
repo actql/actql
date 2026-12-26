@@ -8,7 +8,7 @@ pub fn client_local_operator_settings_keys() -> Array[String] {
     "journal_snapshot_bytes", "installation_files", "source_file", "run_file", "read_file",
     "reviewer_file", "run_policy_profile_file", "initial_host_signing", "model_http_installations",
     "effect_http_installation", "model_authorization_file", "source_acquisition_answering_authorities",
-    "effect_review_readers",
+    "effect_review_readers", "read_answering_authorities",
   ]
 }
 

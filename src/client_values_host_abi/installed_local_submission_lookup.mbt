@@ -142,15 +142,35 @@ fn InstalledLocalRuntime::forget_submission(
 fn[T] InstalledLocalRuntime::with_installed_source_control_read(
   self : Self,
   observe : (@installed_host.NativeLocalJournalCapture) -> T,
+  transfer~ : @installed_host.NativeLocalReadTransfer? = None,
+  retained_metadata? : @installed_host.NativeLocalReadMetadata,
 ) -> Result[T, @installed_host.NativeLocalAdoptionIssue] {
   guard self.journal is Some(journal) else { return Err(Closed) }
   match self.active_run_control_store() {
-    None => journal.with_original_read(_ => observe(journal))
+    None =>
+      journal.with_original_read(
+        _ => observe(journal),
+        transfer~,
+        retained_metadata?,
+      )
     Some(store) => {
       guard store.operation is Some(operation) else {
         return Err(OriginalResourceScopePending)
       }
-      operation.with_original_source_control_read(observe)
+      match transfer {
+        None =>
+          operation.with_original_source_control_read(
+            observe,
+            retained_metadata?,
+          )
+        Some(read) =>
+          operation
+          .with_original_source_control_read(
+            capture => read.with_original_read(capture, () => observe(capture)),
+            retained_metadata?,
+          )
+          .bind(reply => reply)
+      }
     }
   }
 }
@@ -160,9 +180,20 @@ fn[T] InstalledLocalRuntime::with_installed_source_control_read(
 pub fn client_installed_local_lookup_request(
   lease : InstalledLocalSdkLease,
   request_id : String,
-) -> Result[String, String] {
-  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
-  lookup_installed_request(lease.original, request_id, None)
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    guard lease.connection.is_open() else {
+      return Err("ClientConnectionDenied")
+    }
+    lookup_installed_request(
+      lease.original,
+      request_id,
+      Some(lease.connection),
+      None,
+      decide,
+    )
+  })
 }
 
 ///|
@@ -170,27 +201,76 @@ pub fn client_installed_local_lookup_request(
 pub fn client_installed_configured_https_lookup_request(
   original : InstalledLocalRuntime,
   principal : String,
-  account : Bytes,
+  account : () -> Bytes?,
   request_id : String,
-) -> Result[String, String] {
-  guard original.configured_https_scope is Some(_) else {
-    return Err("ClientConnectionDenied")
-  }
-  lookup_installed_request(original, request_id, Some((principal, account)))
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) else {
+      return Err("ClientConnectionDenied")
+    }
+    lookup_installed_request(
+      original,
+      request_id,
+      None,
+      Some((principal, account)),
+      decide,
+    )
+  })
 }
 
 ///|
-fn lookup_installed_request(
+async fn lookup_installed_request(
   original : InstalledLocalRuntime,
   request_id : String,
-  https_subject : (String, Bytes)?,
+  connection : @host.ClientLocalConnectionLease?,
+  https : (String, () -> Bytes?)?,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
-  original
-  .with_installed_source_control_read(journal => {
-    journal.lookup_installed_request_in_original_read(request_id, https_subject)
-  })
-  .bind(value => value)
-  .map_err(installed_local_submission_lookup_issue)
+  guard @installed_host.native_local_request_lookup_subject(request_id)
+    is Some(subject) else {
+    return Err("ClientHostFailure")
+  }
+  original.with_read_transfer(
+    connection,
+    https,
+    subject,
+    None,
+    None,
+    decide,
+    issue => {
+      match issue {
+        Adoption(original) => installed_local_submission_lookup_issue(original)
+        _ => "ClientConnectionDenied"
+      }
+    },
+    transfer => {
+      original
+      .with_installed_source_control_read(
+        journal => {
+          let https_subject = match https {
+            None => None
+            Some((peer, current)) => {
+              guard current() is Some(wire) else {
+                return Err(
+                  @installed_host.NativeLocalAdoptionIssue::Journal(
+                    AuthorizationDenied,
+                  ),
+                )
+              }
+              Some((peer, wire))
+            }
+          }
+          journal.lookup_installed_request_in_original_read(
+            request_id, https_subject,
+          )
+        },
+        transfer~,
+      )
+      .bind(value => value)
+      .map_err(installed_local_submission_lookup_issue)
+    },
+  )
 }
 
 ///|
@@ -328,10 +408,22 @@ fn installed_local_preparation_problem_outcome(
 pub fn client_installed_local_lookup_submission(
   lease : InstalledLocalSdkLease,
   wire : String,
-  now : Double,
-) -> Result[String, String] {
-  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
-  lookup_installed_submission(lease.original, AdoptedLocal, wire, now)
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    guard lease.connection.is_open() else {
+      return Err("ClientConnectionDenied")
+    }
+    lookup_installed_submission(
+      lease.original,
+      AdoptedLocal,
+      Some(lease.connection),
+      wire,
+      clock,
+      decide,
+    )
+  })
 }
 
 ///|
@@ -342,27 +434,34 @@ pub fn client_installed_configured_https_lookup_submission(
   installed_realization : String,
   current_account : () -> Bytes?,
   wire : String,
-  now : Double,
-) -> Result[String, String] {
-  guard original.configured_https_scope is Some(_) else {
-    return Err("ClientConnectionDenied")
-  }
-  lookup_installed_submission(
-    original,
-    ConfiguredHttps(
-      authenticated_principal, installed_realization, current_account,
-    ),
-    wire,
-    now,
-  )
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
+) -> @js_async.Promise[Result[String, String]] {
+  @js_async.Promise::from_async(() => {
+    guard original.configured_https_scope is Some(_) else {
+      return Err("ClientConnectionDenied")
+    }
+    lookup_installed_submission(
+      original,
+      ConfiguredHttps(
+        authenticated_principal, installed_realization, current_account,
+      ),
+      None,
+      wire,
+      clock,
+      decide,
+    )
+  })
 }
 
 ///|
-fn lookup_installed_submission(
+async fn lookup_installed_submission(
   original : InstalledLocalRuntime,
   authority : InstalledLocalSubmitAuthority,
+  connection : @host.ClientLocalConnectionLease?,
   wire : String,
-  now : Double,
+  clock : () -> Double,
+  decide : NodeConfiguredSourceDecision,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidSubmissionRef")
@@ -375,64 +474,93 @@ fn lookup_installed_submission(
     is Ok(reference) else {
     return Err("InvalidSubmissionRef")
   }
-  original
-  .with_installed_source_control_read(journal => {
-    let policy = match installed_local_submit_policy(journal, authority) {
-      Ok(value) => value
-      Err(
-        Journal(issue)
-        | ConfiguredHttpsWrite(ConfiguredHttpsWriteAdoption(issue)),
-      ) => return Err(installed_local_submission_lookup_issue(issue))
-      Err(
-        ConfiguredHttpsWrite(
-          ConfiguredHttpsWriteDenied
-          | ConfiguredHttpsWriteDecision(_),
-        ),
-      ) => return Err("ClientConnectionDenied")
-      Err(_) => return Err("ClientHostFailure")
-    }
-    guard policy.sdk_publication_store() is Some(installation) else {
-      return Err("ClientHostFailure")
-    }
-    let (principal, connection) = policy.subjects()
-    let https_write = policy.configured_https_write()
-    let scope = match
-      https_write
-      .map(selected => Ok(selected.0))
-      .unwrap_or_else(() => {
-        journal.authority_scope_cid_in_original_read(principal, connection)
-      }) {
-      Ok(value) => value
-      Err(issue) => return Err(installed_local_submission_lookup_issue(issue))
-    }
-    journal
-    .lookup_submitted_intent_in_original_read(
-      principal,
-      connection,
-      scope,
-      reference,
-      now,
-      https_write=https_write.map(selected => selected.1),
-      namespace_id=Some(installation.namespace_id),
-      run_read_policy=Some(policy),
-    )
-    .map_err(installed_local_submission_lookup_issue)
-    .bind(observed => {
-      installed_local_submission_lookup_projection(
-        ref_json,
-        observed,
-        installation.namespace_id,
-        scope,
-      ).map(reply => reply.stringify())
-    })
-  })
-  .map_err(issue => {
-    match (authority, issue) {
-      (AdoptedLocal, OriginalResourceScopePending) => "ClientConnectionDenied"
-      _ => installed_local_submission_lookup_issue(issue)
-    }
-  })
-  .bind(reply => reply)
+  let https = match authority {
+    AdoptedLocal => None
+    ConfiguredHttps(peer, _, current) => Some((peer, current))
+  }
+  let subject = @installed_host.native_client_submission_request_id(reference)
+  original.with_read_transfer(
+    connection,
+    https,
+    subject,
+    None,
+    None,
+    decide,
+    issue => {
+      match issue {
+        Adoption(original) => installed_local_submission_lookup_issue(original)
+        _ => "ClientConnectionDenied"
+      }
+    },
+    transfer => {
+      let now = clock()
+      original
+      .with_installed_source_control_read(
+        journal => {
+          let policy = match installed_local_submit_policy(journal, authority) {
+            Ok(value) => value
+            Err(
+              Journal(issue)
+              | ConfiguredHttpsWrite(ConfiguredHttpsWriteAdoption(issue)),
+            ) => return Err(installed_local_submission_lookup_issue(issue))
+            Err(
+              ConfiguredHttpsWrite(
+                ConfiguredHttpsWriteDenied
+                | ConfiguredHttpsWriteDecision(_),
+              ),
+            ) => return Err("ClientConnectionDenied")
+            Err(_) => return Err("ClientHostFailure")
+          }
+          guard policy.sdk_publication_store() is Some(installation) else {
+            return Err("ClientHostFailure")
+          }
+          let (principal, connection) = policy.subjects()
+          let https_write = policy.configured_https_write()
+          let scope = match
+            https_write
+            .map(selected => Ok(selected.0))
+            .unwrap_or_else(() => {
+              journal.authority_scope_cid_in_original_read(
+                principal, connection,
+              )
+            }) {
+            Ok(value) => value
+            Err(issue) =>
+              return Err(installed_local_submission_lookup_issue(issue))
+          }
+          journal
+          .lookup_submitted_intent_in_original_read(
+            principal,
+            connection,
+            scope,
+            reference,
+            now,
+            https_write=https_write.map(selected => selected.1),
+            namespace_id=Some(installation.namespace_id),
+            run_read_policy=Some(policy),
+          )
+          .map_err(installed_local_submission_lookup_issue)
+          .bind(observed => {
+            installed_local_submission_lookup_projection(
+              ref_json,
+              observed,
+              installation.namespace_id,
+              scope,
+            ).map(reply => reply.stringify())
+          })
+        },
+        transfer~,
+      )
+      .map_err(issue => {
+        match (authority, issue) {
+          (AdoptedLocal, OriginalResourceScopePending) =>
+            "ClientConnectionDenied"
+          _ => installed_local_submission_lookup_issue(issue)
+        }
+      })
+      .bind(reply => reply)
+    },
+  )
 }
 
 ///|

@@ -5,6 +5,7 @@
 pub fn validate_local_preflight_run_read_current(
   preflight : LocalPublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
+  admission~ : @authorization.LocalReadAdmission? = None,
 ) -> Result[Unit, LocalPublicationIntentIssue] {
   match validate_local_publication_preflight_current(preflight, account) {
     Err(issue) => return Err(issue)
@@ -15,8 +16,13 @@ pub fn validate_local_preflight_run_read_current(
     resource: "run",
     operation: "read",
   }
-  if @authorization.evaluate_account(account, read_tuple)
-    is @authorization.Allow(_) {
+  if local_run_read_permitted(
+      account,
+      read_tuple,
+      preflight.intent.plan.request,
+      preflight.intent.plan.definition,
+      admission,
+    ) {
     Ok(())
   } else {
     Err(AuthorizationMismatch)
@@ -31,11 +37,15 @@ pub fn validate_local_preflight_result_read_current(
   preflight : LocalPublicationPreflight,
   account : @authorization.AdmittedAccountConfiguration,
   result_name : String,
+  admission~ : @authorization.LocalReadAdmission? = None,
 ) -> Result[Unit, LocalPublicationIntentIssue] {
-  local_preflight_result_read_resource(preflight, account, result_name, false).map(_ => {
-      ()
-    },
-  )
+  local_preflight_result_read_resource(
+    preflight,
+    account,
+    result_name,
+    false,
+    admission~,
+  ).map(_ => ())
 }
 
 ///|
@@ -46,8 +56,10 @@ fn local_preflight_result_read_resource(
   account : @authorization.AdmittedAccountConfiguration,
   result_name : String,
   installed_original_result : Bool,
+  admission~ : @authorization.LocalReadAdmission? = None,
 ) -> Result[String, LocalPublicationIntentIssue] {
-  match validate_local_preflight_run_read_current(preflight, account) {
+  match
+    validate_local_preflight_run_read_current(preflight, account, admission~) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -69,10 +81,60 @@ fn local_preflight_result_read_resource(
     operation: "read",
   }
   match
-    @authorization.local_result_read_authority_resource(
-      account, read_tuple, installed_original_result,
+    local_result_read_resource(
+      account,
+      read_tuple,
+      preflight.intent.plan.request,
+      preflight.intent.plan.definition,
+      installed_original_result,
+      admission,
     ) {
     Some(resource) => Ok(resource)
     None => Err(AuthorizationMismatch)
+  }
+}
+
+///|
+fn local_run_read_permitted(
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  admission : @authorization.LocalReadAdmission?,
+) -> Bool {
+  match admission {
+    None => @authorization.evaluate_account(account, tuple) is Allow(_)
+    Some(read) =>
+      read.permits(
+        account,
+        tuple,
+        @publication.publication_contract_identity(definition),
+        @host.client_request_authority_scope_cid(request),
+      )
+  }
+}
+
+///|
+fn local_result_read_resource(
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  installed : Bool,
+  admission : @authorization.LocalReadAdmission?,
+) -> String? {
+  match admission {
+    None =>
+      @authorization.local_result_read_authority_resource(
+        account, tuple, installed,
+      )
+    Some(read) =>
+      read.result_read_resource(
+        account,
+        tuple,
+        @publication.publication_contract_identity(definition),
+        @host.client_request_authority_scope_cid(request),
+        installed,
+      )
   }
 }
