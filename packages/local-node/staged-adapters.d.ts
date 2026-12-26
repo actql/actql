@@ -46,6 +46,12 @@ declare module '*_build/js/release/build/actql/actql/connectors_builtin_node/con
   export * from '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 }
 
+declare module '*_build/js/release/build/client_values_host_abi/client_values_host_abi.js' {
+  export function instantiate(inputs: Readonly<{hashSeed: number}>): Readonly<{
+    clientValuesHostRenderStaticExplanation(wire: string, locale: string): unknown;
+  }>;
+}
+
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
   export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
   export function clientReopenNodeRootFile<File, Observation extends {
@@ -147,7 +153,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     directory: unknown, name: string, device: bigint, inode: bigint,
   ): number;
 
-  export function clientRenderStaticExplanationNarrative(wire: string, locale: string): unknown;
 
   export function clientPrepareInstalledSequenceContracts(registry: string, values: string,
     fragment: string | undefined, ordered: string | undefined): unknown;

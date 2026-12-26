@@ -6628,8 +6628,6 @@ pub fn client_release_node_query_status(NodeQueryStatus, NodeQueryStatusReadPort
 
 pub fn client_remove_node_root_directory(NodeEffectRetirementDirectory, String, UInt64, UInt64) -> Int32
 
-pub fn client_render_static_explanation_narrative(String, String) -> Result[String, Int32]
-
 pub fn client_renew_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Int64, ClientNodeEffectResolutionIssue]
 
 pub fn client_renew_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
