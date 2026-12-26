@@ -197,20 +197,27 @@ fn LocalCommandPreparationOriginal::configured_model_wait_driver(
   guard business.model_run is Some(model) else {
     stop("LocalOriginalModelDecisionUnavailable")
   }
-  let approval = (match configuration.sources.declared_file() {
-    Some(source) =>
+  let approval = (match
+    (selection.model_source, configuration.sources.declared_file()) {
+    (Some(SiteModelSource(_)), _) =>
+      selection.capture.selected_source_model_approval_in_original_read(
+        configuration.settings,
+        authorization,
+        selection.environment,
+      )
+    (_, Some(source)) =>
       selection.capture.declared_file_model_approval_in_original_read(
         configuration.settings,
         authorization,
         selection.environment,
         source,
       )
-    None if selection.resident_source is Some(_) =>
+    (_, None) if selection.resident_source is Some(_) =>
       selection.capture.adopted_sdk_model_submission_approval_in_original_read(
         selection.environment,
         true,
       )
-    None =>
+    (_, None) =>
       selection.capture.source_free_model_approval_in_original_read(
         configuration.settings,
         authorization,

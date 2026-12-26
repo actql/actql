@@ -210,11 +210,11 @@ pub fn NativeLocalJournalCapture::source_free_model_approval_in_original_read(
 
 ///|
 /// Use the already checked SDK environment and the installed Model authority.
-/// A Whole Run binds the current declared File configuration under this Read.
+/// An acquired Run binds the selected Source configuration under this Read.
 pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_original_read(
   self : Self,
   environment : @checked.CheckEnvironment,
-  has_file_sources : Bool,
+  has_sources : Bool,
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   self
   .adopted_sdk_model_authorization_in_original_read()
@@ -223,25 +223,43 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
     guard original is Some((settings, authorization)) else {
       return Err(ModelAuthorizationOriginalChanged)
     }
-    match (has_file_sources, settings.source_file) {
-      (false, None) =>
-        self.source_free_model_approval_in_original_read(
-          settings, authorization, environment,
-        )
-      (true, Some(name)) =>
-        self
-        .selected_configuration_in_original_read(name)
-        .map_err(issue => ModelAuthorizationAdoption(issue))
-        .bind(body => {
-          self.model_approval_on_selected_configuration(
-            settings,
-            authorization,
-            environment,
-            Some(body),
-          )
-        })
-      _ => Err(ModelAuthorizationSourceBindingRequired)
+    if !has_sources && settings.source_file is None {
+      return self.source_free_model_approval_in_original_read(
+        settings, authorization, environment,
+      )
     }
+    if has_sources {
+      return self.selected_source_model_approval_in_original_read(
+        settings, authorization, environment,
+      )
+    }
+    Err(ModelAuthorizationSourceBindingRequired)
+  })
+}
+
+///|
+/// Bind an acquired Model to the selected Source configuration in the current
+/// Read. The Native command and SDK can obtain the same authorization original
+/// from their respective opening, but the approval borrows the same originals.
+pub fn NativeLocalJournalCapture::selected_source_model_approval_in_original_read(
+  self : Self,
+  settings : LocalHostSettings,
+  authorization : NativeLocalModelAuthorizationOriginal,
+  environment : @checked.CheckEnvironment,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  guard settings.source_file is Some(name) else {
+    return Err(ModelAuthorizationSourceBindingRequired)
+  }
+  self
+  .selected_configuration_in_original_read(name)
+  .map_err(issue => ModelAuthorizationAdoption(issue))
+  .bind(body => {
+    self.model_approval_on_selected_configuration(
+      settings,
+      authorization,
+      environment,
+      Some(body),
+    )
   })
 }
 

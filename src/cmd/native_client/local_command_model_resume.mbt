@@ -355,6 +355,11 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                   capture.declared_file_model_approval_in_original_read(
                     settings, authorization, environment, source,
                   )
+                None if configuration.sources.https_site() is Some(_) &&
+                  configuration.sources.resident() is None =>
+                  capture.selected_source_model_approval_in_original_read(
+                    settings, authorization, environment,
+                  )
                 None =>
                   capture.source_free_model_approval_in_original_read(
                     settings, authorization, environment,

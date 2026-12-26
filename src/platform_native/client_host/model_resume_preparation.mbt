@@ -945,7 +945,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       guard settings.source_file == Some(name) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
-      if selected_source is Resident(_) {
+      if selected_source is (Resident(_) | HttpsSite(_)) {
         return self.model_approval_on_selected_configuration(
           settings,
           authorization,
