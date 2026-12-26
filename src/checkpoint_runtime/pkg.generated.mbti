@@ -526,6 +526,7 @@ pub struct VerifiedResolution {
   wire : String
   resume_intent_id : String?
 }
+pub fn VerifiedResolution::matches_signed_answer(Self, String, String?, WireLimits) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WireLimits {

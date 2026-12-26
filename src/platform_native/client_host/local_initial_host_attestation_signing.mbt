@@ -60,13 +60,11 @@ fn NativeLocalInitialHostAttestationPreparation::require_current_locked(
     row.body == packet else {
     return Err(CustodyLost)
   }
-  guard self.scope.run_definition_cid is Some(original_run_cid) else {
-    return Err(CustodyLost)
-  }
+  guard initial_checkpoint_subject(self.scope) else { return Err(CustodyLost) }
   match
     host.check_initial_host_attestation_grant_original_locked(
       self.original,
-      original_run_cid,
+      self.scope.run_definition_cid,
       capture=self.account.original.reviewer.original_read.map(value => value.0),
       reads~,
     ) {
@@ -599,7 +597,9 @@ pub fn NativeLocalInitialHostAttestationSigning::admit_original_resolution(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  self.admit_verified_resolution_in_same_call(wire)
+  self
+  .admit_verified_resolution_in_same_call(wire)
+  .bind(answer => answer.run_record())
 }
 
 ///|
@@ -620,7 +620,25 @@ fn NativeLocalInitialHostAttestationSigning::sign_and_admit_original_resolution(
   }
   native_timing_begin(35)
   defer native_timing_end(35)
-  self.admit_verified_resolution_in_same_call(wire)
+  self
+  .admit_verified_resolution_in_same_call(wire)
+  .bind(answer => answer.run_record())
+}
+
+///|
+priv enum NativeLocalInitialCheckpointCommit {
+  RunAnswer(NativeClientRunRecord)
+  PreparationAnswer(@checkpoint.VerifiedResolution)
+}
+
+///|
+fn NativeLocalInitialCheckpointCommit::run_record(
+  self : Self,
+) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
+  match self {
+    RunAnswer(record) => Ok(record)
+    PreparationAnswer(_) => Err(HostAttestationUnavailable)
+  }
 }
 
 ///|
@@ -630,7 +648,10 @@ fn NativeLocalInitialHostAttestationSigning::sign_and_admit_original_resolution(
 fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_call(
   self : NativeLocalInitialHostAttestationSigning,
   wire : String,
-) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
+) -> Result[
+  NativeLocalInitialCheckpointCommit,
+  NativeLocalInitialHostAttestationIssue,
+] {
   match self.preparation.account.original.reviewer.original_read {
     None =>
       self.admit_verified_resolution_with_operations(
@@ -640,9 +661,9 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_in_same_c
         ),
       )
     Some((capture, _)) => {
-      if self.preparation.authenticated.binding.approval_scope
-        is SavedApproval(saved) &&
-        !physical_equal(saved.capture, capture) {
+      if self.preparation.authenticated.binding.approval_scope.capture()
+        is Some(owner) &&
+        !physical_equal(owner, capture) {
         return Err(HostAttestationUnavailable)
       }
       match capture.retain_initial_signing_journal_controls() {
@@ -672,7 +693,10 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_oper
   wire : String,
   operations~ : NativeClientJournalOperationAccess,
   write~ : @sqlite.NativeStoreWrite? = None,
-) -> Result[NativeClientRunRecord, NativeLocalInitialHostAttestationIssue] {
+) -> Result[
+  NativeLocalInitialCheckpointCommit,
+  NativeLocalInitialHostAttestationIssue,
+] {
   let reads = Some(operations.reads)
   let preparation = self.preparation
   let authenticated = preparation.authenticated
@@ -681,7 +705,7 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_oper
   let original = preparation.account.original
   let current = () => {
     if original.reviewer.original_read is Some(_) &&
-      binding.approval_scope is SavedApproval(_) {
+      binding.approval_scope is (SavedApproval(_) | PreparationApproval(_)) {
       // original_verified_resolution just completed this SAME material and
       // retained subject. The verifier/commit callbacks must reobserve real
       // physical originals and every mutable role/key/revision/cancel/use row,
@@ -743,10 +767,19 @@ fn NativeLocalInitialHostAttestationSigning::admit_verified_resolution_with_oper
       "",
     )
   }
+  if binding.approval_scope is PreparationApproval(held) {
+    return self
+      .commit_preparation_resolution(
+        held, wire, authentication, current, now, operations,
+      )
+      .map(value => PreparationAnswer(value))
+      .map_err(issue => HostAttestationJournal(issue))
+  }
   self
   .commit_verified_resolution_with_operations(
     wire, authentication, current, now, operations, write,
   )
+  .map(value => RunAnswer(value))
   .map_err(issue => HostAttestationJournal(issue))
 }
 

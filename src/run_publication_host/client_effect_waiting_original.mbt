@@ -596,10 +596,13 @@ pub fn[E] read_client_effect_checkpoint_original(
     ClientJournalDecodingIssue,
   ])? = None,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
-  read_checkpoint_locator_run(
-    authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+  read_checkpoint_owner(
+    namespace_id, authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+    before_submission,
   ).bind(selected => {
-    guard selected is Some((location, row, decoded)) else { return Ok(None) }
+    guard selected is Some(RunOwner(location, row, decoded)) else {
+      return Ok(None)
+    }
     read_selected_effect_checkpoint(
       namespace_id,
       authority_scope_cid,
@@ -619,7 +622,20 @@ pub fn[E] read_client_effect_checkpoint_original(
 }
 
 ///|
-fn[E] read_checkpoint_locator_run(
+priv enum ClientCheckpointOwner {
+  RunOwner(
+    ClientCheckpointLocator,
+    ClientJournalPhysicalRow,
+    (ClientRunJournalEncoding, String?, String?, Bool),
+  )
+  PreparationOwner(ClientPreparationOriginal)
+}
+
+///|
+/// Both index lookups select their owner from the checked record. No public
+/// ID prefix or submitted subject is sufficient to choose a Preparation.
+fn[E] read_checkpoint_owner(
+  namespace_id : String,
   authority_scope_cid : String,
   locator : ClientJournalPhysicalRow,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
@@ -629,14 +645,11 @@ fn[E] read_checkpoint_locator_run(
   ],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
-) -> Result[
-  (
-    ClientCheckpointLocator,
-    ClientJournalPhysicalRow,
-    (ClientRunJournalEncoding, String?, String?, Bool),
-  )?,
-  E,
-] {
+  before_submission : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+) -> Result[ClientCheckpointOwner?, E] {
   guard !locator.body.is_empty() &&
     locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
@@ -650,8 +663,19 @@ fn[E] read_checkpoint_locator_run(
   }
   let { request, waiting_revision, .. } = location
   let authority = client_request_authority_scope_cid(request)
-  if authority != authority_scope_cid {
-    return Ok(None)
+  guard authority == authority_scope_cid else { return Ok(None) }
+  if location.state is PreparationCheckpointLocator(_) {
+    return location
+      .read_preparation_original(
+        namespace_id,
+        authority_scope_cid,
+        locator,
+        read,
+        custody_lost,
+        fund,
+        before_submission~,
+      )
+      .map(original => original.map(value => PreparationOwner(value)))
   }
   let scope = client_request_scope_cid(request)
   let row = match read("client_runs", scope) {
@@ -663,7 +687,7 @@ fn[E] read_checkpoint_locator_run(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok(Some((location, row, decoded)))
+  Ok(Some(RunOwner(location, row, decoded)))
 }
 
 ///|
@@ -760,6 +784,7 @@ fn[E] read_closed_client_checkpoint(
     ActiveCheckpointLocator =>
       (run.checkpoint, Some((row, (run, policy, observation))))
     ArchivedCheckpointLocator(wire) => (Some(wire), None)
+    PreparationCheckpointLocator(_) => return Err(custody_lost)
   }
   guard checkpoint_wire is Some(checkpoint_wire) &&
     checkpoint_wire.length() > 0 &&

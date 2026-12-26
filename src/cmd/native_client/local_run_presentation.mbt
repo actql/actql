@@ -8,6 +8,7 @@ fn local_run_presentation_requested(child : @argparse.Matches) -> Bool {
 ///|
 priv enum LocalRunReply {
   RunHuman
+  HeldRequest
   RunRenderedHuman
   RunJson
   RunDeliveryJson(LocalResultDeliveryReply, String)
@@ -19,6 +20,18 @@ priv enum LocalRunReply {
 priv struct LocalStoppedRunReply {
   run_id : String
   wire : String
+}
+
+///|
+fn LocalCommandPreparationOriginal::local_held_request_reply(
+  self : Self,
+  record : @local_host.NativeClientSubmittedIntentRecord,
+) -> String raise ClientStop {
+  guard record.held_request() is Some(held) else {
+    stop("LocalSubmissionAcceptanceUnknown")
+  }
+  self.run_reply = Some(HeldRequest)
+  encode_request_json(held, 4096)
 }
 
 ///|
@@ -220,7 +233,8 @@ async fn LocalCommandPreparationOriginal::execute_original_run_presentation(
     child,
     selection,
   )
-  if !local_run_presentation_requested(child) {
+  if self.run_reply is Some(HeldRequest) ||
+    !local_run_presentation_requested(child) {
     return PresentedCommand(original)
   }
   let root = @decode.open_object(local_input_cursor(original)).unwrap_or_else(() => {
@@ -392,6 +406,9 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
     original_store_held~,
   )
   let json = child.flags.get("json").unwrap_or(false)
+  if preflight is RetainedPreparation(wire) {
+    return PresentedCommand(wire)
+  }
   if preflight is RetainedSubmissionRun(reply, model_recovery) {
     let reply = if original_store_held && model_recovery is Some(recovery) {
       let original = reply.original()
@@ -464,7 +481,7 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
     child,
     selection,
   )
-  if json {
+  if json || self.run_reply is Some(HeldRequest) {
     result
   } else {
     result.map_response(wire => self.prepare_human_run_reply(settings, wire))

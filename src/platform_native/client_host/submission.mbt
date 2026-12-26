@@ -117,6 +117,8 @@ struct NativeClientSubmittedIntentRecord {
   revision : Int64
   run_state_original : String?
   run_state_observation : (Int64, String?)?
+  preparation_checkpoint_cid : String?
+  preparation_checkpoint : @host.ClientPreparationCheckpoint?
   preparation_problem : (String, String)?
   cancelled_before_admission : Bool
   recorded_initial_refusal : Bool
@@ -307,6 +309,8 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     revision: row.revision,
     run_state_original: original.run_state_original,
     run_state_observation: original.run_state_observation,
+    preparation_checkpoint: None,
+    preparation_checkpoint_cid: original.preparation_checkpoint_cid,
     preparation_problem: original.preparation_problem,
     cancelled_before_admission: false,
     recorded_initial_refusal: false,
@@ -476,6 +480,8 @@ fn NativeClientRunJournal::retained_submission_with_run(
           revision: @host.client_saved_submission_revision(snapshot),
           run_state_original: decoded.run_state_original,
           run_state_observation: decoded.run_state_observation,
+          preparation_checkpoint: None,
+          preparation_checkpoint_cid: decoded.preparation_checkpoint_cid,
           preparation_problem: decoded.preparation_problem,
           cancelled_before_admission: false,
           recorded_initial_refusal: false,
@@ -527,9 +533,21 @@ fn NativeClientRunJournal::observe_submitted_request_cancellation(
     original.cancelled_before_admission {
     return Ok(original)
   }
+  let gate = if original.preparation_checkpoint_cid is Some(cid) {
+    match self.held_preparation_locked(original, cid, reads) {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
+  }
   self
   .submitted_request_cancellation(original.reference, original.intent, reads)
-  .map(is_cancelled => { ..original, cancelled_before_admission: is_cancelled, })
+  .map(is_cancelled => {
+    ..original,
+    cancelled_before_admission: is_cancelled,
+    preparation_checkpoint: gate,
+  })
 }
 
 ///|
@@ -835,6 +853,8 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
             revision: @host.client_saved_submission_revision(snapshot),
             run_state_original: original.run_state_original,
             run_state_observation: original.run_state_observation,
+            preparation_checkpoint: None,
+            preparation_checkpoint_cid: original.preparation_checkpoint_cid,
             preparation_problem: original.preparation_problem,
             cancelled_before_admission: false,
             recorded_initial_refusal: false,
@@ -961,6 +981,8 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     revision,
     run_state_original: None,
     run_state_observation: None,
+    preparation_checkpoint: None,
+    preparation_checkpoint_cid: None,
     preparation_problem: initial_problem.map(refusal => refusal.problem),
     cancelled_before_admission: false,
     recorded_initial_refusal: initial_problem is Some(_),

@@ -370,6 +370,32 @@ pub fn signed_resolution_from_verified(
 }
 
 ///|
+/// A replay may supply only the original signed pair. Compare the canonical
+/// bodies inside the already authenticated wrapper, including both proofs.
+pub fn VerifiedResolution::matches_signed_answer(
+  self : Self,
+  resolution_wire : String,
+  approval_wire : String?,
+  limits : WireLimits,
+) -> Bool {
+  guard parse_wire(self.wire, limits) is Some(wrapper) &&
+    @json.object_field(wrapper, "resolution") is Some(original) &&
+    parse_wire(resolution_wire, limits) is Some(resolution) &&
+    wire_of(original, limits) is Some(expected) &&
+    wire_of(resolution, limits) == Some(expected) else {
+    return false
+  }
+  match (@json.object_field(wrapper, "approval_evidence"), approval_wire) {
+    (None, None) => true
+    (Some(evidence), Some(wire)) =>
+      parse_wire(wire, limits) is Some(provided) &&
+      wire_of(evidence, limits) is Some(expected) &&
+      wire_of(provided, limits) == Some(expected)
+    _ => false
+  }
+}
+
+///|
 fn resolution_fields() -> Array[String] {
   [
     "version", "resolution_id", "checkpoint_id", "checkpoint_cid", "decision", "actor",

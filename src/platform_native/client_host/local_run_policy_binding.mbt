@@ -20,6 +20,7 @@ struct NativeLocalRunPolicyBinding {
   sdk_store : @local.ClientLocalRunInstallationData?
   https_write : NativeLocalConfiguredHttpsWrite?
   local_source_answer : NativeLocalSourceHostAnswer?
+  preparation_claim : NativeLocalPreparationClaim?
 }
 
 ///|
@@ -421,6 +422,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     sdk_store,
     https_write: None,
     local_source_answer: None,
+    preparation_claim: None,
   }
   let current = match (capture, https_authority) {
     (Some(_), Some(_)) => true
@@ -927,15 +929,34 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
       if !current_submission() {
         return Err(AuthorizationDenied)
       }
+      let issued_at = match
+        (self.preparation_claim, original.preparation_checkpoint) {
+        (None, None) => observed_at
+        (Some(claim), Some(selected)) if claim.lease.record == selected &&
+          claim.lease.current(@env.now().reinterpret_as_int64()) &&
+          selected.request == request &&
+          !original.cancelled_before_admission =>
+          selected.artifact.checkpoint.created_at
+        _ => return Err(Checkpoint(NeedsOriginalContinuation))
+      }
       let policy = match
-        @host.issue_client_local_run_retention_policy(self.profile, observed_at) {
+        @host.issue_client_local_run_retention_policy(self.profile, issued_at) {
         Ok(value) => value
         Err(_) => return Err(CustodyLost)
       }
       if !current_submission() {
         return Err(AuthorizationDenied)
       }
-      Ok(Pending(policy, observed_at))
+      if self.preparation_claim is Some(claim) &&
+        (
+          @publication.publication_contract_identity(policy) !=
+          claim.original.material.retention_cid ||
+          @publication.result_retention_interval_state(policy, observed_at) !=
+          Ok("available")
+        ) {
+        return Err(Checkpoint(NeedsOriginalContinuation))
+      }
+      Ok(Pending(policy, issued_at))
     },
     reads~,
   )
@@ -986,6 +1007,13 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   let current_authority = () => {
     guard current() else { return false }
+    if self.preparation_claim is Some(claim) &&
+      (
+        !claim.lease.current(@env.now().reinterpret_as_int64()) ||
+        !claim.original.current(self, true)
+      ) {
+      return false
+    }
     match source_delegation {
       None => true
       Some(original) =>
@@ -1086,6 +1114,7 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
     current_authority(),
     request_observed_at=Some(now),
     local_run_policy_original=Some(original),
+    preparation_admission=self.preparation_claim.map(claim => (claim, compiled)),
     publication_policy_originals=publication_policy,
     task_materials~,
     run_observation_originals=Some(observation),

@@ -29,7 +29,7 @@ pub fn client_installed_local_resolve(
 /// after returning the answer Read. Connection closure can then be independent.
 fn InstalledLocalRuntime::start_checkpoint_work(
   original : Self,
-  targets : Array[@installed_host.NativeLocalCheckpointSelection],
+  targets : Array[InstalledLocalCheckpointTarget],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
@@ -67,13 +67,14 @@ fn InstalledLocalRuntime::start_checkpoint_work(
 ///|
 priv enum InstalledLocalAnsweredWork {
   ModelAnswerWork(InstalledLocalSubmission)
+  PreparationAnswerWork(@installed_host.NativeLocalPreparationSelection)
   RegisteredEffectAnswerWork(@installed_host.NativeLocalCheckpointSelection)
 }
 
 ///|
 fn InstalledLocalSdkLease::start_original_checkpoint_targets(
   self : Self,
-  targets : Array[@installed_host.NativeLocalCheckpointSelection],
+  targets : Array[InstalledLocalCheckpointTarget],
   now : () -> Double,
   yield_turn : () -> @js_async.Promise[Bool],
   ports : InstalledLocalCheckpointPorts,
@@ -82,7 +83,16 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
 ) -> Result[@js_async.Promise[Unit]?, InstalledLocalRuntimeIssue] {
   start_acknowledged_checkpoint_targets(
     targets,
-    target => {
+    selected => {
+      let target = match selected {
+        AnsweredPreparation(held) => {
+          guard configured_reviewer is None && https_target is None else {
+            return Err(Adoption(Journal(AuthorizationDenied)))
+          }
+          return Ok(Some(PreparationAnswerWork(held)))
+        }
+        AnsweredRun(target) => target
+      }
       if target.checkpoint_kind() == @checkpoint.EffectSet ||
         target.checkpoint_kind() == @checkpoint.ReadAccess {
         return Ok(Some(RegisteredEffectAnswerWork(target)))
@@ -100,6 +110,15 @@ fn InstalledLocalSdkLease::start_original_checkpoint_targets(
       match work {
         ModelAnswerWork(submission) =>
           self.drive_original_model_target(submission, now, yield_turn)
+          |> ignore
+        PreparationAnswerWork(held) =>
+          self.drive_resumed_submission(
+            ReopenPreparation(held),
+            now,
+            yield_turn,
+            ports,
+            None,
+          )
           |> ignore
         RegisteredEffectAnswerWork(target) if target.checkpoint_kind() ==
           @checkpoint.ReadAccess =>

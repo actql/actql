@@ -1398,6 +1398,7 @@ pub fn client_read_node_checkpoint_review(
       return Err(denied)
     }
     let artifact = match original {
+      PreparationReview(_) => return Err(denied)
       EffectReview(effect) => {
         guard access.fund_output(
             3 * bytes.length(),
@@ -1564,6 +1565,7 @@ fn read_node_configured_checkpoint_resolution(
     close_cancelled_model=storage is None,
   ).bind(original => {
     match original {
+      Some(PreparationReview(_)) => Err(Changed)
       Some(EffectReview(effect)) =>
         Ok(@publication_host.EffectResolutionOriginal(effect))
       Some(TargetReadReview(read)) | Some(SourceReadReview(read)) =>

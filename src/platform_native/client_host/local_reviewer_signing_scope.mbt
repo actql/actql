@@ -154,7 +154,7 @@ fn NativeLocalReviewerProofMaterials::prepare_signing_scope_with_original_subjec
     principal: key.principal,
     request_cid: request,
     request_scope_cid: logical_scope,
-    run_definition_cid: Some(self.reviewer.original.run_definition_cid),
+    run_definition_cid: self.reviewer.original.run_definition_cid,
     submission_scope_cid: submission,
     subject: signing_subject,
     purpose: if host_key is Some(_) {

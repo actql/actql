@@ -190,126 +190,15 @@ fn target_read_answer(
     effect_authorization=Some(gate),
   ).unwrap()
   let signed_scope = approval_scope.unwrap_or(review.scope_cid)
-  let signature = "A".repeat(86) + "=="
-  let approval : Json = {
-    "version": Json("actql-run-scope-approval/0.1"),
-    "prepared_invocation_cid": Json(signed_scope),
-    "review_projection_cid": Json(review.review_cid),
-    "claim": Json("invocation_scope_approved"),
-    "approver": Json(reviewer.reviewer_id),
-    "approved_at": Json(dates.created_at),
-    "expires_at": Json(dates.expires_at),
-  }
-  let fields : Map[String, Json] = {
-    "version": Json("actql-checkpoint-resolution/0.1"),
-    "resolution_id": Json("answer"),
-    "checkpoint_id": Json(review.checkpoint_id),
-    "checkpoint_cid": Json(artifact.checkpoint_cid),
-    "decision": Json(if approved { "approved" } else { "rejected" }),
-    "actor": Json(reviewer.reviewer_id),
-    "decided_at": Json(dates.created_at),
-    "required_artifact_cid": Json(review.scope_cid),
-    "review_projection_cid": Json(review.review_cid),
-    "run_id": Json(inventory.run_id),
-    "run_definition_cid": Json(inventory.definition_cid),
-  }
-  let evidence = if approved {
-    // A valid proof for a different scope must not authorize this read.
-    let other = @checkpoint.seal_checkpoint(
-      { ..artifact.checkpoint, required_artifact_cid: signed_scope, },
-      limits,
-    ).unwrap()
-    let approval = @checkpoint.prepare_preflight_approval_proof(
-      other,
-      inventory.prepared_invocation_cid,
-      approval.stringify(),
-      limits,
-    ).unwrap()
-    let (wire, cid) = @checkpoint.seal_prepared_invocation_approval_proof(
-      approval,
-      reviewer.key_id,
-      signature,
-    ).unwrap()
-    if signed_scope == review.scope_cid {
-      fields["approval_evidence_cid"] = Json(cid)
-      Some(wire)
-    } else {
-      // Keep the original envelope so that only the signed scope differs.
-      guard @json.parse(wire) is Object(body) else { fail("missing envelope") }
-      body["checkpoint_cid"] = Json(artifact.checkpoint_cid)
-      let envelope = Json::object(body)
-      fields["approval_evidence_cid"] = Json(
-        client_effect_read_cid(envelope).unwrap(),
-      )
-      Some(
-        @canonical.stringify_value(
-          client_effect_read_value(envelope).unwrap(),
-          limits.max_wire_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-        ),
-      )
-    }
-  } else {
-    None
-  }
-  let proof = @checkpoint.prepare_resolution_proof(
+  let (verified, wire, evidence, signature) = checked_preflight_answer(
     artifact,
-    Json::object(fields).stringify(),
-    limits,
-  ).unwrap()
-  let wire = @checkpoint.seal_prepared_resolution_proof(
-    proof,
-    reviewer.key_id,
-    signature,
-  ).unwrap()
-  let authentication : @checkpoint.HostAuthentication = {
-    key_id: reviewer.key_id,
-    reviewer_id: reviewer.reviewer_id,
-    expected_authority_scope_cid: review.context_cid,
-    authority_context_cid: review.context_cid,
-    policy_cid: account.configuration_cid(),
-    proof_preimage: proof.preimage(),
-  }
-  let admitted = @checkpoint.admit_checkpoint_resolution(
-    artifact,
-    wire,
-    evidence,
-    authentication,
-    [reviewer],
-    dates.created_at,
-    limits,
-  ).unwrap()
-  assert_eq(
-    admitted.matches_preflight_scope(artifact, review.scope_cid),
-    !approved || signed_scope == review.scope_cid,
+    inventory.prepared_invocation_cid,
+    review.context_cid,
+    account.configuration_cid(),
+    reviewer,
+    approved,
+    signed_scope,
   )
-  let verified = @checkpoint.seal_verified_resolution(
-    admitted, "host-key", signature, limits,
-  ).unwrap()
-  assert_true(
-    @checkpoint.admit_attested_effect_resolution(
-      artifact,
-      verified.wire,
-      authentication,
-      [reviewer],
-      limits,
-    )
-    is Err(ResolutionInvalidField("kind")),
-  )
-  let restored = @checkpoint.admit_attested_effect_resolution(
-    artifact,
-    verified.wire,
-    authentication,
-    [reviewer],
-    limits,
-    preflight_scope=Some(review.scope_cid),
-  )
-  if approved && signed_scope != review.scope_cid {
-    assert_true(restored is Err(EvidenceMismatch("prepared_invocation_cid")))
-  } else {
-    assert_eq(restored.unwrap().resolution.wire, verified.wire)
-  }
   if approved && signed_scope == review.scope_cid {
     guard record.prepare_verified_answer(
         verified,

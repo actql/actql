@@ -283,14 +283,12 @@ fn local_initial_host_signing_grant_original_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  guard scope.run_definition_cid is Some(original_run_cid) else {
-    return Err(CustodyLost)
-  }
+  guard initial_checkpoint_subject(scope) else { return Err(CustodyLost) }
   let retained = { ..original, initial_issue: Some(packet), }
   host
   .check_initial_host_attestation_grant_original_locked(
     retained,
-    original_run_cid,
+    scope.run_definition_cid,
     capture=key.reviewer.original_read.map(value => value.0),
     reads~,
   )

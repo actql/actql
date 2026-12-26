@@ -1324,6 +1324,8 @@ pub fn[Reply] project_local_debug_resume_reply(String, Double, LocalDebugResumeC
 
 pub fn project_model_invocation_review(BoundModelInvocationScope, Int32, Int32, Int32, fund? : ((Int32, Int32, Int32) -> Bool)?) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
+pub fn project_preparation_review(RunEvidenceValue, String, String, String, String, String, String, String, String, Int32, Int32, Int32, (Int32, Int32, Int32) -> Bool) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+
 pub fn project_public_index_read(PublicationContract) -> Result[PublicIndexRead, DeliveryIssuanceIssue]
 
 pub fn project_publication_index_audit(PublicationContract) -> Result[PublicIndexRead, DeliveryIssuanceIssue]

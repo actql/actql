@@ -47,28 +47,8 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       Ok(indexes) => indexes
       Err(_) => return Err(Encoding)
     }
-    match
-      read_client_journal_value(
-        self.database,
-        pending.target.namespace_name,
-        pending.target.key,
-        reads,
-      ) {
-      Ok(row) if row.revision == 0L && row.body == pending.body =>
-        match
-          remove_exact_client_journal_value(
-            self.database,
-            pending.target.namespace_name,
-            pending.target.key,
-            row.revision,
-            row.body,
-            operations,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(Physical(issue))
-        }
-      Ok(_) | Err(@sqlite.NotFound) => return Err(CustodyLost)
-      Err(issue) => return Err(Physical(issue))
+    if self.remove_pending_checkpoint_locked(pending, operations) is Err(issue) {
+      return Err(issue)
     }
   }
   if previous == next {
@@ -236,4 +216,39 @@ fn NativeClientRunJournal::checkpoint_locator_by_id_locked(
     return Err(CustodyLost)
   }
   Ok(Some(location))
+}
+
+///|
+/// Remove only the exact original order row inside the answer transaction.
+fn NativeClientRunJournal::remove_pending_checkpoint_locked(
+  self : Self,
+  pending : @host.ClientJournalPhysicalMutation,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if !self.transaction_active || self.fenced {
+    return Err(CustodyLost)
+  }
+  match
+    read_client_journal_value(
+      self.database,
+      pending.target.namespace_name,
+      pending.target.key,
+      Some(operations.reads),
+    ) {
+    Ok(row) if row.revision == 0L && row.body == pending.body =>
+      match
+        remove_exact_client_journal_value(
+          self.database,
+          pending.target.namespace_name,
+          pending.target.key,
+          row.revision,
+          row.body,
+          operations,
+        ) {
+        Ok(_) => Ok(())
+        Err(issue) => return Err(Physical(issue))
+      }
+    Ok(_) | Err(@sqlite.NotFound) => return Err(CustodyLost)
+    Err(issue) => return Err(Physical(issue))
+  }
 }

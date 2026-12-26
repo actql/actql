@@ -52,6 +52,7 @@ fn NativeLocalHostConnection::expire_answered_model_review(
           }
           value
         }
+        @host.PreparationCheckpointLocator(_) => return Err(CustodyLost)
         @host.ArchivedCheckpointLocator(wire) => {
           guard location.waiting_revision < original.revision &&
             capture.prepare_model_entry_construction(

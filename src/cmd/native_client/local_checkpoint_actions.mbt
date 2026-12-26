@@ -19,6 +19,7 @@ fn local_checkpoint_action_selected(
 ///|
 priv enum LocalCommandCheckpointContinuation {
   ResumeComputation(@local_host.NativeLocalCheckpointSelection)
+  ResumePreparation(@local_host.NativeLocalPreparationSelection)
   RunRegisteredEffect
 }
 
@@ -33,6 +34,9 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
   child : @argparse.Matches,
   select : (@local_host.NativeLocalJournalCapture) -> LocalCommandConfiguration raise ClientStop,
 ) -> String raise ClientStop {
+  let preparation : Ref[
+    (LocalCommandConfiguration, @local_host.NativeLocalPreparationSelection)?,
+  ] = Ref(None)
   let computation : Ref[
     (LocalCommandConfiguration, @local_host.NativeLocalCheckpointSelection)?,
   ] = Ref(None)
@@ -59,6 +63,10 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
             capture, configuration,
           ),
         )
+      Some(ResumePreparation(selected)) => {
+        preparation.val = Some((configuration, selected))
+        PresentedCommand(body)
+      }
       Some(ResumeComputation(selected)) => {
         computation.val = Some((configuration, selected))
         PresentedCommand(body)
@@ -66,6 +74,18 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
       None => PresentedCommand(body)
     }
   })
+  if preparation.val is Some((configuration, selected)) {
+    command_preparation_result(self.close_run_observation())
+    self.reply_outcome = None
+    return self.resume_approved_preparation(
+      runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
+      configuration,
+      selected,
+      input_root,
+      operation,
+      child,
+    )
+  }
   if computation.val is Some((configuration, selected)) {
     command_preparation_result(self.close_run_observation())
     self.reply_outcome = None
@@ -102,6 +122,52 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
   }
   let settings = configuration.settings
   let id = required(child, "checkpoint-id")
+  let signer = optional(child, "signer")
+  if settings.run_file is Some(file) && configuration.run_original is Some(_) {
+    let run = configuration.run_installation(
+      file,
+      local_host_result(capture.selected_configuration_in_original_read(file)),
+    )
+    if local_host_result(
+        capture.lookup_preparation_by_id_in_original_read(
+          settings.principal,
+          settings.connection,
+          run.namespace_id,
+          id,
+        ),
+      )
+      is Some(selected) {
+      if signer is Some(_) {
+        stop("LocalConfiguredCheckpointSignerUnavailable")
+      }
+      let policy = local_registered_checkpoint_policy(capture, configuration)
+      let runtime = self.runtime.unwrap_or_else(() => {
+        stop("LocalCheckpointReadUnavailable")
+      })
+      local_host_result(
+        capture.bind_adopted_sdk_runtime_in_original_read(runtime, policy),
+      )
+      |> ignore
+      let (store, _) = self.open_admitted_run_observation_store(capture, run)
+      let (wire, pending) = command_preparation_result(
+        capture
+        .answer_preparation_in_original_read(
+          policy,
+          selected,
+          store,
+          if operation == "approve" {
+            Approve
+          } else {
+            Reject
+          },
+          Ref(false),
+        )
+        .map_err(issue => CommandSavedResolution(issue)),
+      )
+      pending_resume.val = pending.map(original => ResumePreparation(original))
+      return wire
+    }
+  }
   let lookup = local_host_result(
     capture.lookup_original_checkpoint_by_id_in_original_read(
       settings.principal,
@@ -115,7 +181,6 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
     Ok(None) => stop("LocalOriginalCheckpointUnavailable")
     Err(_) => stop("LocalCheckpointReadUnavailable")
   }
-  let signer = optional(child, "signer")
   if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
     return self.answer_model_checkpoint_in_original_read(
       capture,
@@ -564,6 +629,63 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
         run.namespace_id,
         business.scope,
         selected.run_definition_cid(),
+      ),
+    )
+  })
+}
+
+///|
+/// Resume through the ordinary computation path with the original receipt.
+/// The CLI cannot supply input, a new nonce or a second preparation attempt.
+async fn LocalCommandPreparationOriginal::resume_approved_preparation(
+  self : Self,
+  runtime : LocalPackagedRuntime,
+  configuration : LocalCommandConfiguration,
+  selected : @local_host.NativeLocalPreparationSelection,
+  input_root : String,
+  operation : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  self.present_command((host, capture) => {
+    guard self.inner_library is Some(crypto) &&
+      self.host is Some(physical) &&
+      self.pair is Some(pair) &&
+      self.publication_entrance is Some(_) else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    let settings = configuration.settings
+    let (run, _) = local_original_model_store_selection(capture, configuration)
+    let approved = local_host_result(
+      capture.read_preparation_resume_input_in_original_read(
+        selected,
+        settings.principal,
+        settings.connection,
+        run.namespace_id,
+      ),
+    )
+    let sqlite = physical
+      .borrow_local_host_sqlite(pair)
+      .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
+    let business = self.prepare_business_submission(
+      host,
+      capture,
+      configuration,
+      runtime,
+      input_root,
+      operation,
+      child,
+      resumed_input=Some(approved.submitted()),
+    )
+    PresentedCommand(
+      local_submission_start(
+        host,
+        settings,
+        crypto,
+        sqlite,
+        business.environment,
+        child,
+        business,
+        approved_preparation=Some(approved),
       ),
     )
   })

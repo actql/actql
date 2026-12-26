@@ -23,7 +23,7 @@ test "Reviewer proof snapshot reads the exact original journal without changing 
     artifact.checkpoint_cid,
   ).unwrap()
   assert_eq(original.artifact, artifact)
-  assert_eq(original.state.status, @publication.WaitingCheckpoint)
+  assert_eq(original.state.unwrap().status, @publication.WaitingCheckpoint)
   assert_false(original.cancellation_requested)
   assert_eq(original.reported_unknown_effect_count, 0)
   reviewer_proof_same_row(
@@ -193,7 +193,7 @@ test "closed Reviewer snapshot does not consume the next actual COMMIT failure" 
     artifact.checkpoint_cid,
   ).unwrap()
   assert_eq(snapshot.artifact, artifact)
-  assert_eq(snapshot.state.status, @publication.WaitingCheckpoint)
+  assert_eq(snapshot.state.unwrap().status, @publication.WaitingCheckpoint)
   assert_true(
     host.journal.transaction(() => Ok(())) is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, false),

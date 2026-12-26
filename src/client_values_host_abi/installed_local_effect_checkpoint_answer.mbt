@@ -44,6 +44,37 @@ pub fn client_installed_local_sign_effect_checkpoint(
         Err(issue) => return Err(issue)
       }
       let (principal, connection) = policy.subjects()
+      match
+        journal.lookup_preparation_by_id_in_original_read(
+          principal,
+          connection,
+          installation.namespace_id,
+          checkpoint_id,
+        ) {
+        Err(issue) => return Err(Adoption(issue))
+        Ok(None) => ()
+        Ok(Some(selected)) => {
+          if selected.checkpoint_cid() != checkpoint_cid {
+            return Err(Adoption(CustodyLost))
+          }
+          return work.with_store(original, runtime, journal, installation, store => {
+            journal
+            .sign_preparation_checkpoint_in_original_read(
+              policy, selected, store, approve,
+            )
+            .map(wires => {
+              checkpointCid: checkpoint_cid,
+              resolutionWire: wires.0,
+              approvalEvidenceWire: wires.1,
+            })
+            .map_err(issue => {
+              installed_saved_effect_answer_issue(
+                SavedEffectAnswerSigning(issue),
+              )
+            })
+          })
+        }
+      }
       let selected = journal
         .lookup_original_checkpoint_by_id_in_original_read(
           principal, connection, checkpoint_id, now,
@@ -149,7 +180,7 @@ fn installed_saved_effect_reply(
   match result {
     SavedEffectAnswered(wire) => { wire, target: None, }
     SavedEffectApprovedForDispatch(wire, target) =>
-      { wire, target: Some(target), }
+      { wire, target: Some(AnsweredRun(target)), }
     SavedEffectReviewerRejected =>
       refused_installed_model_checkpoint_answer(
         checkpoint_cid, "ResolutionAuthenticationFailed",

@@ -98,7 +98,8 @@ pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(
               "{\"kind\":\"unknown\",\"reason\":\"request_store_unavailable\"}",
             )
           Ok(None) => Ok("{\"kind\":\"not_found\"}")
-          Ok(Some((definition_cid, expires_at))) => {
+          Ok(Some(HeldOriginal(held))) => Ok(held.stringify())
+          Ok(Some(AdmittedOriginal(definition_cid, expires_at))) => {
             let answer : Json = {
               "kind": "found",
               "requestId": request_id,
@@ -119,6 +120,12 @@ pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(
 }
 
 ///|
+priv enum NativeLocalRequestObservation {
+  AdmittedOriginal(String, String)
+  HeldOriginal(Json)
+}
+
+///|
 fn NativeClientRunJournal::lookup_original_request_deadline_locked(
   self : Self,
   epoch : NativeClientEpochAuthority,
@@ -127,7 +134,7 @@ fn NativeClientRunJournal::lookup_original_request_deadline_locked(
   scope : String,
   principal : String,
   request_id : String,
-) -> Result[(String, String)?, NativeClientRunJournalIssue] {
+) -> Result[NativeLocalRequestObservation?, NativeClientRunJournalIssue] {
   fn read(
     table : String,
     key : String,
@@ -157,7 +164,41 @@ fn NativeClientRunJournal::lookup_original_request_deadline_locked(
       before_run,
       NativeClientRunJournalIssue::CustodyLost,
       expected_intent=intent,
-    )
+    ).bind(answer => {
+      if answer is Some((cid, until)) {
+        return Ok(Some(AdmittedOriginal(cid, until)))
+      }
+      guard @host.client_request_preparation_id(scope, id)
+        is Some(checkpoint_id) else {
+        return Ok(None)
+      }
+      self
+      .read_preparation_original_locked(
+        namespace_id,
+        scope,
+        checkpoint_id,
+        Some(reads),
+      )
+      .bind(original => {
+        guard original is Some(saved) else { return Ok(None) }
+        guard @host.client_request_caller_id(saved.record.request) == id &&
+          intent
+          .map(expected => {
+            @host.client_submitted_intent_cid(saved.submission.intent) ==
+            expected
+          })
+          .unwrap_or(true) &&
+          @values.epoch_milliseconds_timestamp(
+            @env.now().reinterpret_as_int64(),
+          )
+          is Some(at) &&
+          saved.record.held_request(at, saved.cancelled, lookup_id=request_id)
+          is Some(held) else {
+          return Err(CustodyLost)
+        }
+        Ok(Some(HeldOriginal(held)))
+      })
+    })
   }
   if @publication.valid_contract_cid(request_id) {
     match inspect(request_id, None) {

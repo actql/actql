@@ -339,6 +339,7 @@ fn installed_local_recorded_submission_projection(
         scope,
       ).map_err(_ => "ClientHostFailure")
     }
+    HeldPreparation => installed_local_held_outcome(ref_json, record)
     AwaitingAdmission =>
       Ok({
         "kind": "preparing",

@@ -1,7 +1,9 @@
 import test from 'node:test';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setImmediate as nextTurn, setTimeout as delay} from 'node:timers/promises';
@@ -9,8 +11,10 @@ import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {realpathSync} from 'node:fs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
-import {open} from '../../packages/node/index.mjs';
-import {adoptNativeLocalForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
+import {connect, open} from '../../packages/node/index.mjs';
+import {getSubmissionOutcome, RequestHeld} from '../../packages/sdk/index.mjs';
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../scripts/fixtures/native-local-adoption.mjs';
 const program = (n: number) => ({version:'actql/0.1',id:'custody-public',stages:[{id:'main',inputs:{},
   steps:[{as:'v',values:{schema:{x:{type:'number',nullable:false}},rows:[{x:n}]}}],
   results:{rows:{from:'v',fields:['x']}}}],results:{answer:{from:{stage:'main',result:'rows'}}}});
@@ -352,4 +356,172 @@ test('cold Explanation refuses foreign Facts and bounds the physical read before
   assert.deepEqual(await reopened.explain(), expected);
   assert.deepEqual(await reopened.result('answer').all(), [{x: 7}]);
   assert.deepEqual(savedRows.all(), originals);
+});
+
+
+test('a signed preparation admits only the saved attempt across processes', async t => {
+  const root = realpathSync(await mkdtemp(join(tmpdir(), 'actql-run-scope-')));
+  const directory = join(root, 'install');
+  t.after(() => rm(root, {recursive: true, force: true}));
+  await adoptValuesHost(directory, {resultNames: ['answer'], signedPreparation: true});
+  let starts = 0;
+  const db = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, authorization: {observe(event) {
+      if (event === 'physical_start_reserved') starts++;
+    }}}});
+  t.after(() => db.close());
+  const counts = () => {
+    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const facts = journal.prepare(`SELECT COUNT(*) AS runs,
+        COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatch,
+        COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS physical
+        FROM actql_records WHERE namespace = 'client_runs'`).get();
+      return {...facts, starts};
+    } finally {journal.close();}
+  };
+  const requestId = 'signed-preparation';
+  const input = program(17);
+  const before = {runs: 0, dispatch: 0, physical: 0, starts: 0};
+  const submitted = await db.start(input, {requestId, attemptId: 'original-preparation'}).then(
+    () => assert.fail('no Run before a confirmed resolution'), error => {
+      if (error instanceof RequestHeld) return getSubmissionOutcome(error);
+      throw error;
+    });
+  assert.equal(submitted?.kind, 'held');
+  const {submissionRef, held} = submitted;
+  assert.equal(held.requestId, submissionRef.nonce);
+  assert.equal(held.state, 'waiting_checkpoint');
+  assert.equal(held.prepareAttemptId, 'original-preparation');
+  assert.equal(held.checkpoint?.kind, 'run_scope');
+  assert.equal('ref' in held, false);
+  assert.deepEqual(counts(), before);
+  const lookup = await db.lookupSubmission(submissionRef);
+  assert.equal(lookup.kind, 'held');
+  assert.deepEqual(lookup.held, held);
+  assert.deepEqual(await db.lookupRequest(requestId), {...held, requestId});
+  const {items} = await db.checkpoints({checkpointId: held.checkpoint.checkpointId});
+  assert.equal(items.length, 1);
+  assert.equal(items[0].checkpointCid, held.checkpoint.checkpointCid);
+  assert.deepEqual(counts(), before);
+  const review = await db.reviewCheckpoint(items[0]);
+  assert.equal(review.checkpointCid, held.checkpoint.checkpointCid);
+  assert.equal(review.artifactCid, items[0].reviewProjectionCid);
+  assert.deepEqual(counts(), before);
+  const answer = await db.approve(items[0].checkpointId);
+  assert.deepEqual(answer.results.map(result => result.status), ['committed']);
+  const signed = answer.signed[0];
+  const resolution = JSON.parse(signed.resolutionWire);
+  assert.equal(resolution.prepare_attempt_id, held.prepareAttemptId);
+  assert.equal(resolution.run_id, undefined);
+  assert.equal(resolution.run_definition_cid, undefined);
+  assert.equal(resolution.checkpoint_cid, held.checkpoint.checkpointCid);
+  assert.equal(JSON.parse(signed.approvalEvidenceWire).compatibility_approval.prepared_invocation_cid,
+    resolution.required_artifact_cid);
+  const signal = AbortSignal.timeout(20_000);
+  let accepted = await db.lookupSubmission(submissionRef, {signal});
+  while (accepted.kind === 'held' && accepted.held.state === 'resuming' && !signal.aborted) {
+    await delay(30, undefined, {signal});
+    accepted = await db.lookupSubmission(submissionRef, {signal});
+  }
+  assert.equal(accepted.kind, 'ready');
+  assert.deepEqual(accepted.submissionRef, submissionRef);
+  const ref = accepted.admission.ref;
+  const run = await db.attach(ref, {signal});
+  assert.equal((await run.wait({signal})).status, 'succeeded');
+  assert.deepEqual(await run.result('answer').all(), [{x: 17}]);
+  const byName = await db.lookupRequest(requestId);
+  assert.equal(byName.kind, 'found');
+  assert.deepEqual(byName.ref, ref);
+  assert.deepEqual((await db.checkpoints()).items, []);
+  const once = {runs: 1, dispatch: 1, physical: 1, starts: 1};
+  assert.deepEqual(counts(), once);
+  await db.close();
+  const originals = () => {
+    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
+        WHERE namespace IN ('client_local_grant_originals', 'client_local_signing_result_originals',
+          'client_local_signing_candidate_originals', 'client_checkpoint_id_index', 'client_runs')
+        ORDER BY namespace, record_key`).all();
+    } finally {journal.close();}
+  };
+  const beforeReplay = originals();
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  await writeFile(join(root, 'run.json'), canonicalJson(ref), {flag: 'wx', mode: 0o600});
+  await writeFile(join(root, 'submission.json'), canonicalJson(submissionRef), {flag: 'wx', mode: 0o600});
+  const runtime = await nativeLocalAdoptionRuntimeForTest();
+  const observed = await promisify(execFile)(cli, ['--mode', 'local', '--config-root',
+    join(directory, 'source'), '--config-file', 'config.json', '--input-root', root,
+    'status', '--ref-file', 'run.json', '--submission-ref-file', 'submission.json', '--json'],
+  {cwd: root, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: 15_000});
+  const status = JSON.parse(observed.stdout);
+  assert.deepEqual(status.ref, ref);
+  assert.deepEqual(status.submissionRef, submissionRef);
+  assert.equal(status.state.status, 'succeeded');
+  assert.equal(beforeReplay.filter(row => row.namespace === 'client_local_grant_originals').length, 3);
+  const {stdout} = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import {connect} from ${JSON.stringify(new URL('../../packages/node/index.mjs', import.meta.url).href)};
+    const [directory, body] = process.argv.slice(1);
+    const {ref, submissionRef, signed} = JSON.parse(body);
+    let starts = 0;
+    const db = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, authorization: {observe(event) {
+        if (event === 'physical_start_reserved') starts++;
+      }}}});
+    try {
+      const before = await db.lookupSubmission(submissionRef);
+      assert.equal(before.kind, 'ready');
+      assert.deepEqual(before.admission.ref, ref);
+      const replay = await db.resolveCheckpoints([signed]);
+      assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+      const run = await db.attach(ref);
+      assert.equal((await run.status()).status, 'succeeded');
+      assert.deepEqual(await run.result('answer').all(), [{x: 17}]);
+    } finally {await db.close();}
+    console.log(JSON.stringify({pid: process.pid, starts}));
+  `, directory, JSON.stringify({ref, submissionRef, signed})], {timeout: 30_000});
+  const replay = JSON.parse(stdout);
+  assert.notEqual(replay.pid, process.pid);
+  assert.equal(replay.starts, 0);
+  assert.deepEqual(counts(), once);
+  assert.deepEqual(originals(), beforeReplay);
+  const other = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, authorization: {observe(event) {
+      if (event === 'physical_start_reserved') starts++;
+    }}}});
+  try {
+    const refusal = await other.start(input, {requestId: 'refuse-preparation',
+      attemptId: 'other-preparation'}).then(() => assert.fail('a new attempt requires its own answer'),
+      error => {
+        if (error instanceof RequestHeld) return getSubmissionOutcome(error);
+        throw error;
+      });
+    assert.equal(refusal?.kind, 'held');
+    const checkpoint = refusal.held.checkpoint;
+    assert(checkpoint && checkpoint.checkpointCid !== signed.checkpointCid);
+    const waiting = originals();
+    const wrong = await other.resolveCheckpoints([{...signed, checkpointCid: checkpoint.checkpointCid,
+      resolutionWire: canonicalJson({...resolution, checkpoint_id: checkpoint.checkpointId,
+        checkpoint_cid: checkpoint.checkpointCid})}]);
+    assert.deepEqual(wrong.results.map(result => result.status), ['invalid']);
+    assert.deepEqual(originals(), waiting);
+    assert.deepEqual(counts(), once);
+    const rejected = await other.reject(checkpoint.checkpointId);
+    assert.deepEqual(rejected.results.map(result => result.status), ['committed']);
+    const ended = await other.lookupSubmission(refusal.submissionRef);
+    assert.equal(ended.kind, 'held');
+    assert.equal(ended.held.state, 'ended');
+    assert.equal(ended.held.endReason, 'rejected');
+    const final = originals();
+    const repeated = await other.resolveCheckpoints(rejected.signed);
+    assert.deepEqual(repeated.results.map(result => result.status), ['duplicate']);
+    assert.deepEqual(originals(), final);
+    assert.deepEqual((await other.checkpoints()).items, []);
+    assert.deepEqual(counts(), once);
+  } finally {await other.close();}
+  t.diagnostic(JSON.stringify({sameRun: true, starts, replayStarts: replay.starts,
+    sdkPid: process.pid, replayPid: replay.pid}));
 });

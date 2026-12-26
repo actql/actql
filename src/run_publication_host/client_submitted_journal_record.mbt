@@ -10,6 +10,8 @@ pub(all) struct ClientSubmittedJournalEncoding {
   // Original public observation counter/key, separate from SQL/control CAS.
   // None is historical absence, not a newly issued zero-counter row.
   run_state_observation : (Int64, String?)?
+  // Pins a held Preparation to the original locator until the Ready CAS.
+  preparation_checkpoint_cid : String?
   // An existing accepted preparation terminal; never a Run admission.
   preparation_problem : (String, String)?
   restart_cid : String?
@@ -108,9 +110,9 @@ fn decode_client_submitted_journal_row_profile(
   if observed {
     for
       key in [
-        "phase", "preparation_problem_classification", "preparation_problem_code",
-        "reference", "restart_cid", "run_admission", "run_state_key", "run_state_original",
-        "version",
+        "phase", "preparation_checkpoint_cid", "preparation_problem_classification",
+        "preparation_problem_code", "reference", "restart_cid", "run_admission",
+        "run_state_key", "run_state_original", "version",
       ] {
       if @decode.lookup(object, key) is Some(value) &&
         @decode.text(value) is Ok(text) {
@@ -202,6 +204,7 @@ fn decode_client_submitted_journal_row_profile(
     }
     _ => return Err(CustodyLost)
   }
+  let preparation_checkpoint_cid = text("preparation_checkpoint_cid")
   let preparation_problem = match
     (
       @decode.lookup(object, "preparation_problem_code"),
@@ -223,6 +226,8 @@ fn decode_client_submitted_journal_row_profile(
   }
   let expected_phase = if run_admission is Some(_) {
     "ready"
+  } else if preparation_checkpoint_cid is Some(_) {
+    "held"
   } else if preparation_problem is Some(_) {
     "preparation_failed"
   } else {
@@ -239,6 +244,7 @@ fn decode_client_submitted_journal_row_profile(
       run_admission~,
       run_state_original~,
       run_state_observation~,
+      preparation_checkpoint_cid~,
       preparation_problem~,
       restart_cid~,
       // Canonical comparison belongs to the SAME enclosing codec lifetime,
@@ -258,6 +264,7 @@ fn decode_client_submitted_journal_row_profile(
             run_admission,
             run_state_original,
             run_state_observation,
+            preparation_checkpoint_cid,
             preparation_problem,
             restart_cid,
           },
@@ -439,9 +446,9 @@ fn open_client_submitted_journal_row(
     })
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
-      "intent", "phase", "preparation_problem_classification", "preparation_problem_code",
-      "reference", "restart_cid", "run_admission", "run_state_key", "run_state_original",
-      "run_state_revision", "version",
+      "intent", "phase", "preparation_checkpoint_cid", "preparation_problem_classification",
+      "preparation_problem_code", "reference", "restart_cid", "run_admission", "run_state_key",
+      "run_state_original", "run_state_revision", "version",
     ])
     is Ok(object) else {
     return Err(CustodyLost)

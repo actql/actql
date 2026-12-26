@@ -238,7 +238,7 @@ fn read_native_model_checkpoint_holding(
   NativeClientRunJournalIssue,
 ] {
   read
-  .read_model_waiting_holdings(artifact, crypto, key, fund_physical)
+  .read_invocation_waiting_holdings(artifact, crypto, key, fund_physical)
   .map_err(issue => PublicationObservation(issue))
   .bind(pair => {
     let (continuation, review) = pair

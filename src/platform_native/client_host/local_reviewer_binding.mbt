@@ -17,7 +17,7 @@ struct NativeLocalEffectReviewerBinding {
   connection : String
   reference : NativeClientSubmissionReference
   request : @host.ClientRequestIdentity
-  original : NativeClientOriginalCheckpointMetadata
+  original : NativeLocalReviewerOriginal
   approval_scope : NativeLocalOriginalEffectApprovalScope
   installed : NativeLocalInstalledEffectReviewer
   now : () -> Double
@@ -334,6 +334,19 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
   NativeLocalEffectReviewerBindingIssue,
 ] {
   let kind = match approval_scope {
+    PreparationApproval(original) => {
+      guard original.active(now()) &&
+        original.context.request == request &&
+        original.selection.reference.original.wire == reference.original.wire &&
+        original.context.principal == principal &&
+        original.context.connection == connection &&
+        original.context.reviewer.key_id == installed.reviewer.key_id &&
+        original.context.reviewer.reviewer_id == installed.reviewer.reviewer_id &&
+        installed.initial_original is Some(_) else {
+        return Err(ReviewerUnavailable)
+      }
+      @checkpoint.RunScope
+    }
     ModelApproval(_) => @checkpoint.ModelInvocation
     SavedApproval(saved) if saved.target_original is Some(target) => {
       guard target.reviewer.reviewer_id == installed.reviewer.reviewer_id &&
@@ -345,7 +358,9 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
     }
     _ => @checkpoint.EffectSet
   }
-  let installed = if kind == @checkpoint.ReadAccess &&
+  let installed = if (
+      kind == @checkpoint.ReadAccess || kind == @checkpoint.RunScope
+    ) &&
     installed.checkpoint_kind == @checkpoint.EffectSet {
     NativeLocalInstalledEffectReviewer::{ ..installed, checkpoint_kind: kind, }
   } else {
@@ -356,34 +371,38 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
     !installed.current() {
     return Err(ReviewerUnavailable)
   }
-  let capture = match approval_scope {
-    ModelApproval(model) => Some(model.capture)
-    SavedApproval(saved) if installed.https_account is Some(_) =>
-      Some(saved.capture)
-    _ => None
-  }
-  let observed = if capture is Some(capture) {
-    capture.lookup_submitted_checkpoint_metadata_in_original_read(
-      principal,
-      connection,
-      reference,
-      request,
-      now(),
-    )
+  let original = if approval_scope is PreparationApproval(held) {
+    held.reviewer_original()
   } else {
-    self.lookup_submitted_checkpoint_metadata(
-      crypto,
-      principal,
-      connection,
-      reference,
-      request,
-      now(),
-    )
-  }
-  let original = match observed {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(ReviewerUnavailable)
-    Err(issue) => return Err(ReviewerOriginal(issue))
+    let capture = match approval_scope {
+      ModelApproval(model) => Some(model.capture)
+      SavedApproval(saved) if installed.https_account is Some(_) =>
+        Some(saved.capture)
+      _ => None
+    }
+    let observed = if capture is Some(capture) {
+      capture.lookup_submitted_checkpoint_metadata_in_original_read(
+        principal,
+        connection,
+        reference,
+        request,
+        now(),
+      )
+    } else {
+      self.lookup_submitted_checkpoint_metadata(
+        crypto,
+        principal,
+        connection,
+        reference,
+        request,
+        now(),
+      )
+    }
+    match observed {
+      Ok(Some(value)) => value.reviewer_original()
+      Ok(None) => return Err(ReviewerUnavailable)
+      Err(issue) => return Err(ReviewerOriginal(issue))
+    }
   }
   let binding : NativeLocalEffectReviewerBinding = {
     host: self,
@@ -423,6 +442,9 @@ fn NativeLocalEffectReviewerBinding::original_current(
     original.check_callback_current() is Err(_) {
     return false
   }
+  if self.approval_scope is PreparationApproval(held) {
+    return held.active(now) && self.original_snapshot() is Ok(_)
+  }
   if self.approval_scope.capture() is Some(capture) {
     // The clock is a callback; enter the actual current Read only AFTER it.
     // The same typed query route retains invalidation and SQL return duties.
@@ -450,7 +472,7 @@ fn NativeLocalEffectReviewerBinding::original_current(
       }) {
       Ok(Ok(Some(value))) =>
         value.checkpoint_cid == self.original.checkpoint_cid &&
-        value.run_definition_cid == self.original.run_definition_cid
+        Some(value.run_definition_cid) == self.original.run_definition_cid
       _ => false
     }
   }
@@ -465,7 +487,7 @@ fn NativeLocalEffectReviewerBinding::original_current(
     ) {
     Ok(Some(value)) =>
       value.checkpoint_cid == self.original.checkpoint_cid &&
-      value.run_definition_cid == self.original.run_definition_cid
+      Some(value.run_definition_cid) == self.original.run_definition_cid
     _ => false
   }
 }

@@ -170,6 +170,12 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   prepared : @host.PreparedClientProgram,
   selection : NativeLocalCompiledRunSelection,
   ports : NativeLocalCompiledRunPorts[Failure],
+  hold : (
+    @host.ClientCompiledRun,
+    @publication.PublicationContract,
+    String,
+    @checkpoint.ReviewerAuthority,
+  ) -> Result[Unit, Failure],
   resident : Bool,
   allow_source_delegation~ : Bool = false,
   file~ : NativeLocalFileRun? = None,
@@ -229,6 +235,7 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         RetentionUnavailable => return Err((ports.refuse)(RetentionUnavailable))
       }
   }
+  let mut waiting = None
   // An explicit Values realization decision is independent of Run control.
   // Accounts with no matching realization entry retain ordinary Run admission.
   if reopened is None &&
@@ -261,8 +268,18 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
         Some(@authorization.DELEGATION_REJECTED_CODE)
       Ok(@authorization.Delegate(_)) if delegated is PermitRun => None
       Ok(@authorization.Allow(_) | @authorization.Deny(NoMatch)) => None
-      Ok(@authorization.Delegate(_)) =>
-        Some(@authorization.DELEGATION_UNAVAILABLE_CODE)
+      Ok(@authorization.Delegate(_)) => {
+        waiting = self.preflight_reviewer(
+          policy.principal,
+          policy.connection,
+          kind=@checkpoint.RunScope,
+        )
+        if waiting is Some(_) {
+          None
+        } else {
+          Some(@authorization.DELEGATION_UNAVAILABLE_CODE)
+        }
+      }
       Ok(@authorization.Deny(reason)) =>
         Some(@authorization.deny_reason_error_code(reason))
       Err(issue) => return Err((ports.refuse)(ConfigurationPreparation(issue)))
@@ -314,6 +331,22 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
   if selection.result_policy is OrdinaryValues(_, _) &&
     @host.client_compiled_run_serialization(compiled) is Some(_) {
     return Err((ports.refuse)(ResultPolicyUnavailable))
+  }
+  if policy.preparation_claim is Some(claim) {
+    guard reopened is None &&
+      waiting == Some(claim.lease.record.reviewer) &&
+      claim.lease.current(@env.now().reinterpret_as_int64()) &&
+      claim.original.material.matches_compilation(
+        compiled, retention, issued_at,
+      ) else {
+      return Err(
+        (ports.refuse)(
+          Acceptance(Journal(Checkpoint(NeedsOriginalContinuation))),
+        ),
+      )
+    }
+  } else if waiting is Some(reviewer) {
+    return hold(compiled, retention, issued_at, reviewer).map(_ => None)
   }
   let definition = match reopened {
     Some((original, _)) => {
@@ -596,12 +629,64 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   } else {
     None
   }
+  // The answer Read has returned. Keep the reopened Store under the same
+  // caller-owned close path as the ordinary first publication.
+  let (admitting, opened) = if selection.original.preparation_checkpoint_cid
+    is Some(_) {
+    guard result_policy is OrdinaryValues(_, _) &&
+      special is None &&
+      delegation is None &&
+      !resident_model_source else {
+      return Err(
+        (compiled_ports.refuse)(Acceptance(Journal(AuthorizationDenied))),
+      )
+    }
+    let pair = match (ports.open_store)() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let claim = match self.claim_preparation(policy, selection, pair.1) {
+      Ok(value) => value
+      Err(issue) => return Err((compiled_ports.refuse)(Acceptance(issue)))
+    }
+    let authoring = match ports.authoring_evidence(prepared) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard @publication.run_evidence_value_identity(authoring) ==
+      claim.original.material.authoring_cid else {
+      return Err((compiled_ports.refuse)(Acceptance(Journal(ChangedIntent))))
+    }
+    ({ ..policy, preparation_claim: Some(claim), }, Some(pair))
+  } else {
+    (policy, None)
+  }
   let original = match
     self.prepare_original_compiled_admission(
-      policy,
+      admitting,
       prepared,
       compiled_selection,
       compiled_ports,
+      (compiled, retention, at, reviewer) => {
+        ports
+        .authoring_evidence(prepared)
+        .bind(authoring => {
+          (ports.open_store)().bind(pair => {
+            self
+            .hold_run_preparation(
+              policy,
+              compiled_selection,
+              compiled,
+              retention,
+              authoring,
+              at,
+              reviewer,
+              pair.1,
+            )
+            .map_err(issue => (compiled_ports.refuse)(Acceptance(issue)))
+          })
+        })
+      },
       resident is Some(_) || resident_model_source,
       file~,
       allow_source_delegation=delegation is Some(_),
@@ -641,7 +726,7 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   }
   let (run, accepted) = match
     self.accept_original_compiled_admission(
-      policy,
+      admitting,
       compiled_selection,
       compiled_ports,
       original,
@@ -662,7 +747,12 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       accepted,
       selection,
       ports.selection_current,
-      ports.open_store,
+      () => {
+        match opened {
+          Some(pair) => Ok(pair)
+          None => (ports.open_store)()
+        }
+      },
       (operation, store) => {
         if ports.before_publisher is Some(check) && check() is Err(issue) {
           return Err(issue)

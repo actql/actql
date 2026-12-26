@@ -508,6 +508,7 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
               selection_current: None,
               refuse: issue => issue,
             },
+            (_, _, _, _) => abort("Expired Run must not open a Checkpoint"),
             false,
           )
           is Err(RetentionUnavailable),

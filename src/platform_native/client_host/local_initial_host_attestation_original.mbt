@@ -4,7 +4,7 @@
 fn NativeLocalHostConnection::check_initial_host_attestation_grant_original_locked(
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  expected_run : String,
+  expected_run : String?,
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {

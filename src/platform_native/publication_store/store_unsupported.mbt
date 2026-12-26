@@ -987,7 +987,7 @@ pub fn NativePublicationRead::read_model_captured_input(
 }
 
 ///|
-pub fn NativePublicationRead::read_model_waiting_holdings(
+pub fn NativePublicationRead::read_invocation_waiting_holdings(
   _self : NativePublicationRead,
   _artifact : @checkpoint.SealedCheckpoint,
   _crypto : @signature.Library,
@@ -1064,7 +1064,7 @@ pub fn Store::stage_model_captured_input_in_journal_write(
 }
 
 ///|
-pub fn Store::stage_model_waiting_holdings_in_journal_write(
+pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   _self : Store,
   _write : @sqlite.NativeStoreWrite,
   _artifact : @checkpoint.SealedCheckpoint,
@@ -1106,7 +1106,7 @@ pub fn NativePublicationRead::read_checkpoint_review_holding(
 }
 
 ///|
-pub fn NativePublicationRead::read_model_checkpoint_continuation(
+pub fn NativePublicationRead::read_invocation_checkpoint_continuation(
   _self : Self,
   _artifact : @checkpoint.SealedCheckpoint,
   _crypto : @signature.Library,

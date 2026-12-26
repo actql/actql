@@ -648,8 +648,12 @@ fn[T] NativeLocalEffectResumeOriginal::with_approved_effect_read(
       .bind(result => result)
     }
     Some(ResidentSigningSubject(_)) => work()
-    Some(ModelSigningSubject(_) | TargetSigningSubject(_, _)) | None =>
-      Err(HostAttestationUnavailable)
+    Some(
+      ModelSigningSubject(_)
+      | TargetSigningSubject(_, _)
+      | PreparationSigningSubject(_),
+    )
+    | None => Err(HostAttestationUnavailable)
   }
 }
 

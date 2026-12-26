@@ -441,6 +441,7 @@ test "authenticated name precedence never borrows the proposed reference" {
     run_state_original: None,
     run_state_observation: None,
     preparation_problem: None,
+    preparation_checkpoint_cid: None,
     restart_cid: None,
   }
   for mode in 0..<6 {

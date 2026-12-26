@@ -323,6 +323,10 @@ fn NativeClientRunJournal::accept_original_submitted_run(
   publication_policy_originals~ : String? = None,
   task_materials~ : (String, ArrayView[(String, Bytes)])? = None,
   local_run_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
+  preparation_admission~ : (
+    NativeLocalPreparationClaim,
+    @host.ClientCompiledRun,
+  )? = None,
   run_observation_originals~ : @host.ClientRunObservationOriginals? = None,
   run_plan_original~ : NativeClientCapturedRunPlan? = None,
   source_delegation~ : @host.ClientSourceDelegationOriginal? = None,
@@ -476,7 +480,22 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           Err(issue) => return Err(Physical(issue))
         }
       }
-      let before = if original.run_admission is Some(_) {
+      match (original.preparation_checkpoint, preparation_admission) {
+        (None, None) if original.preparation_checkpoint_cid is None => ()
+        (Some(selected), Some((claim, _))) if selected == claim.lease.record &&
+          selected.request == request &&
+          original.run_admission is None &&
+          original.preparation_checkpoint_cid ==
+          Some(selected.artifact.checkpoint_cid) &&
+          local_run_policy_original is Some(_) &&
+          current_fence is Some(_) &&
+          effect_material_originals is None &&
+          !original.cancelled_before_admission => ()
+        _ => return Err(Checkpoint(NeedsOriginalContinuation))
+      }
+      let before = if original.preparation_checkpoint_cid is Some(_) {
+        "held"
+      } else if original.run_admission is Some(_) {
         "ready"
       } else if original.preparation_problem is Some(_) {
         "preparation_failed"
@@ -820,11 +839,24 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           Err(issue) => return Err(Physical(issue))
         }
       }
+      if preparation_admission is Some((claim, compiled)) {
+        if self.complete_preparation_locked(
+            claim, original, compiled, definition, operations,
+          )
+          is Err(issue) {
+          return Err(issue)
+        }
+        if current_fence is Some(current) && !current() {
+          return Err(AuthorizationDenied)
+        }
+      }
       self.invalidate_operation_submission()
       apply_client_journal_mutation(self.database, ready, operations)
       .map(revision => {
         ..original,
         run_admission: Some(run_admission),
+        preparation_checkpoint: None,
+        preparation_checkpoint_cid: None,
         run_state_observation: match observation {
           InitializeSavedObservation => Some((0L, None))
           WithoutSavedObservation => None

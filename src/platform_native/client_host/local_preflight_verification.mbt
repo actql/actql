@@ -213,10 +213,9 @@ fn NativeLocalJournalCapture::preflight_verification(
 }
 
 ///|
-fn NativeLocalPreflightVerification::verify_approval(
+fn NativeLocalPreflightVerification::verified_resolution(
   self : Self,
-  intent : String?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
+) -> Result[@checkpoint.VerifiedResolution, NativeLocalAdoptionIssue] {
   let verified = match
     @effect_resolution.admit_native_effect_resolution(
       self.crypto,
@@ -232,11 +231,25 @@ fn NativeLocalPreflightVerification::verify_approval(
     Ok(value) => value
     Err(issue) => return Err(Journal(Checkpoint(Signature(issue))))
   }
+  guard verified.resolution_cid == self.resolution &&
+    verified.checkpoint_cid == self.artifact.checkpoint_cid else {
+    return Err(Journal(CustodyLost))
+  }
+  Ok(verified)
+}
+
+///|
+fn NativeLocalPreflightVerification::verify_approval(
+  self : Self,
+  intent : String?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let verified = match self.verified_resolution() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   guard intent is Some(_) &&
     verified.resume_intent_id == intent &&
-    verified.decision == @checkpoint.Approved &&
-    verified.resolution_cid == self.resolution &&
-    verified.checkpoint_cid == self.artifact.checkpoint_cid else {
+    verified.decision == @checkpoint.Approved else {
     return Err(Journal(CustodyLost))
   }
   Ok(())

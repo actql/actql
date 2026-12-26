@@ -93,6 +93,8 @@ pub fn client_saved_submission_public_phase(
 ) -> String {
   if value.record.run_admission is Some(_) {
     "ready"
+  } else if value.record.preparation_checkpoint_cid is Some(_) {
+    "held"
   } else if value.record.preparation_problem is Some(_) {
     client_saved_preparation_refusal_phase(value.submission.revision)
   } else {
@@ -145,6 +147,7 @@ pub fn client_saved_submission_preparation_failure_body(
 ) -> Result[Bytes, ClientSavedSubmissionViewIssue] {
   let original = value.record
   guard original.run_admission is None &&
+    original.preparation_checkpoint_cid is None &&
     original.preparation_problem is None &&
     client_submitted_intent_wire(original.intent) ==
     client_submitted_intent_wire(intent) &&

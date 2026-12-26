@@ -51,10 +51,19 @@ fn Store::model_source_capture_work(
 }
 
 ///|
-/// Store the Model Checkpoint's original Review and continuation in the same
-/// borrowed Write as its Run and locator. The caller commits or rolls back and
+fn invocation_holding_kind(artifact : @checkpoint.SealedCheckpoint) -> Bool {
+  artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
+  (
+    artifact.checkpoint.kind == @checkpoint.RunScope &&
+    artifact.checkpoint.prepare_attempt_id() is Some(_)
+  )
+}
+
+///|
+/// Store the original Review and continuation in the same
+/// borrowed Write as its owner and locator. The caller commits or rolls back and
 /// retains these exact successors for observation if the reply is lost.
-pub fn Store::stage_model_waiting_holdings_in_journal_write(
+pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   self : Store,
   write : @sqlite.NativeStoreWrite,
   artifact : @checkpoint.SealedCheckpoint,
@@ -78,7 +87,11 @@ pub fn Store::stage_model_waiting_holdings_in_journal_write(
   let maximum = @publication.private_evidence_plaintext_limit(
     self.max_record_bytes,
   )
-  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+  guard invocation_holding_kind(artifact) &&
+    (
+      sources.is_empty() ||
+      artifact.checkpoint.kind == @checkpoint.ModelInvocation
+    ) &&
     @publication.run_evidence_value_identity(review) ==
     artifact.checkpoint.review_projection_cid &&
     continuation.length() <= maximum &&
@@ -566,14 +579,14 @@ pub fn NativePublicationRead::read_checkpoint_review_holding(
 }
 
 ///|
-pub fn NativePublicationRead::read_model_checkpoint_continuation(
+pub fn NativePublicationRead::read_invocation_checkpoint_continuation(
   self : Self,
   artifact : @checkpoint.SealedCheckpoint,
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
-  guard self.live && artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
+  guard self.live && invocation_holding_kind(artifact) else {
     return Err(InvalidConfiguration)
   }
   read_model_waiting_holding(
@@ -587,7 +600,7 @@ pub fn NativePublicationRead::read_model_checkpoint_continuation(
 }
 
 ///|
-fn Store::read_model_waiting_originals(
+fn Store::read_invocation_waiting_originals(
   self : Self,
   rows : @sqlite.NativeStoreRead,
   artifact : @checkpoint.SealedCheckpoint,
@@ -598,7 +611,7 @@ fn Store::read_model_waiting_originals(
   (@sqlite.NativeJournalValue, Bytes, Bytes),
   NativePublicationStoreIssue,
 ] {
-  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
+  guard invocation_holding_kind(artifact) else {
     return Err(InvalidConfiguration)
   }
   let maximum = self.model_waiting_holding_extent()
@@ -632,8 +645,8 @@ fn Store::read_model_waiting_originals(
 
 ///|
 /// Read the exact encrypted holdings from the selected Store Read. The caller
-/// binds the returned Review and continuation to its admitted Model scope.
-pub fn NativePublicationRead::read_model_waiting_holdings(
+/// binds the returned Review and continuation to its admitted Model or Preparation scope.
+pub fn NativePublicationRead::read_invocation_waiting_holdings(
   self : NativePublicationRead,
   artifact : @checkpoint.SealedCheckpoint,
   crypto : @signature.Library,
@@ -642,7 +655,7 @@ pub fn NativePublicationRead::read_model_waiting_holdings(
 ) -> Result[(Bytes, Bytes), NativePublicationStoreIssue] {
   guard self.live else { return Err(InvalidConfiguration) }
   self.store
-  .read_model_waiting_originals(self.rows, artifact, crypto, key, fund)
+  .read_invocation_waiting_originals(self.rows, artifact, crypto, key, fund)
   .map(originals => (originals.1, originals.2))
 }
 
@@ -665,8 +678,11 @@ pub fn Store::retire_expired_model_review_in_journal_write(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
+  guard artifact.checkpoint.kind == @checkpoint.ModelInvocation else {
+    return Err(InvalidConfiguration)
+  }
   self
-  .read_model_waiting_originals(
+  .read_invocation_waiting_originals(
     write.read_access(),
     artifact,
     crypto,

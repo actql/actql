@@ -272,7 +272,12 @@ fn NativeLocalJournalCapture::read_model_review_in_snapshot(
     return Ok(Err("CheckpointReviewTooLarge"))
   }
   read
-  .read_model_checkpoint_continuation(artifact, self.crypto, key, fund_read)
+  .read_invocation_checkpoint_continuation(
+    artifact,
+    self.crypto,
+    key,
+    fund_read,
+  )
   .map_err(issue => PublicationObservation(issue))
   .bind(continuation => {
     let wire_bytes = match

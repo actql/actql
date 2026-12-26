@@ -453,6 +453,7 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
     FreshSubmissionInput
   }
   let (original, publication) = match preflight {
+    RetainedPreparation(wire) => return PresentedCommand(wire)
     RetainedSubmissionRun(reply, _) => (reply.state().wire(), None)
     _ => {
       let original_input = match preflight {
@@ -480,6 +481,9 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
       )
       (original, Some(publication))
     }
+  }
+  if self.run_reply is Some(HeldRequest) {
+    return PresentedCommand(original)
   }
   let (result, correlation) = local_quick_query_result(
     original,

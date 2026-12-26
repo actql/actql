@@ -142,7 +142,7 @@ fn read_local_initial_signing_issue_record(
 fn NativeLocalHostConnection::check_initial_signing_grant_original_locked(
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  expected_run : String,
+  expected_run : String?,
   capture~ : NativeLocalJournalCapture? = None,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
@@ -312,14 +312,12 @@ fn local_initial_signing_grant_original_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  guard scope.run_definition_cid is Some(original_run_cid) else {
-    return Err(CustodyLost)
-  }
+  guard initial_checkpoint_subject(scope) else { return Err(CustodyLost) }
   let authenticated = { ..original, initial_issue: Some(packet), }
   match
     host.check_initial_signing_grant_original_locked(
       authenticated,
-      original_run_cid,
+      scope.run_definition_cid,
       capture=key.original.original_read.map(value => value.0),
       reads~,
     ) {

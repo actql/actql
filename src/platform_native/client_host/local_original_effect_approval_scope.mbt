@@ -5,6 +5,7 @@
 priv enum NativeLocalOriginalEffectApprovalScope {
   ResidentApproval(@resident.ResidentOriginalEffectApprovalScope)
   SavedApproval(NativeLocalSavedEffectReview)
+  PreparationApproval(NativeLocalPreparationSigningOriginal)
   ModelApproval(NativeLocalModelSigningOriginal)
 }
 
@@ -14,6 +15,7 @@ priv enum NativeLocalOriginalEffectSigningSubjectRead {
   SavedSigningSubject(NativeLocalSavedEffectSigningSubjectRead)
   TargetSigningSubject(NativeLocalSavedEffectReview, NativeLocalSavedTargetRead)
   ModelSigningSubject(NativeLocalModelSigningOriginal)
+  PreparationSigningSubject(NativeLocalPreparationSigningOriginal)
 }
 
 ///|
@@ -31,6 +33,7 @@ fn NativeLocalOriginalEffectApprovalScope::capture(
     ResidentApproval(_) => None
     SavedApproval(value) => Some(value.capture)
     ModelApproval(value) => Some(value.capture)
+    PreparationApproval(value) => Some(value.capture)
   }
 }
 
@@ -44,20 +47,34 @@ priv struct NativeLocalSavedEffectSigningSubjectRead {
 fn NativeLocalOriginalEffectApprovalScope::current_for(
   self : NativeLocalOriginalEffectApprovalScope,
   request : @host.ClientRequestIdentity,
-  run_definition_cid : String,
+  run_definition_cid : String?,
   checkpoint_cid : String,
 ) -> String? {
   match self {
+    PreparationApproval(original) => {
+      guard run_definition_cid is None &&
+        original.context.request == request &&
+        original.selection.checkpoint_cid == checkpoint_cid &&
+        original.active(@env.now().to_double()) else {
+        return None
+      }
+      Some(@host.client_request_authority_scope_cid(request))
+    }
     ResidentApproval(original) =>
-      original.current_for(request, run_definition_cid, checkpoint_cid)
-    SavedApproval(original) =>
+      run_definition_cid.bind(cid => {
+        original.current_for(request, cid, checkpoint_cid)
+      })
+    SavedApproval(original) => {
+      guard run_definition_cid is Some(run_definition_cid) else { return None }
       original.saved_approval_current_for(
         request,
         run_definition_cid,
         checkpoint_cid,
         @env.now().to_double(),
       )
+    }
     ModelApproval(original) => {
+      guard run_definition_cid is Some(run_definition_cid) else { return None }
       let admitted = original.binding.checkpoint()
       guard original.capture.original_host() is Some(_) &&
         original.selection.checkpoint_kind() == @checkpoint.ModelInvocation &&
@@ -80,20 +97,31 @@ fn NativeLocalOriginalEffectApprovalScope::current_for(
 fn NativeLocalOriginalEffectApprovalScope::read_original_signing_subject_for(
   self : NativeLocalOriginalEffectApprovalScope,
   request : @host.ClientRequestIdentity,
-  run_definition_cid : String,
+  run_definition_cid : String?,
   checkpoint_cid : String,
 ) -> Result[
   NativeLocalOriginalEffectSigningSubjectRead,
   NativeLocalEffectReviewerBindingIssue,
 ] {
   match self {
-    ResidentApproval(original) =>
+    PreparationApproval(original) =>
+      if self.current_for(request, run_definition_cid, checkpoint_cid)
+        is Some(_) {
+        Ok(PreparationSigningSubject(original))
+      } else {
+        Err(ReviewerUnavailable)
+      }
+    ResidentApproval(original) => {
+      guard run_definition_cid is Some(run_definition_cid) else {
+        return Err(ReviewerUnavailable)
+      }
       original
       .read_original_signing_subject_for(
         request, run_definition_cid, checkpoint_cid,
       )
       .map(value => ResidentSigningSubject(value))
       .map_err(_ => ReviewerUnavailable)
+    }
     SavedApproval(owner) => {
       let current = self.current_for(
         request, run_definition_cid, checkpoint_cid,
@@ -128,6 +156,12 @@ fn NativeLocalOriginalEffectSigningSubjectRead::original_subject_after_current(
   NativeLocalEffectReviewerBindingIssue,
 ] {
   match self {
+    PreparationSigningSubject(original) =>
+      if original.active(@env.now().to_double()) {
+        Ok(original.material.signing_subject())
+      } else {
+        Err(ReviewerUnavailable)
+      }
     ResidentSigningSubject(original) =>
       original
       .original_subject_after_current()
@@ -198,24 +232,50 @@ pub fn NativeLocalSavedEffectReview::bind_initial_effect_reviewer(
     is Some(_) else {
     return Err(ReviewerUnavailable)
   }
+  self.capture.bind_initial_checkpoint_reviewer(
+    host,
+    initial_original,
+    host_configuration_file,
+    self.principal,
+    self.connection,
+    self.selected.reference,
+    self.selected.request,
+    SavedApproval(self),
+    now,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::bind_initial_checkpoint_reviewer(
+  self : Self,
+  host : NativeLocalHostConnection,
+  initial_original : NativeLocalInitialSigningOriginal,
+  host_configuration_file : String,
+  principal : String,
+  connection : String,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  scope : NativeLocalOriginalEffectApprovalScope,
+  now : () -> Double,
+) -> Result[
+  (NativeLocalEffectReviewerBinding, NativeLocalInstalledEffectReviewer),
+  NativeLocalEffectReviewerBindingIssue,
+] {
   let installed = match
     host.install_initial_effect_reviewer(
-      initial_original,
-      self.principal,
-      self.connection,
-      host_configuration_file,
+      initial_original, principal, connection, host_configuration_file,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   host
   .bind_selected_effect_reviewer(
-    self.capture.crypto,
-    self.principal,
-    self.connection,
-    self.selected.reference,
-    self.selected.request,
-    SavedApproval(self),
+    self.crypto,
+    principal,
+    connection,
+    reference,
+    request,
+    scope,
     now,
     installed,
   )

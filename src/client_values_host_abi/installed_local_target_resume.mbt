@@ -1,8 +1,14 @@
 ///|
+priv enum InstalledLocalResumedSubmission {
+  ReopenTargetRead(@installed_host.NativeLocalTargetReadRecovery)
+  ReopenPreparation(@installed_host.NativeLocalPreparationSelection)
+}
+
+///|
 /// Re-enter through the same adopted files, Account, registrations and
 /// preparation budget as the original. The active journal selection is the
 /// only input. A failed restoration cannot create a new submission or refusal.
-async fn InstalledLocalSubmission::resume_target_read(
+async fn InstalledLocalSubmission::resume_checkpoint_submission(
   self : Self,
   owner : InstalledLocalRuntime,
   journal : @installed_host.NativeLocalJournalCapture,
@@ -11,29 +17,52 @@ async fn InstalledLocalSubmission::resume_target_read(
   policy : @installed_host.NativeLocalRunPolicyBinding,
   installation : @client.ClientLocalRunInstallationData,
   input : InstalledLocalSubmissionInput,
-  target : @installed_host.NativeLocalTargetReadRecovery,
+  selected : InstalledLocalResumedSubmission,
   physical : InstalledLocalSourcePorts,
   scope : String,
   now : Double,
+  yield_turn : async () -> Bool noraise,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
-  let selected = target.selected
-  guard @host.client_request_authority_scope_cid(selected.request()) == scope &&
-    runtime.installed_assets() is Ok((assets, contracts)) &&
+  guard runtime.installed_assets() is Ok((assets, contracts)) &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) else {
     return Err(Configuration)
   }
   let (principal, connection) = policy.subjects()
   try {
-    let record = require_installed_local_submission(
-      journal
-      .read_target_resume_input_in_original_read(
-        selected,
-        principal,
-        connection,
-        installation.namespace_id,
-      )
-      .map_err(issue => Journal(issue)),
-    )
+    let (record, held) = match selected {
+      ReopenPreparation(original) => {
+        let approved = require_installed_local_submission(
+          journal
+          .read_preparation_resume_input_in_original_read(
+            original,
+            principal,
+            connection,
+            installation.namespace_id,
+          )
+          .map_err(issue => Journal(issue)),
+        )
+        (approved.submitted(), Some(approved))
+      }
+      ReopenTargetRead(target) => {
+        guard @host.client_request_authority_scope_cid(
+            target.selected.request(),
+          ) ==
+          scope else {
+          return Err(Configuration)
+        }
+        let record = require_installed_local_submission(
+          journal
+          .read_target_resume_input_in_original_read(
+            target.selected,
+            principal,
+            connection,
+            installation.namespace_id,
+          )
+          .map_err(issue => Journal(issue)),
+        )
+        (record, None)
+      }
+    }
     input.admitted_intent = Some(
       @installed_host.native_client_submitted_intent(record),
     )
@@ -81,21 +110,58 @@ async fn InstalledLocalSubmission::resume_target_read(
       physical.site,
     )
     let returned = journal.resume_original_read_after_preparation()
-    let (preparation, _, _, problem) = require_installed_local_submission(
+    let (preparation, authoring, inputs, problem) = require_installed_local_submission(
       compiled.bind(value => {
         returned
         .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
         .map(_ => value)
       }),
     )
-    guard problem is None &&
+    guard problem is None else { return Err(PublicationUnavailable) }
+    let configured = owner.retained.bind(original => {
+      original.operator_model_http_installations()
+    })
+    if held is Some(approved) {
+      guard @installed_host.native_client_submitted_preparation(preparation)
+        is Computation(_) else {
+        return Err(PublicationUnavailable)
+      }
+      return self.run_computation(
+        host,
+        journal,
+        runtime,
+        owner,
+        owner.root_primitives,
+        (assets, contracts),
+        policy,
+        installation,
+        input,
+        {
+          reference: @installed_host.native_client_submitted_intent_reference(
+            record,
+          ),
+          attempt: approved.attempt(),
+          name: None,
+          restart: None,
+        },
+        preparation,
+        authoring,
+        inputs,
+        environment,
+        configured,
+        physical,
+        yield_turn,
+        scope,
+        now,
+        approved_preparation=Some(approved),
+        adopted_sources=context.source,
+      )
+    }
+    guard selected is ReopenTargetRead(target) &&
       @installed_host.native_client_submitted_preparation(preparation)
       is EffectComputation(effect) else {
       return Err(PublicationUnavailable)
     }
-    let configured = owner.retained.bind(original => {
-      original.operator_model_http_installations()
-    })
     self.run_file_effect(
       journal,
       runtime,
@@ -130,14 +196,31 @@ async fn InstalledLocalSdkLease::drive_target_read(
   ports : InstalledLocalCheckpointPorts,
   https_target : (String, (String) -> Bytes?)?,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
-  let target : @installed_host.NativeLocalTargetReadRecovery = {
-    selected,
-    current_account: https_target.map(pair => pair.1),
-  }
+  self.drive_resumed_submission(
+    ReopenTargetRead({
+      selected,
+      current_account: https_target.map(pair => pair.1),
+    }),
+    now,
+    yield_turn,
+    ports,
+    https_target.map(pair => pair.0),
+  )
+}
+
+///|
+async fn InstalledLocalSdkLease::drive_resumed_submission(
+  self : Self,
+  selected : InstalledLocalResumedSubmission,
+  now : () -> Double,
+  yield_turn : () -> @js_async.Promise[Bool],
+  ports : InstalledLocalCheckpointPorts,
+  realization : String?,
+) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   run_installed_local_submission(
     self.original,
     self.connection,
-    ResumeTargetRead(target, https_target.map(pair => pair.0)),
+    ResumeCheckpoint(selected, realization),
     now(),
     {
       engine: ports.engine,

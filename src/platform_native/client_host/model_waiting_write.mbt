@@ -349,7 +349,7 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
   }
   let checkpoint = original.checkpoint
   let holdings = match
-    store.stage_model_waiting_holdings_in_journal_write(
+    store.stage_invocation_waiting_holdings_in_journal_write(
       borrowed.rows,
       checkpoint.artifact,
       checkpoint.review,

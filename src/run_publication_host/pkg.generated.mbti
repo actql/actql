@@ -2087,6 +2087,8 @@ pub fn client_plan_effect_row_dispatch(ClientRequestIdentity, ClientCheckpointJo
 
 pub async fn[State, Issue] client_poll_run_until(async () -> Result[State?, Issue], (State) -> Result[Bool, Issue], async () -> Result[Unit, Issue], () -> Result[Unit, Issue]) -> Result[State, Issue]
 
+pub fn client_preparation_checkpoint_id(ClientSubmissionReferenceRecord) -> String?
+
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
 
 pub fn client_program_query_syntax_limits(ClientProgramPreparationLimits) -> @query_syntax.QueryLimits
@@ -2234,6 +2236,8 @@ pub fn client_request_logical_scope(ClientRequestIdentity) -> @logical_request_s
 pub fn client_request_lookup_label_valid(String) -> Bool
 
 pub fn client_request_parameters_cid(ClientRequestIdentity) -> String
+
+pub fn client_request_preparation_id(String, String) -> String?
 
 pub fn client_request_program_cid(ClientRequestIdentity) -> String
 
@@ -2565,7 +2569,7 @@ pub fn client_submitted_intent_entry_breakpoint_count(ClientSubmittedIntent) -> 
 
 pub fn client_submitted_intent_execution_profile(ClientSubmittedIntent) -> ClientExecutionProfile
 
-pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_problem? : (String, String)?, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
+pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_checkpoint_cid? : String?, preparation_problem? : (String, String)?, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
 
 pub fn client_submitted_intent_observation_action(ClientSubmittedIntentObservation, Bool) -> String
 
@@ -4137,6 +4141,8 @@ pub fn read_client_effect_run_explanation_record(ClientJournalPhysicalRow, Clien
 
 pub fn[E] read_client_effect_saved_response(ClientRequestIdentity, String, Int32, @checkpoint_runtime.WireLimits, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientEffectJournalResponse?, E]
 
+pub fn[E] read_client_held_preparation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, Int64, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Bool, namespace_id? : String?, admission? : (ClientRequestIdentity, String)?) -> Result[ClientPreparationCheckpoint, E]
+
 pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
 
 pub fn read_client_infer_saved_call_scope(ClientCompiledRun, @run_publication.PublicationContract, ClientInferOccurrence, ClientInferPlanGraph, String, String, () -> Bool) -> Result[ClientInferSavedCallScope, ClientInferCallScopeIssue]
@@ -4166,6 +4172,8 @@ pub fn read_client_model_resume_input(@checkpoint_runtime.SealedCheckpoint, Byte
 pub fn read_client_native_product_identity(String) -> Result[ClientNativeProductIdentity, ClientNativeLocalRuntimeIssue]
 
 pub fn[E] read_client_pending_run_checkpoint(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], (String, String) -> Result[Bool, E], E, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, observed_at? : String?) -> Result[ClientCheckpointPendingOriginal?, E]
+
+pub fn[E] read_client_preparation_original(String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], before_submission~ : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientPreparationOriginal?, E]
 
 pub fn[E] read_client_publication_attempt_pointer((ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], String, E) -> Result[String?, E]
 
@@ -5037,6 +5045,8 @@ pub struct ClientCheckpointLocator {
   state : ClientCheckpointLocatorState
 }
 pub fn ClientCheckpointLocator::matches_active(Self, Bytes, ClientRequestIdentity, @checkpoint_runtime.SealedCheckpoint, Int64) -> Bool
+pub fn ClientCheckpointLocator::preparation(Self, ClientJournalPhysicalRow, (Int32, Int32, Int32) -> Bool) -> ClientPreparationCheckpoint?
+pub fn[E] ClientCheckpointLocator::read_preparation_original(Self, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientPreparationOriginal?, E]
 
 pub(all) enum ClientCheckpointLocatorIssue {
   InvalidCheckpointLocator
@@ -5046,6 +5056,7 @@ pub(all) enum ClientCheckpointLocatorIssue {
 pub(all) enum ClientCheckpointLocatorState {
   ActiveCheckpointLocator
   ArchivedCheckpointLocator(String)
+  PreparationCheckpointLocator(String)
 }
 
 pub(all) struct ClientCheckpointPendingOriginal {
@@ -5088,6 +5099,7 @@ pub(all) enum ClientCheckpointReplacementIssue {
 }
 
 pub(all) enum ClientCheckpointReviewOriginal {
+  PreparationReview(ClientPreparationOriginal)
   EffectReview(ClientEffectCheckpointOriginal)
   TargetReadReview(ClientEffectCheckpointOriginal)
   SourceReadReview(ClientEffectCheckpointOriginal)
@@ -8615,6 +8627,72 @@ pub struct ClientOriginalModelRetirementPreimage {
 }
 pub fn ClientOriginalModelRetirementPreimage::deletion_due(Self, String) -> Bool
 
+#derive(Eq)
+pub struct ClientPreparationCheckpoint {
+  request : ClientRequestIdentity
+  artifact : @checkpoint_runtime.SealedCheckpoint
+  waiting_revision : Int64
+  revision : Int64
+  reviewer : @checkpoint_runtime.ReviewerAuthority
+  binding : @checkpoint_runtime.ResumeBinding
+  verified_wire : String?
+  resume_intent : @checkpoint_runtime.ResumeIntentView?
+  admitted_definition : String?
+}
+pub fn ClientPreparationCheckpoint::answer(Self, @checkpoint_runtime.VerifiedResolution, String, Bool) -> Result[Self?, ClientCheckpointAnswerIssue]
+pub fn ClientPreparationCheckpoint::claim(Self, ClientPreparationMaterial, @checkpoint_runtime.VerifiedResolution, String, Int64, Int64) -> ClientPreparationLease?
+pub fn ClientPreparationCheckpoint::held_request(Self, String, Bool, lookup_id~ : String) -> @json.Json?
+pub fn ClientPreparationCheckpoint::held_submission(Self, ClientSubmissionReferenceRecord, ClientSubmittedIntent, String?, ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
+pub fn ClientPreparationCheckpoint::id_key(Self) -> ClientJournalPhysicalKey
+pub fn ClientPreparationCheckpoint::matches_submission(Self, ClientSubmissionReferenceRecord, String?, Int64, (ClientRequestIdentity, String)?) -> Bool
+pub fn ClientPreparationCheckpoint::mutation(Self, (Int32, Int32, Int32) -> Bool) -> ClientJournalPhysicalMutation?
+pub fn ClientPreparationCheckpoint::pending(Self, Bool) -> ClientCheckpointPendingOriginal
+pub fn ClientPreparationCheckpoint::pending_entry(Self) -> Result[ClientJournalPhysicalMutation, ClientCheckpointJournalIssue]
+
+pub(all) struct ClientPreparationContext {
+  namespace_id : String
+  request : ClientRequestIdentity
+  reference : ClientSubmissionReferenceRecord
+  intent : ClientSubmittedIntent
+  attempt_id : String
+  principal : String
+  connection : String
+  account : @execution_authorization.AdmittedAccountConfiguration
+  reviewer : @checkpoint_runtime.ReviewerAuthority
+}
+pub fn ClientPreparationContext::decision(Self) -> @execution_authorization.DecisionRequest?
+pub fn ClientPreparationContext::prepare(Self, ClientCompiledRun, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, String, Int32, (Int32, Int32, Int32) -> Bool) -> ClientPreparationMaterial?
+pub fn ClientPreparationContext::reopen(Self, @checkpoint_runtime.SealedCheckpoint, Bytes, Bytes, Int32, (Int32, Int32, Int32) -> Bool) -> ClientPreparationMaterial?
+pub fn ClientPreparationContext::waiting(Self, ClientPreparationMaterial, Int64) -> ClientPreparationCheckpoint?
+
+pub struct ClientPreparationLease {
+  record : ClientPreparationCheckpoint
+  claim : @checkpoint_runtime.ResumeClaim
+  // private fields
+}
+pub fn ClientPreparationLease::complete(Self, ClientPreparationCheckpoint, ClientPreparationMaterial, ClientCompiledRun, @run_publication.PublicationContract, Int64) -> ClientPreparationCheckpoint?
+pub fn ClientPreparationLease::current(Self, Int64) -> Bool
+
+pub struct ClientPreparationMaterial {
+  binding : @checkpoint_runtime.ResumeBinding
+  artifact : @checkpoint_runtime.SealedCheckpoint
+  review : @run_publication.RunEvidenceValue
+  continuation : Bytes
+  prepared : @run_publication.RunEvidenceValue
+  retention_cid : String
+  result_policy_cid : String
+  authoring_cid : String
+  // private fields
+}
+pub fn ClientPreparationMaterial::matches_compilation(Self, ClientCompiledRun, @run_publication.PublicationContract, String) -> Bool
+pub fn ClientPreparationMaterial::signing_subject(Self) -> @remote_credential.LocalSigningCredentialSubject
+
+pub struct ClientPreparationOriginal {
+  record : ClientPreparationCheckpoint
+  submission : ClientSubmittedJournalEncoding
+  cancelled : Bool
+}
+
 pub struct ClientPreparedModelWaitingMaterial {
   artifact : @checkpoint_runtime.SealedCheckpoint
   binding : @checkpoint_runtime.ModelCheckpointBinding
@@ -10472,6 +10550,7 @@ pub(all) enum ClientSubmissionProblemEvidence {
 
 pub struct ClientSubmissionReferenceRecord {
   epoch : ClientSubmissionEpochToken
+  nonce : String
   request_id : String
   wire : String
 }
@@ -10539,6 +10618,7 @@ pub(all) struct ClientSubmittedJournalEncoding {
   run_admission : (ClientRequestIdentity, String, Int64)?
   run_state_original : String?
   run_state_observation : (Int64, String?)?
+  preparation_checkpoint_cid : String?
   preparation_problem : (String, String)?
   restart_cid : String?
 }

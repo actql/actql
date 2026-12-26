@@ -19,6 +19,7 @@ pub(all) enum ClientSubmissionEpochTokenIssue {
 ///|
 pub struct ClientSubmissionReferenceRecord {
   epoch : ClientSubmissionEpochToken
+  nonce : String
   request_id : String
   wire : String
 }
@@ -203,7 +204,7 @@ pub fn prepare_client_submission_reference_record(
       Ok(value) => value
       Err(issue) => return Err(Epoch(issue))
     }
-    Ok({ epoch, request_id, wire, })
+    Ok({ epoch, nonce, request_id, wire, })
   } catch {
     _ => Err(Encoding)
   }

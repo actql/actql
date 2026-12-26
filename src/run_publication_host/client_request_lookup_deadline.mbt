@@ -17,6 +17,13 @@ fn client_request_lookup_deadline_body(
 }
 
 ///|
+fn client_request_lookup_expires_at(observed_at : String) -> String? {
+  @values.timestamp_epoch_milliseconds(observed_at).bind(at => {
+    @values.epoch_milliseconds_timestamp(at + 604800000L)
+  })
+}
+
+///|
 pub fn prepare_client_request_lookup_deadline(
   reference : ClientSubmissionReferenceRecord,
   request : ClientRequestIdentity,
@@ -24,8 +31,7 @@ pub fn prepare_client_request_lookup_deadline(
   observed_at : String,
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
-  guard @values.timestamp_epoch_milliseconds(observed_at) is Some(at) &&
-    @values.epoch_milliseconds_timestamp(at + 604800000L) is Some(expires_at) else {
+  guard client_request_lookup_expires_at(observed_at) is Some(expires_at) else {
     return Err(Encoding)
   }
   match fund(CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES, 1, 0) {

@@ -425,19 +425,32 @@ fn NativeLocalHostConnection::local_grant_custody(
       Err(issue) => return Err(issue)
     }
     let scope = local_original_grant_facts(original.grant)
-    // A Run already admitted in this transaction also covers prior grants
-    // that name the same exact request. Other Runs still need their own read.
-    let grant_run = match retained_run {
-      Some(value) if @host.client_request_identity_relation(
-          original.request,
-          value.request,
-        )
-        is @host.SameRequest => value
-      _ =>
-        match self.journal.retained(original.request, reads~) {
-          Ok(Some(value)) => value
-          Ok(None) | Err(_) => return Err(CustodyLost)
-        }
+    // A preparation grant stays bound to its original attempt even after a
+    // Run is created. Its Submission and exact locator are checked below.
+    let preparation = original.initial_issue is Some(_) &&
+      original.grant is SigningGrant(signing) &&
+      @credential.local_signing_credential_grant_scope(signing)
+      is {
+        checkpoint_kind: @checkpoint.RunScope,
+        run_definition_cid: None,
+        subject: @credential.RunScopeSigningSubject(..),
+        ..
+      }
+    let grant_run = if preparation {
+      None
+    } else {
+      match retained_run {
+        Some(value) if @host.client_request_identity_relation(
+            original.request,
+            value.request,
+          )
+          is @host.SameRequest => Some(value)
+        _ =>
+          match self.journal.retained(original.request, reads~) {
+            Ok(Some(value)) => Some(value)
+            Ok(None) | Err(_) => return Err(CustodyLost)
+          }
+      }
     }
     guard scope.host_adoption_cid == self.adoption_cid &&
       scope.account_configuration_cid ==
@@ -446,9 +459,9 @@ fn NativeLocalHostConnection::local_grant_custody(
       return Err(CustodyLost)
     }
     if original.grant is SigningGrant(grant) {
-      let retained_run = @publication.publication_contract_identity(
-        grant_run.definition,
-      )
+      let retained_run = grant_run.map(run => {
+        @publication.publication_contract_identity(run.definition)
+      })
       let checked = if original.initial_issue is Some(_) {
         self.check_initial_signing_grant_original_locked(
           original,
@@ -457,10 +470,11 @@ fn NativeLocalHostConnection::local_grant_custody(
           reads~,
         )
       } else {
+        guard retained_run is Some(run) else { return Err(CustodyLost) }
         self.check_signing_grant_original_locked(
           grant,
           original.request,
-          retained_run,
+          run,
           reads~,
         )
       }

@@ -1,5 +1,5 @@
 ///|
-/// Read a permitted original Effect or Model Review by Checkpoint CID.
+/// Read a permitted original Checkpoint review by Checkpoint CID.
 pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
@@ -23,82 +23,96 @@ pub fn NativeLocalJournalCapture::read_checkpoint_public_review_in_original_read
   guard model_limit is Some(_) || effect_reader else {
     return Err("CheckpointReviewDenied")
   }
-  self.with_checkpoint_public_review_read(authority, namespace_id, store, (
-    queries,
-    read,
-    binding,
-    key,
-    current,
-  ) => {
-    match
-      self.read_expired_public_review_in_snapshot(
-        authority,
-        namespace_id,
-        checkpoint_cid,
-        binding,
-        at,
-        current,
-        queries,
-        model_allowed=model_limit is Some(_),
-        effect_allowed=effect_reader,
-      ) {
-      Ok(true) => return Ok(Err("CheckpointReviewUnavailable"))
-      Ok(false) => ()
-      Err(issue) => return Err(issue)
-    }
-    let (id, bytes) = match
-      self.read_checkpoint_review_location_in_snapshot(
-        checkpoint_cid, queries, read, key,
-      ) {
-      Ok(Some(value)) => value
-      Ok(None) => return Err(AuthorizationDenied)
-      Err(issue) => return Err(issue)
-    }
-    let original = match
-      self.read_scoped_checkpoint_public_review_original(
-        authority.host,
-        queries,
-        namespace_id,
-        authority.run_read_scope(),
-        binding,
-        id,
-        retain_output=true,
-      ) {
-      Ok(Some(value)) => value
-      Ok(None) => return Err(AuthorizationDenied)
-      Err(issue) => return Err(issue)
-    }
-    match original {
-      @host.ModelReview(waiting) if model_limit is Some(limit) =>
-        self.read_model_review_in_snapshot(
+  let observed = self.with_checkpoint_original_read(
+    authority,
+    namespace_id,
+    store,
+    (queries, read, binding, key, current) => {
+      match
+        self.read_expired_public_review_in_snapshot(
           authority,
+          namespace_id,
           checkpoint_cid,
-          requested_bytes.min(limit),
+          binding,
           at,
           current,
           queries,
-          read,
-          key,
-          waiting,
-          bytes,
-        )
-      @host.ClosedModelReview(closed) if model_limit is Some(_) &&
-        closed.checkpoint.artifact.checkpoint_cid == checkpoint_cid =>
-        Err(CustodyLost)
-      @host.EffectReview(effect) | @host.TargetReadReview(effect) if effect_reader =>
-        self.read_effect_review_in_snapshot(
-          authority,
-          checkpoint_cid,
-          requested_bytes.min(@publication.EvidenceLeaf.limit()),
-          at,
-          current,
+          model_allowed=model_limit is Some(_),
+          effect_allowed=effect_reader,
+        ) {
+        Ok(true) => return Ok(Err("CheckpointReviewUnavailable"))
+        Ok(false) => ()
+        Err(issue) => return Err(issue)
+      }
+      let (id, bytes) = match
+        self.read_checkpoint_review_location_in_snapshot(
+          checkpoint_cid, queries, read, key,
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => return Err(AuthorizationDenied)
+        Err(issue) => return Err(issue)
+      }
+      let original = match
+        self.read_scoped_checkpoint_public_review_original(
+          authority.host,
           queries,
-          effect,
-          bytes,
-        )
-      _ => Err(AuthorizationDenied)
-    }
-  })
+          namespace_id,
+          authority.run_read_scope(),
+          binding,
+          id,
+          retain_output=true,
+        ) {
+        Ok(Some(value)) => value
+        Ok(None) => return Err(AuthorizationDenied)
+        Err(issue) => return Err(issue)
+      }
+      match original {
+        @host.PreparationReview(saved) if effect_reader =>
+          self.read_preparation_review_in_snapshot(
+            authority,
+            namespace_id,
+            checkpoint_cid,
+            requested_bytes.min(@publication.EvidenceLeaf.limit()),
+            at,
+            current,
+            queries,
+            read,
+            key,
+            saved,
+            bytes,
+          )
+        @host.ModelReview(waiting) if model_limit is Some(limit) =>
+          self.read_model_review_in_snapshot(
+            authority,
+            checkpoint_cid,
+            requested_bytes.min(limit),
+            at,
+            current,
+            queries,
+            read,
+            key,
+            waiting,
+            bytes,
+          )
+        @host.ClosedModelReview(closed) if model_limit is Some(_) &&
+          closed.checkpoint.artifact.checkpoint_cid == checkpoint_cid =>
+          Err(CustodyLost)
+        @host.EffectReview(effect) | @host.TargetReadReview(effect) if effect_reader =>
+          self.read_effect_review_in_snapshot(
+            authority,
+            checkpoint_cid,
+            requested_bytes.min(@publication.EvidenceLeaf.limit()),
+            at,
+            current,
+            queries,
+            effect,
+            bytes,
+          )
+        _ => Err(AuthorizationDenied)
+      }
+    },
+  )
+  checkpoint_public_review_response(observed)
 }
 
 ///|
@@ -178,7 +192,7 @@ fn NativeLocalJournalCapture::read_expired_public_review_in_snapshot(
 ///|
 /// Borrow the current scoped Journal and its Store together. The caller
 /// selects the installed disclosure policy before entering this Read.
-fn NativeLocalJournalCapture::with_checkpoint_public_review_read(
+fn[T] NativeLocalJournalCapture::with_checkpoint_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
   namespace_id : String,
@@ -189,8 +203,8 @@ fn NativeLocalJournalCapture::with_checkpoint_public_review_read(
     String,
     Bytes,
     () -> Bool,
-  ) -> Result[Result[String, String], NativeClientRunJournalIssue],
-) -> Result[String, String] {
+  ) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   let check_current = fn() -> Result[Unit, NativeLocalAdoptionIssue] {
     guard authority.belongs_to_original_checkpoint_read(self) else {
       return Err(Journal(AuthorizationDenied))
@@ -198,7 +212,7 @@ fn NativeLocalJournalCapture::with_checkpoint_public_review_read(
     self.check_current_in_original_read()
   }
   let current = () => check_current() is Ok(_)
-  let observed = self.with_original_journal_queries((host, queries) => {
+  self.with_original_journal_queries((host, queries) => {
     let operations = queries.operation_access()
     let access = operations.reads
     queries.with_original_journal_snapshot(access, () => {
@@ -230,7 +244,6 @@ fn NativeLocalJournalCapture::with_checkpoint_public_review_read(
       .bind(value => check_current().map(_ => value))
     })
   })
-  checkpoint_public_review_response(observed)
 }
 
 ///|

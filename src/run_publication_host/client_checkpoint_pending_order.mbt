@@ -107,10 +107,25 @@ pub fn[E] read_client_pending_run_checkpoint(
   observed_at~ : String? = None,
 ) -> Result[ClientCheckpointPendingOriginal?, E] {
   let (location, row, decoded) = match
-    read_checkpoint_locator_run(
-      authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+    read_checkpoint_owner(
+      namespace_id, authority_scope_cid, locator, read, decode_run, custody_lost,
+      fund, before_submission,
     ) {
-    Ok(Some(selected)) => selected
+    Ok(Some(RunOwner(location, row, decoded))) => (location, row, decoded)
+    Ok(Some(PreparationOwner(original))) => {
+      if original.record.verified_wire is Some(_) {
+        return Ok(None)
+      }
+      if observed_at is Some(at) &&
+        (
+          original.cancelled ||
+          !(@checkpoint.checkpoint_expired_at(original.record.artifact, at)
+          is Ok(false))
+        ) {
+        return Ok(None)
+      }
+      return Ok(Some(original.record.pending(original.cancelled)))
+    }
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
   }
@@ -184,6 +199,7 @@ pub fn[E] read_client_pending_run_checkpoint(
 
 ///|
 pub(all) enum ClientCheckpointReviewOriginal {
+  PreparationReview(ClientPreparationOriginal)
   EffectReview(ClientEffectCheckpointOriginal)
   TargetReadReview(ClientEffectCheckpointOriginal)
   SourceReadReview(ClientEffectCheckpointOriginal)
@@ -214,10 +230,16 @@ pub fn[E] read_client_checkpoint_review_original(
   close_cancelled_model~ : Bool = false,
   expired_review_marker~ : ((@checkpoint.SealedCheckpoint) -> Bool)? = None,
 ) -> Result[ClientCheckpointReviewOriginal?, E] {
-  read_checkpoint_locator_run(
-    authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+  read_checkpoint_owner(
+    namespace_id, authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+    before_submission,
   ).bind(selected => {
-    guard selected is Some((location, row, decoded)) else { return Ok(None) }
+    let (location, row, decoded) = match selected {
+      Some(RunOwner(location, row, decoded)) => (location, row, decoded)
+      Some(PreparationOwner(original)) =>
+        return Ok(Some(PreparationReview(original)))
+      None => return Ok(None)
+    }
     let (run, _, _, _) = decoded
     if run.effect_material_originals is Some(_) &&
       !location.checkpoint_id.has_prefix("model-") {

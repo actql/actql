@@ -301,7 +301,7 @@ test "initial issue authenticated metadata rejects changed sample and copied ope
   let bad_sample = host.journal.transaction(() => {
       host.check_initial_signing_grant_original_locked(
         { ..original, initial_issue: Some(tampered), },
-        scope.run_definition_cid.unwrap(),
+        scope.run_definition_cid,
       )
     })
     is Err(CustodyLost)
@@ -316,7 +316,7 @@ test "initial issue authenticated metadata rejects changed sample and copied ope
   let bad_operation = host.journal.transaction(() => {
       host.check_initial_signing_grant_original_locked(
         { ..copied, initial_issue: Some(packet), },
-        scope.run_definition_cid.unwrap(),
+        scope.run_definition_cid,
       )
     })
     is Err(CustodyLost)

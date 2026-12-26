@@ -123,13 +123,9 @@ fn NativeLocalInitialSigningCurrent::require_locked(
     return Err(AuthorizationDenied)
   }
   let actual = match
-    local_reviewer_proof_snapshot_locked(
-      host.journal,
-      reviewer.request,
-      reviewer.original.run_definition_cid,
+    reviewer.original_snapshot_locked(
       materials.original.artifact.checkpoint_cid,
       reads~,
-      checkpoint_kind=reviewer.installed.checkpoint_kind,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value

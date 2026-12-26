@@ -1351,6 +1351,8 @@ pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
 pub(all) enum ClientCheckpointLocatorState {
   ActiveCheckpointLocator
   ArchivedCheckpointLocator(String)
+  // Preparations have no Run row. The Submission pins this original.
+  PreparationCheckpointLocator(String)
 }
 
 ///|
@@ -1445,6 +1447,10 @@ fn write_client_checkpoint_locator(
       @encode.null_value(writer)
       "current"
     }
+    PreparationCheckpointLocator(_) => {
+      @encode.null_value(writer)
+      "preparation"
+    }
     ArchivedCheckpointLocator(wire) => {
       @encode.string_value(writer, wire)
       "closed"
@@ -1454,6 +1460,10 @@ fn write_client_checkpoint_locator(
   @encode.string_value(writer, checkpoint.checkpoint_cid)
   @encode.key(writer, "checkpoint_id")
   @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
+  if state is PreparationCheckpointLocator(original) {
+    @encode.key(writer, "preparation_checkpoint")
+    @encode.string_value(writer, original)
+  }
   @encode.key(writer, "request")
   @encode.string_value(writer, request_wire)
   @encode.key(writer, "state")
@@ -1469,8 +1479,8 @@ pub fn decode_client_checkpoint_locator(
 ) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue] {
   guard client_checkpoint_bytes_cursor(row.body, true) is Some(cursor) &&
     @decode.closed_object(cursor, [
-      "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "request", "state",
-      "waiting_revision",
+      "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "preparation_checkpoint",
+      "request", "state", "waiting_revision",
     ])
     is Ok(object) else {
     return Err(InvalidMaterial)
@@ -1497,9 +1507,20 @@ pub fn decode_client_checkpoint_locator(
     return Err(InvalidMaterial)
   }
   let state = match
-    (client_checkpoint_text(object, "state"), archived, row.revision) {
-    (Some("current"), None, 0L) => ActiveCheckpointLocator
-    (Some("closed"), Some(wire), 1L) if !wire.is_empty() =>
+    (
+      client_checkpoint_text(object, "state"),
+      archived,
+      row.revision,
+      @decode.lookup(object, "preparation_checkpoint"),
+    ) {
+    (Some("preparation"), None, version, Some(value)) if version >= 0L => {
+      guard @decode.text(value) is Ok(wire) && !wire.is_empty() else {
+        return Err(InvalidMaterial)
+      }
+      PreparationCheckpointLocator(wire)
+    }
+    (Some("current"), None, 0L, None) => ActiveCheckpointLocator
+    (Some("closed"), Some(wire), 1L, None) if !wire.is_empty() =>
       ArchivedCheckpointLocator(wire)
     _ => return Err(InvalidMaterial)
   }

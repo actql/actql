@@ -31,12 +31,12 @@ fn NativeLocalHostConnection::check_signing_grant_submission_locked(
   self : NativeLocalHostConnection,
   grant : @credential.LocalSigningCredentialGrant,
   request : @host.ClientRequestIdentity,
-  expected_run : String,
+  expected_run : String?,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let scope = @credential.local_signing_credential_grant_scope(grant)
   if !local_signing_grant_matches_request(grant, request) ||
-    scope.run_definition_cid != Some(expected_run) {
+    scope.run_definition_cid != expected_run {
     return Err(CustodyLost)
   }
   // Keep this decoded Submission in its own phase; no large Run record escapes
@@ -52,8 +52,8 @@ fn NativeLocalHostConnection::check_signing_grant_submission_locked(
       Ok(value) => value
       Err(issue) => return Err(Physical(issue))
     }
-    let decoded = match
-      self.journal.inspect_submitted_intent_row(
+    let (decoded, record) = match
+      self.journal.inspect_submitted_intent_row_with_record(
         {
           key: scope.submission_scope_cid,
           body: row.body,
@@ -64,13 +64,46 @@ fn NativeLocalHostConnection::check_signing_grant_submission_locked(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard decoded.run_admission is Some(admission) &&
-      @host.client_request_identity_relation(admission.0, request)
-      is @host.SameRequest &&
-      admission.1 == expected_run else {
-      return Err(CustodyLost)
+    match expected_run {
+      Some(run) => {
+        guard scope.checkpoint_kind != @checkpoint.RunScope &&
+          decoded.run_admission is Some(admission) &&
+          @host.client_request_identity_relation(admission.0, request)
+          is @host.SameRequest &&
+          admission.1 == run else {
+          return Err(CustodyLost)
+        }
+      }
+      None => {
+        guard scope.checkpoint_kind == @checkpoint.RunScope &&
+          scope.subject
+          is @credential.RunScopeSigningSubject(
+            prepare_attempt_id~,
+            prepared_invocation_cid~,
+          ) else {
+          return Err(CustodyLost)
+        }
+        let saved = match
+          self.journal.held_preparation_locked(
+            record,
+            scope.checkpoint_cid,
+            reads,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        let gate = saved.artifact.checkpoint
+        guard @host.client_request_identity_relation(saved.request, request)
+          is @host.SameRequest &&
+          gate.kind == @checkpoint.RunScope &&
+          gate.checkpoint_id == scope.checkpoint_id &&
+          gate.prepare_attempt_id() == Some(prepare_attempt_id) &&
+          gate.required_artifact_cid == prepared_invocation_cid else {
+          return Err(CustodyLost)
+        }
+      }
     }
-    native_submission_reference_record(decoded.reference)
+    record.reference
   }
   // Only original epoch authentication is consumed here. Current read/purpose
   // authority is independently required by the eventual history endpoint.
@@ -100,7 +133,7 @@ fn NativeLocalHostConnection::check_signing_grant_original_locked(
     self.check_signing_grant_submission_locked(
       grant,
       request,
-      expected_run,
+      Some(expected_run),
       reads~,
     ) {
     Err(issue) => return Err(issue)

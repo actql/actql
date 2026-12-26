@@ -335,6 +335,7 @@ fn measure_client_submission_row(
         original,
         observation,
         None,
+        None,
         if restart {
           Some("sha256:" + "0".repeat(64))
         } else {

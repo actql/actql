@@ -809,7 +809,7 @@ fn NativeLocalAdoptedModelHostAnswer::registered_signing_current(
   }
   guard reviewer.approval_scope.read_original_signing_subject_for(
       reviewer.request,
-      original_run_cid,
+      Some(original_run_cid),
       scope.checkpoint_cid,
     )
     is Ok(subject) &&

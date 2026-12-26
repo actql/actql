@@ -172,6 +172,7 @@ fn local_run_submission_failure(
 priv enum LocalRunSubmissionPreflight {
   FreshSubmissionInput
   ExplicitSubmissionInput(LocalRunSubmission, @run_host.ClientSubmittedIntent)
+  RetainedPreparation(String)
   RetainedSubmissionRun(
     @local_host.NativeClientSavedRunStateSelection,
     LocalInitialModelReplay?,
@@ -334,6 +335,8 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
         return ExplicitSubmissionInput(selection, original_intent)
       }
       match @local_host.native_local_submission_record_phase(record) {
+        HeldPreparation =>
+          RetainedPreparation(self.local_held_request_reply(record))
         PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
         AwaitingAdmission if name is Some(_) =>
           stop("LocalSubmissionAcceptanceUnknown")

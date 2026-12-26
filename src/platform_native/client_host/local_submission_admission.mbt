@@ -9,6 +9,7 @@ pub(all) enum NativeLocalSubmissionRecordIssue {
 pub(all) enum NativeLocalSubmissionRecordPhase {
   PreparationRefused(String, String)
   AlreadyAdmitted(NativeClientSubmittedRunAdmission)
+  HeldPreparation
   AwaitingAdmission
 }
 
@@ -17,6 +18,9 @@ pub(all) enum NativeLocalSubmissionRecordPhase {
 pub fn native_local_submission_record_phase(
   original : NativeClientSubmittedIntentRecord,
 ) -> NativeLocalSubmissionRecordPhase {
+  if original.preparation_checkpoint_cid is Some(_) {
+    return HeldPreparation
+  }
   if native_client_submitted_preparation_problem(original)
     is Some((code, classification)) {
     return PreparationRefused(code, classification)
@@ -100,6 +104,7 @@ pub(all) struct NativeLocalCancelledSaveRecovery[Failure] {
 ///|
 pub(all) enum NativeLocalPreparedSubmissionOutcome {
   PrepareRun(NativeClientSubmittedIntentRecord)
+  ExistingPreparation(NativeClientSubmittedIntentRecord)
   ExistingRun(
     NativeClientSubmittedRunAdmission,
     NativeClientSubmissionReference,
@@ -125,10 +130,17 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
   clock : () -> Double,
   recovery : NativeLocalCancelledSaveRecovery[Failure],
   preparation_refusal~ : NativeLocalSubmissionPreparationRefusal? = None,
+  approved_preparation~ : NativeLocalApprovedPreparation? = None,
 ) -> Result[
   NativeLocalPreparedSubmissionOutcome,
   NativeLocalPreparedSubmissionIssue[Failure],
 ] {
+  if approved_preparation is Some(approved) {
+    guard preparation_refusal is None && approved.matches(input) else {
+      return Err(Recording(Authority))
+    }
+    return Ok(PrepareRun(approved.submitted))
+  }
   let { authority, scope, reference, preparation, intent, preparing_attempt, } = input
   let initial_problem : @host.ClientNodeSubmissionInitialProblem? = match
     preparation_refusal {
@@ -261,6 +273,7 @@ pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(
       .map_err(issue => Recovery(issue))
     }
     _ if existing_name => Ok(ExistingName(NamedSubmission(false, original)))
+    HeldPreparation => Ok(ExistingPreparation(original))
     PreparationRefused(_, _) =>
       Ok(RefusedPreparation(original, original.recorded_initial_refusal()))
     AlreadyAdmitted(existing) =>

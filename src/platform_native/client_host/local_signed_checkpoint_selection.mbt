@@ -3,6 +3,7 @@
 /// repeated target answer cannot be applied to its waiting successor.
 pub(all) enum NativeLocalSignedCheckpointSelection {
   ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
+  PreparationSignedCheckpoint(NativeLocalPreparationSelection)
   RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)
 }
 
@@ -129,6 +130,18 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
     proof.checkpoint_reference() is Some((id, cid)) &&
     cid == checkpoint_cid else {
     return Err(InvalidInput)
+  }
+  if configured_reviewer is None {
+    match
+      self.lookup_preparation_by_id_in_original_read(
+        principal, connection, namespace_id, id,
+      ) {
+      Ok(Some(original)) if original.checkpoint_cid() == checkpoint_cid =>
+        return Ok(Some(PreparationSignedCheckpoint(original)))
+      Ok(Some(_)) => return Ok(None)
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let recorded = candidate => {
     self

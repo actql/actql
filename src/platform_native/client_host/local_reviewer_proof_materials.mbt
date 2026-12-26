@@ -4,7 +4,7 @@ priv struct NativeLocalReviewerProofSnapshot {
   artifact : @checkpoint.SealedCheckpoint
   revision : Int64
   cancellation_requested : Bool
-  state : @checkpoint.RunStateView
+  state : @checkpoint.RunStateView?
   reported_unknown_effect_count : Int32
   settlement_only : Bool
 }
@@ -140,7 +140,7 @@ fn local_reviewer_proof_snapshot_from_admitted_record(
     artifact: checkpoint.artifact,
     revision: record.revision,
     cancellation_requested: record.cancellation_requested(),
-    state: checkpoint.state,
+    state: Some(checkpoint.state),
     reported_unknown_effect_count: checkpoint.unknown_effects.length(),
     settlement_only: checkpoint.settlement_only,
   })
@@ -204,6 +204,17 @@ fn prepare_local_reviewer_original_proof_materials(
         @checkpoint.prepare_resolution_proof(original, unsigned_wire, limits)
         .map(value => ResolutionOriginal(value))
         .map_err(issue => ProofBody(issue))
+      ApprovalOriginalKind if reviewer.approval_scope
+        is PreparationApproval(held) &&
+        held.active(@env.now().to_double()) &&
+        held.material.artifact == original &&
+        held.material.signing_subject()
+        is @credential.RunScopeSigningSubject(prepared_invocation_cid~, ..) =>
+        @checkpoint.prepare_preflight_approval_proof(
+          original, prepared_invocation_cid, unsigned_wire, limits,
+        )
+        .map(value => InvocationApprovalOriginal(value))
+        .map_err(issue => ProofBody(issue))
       ApprovalOriginalKind if reviewer.approval_scope is SavedApproval(saved) &&
         saved.target_original is Some(target) &&
         target.subject
@@ -257,14 +268,7 @@ fn prepare_local_reviewer_materials(
     Ok(value) => value
     Err(issue) => return Err(ProofKey(issue))
   }
-  let original = match
-    local_reviewer_proof_snapshot(
-      reviewer.host.journal,
-      reviewer.request,
-      reviewer.original.run_definition_cid,
-      reviewer.original.checkpoint_cid,
-      checkpoint_kind=reviewer.installed.checkpoint_kind,
-    ) {
+  let original = match reviewer.original_snapshot() {
     Ok(value) => value
     Err(issue) => return Err(ProofOriginal(issue))
   }
@@ -302,14 +306,7 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
     self.proof.checkpoint() != self.original.artifact {
     return Err(ProofUnavailable)
   }
-  let actual = match
-    local_reviewer_proof_snapshot(
-      reviewer.host.journal,
-      reviewer.request,
-      reviewer.original.run_definition_cid,
-      reviewer.original.checkpoint_cid,
-      checkpoint_kind=reviewer.installed.checkpoint_kind,
-    ) {
+  let actual = match reviewer.original_snapshot() {
     Ok(value) => value
     Err(issue) => return Err(ProofOriginal(issue))
   }
@@ -317,7 +314,7 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
     return Err(ProofOriginal(Checkpoint(StaleRevision)))
   }
   let has_original_read = match (self.key, reviewer.approval_scope) {
-    (InitialReviewerKey(key), SavedApproval(_)) =>
+    (InitialReviewerKey(key), SavedApproval(_) | PreparationApproval(_)) =>
       key.original.original_read is Some(_)
     (ConfiguredReviewerKey(key), ModelApproval(model)) =>
       key.account.capture is Some(capture) &&
@@ -345,6 +342,18 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
   // the final original read. A same-Checkpoint callback observation cannot
   // hide an intervening cancellation or another control revision.
   let now = (reviewer.now)()
+  if reviewer.approval_scope is PreparationApproval(held) {
+    guard self.key is InitialReviewerKey(key) &&
+      key.original.original_read is Some((capture, _)) &&
+      physical_equal(capture, held.capture) &&
+      held.active(now) &&
+      key.original.check_callback_current() is Ok(_) &&
+      reviewer.original_snapshot() is Ok(current) &&
+      current == self.original else {
+      return Err(ProofOriginal(Checkpoint(StaleRevision)))
+    }
+    return self.key.finish_original_projection()
+  }
   let metadata = if self.key is InitialReviewerKey(key) &&
     reviewer.approval_scope is SavedApproval(saved) &&
     key.original.original_read is Some((capture, material)) {
@@ -421,9 +430,9 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
   match metadata {
     Ok(Some(value)) if value.revision == self.original.revision &&
       value.cancellation_requested == self.original.cancellation_requested &&
-      value.state == self.original.state &&
+      Some(value.state) == self.original.state &&
       value.checkpoint_cid == self.original.artifact.checkpoint_cid &&
-      value.run_definition_cid == reviewer.original.run_definition_cid =>
+      Some(value.run_definition_cid) == reviewer.original.run_definition_cid =>
       // The last clock/RunRead callback may replace the selected key or Host
       // file. Recheck the same physical originals without another callback.
       self.key.finish_original_projection()
@@ -456,13 +465,18 @@ pub fn NativeLocalReviewerProofMaterials::original_facts(
 ] {
   self
   .require_current()
-  .map(_ => {
-    (
-      self.original.revision,
-      self.original.cancellation_requested,
-      self.original.state,
-      self.original.reported_unknown_effect_count,
-      self.original.settlement_only,
+  .bind(_ => {
+    guard self.original.state is Some(state) else {
+      return Err(ProofUnavailable)
+    }
+    Ok(
+      (
+        self.original.revision,
+        self.original.cancellation_requested,
+        state,
+        self.original.reported_unknown_effect_count,
+        self.original.settlement_only,
+      ),
     )
   })
 }

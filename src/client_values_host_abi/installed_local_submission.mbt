@@ -721,6 +721,41 @@ fn installed_local_request_preparation_scope_issue(
 }
 
 ///|
+fn installed_local_held_outcome(
+  reference : Json,
+  record : @installed_host.NativeClientSubmittedIntentRecord,
+) -> Result[Json, String] {
+  guard record.held_request() is Some(held) else {
+    return Err("ClientHostFailure")
+  }
+  Ok({
+    "kind": "held",
+    "submissionRef": reference,
+    "intentCid": @host.client_submitted_intent_cid(
+      @installed_host.native_client_submitted_intent(record),
+    ),
+    "held": held,
+  })
+}
+
+///|
+fn installed_local_held_reply(
+  record : @installed_host.NativeClientSubmittedIntentRecord,
+  submitted : InstalledLocalSubmissionReference,
+  kind : String,
+) -> Result[String, InstalledLocalSubmissionIssue] {
+  let reference = @json.parse(
+    @installed_host.native_client_submission_reference_wire(submitted.reference),
+  ) catch {
+    _ => return Err(InvalidInput)
+  }
+  // The same held projection is used at submit and on a cold lookup.
+  installed_local_held_outcome(reference, record)
+  .map_err(_ => PublicationUnavailable)
+  .map(outcome => installed_local_submit_reply(submitted, kind, outcome))
+}
+
+///|
 fn installed_local_ready_reply(
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   submitted : InstalledLocalSubmissionReference,
@@ -964,6 +999,10 @@ fn installed_local_observe_accepted_reply(
         }
       }
       match @installed_host.native_local_submission_record_phase(record) {
+        HeldPreparation =>
+          installed_local_held_reply(record, submitted, kind).map(value => {
+            Some(value)
+          })
         PreparationRefused(_, _) =>
           installed_local_preparation_failed_reply(record, submitted, kind).map(value => {
               Some(value)
@@ -1083,6 +1122,7 @@ async fn InstalledLocalSubmission::run_computation(
   scope : String,
   now : Double,
   input_problem~ : (String, String)? = None,
+  approved_preparation~ : @installed_host.NativeLocalApprovedPreparation? = None,
   adopted_sources~ : @installed_host.NativeLocalInstalledSources? = None,
 ) -> Result[String, InstalledLocalSubmissionIssue] noraise {
   guard @values.epoch_milliseconds_timestamp(now.to_int64())
@@ -1137,6 +1177,7 @@ async fn InstalledLocalSubmission::run_computation(
         read_error: issue => Journal(issue),
         save_error: issue => Journal(issue),
       },
+      approved_preparation~,
       preparation_refusal=input_problem.map(problem => {
         @installed_host.InitialInput(policy, problem)
       }),
@@ -1153,6 +1194,10 @@ async fn InstalledLocalSubmission::run_computation(
     }
     let original = match outcome {
       Ok(PrepareRun(record)) => record
+      Ok(ExistingPreparation(record)) =>
+        return installed_local_held_reply(
+          record, submitted, "already_satisfied",
+        )
       Ok(ExistingRun(existing, reference, _)) =>
         return installed_local_ready_reply(
           existing,
@@ -1949,7 +1994,7 @@ priv enum InstalledLocalSubmissionEntry {
     String,
     ConfiguredHttpsRequestBody?,
   )
-  ResumeTargetRead(@installed_host.NativeLocalTargetReadRecovery, String?)
+  ResumeCheckpoint(InstalledLocalResumedSubmission, String?)
 }
 
 ///|
@@ -1979,7 +2024,7 @@ async fn run_installed_local_submission(
       try {
         let (authority, request_body) = match entry {
           SubmitOriginal(authority, _, body) => (authority, body)
-          ResumeTargetRead(target, realization) => {
+          ResumeCheckpoint(selected, realization) => {
             guard original.retained_carrier_cleanup() is None &&
               original.checkpoint_answer is None &&
               original.https_body is None else {
@@ -1988,7 +2033,10 @@ async fn run_installed_local_submission(
             match
               (
                 original.configured_https_scope,
-                target.current_account,
+                match selected {
+                  ReopenTargetRead(target) => target.current_account
+                  ReopenPreparation(_) => None
+                },
                 realization,
               ) {
               (None, None, None) =>
@@ -2062,10 +2110,10 @@ async fn run_installed_local_submission(
         entered_slot.val = original.submission_slot(submission)
         let wire = match entry {
           SubmitOriginal(_, wire, _) => wire
-          ResumeTargetRead(target, _) =>
-            return submission.resume_target_read(
-              original, journal, runtime, host, policy, installation, input, target,
-              physical, scope, now,
+          ResumeCheckpoint(selected, _) =>
+            return submission.resume_checkpoint_submission(
+              original, journal, runtime, host, policy, installation, input, selected,
+              physical, scope, now, yield_turn,
             )
         }
         let submitted = require_installed_local_submission(

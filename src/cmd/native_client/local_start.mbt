@@ -115,27 +115,42 @@ async fn local_submission_start(
   environment : @checked.CheckEnvironment,
   child : @argparse.Matches,
   business : LocalCommandBusinessPreparation,
+  approved_preparation~ : @local_host.NativeLocalApprovedPreparation? = None,
 ) -> String raise ClientStop {
   let current = () => business.current(host, settings, environment)
   if !current() {
     stop("LocalBusinessOriginalUnavailable")
   }
   let scope = business.scope
-  let selection = business.select_run_submission(settings, child)
+  let selection : LocalRunSubmission = match approved_preparation {
+    None => business.select_run_submission(settings, child)
+    Some(approved) =>
+      {
+        reference: @local_host.native_client_submitted_intent_reference(
+          approved.submitted(),
+        ),
+        attempt: approved.attempt(),
+        fresh: false,
+      }
+  }
   let reference = selection.reference
   let attempt = selection.attempt
   let capture = business.capture
   let observe_retained = (
     reference : @local_host.NativeClientSubmissionReference,
   ) => {
-    local_submission_lookup_selected(
+    let (_, _, observed) = local_submission_lookup_original(
       host,
       settings,
       crypto,
       () => reference,
       capture=Some(capture),
     )
-    |> ignore
+    if observed is Submitted(record) &&
+      @local_host.native_local_submission_record_phase(record)
+      is HeldPreparation {
+      return business.original.local_held_request_reply(record)
+    }
     local_public_run_state_selection(
       host,
       settings,
@@ -191,8 +206,11 @@ async fn local_submission_start(
         () => @env.now().to_double(),
         business.cancelled_submission_save_ports(settings, sqlite),
         preparation_refusal~,
+        approved_preparation~,
       ) {
       Ok(PrepareRun(record)) => record
+      Ok(ExistingPreparation(record)) =>
+        return business.original.local_held_request_reply(record)
       Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
       Ok(ExistingRun(_, retained, None)) => return observe_retained(retained)
       Ok(RefusedPreparation(record, _)) => {
@@ -207,6 +225,8 @@ async fn local_submission_start(
       }
       Ok(ExistingName(NamedSubmission(_, record))) =>
         match @local_host.native_local_submission_record_phase(record) {
+          HeldPreparation =>
+            return business.original.local_held_request_reply(record)
           AlreadyAdmitted(_) =>
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),

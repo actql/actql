@@ -7,6 +7,22 @@ fn NativeLocalReviewerProofMaterials::original_signing_submission_scope_after_cu
   self : NativeLocalReviewerProofMaterials,
 ) -> Result[String, NativeLocalReviewerProofMaterialsIssue] {
   let reviewer = self.reviewer
+  if reviewer.approval_scope is PreparationApproval(preparation) {
+    guard self.key is InitialReviewerKey(key) &&
+      key.original.original_read is Some((capture, _)) &&
+      physical_equal(preparation.capture, capture) &&
+      preparation.selection.request == reviewer.request &&
+      preparation.selection.reference.original.wire ==
+      reviewer.reference.original.wire &&
+      reviewer.original.run_definition_cid is None &&
+      reviewer.original_snapshot() is Ok(actual) &&
+      actual == self.original else {
+      return Err(ProofUnavailable)
+    }
+    return self
+      .require_current()
+      .map(_ => native_client_submission_request_id(reviewer.reference))
+  }
   // Only the initial key's SAME current captured Read may supply immutable
   // Host material. A configured/legacy caller retains its complete old path;
   // a selected expired or foreign capture must refuse rather than fall back.
@@ -66,7 +82,7 @@ fn NativeLocalReviewerProofMaterials::original_signing_submission_scope_after_cu
         reviewer.request,
       ) !=
       @host.SameRequest ||
-      admission.run_definition_cid != reviewer.original.run_definition_cid ||
+      Some(admission.run_definition_cid) != reviewer.original.run_definition_cid ||
       native_client_submission_reference_wire(original.reference) !=
       native_client_submission_reference_wire(reviewer.reference) ||
       native_client_submission_request_id(original.reference) !=

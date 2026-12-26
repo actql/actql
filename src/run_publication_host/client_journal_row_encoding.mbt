@@ -373,6 +373,7 @@ pub fn client_submitted_intent_journal_row_body(
   run_admission~ : (ClientRequestIdentity, String, Int64)? = None,
   run_state_original~ : String? = None,
   run_state_observation~ : (Int64, String?)? = None,
+  preparation_checkpoint_cid~ : String? = None,
   preparation_problem~ : (String, String)? = None,
   restart_cid~ : String? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
@@ -381,6 +382,14 @@ pub fn client_submitted_intent_journal_row_body(
   ])? = None,
 ) -> Result[Bytes, ClientJournalEncodingIssue] {
   if restart_cid is Some(cid) && !valid_client_request_cid(cid) {
+    return Err(Encoding)
+  }
+  if preparation_checkpoint_cid is Some(cid) &&
+    (
+      !valid_client_request_cid(cid) ||
+      run_admission is Some(_) ||
+      preparation_problem is Some(_)
+    ) {
     return Err(Encoding)
   }
   if preparation_problem is Some((code, classification)) {
@@ -440,6 +449,11 @@ pub fn client_submitted_intent_journal_row_body(
         .length()
         .to_int64()
       let fixed = fixed +
+        preparation_checkpoint_cid
+        .map(cid => {
+          (",\"preparation_checkpoint_cid\":\"\"".length() + cid.length()).to_int64()
+        })
+        .unwrap_or(0L) +
         restart_cid
         .map(_ => ",\"restart_cid\":\"\"".length().to_int64())
         .unwrap_or(0L)
@@ -535,6 +549,7 @@ pub fn client_submitted_intent_journal_row_body(
         admission_wire,
         run_state_original,
         run_state_observation,
+        preparation_checkpoint_cid,
         preparation_problem,
         restart_cid,
       ) {
@@ -556,6 +571,7 @@ fn write_client_submitted_row_tail(
   admission_wire : Result[String, ClientJournalEncodingIssue]?,
   run_state_original : String?,
   run_state_observation : (Int64, String?)?,
+  preparation_checkpoint_cid : String?,
   preparation_problem : (String, String)?,
   restart_cid : String?,
 ) -> Result[Unit, ClientJournalEncodingIssue] raise @encode.EncodeFailure {
@@ -564,12 +580,18 @@ fn write_client_submitted_row_tail(
     writer,
     if ready {
       "ready"
+    } else if preparation_checkpoint_cid is Some(_) {
+      "held"
     } else if preparation_problem is Some(_) {
       "preparation_failed"
     } else {
       "preparing"
     },
   )
+  if preparation_checkpoint_cid is Some(cid) {
+    @encode.key(writer, "preparation_checkpoint_cid")
+    @encode.string_value(writer, cid)
+  }
   if preparation_problem is Some((code, classification)) {
     @encode.key(writer, "preparation_problem_classification")
     @encode.string_value(writer, classification)

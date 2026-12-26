@@ -76,6 +76,7 @@ fn NativeLocalJournalCapture::preflight_reviewer(
   self : Self,
   principal : String,
   connection : String,
+  kind~ : @checkpoint.CheckpointKind = @checkpoint.ReadAccess,
 ) -> @checkpoint.ReviewerAuthority? {
   guard self.original_host() is Some(host) &&
     self.retained_operator_settings() is Some((settings, _, _)) else {
@@ -83,8 +84,7 @@ fn NativeLocalJournalCapture::preflight_reviewer(
   }
   if settings.reviewer_file is Some(file) {
     guard self.selected_configuration_in_original_read(file) is Ok(bytes) &&
-      host.selected_checkpoint_reviewer(@checkpoint.ReadAccess, file, bytes)
-      is Ok(installed) &&
+      host.selected_checkpoint_reviewer(kind, file, bytes) is Ok(installed) &&
       installed.reviewer.connection == connection else {
       return None
     }

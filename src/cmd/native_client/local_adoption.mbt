@@ -435,6 +435,36 @@ fn local_submission_lookup_selected(
   select_reference : () -> @local_host.NativeClientSubmissionReference raise ClientStop,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
+  let (reference, scope, observed) = local_submission_lookup_original(
+    host,
+    settings,
+    crypto,
+    select_reference,
+    capture~,
+  )
+  local_submission_lookup_reply(
+    host,
+    settings,
+    crypto,
+    reference,
+    scope,
+    observed,
+    capture~,
+  )
+}
+
+///|
+fn local_submission_lookup_original(
+  host : @local_host.NativeLocalHostConnection,
+  settings : LocalHostSettings,
+  crypto : @local_crypto.Library,
+  select_reference : () -> @local_host.NativeClientSubmissionReference raise ClientStop,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+) -> (
+  @local_host.NativeClientSubmissionReference,
+  String,
+  @local_host.NativeClientSubmittedIntentLookup,
+) raise ClientStop {
   let authorized = match capture {
     Some(original) =>
       original.authorize_in_original_read({
@@ -505,15 +535,7 @@ fn local_submission_lookup_selected(
       observed
     }
   }
-  local_submission_lookup_reply(
-    host,
-    settings,
-    crypto,
-    reference,
-    scope,
-    observed,
-    capture~,
-  )
+  (reference, scope, observed)
 }
 
 ///|
@@ -561,6 +583,12 @@ fn local_submission_lookup_reply(
         ),
       )
       match @local_host.native_local_submission_record_phase(record) {
+        HeldPreparation => {
+          fields["phase"] = "held"
+          fields["held"] = record
+            .held_request()
+            .unwrap_or_else(() => stop("LocalSubmissionAcceptanceUnknown"))
+        }
         AwaitingAdmission => fields.set("phase", Json::string("preparing"))
         PreparationRefused(code, classification) => {
           fields.set(

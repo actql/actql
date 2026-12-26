@@ -26,9 +26,15 @@ fn InstalledLocalRuntime::return_checkpoint_work_connection(
 ///|
 /// The exact original target may enter the Model driver only after the
 /// answer ACK and after its Store and Journal Read have been returned.
+priv enum InstalledLocalCheckpointTarget {
+  AnsweredRun(@installed_host.NativeLocalCheckpointSelection)
+  AnsweredPreparation(@installed_host.NativeLocalPreparationSelection)
+}
+
+///|
 priv struct InstalledLocalCheckpointAnswer {
   wire : String
-  target : @installed_host.NativeLocalCheckpointSelection?
+  target : InstalledLocalCheckpointTarget?
 }
 
 ///|
@@ -46,7 +52,7 @@ fn resolve_installed_local_checkpoint_batch(
   lease : InstalledLocalSdkLease,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
-  enter_work : (Array[@installed_host.NativeLocalCheckpointSelection]) -> Result[
+  enter_work : (Array[InstalledLocalCheckpointTarget]) -> Result[
     Unit,
     InstalledLocalRuntimeIssue,
   ],
@@ -68,7 +74,7 @@ fn resolve_installed_checkpoint_batch(
   configured_reviewer : (String, () -> Bytes?)?,
   items : FixedArray[InstalledLocalSignedCheckpointItem],
   now : () -> Double,
-  enter_work : (Array[@installed_host.NativeLocalCheckpointSelection]) -> Result[
+  enter_work : (Array[InstalledLocalCheckpointTarget]) -> Result[
     Unit,
     InstalledLocalRuntimeIssue,
   ],
@@ -610,6 +616,24 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
       now,
       configured_reviewer~,
     ) {
+    Ok(Some(PreparationSignedCheckpoint(selected))) =>
+      return work.with_store(original, runtime, journal, installation, store => {
+        journal
+        .answer_preparation_in_original_read(
+          policy,
+          selected,
+          store,
+          SignedResolution(resolution_wire, approval_wire),
+          may_have_answered,
+        )
+        .map(pair => {
+          wire: pair.0,
+          target: pair.1.map(value => AnsweredPreparation(value)),
+        })
+        .map_err(issue => {
+          installed_saved_effect_answer_issue(SavedEffectAnswerSigning(issue))
+        })
+      })
     Ok(Some(RecordedSignedCheckpoint(result))) =>
       return Ok(installed_saved_effect_reply(result, checkpoint_cid))
     Ok(Some(ActiveSignedCheckpoint(active))) => Ok(Some(active))
@@ -747,7 +771,10 @@ fn answer_selected_model_checkpoint(
   selected
   .project_configured_answer(reply)
   .map_err(issue => Adoption(issue))
-  .map(value => { wire: value.0, target: value.1, })
+  .map(value => {
+    wire: value.0,
+    target: value.1.map(target => AnsweredRun(target)),
+  })
 }
 
 ///|
