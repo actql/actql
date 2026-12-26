@@ -17,6 +17,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {prepareShortQueryInstallations, stagePackedQueryJournal, stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
+import {scaffoldProject} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {observeNpmPackageRelease} from './release-registry-observation.mjs';
 import {nodePackages, nodeReleaseIncludesProvider, verifyPackageRelease} from './package-release.mjs';
 import {releaseInstallSelection, publicNpmRegistry, publicConsumerEnvironment,
@@ -141,6 +142,7 @@ async function installNodeAndSdk() {
     join(local, 'source-environment.json'));
   await copyFile(join(repository, 'spec/local-check-environment.json'), join(local, 'base-environment.json'));
   await copyFile(join(repository, 'scripts/fixtures/packed-local-standard.mjs'), join(local, 'acceptance.mjs'));
+  scaffoldProject(join(local, 'source-mock'), 'churn-risk-mock');
   results.push(await run(process.execPath, ['acceptance.mjs', 'initial'], local));
   results.push(await run(process.execPath, ['acceptance.mjs', 'restart'], local));
   // Preserve the current explicit pre-Run deferral refusal across restart.
