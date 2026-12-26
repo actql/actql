@@ -140,24 +140,12 @@ fn prepare_client_infer_result_artifact_input_original(
     artifact.invocation.unit < occurrence.stage else {
     return Err(ForeignInput)
   }
-  // Cells retain their existing completion directly. A resident Artifact
-  // was sealed against its exact managed bridge/export receipt by its issuer;
-  // borrow THAT completed source, never equal rows or another physical import.
-  let original = match
-    @strategy.captured_any_result_borrow_cell_output(borrow) {
-    Some(value) => value
-    None => {
-      guard @strategy.captured_any_result_borrow_requires_managed_export(borrow) &&
-        @execution.completed_relation_export_original_source(
-          artifact.export_receipt,
-        )
-        is Some(value) else {
-        return Err(ForeignInput)
-      }
-      value
-    }
-  }
-  guard client_infer_result_input_slot(occurrence, interface) is Some(slot) &&
+  guard @strategy.captured_any_result_borrow_export_original_output(
+      borrow,
+      artifact.export_receipt,
+    )
+    is Some(original) &&
+    client_infer_result_input_slot(occurrence, interface) is Some(slot) &&
     original_output() is Some(actual) &&
     physical_equal(actual, input) &&
     @execution.completed_segment_inputs_has_original_pipeline_input(

@@ -89,6 +89,8 @@ pub fn captured_source_relation_row_count(CapturedSourceRelationIdentity) -> Int
 
 pub fn captured_source_relation_schema_cid(CapturedSourceRelationIdentity) -> String
 
+pub fn captured_source_result_export_has_original(CapturedInputSource, @execution_relation.CompletedRelationExportReceipt) -> Bool
+
 pub fn captured_source_row_count(CapturedInputSource) -> Int32?
 
 pub fn captured_source_statistics(CapturedInputSource) -> CapturedSourceStatistics?

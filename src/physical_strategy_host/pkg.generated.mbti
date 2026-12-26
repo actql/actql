@@ -125,6 +125,8 @@ pub fn captured_any_result_borrow_available(CapturedAnyResultBorrow) -> Bool
 
 pub fn captured_any_result_borrow_cell_output(CapturedAnyResultBorrow) -> @execution_relation.CompletedOutput?
 
+pub fn captured_any_result_borrow_export_original_output(CapturedAnyResultBorrow, @execution_relation.CompletedRelationExportReceipt) -> @execution_relation.CompletedOutput?
+
 pub fn captured_any_result_borrow_matches_carrier(CapturedAnyResultBorrow, @execution_relation.CarrierManagedCompletedOutput) -> Bool
 
 pub fn[T] captured_any_result_borrow_matches_managed(CapturedAnyResultBorrow, @execution_relation.ManagedCompletedOutput[T]) -> Bool

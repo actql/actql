@@ -616,6 +616,31 @@ pub fn captured_any_result_borrow_cell_output(
 }
 
 ///|
+/// Borrow the completion used to prove a checked Result input. The acquired
+/// Source path must match the receipt to its own pinned producer, and the
+/// export still carries that pin and the original acquisition's liveness.
+pub fn captured_any_result_borrow_export_original_output(
+  borrow : CapturedAnyResultBorrow,
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> @execution.CompletedOutput? {
+  match borrow.kind {
+    Cells(_) => captured_any_result_borrow_cell_output(borrow)
+    Resident(_) => @execution.completed_relation_export_original_source(receipt)
+    Source(value) => {
+      guard value.live &&
+        @query.captured_source_result_export_has_original(value.source, receipt) &&
+        @execution.completed_relation_export_original_source(receipt)
+        is Some(output) &&
+        // Receipt availability can return through the Source owner.
+        value.live else {
+        return None
+      }
+      Some(output)
+    }
+  }
+}
+
+///|
 /// Inventory of this exact pinned producer. Unknown or unavailable material
 /// remains absent; this never runs a count query or reads a second row stream.
 pub fn captured_any_result_borrow_row_count(

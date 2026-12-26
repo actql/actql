@@ -206,13 +206,23 @@ pub fn captured_source_relation_identity_from_export(
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Result[CapturedSourceRelationIdentity, CapturedSourceIssue] {
   if !@execution.completed_relation_export_is_unprojected(receipt) ||
-    !@execution.completed_relation_export_has_output_identity(
-      receipt,
-      source.output,
-    ) {
+    !captured_source_result_export_has_original(source, receipt) {
     return Err(Export(ForeignMaterial))
   }
   Ok(captured_source_export_identity(source, receipt, None))
+}
+
+///|
+/// Compare the original completion even for a checked Result projection.
+/// The receipt owner still controls availability and access to the rows.
+pub fn captured_source_result_export_has_original(
+  source : CapturedInputSource,
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> Bool {
+  @execution.completed_relation_export_has_output_identity(
+    receipt,
+    source.output,
+  )
 }
 
 ///|

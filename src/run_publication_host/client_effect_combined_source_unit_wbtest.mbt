@@ -179,7 +179,9 @@ fn combined_source_unit_completed_fixture(
   two_result_ports~ : Bool = false,
   host_prefix_inputs~ : Bool = false,
   single_source~ : Bool = false,
+  direct_source~ : Bool = false,
 ) -> Unit raise {
+  let single_source = single_source || direct_source
   let document =
     #|{"version":"actql/0.1","id":"combined-source-unit","stages":[{"id":"joined","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"from":"left_rows","steps":[{"join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"value":"left.id"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"joined":{"from":{"stage":"joined","result":"out"}}}}
   let base_environment = if canonical_request {
@@ -221,9 +223,18 @@ fn combined_source_unit_completed_fixture(
         fail("original Source input")
       }
       inputs.remove("right_rows") |> ignore
-      producer["steps"] = @json.parse(
-        "[{\"select\":[{\"value\":\"id\"}],\"as\":\"selected\"}]",
-      )
+      if direct_source {
+        producer["steps"] = @json.parse(
+          "[{\"filter\":\"id >= 0\"},{\"select\":[\"id\"],\"as\":\"selected\"}]",
+        )
+        producer["results"] = @json.parse(
+          "{\"out\":{\"from\":\"selected\",\"fields\":[\"id\"]}}",
+        )
+      } else {
+        producer["steps"] = @json.parse(
+          "[{\"select\":[{\"value\":\"id\"}],\"as\":\"selected\"}]",
+        )
+      }
     }
     let effects = producer["effects"]
     producer.remove("effects") |> ignore
@@ -231,6 +242,16 @@ fn combined_source_unit_completed_fixture(
       "{\"id\":\"model\",\"inputs\":{\"rows\":{\"result\":{\"stage\":\"joined\",\"result\":\"out\"}}},\"steps\":[{\"derive\":{\"text\":{\"literal\":\"later\"},\"model_key\":{\"literal\":\"joined-key\"}}},{\"assert_rows\":{\"unique_by\":[\"model_key\"]},\"as\":\"keyed\"},{\"infer\":{\"contract\":\"model-task:risk-score.v1\",\"key\":\"model_key\",\"input\":{\"text\":{\"field\":\"text\"}}},\"as\":\"inferred\"},{\"join\":{\"with\":\"keyed\",\"kind\":\"inner\",\"on\":[{\"left\":\"model_key\",\"right\":\"model_key\"}],\"max_output_rows\":4,\"select\":{\"value\":\"right.value\",\"outcome\":\"left.outcome\"}},\"as\":\"selected\"}],\"results\":{\"out\":{\"from\":\"selected\",\"fields\":[\"value\",\"outcome\"]}}}",
     )
     guard next is Object(next_fields) else { fail("original later Model") }
+    if direct_source {
+      guard next_fields["steps"] is Array(steps) &&
+        steps[3] is Object(last) &&
+        last["join"] is Object(join) else {
+        fail("original direct Source Model result")
+      }
+      join["select"] = @json.parse(
+        "{\"value\":\"right.id\",\"outcome\":\"left.outcome\"}",
+      )
+    }
     if model_columns {
       guard next_fields["steps"] is Array(steps) &&
         steps[0] is Object(first) &&
@@ -380,11 +401,26 @@ fn combined_source_unit_completed_fixture(
     )
   }
   let selected = if single_source { [left] } else { [left, right] }
-  let captures = selected.map(value => value.0)
-  let identities = selected.map(value => value.1)
-  let originals = selected.map(value => WholeSourceOriginal(value.2))
-  let sources = selected.map(value => value.3)
-  let logical = selected.map(value => value.4)
+  let (captures, identities, originals, sources, logical) = if direct_source {
+    let (capture, identity, requirement, observation, input) = effect_mixed_query_capture(
+      prepared, 0, left_live,
+    )
+    (
+      [capture],
+      [identity],
+      [QuerySourceOriginal(requirement)],
+      [observation],
+      [input],
+    )
+  } else {
+    (
+      selected.map(value => value.0),
+      selected.map(value => value.1),
+      selected.map(value => WholeSourceOriginal(value.2)),
+      selected.map(value => value.3),
+      selected.map(value => value.4),
+    )
+  }
   let authority = "sha256:" + "a".repeat(64)
   let policy = prepared_client_effect_publication_data_policy_cid(prepared).unwrap()
   let admission = client_effect_allowed_run_admission(allowed)
@@ -457,7 +493,7 @@ fn combined_source_unit_completed_fixture(
       100,
     ).unwrap()
   }
-  if single_source {
+  if single_source && !direct_source {
     let legacy = legacy.unwrap()
     let quote = client_effect_source_unit_construction_geometry(
       combined.original,
@@ -488,7 +524,7 @@ fn combined_source_unit_completed_fixture(
       ),
       @publication.publication_contract_json(legacy.retention),
     )
-  } else {
+  } else if !direct_source {
     assert_true(legacy is Err(Invocation(MissingUnit)))
   }
   if catalog_guard {
@@ -678,46 +714,49 @@ fn combined_source_unit_completed_fixture(
     max_nodes: 10000,
     max_depth: 20,
   }
-  let reads = captures.mapi((index, captured) => {
-    let bound = @query.bind_captured_source_operation(captured, root, 0, index).unwrap()
-    @execution.prepare_producer_read(root, bound, 10000, 20000).unwrap()
-  })
-  let provider = @local.local_bounded_relation_provider(
-    execution, measure, sequence,
-  ).unwrap()
-  let child = @local.start_managed_provider_with_inputs_and_execution(
-    provider,
-    sequence,
-    reads.map(@local.managed_provider_relation_input),
-    100,
-    20000,
-    execution,
-  ).unwrap()
-  let mut completed = None
-  for _ in 0..<10000 {
-    match @local.advance_managed_provider(child, 31).unwrap() {
-      @local.Complete(output, ..) => {
-        completed = Some(output)
-        break
+  let (child, source_results) = if direct_source {
+    (None, [])
+  } else {
+    let reads = captures.mapi((index, captured) => {
+      let bound = @query.bind_captured_source_operation(
+        captured, root, 0, index,
+      ).unwrap()
+      @execution.prepare_producer_read(root, bound, 10000, 20000).unwrap()
+    })
+    let provider = @local.local_bounded_relation_provider(
+      execution, measure, sequence,
+    ).unwrap()
+    let child = @local.start_managed_provider_with_inputs_and_execution(
+      provider,
+      sequence,
+      reads.map(@local.managed_provider_relation_input),
+      100,
+      20000,
+      execution,
+    ).unwrap()
+    let mut completed = None
+    for _ in 0..<10000 {
+      match @local.advance_managed_provider(child, 31).unwrap() {
+        @local.Complete(output, ..) => {
+          completed = Some(output)
+          break
+        }
+        @local.Continue(..) | @local.Settling(_, ..) => ()
+        _ => fail("same original JOIN must complete")
       }
-      @local.Continue(..) | @local.Settling(_, ..) => ()
-      _ => fail("same original JOIN must complete")
     }
+    let output = completed.unwrap()
+    assert_true(
+      @execution.completed_cell(output, 0, if model_columns { 1 } else { 0 })
+      is Some(Number(1.0)),
+    )
+    let bindings = reads.mapi((index, read) => (0, index, read))
+    let proof = @execution.retain_completed_segment_inputs(
+      output, sequence, bindings, 100000,
+    ).unwrap()
+    (Some(child), [(0, sequence, bindings, proof)])
   }
-  let output = completed.unwrap()
-  assert_true(
-    @execution.completed_cell(output, 0, if model_columns { 1 } else { 0 })
-    is Some(Number(1.0)),
-  )
-  let bindings = reads.mapi((index, read) => (0, index, read))
-  let proof = @execution.retain_completed_segment_inputs(
-    output, sequence, bindings, 100000,
-  ).unwrap()
   let bound = bind_prepared_client_effect_run(prepared, admission, definition).unwrap()
-  let selected = @strategy.prepare_source_inputs_dag(
-    graph,
-    selected.map(value => value.2),
-  ).unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 100000,
     attempts: 10,
@@ -726,13 +765,25 @@ fn combined_source_unit_completed_fixture(
     retained_bytes: 10000000L,
     execution_bytes: 10000000L,
   }).unwrap()
-  let run = @strategy.open_source_inputs_effect_run_dag(
-    prepared_client_effect_run_graph(bound),
-    selected,
-    captures,
-    ledger,
-    source_results=[(0, sequence, bindings, proof)],
-  ).unwrap()
+  let run = if direct_source {
+    @strategy.open_captured_effect_run_dag(
+      prepared_client_effect_run_graph(bound),
+      captures[0],
+      ledger,
+    ).unwrap()
+  } else {
+    let selected = @strategy.prepare_source_inputs_dag(
+      graph,
+      selected.map(value => value.2),
+    ).unwrap()
+    @strategy.open_source_inputs_effect_run_dag(
+      prepared_client_effect_run_graph(bound),
+      selected,
+      captures,
+      ledger,
+      source_results~,
+    ).unwrap()
+  }
   assert_true(
     @strategy.captured_task_completed(@strategy.captured_effect_run_dag(run), 0),
   )
@@ -916,10 +967,19 @@ fn combined_source_unit_completed_fixture(
         sequences[occurrence.task],
         occurrence.step - 1,
       ).unwrap()
-      guard artifact.source is ResultSource(borrow, _) &&
-        @strategy.captured_any_result_borrow_cell_output(borrow)
-        is Some(producer) else {
-        fail("original producer output")
+      guard artifact.source is ResultSource(borrow, _) else {
+        fail("original producer borrow")
+      }
+      let producer = if direct_source {
+        assert_true(
+          @strategy.captured_any_result_borrow_cell_output(borrow) is None,
+        )
+        assert_false(
+          @strategy.captured_any_result_borrow_requires_managed_export(borrow),
+        )
+        @execution.completed_relation_export_original_source(receipt).unwrap()
+      } else {
+        @strategy.captured_any_result_borrow_cell_output(borrow).unwrap()
       }
       let bound = @execution.bind_completed_input(
         occurrence.preparation,
@@ -927,12 +987,21 @@ fn combined_source_unit_completed_fixture(
         root,
         producer,
       ).unwrap()
-      let read = @execution.prepare_producer_read(
-        occurrence.preparation,
-        bound,
-        10000,
-        20000,
-      ).unwrap()
+      let read = if direct_source {
+        @strategy.captured_task_input(
+          @strategy.captured_effect_run_dag(run),
+          occurrence.task,
+          10000,
+          20000,
+        ).unwrap()
+      } else {
+        @execution.prepare_producer_read(
+          occurrence.preparation,
+          bound,
+          10000,
+          20000,
+        ).unwrap()
+      }
       if host_prefix_inputs {
         let original = @strategy.captured_task_input(
           @strategy.captured_effect_run_dag(run),
@@ -1158,6 +1227,14 @@ fn combined_source_unit_completed_fixture(
       let model_receipt = @execution.finish_completed_relation_identity_scan(
         identity,
       ).unwrap()
+      if direct_source {
+        assert_true(
+          @strategy.captured_any_result_borrow_export_original_output(
+            borrow, model_receipt,
+          )
+          is None,
+        )
+      }
       let ancestry = if shared_ancestry {
         let value = admit_client_infer_composed_sources_owned(
           occurrence,
@@ -1246,8 +1323,18 @@ fn combined_source_unit_completed_fixture(
         )
         assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
         assert_false(client_infer_call_scope_generation_available(scope))
-        @local.cancel_managed_provider(child) |> ignore
-        assert_true(@local.cleanup_managed_provider(child) is Ok(true))
+        if direct_source {
+          assert_true(
+            @strategy.captured_any_result_borrow_export_original_output(
+              borrow, receipt,
+            )
+            is None,
+          )
+        }
+        if child is Some(provider) {
+          @local.cancel_managed_provider(provider) |> ignore
+          assert_true(@local.cleanup_managed_provider(provider) is Ok(true))
+        }
         return
       }
       if second_import is Some(second) {
@@ -1915,8 +2002,10 @@ fn combined_source_unit_completed_fixture(
       client_effect_local_artifact_matches_computation(artifact, prepared),
     )
     assert_false(@strategy.release_captured_effect_local_unit_inputs(unit))
-    @local.cancel_managed_provider(child) |> ignore
-    assert_true(@local.cleanup_managed_provider(child) is Ok(true))
+    if child is Some(provider) {
+      @local.cancel_managed_provider(provider) |> ignore
+      assert_true(@local.cleanup_managed_provider(provider) is Ok(true))
+    }
     return
   }
 
@@ -2101,8 +2190,10 @@ fn combined_source_unit_completed_fixture(
     )
   }
   @strategy.release_captured_effect_inputs(inputs) |> ignore
-  @local.cancel_managed_provider(child) |> ignore
-  assert_true(@local.cleanup_managed_provider(child) is Ok(true))
+  if child is Some(provider) {
+    @local.cancel_managed_provider(provider) |> ignore
+    assert_true(@local.cleanup_managed_provider(provider) is Ok(true))
+  }
 }
 
 ///|
@@ -2338,5 +2429,14 @@ test "a singleton Source Unit with one Model uses the same preconsumer scope and
     early_unit=true,
     consumer_model=true,
     single_source=true,
+  )
+}
+
+///|
+test "a directly acquired Result uses its exact receipt and receiving read for Model input" {
+  combined_source_unit_completed_fixture(
+    early_unit=true,
+    consumer_model=true,
+    direct_source=true,
   )
 }
