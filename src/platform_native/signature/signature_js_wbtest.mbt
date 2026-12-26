@@ -8,16 +8,12 @@ extern "js" fn test_timing_safe_equal(left : Bytes, right : Bytes) -> Bool = "ti
 
 ///|
 test "managed Host crypto uses the original primitives and authenticates exact bytes" {
-  let library = bind_local_crypto({
-    random: count => Ok(test_random_bytes(count)),
-    equal_tag: (left, right) => Ok(test_timing_safe_equal(left, right)),
-    verify_ed25519: None,
-    ed25519_public_key_raw32: None,
-    generate_ed25519_private_pem: None,
-    sign_original_ed25519: None,
-    project_original_ed25519: None,
-    private_cipher: None,
-  }).unwrap()
+  let library = bind_local_crypto(
+    workerd_crypto_primitives(count => Some(test_random_bytes(count)), (
+      left,
+      right,
+    ) => Some(test_timing_safe_equal(left, right))),
+  ).unwrap()
   assert_eq(library.random_bytes(32).unwrap().length(), 32)
   assert_true(library.generate_ed25519_key_pair() is Err(UnsupportedTarget))
   assert_true(
@@ -120,4 +116,18 @@ test "managed Ed25519 verifies only the exact canonical signature and original p
   assert_true(library.ed25519_public_key_raw32(pem) is Err(InvalidInput))
   assert_eq(verified.val, 3)
   assert_eq(projected.val, 2)
+}
+
+///|
+test "Workerd entropy and comparison failures never authenticate a tag" {
+  let library = bind_local_crypto(
+    workerd_crypto_primitives(_ => None, (_, _) => None),
+  ).unwrap()
+  assert_true(library.random_bytes(32) is Err(Verification(_)))
+  let key = Bytes::make(32, 1)
+  let tag = library.hmac_sha256(key, b"original").unwrap()
+  assert_true(
+    library.verify_hmac_sha256(key, b"original", tag) is Err(Verification(_)),
+  )
+  library.close_checked().unwrap()
 }

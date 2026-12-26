@@ -983,6 +983,8 @@ pub fn client_values_host_validate_retained_task_input(@run_publication_host.Cli
 
 pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, () -> @js_async.Promise[Unit], () -> Unit) -> Unit
 
+pub fn client_workerd_crypto((Int32) -> Bytes?, (Bytes, Bytes) -> Bool?) -> @signature.LocalCryptoPrimitives
+
 pub fn execution_authorization_account_json(AuthorizationAccount) -> String
 
 pub fn execution_authorization_admit(String) -> AuthorizationAccount
