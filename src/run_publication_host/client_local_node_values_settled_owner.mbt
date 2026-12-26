@@ -106,15 +106,18 @@ pub fn[E] read_client_local_node_values_settled_owner(
     }
     let cancellation_read = (table, key) => {
       let extent = match table {
-        "client_cancellations" => CLIENT_CANCELLATION_JOURNAL_BODY_BYTES
-        "client_cancel_originals" => 64
-        CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
-          CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES
-        CLIENT_REQUEST_CANCELLATION_NAMESPACE =>
-          CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES
-        _ => return Err(custody_lost)
+        "client_cancellations" =>
+          CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64()
+        "client_cancel_originals" => 64L
+        _ => {
+          guard client_request_cancellation_inventory_row_bound(table)
+            is Some(bound) else {
+            return Err(custody_lost)
+          }
+          bound
+        }
       }
-      read(table, key, extent.to_int64())
+      read(table, key, extent)
     }
     match
       confirm_client_saved_submission_cancellation(

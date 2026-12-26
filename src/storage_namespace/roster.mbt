@@ -388,12 +388,15 @@ fn other_namespaces() -> Array[Namespace] {
     ),
     namespace_row(
       "client_request_cancellations",
-      BothByRow(
-        "Pre-Run cancellation receipt tied to the preparing Submission and attempt",
-        "Transfer receipt linked by the admitted Run's cancellation head",
-      ),
-      "Logical request scope CID for the request receipt; SHA-256 hex of the transfer body for the transfer receipt",
-      "Request cancellation and Run transfer writers",
+      Control,
+      "Logical request scope CID",
+      "Preparing Submission cancellation writer",
+    ),
+    namespace_row(
+      "client_run_cancellation_transfers",
+      Run,
+      "SHA-256 hex of the transfer body",
+      "Run cancellation transfer writer",
     ),
     namespace_row(
       "trusted_clock",

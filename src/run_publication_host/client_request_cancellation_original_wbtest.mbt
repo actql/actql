@@ -277,7 +277,7 @@ fn verify_request_cancellation_run_transfer(
   ])
   assert_eq(active_writes.map(write => write.target.namespace_name), [
     CLIENT_REQUEST_CANCELLATION_NAMESPACE,
-    CLIENT_REQUEST_CANCELLATION_NAMESPACE,
+    CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE,
     "client_runs",
   ])
   assert_eq(active_writes[2].expected_revision, Some(before.revision))
@@ -457,6 +457,20 @@ fn verify_request_cancellation_run_transfer(
     entry.1.key != receipt.target.key
   })
   assert_true(audit(missing_transfer, None) is Err("missing"))
+  missing_transfer.push(
+    (
+      CLIENT_REQUEST_CANCELLATION_NAMESPACE,
+      inventory_row(receipt.target.key, receipt.body),
+    ),
+  )
+  assert_true(audit(missing_transfer, None) is Err("missing"))
+  missing_witness.push(
+    (
+      CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE,
+      inventory_row(request_row.target.key, request_row.body),
+    ),
+  )
+  assert_true(audit(missing_witness, None) is Err("missing"))
   let orphan = returned.map(entry => {
     if entry.0 == "client_runs" {
       (entry.0, before)

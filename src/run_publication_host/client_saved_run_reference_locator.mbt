@@ -319,10 +319,6 @@ pub fn client_saved_run_reference_point_extent(
     "client_cancellations" =>
       Some(CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
     "client_cancel_originals" => Some(64L)
-    CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
-      Some(CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES.to_int64())
-    CLIENT_REQUEST_CANCELLATION_NAMESPACE =>
-      Some(CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES.to_int64())
-    _ => None
+    _ => client_request_cancellation_inventory_row_bound(namespace_name)
   }
 }

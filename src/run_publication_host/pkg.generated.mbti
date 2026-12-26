@@ -103,6 +103,8 @@ pub const CLIENT_RELATION_SAMPLE_STARTS : String = "client_relation_sample_start
 
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
+pub const CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE : String = "client_run_cancellation_transfers"
+
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
 
 pub const CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES : Int32 = 41

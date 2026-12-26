@@ -1,4 +1,7 @@
 ///|
+pub const CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE : String = "client_run_cancellation_transfers"
+
+///|
 const CLIENT_REQUEST_CANCELLATION_TRANSFER_VERSION : String = "actql-local-request-cancellation-transfer/0.1"
 
 ///|
@@ -230,7 +233,7 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
             },
             receipt: {
               target: {
-                namespace_name: CLIENT_REQUEST_CANCELLATION_NAMESPACE,
+                namespace_name: CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE,
                 key: record_key,
               },
               expected_revision: None,
@@ -352,11 +355,15 @@ fn[E] confirm_client_request_cancellation_transfer_head(
     return Err(custody_lost)
   }
   for
-    (key, body) in [
-      (head.record_key, expected_body),
-      (request_key, request_receipt),
+    (namespace_name, key, body) in [
+      (
+        CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE,
+        head.record_key,
+        expected_body,
+      ),
+      (CLIENT_REQUEST_CANCELLATION_NAMESPACE, request_key, request_receipt),
     ] {
-    match read(CLIENT_REQUEST_CANCELLATION_NAMESPACE, key) {
+    match read(namespace_name, key) {
       Ok(Some(row)) if row.key == key && row.revision == 0L && row.body == body =>
         ()
       Err(issue) => return Err(issue)
@@ -375,6 +382,8 @@ pub fn client_request_cancellation_inventory_row_bound(
 ) -> Int64? {
   match namespace_name {
     CLIENT_REQUEST_CANCELLATION_NAMESPACE =>
+      Some(CLIENT_REQUEST_CANCELLATION_BODY_BYTES.to_int64())
+    CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE =>
       Some(CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES.to_int64())
     "client_submitted_intents" =>
       Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
@@ -400,33 +409,41 @@ fn[E] inspect_client_request_cancellation_run_inventory(
 ) -> Result[Int32, E] {
   let mut cursor = ""
   let mut requests = 0
-  let mut transfers = 0
   while true {
     let row = match scan(CLIENT_REQUEST_CANCELLATION_NAMESPACE, cursor) {
       Ok(None) => break
       Ok(Some(value)) => value
       Err(issue) => return Err(issue)
     }
-    if row.key <= cursor || row.revision != 0L {
+    // The targeted Control read authenticates the original Request and
+    // attempt. Inventory also rejects any misplaced Run receipt.
+    if requests >= max_records ||
+      row.key <= cursor ||
+      row.revision != 0L ||
+      !valid_client_request_cid(row.key) ||
+      row.body.length() != CLIENT_REQUEST_CANCELLATION_BODY_BYTES {
       return Err(custody_lost)
     }
     cursor = row.key
-    if valid_client_request_cid(row.key) {
-      // A pending receipt with no Run is valid. Its exact Reference and
-      // prepare attempt are checked by the targeted Request operation.
-      if requests >= max_records ||
-        row.body.length() != CLIENT_REQUEST_CANCELLATION_BODY_BYTES {
-        return Err(custody_lost)
-      }
-      requests += 1
-      continue
+    requests += 1
+  }
+  let mut cursor = ""
+  let mut transfers = 0
+  while true {
+    let row = match scan(CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE, cursor) {
+      Ok(None) => break
+      Ok(Some(value)) => value
+      Err(issue) => return Err(issue)
     }
     if transfers >= max_transfers ||
+      row.key <= cursor ||
+      row.revision != 0L ||
       !valid_sha256_hex_from(row.key, 0) ||
       row.body.length() == 0 ||
       row.body.length() > CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES {
       return Err(custody_lost)
     }
+    cursor = row.key
     match
       confirm_client_request_cancellation_inventory_transfer(
         row, read, validate_run, custody_lost,
@@ -502,7 +519,7 @@ fn[E] confirm_client_request_cancellation_inventory_transfer(
     run_row.revision,
     original,
     (table, key) => {
-      if table == CLIENT_REQUEST_CANCELLATION_NAMESPACE && key == row.key {
+      if table == CLIENT_RUN_CANCELLATION_TRANSFER_NAMESPACE && key == row.key {
         Ok(Some(row))
       } else {
         read(table, key)
