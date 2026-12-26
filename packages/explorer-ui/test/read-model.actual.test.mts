@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {canonicalText} from '../../../scripts/check-canonical-json.mjs';
 import {canonicalJson, connectInProcess} from '../../sdk/host-port.mjs';
-import {renderStaticExplanationNarrative} from '../../local-node/explanation-narrative.mjs';
+import {renderStaticExplanationNarrative} from '../../local-node/explorer-local.mjs';
 import {startExplorerGateway} from '../../explorer/gateway.mjs';
 import {createExplorerBrowserSource} from '../../explorer/browser-source.mjs';
 import {createReadEpoch, describeExistingResult, explanationStoryModel, planReadModel, planStoryModel,

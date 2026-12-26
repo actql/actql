@@ -24,7 +24,7 @@ function browserForGateway(gateway: ReturnType<typeof createExplorerGateway>) {
 test('Static Context renders deterministic EN and JA from one unchanged Plan', async () => {
   const {renderStaticExplanationNarrative} = await import('../../run-host-core/explanation-narrative.mjs');
   const {renderStaticExplanationNarrative: renderInstalled} =
-    await import('@actql/local-node/_internal/explanation-narrative');
+    await import('@actql/local-node/_internal/explorer-local');
   const original = effectfulStaticExplanationFixture();
   const wire = canonicalJson(original, {dataKeys: true});
   for (const locale of ['en', 'ja'] as const) {

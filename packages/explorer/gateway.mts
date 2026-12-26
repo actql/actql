@@ -100,7 +100,7 @@ async function startExplorerRun(client: Pick<Parameters<typeof Public.createExpl
 
 async function loadExplanationRenderer(ticket: Parameters<typeof readStaticExplanation>[4]):
   Promise<(view: WireStaticExplanationView | WireExplanationFacts, locale: 'en' | 'ja') => WireExplanationNarrative> {
-  const {renderStaticExplanationNarrative} = await import('@actql/local-node/_internal/explanation-narrative');
+  const {renderStaticExplanationNarrative} = await import('@actql/local-node/_internal/explorer-local');
   ticket.assertCurrent();
   return (view, locale) => renderStaticExplanationNarrative(canonicalJson(view, {dataKeys: true}), locale);
 }

@@ -10,9 +10,7 @@ try {
   } else {
     const selected = explorerArguments(args);
     const launchInput = await explorerLaunchInput(selected);
-    const {clientNodeWatchExplorerSignals} = await import('@actql/local-node/runtime') as {
-      clientNodeWatchExplorerSignals(close: () => Promise<void>, failed: () => void): void;
-    };
+    const {watchLocalExplorerSignals} = await import('@actql/local-node/_internal/explorer-local');
     const gateway = await openLocalExplorer({local: selected.local, launchInput, allowCancellation: selected.allowCancellation ?? false,
       allowRunStart: selected.allowRunStart ?? false, allowSamples: true, allowDebugResume: selected.allowDebugResume ?? false});
     const issued = gateway.issueBootstrap();
@@ -25,7 +23,7 @@ try {
       process.stdout.write(`One-use bootstrap: ${next.bootstrap}\n`);
     };
     process.stdin.on('data', renew);
-    clientNodeWatchExplorerSignals(async () => {
+    watchLocalExplorerSignals(async () => {
       process.stdin.removeListener('data', renew);
       await gateway.close();
       process.stdin.destroy();

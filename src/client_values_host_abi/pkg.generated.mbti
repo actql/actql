@@ -965,6 +965,8 @@ pub fn client_values_host_validate_retained_input_plan(ClientValuesHostRetainedI
 
 pub fn client_values_host_validate_retained_task_input(@run_publication_host.ClientRetainedTaskHandoff) -> Result[Unit, @run_publication_host.ClientRetainedTaskInputIssue]
 
+pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, () -> @js_async.Promise[Unit], () -> Unit) -> Unit
+
 pub fn execution_authorization_account_json(AuthorizationAccount) -> String
 
 pub fn execution_authorization_admit(String) -> AuthorizationAccount

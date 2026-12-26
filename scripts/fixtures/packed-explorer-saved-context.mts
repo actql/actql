@@ -49,7 +49,7 @@ const dealReview = scenario === 'deal-review';
 const programFile = dealReview ? 'deal-review.aql' : 'churn-risk.aql';
 const require = createRequire(import.meta.url), modules = resolve('node_modules') + sep;
 for (const name of ['@actql/node', '@actql/explorer/launcher',
-  '@actql/local-node/observation', '@actql/local-node/_internal/explanation-narrative']) {
+  '@actql/local-node/observation', '@actql/local-node/_internal/explorer-local']) {
   assert((await realpath(require.resolve(name))).startsWith(modules));
 }
 

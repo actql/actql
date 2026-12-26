@@ -49,6 +49,8 @@ declare module '*_build/js/release/build/actql/actql/connectors_builtin_node/con
 declare module '*_build/js/release/build/client_values_host_abi/client_values_host_abi.js' {
   export function instantiate(inputs: Readonly<{hashSeed: number}>): Readonly<{
     clientValuesHostRenderStaticExplanation(wire: string, locale: string): unknown;
+    clientValuesHostWatchExplorerSignals(register: (signal: 'SIGINT' | 'SIGTERM', received: () => void) => void,
+      close: () => Promise<void>, failed: () => void): void;
   }>;
 }
 
