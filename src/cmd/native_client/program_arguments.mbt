@@ -17,8 +17,10 @@ fn normalize_native_program_arguments(
       local_result_delivery_selection(child, directory, run_presentation=true),
     )
   }
+  let saved_remote = operation == "explain" && remote_only_command(matches)
   if operation == "explain" && native_static_explanation_selected(child) {
     if optional(child, "run") is Some(_) ||
+      saved_remote ||
       child.flags.get("verbose").unwrap_or(false) ||
       child.flags.get("json").unwrap_or(false) ||
       (
@@ -28,6 +30,9 @@ fn normalize_native_program_arguments(
       stop("ConflictingLocalStaticExplanationSelection")
     }
     ignore(native_static_explanation_language(child))
+  }
+  if saved_remote {
+    return // The Remote Run reference is read by prepare_remote_cli_command.
   }
   if operation == "explain" && optional(child, "run") is Some(id) {
     if id.is_empty() || @utf8.encode(id).length() > 4096 {

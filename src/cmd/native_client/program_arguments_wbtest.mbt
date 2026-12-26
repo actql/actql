@@ -31,6 +31,20 @@ test "public Program positions select the same Native input for check explain an
 }
 
 ///|
+test "Remote explain preserves its saved reference without selecting a Program" {
+  let matches = command().parse(
+    argv=["--mode", "remote", "explain", "--ref-file", "run.json", "--json"],
+    env=Map([]),
+  )
+  normalize_native_program_arguments(matches)
+  let (_, child) = matches.subcommand.unwrap()
+  assert_true(remote_only_command(matches))
+  assert_eq(required(child, "ref-file"), "run.json")
+  assert_true(optional(child, "program-file") is None)
+  assert_true(optional(child, "format") is None)
+}
+
+///|
 test "structural Explain keeps the same original Program and refuses competing output modes" {
   let selected = public_program_arguments("explain", [
     "original.aql", "--explanation-json",
@@ -62,6 +76,7 @@ test "structural Explain keeps the same original Program and refuses competing o
       ["original.aql", "--explanation-json", "--json"],
       ["original.aql", "--explanation-json", "--verbose"],
       ["--run", "original-run", "--explanation-json"],
+      ["--ref-file", "run.json", "--explanation-json"],
       ["original.aql", "--explanation-json", "--explanation-language", "en"],
       ["original.aql", "--verbose", "--explanation-language", "ja"],
       ["--run", "original-run", "--explanation-language", "ja"],
