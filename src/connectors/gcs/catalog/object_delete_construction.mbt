@@ -31,7 +31,21 @@ pub fn object_delete_construction_capacity(
         projection_bytes,
         envelope_nodes=36,
       )
-    "reply" => @installed_effect.status_reply_capacity(256)
+    // A status-only acknowledgement borrows the body without decoding it.
+    "reply" => {
+      let outcome = 256L
+      @installed_effect.codec_capacity(
+        Layout([Records(1L, headers=12L, references=24L, words=0L)], [
+          OwnedText(outcome, copies=1L),
+        ]),
+        transform=[
+          Layout([Records(1L, headers=40L, references=80L, words=0L)], [
+            OwnedText(outcome, copies=4L),
+            OwnedWire(outcome, copies=1L),
+          ]),
+        ],
+      )
+    }
     _ => None
   }
 }

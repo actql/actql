@@ -84,32 +84,3 @@ pub fn conditional_target_capacity(
     emit,
   ]).bind(@execution.preparation_storage_capacity)
 }
-
-///|
-/// Project a status-only response. The borrowed body is never parsed.
-pub fn status_reply_capacity(
-  outcome_bytes : Int32,
-) -> @execution.ExecutionCapacity? {
-  if outcome_bytes < 1 {
-    return None
-  }
-  let length = outcome_bytes.to_int64()
-  let base = @execution.empty_preparation_units()
-  codec_storage(
-    {
-      ..base,
-      record_headers: 12L,
-      reference_slots: 24L,
-      owned_utf16_units: length,
-    },
-    transform=[
-      {
-        ..base,
-        record_headers: 40L,
-        reference_slots: 80L,
-        owned_utf16_units: 4L * length,
-        owned_wire_bytes: length,
-      },
-    ],
-  ).bind(@execution.preparation_storage_capacity)
-}

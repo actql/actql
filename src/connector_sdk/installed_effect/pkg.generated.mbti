@@ -24,15 +24,13 @@ pub fn borrowed_index_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn catalog_with_references(Int64, Int64, Int64, Int32, Int64) -> @execution_relation.PreparationRepresentationUnits?
 
+pub fn codec_capacity(CodecLayout, receive? : Array[CodecRead], transform? : Array[CodecLayout], write? : Array[CodecWrite]) -> @execution_relation.ExecutionCapacity?
+
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn conditional_path_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn conditional_target_capacity(Int32, Int32, Int32, Int32, Int32, Int32, envelope_nodes~ : Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn coordinate_reply_capacity(Int32, Int32, Int32, marker_bytes~ : Int32, outcome_bytes~ : Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn correlated_row_reply_capacity(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]
 
@@ -45,8 +43,6 @@ pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityI
 pub fn generated_identity_reply_units(Int32, @source_value.ParseLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn identified_target_capacity(@source_value.ParseLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn indexed_rows_reply_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn indexed_target_capacity(@source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -136,8 +132,6 @@ pub fn retired_reader_capacity() -> @execution_relation.ExecutionCapacity?
 
 pub fn selected_fields_mapping_capacity(Int32, Int32, Int64, Int32, @source_value.ParseLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn status_reply_capacity(Int32) -> @execution_relation.ExecutionCapacity?
-
 // Errors
 
 // Types and methods
@@ -147,6 +141,28 @@ pub(all) struct CatalogLimits {
   max_depth : Int32
   max_fields : Int32
   max_name_units : Int32
+}
+
+pub(all) enum CodecLayout {
+  Layout(Array[@decode_shape.CollectionLayoutItem], Array[@execution_relation.PreparationBacking])
+  StringValue(Int32)
+  NativeTree(Int32, Int32, @execution_relation.PreparationJsonTree)
+  CanonicalTree(Int32, Int32, objects~ : Int32)
+  JsonForest(Array[(Int64, Int64)])
+}
+
+pub(all) enum CodecRead {
+  Indexed(Int32, Int32, Int32)
+  Normalized(Int32, Int32, Int32)
+  IndexedBytes(Int32, Int32, Int32, Int32?)
+  Literal(Int32, Int32, Int32)
+  Preserving(Int32, Int32, Int32)
+}
+
+pub(all) enum CodecWrite {
+  Text(Int32, Int32, Int32)
+  TextCopies(Int32, Int32, Int32, copies~ : Int32, held~ : Int32)
+  Digest(Int32, Int32)
 }
 
 pub(all) enum InstalledBindingShape {

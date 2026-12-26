@@ -19,11 +19,59 @@ test "codec response and output backing coexist with the preserved input" {
     quote.workspace ==
     { ..scratch, owned_utf16_units: scratch.owned_utf16_units - 19L, },
   )
+  let declared = codec_capacity(
+    StringValue(19),
+    receive=[Indexed(31, 3, 2)],
+    transform=[StringValue(8)],
+    write=[TextCopies(19, 3, 2, copies=2, held=1), Digest(0, 0)],
+  ).unwrap()
+  let expected = @execution.preparation_storage_capacity(quote).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(declared),
+    @execution.execution_capacity_retained_bytes(expected),
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(declared),
+    @execution.execution_capacity_execution_bytes(expected),
+  )
   assert_true(codec_storage(held, receive=[Literal(1, 0, 1)]) is None)
   assert_true(
     codec_storage(held, write=[TextCopies(1, 2, 1, copies=1, held=2)]) is None,
   )
   assert_true(codec_storage(held, write=[Digest(-1, 2)]) is None)
+}
+
+///|
+test "declared codec layouts keep overlapping text and wire storage and refuse invalid dimensions" {
+  let retained : CodecLayout = Layout(
+    [Records(1L, headers=2L, references=3L, words=1L)],
+    [OwnedText(8L, copies=1L)],
+  )
+  let work = copies => {
+    CodecLayout::Layout([Records(3L, headers=2L, references=1L, words=2L)], [
+      OwnedWire(11L, copies~),
+    ])
+  }
+  let once = codec_capacity(retained, transform=[work(1L)]).unwrap()
+  let twice = codec_capacity(retained, transform=[work(2L)]).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(once),
+    @execution.execution_capacity_retained_bytes(twice),
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(once) + 11L,
+    @execution.execution_capacity_execution_bytes(twice),
+  )
+  assert_true(codec_capacity(StringValue(-1)) is None)
+  assert_true(codec_capacity(retained, transform=[work(-1L)]) is None)
+  assert_true(
+    codec_capacity(retained, transform=[work(9223372036854775807L)]) is None,
+  )
+  assert_true(codec_capacity(retained, receive=[Literal(1, 0, 1)]) is None)
+  assert_true(
+    codec_capacity(retained, write=[TextCopies(1, 2, 1, copies=1, held=2)])
+    is None,
+  )
 }
 
 ///|

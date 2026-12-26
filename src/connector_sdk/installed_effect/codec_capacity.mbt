@@ -1,7 +1,7 @@
 ///|
 // The caller supplies the limits of the original parser. A literal borrows
 // text while an indexed document owns its tree and admission index.
-priv enum CodecRead {
+pub(all) enum CodecRead {
   Indexed(Int32, Int32, Int32)
   Normalized(Int32, Int32, Int32)
   IndexedBytes(Int32, Int32, Int32, Int32?)
@@ -10,7 +10,7 @@ priv enum CodecRead {
 }
 
 ///|
-priv enum CodecWrite {
+pub(all) enum CodecWrite {
   Text(Int32, Int32, Int32)
   TextCopies(Int32, Int32, Int32, copies~ : Int32, held~ : Int32)
   Digest(Int32, Int32)

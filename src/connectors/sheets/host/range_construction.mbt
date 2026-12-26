@@ -332,12 +332,28 @@ pub fn sheets_range_response_capacity(
   depth : Int32,
 ) -> @installed_effect.ExecutionCapacity? {
   // The marker and five coordinates form two objects with eight values.
-  @installed_effect.coordinate_reply_capacity(
-    bytes,
-    nodes,
-    depth,
-    marker_bytes=256,
-    outcome_bytes=64,
+  guard bytes > 0 && nodes > 0 && depth > 0 && depth < 2147483647 else {
+    return None
+  }
+  let marker = 256
+  let outcome = 64
+  @installed_effect.codec_capacity(
+    StringValue(outcome),
+    receive=[Literal(bytes, nodes, depth)],
+    transform=[
+      Layout(
+        [
+          Records(1L, headers=32L, references=64L, words=24L),
+          ReferenceArrays(1L, arrays=5L, items=0L),
+          Maps(1L, maps=5L, entries=0L),
+          Maps(nodes.to_int64(), maps=0L, entries=1L),
+        ],
+        [],
+      ),
+      NativeTree(marker, 8, GrowingJson),
+      CanonicalTree(8, 2, objects=2),
+    ],
+    write=[Text(marker, 8, 2), Text(outcome, 3, 1)],
   )
 }
 

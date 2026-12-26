@@ -111,11 +111,54 @@ pub fn effect_response_construction_capacity(
   identity_bytes : Int32,
   fields : Int32,
 ) -> @execution.ExecutionCapacity? {
-  @installed_effect.correlated_row_reply_capacity(
-    limits.max_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-    identity_bytes,
-    fields,
+  let bytes = limits.max_bytes
+  let depth = limits.max_depth
+  let nodes = Int32::min(bytes, limits.max_nodes)
+  guard nodes > 0 && depth > 0 && fields > 0 && identity_bytes > 0 else {
+    return None
+  }
+  let b = bytes.to_int64()
+  let n = nodes.to_int64()
+  let identity = identity_bytes.to_int64()
+  let input = @installed_effect.CodecRead::Indexed(bytes, nodes, depth)
+  @installed_effect.codec_capacity(
+    // Each rejected field consumes a response node. The projection borrows
+    // the published codes and keeps the outcome and digests.
+    Layout(
+      [
+        Records(1L, headers=20L, references=16L, words=8L),
+        Records(n, headers=2L, references=3L, words=1L),
+        ReferenceArrays(1L, arrays=2L, items=0L),
+        ReferenceArrays(n, arrays=1L, items=2L),
+      ],
+      [
+        OwnedText(b, copies=2L),
+        OwnedText(64L, copies=1L),
+        OwnedText(71L, copies=8L),
+      ],
+    ),
+    receive=[input, input, Indexed(identity_bytes, 64, 8)],
+    transform=[
+      JsonForest([(n, 1L)]),
+      // Current error, failed alternatives and ordered field tuples.
+      Layout(
+        [
+          Records(1L, headers=32L, references=48L, words=48L),
+          Records(n, headers=8L, references=8L, words=8L),
+          ReferenceArrays(1L, arrays=6L, items=1L),
+          ReferenceArrays(n, arrays=0L, items=3L),
+          ReferenceArrays(fields.to_int64(), arrays=0L, items=2L),
+          ScalarArrays(1L, arrays=1L, items=1L),
+          ScalarArrays(depth.to_int64(), arrays=0L, items=1L),
+        ],
+        [
+          OwnedText(b, copies=2L),
+          OwnedText(identity, copies=1L),
+          OwnedWire(b, copies=1L),
+          OwnedWire(identity, copies=1L),
+        ],
+      ),
+    ],
+    write=[TextCopies(bytes, nodes, depth, copies=2, held=1), Digest(64, 2)],
   )
 }

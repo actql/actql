@@ -187,7 +187,30 @@ pub fn effect_response_construction_capacity(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  @installed_effect.indexed_rows_reply_capacity(bytes, nodes, depth)
+  guard bytes > 0 && nodes > 0 && depth > 0 else { return None }
+  let count = Int32::min(bytes, nodes)
+  let rows = count.to_int64()
+  let text = bytes.to_int64()
+  @installed_effect.codec_capacity(
+    Layout([Records(1L, headers=8L, references=16L, words=4L)], [
+      OwnedText(text, copies=1L),
+    ]),
+    receive=[Indexed(bytes, count, depth)],
+    transform=[
+      Layout(
+        [
+          Records(1L, headers=48L, references=64L, words=32L),
+          Records(rows, headers=8L, references=12L, words=8L),
+          ReferenceArrays(1L, arrays=8L, items=24L),
+          ReferenceArrays(rows, arrays=0L, items=4L),
+          Maps(1L, maps=4L, entries=0L),
+          Maps(rows, maps=0L, entries=2L),
+        ],
+        [OwnedText(text, copies=1L)],
+      ),
+    ],
+    write=[Digest(0, 0)],
+  )
 }
 
 ///|
