@@ -92,12 +92,12 @@ try {
   const coordinator = await import('@actql/coordinator-core');
   const {runtimeCore} = await import(${JSON.stringify(
     pathToFileURL(join(repository, 'adapters/host-common/runtime-core.mjs')).href)});
-  const bridge = await import(${JSON.stringify(pathToFileURL(join(repository,
-    '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')).href)});
+  const {instantiate} = await import(${JSON.stringify(pathToFileURL(join(repository,
+    '_build/workers/modules/bridge.mjs')).href)});
   const {durableOutputRecordFixture} = await import(${JSON.stringify(
     pathToFileURL(join(repository,
       'scripts/fixtures/remote-output-record-fixture.mjs')).href)});
-  const fixture = durableOutputRecordFixture(coordinator, runtimeCore(bridge));
+  const fixture = durableOutputRecordFixture(coordinator, runtimeCore(instantiate({hashSeed: 0})));
   // The installed package restores the admitted receipt, without transport
   // pending state. A replay's durable body/revision and start eligibility are
   // unchanged; this does not claim a native executor ran in this fixture.

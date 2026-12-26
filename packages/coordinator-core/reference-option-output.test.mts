@@ -10,12 +10,13 @@ import {durableOutputRecordFixture} from '../../scripts/fixtures/remote-output-r
 // The caller must prepare this exact real target or supply a qualified retained
 // artifact. No mock, fallback runtime or skipped-success path is available.
 const path=process.env.ACTQL_BINDING_TEST_BRIDGE;
-if(!path)throw new Error('Prepare the actual connectors_builtin_node JS target and set ACTQL_BINDING_TEST_BRIDGE');
+if(!path)throw new Error('Prepare the Common Host runtime and set ACTQL_BINDING_TEST_BRIDGE');
 const expected=process.env.ACTQL_BINDING_TEST_BRIDGE_SHA256;
 if(!expected||createHash('sha256').update(readFileSync(path)).digest('hex')!==expected){
   throw new Error('Actual binding test artifact digest mismatch');
 }
-const bridge=await import(pathToFileURL(path).href);
+const {instantiate}=await import(pathToFileURL(path).href);
+const bridge=instantiate({hashSeed: 0});
 
 test('actual Coordinator projection preserves the original admitted output and request',()=>{
   const original=durableOutputRecordFixture(coordinator,runtimeCore(bridge));

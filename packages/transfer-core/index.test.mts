@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {instantiate} from '../../_build/workers/modules/bridge.mjs';
 import {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
 import * as transfer from './index.mjs';
 import type {TransferTransition} from './index.js';
@@ -9,7 +8,7 @@ import type {TransferTransition} from './index.js';
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const bounds = {maxChunks: 2, maxManifestBytes: 4096,
   maxReferencedBytes: 5n};
-const issuer = runtimeCore(moon).remoteTransferControl;
+const issuer = runtimeCore(instantiate({hashSeed: 0})).remoteTransferControl;
 const sourceRequest = issuer.prepare({
   coordinatorAuthority: 'coordinator-a',
   transferAttemptId: 'transfer-a', route: 'direct',
