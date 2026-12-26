@@ -101,6 +101,7 @@ pub fn NativeLocalJournalCapture::lookup_preparation_by_id_in_original_read(
 priv struct NativeLocalPreparationSigningOriginal {
   capture : NativeLocalJournalCapture
   selection : NativeLocalPreparationSelection
+  policy : NativeLocalRunPolicyBinding
   context : @host.ClientPreparationContext
   record : @host.ClientPreparationCheckpoint
   material : @host.ClientPreparationMaterial
@@ -116,7 +117,10 @@ fn NativeLocalJournalCapture::reopen_preparation_in_snapshot(
   original : @host.ClientPreparationOriginal,
   continuation : Bytes,
   review : Bytes,
-) -> Result[NativeLocalPreparationSigningOriginal, NativeClientRunJournalIssue] {
+) -> Result[
+  (@host.ClientPreparationContext, @host.ClientPreparationMaterial),
+  NativeClientRunJournalIssue,
+] {
   let host = authority.host
   let record = original.record
   let artifact = record.artifact
@@ -181,20 +185,7 @@ fn NativeLocalJournalCapture::reopen_preparation_in_snapshot(
     ) {
     return Err(AuthorizationDenied)
   }
-  Ok({
-    capture: self,
-    selection: {
-      reference,
-      request: record.request,
-      namespace_id,
-      checkpoint_id: artifact.checkpoint.checkpoint_id,
-      checkpoint_cid: artifact.checkpoint_cid,
-    },
-    context,
-    record,
-    material,
-    cancelled: original.cancelled,
-  })
+  Ok((context, material))
 }
 
 ///|
@@ -252,13 +243,13 @@ fn NativeLocalJournalCapture::read_preparation_review_in_snapshot(
       continuation,
       bytes.to_owned(),
     )
-    .bind(saved => {
+    .bind(pair => {
       if !current() {
         return Err(AuthorizationDenied)
       }
       checkpoint_public_review_wire(
         checkpoint_cid,
-        saved.material.artifact.checkpoint.review_projection_cid,
+        pair.1.artifact.checkpoint.review_projection_cid,
         bytes,
         wire_bytes,
       )
@@ -311,7 +302,8 @@ fn NativeLocalJournalCapture::preparation_signing_original(
     })
     .map_err(issue => PublicationObservation(issue))
     .bind(pair => {
-      self.reopen_preparation_in_snapshot(
+      self
+      .reopen_preparation_in_snapshot(
         authority,
         namespace_id,
         queries,
@@ -319,8 +311,37 @@ fn NativeLocalJournalCapture::preparation_signing_original(
         pair.0,
         pair.1,
       )
+      .map(opened => {
+        capture: self,
+        selection,
+        policy,
+        context: opened.0,
+        record: saved.record,
+        material: opened.1,
+        cancelled: saved.cancelled,
+      })
     })
   })
+}
+
+///|
+/// The Account delegates the tuple, while an adopted Run policy may bound
+/// the review to a shorter window than the Checkpoint itself.
+fn NativeLocalPreparationSigningOriginal::review_current(self : Self) -> Bool {
+  let context = self.context
+  @authorization.evaluate_account(context.account, {
+    principal: context.principal,
+    connection: context.connection,
+    resource: "source-free-values",
+    operation: "write",
+  })
+  is @authorization.Delegate(matched) &&
+  self.policy.delegated_run_decision(
+    matched,
+    self.selection.namespace_id,
+    context.request,
+  )
+  is ReviewRun
 }
 
 ///|
@@ -333,6 +354,8 @@ fn NativeLocalPreparationSigningOriginal::active(
   self.record.admitted_definition is None &&
   !self.cancelled &&
   self.capture.original_host() is Some(host) &&
+  physical_equal(self.policy.host, host) &&
+  self.review_current() &&
   self.context.account.configuration_cid() ==
   host.session.configuration.configuration_cid() &&
   self.context.request == self.record.request &&

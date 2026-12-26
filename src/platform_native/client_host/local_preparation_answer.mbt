@@ -275,13 +275,8 @@ fn NativeLocalPreparationSigningOriginal::current(
   is Some(account) &&
   account.configuration_cid() == context.account.configuration_cid() &&
   account.configuration_cid() == self.record.binding.environment_binding_cid &&
-  @authorization.evaluate_account(account, {
-    principal: context.principal,
-    connection: context.connection,
-    resource: "source-free-values",
-    operation: "write",
-  })
-  is @authorization.Delegate(_) &&
+  physical_equal(policy.host, self.policy.host) &&
+  self.review_current() &&
   self.capture.effect_decision_answerer(context.principal) ==
   Some(self.record.reviewer.reviewer_id)
 }

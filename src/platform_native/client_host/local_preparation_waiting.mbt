@@ -57,7 +57,13 @@ fn NativeLocalJournalCapture::hold_run_preparation(
           resource: "source-free-values",
           operation: "write",
         })
-        is Ok(@authorization.Delegate(_))
+        is Ok(@authorization.Delegate(matched)) &&
+        policy.delegated_run_decision(
+          matched,
+          selection.namespace_id,
+          selection.request,
+        )
+        is ReviewRun
       }
       let reads = queries.access()
       let journal = host.journal
