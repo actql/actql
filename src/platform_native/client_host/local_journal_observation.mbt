@@ -1,5 +1,6 @@
 ///|
 pub(all) enum NativeInstalledRunFact {
+  ObservedDefinitionAdmission
   ObservedPhysicalStartReservation
   ObservedDispatchCleanup
   ObservedTaskStart(Int32)
@@ -38,6 +39,8 @@ pub fn NativeInstalledRunFact::emit_projection(
     owner_fact_key: None,
   }
   match self {
+    ObservedDefinitionAdmission =>
+      emit(record("run", "definition_admitted")) |> ignore
     ObservedPhysicalStartReservation =>
       emit(record("run", "physical_start_reserved")) |> ignore
     ObservedDispatchCleanup =>

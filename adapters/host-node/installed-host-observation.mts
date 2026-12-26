@@ -81,7 +81,6 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     accepted(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, requestId: string) {
       const ref = reference(namespaceId, authorityScopeCid, runDefinitionCid);
       projection?.accepted({ref, inserted: true}, requestId);
-      projection?.diagnostic('definition_admitted', {ref});
     },
     start(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
       diagnostics?.start(namespaceId, authorityScopeCid, runDefinitionCid);

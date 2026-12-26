@@ -1708,6 +1708,7 @@ pub(all) enum NativeHostInitializationIssue {
 }
 
 pub(all) enum NativeInstalledRunFact {
+  ObservedDefinitionAdmission
   ObservedPhysicalStartReservation
   ObservedDispatchCleanup
   ObservedTaskStart(Int32)

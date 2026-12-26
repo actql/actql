@@ -132,7 +132,6 @@ function selection<T extends string>(value: ObservationSelection<T> | undefined,
   return include.filter(item => !exclude.includes(item));
 }
 const events = Object.freeze({
-  definition_admitted: ['run', 'definition_admitted'],
   dispatch_reserved: ['run', 'dispatch_reserved'],
   acquisition_started: ['source', 'attempt_started'],
   acquisition_completed: ['source', 'attempt_completed'],
@@ -155,7 +154,7 @@ const events = Object.freeze({
   effect_write_observed: ['effect', 'write_observed'],
 });
 const recordEvents = new Set(['segment_started', 'segment_ended', 'check_completed',
-  'owner_observed', 'cancellation_requested', 'physical_start_reserved', 'task_started', 'task_completed',
+  'owner_observed', 'cancellation_requested', 'definition_admitted', 'physical_start_reserved', 'task_started', 'task_completed',
   'transport_completed', 'acquisition_interval', 'resources_observed', 'selected_rows_observed',
   'logical_boundary_observed', 'logical_boundary_unavailable',
   ...Object.values(events).map(value => value[1])]);

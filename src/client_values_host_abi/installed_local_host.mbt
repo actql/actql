@@ -146,44 +146,85 @@ extern "js" fn InstalledLocalRunObserver::drain_observation(
 ) -> @js_async.Promise[Bool] = "(ports) => ports.drainObservation === undefined ? Promise.resolve(true) : ports.drainObservation()"
 
 ///|
+fn InstalledLocalRunObserver::run_fact_sink(
+  self : Self,
+) -> ((String, String, String, @installed_host.NativeInstalledRunFact) -> Unit)? {
+  guard self.observe_run_fact() is Some(emit) else { return None }
+  Some((namespace_id, authority_scope_cid, definition_cid, fact) => {
+    fact.emit_projection(
+      record => {
+        emit(
+          namespace_id,
+          authority_scope_cid,
+          definition_cid,
+          record.operation,
+          record.event,
+          installed_run_fields(
+            record.task,
+            record.outcome,
+            installed_optional_observation_number(
+              record.revision.map(revision => revision.to_double()),
+            ),
+            record.physical_stop,
+          ),
+          installed_optional_observation_number(record.duration_ms),
+          record.owner_fact_key,
+        )
+      },
+      rows => {
+        self.emit_run_selected_rows(
+          namespace_id, authority_scope_cid, definition_cid, rows,
+        )
+      },
+    )
+  })
+}
+
+///|
 fn InstalledLocalRunObserver::installed_run_observation(
   self : Self,
   project : (() -> Unit) -> Unit,
 ) -> @installed_host.NativeInstalledRunObservation? {
-  guard self.observe_run_fact() is Some(emit) else { return None }
-  Some({
+  self
+  .run_fact_sink()
+  .map(emit => {
     now: installed_check_monotonic_time,
     emit: (key, fact) => {
-      let { namespace_id, authority_scope_cid, definition_cid, } = key
       project(() => {
-        fact.emit_projection(
-          record => {
-            emit(
-              namespace_id,
-              authority_scope_cid,
-              definition_cid,
-              record.operation,
-              record.event,
-              installed_run_fields(
-                record.task,
-                record.outcome,
-                installed_optional_observation_number(
-                  record.revision.map(revision => revision.to_double()),
-                ),
-                record.physical_stop,
-              ),
-              installed_optional_observation_number(record.duration_ms),
-              record.owner_fact_key,
-            )
-          },
-          rows => {
-            self.emit_run_selected_rows(
-              namespace_id, authority_scope_cid, definition_cid, rows,
-            )
-          },
+        emit(
+          key.namespace_id,
+          key.authority_scope_cid,
+          key.definition_cid,
+          fact,
         )
       })
     },
+  })
+}
+
+///|
+fn InstalledLocalRunObserver::accepted_run_observation(
+  self : Self,
+  project : (() -> Unit) -> Unit,
+) -> ((String, String, String, String) -> Unit)? {
+  self
+  .accepted()
+  .map(initialize => {
+    let emit = self.run_fact_sink()
+    (namespace_id, authority_scope_cid, definition_cid, request) => {
+      // Initialize the original budget and publish its admission in one turn.
+      project(() => {
+        initialize(namespace_id, authority_scope_cid, definition_cid, request)
+        if emit is Some(emit) {
+          emit(
+            namespace_id,
+            authority_scope_cid,
+            definition_cid,
+            ObservedDefinitionAdmission,
+          )
+        }
+      })
+    }
   })
 }
 
@@ -281,13 +322,7 @@ fn InstalledLocalRuntime::install_run_observer(
         })
       }
     },
-    accepted=observer
-      .accepted()
-      .map(emit => {
-        (namespace_id, scope, definition, request) => {
-          project(() => emit(namespace_id, scope, definition, request))
-        }
-      }),
+    accepted=observer.accepted_run_observation(project),
   )
 }
 

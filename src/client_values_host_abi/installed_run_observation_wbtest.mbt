@@ -71,3 +71,35 @@ test "installed Run observation ABI preserves task duration and admitted owner r
   assert_eq(records[5], ("run", "physical_start_reserved", "{}", -1.0, ""))
   assert_eq(records[6], ("cleanup", "cleanup_completed", "{}", -1.0, ""))
 }
+
+///|
+extern "js" fn installed_admission_observer_test_ports(
+  report : (String, String, String, String) -> Unit,
+) -> InstalledLocalRunObserver =
+  #| report => ({
+  #|   accepted: report,
+  #|   emitRunFact: (ns, scope, definition, operation, event) => {
+  #|     report(ns, scope, definition, operation + ':' + event);
+  #|     return true;
+  #|   },
+  #| })
+
+///|
+test "installed Run admission initializes and emits the original in one observation callback" {
+  let records : Array[(String, String, String, String)] = []
+  let callbacks : Array[() -> Unit] = []
+  let ports = installed_admission_observer_test_ports((ns, scope, run, event) => {
+    records.push((ns, scope, run, event))
+  })
+  let accepted = ports
+    .accepted_run_observation(callback => callbacks.push(callback))
+    .unwrap()
+  accepted("namespace", "scope", "definition", "request")
+  assert_eq(records.length(), 0)
+  assert_eq(callbacks.length(), 1)
+  callbacks[0]()
+  assert_eq(records, [
+    ("namespace", "scope", "definition", "request"),
+    ("namespace", "scope", "definition", "run:definition_admitted"),
+  ])
+}
