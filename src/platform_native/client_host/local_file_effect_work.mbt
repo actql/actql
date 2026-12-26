@@ -316,7 +316,8 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,
 ] {
-  guard self.proposals is Some(proposals) &&
+  guard self.source_review is None &&
+    self.proposals is Some(proposals) &&
     self.original_effect_materials(
       installation.store_authority_cid,
       connector_recovery,
@@ -347,7 +348,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
       retain: saved => self.source_review = Some(saved),
     })
   }
-  journal.save_effect_review_in_original_read(
+  let saved = journal.save_effect_review_in_original_read(
     store,
     borrow_materials,
     models,
@@ -356,6 +357,16 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
     max_bytes,
     https_write~,
   )
+  if saved is Ok(_) && models.last() is Some(model) {
+    guard self.source_review is None && model.effect_review is Some(original) else {
+      return Err(Unavailable)
+    }
+    // An incomplete save remains with the Model cleanup owner. After
+    // confirmation the File Work owns the same Review and its return.
+    model.effect_review = None
+    self.source_review = Some(original)
+  }
+  saved
 }
 
 ///|

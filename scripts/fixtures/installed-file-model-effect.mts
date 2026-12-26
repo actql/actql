@@ -123,7 +123,7 @@ const authorization = {observe(name, detail) {
   return {decision: input.decision, subject: view.subject,
     authority: view.answeringAuthorities[0], claims: view.requiredClaims};
 }})};
-const directory = modeled ? project : join(project, '.actql');
+const directory = modeled && !input.mockModelProject ? project : join(project, '.actql');
 const answerFile = handoff + '.answer';
 let host, server, client, currentAccount, deniedAccount;
 try {

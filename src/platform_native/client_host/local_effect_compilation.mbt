@@ -122,6 +122,30 @@ pub fn NativeLocalEffectCompilation::is_source_free_create(self : Self) -> Bool 
 }
 
 ///|
+/// Choose the adopted File route when the command also supports Values-only
+/// plans. The existing Values contract is an eligibility check.
+pub fn NativeLocalEffectCompilation::can_prepare_file_effect(
+  self : Self,
+  values : @local.ClientLocalValuesInstallationData?,
+) -> Bool {
+  if !self._retained_models.is_empty() || !self._retained_sources.is_empty() {
+    return true
+  }
+  self.is_source_free_create() &&
+  values.map(original => {
+    @local.client_effect_local_ledger_limits(
+      self.materials.prepared,
+      original.installed_contracts,
+      original.values_body,
+      original.fragment_body,
+      original.ordered_body,
+    )
+    is Some(_)
+  }) ==
+  Some(true)
+}
+
+///|
 fn NativeLocalEffectCompilation::is_source_free_file_values(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,
@@ -616,6 +640,75 @@ pub fn native_local_effect_keyed_model_profile(
   }
   guard selected is Some(profile) else { return Err(Unsupported) }
   Ok(Some(profile))
+}
+
+///|
+/// Use the same checked Model order and funds for the adopted Mock route.
+/// Each opening lends its original provider; only Graph construction enters
+/// the Request, as in the installed HTTP route.
+pub fn[I, E] prepare_native_local_file_effect_mock_models(
+  prepared : @host.PreparedClientEffectComputation,
+  registered : NativeRegisteredEffectPlan?,
+  has_sources : Bool,
+  listings : Array[LocalProjectMockFileSource]?,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  contracts : @local.ClientInstalledSequenceContracts,
+  select_provider : (@host.ClientInferOccurrence) -> Result[
+    (@environment.ModelExecutionContract, NativeLocalEffectModelProvider),
+    E,
+  ],
+  in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
+  refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
+) -> Result[Array[NativeLocalEffectModelInput], E] {
+  let mut occurrences = []
+  if in_preparation(() => {
+      native_local_file_effect_model_occurrences(
+        prepared,
+        registered,
+        has_sources,
+        file_keyed=listings is Some(_),
+      )
+      .map_err(refuse)
+      .map(selected => occurrences = selected)
+    })
+    is Err(issue) {
+    return Err(issue)
+  }
+  let mut models : Array[NativeLocalEffectModelInput]? = None
+  for index, occurrence in occurrences {
+    let (execution, provider) = match select_provider(occurrence) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if in_preparation(() => {
+        native_local_effect_keyed_model_profile(occurrence, listings)
+        .bind(profile => {
+          prepare_file_effect_model_graph(
+            parent,
+            input,
+            occurrence,
+            execution,
+            provider,
+            contracts,
+            vector_count=if index == 0 { occurrences.length() } else { 0 },
+            keyed_native_profile=profile,
+          )
+        })
+        .map_err(refuse)
+        .map(model => {
+          if models is None {
+            models = Some(Array(capacity=occurrences.length()))
+          }
+          models.unwrap().push(model)
+        })
+      })
+      is Err(issue) {
+      return Err(issue)
+    }
+  }
+  guard models is Some(models) else { return Err(refuse(Unsupported)) }
+  Ok(models)
 }
 
 ///|

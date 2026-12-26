@@ -243,38 +243,25 @@ fn LocalCommandPreparationOriginal::prepare_human_run_reply(
     self.run_reply = Some(RunHuman)
     return wire
   }
-  guard self.business is Some(business) else {
+  guard self.business is Some(business) &&
+    self.journal is Some(capture) &&
+    business.effect_model is Some(state) &&
+    state.source_start is Some(first) &&
+    state.source_review is Some(saved) else {
     stop("LocalEffectReviewDisplayUnavailable")
   }
-  let preview = if business.model_work.length() == 1 {
-    local_host_result(
-      business.model_work[0].display_preview_in_original_read(
-        settings.connection,
-        id,
-        cid,
-      ),
-    )
-  } else {
-    guard business.model_work.is_empty() &&
-      self.journal is Some(capture) &&
-      business.effect_model is Some(state) &&
-      state.source_start is Some(first) &&
-      state.source_review is Some(saved) else {
-      stop("LocalEffectReviewDisplayUnavailable")
-    }
-    local_host_result(
-      saved.display_preview_in_original_read(
-        capture,
-        first,
-        state.first.definition,
-        settings.principal,
-        () => !self.closing && !self.closed && !business.request_retiring,
-        settings.connection,
-        id,
-        cid,
-      ),
-    )
-  }
+  let preview = local_host_result(
+    saved.display_preview_in_original_read(
+      capture,
+      first,
+      state.first.definition,
+      settings.principal,
+      () => !self.closing && !self.closed && !business.request_retiring,
+      settings.connection,
+      id,
+      cid,
+    ),
+  )
   let response = local_waiting_preview_display(wire, preview).unwrap_or_else(() => {
     stop("LocalEffectReviewDisplayUnavailable")
   })

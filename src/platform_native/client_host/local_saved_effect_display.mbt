@@ -223,34 +223,6 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
 }
 
 ///|
-/// Observe only this live command's already persisted waiting Preview. The
-/// existing Store children remain retained by this ModelWork on every failure.
-pub fn NativeClientMockModelWork::display_preview_in_original_read(
-  self : Self,
-  connection : String,
-  checkpoint_id : String,
-  checkpoint_cid : String,
-) -> Result[@canonical.CanonicalValue, NativeLocalAdoptionIssue] {
-  guard !self.closing &&
-    !self.closed &&
-    !self.advancing &&
-    self.first_start is Some(first) &&
-    self.effect_review is Some(saved) else {
-    return Err(Journal(CustodyLost))
-  }
-  saved.display_preview_in_original_read(
-    self.capture,
-    first,
-    self.definition,
-    self.principal,
-    () => !self.closing && !self.closed && !self.advancing,
-    connection,
-    checkpoint_id,
-    checkpoint_cid,
-  )
-}
-
-///|
 /// Display the exact waiting record retained by either original command.
 pub fn NativeLocalEffectReview::display_preview_in_original_read(
   saved : Self,

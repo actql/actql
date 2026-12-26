@@ -31,6 +31,8 @@ import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs'
 import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
 import {observeInstalledModel} from './native-cli-model-scenario.mjs';
+import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
+import {nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -44,8 +46,8 @@ import {checkAdoptedDuckDbQueryRowBound} from '../adapters/connectors/duckdb/tes
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
-  (selection === undefined || selection === '--ordered-file-model-effect'),
-  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally --ordered-file-model-effect');
+  (selection === undefined || selection === '--ordered-file-model-effect' || selection === '--ordered-mock-model-effect'),
+  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally a Model Effect case');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
@@ -1824,6 +1826,127 @@ async function checkTerminalContent() {
   }
 }
 
+async function checkOrderedMockFileEffect() {
+  const fixture = nativeOrderedMockModelDeleteFixture();
+  const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+  assert(runtime);
+  for (const entry of ['cli', 'sdk'] as const) {
+    const project = join(scratch.path, 'ordered-mock-effect-' + entry);
+    const home = join(project, 'home');
+    await mkdir(home, {recursive: true, mode: 0o700});
+    for (const [file, body] of Object.entries(fixture.files)) {
+      const destination = join(project, file);
+      await mkdir(dirname(destination), {recursive: true, mode: 0o700});
+      await writeFile(destination, body, {flag: 'wx'});
+    }
+    const state = join(project, '.actql');
+    const journal = join(state, 'state/client.sqlite3');
+    const target = join(project, 'mock/data.json');
+    const handoff = join(project, 'effect-reference.json');
+    const configuration = join(project, 'actql.config.json');
+    const environment: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
+      ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1'};
+    const native = (label: string, args: string[]): ReturnType<typeof child> =>
+      child([cli, '--mode', 'local', '--config', configuration, '--state-dir', state, ...args],
+        project, environment, 'ordered-mock-native-' + label);
+    const sdk = (phase: 'submit' | 'approve' | 'cold') => child(
+      ['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
+        JSON.stringify({mockModelProject: true, countDelegateReplacements: true,
+          modelDocumentPath: fixture.programFile, format: 'json',
+          resultName: fixture.resultName, expectedRows: fixture.rows}), 'local'],
+      consumer, environment, 'ordered-mock-sdk-' + entry + '-' + phase);
+    const count = (definition: string) => {
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const attempts = database.prepare(`SELECT entry.record_key AS attempt, settled.revision,
+          json_extract(CAST(settled.body AS TEXT), '$.scope_cid') AS scope,
+          json_extract(json_extract(CAST(entry.body AS TEXT), '$.attempt'), '$.model_task_cid') AS task,
+          json_extract(CAST(entry.body AS TEXT), '$.slot') AS slot
+          FROM actql_records AS entry LEFT JOIN actql_records AS settled
+            ON settled.namespace = 'client_model_call_settlements' AND settled.record_key = entry.record_key
+          WHERE entry.namespace = 'client_model_call_originals'
+            AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?
+          ORDER BY entry.record_key`).all(definition);
+        assert.equal(attempts.length, 2);
+        assert.equal(new Set(attempts.map(row => row.scope)).size, 2);
+        assert.equal(new Set(attempts.map(row => row.task)).size, 2);
+        assert(attempts.every(row => typeof row.scope === 'string' && typeof row.task === 'string' &&
+          row.slot === 0 && row.revision === 0));
+        const writes = database.prepare(
+          "SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_effect_row_receipt'",
+        ).get()!.rows;
+        return {attempts, writes};
+      } finally { database.close(); }
+    };
+    child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: state})],
+      project, environment, 'ordered-mock-adopt-' + entry);
+    let started, ref, runId: string, checkpoint: string;
+    if (entry === 'cli') {
+      const referenceFile = join(project, 'submission.json');
+      const submissionRef = JSON.parse(native('new-submission', ['new-submission', '--request-id', 'ordered-mock-effect']).stdout);
+      await writeFile(referenceFile, JSON.stringify(submissionRef), {flag: 'wx'});
+      started = native('run', ['run', fixture.programFile, '--format', 'aql-json', '--stop-before', 'commit',
+        '--submission-ref-file', referenceFile]);
+      const display = started.stdout.split('\n');
+      assert(display.includes('Stored Effect Preview (read-only; not approval):'));
+      assert(display.includes('  Effect: "delete"  Target: "connector://salesforce/Account"'));
+      assert(display.includes('    Row: "001Acme"'));
+      assert(display.includes('      After: {"state":"absent"}'));
+      const [observed] = nativeProjectAcceptanceObservations(started.stderr);
+      assert.deepEqual(observed.events.map(event => event.tag), [0, 1, 2, 0, 1, 2]);
+      assert.equal(new Set(observed.events.filter(event => event.tag === 1).map(event => event.identity)).size, 2);
+      const lookup = JSON.parse(native('lookup', ['lookup-submission', '--submission-ref-file', referenceFile]).stdout);
+      assert.equal(lookup.phase, 'ready');
+      ref = lookup.ref;
+      runId = JSON.parse(display.find(line => line.startsWith('Run: '))!.slice(5));
+      const saved = JSON.parse(native('waiting', ['status', runId, '--json']).stdout);
+      assert.equal(saved.status, 'waiting_checkpoint');
+      assert.equal(saved.run_id, runId);
+      assert.equal(saved.result_available, false);
+      checkpoint = saved.checkpoint.checkpoint_id;
+      assert(display.includes(`  Original CID: ${JSON.stringify(saved.checkpoint.checkpoint_cid)}`));
+      await writeFile(handoff, JSON.stringify({submissionRef, ref, runId, checkpoint}), {flag: 'wx'});
+    } else {
+      started = sdk('submit');
+      const saved = JSON.parse(started.stdout);
+      assert.equal(saved.state.status, 'waiting_checkpoint');
+      ({ref, runId, checkpoint} = JSON.parse(await readFile(handoff, 'utf8')));
+      assert.equal(saved.state.run_id, runId);
+    }
+    assert.equal(await readFile(target, 'utf8'), fixture.before);
+    const before = count(ref.runDefinitionCid);
+    assert.equal(before.writes, 0);
+    const approved = entry === 'cli'
+      ? native('approve', ['approve', checkpoint, '--wait', '--json'])
+      : sdk('approve');
+    const response = JSON.parse(approved.stdout);
+    const applied = entry === 'sdk' ? response.state : response;
+    assert.equal(applied.status, 'succeeded');
+    assert.equal(applied.run_id, runId);
+    if (entry === 'cli') {
+      const [observed] = nativeProjectAcceptanceObservations(approved.stderr);
+      assert.deepEqual(observed.events.map(event => event.tag), [5, 6, 7, 8, 9, 10, 11]);
+    } else {
+      assert.equal(response.replacements, 1);
+    }
+    const appliedFile = await readFile(target, 'utf8');
+    assert.deepEqual(JSON.parse(appliedFile), fixture.after);
+    const written = await stat(target, {bigint: true});
+    const cold = sdk('cold');
+    assert.equal(new Set([started.pid, approved.pid, cold.pid]).size, 3);
+    const restored = JSON.parse(cold.stdout);
+    assert.deepEqual(restored.ref, ref);
+    assert.equal(restored.state.run_id, runId);
+    assert.deepEqual(restored.rows, fixture.rows);
+    assert.equal(restored.replacements, 0);
+    assert.equal(await readFile(target, 'utf8'), appliedFile);
+    assert.equal((await stat(target, {bigint: true})).ino, written.ino);
+    assert.deepEqual(count(ref.runDefinitionCid), {attempts: before.attempts, writes: 1});
+    report.push({case: 'ordered-mock-model-effect', entry, runId, modelAttempts: 2,
+      beforeApprovalWrites: 0, writes: 1, coldAdds: 0, preview: entry === 'cli'});
+  }
+}
+
 async function checkDirectFileEffect(mode: 'local' | 'remote',
   approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
     | 'cancel-prepared' = 'sdk', decision?: 'permit' | 'reject',
@@ -2524,6 +2647,8 @@ async function checkInstalledSourceInterop() {
 try {
   if (selection === '--ordered-file-model-effect') {
     await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
+  } else if (selection === '--ordered-mock-model-effect') {
+    await checkOrderedMockFileEffect();
   } else {
     await checkInstalledSourceInterop();
   }

@@ -18,6 +18,7 @@ pub fn prepare_native_local_file_effect_operation_demand(
   record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
   values_create~ : Bool,
+  native_keyed_import~ : @publication.PublicationContract? = None,
 ) -> Array[@local.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue {
   let headers = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(prepared),
@@ -28,6 +29,7 @@ pub fn prepare_native_local_file_effect_operation_demand(
     prepared,
     wire,
     values_create~,
+    native_keyed_import~,
   )
   for index in 0..<@syntax.effect_header_count(headers) {
     let header = @syntax.effect_header_at(headers, index).unwrap()
@@ -321,6 +323,7 @@ pub fn native_local_effect_import_construction(
   prepared : @host.PreparedClientEffectComputation,
   wire : @execution.RowWireLimits,
   values_create~ : Bool = false,
+  native_keyed_import~ : @publication.PublicationContract? = None,
 ) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue {
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
@@ -353,9 +356,10 @@ pub fn native_local_effect_import_construction(
   if model is None && units == 0L && !values_create {
     return (empty, empty)
   }
-  // A single Work still uses the original composed import reader. Ordered
-  // Works already retain their producer Units through the managed DAG.
-  if model is Some(_) && (units == 0L || (models.length() == 1 && units > 2L)) {
+  // The native keyed compatibility issuer still uses its original Source
+  // contract. Managed producer Units use their checked inventory at any count.
+  if model is Some(_) &&
+    (units == 0L || (native_keyed_import is Some(_) && units > 2L)) {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   }
   let mut results = 0L
@@ -658,6 +662,11 @@ pub fn NativeLocalEffectCompilation::prepare_file_plan(
     record_bytes,
     capture_recipes,
     values_create=self.is_source_free_create(),
+    native_keyed_import=self._retained_models
+      .last()
+      .bind(model => {
+        @host.client_infer_plan_native_keyed_read_profile(model.graph)
+      }),
   )
   let assets = @host.client_local_product_assets()
   let (query, evidence) = query_contracts.unwrap_or(("", ""))

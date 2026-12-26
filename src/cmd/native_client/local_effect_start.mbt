@@ -258,36 +258,15 @@ async fn local_effect_prepare_start_with_clocks(
         values=run.source_free,
       )
   }
-  // This existing Owner only checks the exact installed Values/normalization
-  // profile. Its derived limits are not backing, a Ledger or a start permit.
-  let values_supported = match run.source_free {
-    Some(values) =>
-      @local_values.client_effect_local_ledger_limits(
-        original.materials.prepared,
-        values.installed_contracts,
-        values.values_body,
-        values.fragment_body,
-        values.ordered_body,
-      )
-      is Some(_)
-    None => false
-  }
   if original.request != request {
     stop("LocalEffectSourceExecutionProfileNotSupported")
   }
   let native_effect = match business {
     Some(selected) if registered_effect is Some(plan) =>
       selected.prepare_registered_effect_plan(original, plan)
-    Some(selected) if original._retained_models.length() == 1 ||
-      (
-        original._retained_models.is_empty() &&
-        (
-          !original._retained_sources.is_empty() ||
-          (values_supported && original.is_source_free_create())
-        ) &&
-        selected.original.project is Some(project) &&
-        project.mock_declarations is Some(_)
-      ) => {
+    Some(selected) if original.can_prepare_file_effect(run.source_free) &&
+      selected.original.project is Some(project) &&
+      project.mock_declarations is Some(_) => {
       selected.prepare_mock_effect_plan(original, run)
       true
     }

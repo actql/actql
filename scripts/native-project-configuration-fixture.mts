@@ -5,6 +5,7 @@ import {mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {dirname, join} from 'node:path';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
+import {canonicalJson} from './fixtures/configuration-wire.mjs';
 import {mixedDeleteUpdateMockProject, threeWriteMockProject,
   sameResourceMixedMockProject, secondTargetDecisionMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
@@ -37,6 +38,60 @@ export function nativeModelLeadingDeleteFiles() {
   files['churn-risk.aql'] = program[0] +
     "|> WHERE id = '001Acme'\n|> SELECT id\n|> RESULT updates\n|> EFFECT DELETE salesforce.Account ID id;\n";
   return files;
+}
+
+// The second Mock consumes a real Result from the first Unit. Its authored
+// Model input is independent of the earlier provider's output classification.
+export function nativeOrderedMockModelDeleteFixture() {
+  const files = nativeModelLeadingDeleteFiles();
+  const firstTask = 'model-task:churn-risk.v1';
+  const secondTask = 'model-task:churn-confirm.v1';
+  const config = JSON.parse(files['actql.config.json']);
+  const registry = JSON.parse(files['model-tasks.json']);
+  config.mock.answers[secondTask] = './mock/churn-confirm.v1.answers.yaml';
+  registry.tasks[secondTask] = './model-tasks/churn-confirm.v1.yaml';
+  const wire = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+  files['actql.config.json'] = wire(config);
+  files['model-tasks.json'] = wire(registry);
+  files['model-tasks/churn-confirm.v1.yaml'] =
+    files['model-tasks/churn-risk.v1.yaml'].replace(firstTask, secondTask);
+  files['mock/churn-confirm.v1.answers.yaml'] =
+    files['mock/churn-risk.v1.answers.yaml'].replace(firstTask, secondTask);
+  const {connections} = JSON.parse(files['mock/catalog.json']) as {connections: Record<string, MockConnection>};
+  const target = 'connector://salesforce/Account';
+  const [view] = connections.salesforce.views;
+  const request = {key: null, kind: 'delete', resource: 'Account', row_mapping: {}, write_fields: [],
+    target_schema: {type: 'object', nullable: false, additional_properties: false, fields: view.schema}};
+  const mapping = 'mapping:salesforce/Account/delete-' +
+    createHash('sha256').update(canonicalJson(request)).digest('hex').slice(0, 16) + '.v1';
+  const producer = (stage: string) => ({result: {stage, result: 'rows'}});
+  const model = (id: string, task: string, previous: string) => ({
+    id, inputs: {rows: producer(previous)}, steps: [
+      {assert_rows: {unique_by: ['id']}},
+      {infer: {contract: task, key: 'id', on_non_success: 'fail',
+        input: {notes: {literal: 'Original controlled review'},
+          active_users: {cast: {target: {type: 'int64'}, value: {literal: '17'}}}, trend: {literal: 'declining'}}}, as: 'assessment'},
+      {filter: "outcome = 'ok'"},
+      {select: ['id'], as: 'selected'},
+    ], results: {rows: {from: 'selected', fields: ['id']}},
+  });
+  const programFile = 'ordered-mock-model-effect.json';
+  files[programFile] = wire({version: 'actql/0.1', id: 'ordered-mock-model-effect', stages: [
+    {id: 'source', inputs: {accounts: {connector: 'salesforce', resource: 'Account'}}, steps: [
+      {filter: "id = '001Acme'"}, {select: ['id'], as: 'selected'},
+    ], results: {rows: {from: 'selected', fields: ['id']}}},
+    model('review', firstTask, 'source'),
+    {...model('confirm', secondTask, 'review'), effects: {remove: {delete: {
+      target, mapping, from: {result: 'rows'}, id: 'id',
+    }}}},
+  ], results: {updates: {from: {stage: 'confirm', result: 'rows'}}}});
+  const before = files['mock/data.json'];
+  const after = JSON.parse(before);
+  const rows = after.salesforce.Account.rows as {id: string}[];
+  after.salesforce.Account.rows = rows.filter(row => row.id !== '001Acme');
+  assert.equal(after.salesforce.Account.rows.length, rows.length - 1);
+  return {files, programFile, before, after,
+    resultName: 'updates', rows: [{id: '001Acme'}]};
 }
 
 export function nativeProjectConfigurationFixture(namespace: string) {

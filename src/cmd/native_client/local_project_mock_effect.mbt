@@ -21,37 +21,13 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
     !self.retired &&
     self.model_environment is Some((_, original_environment)) &&
     physical_equal(original_environment, environment) &&
-    self.model_profile is Some(profile) else {
+    self.model_profile is Some(_) else {
     stop("LocalOriginalModelUnavailable")
   }
   let models : Array[@local_host.NativeLocalEffectModelInput] = []
   for index, occurrence in occurrences {
-    let mut selected : LocalProjectMockModelOriginal? = None
-    for entry in self.models {
-      if entry.execution is Some(execution) &&
-        @run_host.client_infer_occurrence_model_task_cid(occurrence) ==
-        Some(
-          @compiler_environment.model_task_identity(
-            @compiler_environment.model_execution_task(execution),
-          ).2,
-        ) {
-        guard selected is None else { stop("LocalOriginalModelUnavailable") }
-        selected = Some(entry)
-      }
-    }
-    let selected = selected.unwrap_or_else(() => {
-      stop("LocalOriginalModelUnavailable")
-    })
-    guard selected.execution is Some(execution) &&
-      selected.normalized is Some(normalized) &&
-      selected.installation is Some(_) &&
-      @compiler_environment.model_mock_execution_matches(
-        profile, normalized, execution,
-      ) else {
-      stop("LocalOriginalModelUnavailable")
-    }
-    let provider = self
-      .model_provider(execution)
+    let (execution, provider) = self
+      .select_request_mock_model(occurrence, environment)
       .unwrap_or_else(() => stop("LocalOriginalModelUnavailable"))
     // Native file acquisition is an Effect-only graph input. A checked Pure
     // program uses the existing composed Model graph and its structural
@@ -70,7 +46,7 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
         input,
         occurrence,
         execution,
-        MockModel(profile, provider),
+        provider,
         contracts,
         vector_count=if index == 0 { occurrences.length() } else { 0 },
         keyed_native_profile~,
@@ -81,4 +57,52 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
     }
   }
   ModelsPrepared(models)
+}
+
+///|
+/// Select the execution and provider already admitted in this Mock project.
+fn LocalProjectMockDeclarations::select_request_mock_model(
+  self : Self,
+  occurrence : @run_host.ClientInferOccurrence,
+  environment : @checked.CheckEnvironment,
+) -> Result[
+  (
+    @compiler_environment.ModelExecutionContract,
+    @local_host.NativeLocalEffectModelProvider,
+  ),
+  String,
+] {
+  guard !self.closing &&
+    !self.retired &&
+    self.model_environment is Some((_, original_environment)) &&
+    physical_equal(original_environment, environment) &&
+    self.model_profile is Some(profile) else {
+    return Err("LocalOriginalModelUnavailable")
+  }
+  let mut selected = None
+  for entry in self.models {
+    if entry.execution is Some(execution) &&
+      @run_host.client_infer_occurrence_model_task_cid(occurrence) ==
+      Some(
+        @compiler_environment.model_task_identity(
+          @compiler_environment.model_execution_task(execution),
+        ).2,
+      ) {
+      guard selected is None else {
+        return Err("LocalOriginalModelUnavailable")
+      }
+      selected = Some(entry)
+    }
+  }
+  guard selected is Some(original) &&
+    original.execution is Some(execution) &&
+    original.normalized is Some(normalized) &&
+    original.installation is Some(_) &&
+    @compiler_environment.model_mock_execution_matches(
+      profile, normalized, execution,
+    ) &&
+    self.model_provider(execution) is Ok(provider) else {
+    return Err("LocalOriginalModelUnavailable")
+  }
+  Ok((execution, MockModel(profile, provider)))
 }

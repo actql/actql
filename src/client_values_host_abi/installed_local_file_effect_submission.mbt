@@ -141,50 +141,27 @@ async fn InstalledLocalSubmission::run_file_effect(
         ),
       )
     } else {
-      let listings = sources.bind(files => files.listings)
-      let occurrences = require_installed_local_submission(
-        self.with_request_preparation(journal, () => {
-          @installed_host.native_local_file_effect_model_occurrences(
-            prepared,
-            registered_plan,
-            !source_inputs.is_empty(),
-            file_keyed=listings is Some(_),
-          ).map_err(installed_local_file_effect_model_plan_issue)
-        }),
-      )
-      let models = []
-      for index, occurrence in occurrences {
-        let (execution, provider) = require_installed_local_submission(
-          journal
-          .prepare_sdk_mock_model_occurrence(
-            occurrence,
-            @host.client_local_model_task_limits(),
-          )
-          .map_err(issue => ModelWork(issue)),
-        )
-        let model = require_installed_local_submission(
-          self.with_request_preparation(journal, () => {
-            @installed_host.native_local_effect_keyed_model_profile(
-              occurrence, listings,
+      require_installed_local_submission(
+        @installed_host.prepare_native_local_file_effect_mock_models(
+          prepared,
+          registered_plan,
+          !source_inputs.is_empty(),
+          sources.bind(files => files.listings),
+          parent,
+          input,
+          contracts,
+          occurrence => {
+            journal
+            .prepare_sdk_mock_model_occurrence(
+              occurrence,
+              @host.client_local_model_task_limits(),
             )
-            .bind(profile => {
-              @installed_host.prepare_file_effect_model_graph(
-                parent,
-                input,
-                occurrence,
-                execution,
-                provider,
-                contracts,
-                vector_count=if index == 0 { occurrences.length() } else { 0 },
-                keyed_native_profile=profile,
-              )
-            })
-            .map_err(installed_local_file_effect_model_plan_issue)
-          }),
-        )
-        models.push(model)
-      }
-      models
+            .map_err(issue => ModelWork(issue))
+          },
+          step => self.with_request_preparation(journal, step),
+          installed_local_file_effect_model_plan_issue,
+        ),
+      )
     }
     let first = require_installed_local_submission(
       @installed_host.compile_native_local_effect(
