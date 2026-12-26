@@ -256,7 +256,9 @@ fn mixed_values_materialization_case(
 
 ///|
 test "mixed Values materialize 100000 rows with 20 fields under the ordinary ledger" {
-  mixed_values_materialization_case(250, 400, false)
+  // Two 270-byte text projections per row yield 54,000,000 bytes of Text.
+  // Keep the input document small and cross the former quote in the output.
+  mixed_values_materialization_case(100, 1000, true)
 }
 
 ///|
