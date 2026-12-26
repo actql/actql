@@ -884,6 +884,23 @@ fn NativeClientRunJournal::read_selected_saved_run_locked(
 }
 
 ///|
+/// A control Read borrows one running publication, identified by its
+/// namespace, current authority scope and retained Run definition.
+fn NativeLocalStoreOperation::reading_run(
+  self : Self,
+  namespace_id : String,
+  scope : String,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  self.receiver.source_control is Some(control) &&
+  control.reading &&
+  namespace_id == control.key.namespace_id &&
+  scope == control.key.scope &&
+  @publication.publication_contract_identity(definition) ==
+  control.key.definition_cid
+}
+
+///|
 /// Observe the existing installed availability profile in a returned scope.
 /// The observation opens no delivery and cannot write the saved state.
 pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
@@ -907,12 +924,7 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
   }
   // The active Source still owns its Store for publication. Observe the same
   // Run's retained control state before that Store has an outcome to refresh.
-  if operation.receiver.source_control is Some(control) &&
-    control.reading &&
-    namespace_id == control.key.namespace_id &&
-    original.scope == control.key.scope &&
-    @publication.publication_contract_identity(original.definition()) ==
-    control.key.definition_cid {
+  if operation.reading_run(namespace_id, original.scope, original.definition()) {
     return self
       .restore_status_original_in_original_read(
         authority,

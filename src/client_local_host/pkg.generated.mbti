@@ -426,7 +426,7 @@ pub fn client_fresh_static_plan_codec_layout(String, (Int32, Int32, Int32), Int3
 
 pub fn client_fresh_static_plan_projection_layout(@run_publication_host.ClientStaticPlanViewConstruction, @run_publication_host.ClientCarrierMeasurementConstruction) -> (ClientStaticPlanProjectionLayout, ClientStaticPlanCodecLayout)?
 
-pub fn client_http_request_body_lane(String) -> ClientHttpRequestBodyLane
+pub fn client_http_request_body_lane(String, target_read_active? : () -> Bool) -> ClientHttpRequestBodyLane
 
 pub fn client_infer_completed_input(ClientInferInputExecution) -> @execution_relation.CompletedOutput?
 

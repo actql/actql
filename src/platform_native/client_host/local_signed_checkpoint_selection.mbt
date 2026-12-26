@@ -111,6 +111,7 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
   namespace_id : String,
   now : Double,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  control~ : NativeLocalStoreOperation? = None,
 ) -> Result[NativeLocalSignedCheckpointSelection?, NativeLocalAdoptionIssue] {
   let limits = native_checkpoint_limits()
   let units = resolution_wire.length()
@@ -131,7 +132,7 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
     cid == checkpoint_cid else {
     return Err(InvalidInput)
   }
-  if configured_reviewer is None {
+  if configured_reviewer is None && control is None {
     match
       self.lookup_preparation_by_id_in_original_read(
         principal, connection, namespace_id, id,
@@ -153,6 +154,7 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
       approval_wire,
       now,
       configured_reviewer~,
+      control~,
     )
     .map(value => {
       Some(

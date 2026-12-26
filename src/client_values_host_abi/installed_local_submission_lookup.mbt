@@ -16,6 +16,15 @@ fn InstalledLocalRuntime::active_run_control_store(
 }
 
 ///|
+fn InstalledLocalRuntime::active_target_checkpoint(self : Self) -> String? {
+  guard self.foreground_submission() is Some(submission) &&
+    submission.effect_work is Some(work) else {
+    return None
+  }
+  work.active_target_checkpoint()
+}
+
+///|
 priv enum InstalledLocalSubmissionPhase {
   Executing
   AwaitingModel

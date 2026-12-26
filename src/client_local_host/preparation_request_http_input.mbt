@@ -21,8 +21,10 @@ pub(all) enum ClientHttpRequestBodyLane {
 /// These control operations can borrow the Read of an active Source Run.
 pub fn client_http_request_body_lane(
   wire_operation : String,
+  target_read_active~ : () -> Bool = () => false,
 ) -> ClientHttpRequestBodyLane {
   match wire_operation {
+    "resolve" if target_read_active() => SourceControl
     "submit-intent" | "submit-named-intent" | "restart-intent" => Submit
     "connect"
     | "lookup-request"

@@ -15,6 +15,21 @@ priv struct NativeLocalTargetReadClaim {
 }
 
 ///|
+/// Identify the target for which this Work still owns the control Read.
+/// Only the signed answer and its original ledger can establish a duplicate.
+pub fn NativeLocalFileEffectWork::active_target_checkpoint(
+  self : Self,
+) -> String? {
+  guard self.source_start is Some(start) &&
+    start.target_claim is Some(claim) &&
+    claim.ledger_revision is None &&
+    claim.replaced_wait is None else {
+    return None
+  }
+  Some(claim.lease.checkpoint_cid)
+}
+
+///|
 /// An authenticated predecessor can be staged only while the very same
 /// acknowledged lease, signed approval and registration remain current.
 fn NativeLocalTargetReadClaim::current_before_commit(self : Self) -> Bool {

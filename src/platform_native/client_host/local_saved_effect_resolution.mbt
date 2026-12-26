@@ -978,6 +978,7 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
   approval_wire : String?,
   now : Double,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
+  control~ : NativeLocalStoreOperation?,
 ) -> Result[NativeLocalSavedEffectAnswerResult, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((host, material, access) => {
     let request = match candidate {
@@ -1016,6 +1017,17 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
     let checkpoint_cid = checkpoint.artifact.checkpoint_cid
     let checkpoint_id = checkpoint.artifact.checkpoint.checkpoint_id
     let scope = @host.client_request_authority_scope_cid(record.request)
+    if control is Some(operation) {
+      // The running target owns dispatch. Its control Read can only
+      // authenticate a recorded preflight for this same Run.
+      guard checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+        physical_equal(operation.receiver.capture, self) &&
+        @publication.run_definition_namespace(record.definition)
+        is Some(namespace_id) &&
+        operation.reading_run(namespace_id, scope, record.definition) else {
+        return Err(OriginalResourceScopePending)
+      }
+    }
     guard self.operation_scope(host, material, principal, connection)
       is Ok(scope_current) &&
       scope_current == scope &&
@@ -1145,7 +1157,8 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
     guard reply.client_resolution_wire(checkpoint_cid) is Some(wire) else {
       return Err(CustodyLost)
     }
-    if candidate is ActiveEffectRecord(selected) &&
+    if control is None &&
+      candidate is ActiveEffectRecord(selected) &&
       closed is Some(@host.RepeatAnswer(@checkpoint.Approved, cid, resolution)) &&
       selected.kind == @checkpoint.ReadAccess &&
       cid == checkpoint_cid &&

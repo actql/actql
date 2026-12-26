@@ -746,10 +746,19 @@ export function registerSalesforceApprovalTests() {
 
   test('a signed Salesforce target read resumes only its original Run across the CLI and a cold SDK', async t => {
     const id = 'a00000000000001';
+    const entered = Promise.withResolvers<void>();
+    const returnRead = Promise.withResolvers<void>();
+    let hold = false;
     // Keep the three authenticated read holdings alongside the six objects
     // for the waiting UPDATE, including its separate Effect review.
     const options = {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
-      effectReviewReaders: [principal], storeObjects: 9} as const;
+      effectReviewReaders: [principal], storeObjects: 9,
+      sourceProvider: {onTargetRead() {
+        if (hold) {
+          entered.resolve();
+          return returnRead.promise;
+        }
+      }}} as const;
     const installation = await installAdoptedSalesforceUpdate(t, options);
     const {org, hostInput: host, open, directory} = installation;
     const initial = org.seen.length;
@@ -808,9 +817,30 @@ export function registerSalesforceApprovalTests() {
     assert.deepEqual(traffic(), []);
     assert.deepEqual(signingRows(), []);
 
-    const answer = await client.approve(checkpoint.checkpointId);
-    assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-    assert.equal(answer.signed.length, 1);
+    // Keep the actual GET open while the same Host authenticates a retry.
+    // The original Work alone can finish that read and enter the next gate.
+    const deadline = AbortSignal.timeout(15_000);
+    const onTimeout = () => entered.reject(deadline.reason);
+    deadline.addEventListener('abort', onTimeout, {once: true});
+    hold = true;
+    let answer;
+    try {
+      [answer] = await Promise.all([client.approve(checkpoint.checkpointId), entered.promise]);
+      assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+      assert.equal(answer.signed.length, 1);
+      const resuming = await original.status();
+      assert.equal(resuming.status, 'resuming');
+      const activeRows = signingRows();
+      const repeated = await client.resolveCheckpoints(answer.signed, {signal: deadline});
+      assert.deepEqual(repeated.results, answer.results.map(result => ({...result, status: 'duplicate'})));
+      assert.deepEqual((await client.resolveCheckpoints([foreign])).results.map(item => item.status), ['invalid']);
+      assert.equal((await original.status()).revision, resuming.revision);
+      assert.deepEqual(signingRows(), activeRows);
+    } finally {
+      hold = false;
+      deadline.removeEventListener('abort', onTimeout);
+      returnRead.resolve();
+    }
     const after = await original.wait({signal: AbortSignal.timeout(15_000)});
     assert.equal(after.run_id, held.run_id);
     assert.equal(after.status, 'waiting_checkpoint', JSON.stringify(after));

@@ -233,15 +233,18 @@ fn client_resolve_installed_checkpoint(
     Some(item.approvalEvidenceWire)
   }
   let may_have_answered = Ref(false)
-  with_installed_checkpoint_store(original, connection, (
-    original,
-    work,
+  with_installed_checkpoint_read(original, connection, (
+    access,
     journal,
     runtime,
   ) => {
-    resolve_installed_local_model_checkpoint_in_original_read(
+    if access is ActiveRunRead(_, _) &&
+      original.active_target_checkpoint() != Some(item.checkpointCid) {
+      return Err(Adoption(OriginalResourceScopePending))
+    }
+    resolve_installed_checkpoint_in_original_read(
       original,
-      work,
+      access,
       journal,
       runtime,
       item.checkpointCid,
@@ -343,10 +346,10 @@ fn read_installed_checkpoints(
   checkpoint_id : String,
   now : Double,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let read = (
-    journal : @installed_host.NativeLocalJournalCapture,
+  with_installed_checkpoint_read(original, connection, (
+    access,
+    journal,
     runtime,
-    with_store,
   ) => {
     let (authority, installation) = match
       journal.bind_pending_checkpoint_read_in_original_read(
@@ -355,7 +358,7 @@ fn read_installed_checkpoints(
       Ok(value) => value
       Err(issue) => return Err(Adoption(issue))
     }
-    with_store(installation, store => {
+    let read = store => {
       journal
       .read_pending_checkpoint_summaries_in_original_read(
         authority,
@@ -371,31 +374,53 @@ fn read_installed_checkpoints(
         },
       )
       .map_err(issue => Adoption(issue))
-    })
-  }
+    }
+    match access {
+      ActiveRunRead(store, _) => read(store)
+      AnswerWork(work) =>
+        work.with_store(original, runtime, journal, installation, read)
+    }
+  })
+}
+
+///|
+/// A live Run can lend its control Read for an authenticated observation.
+/// Only a separate answer owns a Write or can hand off another continuation.
+priv enum InstalledLocalCheckpointRead {
+  ActiveRunRead(@local_store.Store, @installed_host.NativeLocalStoreOperation)
+  AnswerWork(InstalledLocalCheckpointAnswerWork)
+}
+
+///|
+fn[T] with_installed_checkpoint_read(
+  original : InstalledLocalRuntime,
+  connection : @host.ClientLocalConnectionLease?,
+  read : (
+    InstalledLocalCheckpointRead,
+    @installed_host.NativeLocalJournalCapture,
+    @installed_host.NativeLocalPackagedRuntime,
+  ) -> Result[T, InstalledLocalRuntimeIssue],
+) -> Result[T, InstalledLocalRuntimeIssue] {
   if original.active_run_control_store() is Some(active) {
     guard connection.map(lease => lease.is_open()).unwrap_or(true) &&
       original.runtime is Some(runtime) &&
+      active.operation is Some(operation) &&
       active.store is Some(store) else {
       return Err(Adoption(OriginalResourceScopePending))
     }
     return original
       .with_installed_source_control_read(journal => {
-        read(journal, runtime, (_, observe) => observe(store))
+        read(ActiveRunRead(store, operation), journal, runtime)
       })
       .map_err(issue => Adoption(issue))
       .bind(value => value)
   }
   with_installed_checkpoint_store(original, connection, (
-    original,
+    _,
     work,
     journal,
     runtime,
-  ) => {
-    read(journal, runtime, (installation, observe) => {
-      work.with_store(original, runtime, journal, installation, observe)
-    })
-  })
+  ) => read(AnswerWork(work), journal, runtime))
 }
 
 ///|
@@ -584,9 +609,9 @@ fn installed_checkpoint_run_policy(
 }
 
 ///|
-fn resolve_installed_local_model_checkpoint_in_original_read(
+fn resolve_installed_checkpoint_in_original_read(
   original : InstalledLocalRuntime,
-  work : InstalledLocalCheckpointAnswerWork,
+  access : InstalledLocalCheckpointRead,
   journal : @installed_host.NativeLocalJournalCapture,
   runtime : @installed_host.NativeLocalPackagedRuntime,
   checkpoint_cid : String,
@@ -615,8 +640,15 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
       installation.namespace_id,
       now,
       configured_reviewer~,
+      control=match access {
+        ActiveRunRead(_, operation) => Some(operation)
+        AnswerWork(_) => None
+      },
     ) {
-    Ok(Some(PreparationSignedCheckpoint(selected))) =>
+    Ok(Some(PreparationSignedCheckpoint(selected))) => {
+      guard access is AnswerWork(work) else {
+        return Err(Adoption(OriginalResourceScopePending))
+      }
       return work.with_store(original, runtime, journal, installation, store => {
         journal
         .answer_preparation_in_original_read(
@@ -634,11 +666,18 @@ fn resolve_installed_local_model_checkpoint_in_original_read(
           installed_saved_effect_answer_issue(SavedEffectAnswerSigning(issue))
         })
       })
+    }
     Ok(Some(RecordedSignedCheckpoint(result))) =>
       return Ok(installed_saved_effect_reply(result, checkpoint_cid))
     Ok(Some(ActiveSignedCheckpoint(active))) => Ok(Some(active))
     Ok(None) => Ok(None)
     Err(issue) => Err(issue)
+  }
+  guard access is AnswerWork(work) else {
+    return match selected {
+      Err(issue) => Err(Adoption(issue))
+      _ => Err(Adoption(OriginalResourceScopePending))
+    }
   }
   if selected is Ok(Some(effect)) &&
     (

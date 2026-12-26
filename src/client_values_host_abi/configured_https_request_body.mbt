@@ -29,7 +29,9 @@ pub fn client_begin_configured_https_request_body(
 ] {
   @js_async.Promise::from_async(
     () => {
-      let lane = @client.client_http_request_body_lane(operation)
+      let lane = @client.client_http_request_body_lane(operation, target_read_active=() => {
+        original.active_target_checkpoint() is Some(_)
+      })
       original.acquire_configured_https_body_turn(lane)
       original
       .begin_configured_https_request_body(lane)

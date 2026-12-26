@@ -1,4 +1,17 @@
 ///|
+test "only a live target Read lends its control lane to signed retries" {
+  assert_true(client_http_request_body_lane("resolve") is Independent)
+  assert_true(
+    client_http_request_body_lane("resolve", target_read_active=() => true)
+    is SourceControl,
+  )
+  assert_true(
+    client_http_request_body_lane("submit-intent", target_read_active=() => true)
+    is Submit,
+  )
+}
+
+///|
 test "HTTP input reserves actual long Text geometry on the same Request without fake snapshot nodes" {
   let input = [1]
   let owner = begin_request_preparation(
