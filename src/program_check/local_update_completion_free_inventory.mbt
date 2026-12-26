@@ -431,6 +431,35 @@ fn audit_common_mapped_write_normalization_inventory(
   (LocalCommonNormalizationInventory, Int32),
   CompletionFreeInventoryIssue,
 ] {
+  let (computation, work) = match
+    audit_common_effect_source_inventory(candidate, allow_source_completion) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let audited_work = match
+    audit_local_mapped_write(
+      candidate.computation,
+      candidate.effects,
+      work,
+      profile~,
+    ) {
+    Complete(value) => value
+    CompletionObserved => return Err(CompletionObserved)
+    ProfileNotInstalled => return Err(ProfileNotInstalled)
+  }
+  Ok((computation, audited_work))
+}
+
+///|
+/// Each installed write profile uses the original computation inventory and
+/// pays once for checking that only Source completions were observed.
+fn audit_common_effect_source_inventory(
+  candidate : EffectProgramStaticCandidate,
+  allow_source_completion : Bool,
+) -> Result[
+  (LocalCommonNormalizationInventory, Int32),
+  CompletionFreeInventoryIssue,
+] {
   let computation = match
     audit_local_common_normalization_inventory(
       candidate.computation.checked,
@@ -453,18 +482,7 @@ fn audit_common_mapped_write_normalization_inventory(
       return Err(CompletionObserved)
     }
   }
-  let audited_work = match
-    audit_local_mapped_write(
-      candidate.computation,
-      candidate.effects,
-      work + count,
-      profile~,
-    ) {
-    Complete(value) => value
-    CompletionObserved => return Err(CompletionObserved)
-    ProfileNotInstalled => return Err(ProfileNotInstalled)
-  }
-  Ok((computation, audited_work))
+  Ok((computation, work + count))
 }
 
 ///|

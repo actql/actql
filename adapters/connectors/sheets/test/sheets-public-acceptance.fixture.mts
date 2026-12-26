@@ -505,6 +505,32 @@ test('Sheets clear keeps a lost response Unknown after cold restart without rese
   // The actual Unknown, journal, credentials and cleanup responsibility remain.
 });
 
+test('Sheets range Command refuses foreign Command, Result, target and input selections before provider I/O', async t => {
+  const setup = await installation(t, {rangeCommand: true});
+  const [command] = (await setup.publish(true)).commands!;
+  const {client} = await setup.openEffect(true);
+  const original = rangeProgram(command.commandRef, [row, {...row, text: 'second'}]);
+  const before = setup.api.seen().length;
+  for (const [label, selected, foreign] of [
+    ['command', command.commandRef, 'command:sheet-book.sheets.clear_range.v1'],
+    ['result', '"from":{"result":"r"}', '"from":{"result":"answer"}'],
+    ['target', '"target":{"field":"target"}', '"target":{"field":"rows"}'],
+    ['input', '"rows":{"field":"rows"}', '"rows":{"field":"target"}'],
+  ] as const) {
+    const document = original.replace(selected, foreign);
+    assert.notEqual(document, original);
+    const submissionRef = client.newSubmission({nonce: 'foreign-' + label});
+    await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
+      {code: 'SubmissionNotAccepted'});
+    const refused = await client.lookupSubmission(submissionRef);
+    assert.equal(refused.kind, 'not_accepted', label);
+    assert.equal(setup.api.seen().length, before, label);
+    assert.deepEqual(setup.state.updated, [], label);
+  }
+  assert.deepEqual((await client.checkpoints()).items, []);
+  setup.state.acceptanceComplete = true;
+});
+
 test('Sheets range Command uses the real Local and HTTPS approval owners and original saved request', async t => {
   const rows = [row, {...row, text: 'second', number: -2.5, flag: true}];
   for (const local of [true, false]) {

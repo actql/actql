@@ -24,10 +24,9 @@ pub(all) enum EffectStaticCandidateIssue {
 }
 
 ///|
-/// A definite authored value mismatch against the selected Mapping.
-pub fn effect_static_mapping_input_invalid(
-  issue : EffectStaticCandidateIssue,
-) -> Bool {
+/// Only definite authored mismatches against checked originals can be
+/// recorded as a rejection. Work, contract and ownership failures stay distinct.
+pub fn effect_static_input_invalid(issue : EffectStaticCandidateIssue) -> Bool {
   match issue {
     MappingLiterals(issue) =>
       effect_mapping_literal_issue_kind(issue)
@@ -35,6 +34,14 @@ pub fn effect_static_mapping_input_invalid(
     MappingRules(issue) =>
       effect_mapping_rule_issue_kind(issue)
       is (IncompatibleSourceType(_) | IncompatibleNullBehavior(_))
+    Results(issue) if issue.command =>
+      issue.kind is (MissingResult | MissingField | InvalidCommandTarget)
+    CommandTargets(issue) =>
+      effect_command_target_issue_kind(issue)
+      is (Contract(MissingCommand(_)) | TargetKindMismatch)
+    CommandInputs(issue) =>
+      effect_command_input_issue_kind(issue)
+      is (MissingField(_) | UnknownField(_) | IncompatibleField(_))
     _ => false
   }
 }

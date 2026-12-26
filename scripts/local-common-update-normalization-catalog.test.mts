@@ -91,3 +91,14 @@ test('mapped CREATE binds the common Source normalization rules to its own catal
   assert.deepEqual(create.applicability.change_sources, ['create:result_field']);
   assert.equal(machineCid(create), 'sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837');
 });
+
+test('registered Commands retain the original Source rules with a distinct contract and Result proof', () => {
+  const read = (name: string): Catalog => JSON.parse(readFileSync(new URL('../spec/contracts/' + name, import.meta.url), 'utf8'));
+  const commands = read('actql-local-common-registered-command-normalization-catalog.json');
+  const update = read('actql-local-common-update-source-normalization-catalog.json');
+  assert.deepEqual(commands.rules, update.rules);
+  assert.equal(commands.applicability.audit_work_limit, update.applicability.audit_work_limit);
+  assert.deepEqual(commands.applicability.selector_classes, ['command:resource_ref_result_field']);
+  assert.deepEqual(commands.applicability.change_sources, ['command:empty_input', 'command:result_field']);
+  assert.equal(machineCid(commands), 'sha256:7baef0d1e8bdf7ee8e9cfe0840b9688bcbd547fca94f0394591841b2830becef');
+});

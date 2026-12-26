@@ -285,7 +285,7 @@ pub fn effect_static_candidate_results(EffectStaticCandidate) -> EffectResultBin
 
 pub fn effect_static_candidate_work(EffectStaticCandidate) -> Int32
 
-pub fn effect_static_mapping_input_invalid(EffectStaticCandidateIssue) -> Bool
+pub fn effect_static_input_invalid(EffectStaticCandidateIssue) -> Bool
 
 pub fn emit_effect_plan_pipeline(EffectPlanTerminal, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -875,6 +875,7 @@ pub struct EffectResultBindingIssue {
   stage_index : Int32
   effect_id : String
   field : String?
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

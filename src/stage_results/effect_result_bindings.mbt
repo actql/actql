@@ -16,6 +16,7 @@ pub(all) enum EffectResultBindingIssueKind {
 ///|
 pub struct EffectResultBindingIssue {
   kind : EffectResultBindingIssueKind
+  priv command : Bool
   stage_index : Int32
   effect_id : String
   field : String?
@@ -172,6 +173,7 @@ fn binding_issue(
 ) -> EffectResultBindingIssue {
   {
     kind,
+    command: @syntax.effect_header_kind(header) == "command",
     stage_index: @syntax.effect_header_stage(header),
     effect_id: @syntax.effect_header_id(header),
     field,
@@ -220,6 +222,7 @@ pub fn bind_effect_results(
   if max_work < 0 {
     return Err({
       kind: InvalidLimits,
+      command: false,
       stage_index: -1,
       effect_id: "",
       field: None,
@@ -233,6 +236,7 @@ pub fn bind_effect_results(
     None =>
       return Err({
         kind: ForeignProgram,
+        command: false,
         stage_index: -1,
         effect_id: "",
         field: None,
@@ -241,6 +245,7 @@ pub fn bind_effect_results(
   if !physical_equal(@syntax.effect_headers_owner(headers), program) {
     return Err({
       kind: ForeignProgram,
+      command: false,
       stage_index: -1,
       effect_id: "",
       field: None,

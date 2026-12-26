@@ -74,6 +74,16 @@ test "standard append keeps two equal occurrences within the existing Local prep
     [],
     @publication_host.client_standard_effect_computation_limits(),
   ).unwrap()
+  // Append is still a mapped CREATE even with a registered Command available.
+  let proof = @publication_host.issue_prepared_client_effect_selected_normalization(
+    prepared,
+    allow_source_completion=true,
+    allow_registered_command=true,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_effect_normalization_catalog_cid(proof),
+    @publication_host.client_effect_completion_free_catalog_cid(),
+  )
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

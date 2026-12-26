@@ -407,6 +407,7 @@ pub fn admit_client_effect_run_materials(
             checked_client_effect_normalization_inventory(
               prepared,
               allow_file_mutation=true,
+              allow_registered_command=true,
             ) {
             Ok(value) => value
             Err(issue) => return Err(Normalization(issue))

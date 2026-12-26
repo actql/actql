@@ -221,8 +221,8 @@ pub fn compile_native_local_effect(
     is EffectComputation(prepared) else {
     return Err(PreparationRequired)
   }
-  // Registered row Effects use the same checked mutation inventory as File
-  // Effects. Their installed Mapping is verified when the managed plan is lent.
+  // Mapping and Command profiles audit their own original checked bindings.
+  // Operation installation is still verified when the managed plan is lent.
   let matching_models = models.length() == infers.length() &&
     (
       models.all(model => model.provider is MockModel(_, _)) ||
@@ -245,6 +245,7 @@ pub fn compile_native_local_effect(
       prepared,
       allow_source_completion=true,
       allow_file_mutation~,
+      allow_registered_command=registered_mapping && matching_models,
     ) {
     Ok(selected) => selected
     Err(Inventory(ProfileNotInstalled)) =>

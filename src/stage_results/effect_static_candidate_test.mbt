@@ -369,3 +369,53 @@ test "static Effect candidate includes Command input admission" {
     _ => assert_true(false)
   }
 }
+
+///|
+test "only confirmed Command input mismatches become authored static refusals" {
+  let command = command_input_effects("{}")
+  for
+    (before, after) in [
+      ("\"field\":\"ref\"", "\"field\":\"other\""),
+      ("\"field\":\"ref\"", "\"field\":\"amount\""),
+    ] {
+    let (checked, headers) = effect_binding_inputs(
+      command.replace(old=before, new=after),
+      reference_nullable=Some(false),
+    )
+    let cause = @stage_results.bind_effect_results(headers, checked, 12).unwrap_err()
+    assert_true(@stage_results.effect_static_input_invalid(Results(cause)))
+  }
+  let (checked, headers) = effect_binding_inputs(
+    command.replace(old="command:crm.invoke.v1", new="command:crm.other.v1"),
+    reference_nullable=Some(false),
+  )
+  let results = @stage_results.bind_effect_results(headers, checked, 12).unwrap()
+  let references = command_target_catalog("crm/account")
+  let absent = @stage_results.bind_effect_command_targets(
+    results, references, 100,
+  ).unwrap_err()
+  assert_true(
+    @stage_results.effect_static_input_invalid(CommandTargets(absent)),
+  )
+  let short = @stage_results.bind_effect_command_targets(results, references, 0).unwrap_err()
+  assert_false(
+    @stage_results.effect_static_input_invalid(CommandTargets(short)),
+  )
+  let targets = command_input_targets(
+    "{\"value\":{\"field\":\"amount\"}}", "{\"value\":{\"nullable\":false,\"type\":\"string\"}}",
+  )
+  let incompatible = @stage_results.bind_effect_command_inputs(
+    targets,
+    command_input_limits(),
+  ).unwrap_err()
+  assert_true(
+    @stage_results.effect_static_input_invalid(CommandInputs(incompatible)),
+  )
+  let exhausted = @stage_results.bind_effect_command_inputs(
+    targets,
+    command_input_limits(work=0),
+  ).unwrap_err()
+  assert_false(
+    @stage_results.effect_static_input_invalid(CommandInputs(exhausted)),
+  )
+}

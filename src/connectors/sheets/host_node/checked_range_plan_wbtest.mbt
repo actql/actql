@@ -160,14 +160,17 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     old="__COMMAND__",
     new=command_id,
   )
-  let prepared = @publication_host.prepare_client_effect_computation(
-    document,
-    Json,
-    environment,
-    None,
-    [],
-    @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  let prepare = source => {
+    @publication_host.prepare_client_effect_computation(
+      source,
+      Json,
+      environment,
+      None,
+      [],
+      @publication_host.client_standard_effect_computation_limits(),
+    ).to_option()
+  }
+  let prepared = prepare(document).unwrap()
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -198,6 +201,9 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   guard command["contract_cid"] is String(command_cid) else {
     fail("Command CID")
   }
+  check_sheets_command_normalization(
+    prepared, prepare, document, "replace", command_id, command_cid,
+  )
   let binding = @catalog.admit_range_binding(
     configuration,
     command_cid,
@@ -539,14 +545,17 @@ test "authored clear Program quotes original empty input Command and installed S
     old="__COMMAND__",
     new=command_id,
   )
-  let prepared = @publication_host.prepare_client_effect_computation(
-    document,
-    Json,
-    environment,
-    None,
-    [],
-    @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  let prepare = source => {
+    @publication_host.prepare_client_effect_computation(
+      source,
+      Json,
+      environment,
+      None,
+      [],
+      @publication_host.client_standard_effect_computation_limits(),
+    ).to_option()
+  }
+  let prepared = prepare(document).unwrap()
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -577,6 +586,9 @@ test "authored clear Program quotes original empty input Command and installed S
   guard command["contract_cid"] is String(command_cid) else {
     fail("Command CID")
   }
+  check_sheets_command_normalization(
+    prepared, prepare, document, "clear", command_id, command_cid,
+  )
   let binding = @catalog.admit_clear_range_binding(
     configuration,
     command_cid,
@@ -729,4 +741,104 @@ test "authored clear Program quotes original empty input Command and installed S
     required[5] <= original.execution_bytes,
     msg=required[5].to_string(),
   )
+}
+
+///|
+fn check_sheets_command_normalization(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  prepare : (String) -> @publication_host.PreparedClientEffectComputation?,
+  document : String,
+  effect_id : String,
+  command_id : String,
+  command_cid : String,
+) -> Unit raise {
+  let descriptor = @publication_host.client_effect_member_descriptor(
+    prepared, 1, effect_id, 10000,
+  ).unwrap()
+  assert_eq(descriptor.2, "command")
+  assert_eq(descriptor.4, command_id)
+  assert_eq(descriptor.5, command_cid)
+  assert_eq(descriptor.6, Some("r"))
+  assert_true(
+    @publication_host.issue_prepared_client_effect_selected_normalization(
+      prepared,
+      allow_source_completion=true,
+      allow_file_mutation=true,
+    )
+    is Err(Inventory(ProfileNotInstalled)),
+  )
+  let proof = @publication_host.issue_prepared_client_effect_selected_normalization(
+    prepared,
+    allow_source_completion=true,
+    allow_registered_command=true,
+  ).unwrap()
+  let cid = "sha256:7baef0d1e8bdf7ee8e9cfe0840b9688bcbd547fca94f0394591841b2830becef"
+  let journal =
+    #|{"entries":[{"authored":"null","canonical":"records","path":"$.stages[0].inputs[\"range\"].view","rule":"actql.source.sole-view-completion"}],"journal_cid":"sha256:63d5c2fe7f2fced6537b4d01c85e5042d0e30b4b875c88636b1a4d92e788e307","rule_catalog_cid":"sha256:7baef0d1e8bdf7ee8e9cfe0840b9688bcbd547fca94f0394591841b2830becef","version":"actql-normalization-journal/0.1"}
+  assert_eq(
+    @publication_host.client_effect_normalization_catalog_cid(proof),
+    cid,
+  )
+  assert_true(
+    @publication_host.restore_prepared_client_effect_normalization(
+      prepared, proof, journal, cid,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @publication_host.restore_prepared_client_effect_normalization(
+      prepared, proof, journal, command_cid,
+    )
+    is Err(ForeignCatalog),
+  )
+  assert_true(
+    @publication_host.restore_prepared_client_effect_normalization(
+      prepared, proof, "{}", cid,
+    )
+    is Err(SubstitutedJournal),
+  )
+  assert_true(
+    @publication_host.issue_prepared_client_effect_selected_normalization(
+      prepared,
+      allow_source_completion=true,
+    )
+    is Err(Inventory(ProfileNotInstalled)),
+  )
+  let manifests = @publication_host.packaged_client_compilation_manifests()
+  ignore(
+    @publication_host.compile_selected_client_effect(
+      prepared,
+      manifests,
+      proof,
+      [],
+    ).unwrap(),
+  )
+  let other = prepare(document).unwrap()
+  assert_true(
+    @publication_host.prepared_client_effect_normalization_evidence(
+      other, proof,
+    )
+    is Err(ForeignPreparation),
+  )
+  assert_true(
+    @publication_host.compile_selected_client_effect(other, manifests, proof, [])
+    is Err(_),
+  )
+  // The selected Catalog and original stage are unchanged. No alternative
+  // Command, Result, target or input may reach a prepared physical request.
+  for
+    (before, after) in [
+      (command_id, command_id + "_other"),
+      ("\"result\":\"r\"", "\"result\":\"answer\""),
+      ("\"field\":\"target\"", "\"field\":\"foreign\""),
+      if effect_id == "replace" {
+        ("\"field\":\"rows\"", "\"field\":\"target\"")
+      } else {
+        ("\"input\":{}", "\"input\":{\"unknown\":{\"field\":\"receipt\"}}")
+      },
+    ] {
+    let changed = document.replace(old=before, new=after)
+    assert_not_eq(changed, document)
+    assert_true(prepare(changed) is None)
+  }
 }

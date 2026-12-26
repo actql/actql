@@ -2995,7 +2995,7 @@ fn check_static_effect_type_issue(
         None
       }
     }
-    Static(issue) if @effect_results.effect_static_mapping_input_invalid(issue) => {
+    Static(issue) if @effect_results.effect_static_input_invalid(issue) => {
       findings.push(Violation("query_invalid"))
       Some(Report)
     }

@@ -408,7 +408,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       )
       is InvalidInput =>
       Some((@host.client_authored_program_structure_problem, "invalid_input"))
-    Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) if @stage_results.effect_static_mapping_input_invalid(
+    Request(Preparation(ProgramCheck(EffectCompilation(Static(issue))))) if @stage_results.effect_static_input_invalid(
         issue,
       ) => Some(("ClientProgramRejected", "operation_failed"))
     Request(

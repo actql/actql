@@ -17,6 +17,10 @@ pub(all) enum ClientEffectNormalizationIssue {
 enum ClientEffectNormalizationInventory {
   MappedCreate(@checked.CompletionFreeInventory)
   CommonMappedCreate(@checked.LocalCommonNormalizationInventory)
+  RegisteredCommand(
+    @checked.EffectProgramStaticCandidate,
+    @checked.LocalCommonNormalizationInventory,
+  )
   LocalUpdate(@checked.LocalUpdateCompletionFreeInventory)
   CommonUpdate(@checked.LocalCommonUpdateCompletionFreeInventory)
   ScalarUpsert(@checked.LocalCommonUpdateCompletionFreeInventory)
@@ -54,6 +58,11 @@ fn client_effect_source_update_normalization_catalog_cid() -> String {
 ///|
 fn client_effect_common_mapped_create_normalization_catalog_cid() -> String {
   "sha256:2075ece6d128a994a837014da3c1db57c183e0d8908eb17deff99bfab2c84837"
+}
+
+///|
+fn client_effect_registered_command_normalization_catalog_cid() -> String {
+  "sha256:7baef0d1e8bdf7ee8e9cfe0840b9688bcbd547fca94f0394591841b2830becef"
 }
 
 ///|
@@ -101,6 +110,11 @@ fn client_effect_normalization_inventory_profile(
         "actql-local-common-mapped-create-normalization/0.1",
         client_effect_common_mapped_create_normalization_catalog_cid(),
       )
+    RegisteredCommand(_, _) =>
+      (
+        "actql-local-common-registered-command-normalization/0.1",
+        client_effect_registered_command_normalization_catalog_cid(),
+      )
     LocalUpdate(_) =>
       (
         "actql-local-update-completion-free/0.1",
@@ -145,7 +159,10 @@ fn client_effect_normalization_inventory_journal_cid(
       Some(
         "sha256:ad46a56b18341ec26887633817704ff6f95506f6b7c8f7eedb888fb7915699f3",
       )
-    CommonMappedCreate(_) | SourceCompletedUpdate(_) | FileMutation(_) => None
+    CommonMappedCreate(_)
+    | RegisteredCommand(_, _)
+    | SourceCompletedUpdate(_)
+    | FileMutation(_) => None
   }
 }
 
@@ -160,6 +177,7 @@ fn same_client_effect_normalization_profile(
     (None, None)
     | (Some(MappedCreate(_)), Some(MappedCreate(_)))
     | (Some(CommonMappedCreate(_)), Some(CommonMappedCreate(_)))
+    | (Some(RegisteredCommand(_, _)), Some(RegisteredCommand(_, _)))
     | (Some(LocalUpdate(_)), Some(LocalUpdate(_)))
     | (Some(CommonUpdate(_)), Some(CommonUpdate(_)))
     | (Some(ScalarUpsert(_)), Some(ScalarUpsert(_)))
@@ -175,11 +193,16 @@ fn same_client_effect_normalization_profile(
 fn checked_client_effect_normalization_inventory(
   owner : PreparedClientEffectComputation,
   allow_file_mutation~ : Bool = false,
+  allow_registered_command~ : Bool = false,
 ) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
   if owner.normalization is Some(original) &&
     physical_equal(original.owner, owner) &&
     client_effect_normalization_inventory_matches(original.inventory, owner) {
-    if original.inventory is FileMutation(_) && !allow_file_mutation {
+    if (original.inventory is FileMutation(_) && !allow_file_mutation) ||
+      (
+        original.inventory is RegisteredCommand(_, _) &&
+        !allow_registered_command
+      ) {
       return Err(Inventory(ProfileNotInstalled))
     }
     return Ok(original.inventory)
@@ -210,6 +233,12 @@ fn checked_client_effect_normalization_inventory(
     }
   }
   match @syntax.effect_header_kind(header) {
+    "command" if allow_registered_command =>
+      @checked.effect_program_registered_command_normalization_inventory(
+        owner.candidate,
+      )
+      .map(value => RegisteredCommand(owner.candidate, value))
+      .map_err(issue => Inventory(issue))
     "create" if @syntax.effect_header_count(headers) == 1 =>
       match @checked.effect_program_completion_free_inventory(owner.candidate) {
         Ok(value) => Ok(MappedCreate(value))
@@ -270,6 +299,12 @@ fn client_effect_normalization_inventory_matches(
   match inventory {
     MappedCreate(inventory) =>
       @checked.completion_free_inventory_matches(inventory, owner.candidate)
+    RegisteredCommand(candidate, inventory) =>
+      physical_equal(candidate, owner.candidate) &&
+      @checked.local_common_normalization_inventory_matches(
+        inventory,
+        @checked.effect_program_static_checked_computation(candidate),
+      )
     CommonMappedCreate(inventory) =>
       @checked.local_common_normalization_inventory_matches(
         inventory,
@@ -312,6 +347,7 @@ pub fn issue_prepared_client_effect_normalization(
       | CommonUpdate(_)
       | ScalarUpsert(_)
       | SourceCompletedUpdate(_)
+      | RegisteredCommand(_, _)
       | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
     }
   }
@@ -350,6 +386,7 @@ pub fn issue_prepared_client_effect_local_update_normalization(
       | CommonUpdate(_)
       | ScalarUpsert(_)
       | SourceCompletedUpdate(_)
+      | RegisteredCommand(_, _)
       | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
     }
   }
@@ -383,9 +420,14 @@ pub fn issue_prepared_client_effect_selected_normalization(
   owner : PreparedClientEffectComputation,
   allow_source_completion~ : Bool = false,
   allow_file_mutation~ : Bool = false,
+  allow_registered_command~ : Bool = false,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   let selected = match
-    checked_client_effect_normalization_inventory(owner, allow_file_mutation~) {
+    checked_client_effect_normalization_inventory(
+      owner,
+      allow_file_mutation~,
+      allow_registered_command~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -395,7 +437,7 @@ pub fn issue_prepared_client_effect_selected_normalization(
       issue_prepared_client_effect_local_update_normalization(owner)
     CommonUpdate(_) | ScalarUpsert(_) =>
       issue_common_completion_free_normalization(owner, selected)
-    CommonMappedCreate(inventory) =>
+    CommonMappedCreate(inventory) | RegisteredCommand(_, inventory) =>
       if allow_source_completion ||
         @checked.local_common_normalization_entry_count(inventory) == 0 {
         issue_effect_source_normalization(owner, selected)
@@ -513,6 +555,13 @@ fn client_effect_normalization_source_inventory(
   selected : ClientEffectNormalizationInventory,
 ) -> (@checked.LocalCommonNormalizationInventory, String)? {
   match selected {
+    RegisteredCommand(_, inventory) =>
+      Some(
+        (
+          inventory,
+          client_effect_registered_command_normalization_catalog_cid(),
+        ),
+      )
     CommonMappedCreate(inventory) =>
       Some(
         (

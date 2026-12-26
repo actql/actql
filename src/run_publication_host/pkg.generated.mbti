@@ -3221,7 +3221,7 @@ pub fn issue_prepared_client_effect_normalization_materials(ClientEffectAllowedR
 
 pub fn issue_prepared_client_effect_run_materials(ClientEffectAllowedRun, @run_publication.PublicationContract, request? : ClientRequestIdentity?, normalization? : ClientEffectNormalization?, before_body? : ((String, Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientEffectRunMaterialsIssue]
 
-pub fn issue_prepared_client_effect_selected_normalization(PreparedClientEffectComputation, allow_source_completion? : Bool, allow_file_mutation? : Bool) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
+pub fn issue_prepared_client_effect_selected_normalization(PreparedClientEffectComputation, allow_source_completion? : Bool, allow_file_mutation? : Bool, allow_registered_command? : Bool) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue]
 
 pub fn issue_prepared_client_effect_values_fragment(PreparedClientEffectComputation, Int32, @lowering_relation.SequenceLimits, Int32, Int32, Int32) -> Result[ClientValuesFragmentNode, ClientValuesFragmentIssue]
 

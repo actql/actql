@@ -281,6 +281,8 @@ pub fn effect_program_completion_free_inventory(EffectProgramStaticCandidate) ->
 
 pub fn effect_program_local_update_completion_free_inventory(EffectProgramStaticCandidate) -> Result[LocalUpdateCompletionFreeInventory, CompletionFreeInventoryIssue]
 
+pub fn effect_program_registered_command_normalization_inventory(EffectProgramStaticCandidate) -> Result[LocalCommonNormalizationInventory, CompletionFreeInventoryIssue]
+
 pub fn effect_program_static_checked_computation(EffectProgramStaticCandidate) -> CheckedProgram
 
 pub fn effect_program_static_definition_cid(EffectProgramStaticCandidate) -> String
