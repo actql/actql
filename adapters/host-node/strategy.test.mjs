@@ -11,7 +11,7 @@ import {beginExecutionSiteTeardown, createInProcessExecutionSite,
   '../host-common/execution-sites.mjs';
 import {managedMemoryTransferContract} from
   '../store-local/managed-memory-transfer.mjs';
-import {accountEntry, fixtureAuthorization} from './authorization-fixture.mjs';
+import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 
 const siteControl = createStrategySiteControlFixture();
 
@@ -1846,11 +1846,21 @@ test('unconfirmed cleanup remains pending without destroying independently compl
   assert.equal(result.output(1), 1);
 });
 
+async function strategyAuthorization(entries, options) {
+  const runtime = await import(new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  return createAuthorizationGate({runtime,
+    configuration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'strategy-test', entries}),
+    context: {principal: 'local-user', contextCid: 'sha256:' + 'd'.repeat(64)}, ...options});
+}
+
 test('a refused protected activation stops the Run before any start', async () => {
   const registration = {};
   for (const [entries, code] of [
     [[], 'ExecutionAuthorizationDenied'],
-    [[accountEntry('site', 'delegate', {connection: 'in-process-default'})],
+    [[{entry_id: 'site', outcome: 'delegate', exclusions: [], principal: {all: true},
+      connection: {any_of: ['in-process-default']}, resource: {all: true}, operation: {all: true}}],
       'ExecutionAuthorizationDecisionFailed'],
   ]) {
     const f = fixture([registration, registration]);
@@ -1858,7 +1868,7 @@ test('a refused protected activation stops the Run before any start', async () =
     f.core.requireActivation = () => {};
     f.core.coverActivation = (_setup, index) => { grants.push(index); return true; };
     let runs = 0;
-    const gate = await fixtureAuthorization(entries, {
+    const gate = await strategyAuthorization(entries, {
       protectedSites: ['in-process-default'],
       decide: () => { throw new Error('DecisionServiceDown'); },
       answeringAuthorities: ['reviewer'],
@@ -1891,7 +1901,7 @@ test('covered activations grant each task once with no evaluation', async () => 
   let required = 0;
   f.core.requireActivation = () => { required++; };
   f.core.coverActivation = (_setup, index) => { grants.push(index); return true; };
-  const gate = await fixtureAuthorization([], {
+  const gate = await strategyAuthorization([], {
     decide: () => assert.fail('covered work asked the Host'),
     answeringAuthorities: ['reviewer'],
   });
