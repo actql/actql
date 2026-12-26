@@ -844,15 +844,23 @@ for (const [name, installation] of debugAccountInstallations) {
         assert(step.state === 'found');
         const paused = await inspectLivePause(run, revision + 2, Date.now() + 15000);
         assert.equal(paused.run_state.stop_reason, 'step');
-        const [first, next] = (await run.plan()).plan_view.logical_map.steps;
+        const plan = (await run.plan()).plan_view;
+        const [first, next] = plan.logical_map.steps;
         assert.equal(entry.run_state.boundary?.step_id, first.step_id);
         assert.equal(paused.run_state.boundary?.step_id, next.step_id);
-        const sample = await run.sample({step: {by: 'id', step_id: first.step_id}, role: 'output'});
+        const output = {step: {by: 'id', step_id: first.step_id}, role: 'output'} as const;
+        const sample = await run.sample(output);
         assert(sample.state === 'available' && sample.data.kind === 'relation');
         assert.deepEqual(sample.data.rows.map(row => {
           assert(row[0].presence === 'present');
           return row[0].value;
         }), [1, 2]);
+        const maxWireBytes = Buffer.byteLength(JSON.stringify(sample));
+        assert(maxWireBytes < Buffer.byteLength(JSON.stringify(plan)));
+        await assert.rejects(run.plan({maxWireBytes}));
+        assert.deepEqual(await run.sample(output, {maxWireBytes}), sample);
+        assert.deepEqual(await run.sample(output, {maxWireBytes: maxWireBytes - 1}),
+          {state: 'unavailable', reason: 'capacity'});
         assert.deepEqual(await run.lookupControlOperation(step.receipt.operation_ref), step);
         revision = paused.run_state.control_revision;
       }

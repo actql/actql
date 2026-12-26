@@ -115,7 +115,10 @@ async fn plan_installed_run(
     .with_saved_run(run_ref, (journal, authority, selected, _) => {
       journal
       .lookup_submitted_run_plan_for_original_in_original_read(
-        authority, selected, limits,
+        authority,
+        selected,
+        limits,
+        for_sample=sample,
       )
       .map_err(issue => Adoption(issue))
       .bind(plan => plan.map_err(issue => SavedState(issue)))

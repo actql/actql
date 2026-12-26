@@ -1,4 +1,24 @@
 ///|
+fn installed_sample_receipt_bound(namespace_id : String) -> Int64 {
+  1024L + 6L * namespace_id.length().to_int64()
+}
+
+///|
+/// Only the relation is copied verbatim into the public Sample. The stored
+/// receipt and four proof documents have their own issuance bounds.
+pub fn installed_sample_journal_read_bytes(
+  namespace_id : String,
+  response_bytes : Int32,
+) -> Int64 {
+  response_bytes.to_int64() +
+  @publication_host.CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES.to_int64() +
+  installed_sample_receipt_bound(namespace_id) +
+  (installed_sample_generation_bytes + installed_sample_capture_bytes +
+  installed_sample_emission_bytes + installed_sample_reference_bytes).to_int64() +
+  2L * 6L * namespace_id.length().to_int64()
+}
+
+///|
 /// Supplement the live prefix reservation with the synchronous Journal
 /// constructor. Durable pages, SQLite's native operation bounds and any
 /// uncertain COMMIT remain in the Journal's own physical custody.
@@ -13,7 +33,7 @@ fn fund_installed_relation_sample_journal(
     return Err(SampleAdoptionOriginalUnavailable)
   }
   let namespace_bound = 6L * namespace_id.length().to_int64()
-  let bound = 1024L + namespace_bound
+  let bound = installed_sample_receipt_bound(namespace_id)
   let (relation_bytes, prefix_nodes, prefix_depth) = @encode.document_usage(
     input.relation,
   )

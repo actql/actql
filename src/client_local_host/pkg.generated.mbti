@@ -1060,6 +1060,8 @@ pub fn installed_row_capture_capacity(@client_row_source_host.RowAcquisition) ->
 
 pub fn installed_row_input_policy(Int32, Int32, Int32, Int32, Int32) -> @client_row_source_host.RowInputLimits
 
+pub fn installed_sample_journal_read_bytes(String, Int32) -> Int64
+
 pub fn installed_selected_query_capture_capacity(@query_planning.QueryRequirement, Int64, Int64) -> ClientInstalledCaptureCapacity?
 
 pub fn installed_selected_query_matches(ClientInstalledCaptureCapacity, @query_planning.QueryRequirement) -> Bool

@@ -71,6 +71,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_for_original_with_operat
   capture~ : NativeLocalJournalCapture? = None,
   limits~ : (Int32, Int32, Int32)? = None,
   authority~ : NativeLocalPolicyAuthority? = None,
+  for_sample~ : Bool = false,
 ) -> Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue] {
   let current = () => {
     // The configured Account already authorized this exact Read. Looking
@@ -124,36 +125,38 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_for_original_with_operat
               (None, _) => None
               (Some(plan), None) => Some(plan.view)
               (Some(plan), Some(limits)) => {
-                // The retained Read already verified the plan's identity.
-                // Apply the caller's Plan and Logical Map budgets before
-                // constructing the public reply.
-                guard @scalar.utf8_length_within(plan.view, limits.0)
-                  is Some(bytes) &&
+                // The retained Read authenticated this plan. Fund selection
+                // from its actual size even when only a Sample is returned.
+                let capacity = if for_sample {
+                  3L * plan.view.length().to_int64()
+                } else {
+                  limits.0.to_int64()
+                }
+                guard @scalar.admit_utf8_length64(plan.view, capacity)
+                  is Ok(bytes) &&
                   operations.reads.before_metadata_construction is Some(reserve) else {
                   return Err(CapacityExceeded)
                 }
-                if native_fund_execution_decision_decode(
-                    bytes.to_int64(),
-                    reserve,
-                  )
+                if native_fund_execution_decision_decode(bytes, reserve)
                   is Err(issue) {
                   return Err(issue)
                 }
-                match
+                if !for_sample &&
                   @host.client_check_retained_run_plan_limits(
                     plan,
                     run.definition,
                     @host.client_request_program_cid(run.request),
                     limits,
-                  ) {
-                  Ok(_) => Some(plan.view)
-                  Err(_) => return Err(CapacityExceeded)
+                  )
+                  is Err(_) {
+                  return Err(CapacityExceeded)
                 }
+                Some(plan.view)
               }
             }
           }
         }
-        let attempts = if plan is Some(_) && capture is Some(_) {
+        let attempts = if !for_sample && plan is Some(_) && capture is Some(_) {
           match
             native_saved_run_execution_attempts(
               run.request,
@@ -336,6 +339,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_plan_for_original_in_orig
   authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
   limits : (Int32, Int32, Int32),
+  for_sample~ : Bool = false,
 ) -> Result[
   Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
@@ -359,6 +363,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_plan_for_original_in_orig
         capture=Some(self),
         limits=Some(limits),
         authority=Some(authority),
+        for_sample~,
       ),
     )
   })
