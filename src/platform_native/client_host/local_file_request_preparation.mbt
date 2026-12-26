@@ -1048,6 +1048,7 @@ fn native_local_whole_file_inputs(
         provider_capacity,
         listing_report~,
         serialization~,
+        input_only~,
         projected_document~,
       ) {
       Ok(value) => value

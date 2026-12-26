@@ -593,3 +593,50 @@ test "Whole Source keeps selected Host and explicit small capture refusal with c
   whole_source_selected_capture_bytes_fixture(4194304, explicit_small=true)
   whole_source_selected_capture_bytes_fixture(4194304, work=Some(400000))
 }
+
+///|
+test "declared Whole inputs lend the checked prefix to an inline Model" {
+  let document =
+    #|{"version":"actql/0.1","id":"declared-inline-model","stages":[{"id":"main","inputs":{"source":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"source","derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
+  let declaration = request_model_module_declaration()
+  let (parent, _, prepared) = request_model_input_fixture(
+    authored=Some(document),
+    declaration=Some(declaration),
+  )
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "declared-inline-model",
+  ).unwrap()
+  guard select_installed_source_input(prepared, request, 0, 0).unwrap()
+    is @sourceviews.WholeInputRoute(original) else {
+    fail("The inline Model must borrow the original Whole input")
+  }
+  let contracts = request_program_module_contracts()
+  let limits = installed_row_input_policy(4, 4096, 1000, 20, 4)
+  assert_true(
+    prepare_installed_whole_source_capacity(
+      prepared,
+      original,
+      declaration,
+      contracts,
+      limits,
+      None,
+    )
+    is Err(Unsupported),
+  )
+  let capacity = prepare_installed_whole_source_capacity(
+    prepared,
+    original,
+    declaration,
+    contracts,
+    limits,
+    None,
+    input_only=true,
+  ).unwrap()
+  assert_true(
+    physical_equal(installed_whole_source_original(capacity), original),
+  )
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}

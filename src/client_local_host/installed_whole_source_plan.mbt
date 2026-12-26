@@ -323,6 +323,7 @@ pub fn prepare_installed_whole_source_capacity(
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  input_only~ : Bool = false,
   listing_report~ : @execution.ExecutionCapacity? = None,
   projected_document~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
@@ -334,6 +335,7 @@ pub fn prepare_installed_whole_source_capacity(
     limits,
     provider,
     serialization~,
+    input_only~,
     listing_report~,
     projected_document~,
   )
