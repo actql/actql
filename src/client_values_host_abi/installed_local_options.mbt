@@ -210,8 +210,9 @@ fn installed_local_rest_connectors_shape(value : InstalledLocalOptions) -> Bool 
 /// Require every selected option to have a consumer before opening any Local
 /// resources. Grant and capacity preferences must never fall back to defaults.
 #export_name("clientAdmitInstalledLocalOptions")
-pub fn client_admit_installed_local_options(
+pub fn client_admit_installed_local_options_with_host(
   options : InstalledLocalOptions,
+  is_proxy : (InstalledLocalOptions) -> Bool,
 ) -> Result[InstalledLocalOptionsSelection, (String, String)] {
   guard installed_local_option_is_record(options) else {
     return Err(unsupported_installed_local_option("options"))
@@ -279,7 +280,7 @@ pub fn client_admit_installed_local_options(
                 value,
               ) => ()
             "inferEvidence" => {
-              guard installed_evaluation(value) is Some(selected) else {
+              guard installed_evaluation(value, is_proxy) is Some(selected) else {
                 return Err(
                   (
                     "InvalidInferEvidenceConfiguration", "installation.inferEvidence",

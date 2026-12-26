@@ -6,6 +6,7 @@ struct InstalledEvaluation {
   kind : String
   authorize : InstalledLocalOptions
   capture : InstalledLocalOptions
+  is_proxy : (InstalledLocalOptions) -> Bool
   record : InstalledLocalOptions
   mut pending : Bool
 }
@@ -22,7 +23,7 @@ extern "js" fn evaluation_method(
   #| (value,key) => { const method = Object.getOwnPropertyDescriptor(value,key).value; return input => Reflect.apply(method,value,[input]); }
 
 ///|
-fn installed_evaluation(value : InstalledLocalOptions) -> InstalledEvaluation? {
+fn installed_evaluation(value : InstalledLocalOptions, is_proxy : (InstalledLocalOptions) -> Bool) -> InstalledEvaluation? {
   guard installed_local_option_is_record(value) else { return None }
   let keys = installed_local_option_keys(value)
   for key in keys {
@@ -89,6 +90,7 @@ fn installed_evaluation(value : InstalledLocalOptions) -> InstalledEvaluation? {
     max_bytes: limit.to_int(),
     kind,
     authorize: evaluation_method(value, "authorizeCapture"),
+    is_proxy,
     capture: evaluation_method(sink, "capture"),
     record: evaluation_method(sink, "record"),
     pending: false,
@@ -164,6 +166,7 @@ async fn InstalledEvaluation::capture_item(
   }
   let complete = try {
     let answer = invoke_evaluation(self.capture, binding.stringify()).wait()
+    (self.is_proxy)(answer) == false &&
     installed_local_option_is_record(answer) &&
     installed_local_option_text(evaluation_status(answer)) == "complete"
   } catch {

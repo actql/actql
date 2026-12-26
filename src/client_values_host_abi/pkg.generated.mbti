@@ -55,7 +55,7 @@ pub fn client_acquire_installed_local_sdk(InstalledLocalRuntime, Bool) -> Result
 
 pub fn client_admit_installed_configured_https_peer(InstalledLocalRuntime, String, String, String) -> Result[String?, String]
 
-pub fn client_admit_installed_local_options(InstalledLocalOptions) -> Result[InstalledLocalOptionsSelection, (String, String)]
+pub fn client_admit_installed_local_options_with_host(InstalledLocalOptions, (InstalledLocalOptions) -> Bool) -> Result[InstalledLocalOptionsSelection, (String, String)]
 
 pub fn client_begin_configured_https_request_body(InstalledLocalRuntime, @js_async.AbortSignal, String) -> @js_async.Promise[Result[(ConfiguredHttpsRequestBody, Bool), InstalledLocalRuntimeIssue]]
 

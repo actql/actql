@@ -39,9 +39,17 @@ type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$ta
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 type RestPageDecoder = (rowsJson: string) => string | undefined;
 type InstalledRestPageDecoder = (rowsJson: string, received: (rowsJson: string) => void) => void;
-type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
+type OptionAdmission = {
+  clientAdmitInstalledLocalOptions(options: unknown, isProxy: (value: unknown) => boolean):
+    MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
+};
+
+export function admitInstalledNodeOptions(host: OptionAdmission, options: unknown) {
+  return host.clientAdmitInstalledLocalOptions(options, nodeTypes.isProxy);
+}
+
+type HostPort = OptionAdmission & import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
   InstalledProjectDirectoryAbi & {
-  clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
   clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
@@ -201,7 +209,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
-  const selected = requireInstalledHostOperation(host.clientAdmitInstalledLocalOptions(options), openFailure);
+  const selected = requireInstalledHostOperation(admitInstalledNodeOptions(host, options), openFailure);
   const hasProject = Object.getOwnPropertyDescriptor(options, 'project')?.value !== undefined;
   const restConnectors = selectedRestConnectors(options.installation?.restConnectors ?? (hasProject ? {} : undefined));
   const authorization = options.installation === undefined ? undefined :

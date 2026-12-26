@@ -1,4 +1,19 @@
 ///|
+fn client_admit_installed_local_options(
+  options : InstalledLocalOptions,
+) -> Result[InstalledLocalOptionsSelection, (String, String)] {
+  client_admit_installed_local_options_with_host(
+    options, evaluation_fixture_is_proxy,
+  )
+}
+
+///|
+extern "js" fn evaluation_fixture_is_proxy(
+  answer : InstalledLocalOptions,
+) -> Bool =
+  #| answer => process.getBuiltinModule('node:util').types.isProxy(answer)
+
+///|
 extern "js" fn evaluation_fixture(mode : String) -> InstalledLocalOptions =
   #| mode => {
   #|   const target = ['risk','review'];
@@ -52,6 +67,7 @@ async test "overlapping Runs record both manifests and retain the original captu
   let receipts : Array[String] = []
   let evaluation = installed_evaluation(
     evaluation_overlap_sink(wire => receipts.push(wire)),
+    evaluation_fixture_is_proxy,
   ).unwrap()
   let first_subject : Json = { "runDefinitionCid": "first" }
   let second_subject : Json = { "runDefinitionCid": "second" }
@@ -112,31 +128,36 @@ extern "js" fn evaluation_capture_fixture(
 ) -> InstalledLocalOptions =
   #| (mode,expire,authorize) => {
   #|   let calls = 0;
-  #|   return {target:"risk", destination:"local:test",kind:"usage",maxBytes:4096,
+  #|   return {mode:"local", installation:{inferEvidence:{target:"risk", destination:"local:test",kind:"usage",maxBytes:4096,
   #|     authorizeCapture:()=>{authorize(); return true}, sink:{async record(){}, async capture(){
   #|       await Promise.resolve();
   #|       if (++calls === 1) {
   #|         if (mode === "revoked") expire();
+  #|         if (mode === "proxy") return new Proxy({status:"complete"},{
+  #|           get(target,key){if(key === "status") expire(); return Reflect.get(target,key)},
+  #|           getPrototypeOf(target){expire(); return Reflect.getPrototypeOf(target)},
+  #|           getOwnPropertyDescriptor(target,key){expire(); return Reflect.getOwnPropertyDescriptor(target,key)}
+  #|         });
   #|         if (mode === "hidden") return Object.defineProperty({}, "status", {value:"complete"});
   #|         if (mode === "accessor") return {get status(){return "complete"}};
   #|         if (mode === "throw") throw 0;
   #|         if (mode === "failed") return {status:"incomplete"};
   #|       }
   #|       return {status:"complete"};
-  #|     }}};
+  #|     }}}}};
   #| }
 
 ///|
 async test "capture checks current after await and accepts only enumerable data status per item" {
-  for mode in ["revoked", "hidden", "accessor", "throw", "failed"] {
+  for mode in ["revoked", "proxy", "hidden", "accessor", "throw", "failed"] {
     let live = Ref(true)
     let calls = Ref(0)
     let permission = Ref(None)
-    let evaluation = installed_evaluation(
+    let evaluation = client_admit_installed_local_options(
       evaluation_capture_fixture(mode, () => live.val = false, () => {
         calls.val += 1
       }),
-    ).unwrap()
+    ).unwrap().evaluation.unwrap()
     let scope : Json = {
       "calls": [{ "attemptCid": "a" }, { "attemptCid": "b" }],
     }

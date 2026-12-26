@@ -54,10 +54,8 @@ const hostDirectory = join(root, hostName);
 const installedHost = (path: string) => new URL(path, import.meta.resolve('@actql/local-node/http-host')).href;
 
 type BootstrapAbi = Pick<ConfiguredHttpsAbi,
-  'clientInitializeInstalledConfiguredHttps' | 'clientCloseInstalledLocalRuntime'> & {
-    clientAdmitInstalledLocalOptions(options: unknown): Readonly<{$tag: 1; _0: unknown}> |
-      Readonly<{$tag: 0; _0: Readonly<{_0: string}>}>;
-  };
+  'clientInitializeInstalledConfiguredHttps' | 'clientCloseInstalledLocalRuntime'> &
+  Parameters<typeof import('../../packages/local-node/shared-local-host.mjs').admitInstalledNodeOptions>[0];
 
 async function initializeInstalledHost() {
   const shared: typeof import('../../packages/local-node/shared-local-host.mjs') =
@@ -67,7 +65,7 @@ async function initializeInstalledHost() {
   const [{host: abi}, {runtime, artifact, io, filesystem}] = await Promise.all([
     shared.loadInstalledNodeHostAbi<BootstrapAbi>(), shared.loadInstalledNodeRuntimeOriginals(),
   ]);
-  const selected = abi.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local'});
+  const selected = shared.admitInstalledNodeOptions(abi, {mode: 'local', owner: 'local'});
   assert.equal(selected.$tag, 1, 'Installed Host defaults must admit configured HTTPS startup');
   const permission = (entry_id: string, resource: string, ...operations: string[]) => ({
     connection: {any_of: [connection]}, entry_id, exclusions: [], operation: {any_of: operations},

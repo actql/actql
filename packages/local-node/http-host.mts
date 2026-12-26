@@ -1,7 +1,7 @@
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
-import {loadInstalledNodeEngine, loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals,
+import {admitInstalledNodeOptions, loadInstalledNodeEngine, loadInstalledNodeHostAbi, loadInstalledNodeRuntimeOriginals,
   prepareInstalledNodeModelHttp} from './shared-local-host.mjs';
 
 import type {ConfiguredHttpsAbi} from '../../adapters/host-node/configured-https-host.mjs';
@@ -9,10 +9,7 @@ import type {bindConfiguredHttpsHost} from '../../adapters/host-node/configured-
 import type {InstalledRemoteHostOptions} from './http-host.d.ts';
 
 type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
-type HostAbi = ConfiguredHttpsAbi & FixedHost['runtime'] & {
-  clientAdmitInstalledLocalOptions(options: unknown):
-    Readonly<{$tag: 1; _0: unknown}> | Readonly<{$tag: 0; _0: Readonly<{_0: string; _1: string}>}>;
-};
+type HostAbi = ConfiguredHttpsAbi & FixedHost['runtime'] & Parameters<typeof admitInstalledNodeOptions>[0];
 const hostFields = new Set<PropertyKey>([
   'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
   'loopbackHttp', 'maxRequestBytes', 'requestMemory', 'observation', 'verifyRequestValuePolicy', 'inferEvidence',
@@ -54,7 +51,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     const descriptor = Object.getOwnPropertyDescriptor(options, key);
     if (descriptor) Object.defineProperty(installation, key, descriptor);
   }
-  const admitted = host.clientAdmitInstalledLocalOptions({mode: 'local', owner: 'local', installation});
+  const admitted = admitInstalledNodeOptions(host, {mode: 'local', owner: 'local', installation});
   const selected = requireInstalledHostOperation(admitted, (code, cause) =>
     Object.assign(new Error(code, {cause}), {code}));
   const binderUrl = new URL('./adapters/host-node/configured-https-host.mjs', import.meta.url);
