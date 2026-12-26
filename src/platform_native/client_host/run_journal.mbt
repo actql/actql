@@ -1815,7 +1815,8 @@ fn NativeClientRunJournal::claim_physical_start_action(
       // Read the Run in this Write before evaluating or changing its claim.
       self.invalidate_cached_run_relationship()
       let retained = match debug_start {
-        Some((entry, _, _)) => self.read_debug_entry_original(entry, operations.reads)
+        Some((entry, _, _)) =>
+          self.read_debug_entry_original(entry, operations.reads)
         None => self.retained(request, reads~, observe_fresh_run=true)
       }
       let record = match retained {
@@ -1827,15 +1828,24 @@ fn NativeClientRunJournal::claim_physical_start_action(
       // both Run revisions and the Sample start share this transaction.
       let record = if debug_start is Some((entry, expected, _)) {
         guard entry.resume_command is Some(command) &&
-          record.dispatch_reserved && !record.physical_start_claimed &&
-          record.revision == expected - 2L else { return Err(CustodyLost) }
+          record.dispatch_reserved &&
+          !record.physical_start_claimed &&
+          record.revision == expected - 2L else {
+          return Err(CustodyLost)
+        }
         let at = match entry.epoch.debug_observed_at(operations.reads) {
           Ok(at) => at
           Err(issue) => return Err(issue)
         }
-        match self.consume_debug_entry(
-          record, entry.accepted.intent, command, at, entry.current, operations,
-        ) {
+        match
+          self.consume_debug_entry(
+            record,
+            entry.accepted.intent,
+            command,
+            at,
+            entry.current,
+            operations,
+          ) {
           Ok(released) => released
           Err(issue) => return Err(issue)
         }
@@ -1858,7 +1868,9 @@ fn NativeClientRunJournal::claim_physical_start_action(
         Err(issue) => return Err(Start(issue))
       }
       if !eligible {
-        if debug_start is Some(_) { return Err(CustodyLost) }
+        if debug_start is Some(_) {
+          return Err(CustodyLost)
+        }
         if record.cancellation_requested() && !record.physical_start_claimed {
           return Ok(PhysicalStartCancelled)
         }
