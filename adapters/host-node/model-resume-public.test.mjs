@@ -392,7 +392,10 @@ test('public Model https: refuses a saved request from another Run before openin
   writeRequest(Buffer.from(JSON.stringify({...firstRun, request: otherRun.request})));
   const saved = savedModelOriginalRows(f);
   try {
-    const refused = f.phase('probe-changed-request', {}, 1, 'MoonBitHostFailure');
+    const refused = f.phase('probe-changed-request');
+    assert.equal(refused.code, 'RunStateAccessDenied');
+    assert.equal(refused.selectedRun, undefined);
+    assert.equal(refused.calls, 0);
     assert.deepEqual(refused.modelEvidenceOpenNames.filter(name => name !== 'pending'), []);
     assert.deepEqual(readFileSync(modelFile), encrypted);
     assert.deepEqual(savedModelOriginalRows(f), saved);
