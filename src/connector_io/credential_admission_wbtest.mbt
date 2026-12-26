@@ -180,8 +180,12 @@ test "an exact metadata request with a query binds its entire original target" {
   assert_eq(original.target.text(), installed)
   for
     changed in [
-      "/other?fields=id%2Cname", "/records/child?fields=id%2Cname", "/records",
-      "/records?fields=id%2cname", "/records?fields=name%2Cid", installed + "&more=1",
+      "/other?fields=id%2Cname",
+      "/records/child?fields=id%2Cname",
+      "/records",
+      "/records?fields=id%2cname",
+      "/records?fields=name%2Cid",
+      installed + "&more=1",
       installed + "?extra",
     ] {
     assert_false(read(changed).matches_path(installed))
