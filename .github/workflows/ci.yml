@@ -2511,6 +2511,7 @@ jobs:
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
+          ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: node scripts/test-packed-hubspot-source.mjs --ci --mock-kintone-approval
       - name: Test committed Result descriptions through packed Local and HTTP
         if: ${{ !cancelled() && steps.client-inputs.outcome == 'success' }}
