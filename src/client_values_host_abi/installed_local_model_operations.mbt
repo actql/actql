@@ -216,7 +216,11 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     .bind(saved => saved.map_err(issue => SavedState(issue)))
     .bind(installed_local_project_saved_status)
   }
-  let reconcile_unobserved_start = self.original.foreground_submission() is None &&
+  // A committed checkpoint can already own an active registered transfer.
+  // Borrow its control Read just as status does. Only an idle Host can
+  // acquire the original answer slot and reconcile a retained claim.
+  let reconcile_unobserved_start = self.original.active_run_control_store()
+    is None &&
     self.original.retained_carrier_cleanup() is None
   if reconcile_unobserved_start {
     match

@@ -400,7 +400,11 @@ async function approve(host: Connection, execution: Execution,
   const checkpoints = (await reviewer.checkpoints()).items;
   assert.equal(checkpoints.length, 1, 'one Set approval, not one approval per row');
   assert.equal(checkpoints[0].kind, 'effect_set');
-  if (command !== undefined) {
+  if (command !== undefined && host.client) {
+    // Only the installed peer may read the sealed projection. The Local
+    // owner can resolve the Set without acquiring a separate read grant.
+    await assert.rejects(reviewer.reviewCheckpoint(checkpoints[0]), {code: 'CheckpointReviewDenied'});
+  } else if (command !== undefined) {
     const review = await reviewer.reviewCheckpoint(checkpoints[0]);
     assert.equal(review.artifactCid, checkpoints[0].reviewProjectionCid);
     const {displayed_rows: displayed} = JSON.parse(Buffer.from(review.bytes).toString('utf8'));
@@ -463,7 +467,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
     const restored = await resumedClient.attach(execution.ref);
     assert.equal(setup.api.seen().length, capturedCalls, 'restore does not reacquire the target');
     await approve(resumed, restored, {id: 'clear', input: {}});
-    await restored.reconcile();
+    assert.equal((await restored.reconcile()).run_id, waiting.run_id);
     const done = await until(async () => {
       const current = await restored.status();
       return terminal.has(current.status) || current.status === 'needs_reconciliation' ? current : undefined;
@@ -559,7 +563,7 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     assert.equal(setup.state.updated!.length, 0, 'metadata admission is not a write grant');
     await approve(first, execution, {id: 'replace', input: {rows}});
-    await execution.reconcile();
+    assert.equal((await execution.reconcile()).run_id, waiting.run_id);
     const done = await until(async () => {
       const current = await execution.status();
       return terminal.has(current.status) || current.status === 'needs_reconciliation' ? current : undefined;
@@ -728,7 +732,7 @@ test('Sheets Local append approves a complete Set and retains equal rows as sepa
   await approve(first, execution);
   // This executing Host resumes its committed answer through the existing Owner.
   // reconcile observes the original Run; it does not start a disabled continuation.
-  await execution.reconcile();
+  assert.equal((await execution.reconcile()).run_id, state.run_id);
   const done = await settled(execution);
   assert.equal(done.status, 'succeeded', JSON.stringify(done));
   assert.deepEqual(await execution.result('answer').all(), [row, row]);
