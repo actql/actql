@@ -34,9 +34,13 @@ pub fn prepare_answer_candidate(String, String, String, String, String?, String,
 
 pub fn prepare_answer_resolution(AnswerPreparation, String?) -> Result[AnswerResolution, CandidateIssue]
 
+pub fn read_review_reply_wire(String, String, Int32, Int32) -> Result[VerifiedReviewReply, ReviewReplyIssue]
+
 pub fn requirement_max_arity(String) -> Int32?
 
 pub fn requirements_valid(String, Array[String]) -> Bool
+
+pub fn review_bytes_match_at_extent(Bytes, String) -> Bool
 
 pub fn review_bytes_match_cid(Bytes, String, Limits) -> Bool
 
@@ -55,6 +59,8 @@ pub fn valid_cid(String) -> Bool
 pub fn valid_limits(Limits) -> Bool
 
 pub fn valid_timestamp(String) -> Bool
+
+pub fn verify_review_reply(@json.Json, String, Int32, String?) -> Result[VerifiedReviewReply, ReviewReplyIssue]
 
 pub fn wire_of(@canonical_json.CanonicalValue, Limits) -> String?
 
@@ -102,10 +108,21 @@ pub(all) struct Limits {
   max_depth : Int32
 }
 
+#derive(@debug.Debug)
+pub(all) enum ReviewReplyIssue {
+  InvalidHostCheckpointReview
+  ReviewIntegrityFailed
+}
+
 pub(all) enum ShapeIssue {
   Unknown(String)
   Missing(String)
   NotObject
+}
+
+pub(all) struct VerifiedReviewReply {
+  artifact_cid : String
+  bytes : Bytes
 }
 
 // Type aliases

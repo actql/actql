@@ -26,13 +26,19 @@ pub fn resolve_run_cancellation_revision(JsonData, (Double) -> Bool, () -> @js_a
 
 pub fn resource_response_wire_limit(Int32) -> Int32
 
+pub fn review_content_matches_cid(Bytes, String) -> Bool
+
 pub fn review_response_wire_limit(Int32) -> Int32
 
 pub fn valid_http_connection_credential(JsonData, Bool) -> Bool
 
+pub fn verify_checkpoint_review(JsonData, String, Int32, JsonData) -> CheckpointReviewReply
+
 // Errors
 
 // Types and methods
+type CheckpointReviewReply
+
 #external
 pub type HostHttpFailureReply
 

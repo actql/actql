@@ -33,6 +33,10 @@ export function createRunObservation(ref: RunReference, transport: RunObservatio
 export function controlResponseWireLimit(): number;
 export function resourceResponseWireLimit(payloadBytes: number): number;
 export function reviewResponseWireLimit(payloadBytes: number): number;
+export function verifyCheckpointReview(reply: unknown, checkpointCid: string, maxBytes: number,
+  expectedProjection: unknown):
+  {artifactCid: string; bytes: Uint8Array} | {code: 'InvalidHostCheckpointReview' | 'ReviewIntegrityFailed'};
+export function reviewContentMatchesCid(bytes: Uint8Array, cid: string): boolean;
 export function countControlResponseBytes(limit: number, previous: number, incoming: number): number;
 
 export function hostOperationIsSubmission(operation: string): boolean;

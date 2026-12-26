@@ -1022,17 +1022,6 @@ function encodeSignerSignature(value) {
         binary += String.fromCharCode(value[index]);
     return btoa(binary);
 }
-// The review envelope already checks the alphabet, length and padding shape.
-// Only its final quartet can spell the same bytes with nonzero padding bits.
-export function hasCanonicalReviewContentPadding(value) {
-    const tail = value.slice(-4);
-    try {
-        return btoa(atob(tail)) === tail;
-    }
-    catch {
-        return false;
-    }
-}
 export function createCheckpointAnswerCodec(primitives) {
     shape(primitives, ['canonicalJson', 'bytesCid']);
     const canonicalJson = primitives.canonicalJson, bytesCid = primitives.bytesCid;
@@ -1137,32 +1126,7 @@ export function createCheckpointAnswerCodec(primitives) {
         return Object.freeze({ checkpointCid: value.context.summary.checkpointCid,
             resolutionWire: frame(signed, value.limits), approvalEvidenceWire: value.approvalEvidenceWire });
     }
-    async function reviewBytesMatchCid(raw, expected, selectedLimits) {
-        try {
-            const limits = limitsOf(selectedLimits);
-            const view = ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
-                : raw instanceof ArrayBuffer ? new Uint8Array(raw) : undefined;
-            if (view === undefined || view.byteLength > limits.maxWireBytes ||
-                typeof expected !== 'string' || !cidPattern.test(expected))
-                return false;
-            // Preserve the bounded original before the first asynchronous digest.
-            const bytes = Uint8Array.prototype.slice.call(view);
-            if (await bytesCid.call(primitives, bytes) === expected)
-                return true;
-            const wire = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-            const value = capture(JSON.parse(wire), limits);
-            const profile = contract.reviews.find(item => item.version === value?.version);
-            if (profile === undefined || value[profile.selfField] !== expected ||
-                canonicalJson.call(primitives, value, { dataKeys: profile.dataKeys }) !== wire)
-                return false;
-            const body = Object.fromEntries(Object.entries(value).filter(([key]) => key !== profile.selfField));
-            return await bytesCid.call(primitives, encoder.encode(canonicalJson.call(primitives, body, { dataKeys: profile.dataKeys }))) === expected;
-        }
-        catch {
-            return false;
-        }
-    }
     return Object.freeze({ prepareAnswerCandidate, answerCandidateApprovalPreimage,
         prepareAnswerResolution, answerResolutionPreimage, finishAnswerCandidate,
-        reviewBytesMatchCid, encodeSignerSignature, validSignerIds });
+        encodeSignerSignature, validSignerIds });
 }

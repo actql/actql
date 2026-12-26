@@ -99,3 +99,40 @@ test "review byte allowance is checked before either identity path" {
     ),
   )
 }
+
+///|
+test "review wire checks the original envelope once and verifies canonical bytes" {
+  let checkpoint = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  let artifact = "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+  let wire : Json = {
+    "kind": "review",
+    "checkpointCid": checkpoint,
+    "artifactCid": artifact,
+    "byteLength": 1,
+    "contentBase64": "eA==",
+  }
+  let encoded = wire.stringify()
+  let result = @checkpoint_document.read_review_reply_wire(
+    encoded, checkpoint, 1, 512,
+  )
+  inspect(result.map(value => value.artifact_cid).unwrap(), content=artifact)
+  inspect(result.map(value => value.bytes.length()).unwrap(), content="1")
+  assert_true(
+    @checkpoint_document.read_review_reply_wire(
+      encoded.replace(old="eA==", new="eB=="),
+      checkpoint,
+      1,
+      512,
+    )
+    is Err(ReviewIntegrityFailed),
+  )
+  assert_true(
+    @checkpoint_document.read_review_reply_wire(
+      encoded.replace(old="{", new="{\"kind\":\"review\","),
+      checkpoint,
+      1,
+      512,
+    )
+    is Err(InvalidHostCheckpointReview),
+  )
+}

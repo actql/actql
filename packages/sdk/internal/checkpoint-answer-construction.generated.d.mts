@@ -22,14 +22,12 @@ export interface AnswerPrimitives {
 }
 declare function validSignerIds(keyId: unknown, reviewerId: unknown): boolean;
 declare function encodeSignerSignature(value: unknown): string;
-export declare function hasCanonicalReviewContentPadding(value: string): boolean;
 export declare function createCheckpointAnswerCodec(primitives: AnswerPrimitives): Readonly<{
     prepareAnswerCandidate: (inputSummary: unknown, decision: unknown, actor: unknown, decidedAt: unknown, selectedLimits: AnswerLimits) => Promise<AnswerCandidate>;
     answerCandidateApprovalPreimage: (stage: AnswerCandidate) => string | undefined;
     prepareAnswerResolution: (stage: AnswerCandidate, approvalSignature?: unknown) => Promise<AnswerResolution>;
     answerResolutionPreimage: (stage: AnswerResolution) => string;
     finishAnswerCandidate: (stage: AnswerResolution, resolutionSignature: unknown) => Promise<WireResolveItem>;
-    reviewBytesMatchCid: (raw: unknown, expected: unknown, selectedLimits: AnswerLimits) => Promise<boolean>;
     encodeSignerSignature: typeof encodeSignerSignature;
     validSignerIds: typeof validSignerIds;
 }>;

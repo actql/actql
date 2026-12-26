@@ -3,6 +3,7 @@
 // its trusted reviewer keys and admits every answer on its own; the Client
 // never evaluates accounts or holds a key.
 import {createCheckpointAnswerCodec} from './internal/checkpoint-answer-construction.generated.mjs';
+import {reviewContentMatchesCid} from './internal/client-observation.generated.mjs';
 import {validAnswerEvidence, validAnswerResolution} from './internal/checkpoint-answer-contract.generated.mjs';
 import type {SignedCheckpointAnswer} from './index.mjs';
 import type {AnswerEvidence} from './internal/checkpoint-answer-contract.generated.mjs';
@@ -94,11 +95,9 @@ const answerCodec = createCheckpointAnswerCodec({canonicalJson, bytesCid});
 // review envelopes retain their full-byte digest. Never strip an arbitrary
 // field or accept a noncanonical encoding as a semantic-CID proof.
 export async function reviewBytesMatchCid(bytes: ArrayBuffer | ArrayBufferView, artifactCid: string) {
-  // Review transport already enforces its caller's byte ceiling. The wire
-  // length also bounds every possible node/container; add no new profile cap.
-  const extent = Math.max(2, bytes.byteLength);
-  return answerCodec.reviewBytesMatchCid(bytes, artifactCid,
-    {maxWireBytes: extent, maxNodes: extent, maxDepth: extent});
+  const view = ArrayBuffer.isView(bytes)
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+  return reviewContentMatchesCid(view.slice(), artifactCid);
 }
 
 // `signer` is supplied by the application: {keyId, reviewerId,

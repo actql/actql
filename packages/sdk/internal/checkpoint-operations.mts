@@ -4,13 +4,12 @@ import type {WireConnection} from '@actql/client-wire';
 
 type CheckpointOperations = Pick<Client, 'checkpoints' | 'reviewCheckpoint' |
   'resolveCheckpoints' | 'approve' | 'reject'>;
-import {checkedSigner, checkpointAnswerMatches, reviewBytesMatchCid, signedAnswer,
+import {checkedSigner, checkpointAnswerMatches, signedAnswer,
   signedAnswerFromAdmittedSummary} from '../checkpoints.mjs';
-import {hasCanonicalReviewContentPadding} from './checkpoint-answer-construction.generated.mjs';
 import {captureResponse, freezeInput, positive} from './data.mjs';
 import {ClientError, fail} from './errors.mjs';
-import {reviewResponseWireLimit} from './client-observation.generated.mjs';
-import {checkpointLimits, validCheckpointLookup, validCheckpointPage, validCheckpointReview, validResolveItem,
+import {reviewResponseWireLimit, verifyCheckpointReview} from './client-observation.generated.mjs';
+import {checkpointLimits, validCheckpointLookup, validCheckpointPage, validResolveItem,
   validResolveResults} from '@actql/client-wire';
 
 export function createCheckpointOperations(connection: WireConnection,
@@ -157,21 +156,10 @@ export function createCheckpointOperations(connection: WireConnection,
       try { review = await responseValue(response,
         reviewResponseWireLimit(maxBytes)); }
       catch (cause) { throw new ClientError('ReviewReadUnknown', {cause}); }
-      if (!validCheckpointReview(review, {checkpointCid, maxBytes})) {
-        fail('InvalidHostCheckpointReview');
-      }
-      if (!hasCanonicalReviewContentPadding(review.contentBase64)) fail('ReviewIntegrityFailed');
-      const bytes = Uint8Array.from(atob(review.contentBase64),
-        character => character.charCodeAt(0));
-      if (bytes.byteLength !== review.byteLength ||
-          !await reviewBytesMatchCid(bytes, review.artifactCid) ||
-          typeof checkpoint === 'object' &&
-            checkpoint.reviewProjectionCid !== undefined &&
-            checkpoint.reviewProjectionCid !== review.artifactCid) {
-        fail('ReviewIntegrityFailed');
-      }
-      return Object.freeze({checkpointCid, artifactCid: review.artifactCid,
-        bytes});
+      const verified = verifyCheckpointReview(review, checkpointCid, maxBytes,
+        typeof checkpoint === 'object' ? checkpoint.reviewProjectionCid : undefined);
+      if ('code' in verified) fail(verified.code);
+      return Object.freeze({checkpointCid, ...verified});
     },
     // Answer one or more Checkpoints. Each item is either {checkpoint,
     // decision} (a listed summary and 'approved' | 'rejected', signed here

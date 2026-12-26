@@ -4,5 +4,6 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/client_sdk" @client,
+  "actql/actql/checkpoint_document" @checkpoint,
   "moonbitlang/core/async/js_async",
 }

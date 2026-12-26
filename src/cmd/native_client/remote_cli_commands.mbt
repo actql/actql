@@ -410,37 +410,19 @@ fn verify_remote_checkpoint_review(
     _ => stop("InvalidHostCheckpointReview")
   }
   guard sent is Object(expected) &&
-    expected.get("maxBytes") is Some(Number(maximum, ..)) &&
-    @source.parse_json(wire, {
-      max_input_bytes: response_max,
-      max_nodes: 32,
-      max_depth: 6,
-    })
-    is Ok(_) else {
+    json_text(expected, "checkpointCid") is Some(checkpoint_cid) &&
+    expected.get("maxBytes") is Some(Number(maximum, ..)) else {
     stop("InvalidHostCheckpointReview")
   }
-  let reply = @json.parse(wire) catch {
-    _ => stop("InvalidHostCheckpointReview")
-  }
-  guard reply is Object(fields) &&
-    fields.get("checkpointCid") == expected.get("checkpointCid") &&
-    fields.get("byteLength") is Some(Number(length, ..)) &&
-    length >= 0.0 &&
-    length <= maximum &&
-    json_text(fields, "artifactCid") is Some(cid) &&
-    json_text(fields, "contentBase64") is Some(content) else {
-    stop("InvalidHostCheckpointReview")
-  }
-  let bytes = @base64.decode(content[:]) catch {
-    _ => stop("ReviewIntegrityFailed")
-  }
-  guard bytes.length().to_double() == length &&
-    @base64.encode(bytes[:]) == content &&
-    @checkpoint_document.review_bytes_match_cid(bytes, cid, {
-      max_wire_bytes: maximum.to_int(),
-      max_nodes: 10000,
-      max_depth: 64,
-    }) else {
-    stop("ReviewIntegrityFailed")
+  match
+    @checkpoint_document.read_review_reply_wire(
+      wire,
+      checkpoint_cid,
+      maximum.to_int(),
+      response_max,
+    ) {
+    Ok(_) => ()
+    Err(InvalidHostCheckpointReview) => stop("InvalidHostCheckpointReview")
+    Err(ReviewIntegrityFailed) => stop("ReviewIntegrityFailed")
   }
 }
