@@ -121,6 +121,8 @@ pub fn client_installed_configured_https_lookup_request(InstalledLocalRuntime, S
 
 pub fn client_installed_configured_https_lookup_submission(InstalledLocalRuntime, String, String, () -> Bytes?, String, Double) -> Result[String, String]
 
+pub fn client_installed_configured_https_observe_owners(InstalledLocalRuntime, String, () -> Bytes?, String, Double) -> Result[String, String]
+
 pub fn client_installed_configured_https_read(InstalledLocalRuntime, String, () -> Bytes?, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_configured_https_reconcile(InstalledLocalRuntime, String, (String) -> Bytes?, String, () -> Double, () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]

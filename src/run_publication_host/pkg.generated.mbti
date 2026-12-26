@@ -1143,6 +1143,8 @@ pub fn client_effect_normalization_materials_cid(ClientEffectRunMaterials) -> St
 
 pub fn client_effect_observation_wire_bytes(String, Int32) -> Int32?
 
+pub fn client_effect_owner_inventory(ArrayView[@effect_application.EffectLedgerEntry], Int32) -> ClientEffectOwnerInventory
+
 pub fn client_effect_prepared_original_compilation(ClientEffectPreparedOriginal) -> ClientEffectCompilation
 
 pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) -> PreparedClientEffectComputation
@@ -2340,6 +2342,8 @@ pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate
 pub fn client_run_uses_values_compilation(PreparedClientProgram) -> Bool
 
 pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
+
+pub fn client_saved_owner_observations(@json.Json, @json.Json, Int64, ArrayView[@effect_application.EffectLedgerEntry], Double, ClientSavedOwnerCursorKey?) -> Result[String, String]
 
 pub fn client_saved_preparation_refusal_phase(Int64) -> String
 
@@ -5901,6 +5905,19 @@ pub(all) enum ClientEffectNormalizationIssue {
 }
 
 type ClientEffectNormalizationMaterialCustody
+
+pub(all) struct ClientEffectOwnerInventory {
+  streams : FixedArray[ClientEffectOwnerStream]
+  limited : Bool
+}
+
+pub(all) struct ClientEffectOwnerStream {
+  scope_cid : String
+  stream_cid : String
+  entries : Array[@effect_application.EffectLedgerEntry]
+}
+pub fn ClientEffectOwnerStream::history(Self, @json.Json, Int32, Int32) -> @json.Json
+pub fn ClientEffectOwnerStream::snapshot(Self) -> @json.Json
 
 type ClientEffectPreparedOriginal
 
@@ -9737,6 +9754,11 @@ pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
 
 type ClientSavedAttachmentFacts
 pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?
+
+pub(all) struct ClientSavedOwnerCursorKey {
+  sign : (Bytes) -> String?
+  verify : (Bytes, String) -> Bool
+}
 
 type ClientSavedResultAdmission[Evidence]
 

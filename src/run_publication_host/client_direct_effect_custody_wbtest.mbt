@@ -366,3 +366,57 @@ async test "Direct Effect settles the saved HTTP reply without another dispatch"
   )
   assert_eq(sends.val, 1)
 }
+
+///|
+test "Saved Effect owner page keeps a cursor at the ledger head" {
+  let (run, prepared, _, _) = direct_effect_test_plan()
+  let run_ref : Json = {
+    "namespaceId": @publication.publication_contract_run_definition_scope(
+      run.definition,
+    ).unwrap(),
+    "authorityScopeCid": "sha256:" + "a".repeat(64),
+    "runDefinitionCid": @publication.publication_contract_identity(
+      run.definition,
+    ),
+  }
+  let signed = Ref(None)
+  let key : ClientSavedOwnerCursorKey = {
+    sign: claim => {
+      signed.val = Some(claim)
+      Some("signature")
+    },
+    verify: (claim, signature) => {
+      signed.val == Some(claim) && signature == "signature"
+    },
+  }
+  let request : Map[String, Json] = {
+    "ref": run_ref,
+    "maxEntries": 1,
+    "maxWireBytes": 65536,
+  }
+  let read_history = () => {
+    let wire = client_saved_owner_observations(
+      Json::object(request),
+      { "status": "running" },
+      7L,
+      prepared.entries[:],
+      1.0,
+      Some(key),
+    ).unwrap()
+    guard owner_observation_field(@json.parse(wire), "owners")
+      is Array([_, effect]) else {
+      fail("saved Effect owner absent")
+    }
+    owner_observation_field(effect, "history")
+  }
+  let first = read_history()
+  guard owner_observation_field(first, "cursor") is Object(cursor) &&
+    cursor.get("value") is Some(String(token)) else {
+    fail("missing cursor at the ledger head")
+  }
+  assert_true(owner_observation_field(first, "entries") is Array([_]))
+  request["cursors"] = Json::array([Json::object(cursor)])
+  assert_true(owner_observation_field(read_history(), "entries") is Array([]))
+  cursor["value"] = Json::string(token + "changed")
+  assert_eq(read_history(), { "kind": "cursor_mismatch" })
+}

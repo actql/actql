@@ -93,6 +93,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     read_evidence: [],
     read_operation_issue: None,
     status_writer_cleanup: None,
+    owner_cursor_signing: None,
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,

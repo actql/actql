@@ -78,6 +78,8 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, realization: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string, string>>;
+  clientInstalledConfiguredHttpsObserveOwners(original: unknown, principal: string, account: CurrentAccount,
+    wire: string, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsInspect: AccountRead;
   clientInstalledConfiguredHttpsRunPlan: AccountRead;
   clientInstalledConfiguredHttpsRunExplanation(original: unknown, principal: string, account: CurrentAccount,
@@ -299,6 +301,12 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         const {principalId} = request;
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
           realization, observedAccount(principalId), requestWire(request), now)));
+      },
+      observeOwners(request) {
+        const {principalId, signal} = request;
+        signal?.throwIfAborted();
+        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsObserveOwners(original, principalId,
+          observedAccount(principalId), requestWire(request), now())));
       },
       async reconcile(request) {
         const {principalId, signal} = request;

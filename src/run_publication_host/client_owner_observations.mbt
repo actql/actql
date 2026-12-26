@@ -458,3 +458,439 @@ pub fn client_owner_observation_cursor_expiry(
   }
   expires
 }
+
+///|
+pub(all) struct ClientEffectOwnerStream {
+  scope_cid : String
+  stream_cid : String
+  entries : Array[@effect.EffectLedgerEntry]
+}
+
+///|
+pub(all) struct ClientEffectOwnerInventory {
+  streams : FixedArray[ClientEffectOwnerStream]
+  limited : Bool
+}
+
+///|
+pub fn client_effect_owner_inventory(
+  entries : ArrayView[@effect.EffectLedgerEntry],
+  max_wire_bytes : Int32,
+) -> ClientEffectOwnerInventory {
+  let streams : Map[String, ClientEffectOwnerStream] = Map([])
+  for entry in entries {
+    let locator = entry.logical_item_locator_cid
+    match streams.get(locator) {
+      Some(stream) => stream.entries.push(entry)
+      None =>
+        streams[locator] = {
+          scope_cid: entry.logical_request_scope_cid,
+          stream_cid: locator,
+          entries: [entry],
+        }
+    }
+  }
+  let ordered = streams.keys().collect()
+  ordered.sort()
+  let selected = Array(capacity=3)
+  let mut available = max_wire_bytes
+  for locator in ordered[:Int32::min(3, ordered.length())] {
+    let stream = streams[locator]
+    let head = stream.entries[stream.entries.length() - 1]
+    guard client_effect_observation_wire_bytes(head.wire, available)
+      is Some(bytes) else {
+      return { streams: [], limited: true, }
+    }
+    available -= bytes
+    selected.push(stream)
+  }
+  { streams: FixedArray::from_array(selected), limited: ordered.length() > 3, }
+}
+
+///|
+pub fn ClientEffectOwnerStream::snapshot(self : Self) -> Json {
+  let revision = self.entries.length()
+  let state = match self.entries[revision - 1].state {
+    @effect.Prepared => "prepared"
+    @effect.Dispatching => "dispatching"
+    @effect.Applied => "applied"
+    @effect.Accepted => "accepted"
+    @effect.Failed => "failed"
+    @effect.Unknown => "unknown"
+  }
+  { "revision": revision, "value": { "state": state } }
+}
+
+///|
+pub fn ClientEffectOwnerStream::history(
+  stream : Self,
+  previous : Json,
+  max_entries : Int32,
+  max_wire_bytes : Int32,
+) -> Json {
+  let revision = stream.entries.length()
+  let generation = stream.entries[0].cid
+  let start = match previous {
+    Null => 0
+    _ => {
+      guard owner_history_head(previous) is Some(anchor) else {
+        return { "kind": "cursor_mismatch" }
+      }
+      let position = anchor.revision
+      guard owner_observation_field(previous, "generation") ==
+        Json::string(generation) &&
+        position > 0 &&
+        position <= revision.to_int64() &&
+        stream.entries[position.to_int() - 1].cid == anchor.entry_cid else {
+        return { "kind": "cursor_mismatch" }
+      }
+      position.to_int()
+    }
+  }
+  let mut available = max_wire_bytes
+  if start > 0 {
+    guard client_effect_observation_wire_bytes(
+        stream.entries[start - 1].wire,
+        available,
+      )
+      is Some(bytes) else {
+      return { "kind": "limit_exceeded" }
+    }
+    available -= bytes
+  }
+  let count = Int32::min(revision - start, max_entries)
+  let entries : Array[Json] = Array(capacity=count)
+  for offset in 0..<count {
+    let index = start + offset
+    let entry = stream.entries[index]
+    guard client_effect_observation_wire_bytes(entry.wire, available)
+      is Some(bytes) else {
+      return { "kind": "limit_exceeded" }
+    }
+    available -= bytes
+    entries.push({
+      "revision": index + 1,
+      "entryCid": entry.cid,
+      "entryJson": entry.wire,
+    })
+  }
+  {
+    "kind": "page",
+    "generation": generation,
+    "head": {
+      "revision": revision,
+      "entryCid": stream.entries[revision - 1].cid,
+    },
+    "previous": previous,
+    "entries": entries,
+  }
+}
+
+///|
+const SAVED_OWNER_CURSOR_DOMAIN : String = "actql-owner-observation-cursor/0.1"
+
+///|
+pub(all) struct ClientSavedOwnerCursorKey {
+  sign : (Bytes) -> String?
+  verify : (Bytes, String) -> Bool
+}
+
+///|
+fn signed_saved_owner_position(
+  token : String,
+  run_ref : Json,
+  owner_key : String,
+  now : Double,
+  key : ClientSavedOwnerCursorKey,
+) -> Result[Json, String] {
+  guard token.length() <= 8192 && token.split(".").collect() is [body, seal] else {
+    return Err("cursor_mismatch")
+  }
+  let bytes = @base64.decode(body, url_safe=true) catch {
+    _ => return Err("cursor_mismatch")
+  }
+  let claim = @utf8.decode(bytes) catch { _ => return Err("cursor_mismatch") }
+  guard @base64.encode(bytes, padding=false, url_safe=true) == body.to_owned() &&
+    (key.verify)(bytes, seal.to_owned()) &&
+    run_ref is Object(ref_fields) &&
+    ref_fields.get("namespaceId") is Some(String(namespace_id)) &&
+    ref_fields.get("authorityScopeCid") is Some(String(scope)) &&
+    ref_fields.get("runDefinitionCid") is Some(String(run)) else {
+    return Err("cursor_mismatch")
+  }
+  let expiry = client_owner_observation_cursor_expiry(
+    claim,
+    SAVED_OWNER_CURSOR_DOMAIN,
+    namespace_id,
+    scope,
+    run,
+    owner_key,
+  )
+  if expiry < 0.0 {
+    Err("cursor_mismatch")
+  } else if expiry <= now {
+    Err("cursor_expired")
+  } else {
+    Ok(owner_observation_field(owner_observation_json(claim), "position"))
+  }
+}
+
+///|
+fn saved_effect_owner_history(
+  stream : ClientEffectOwnerStream,
+  owner : Json,
+  run_ref : Json,
+  cursor_keys : FixedArray[String],
+  cursors : Array[Json],
+  max_entries : Int32,
+  available : Int32,
+  now : Double,
+  key : ClientSavedOwnerCursorKey?,
+) -> Result[(Json, Json?), String] {
+  let owner_key = owner_observation_key(owner)
+  let index = client_owner_observation_match_cursor(
+    cursor_keys,
+    owner_key,
+    key is Some(_),
+  )
+  guard index != -2 else { return Ok(({ "kind": "cursor_mismatch" }, None)) }
+  guard key is Some(key) else { return Ok(({ "kind": "not_provided" }, None)) }
+  let after = if index >= 0 {
+    guard owner_observation_field(cursors[index], "value") is String(token) else {
+      return Ok(({ "kind": "cursor_mismatch" }, None))
+    }
+    match signed_saved_owner_position(token, run_ref, owner_key, now, key) {
+      Ok(value) => value
+      Err(kind) => return Ok(({ "kind": kind }, None))
+    }
+  } else {
+    Json::null()
+  }
+  let page = stream.history(after, max_entries, available)
+  if owner_observation_field(page, "kind") is String(kind) &&
+    client_owner_observation_history_problem(kind) {
+    return Ok((page, None))
+  }
+  guard owner_history_page(page, after, max_entries) is Some(result) else {
+    return Ok(({ "kind": "acquisition_failed" }, None))
+  }
+  let head = owner_observation_field(result, "head")
+  let position = owner_observation_field(result, "position")
+  let history : Json = {
+    "kind": "page",
+    "entries": owner_observation_field(result, "entries"),
+  }
+  if !(position is Null) && history is Object(fields) {
+    let expiry = now.floor() + 300000.0
+    guard expiry >= 0.0 && expiry <= 9007199254740991.0 else {
+      return Err("ClientOperationUnavailable")
+    }
+    let claim : Json = {
+      "version": SAVED_OWNER_CURSOR_DOMAIN,
+      "expiresAt": expiry,
+      "ref": run_ref,
+      "owner": owner,
+      "position": position,
+    }
+    let bytes = @utf8.encode(claim.stringify())
+    guard (key.sign)(bytes) is Some(seal) else {
+      return Err("ClientOperationUnavailable")
+    }
+    fields["cursor"] = {
+      "owner": owner,
+      "value": @base64.encode(bytes, padding=false, url_safe=true) + "." + seal,
+    }
+  }
+  Ok((history, Some(head)))
+}
+
+///|
+fn saved_owner_observation_projection(
+  owner : Json,
+  snapshot : Json,
+  history : Json,
+  head : Json?,
+  run_ref : Json,
+  slot_bytes : Int32,
+) -> Result[(Json, Json), String] {
+  let fields : Map[String, Json] = {
+    "owner": owner_observation_field(owner, "kind"),
+    "ownerRef": owner,
+    "kind": "observed",
+    "history": history,
+  }
+  let vector : Map[String, Json] = { "owner": owner }
+  let digest : Json = {
+    "version": "actql-owner-snapshot/0.1",
+    "ref": run_ref,
+    "owner": owner,
+    "snapshot": snapshot,
+  }
+  let canonical = try {
+    let value = @canonical.from_json(digest, 20000, 64, 65536, data_keys=true)
+    Some(@canonical.stringify_value(value, 65536, 20000, 64))
+  } catch {
+    _ => None
+  }
+  if canonical is Some(value) {
+    fields["snapshot"] = snapshot
+    vector["snapshotCid"] = Json::string(
+      client_owner_observation_snapshot_cid(value),
+    )
+  } else {
+    fields["snapshotProblem"] = { "kind": "limit_exceeded" }
+  }
+  if head is Some(value) {
+    vector["historyHead"] = value
+  }
+  guard client_owner_observation_fit(
+    slot_bytes,
+    owner_observation_field(history, "kind") == Json::string("page"),
+    canonical is Some(_),
+    step => {
+      if step == "drop_history" {
+        fields["history"] = { "kind": "limit_exceeded" }
+        vector.remove("historyHead")
+      }
+      if step == "drop_snapshot" {
+        fields.remove("snapshot")
+        fields["snapshotProblem"] = { "kind": "limit_exceeded" }
+        vector.remove("snapshotCid")
+      }
+      (@utf8.encode(Json::object(fields).stringify()).length() +
+      @utf8.encode(Json::object(vector).stringify()).length()).to_double()
+    },
+  ) else {
+    return Err("ClientOwnerObservationLimit")
+  }
+  Ok((Json::object(fields), Json::object(vector)))
+}
+
+///|
+/// Project the existing Run and its original Effect streams. No event or
+/// generation is written by observation, and a cursor grants no Read access.
+pub fn client_saved_owner_observations(
+  request : Json,
+  state : Json,
+  revision : Int64,
+  entries : ArrayView[@effect.EffectLedgerEntry],
+  now : Double,
+  key : ClientSavedOwnerCursorKey?,
+) -> Result[String, String] {
+  let run_ref = owner_observation_field(request, "ref")
+  guard owner_observation_field(run_ref, "authorityScopeCid") is String(scope) &&
+    owner_observation_field(run_ref, "runDefinitionCid") is String(run) &&
+    owner_observation_field(request, "maxEntries") is Number(entries_limit, ..) &&
+    owner_observation_field(request, "maxWireBytes") is Number(bytes_limit, ..) else {
+    return Err("InvalidClientOwnerObservationRequest")
+  }
+  guard client_owner_observation_limits(
+      1000.0, 65536.0, entries_limit, bytes_limit,
+    )
+    is [max_entries, max_bytes] else {
+    return Err("ClientOwnerObservationLimit")
+  }
+  let cursors = match owner_observation_get(request, "cursors") {
+    None => []
+    Some(Array(items)) if items.length() <= 5 => items
+    _ => return Err("InvalidClientOwnerObservationRequest")
+  }
+  let cursor_keys = FixedArray::from_array(
+    cursors.map(cursor => {
+      owner_observation_key(owner_observation_field(cursor, "owner"))
+    })[:],
+  )
+  let base : Map[String, Json] = {
+    "ref": run_ref,
+    "consistency": "non_atomic",
+    "ordering": "owner_local",
+    "owners": [],
+    "revisionVector": [],
+  }
+  let available = client_owner_observation_acquisition_bytes(
+    max_bytes,
+    @utf8.encode(Json::object(base).stringify()).length(),
+  )
+  guard available != 0 else { return Err("ClientOwnerObservationLimit") }
+  let inventory = client_effect_owner_inventory(entries, available)
+  let run_owner : Json = { "kind": "run", "scopeCid": scope, "streamCid": run }
+  let owners : Array[(Json, Json, Json, Json?)] = [
+    (
+      run_owner,
+      { "revision": revision.to_double(), "value": state },
+      {
+        "kind": if cursor_keys.contains(owner_observation_key(run_owner)) {
+          "cursor_mismatch"
+        } else {
+          "not_provided"
+        },
+      },
+      None,
+    ),
+  ]
+  for stream in inventory.streams {
+    let owner : Json = {
+      "kind": "effect",
+      "scopeCid": stream.scope_cid,
+      "streamCid": stream.stream_cid,
+    }
+    match
+      saved_effect_owner_history(
+        stream, owner, run_ref, cursor_keys, cursors, max_entries, available, now,
+        key,
+      ) {
+      Ok((history, head)) =>
+        owners.push((owner, stream.snapshot(), history, head))
+      Err(issue) => return Err(issue)
+    }
+  }
+  let unmatched : Array[Json] = []
+  for index, cursor_key in cursor_keys {
+    if !owners.any(owner => owner_observation_key(owner.0) == cursor_key) {
+      unmatched.push({ "index": index, "kind": "unavailable" })
+    }
+  }
+  if !unmatched.is_empty() {
+    base["unmatchedCursors"] = Json::array(unmatched)
+  }
+  let views : Array[Json] = []
+  let vector : Array[Json] = []
+  if inventory.limited {
+    views.push({
+      "owner": "effect",
+      "kind": "unavailable",
+      "problem": { "kind": "limit_exceeded" },
+    })
+    base["owners"] = Json::array(views)
+  }
+  let slot = client_owner_observation_slot_bytes(
+    max_bytes,
+    @utf8.encode(Json::object(base).stringify()).length(),
+    owners.length(),
+  )
+  for item in owners {
+    match
+      saved_owner_observation_projection(
+        item.0,
+        item.1,
+        item.2,
+        item.3,
+        run_ref,
+        slot,
+      ) {
+      Ok((view, version)) => {
+        views.push(view)
+        vector.push(version)
+      }
+      Err(issue) => return Err(issue)
+    }
+  }
+  base["owners"] = Json::array(views)
+  base["revisionVector"] = Json::array(vector)
+  let reply = Json::object(base).stringify()
+  if @utf8.encode(reply).length() <= max_bytes {
+    Ok(reply)
+  } else {
+    Err("ClientOwnerObservationLimit")
+  }
+}
