@@ -17,7 +17,7 @@ import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
-import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
+import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
   from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
@@ -107,14 +107,14 @@ type UpdateOptions = Readonly<{
   storeObjects?: number;
   secondUpdateMapping?: boolean;
   selectedUpdateResource?: string;
-  conflictingCatalog?: boolean; conflictingSite?: boolean;
+  conflictingCatalog?: boolean; conflictingSite?: boolean; otherSourceFirst?: boolean;
   withSource?: boolean; catalogDatabase?: string; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   inferQuery?: boolean;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
 async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, inferQuery, loseWriteReplyOnce, sourceProvider,
-  sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
+  sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite, otherSourceFirst,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', targetReadOutcome = 'allow',
   effectReviewReaders}: UpdateOptions) {
@@ -122,7 +122,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
     ...(secondUpdateMapping ? {writableObjects: ['Other_Record__c']} : {}),
-    ...(conflictingCatalog ? {extraObjects: ['Other_Record__c']} : {})});
+    ...(conflictingCatalog || otherSourceFirst ? {extraObjects: ['Other_Record__c']} : {})});
   const root = await realpath(await mkdtemp(join(tmpdir(), 'actql-adopted-salesforce-update-')));
   const closeHosts: (() => Promise<void>)[] = [];
   const priorHome = process.env.HOME;
@@ -195,7 +195,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
         connection: {any_of: [`salesforce:${org.orgId}`]}},
     ] : []),
     ...(withSource ? [permission('source-write', salesforceSourceRealization, 'write')] : []),
-    ...(conflictingCatalog ? [{...permission('source-extra-read', 'Other_Record__c', 'read'),
+    ...(conflictingCatalog || otherSourceFirst ? [{...permission('source-extra-read', 'Other_Record__c', 'read'),
       connection: {any_of: [`salesforce:${org.orgId}`]}}] : []),
     permission('reviewer-run', 'run', 'resolve'),
     permission('host-attestation', attestation, 'sign'),
@@ -274,15 +274,35 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
     }
     await writeFile(profilePath, JSON.stringify(sourceProfile));
     const environmentPath = join(source, 'environment.json');
-    const environment = declaredSourceFixtureEnvironment(await readFile(environmentPath, 'utf8'),
-      {...declared, view_bodies: declared.source_views});
-    await writeFile(environmentPath, environment.wire);
-    config.native.check_environment.evidence_bundle_cid = environment.evidenceCid;
+    const base = await readFile(environmentPath, 'utf8');
+    let environment = declaredSourceFixtureEnvironment(base, {...declared, view_bodies: declared.source_views}).wire;
     config.native.local.installation_files.push(basename(sourceProfile.publicationPath));
-    const selection = {kind: 'https_site', site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
+    const selection = {site_file: siteFile, profile_wire: JSON.stringify(sourceProfile)};
     // The Operator document already lives in the adopted roster.
     config.native.local.source_file = 'config.json';
-    config.native.source = selection;
+    if (otherSourceFirst) {
+      // The first Source has its own connector identity. Only the second
+      // selects the connector of the published Effect.
+      const otherSite = 'salesforce-other-site.json';
+      const otherProfile = join(source, 'salesforce-other-query.json');
+      const other = {...sourceProfile, connectorId: 'crm-other', resources: ['Other_Record__c'],
+        siteProfilePath: join(source, otherSite), publicationPath: join(source, 'salesforce-other-publication.json')};
+      await writeFile(other.siteProfilePath, canonicalJson({...siteOriginal,
+        siteKey: 'salesforce-site-other', journalRoot: join(root, 'other-credential-journal')}));
+      await writeFile(otherProfile, JSON.stringify(other));
+      const {declared: extra} = await publishSource({sourceProfilePath: otherProfile, directory,
+        resolveSourceSecret: secret}) as PublishedSource;
+      const secondary = declaredSourceFixtureEnvironment(base, {...extra, view_bodies: extra.source_views});
+      environment = combineSourceFixtureEnvironments(base, secondary.wire, environment);
+      config.native.local.installation_files.push(otherSite, basename(other.publicationPath));
+      config.native.source = {kind: 'https_site', sites: [
+        {site_file: otherSite, profile_wire: JSON.stringify(other)}, selection,
+      ]};
+    } else {
+      config.native.source = {kind: 'https_site', ...selection};
+    }
+    await writeFile(environmentPath, environment);
+    config.native.check_environment.evidence_bundle_cid = JSON.parse(environment).evidence_bundle_cid;
     delete retained.native.result_read.data_policy_cids;
     retained.native.result_read.accepted_run_policy = true;
   }

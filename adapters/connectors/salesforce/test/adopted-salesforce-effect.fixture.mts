@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync, fork} from 'node:child_process';
+import {execFileSync, fork, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {writeFileSync} from 'node:fs';
 import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
@@ -689,6 +689,74 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
 
 export function registerSalesforceQueryModelEffectTest() {
   registerSalesforceQueryEffectTest(true);
+}
+
+async function checkAdoptedSalesforceIdentities(
+  fixture: Awaited<ReturnType<typeof installAdoptedSalesforceUpdate>>,
+  expected: 'verified' | 'ConnectorBinding' | 'ConflictingSelector',
+  httpsAttempts = 1,
+) {
+  const {directory, configurationDirectory, mapping, org, credentialRequests, open} = fixture;
+  const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(cli);
+  const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
+    './_build/local-runtime', salesforceLocalPackage)));
+  const file = 'check-source-update.json';
+  const document = readComputeEffectProgram(mapping.mappingRef);
+  await writeFile(join(directory, file), document, {mode: 0o600, flag: 'wx'});
+  const traffic = org.seen.length;
+  const assertStaticOnly = () => {
+    assert.equal(credentialRequests(), 0);
+    assert.equal(org.seen.length, traffic);
+    readSourceJournal(directory, db => {
+      assert.deepEqual(db.prepare(`SELECT namespace FROM actql_records
+        WHERE namespace IN ('client_runs', 'client_effect_ledger_entries', 'client_local_grant_originals')
+           OR namespace GLOB 'native-credential-outcome:*'
+        UNION ALL SELECT namespace FROM actql_claims WHERE namespace GLOB 'native-credential-use:*'`).all(), []);
+    });
+  };
+  const result = spawnSync(cli, ['--mode', 'local', '--config-root', configurationDirectory,
+    '--config-file', 'config.json', '--input-root', directory,
+    'check', '--program-file', file, '--format', 'json', '--json'],
+  {cwd: directory, env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, encoding: 'utf8', timeout: 15_000});
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  if (expected === 'verified') {
+    assert.equal(result.status, 0, result.stderr);
+    const checked = JSON.parse(result.stdout);
+    assert.equal(checked.outcome, 'completed');
+    assert.equal(checked.report.verdict, 'verified', result.stdout);
+    assert.equal(checked.report.scope.kind, 'bound_input');
+  } else {
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /InstalledCheckEnvironmentConflict/u);
+  }
+  assertStaticOnly();
+  if (expected === 'verified') {
+    for (const transport of ['local', 'https'] as const) {
+      const {client, close} = await open(transport);
+      try {
+        const checked = await client.check(JSON.parse(document), {kind: 'program', scope: 'bound_input'});
+        assert.equal(checked.outcome, 'completed');
+        assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
+      } finally {await close();}
+      assertStaticOnly();
+    }
+    return;
+  }
+  for (let attempt = 0; attempt < httpsAttempts; attempt++) {
+    await assert.rejects(open('https'), error => {
+      const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string; cause?: unknown}};
+      assert.equal(failure.code, 'InstalledHostInitializationFailed');
+      assert.equal(failure.cleanupPending, false);
+      assert.equal(failure.cause?.code, 'InstalledCheckEnvironmentConflict');
+      assert.equal(failure.cause?.cause, expected);
+      return true;
+    });
+    assertStaticOnly();
+  }
+  await assert.rejects(open('local'), {code: 'InstalledCheckEnvironmentConflict', cause: expected});
+  assertStaticOnly();
 }
 
 export function registerSalesforceApprovalTests() {
@@ -3790,55 +3858,18 @@ export function registerSalesforceWireAndPolicyTests() {
     });
   }
   test('a coinstalled Salesforce Source and Effect admit the same Site and Catalog before provider I/O', async t => {
-    const {open, org, mapping, credentialRequests} = await installAdoptedSalesforceUpdate(t, {withSource: true});
-    const requests = org.seen.length;
-    for (const transport of ['local', 'https'] as const) {
-      const {client, close} = await open(transport);
-      try {
-        const checked = await client.check(JSON.parse(readComputeEffectProgram(mapping.mappingRef)),
-          {kind: 'program', scope: 'bound_input'});
-        assert.equal(checked.outcome, 'completed');
-        assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
-      } finally {await close();}
-      assert.equal(credentialRequests(), 0);
-      assert.equal(org.seen.length, requests);
-    }
+    const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true});
+    await checkAdoptedSalesforceIdentities(fixture, 'verified');
   });
 
   test('equal coinstalled Salesforce Catalogs cannot mask another adopted Site binding', async t => {
-    const {open, org, credentialRequests} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingSite: true});
-    const requests = org.seen.length;
-    await assert.rejects(open(), error => {
-      const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string; cause?: unknown}};
-      assert.equal(failure.code, 'InstalledHostInitializationFailed');
-      assert.equal(failure.cleanupPending, false);
-      assert.equal(failure.cause?.code, 'InstalledCheckEnvironmentConflict');
-      assert.equal(failure.cause?.cause, 'ConnectorBinding');
-      return true;
-    });
-    await assert.rejects(open('local'), {code: 'InstalledCheckEnvironmentConflict', cause: 'ConnectorBinding'});
-    assert.equal(credentialRequests(), 0);
-    assert.equal(org.seen.length, requests);
+    const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingSite: true});
+    await checkAdoptedSalesforceIdentities(fixture, 'ConnectorBinding');
   });
 
   test('adopted Salesforce Source and Effect on the same Site reject unequal Catalogs before provider I/O', async t => {
-    const {open, org, credentialRequests} = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
-    const requests = org.seen.length;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await assert.rejects(open('https'), error => {
-        const failure = error as {code?: string; cleanupPending?: boolean; cause?: {code?: string; cause?: unknown}};
-        assert.equal(failure.code, 'InstalledHostInitializationFailed');
-        assert.equal(failure.cleanupPending, false);
-        assert.equal(failure.cause?.code, 'InstalledCheckEnvironmentConflict');
-        assert.equal(failure.cause?.cause, 'ConflictingSelector');
-        return true;
-      });
-      assert.equal(credentialRequests(), 0);
-      assert.equal(org.seen.length, requests);
-    }
-    await assert.rejects(open('local'), {code: 'InstalledCheckEnvironmentConflict', cause: 'ConflictingSelector'});
-    assert.equal(credentialRequests(), 0);
-    assert.equal(org.seen.length, requests);
+    const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true, conflictingCatalog: true});
+    await checkAdoptedSalesforceIdentities(fixture, 'ConflictingSelector', 2);
   });
 
   for (const transport of ['local', 'https'] as const) {
@@ -3917,5 +3948,12 @@ export function registerSalesforceWireAndPolicyTests() {
         }));
       });
     }
+  }
+
+  for (const conflictingSite of [false, true]) {
+    test(`Salesforce checks the second Source against the Effect after an unrelated Site (conflict=${conflictingSite})`, async t => {
+      const fixture = await installAdoptedSalesforceUpdate(t, {withSource: true, otherSourceFirst: true, conflictingSite});
+      await checkAdoptedSalesforceIdentities(fixture, conflictingSite ? 'ConnectorBinding' : 'verified');
+    });
   }
 }
