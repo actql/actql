@@ -5025,6 +5025,15 @@ fn Store::prepare_result_read_workspace_in_scope(
 }
 
 ///|
+/// A complete JSON value with N value nodes needs at least 2N-1 bytes.
+/// A scalar needs one. A container adds two brackets and a comma between
+/// children; object keys only add bytes. The framer supplies complete rows
+/// to the decoder, even when the backing grows across multiple chunks.
+fn saved_jsonl_row_node_bound(bytes : Int32) -> Int32 {
+  1 + bytes / 2
+}
+
+///|
 fn Store::open_payload_delivery_in_scope(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
@@ -5080,7 +5089,7 @@ fn Store::open_payload_delivery_in_scope(
   let incremental = !arrow && self.operation_original is Some(_)
   // Metadata retains its own codec limit. The sealed JSONL row decoder is
   // bounded by the existing row byte ceiling, and its backing grows with
-  // the already admitted frames. Each JSON node needs at least one byte.
+  // the already admitted frames.
   let row_nodes_from_wire = incremental &&
     selected is Some(_) &&
     format == "jsonl" &&
@@ -5115,7 +5124,7 @@ fn Store::open_payload_delivery_in_scope(
       workspace_frame,
       schema_units.to_int(),
       if row_nodes_from_wire {
-        Int32::max(max_nodes, row_bound.to_int())
+        Int32::max(max_nodes, saved_jsonl_row_node_bound(row_bound.to_int()))
       } else {
         max_nodes
       },
@@ -5485,7 +5494,7 @@ fn PayloadDelivery::grow_delivery_row_in_scope(
         desired,
         self.input_chunk_bytes,
         0,
-        workspace.nodes.unwrap_or(desired),
+        workspace.nodes.unwrap_or(saved_jsonl_row_node_bound(desired)),
       )
       is Err(issue) {
       return Err(issue)
