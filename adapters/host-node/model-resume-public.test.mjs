@@ -831,27 +831,6 @@ test('public Model https: a synchronous provider exception closes once and expos
     assertSends(f, []);
   });
 
-  test(`public Model ${transport}: waiting cancellation awaits the current physical stop`, async t => {
-    const f = await fixture(t, {transport});
-    const cancelled = f.phase('cancel-before-stop');
-    const beforeStop = f.read('cancel-before-stop-observation.json');
-    assert.equal(beforeStop.status, 'waiting_checkpoint');
-    assert.equal(beforeStop.control.cancellation_requested, true);
-    assert.equal(beforeStop.control.physical_stop, 'unknown');
-    assert.equal(cancelled.status, 'cancelled');
-    assertSends(f, []);
-    const closed = combinedWaitingClosure(f, cancelled.ref);
-    assert.ok(closed.cancelHead);
-    assert.equal(closed.cancellations, 2);
-    assert.equal(closed.acceptedCancellations, 1);
-    assert.equal(closed.status, 'cancelled');
-    assert.equal(closed.pending, 0);
-    const replay = f.phase('resume');
-    assertSameRun(cancelled, replay);
-    assert.equal(replay.status, 'cancelled');
-    assertSends(f, []);
-  });
-
   test(`public Model ${transport}: cancelled preparation closes after the Host stops during cleanup`, async t => {
     const f = await fixture(t, {transport});
     const pending = f.phase('cancel-crash-before-stop', {}, 77);

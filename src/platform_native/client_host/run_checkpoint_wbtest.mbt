@@ -398,6 +398,20 @@ fn check_waiting_model_cancellation(
       )
       .unwrap()
     assert_eq(cancellation.action, @host.AcceptCancellation)
+    // A second cancellation has its own identity while the same producer
+    // is still returning. Only the first operation owns the Run transition.
+    let again = journal
+      .cancel_operation(
+        request,
+        namespace_id,
+        "waiting-model-again",
+        cancellation.observed_revision.to_int(),
+        () => true,
+        publication,
+      )
+      .unwrap()
+    assert_eq(again.action, @host.AlreadyRequested)
+    assert_eq(again.observed_revision, cancellation.observed_revision)
   }
   let committed = lost_commit != Some(false)
   let receipt = (owner : NativeClientRunJournal) => {
@@ -476,6 +490,24 @@ fn check_waiting_model_cancellation(
     .unwrap()
   let run = run.unwrap()
   assert_eq(receipt(cold), before)
+  if lost_commit is None {
+    guard cold.lookup_cancellation(
+        request,
+        namespace_id,
+        "waiting-model-again",
+        revision + 1,
+        () => true,
+      )
+      is Ok(OriginalCancellation(again)) else {
+      fail("second cancellation missing after producer return")
+    }
+    assert_eq(again.action, @host.AlreadyRequested)
+    assert_eq(again.observed_revision, accepted.revision)
+    assert_eq(
+      reopened.read("client_cancel_custody", "issued").unwrap().body,
+      b"2",
+    )
+  }
   let stopped = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
   assert_true(
     reopened.scan_after("client_model_call_originals", "")
