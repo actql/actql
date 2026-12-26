@@ -51,3 +51,20 @@ test "one decoded reply selects only the original dispatch and earliest eligible
     assert_true(correlate_gateway_reply(invalid, waiting) is Unmatched)
   }
 }
+
+///|
+test "retained receipt loans are local to one gateway, site generation and original" {
+  let borrow = gateway_retained_receipts()
+  let release = borrow("site-a:1", "report-a").unwrap()
+  assert_true(borrow("site-a:1", "report-a") is None)
+  let other = borrow("site-a:1", "report-b").unwrap()
+  borrow("site-a:2", "report-a").unwrap()()
+  gateway_retained_receipts()("site-a:1", "report-a").unwrap()()
+  release()
+  let retry = borrow("site-a:1", "report-a").unwrap()
+  release()
+  assert_true(borrow("site-a:1", "report-a") is None)
+  assert_true(borrow("site-a:1", "report-b") is None)
+  retry()
+  other()
+}

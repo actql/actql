@@ -215,6 +215,7 @@ test('retained-input transport keeps its obligation across stale status and cust
     const report = '{"test":"retained-plan-report"}';
     const admitted = Object.freeze({plan: 'admitted'});
     let custodyCalls = 0;
+    let hold;
     let ordinaryObservations = 0;
     const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control,
       receiveObservation: async value => {
@@ -235,7 +236,14 @@ test('retained-input transport keeps its obligation across stale status and cust
       async receive(value, saved) {
         assert.equal(value, admitted);
         assert.deepEqual(saved, {wire: report, cid: physicalCid(report)});
-        if (++custodyCalls === 1) throw new Error('custody unconfirmed');
+        const attempt = ++custodyCalls;
+        const barrier = hold;
+        hold = undefined;
+        if (barrier) {
+          barrier.entered.resolve();
+          await barrier.release.promise;
+        }
+        if (attempt === 1) throw new Error('custody unconfirmed');
         return value;
       },
     }});
@@ -258,11 +266,30 @@ test('retained-input transport keeps its obligation across stale status and cust
     assert.equal((await post(gateway.origin, `${path}/poll`, tls)).body, envelope);
     assert.equal((await post(gateway.origin, `${path}/observations`, tls, stale)).status, 200);
     assert.equal(ordinaryObservations, 2);
-    assert.equal(gateway.pending(), 1);
-    assert.equal((await post(gateway.origin, `${path}/observations`, tls, report)).status, 503);
-    assert.equal(gateway.pending(), 1);
-    assert.equal((await post(gateway.origin, `${path}/poll`, tls)).body, envelope);
-    assert.equal((await post(gateway.origin, `${path}/observations`, tls, report)).status, 200);
+    const send = () => post(gateway.origin, `${path}/observations`, tls, report);
+    const retry = {status: 503, body: JSON.stringify({error: 'OutboundObservationRetry'})};
+    for (const attempt of [1, 2]) {
+      const barrier = {entered: Promise.withResolvers(), release: Promise.withResolvers()};
+      hold = barrier;
+      const saving = send();
+      try {
+        await barrier.entered.promise;
+        assert.deepEqual(await send(), retry);
+        assert.equal(custodyCalls, attempt);
+        assert.equal(gateway.pending(), 1);
+        assert.equal((await post(gateway.origin, `${path}/observations`, tls, stale)).status, 200);
+      } finally {
+        barrier.release.resolve();
+      }
+      if (attempt === 1) {
+        assert.deepEqual(await saving, retry);
+        assert.equal(gateway.pending(), 1);
+        assert.equal((await post(gateway.origin, `${path}/poll`, tls)).body, envelope);
+      } else {
+        assert.deepEqual(await saving, {status: 200, body: JSON.stringify({accepted: true})});
+      }
+    }
+    assert.equal(ordinaryObservations, 4);
     assert.equal(await planned, admitted);
     assert.equal(custodyCalls, 2);
     assert.equal(gateway.pending(), 0);
@@ -2238,9 +2265,12 @@ test('placed File transfer report waits for custody of the original receipt',
     const reports = [];
     const report = JSON.stringify({transfer: 'saved-transfer-a', receipt: 'saved-receipt-a'});
     const envelope = JSON.stringify({plan: 'saved-plan-a'});
+    let transferCandidate;
     const transfer = gateway.retainedTransfer({dispatch: producer, original: {
       envelope,
-      admit({wire, cid}) {
+      admit(saved) {
+        transferCandidate = saved;
+        const {wire, cid} = saved;
         assert.equal(cid, physicalCid(wire));
         if (wire !== report) throw new Error('ForeignTransfer');
         return JSON.parse(wire);
@@ -2263,7 +2293,10 @@ test('placed File transfer report waits for custody of the original receipt',
     const current = gateway.retainedCurrent({dispatch: producer, original: {
       transferEnvelope: envelope,
       envelope: currentEnvelope,
-      admit({wire, cid}) {
+      admit(saved) {
+        assert.equal(saved, transferCandidate);
+        assert(Object.isFrozen(saved));
+        const {wire, cid} = saved;
         assert.equal(cid, physicalCid(wire));
         if (wire !== currentReport) throw new Error('ForeignQuery');
         return JSON.parse(wire);

@@ -2118,6 +2118,8 @@ pub fn strategy_remote_gateway_replay_ack(String, Bool) -> String
 
 pub fn strategy_remote_gateway_reply(String, Int32, (Int32) -> String, (Int32) -> @remote_site_protocol.DispatchRequest, (Int32) -> Bool, (Int32, @remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool) -> Unit, (Int32) -> Unit) -> Unit
 
+pub fn strategy_remote_gateway_retained_receipts() -> (String, String) -> (() -> Unit)?
+
 pub fn strategy_remote_historical_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 
 pub fn strategy_remote_http_reply(Int32, () -> Bytes) -> RemoteHttpReply

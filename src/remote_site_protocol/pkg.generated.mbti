@@ -370,6 +370,8 @@ pub fn gateway_delivery(GatewayOperation, RemoteDispatchResponse, ((GatewayOpera
 
 pub fn gateway_replay_ack(String, Bool) -> GatewayReplayAck
 
+pub fn gateway_retained_receipts() -> (String, String) -> (() -> Unit)?
+
 pub fn issue_remote_execution_evidence(RemoteEvidenceIssuer, DispatchRecord, String) -> Result[RemoteExecutionEvidence, DispatchIssue]
 
 pub fn issue_remote_managed_output_evidence(RemoteEvidenceIssuer, DispatchRecord, RemoteManagedOutputSubject) -> Result[RemoteExecutionEvidence, DispatchIssue]

@@ -115,6 +115,7 @@ type GatewayReply =
 type GatewayCandidate = Readonly<{operation: string; dispatch: unknown; acceptanceObserved: boolean}>;
 
 type CommonSiteBindings = {
+  strategyRemoteGatewayRetainedReceipts(): (binding: string, reportCid: string) => (() => void) | undefined;
   strategyRemoteGatewayReply(body: string, count: number, operation: (i: number) => string,
     request: (i: number) => unknown, accepted: (i: number) => boolean,
     observe: (index: number, operation: unknown, response: unknown, statusReply: boolean) => void,
@@ -614,6 +615,7 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
         index => { next = {action: 'not_seen', index}; });
       return next;
     },
+    gatewayRetainedReceipts: moon.strategyRemoteGatewayRetainedReceipts,
     gatewayDelivery: moon.strategyRemoteGatewayDelivery,
     gatewayReplayAck(body: string, ack: unknown) {
       let version: unknown;

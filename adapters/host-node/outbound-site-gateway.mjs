@@ -331,6 +331,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       typeof control.admitOutputResult !== 'function' ||
       typeof control.outputResultProjection !== 'function' ||
       typeof control.outputExpectedIdentity !== 'function' ||
+      typeof control.gatewayRetainedReceipts !== 'function' ||
       typeof control.gatewayReply !== 'function' ||
       typeof control.gatewayDelivery !== 'function' ||
       typeof control.gatewayReplayAck !== 'function' ||
@@ -353,6 +354,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
     fingerprints.set(fingerprint, binding);
   }
   const pending = new Map();
+  const borrowReceipt = control.gatewayRetainedReceipts();
   // Dispatch envelopes that also carry run materials, by dispatch identity.
   const materialsEnvelopes = new Map();
   const retainedCurrentLoans = new Map();
@@ -726,12 +728,13 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       }
       let admitted;
       let matched;
+      let saved;
       for (const entry of pending.values()) {
         if (entry.binding !== binding ||
             !['retained-plan', 'retained-transfer', 'retained-current'].includes(entry.operation)) {
           continue;
         }
-        const saved = Object.freeze({wire: body,
+        saved ??= Object.freeze({wire: body,
           cid: `sha256:${createHash('sha256').update(body).digest('hex')}`});
         try {
           admitted = entry.retained.admitOriginal(saved);
@@ -740,7 +743,13 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         // custody before we ACK or discard this transport delivery obligation.
         observationAdmissionAttempted = true;
         if (entry.retained.receiveOriginal !== undefined) {
-          admitted = await entry.retained.receiveOriginal(admitted, saved);
+          const release = borrowReceipt(bindingKey(binding.siteKey, binding.siteGeneration), saved.cid);
+          if (release === undefined) fail('OutboundObservationRetry');
+          try {
+            admitted = await entry.retained.receiveOriginal(admitted, saved);
+          } finally {
+            release();
+          }
         }
         settle(entry, 'resolve', admitted);
         replyJson(response, 200, {accepted: true});

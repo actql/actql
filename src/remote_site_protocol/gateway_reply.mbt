@@ -131,3 +131,25 @@ pub fn gateway_replay_ack(
     ConfirmObservation
   }
 }
+
+///|
+/// One Gateway lends a retained report to its durable receiver only after
+/// admission. The loan ends on either outcome, independently of poll waiters.
+/// The original receiver still decides custody and replay after the return.
+pub fn gateway_retained_receipts() -> (String, String) -> (() -> Unit)? {
+  let active : Map[(String, String), Unit] = Map([])
+  fn(binding, report_cid) {
+    let key = (binding, report_cid)
+    if active.contains(key) {
+      return None
+    }
+    active[key] = ()
+    let mut returned = false
+    Some(() => {
+      if !returned {
+        returned = true
+        active.remove(key)
+      }
+    })
+  }
+}
