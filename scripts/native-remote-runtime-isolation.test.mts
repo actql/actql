@@ -72,9 +72,11 @@ test('all overlapping portable consumers select their existing verified original
     const options=core[0].arguments[1];assert(options.type==='ObjectExpression');
     const callback=property(options,'prepare')?.value;assert(callback);
     const builds=nodes(callback,'CallExpression').filter(call=>callee(call)==='execFileSync');assert.equal(builds.length,1);
-    const args=builds[0].arguments[1];assert(args.type==='ArrayExpression');
-    assert.deepEqual(args.elements.slice(0,5).map(value),
-      ['build','--target','js','--release','src/connectors_builtin_node']);
+    const args=builds[0].arguments[1];
+    const spread=args.type==='ArrayExpression'?args.elements[0]:undefined;
+    const sharedArgs=spread?.type==='SpreadElement'?spread.argument:args;
+    assert(sharedArgs.type==='Identifier');
+    assert.equal(sharedArgs.name,'nativeResidentPortableCoreBuildArgs');
     const selected=nodes(tree,'VariableDeclarator').filter(node=>node.id.type==='Identifier'&&node.id.name==='portableCorePath');
     assert.equal(selected.length,1);
     const initializer=selected[0].init;assert(initializer?.type==='CallExpression');
@@ -83,6 +85,7 @@ test('all overlapping portable consumers select their existing verified original
       assert.equal(run.body,core[0]);
     } else assert.equal(initializer,core[0]);
     assert(body.includes('await import(pathToFileURL(portableCorePath).href)'));
+    assert(!body.includes('runtimeCore('));
   }
 });
 

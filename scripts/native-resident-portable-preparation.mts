@@ -28,7 +28,7 @@ type PortableOptions = {
 
 // Effect computation uses the retained transfer owner on both Native platforms.
 const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
-const coreOwner = 'connectors_builtin_node';
+const coreOwner = 'client_values_host_abi';
 const sqliteOwner = 'platform_node/sqlite_scope';
 const coreSources = [coreOwner, sqliteOwner] as const;
 export const nativeResidentPortableCoreBuildArgs = ['build', '--target', 'js', '--release',
@@ -68,7 +68,7 @@ function selection(repository: string, env: NodeJS.ProcessEnv, jobs?: number) {
       .filter(path => /\.(?:mi|core)$/u.test(path)),
     ...files(join(repository, 'node_modules'), new Set(['@actql', '.cache']))];
   const packages = runtimePackageInputs(repository);
-  const sources = [...coreSources, ...new Set(names.flatMap(name => packages[name].sources))];
+  const sources = [...new Set([...coreSources, ...names.flatMap(name => packages[name].sources)])];
   const packageArtifacts = names.flatMap(name => packages[name].files).map(path => join(repository, path));
   return {repository, source, moonHome, nodeVersion: process.version,
     environment: Object.fromEntries(Object.entries(env).filter(([key]) =>

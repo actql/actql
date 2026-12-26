@@ -1,5 +1,5 @@
 import {testNativeRemoteSiteControls} from './fixtures/native-remote-site-controls.mjs';
-import {prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
+import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {nativeHttpSourceCoverage, prepareNativeHttpCompilerScope} from './native-http-compiler-scope.mjs';
 import {nativeHttpLifetimeFixture} from './native-http-lifetime-fixture.mjs';
 import {nativeCoreHttpArguments} from './native-core-test-selection.mjs';
@@ -32,7 +32,10 @@ import {
 } from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
+import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
+import {remoteCredentialControl} from '../adapters/host-common/remote-credential-control.mjs';
+import {remoteSiteControl as bindRemoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
+import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {startNativeEffectCheckpointServer} from './fixtures/native-effect-checkpoint-server.mjs';
 import {nativeEffectReviewFixture} from './fixtures/native-effect-review-fixture.mjs';
 import {startNativeBearerServers} from './fixtures/native-bearer-servers.mjs';
@@ -51,8 +54,8 @@ import {canonical, hash as canonicalHash} from
 import {pinnedEngineContracts} from
   '../adapters/connectors/duckdb/node/test/pinned-engine-contracts.mjs';
 
-type RemoteSiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
-type TransferControl = ReturnType<typeof runtimeCore>['remoteTransferControl'];
+type RemoteSiteControl = ReturnType<typeof bindRemoteSiteControl>;
+type TransferControl = ReturnType<typeof remoteTransferControl>;
 type TransferChunk = {cid: string; byte_length: number};
 type CapturedExit = {code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string};
 type CapturedCommand = {child: ChildProcess; stdoutSnapshot(): string; stderrSnapshot(): string; completed: Promise<CapturedExit>};
@@ -1502,17 +1505,19 @@ verification: try {
   }
   const portableCorePath = prepareNativeResidentPortableCore(fileURLToPath(new URL('../', import.meta.url)), {
     prepare: () => execFileSync(moon, [
-      'build', '--target', 'js', '--release', 'src/connectors_builtin_node', '--output-json',
+      ...nativeResidentPortableCoreBuildArgs,
       ...(focus?.startsWith('resident-review-') ? ['--jobs', '2'] : []),
     ], {cwd: new URL('../', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}),
     preparation: focus?.startsWith('resident-review-') ? null : process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION
   });
-  const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const portableRuntime = runtimeCore(moonModule);
-  const runtimeControl = portableRuntime.remoteBundleControl;
-  const credentialControl = portableRuntime.remoteCredentialControl;
-  remoteSiteControl = portableRuntime.remoteSiteControl;
-  const transferControl = portableRuntime.remoteTransferControl;
+  const moonModule: typeof import('../packages/run-host-core/dist/client_values_host_abi.js') &
+    Parameters<typeof remoteBundleControl>[0] & Parameters<typeof remoteCredentialControl>[0] &
+    Parameters<typeof bindRemoteSiteControl>[0] & Parameters<typeof remoteTransferControl>[0] =
+    await import(pathToFileURL(portableCorePath).href);
+  const runtimeControl = remoteBundleControl(moonModule);
+  const credentialControl = remoteCredentialControl(moonModule);
+  remoteSiteControl = bindRemoteSiteControl(moonModule);
+  const transferControl = remoteTransferControl(moonModule);
   const runtimeKeys = generateKeyPairSync('ed25519');
   const credentialKeys = generateKeyPairSync('ed25519');
   const credentialGrant = credentialControl.prepare({
@@ -2369,37 +2374,39 @@ verification: try {
   // The Site executes one admitted Run, and a dispatch names it by its Run
   // definition CID. Issue that Run for the same Program, environment and
   // parameters through the common Client Program owners.
-  const applicationCheckEnvironment = moonModule.clientProgramCheckEnvironment(
+  const applicationCheckEnvironment = moonModule.clientValuesHostEnvironment(
     canonical(environment), environment.evidence_bundle_cid,
-    false, false, true, false, false, false, false);
+    false, false, true, false, false, false, false, undefined);
   assert.ok(applicationCheckEnvironment);
   // Independent issuing-side compiler fixture, not an installed Node Host
   // preparation or a fabricated funded Request. The actual Native receiver
   // separately admits the emitted original Run/materials wire.
-  const applicationPreparation = moonModule.clientProgramPrepareEffectFreeWithParameters(
-    applicationFiles.get('program.json'), 'json', applicationCheckEnvironment,
-    JSON.stringify({minimum: 1}));
-  const applicationProgram = moonModule.clientProgramPreparationReady(applicationPreparation);
-  assert.ok(applicationProgram, 'Independent Native application compiler preparation rejected');
-  const applicationCompiled = portableRuntime.publicationControl
-    .prepareCheckedClientCompiledRun(applicationProgram, 'tasks', {
-      executionContextCid: physicalCid('native-application-execution-context'),
-      hostPolicyCid: physicalCid('native-application-host-policy'),
-      expiresAt: '2100-01-01T00:00:00.000Z',
-    });
-  const applicationRunDefinition = portableRuntime.publicationControl
-    .defineCheckedClientCompiledRun(applicationCompiled, {
-      namespaceId: 'native-application', runId: 'native-application-run',
-      createdAt: '2026-09-30T00:00:00.000Z',
-      validUntil: '2100-01-01T00:00:00.000Z',
-    });
+  const applicationPreparation = moonModule.clientValuesHostPrepare(
+    applicationFiles.get('program.json')!, 'json', applicationCheckEnvironment,
+    applicationFiles.get('parameters.json'), undefined);
+  assert.ok(applicationPreparation.$tag === 1, 'Independent Native application compiler preparation rejected');
+  const applicationProgram = applicationPreparation._0;
+  const compilation = moonModule.clientValuesHostCompileTasks(applicationProgram);
+  assert.ok(compilation.$tag === 1, 'Native application task compilation rejected');
+  const executionContextCid = physicalCid('native-application-execution-context');
+  const issued = moonModule.clientValuesHostIssueAllowedTaskRun(applicationProgram, compilation._0,
+    executionContextCid, physicalCid('native-application-host-policy'), '2100-01-01T00:00:00.000Z');
+  assert.ok(issued.$tag === 1, 'Native application invocation issuance rejected');
+  const definition = moonModule.clientValuesHostIssueTaskRunDefinition(applicationProgram, compilation._0,
+    moonModule.clientValuesHostAllowedRunAdmission(issued._0), 'native-application', 'native-application-run',
+    '2026-09-30T00:00:00.000Z', '2100-01-01T00:00:00.000Z');
+  assert.ok(definition.$tag === 1, 'Native application Run definition rejected');
+  const applicationCompiledPlan = moonModule.clientValuesHostTaskCompiledPlanWire(compilation._0);
+  const applicationRunDefinitionCid = moonModule.clientValuesHostRunDefinitionCid(definition._0);
+  const applicationRunDefinitionWire = moonModule.clientValuesHostRunDefinitionWire(definition._0);
+  const preparedInvocation = moonModule.clientValuesHostAllowedRunPreparedWire(issued._0);
+  const {compiled_plan_cid, invocation_template_cid} = JSON.parse(preparedInvocation);
   // The Run definition CID is assembled independently from its fields.
   const expectedApplicationRun = {
     version: 'actql-run-definition/0.1',
-    authorization_context_cid:
-      physicalCid('native-application-execution-context'),
-    compiled_plan_cid: applicationCompiled.compiledPlan.identity,
-    invocation_template_cid: applicationCompiled.template.identity,
+    authorization_context_cid: executionContextCid,
+    compiled_plan_cid,
+    invocation_template_cid,
     input_artifact_set_cid: canonicalHash({
       version: 'actql-initial-input-artifact-set/0.1',
       captured_artifact_cids: [],
@@ -2408,21 +2415,19 @@ verification: try {
     created_at: '2026-09-30T00:00:00.000Z',
     valid_until: '2100-01-01T00:00:00.000Z',
   };
-  assert.equal(applicationRunDefinition.identity,
+  assert.equal(applicationRunDefinitionCid,
     canonicalHash(expectedApplicationRun));
-  assert.deepEqual(JSON.parse(applicationRunDefinition.wire), {
+  assert.deepEqual(JSON.parse(applicationRunDefinitionWire), {
     ...expectedApplicationRun,
     run_definition_cid: canonicalHash(expectedApplicationRun),
   });
-  applicationFiles.set('run-definition.json', applicationRunDefinition.wire);
-  applicationFiles.set('compiled-plan.json',
-    applicationCompiled.compiledPlan.wire);
+  applicationFiles.set('run-definition.json', applicationRunDefinitionWire);
+  applicationFiles.set('compiled-plan.json', applicationCompiledPlan);
   applicationFiles.set('invocation-template.json',
-    applicationCompiled.template.wire);
-  applicationFiles.set('prepared-invocation.json',
-    applicationCompiled.preparedEvidence.wire);
+    moonModule.clientValuesHostTaskTemplateWire(compilation._0));
+  applicationFiles.set('prepared-invocation.json', preparedInvocation);
   applicationFiles.set('run-authorization.json',
-    applicationCompiled.authorization.wire);
+    moonModule.clientValuesHostAllowedRunAuthorizationWire(issued._0));
   await Promise.all([...applicationFiles].map(([name, body_]) =>
     writeFile(join(applicationRoot, name), body_)));
 
@@ -2434,9 +2439,9 @@ verification: try {
   const applicationContract = JSON.parse(inspected.stdout);
   assert.equal(applicationContract.task_count, 4);
   // The issued Run is for the same checked Program the Site loads.
-  assert.equal(JSON.parse(applicationCompiled.compiledPlan.wire)
+  assert.equal(JSON.parse(applicationCompiledPlan)
     .program_definition_cid, applicationContract.program_definition_cid);
-  assert.notEqual(applicationRunDefinition.identity,
+  assert.notEqual(applicationRunDefinitionCid,
     applicationContract.program_definition_cid);
 
   nativeStoreTransferCid = undefined;
@@ -2658,7 +2663,7 @@ verification: try {
   });
   const dispatch = remoteSiteControl.prepare({
     coordinatorAuthority: 'native-application-coordinator',
-    runDefinitionCid: applicationRunDefinition.identity,
+    runDefinitionCid: applicationRunDefinitionCid,
     taskKey: 'application-task',
     taskAttempt: 1,
     dispatchId: 'native-application-dispatch',

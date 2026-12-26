@@ -30,7 +30,9 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
   residentEffectSourceEnvironment,
   residentEffectSourceContractCid} from
   './fixtures/resident-effect-computation.mjs';
-import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
+import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
+import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
+import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {startHttpsOutboundSiteGateway} from
   '../adapters/host-node/outbound-site-gateway.mjs';
 import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
@@ -62,7 +64,7 @@ type RunAdmission = Parameters<RunHost['issueTaskRunMaterials']>[2];
 type AllowedEffectRun = Parameters<RunHost['issueEffectSourceDispatch']>[0];
 type PreparedEffect = ReturnType<typeof prepareResidentEffectComputation> & {compiled?: never; retainedEnvironment?: never};
 type GatewayTransport = Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>>;
-type Dispatch = Parameters<ReturnType<typeof runtimeCore>['remoteSiteControl']['identity']>[0];
+type Dispatch = Parameters<SiteControl['identity']>[0];
 type GatewayDispatch = Parameters<GatewayTransport['dispatch']>[0] & {dispatch: Dispatch};
 type Gateway = Omit<GatewayTransport, 'dispatch'> & {
   dispatch(value: GatewayDispatch): ReturnType<GatewayTransport['dispatch']>;
@@ -71,7 +73,7 @@ type ProxyTransform = NonNullable<Parameters<typeof observationAckLossProxy>[0][
 type UpstreamReply = Parameters<ProxyTransform>[1];
 type InvalidAck = {name: string; reply: (upstream: UpstreamReply) => Exclude<Awaited<ReturnType<ProxyTransform>>, undefined>};
 type DispatchAnswer = Awaited<ReturnType<Gateway['query']>>;
-type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
+type SiteControl = ReturnType<typeof remoteSiteControl>;
 type GatewayObservation = Parameters<NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['receiveObservation']>>[0];
 type ResidentLine = {kind: string; text?: string; operation?: string; sent?: string; reason?: string;
   boundary?: string; attempt?: string; payloads?: string; point?: string; request_cid?: string;
@@ -252,8 +254,7 @@ try {
   const retainedTransferOwner = retainedConsumerMode
     ? await import(pathToFileURL(join(repository, 'packages/transfer-core/index.mjs')).href) as typeof import('../packages/transfer-core/index.mjs')
     : undefined;
-  const portable = runtimeCore(moonModule);
-  const siteControl = portable.remoteSiteControl;
+  const siteControl = remoteSiteControl(moonModule);
 
   // Server TLS only; the Site authenticates with a bearer credential.
   openssl('genrsa', '-out', 'ca.key', '2048');
@@ -393,7 +394,7 @@ try {
   gateway = await startGateway();
 
   // The Cloud's Result ingress: a direct Transfer destination.
-  const transferControl = portable.remoteTransferControl;
+  const transferControl = remoteTransferControl(moonModule);
   receiverStore = await createLocalRetainedStore({parentDirectory: root,
     // The receiver keeps every Result it gets during the whole test.
     capacityBytes: 1048576, maxFrameBytes: 65536, maxEntries: 64,
@@ -428,7 +429,8 @@ try {
   const component = await readFile(executable);
   const componentCid = physicalCid(component);
   const runtimeKeys = generateKeyPairSync('ed25519');
-  const manifest = portable.remoteBundleControl.prepare({
+  const bundleControl = remoteBundleControl(moonModule);
+  const manifest = bundleControl.prepare({
     issuerAuthority: 'bundle-authority-a',
     bundleName: 'native-resident-site',
     revision: 'native-resident/1',
@@ -439,7 +441,7 @@ try {
     connectorRevision: 'local/1',
     strategyRevision: 'strategy/1',
   });
-  const envelope = signRemoteRuntimeBundle(manifest, portable.remoteBundleControl,
+  const envelope = signRemoteRuntimeBundle(manifest, bundleControl,
     {keyId: 'key-a', privateKey: runtimeKeys.privateKey});
   const bundleInput = join(root, 'bundle-input');
   const runtimeRoot = join(root, 'runtime');

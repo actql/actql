@@ -1,4 +1,4 @@
-import {prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
+import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {prepareNativeRuntimeBundle, prepareNativeRuntimeBundleLibraries} from './native-runtime-bundle-fixture.mjs';
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
@@ -8,7 +8,7 @@ import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
+import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 
@@ -49,9 +49,8 @@ if (targetTriple === undefined) {
 let passed = false;
 try {
   const portableCorePath = prepareNativeResidentPortableCore(repositoryRoot, {
-    prepare: () => execFileSync(moon, [
-      'build', '--target', 'js', '--release', 'src/connectors_builtin_node', '--output-json',
-    ], {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
+    prepare: () => execFileSync(moon, nativeResidentPortableCoreBuildArgs,
+      {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   });
   const executable = prepareNativeRuntimeBundle(repositoryRoot,
     join(root, 'runtime-bundle-producer'));
@@ -68,7 +67,7 @@ try {
       ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT: bundleLibraries.cryptoLibrary},
   });
   const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const control = runtimeCore(moonModule).remoteBundleControl;
+  const control = remoteBundleControl(moonModule);
   const keysA = generateKeyPairSync('ed25519');
   const keysB = generateKeyPairSync('ed25519');
   await Promise.all([

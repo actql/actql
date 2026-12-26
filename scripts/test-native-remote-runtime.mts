@@ -1,5 +1,5 @@
 import {copyNativePreparationTools} from './native-preparation-lanes.mjs';
-import {prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
+import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
@@ -11,7 +11,8 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {request as httpsRequest} from 'node:https';
 import {delimiter, dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
+import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
+import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 import {startHttpsDirectTransferReceiver} from
   '../adapters/site-node/https-direct-transfer.mjs';
@@ -20,7 +21,7 @@ import {openSqliteTransferJournal} from
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 
-type TransferControl = ReturnType<typeof runtimeCore>['remoteTransferControl'];
+type TransferControl = ReturnType<typeof remoteTransferControl>;
 type SiteCertificates = Pick<Awaited<ReturnType<typeof issueTestCertificates>>, 'ca' | 'cert' | 'key'>;
 type SiteReply = {status: number | undefined; body: string};
 type ChildExit = {code: number | null; signal: NodeJS.Signals | null};
@@ -479,12 +480,11 @@ try {
   timedRemotePhase('compiler-copy', () => copyNativePreparationTools(process.env.MOON_HOME!, nativeMoonHome,
     nativeToolMarker));
   const portableCorePath = timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
-    prepare: () => execFileSync(portableMoon, [
-      'build', '--target', 'js', '--release', 'src/connectors_builtin_node', '--output-json',
-    ], {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
+    prepare: () => execFileSync(portableMoon, nativeResidentPortableCoreBuildArgs,
+      {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   }));
   const moonModule = await import(pathToFileURL(portableCorePath).href);
-  const control = runtimeCore(moonModule).remoteBundleControl;
+  const control = remoteBundleControl(moonModule);
   const keys = generateKeyPairSync('ed25519');
   const component = Buffer.from('native-runtime');
   const manifest = control.prepare({
@@ -569,7 +569,7 @@ try {
     ACTQL_TEST_NATIVE_VALUES_HTTPS_KEY: join(root, 'server.key'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_CA: join(root, 'ca.crt'),
     ACTQL_TEST_NATIVE_VALUES_HTTPS_PEER: valuesTls.peer,
-  }, runtimeCore(moonModule).remoteTransferControl));
+  }, remoteTransferControl(moonModule)));
   if (!valuesHttpsOnly) timedRemotePhase('agent', () => execFileSync(moon, [
     'test', 'src/platform_native/remote_agent/native_test',
     '--target', 'native', '--strip', ...nativeTargetArguments,

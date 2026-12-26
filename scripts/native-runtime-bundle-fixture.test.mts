@@ -53,9 +53,9 @@ function portablePreparationFixture(t: TestContext) {
   const env = {...process.env, MOON_HOME: join(root, '.tools')};
   const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
   const inputs = runtimePackageInputs(root);
-  const sources = ['connectors_builtin_node', 'platform_node/sqlite_scope', ...new Set(names.flatMap(name => inputs[name].sources))];
+  const sources = [...new Set(['client_values_host_abi', 'platform_node/sqlite_scope', ...names.flatMap(name => inputs[name].sources)])];
   const moduleBuild = '_build/js/release/build/actql/actql';
-  const coreArtifact = join(root, moduleBuild, 'connectors_builtin_node/connectors_builtin_node.js');
+  const coreArtifact = join(root, moduleBuild, 'client_values_host_abi/client_values_host_abi.js');
   const coreOutput = sources.slice(0, 2).map(owner => JSON.stringify({$message_type: 'artifact',
     package: 'actql/actql/' + owner, target_backend: 'js',
     path: join(root, moduleBuild, owner, owner.split('/').at(-1) + '.js')})).join('\n') + '\n';
@@ -79,7 +79,7 @@ test('Native portable preparation builds once and verifies original software bef
   f.prepare(); f.verify(); f.prepare(); f.verify();
   assert.deepEqual(f.calls.map(({command, args}) => ({command, args})), [
     {command: join(f.env.MOON_HOME, 'bin/moon'), args: ['build', '--target', 'js', '--release',
-      'src/connectors_builtin_node', 'src/platform_node/sqlite_scope', '--output-json']},
+      'src/client_values_host_abi', 'src/platform_node/sqlite_scope', '--output-json']},
     {command: process.execPath, args: ['scripts/build-runtime-packages.mjs', ...f.names]},
   ]);
   for (const call of f.calls) {
@@ -885,7 +885,7 @@ test('shared Native portable module verifies the original prepared software and 
 test('Native portable core uses the emitted workspace artifact for standalone preparation', t => {
   const f = portablePreparationFixture(t);
   f.prepare();
-  const flatPath = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  const flatPath = '_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
   f.put(flatPath, 'unselected output');
   let builds = 0;
   const prepare = (output: string) => portablePreparation.prepareNativeResidentPortableCore(f.root, {
