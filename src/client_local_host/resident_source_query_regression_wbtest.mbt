@@ -217,12 +217,12 @@ test "resident Source CTE keeps the original undeclared parameter cause" {
 }
 
 ///|
-test "a resident analytic partition preserves its authored function refusal" {
+fn check_visible_resident_refusal(
+  text : String,
+  expected : (String, String),
+) -> @frontend.Issue raise {
   let (environment, _, publication) = resident_source_regression_publication()
-  let parsed = @frontend.parse_query(
-    "SELECT id, ROW_NUMBER() OVER (PARTITION BY unknown(amount) ORDER BY id) AS pos FROM records WHERE id > 0 ORDER BY id",
-    @frontend.Text,
-  ).unwrap()
+  let parsed = @frontend.parse_query(text, @frontend.Text).unwrap()
   let limits = @publication_host.client_program_query_lowering_limits(
     @publication_host.client_standard_program_preparation_limits(),
   )
@@ -234,17 +234,13 @@ test "a resident analytic partition preserves its authored function refusal" {
     public_primary=true,
     limits=Some(limits),
   )
-  guard outcome is Err(Frontend(issue)) &&
-    issue is QueryLowering(Expression({ issue: UnsupportedFunction, .. })) else {
-    fail("the authored SQL function must reach the typed lowerer refusal")
+  guard outcome is Err(Frontend(issue)) else {
+    fail("expected a typed resident query refusal")
   }
   let problem = @local_preparation.client_query_frontend_submission_problem(
     issue,
   ).unwrap()
-  assert_eq(
-    problem,
-    ("ClientProgramImplementationLimit", "implementation_limit"),
-  )
+  assert_eq(problem, expected)
   assert_eq(
     @publication_host.client_submission_problem_view(problem.0, problem.1),
     ("ClientProgramRejected", "operation_failed"),
@@ -256,6 +252,27 @@ test "a resident analytic partition preserves its authored function refusal" {
     @publication_host.client_submission_problem_view(disclosed.0, disclosed.1),
     problem,
   )
+  issue
+}
+
+///|
+test "a resident analytic partition preserves its authored function refusal" {
+  let issue = check_visible_resident_refusal(
+    "SELECT id, ROW_NUMBER() OVER (PARTITION BY unknown(amount) ORDER BY id) AS pos FROM records WHERE id > 0 ORDER BY id",
+    ("ClientProgramImplementationLimit", "implementation_limit"),
+  )
+  assert_true(
+    issue is QueryLowering(Expression({ issue: UnsupportedFunction, .. })),
+  )
+}
+
+///|
+test "a resident window exposes unresolved aggregate order only after Source visibility" {
+  let issue = check_visible_resident_refusal(
+    "WITH raw AS (SELECT id, COALESCE(amount,0) AS occurred_ms, IF(id <= 2,'a','b') AS cohort, amount FROM records) FROM raw AS r |> row_window(kind:'fixed',time:r.occurred_ms,size:'1m')|> window_group(by:[r.cohort],aggregates:{n:{fn:'count'},total:{fn:'array_agg',field:r.amount,order_by:[{field:r.id,dir:'asc',nulls:'first'}],max_items:4}}) |> SELECT window_start,window_end,cohort,n,total |> ORDER BY window_start,window_end,cohort",
+    ("ClientProgramOrderUnresolved", "operation_failed"),
+  )
+  assert_true(@local_preparation.client_query_order_problem(issue) is Some(_))
 }
 
 ///|

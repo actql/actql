@@ -314,6 +314,8 @@ pub fn client_submission_problem_after_source_visibility(
   match problem {
     ("ClientProgramInvalidInput", "invalid_input") =>
       Some((client_authored_query_input_problem, "invalid_input"))
+    ("ClientProgramOrderUnresolved", "operation_failed") =>
+      Some((client_authored_query_refusal_code(problem.0), problem.1))
     ("ClientProgramImplementationLimit", "implementation_limit") =>
       Some(
         (
