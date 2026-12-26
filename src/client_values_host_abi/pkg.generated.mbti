@@ -25,6 +25,7 @@ import {
   "actql/actql/physical_resources",
   "actql/actql/physical_strategy_host",
   "actql/actql/pipeline_check_context",
+  "actql/actql/platform_local/journal",
   "actql/actql/platform_native/client_host",
   "actql/actql/platform_native/credential_resource",
   "actql/actql/platform_native/filesystem",
@@ -220,6 +221,8 @@ pub fn client_open_installed_configured_https(String, String, String, @client_ho
 pub fn client_open_installed_local_runtime(@installed_arena_control.InstalledArenaPinnedLocalReadProfile, InstalledLocalRuntimeSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_installed_local_sdk(String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], () -> Double, String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
+
+pub fn client_open_installed_workerd_sdk(String, String, String, String, String, InstalledLocalOptionsSelection, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, @journal.Backend, () -> Double, String) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
 pub fn client_open_retained_connector_publication(String, String, String, @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], @signature.LocalCryptoPrimitives, (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure]
 
@@ -986,6 +989,8 @@ pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, (
 pub fn client_workerd_crypto((Int32) -> Bytes?, (Bytes, Bytes) -> Bool?) -> @signature.LocalCryptoPrimitives
 
 pub fn client_workerd_http(Bool, Bool, Bool, Int32) -> Result[Int32, @js_http_body.JsOriginalHttpIssue]
+
+pub fn client_workerd_journal() -> @journal.Backend?
 
 pub fn execution_authorization_account_json(AuthorizationAccount) -> String
 

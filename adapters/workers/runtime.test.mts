@@ -127,3 +127,61 @@ test('Workerd returns the original fetch reader on refusal, cancellation and EOF
       status: 503, returned: true});
   } finally { await runtime.dispose(); }
 });
+
+test('the installed SDK on workerd admits linked originals before borrowing storage', async () => {
+  const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
+  const originals = workerdRuntimeOriginals('a'.repeat(40));
+  const {outputFiles} = await build({
+    stdin: {resolveDir: import.meta.dirname, contents: `
+      import {installWorkersHost} from './installed-host.mjs';
+      import {workerdHttp} from './host-http.mjs';
+      import {instantiate} from '../../_build/workers/modules/bridge.mjs';
+      export default {async fetch(request) {
+        if (request.method === 'GET') {
+          const http = workerdHttp(instantiate({hashSeed: 1}));
+          try {
+            await http.prepareModel(new Uint8Array(), 1000, 2000, 4096, 4096);
+            return Response.json({prepared: true});
+          } catch (error) {
+            return Response.json({code: error.code});
+          }
+        }
+        const originals = await request.json();
+        const paths = [];
+        const filesystem = {
+          read_effective_account: () => -1,
+          real_path(path) {
+            paths.push(path);
+            // The physical root refuses with Err(UnsupportedTarget).
+            return {$tag: 0, _0: {$tag: 0}};
+          },
+        };
+        const open = installWorkersHost({
+          originals, hashSeed: 1, now: Date.now,
+          storage: {stateParent: '/home/state', operatorHome: '/home', projectDirectory: '/project', filesystem},
+        });
+        try {
+          const owner = await open({mode: 'local', owner: 'local', durability: 'volatile'});
+          await owner.close();
+          return Response.json({opened: true});
+        } catch (error) {
+          return Response.json({code: error.code, paths, pending: !!error.cleanupPending});
+        }
+      }};
+    `},
+    bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  const attempt = async (input: typeof originals) => {
+    const response = await runtime.dispatchFetch('http://worker.test/', {method: 'POST', body: JSON.stringify(input)});
+    if (!response.ok) assert.fail(await response.text());
+    return response.json();
+  };
+  try {
+    const refusal = {code: 'LocalHostOpeningUnavailable', paths: [], pending: false};
+    assert.deepEqual(await attempt({...originals, sha256: '0'.repeat(64)}), refusal);
+    assert.deepEqual(await attempt(originals), {...refusal, paths: ['/home/state']});
+    const unsupported = await runtime.dispatchFetch('http://worker.test/model');
+    assert.deepEqual(await unsupported.json(), {code: 'MoonBitHostFailure'});
+  } finally { await runtime.dispose(); }
+});

@@ -535,7 +535,7 @@ pub fn open_native_local_packaged_read_with_pinned_journal(String, String, @inst
 
 pub fn open_native_local_packaged_runtime(String, String, String, String) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
-pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, original_resources? : @installed_arena_control.InstalledArenaLocalHostResources?, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
+pub fn open_native_local_packaged_runtime_in_original_read((@installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaOriginalRead)?, String, String, String, String, Int32, command_preparation? : Bool, original_resources? : @installed_arena_control.InstalledArenaLocalHostResources?, workerd_wire? : String, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue]
 
 pub fn[I] prepare_file_effect_model_graph(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientInferOccurrence, @check_environment.ModelExecutionContract, NativeLocalEffectModelProvider, @client_local_host.ClientInstalledSequenceContracts, vector_count? : Int32, keyed_native_profile? : @actql/actql/run_publication.PublicationContract?) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue]
 

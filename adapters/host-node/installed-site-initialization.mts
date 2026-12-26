@@ -3,7 +3,8 @@ import {ClientError} from '@actql/sdk';
 import type {HostDecider, HostDecisionView} from '../../packages/local-node/index.js';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
-import type {ResourceDiscoveryRequest} from './client-http.mjs';
+import {openInstalledResourceDiscovery} from '../host-common/installed-resource-discovery.mjs';
+export type {ResourceDiscoveryAdmission} from '../host-common/installed-resource-discovery.mjs';
 import type {initializeAdoptedPlacedFileSite, OpenBundleJournal} from './outbound-site-gateway.mjs';
 import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 
@@ -24,64 +25,18 @@ export type InstalledSiteCredentials = Readonly<{
   resolveEffectSecret?: unknown;
 }>;
 
-type DiscoveryRequest<Operation extends ResourceDiscoveryRequest['operation']> =
-  Omit<Extract<ResourceDiscoveryRequest, {operation: Operation}>['request'], 'principalId'>;
-type DiscoveryReply = Readonly<{ok: true; value: unknown}> |
-  Readonly<{ok: false; code: string; violation?: string}>;
-type ResourceDiscoveryAuthority = Readonly<{
-  peek(request: DiscoveryRequest<'resource-peek'>): Promise<DiscoveryReply>;
-  list(request: DiscoveryRequest<'resources'>): DiscoveryReply;
-  inspect(request: DiscoveryRequest<'resource-inspect'>): DiscoveryReply;
-}>;
-export type ResourceDiscoveryAdmission = Readonly<{$tag: 1; _0: ResourceDiscoveryAuthority}> |
-  Readonly<{$tag: 0; _0: string}>;
-
-async function discoverInstalledSite(operation: ResourceDiscoveryRequest['operation'], request: object,
-  admission: ResourceDiscoveryAdmission, lifetime: AbortSignal, pending: Set<Promise<unknown>>) {
-  if (admission.$tag === 0) throw new ClientError(admission._0);
-  const {list, inspect, peek} = admission._0;
-  const original = request as {signal?: AbortSignal};
-  const signal = original.signal === undefined ? lifetime : AbortSignal.any([lifetime, original.signal]);
-  try {
-    signal.throwIfAborted();
-    const input = {...request, signal};
-    let selected: DiscoveryReply | Promise<DiscoveryReply>;
-    switch (operation) {
-      case 'resources': selected = list(input as DiscoveryRequest<'resources'>); break;
-      case 'resource-inspect': selected = inspect(input as DiscoveryRequest<'resource-inspect'>); break;
-      case 'resource-peek': selected = peek(input as DiscoveryRequest<'resource-peek'>); break;
-    }
-    const result = Promise.resolve(selected).then(reply => {
-      if (reply.ok) return reply.value;
-      const {code, violation} = reply;
-      throw Object.assign(new Error(code), {code,
-        ...(violation === undefined ? {} : {violation: Object.freeze(JSON.parse(violation))})});
-    });
-    pending.add(result);
-    try {
-      const reply = await result;
-      signal.throwIfAborted();
-      return reply;
-    } finally {pending.delete(result);}
-  } catch (cause) {
-    if (cause instanceof ClientError) throw cause;
-    if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') {
-      throw new ClientError(cause.code, {cause});
-    }
-    throw cause;
-  }
-}
-
-export type InstalledSiteAbi = Readonly<{
+export type InstalledSiteInitialization<SourcePrepare, ModelPrepare> = Readonly<{
   clientInitializeInstalledLocalPorts(original: unknown, loadedHostComponentCid: string,
     close: () => Promise<boolean>, observe: () => Promise<ReturnType<typeof prepareInstalledHostObserver>>,
-    prepareModelHttp: ModelHttp, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourceHttp['prepare'],
+    prepareModelHttp: ModelPrepare, initializeFileSite: () => Promise<boolean>, prepareSourceHttp: SourcePrepare,
     resolveSourceSecret: SourceHttp['resolve'],
     runSourceCredentialCommand: SourceTransport['runInstalledSourceCredentialCommand'] | undefined,
     decodeSourceBody: SourceTransport['decodeInstalledSourceGzip']):
     Promise<Readonly<{$tag: 1; _0: boolean}> |
       Readonly<{$tag: 0; _0: Readonly<{code: string; cause?: string}>}>>;
-}> & InstalledFileSiteAbi;
+}>;
+
+export type InstalledSiteAbi = InstalledSiteInitialization<SourceHttp['prepare'], ModelHttp> & InstalledFileSiteAbi;
 
 export type InstalledFileSiteAbi = Parameters<typeof initializeAdoptedPlacedFileSite<unknown>>[0] &
   Parameters<typeof remoteSiteControl>[0];
@@ -114,8 +69,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   let sourceFiles: ReturnType<SourceTransport['createInstalledSourcePhysicalFiles']> | undefined;
   let sourceHttp: SourceHttp | undefined;
   let decodeSourceGzip: SourceTransport['decodeInstalledSourceGzip'] | undefined;
-  const discoveryLifetime = new AbortController();
-  const discoveryReads = new Set<Promise<unknown>>();
+  const discovery = openInstalledResourceDiscovery();
   const loadSourcePhysical = async () => {
     const transport = await import('./installed-source-http-transport.mjs');
     decodeSourceGzip = transport.decodeInstalledSourceGzip;
@@ -124,8 +78,7 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   };
   const initialized = await abi.clientInitializeInstalledLocalPorts(original, fileSite?.componentCid ?? '',
     async () => {
-      discoveryLifetime.abort();
-      await Promise.allSettled(discoveryReads);
+      await discovery.close();
       await sourceFiles?.close();
       return true;
     }, async () => observer = prepareInstalledHostObserver(observe, observation), prepareModelHttp,
@@ -159,8 +112,6 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
     return {...createHttp(pending, ports?.resolveEffectSecret ?? ports?.resolveSecret),
       abort() {queueMicrotask(() => stop.abort());}};
   };
-  const discover = (operation: ResourceDiscoveryRequest['operation'], request: object, admission: ResourceDiscoveryAdmission) =>
-    discoverInstalledSite(operation, request, admission, discoveryLifetime.signal, discoveryReads);
-  return {request, discover,
+  return {request, discover: discovery.discover,
     observeOperation: observer !== undefined && 'observeOperation' in observer ? observer.observeOperation : undefined};
 }

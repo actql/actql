@@ -460,6 +460,7 @@ fn open_installed_local_runtime(
   grow_in_process_read~ : Bool = false,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
+  workerd_wire? : String,
   connector_publication~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let crypto = match @local_crypto.bind_local_crypto(crypto) {
@@ -536,6 +537,7 @@ fn open_installed_local_runtime(
       configured_https,
       initialize_https~,
       fresh_at~,
+      workerd_wire?,
       connector_publication~,
     ) {
     Ok(_) => Ok(original)
@@ -558,6 +560,7 @@ fn InstalledLocalRuntime::open(
   https : InstalledLocalConfiguredHttps?,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
+  workerd_wire? : String,
   connector_publication~ : String? = None,
 ) -> Result[Unit, InstalledLocalRuntimeIssue] {
   guard self.read.originals() is Some((host, read, pair)) else {
@@ -572,6 +575,7 @@ fn InstalledLocalRuntime::open(
       selection.manifest,
       selection.diagnostic_ceiling,
       original_resources=Some(pair),
+      workerd_wire?,
       root_primitives=self.root_primitives,
     )
     match opened {
@@ -856,6 +860,78 @@ pub fn client_open_installed_local_sdk(
   now : () -> Double,
   project_directory : String,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  open_selected_sdk(
+    Packaged(root, artifact),
+    state_parent,
+    operator_home,
+    options,
+    filesystem,
+    crypto,
+    journal_open,
+    now,
+    project_directory,
+  )
+}
+
+///|
+/// Retain the registration with the installation, across SDK connections.
+#export_name("clientWorkerdJournal")
+pub fn client_workerd_journal() -> @journal.Backend? {
+  guard @journal.Registry::new([@journal_memory.registration()]) is Ok(registry) else {
+    return None
+  }
+  guard registry.select({ control: "memory", run: "memory", }) is Ok(backend) else {
+    return None
+  }
+  Some(backend)
+}
+
+///|
+#export_name("clientOpenInstalledWorkerdSdk")
+pub fn client_open_installed_workerd_sdk(
+  wire : String,
+  source : String,
+  manifest : String,
+  state_parent : String,
+  operator_home : String,
+  options : InstalledLocalOptionsSelection,
+  filesystem : @local_filesystem.LocalRootPrimitives,
+  crypto : @local_crypto.LocalCryptoPrimitives,
+  journal : @journal.Backend,
+  now : () -> Double,
+  project_directory : String,
+) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
+  open_selected_sdk(
+    Workerd(wire, source, manifest),
+    state_parent,
+    operator_home,
+    options,
+    filesystem,
+    crypto,
+    (path, fresh, bound) => journal.open(path, fresh, bound),
+    now,
+    project_directory,
+  )
+}
+
+///|
+priv enum InstalledSdkOriginals {
+  Packaged(String, String)
+  Workerd(String, String, String)
+}
+
+///|
+fn open_selected_sdk(
+  originals : InstalledSdkOriginals,
+  state_parent : String,
+  operator_home : String,
+  options : InstalledLocalOptionsSelection,
+  filesystem : @local_filesystem.LocalRootPrimitives,
+  crypto : @local_crypto.LocalCryptoPrimitives,
+  journal_open : @installed_host.NativeLocalJournalOpen,
+  now : () -> Double,
+  project_directory : String,
+) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   let state_parent = if state_parent.is_empty() &&
     options.project is Some(project) {
     guard @installed_host.native_local_project_absolute_path(
@@ -875,8 +951,7 @@ pub fn client_open_installed_local_sdk(
     @values.epoch_milliseconds_timestamp(now().to_int64())
   }
   open_installed_local_packaged_sdk(
-    root,
-    artifact,
+    originals,
     state_parent,
     operator_home,
     options,
@@ -918,8 +993,7 @@ pub fn client_open_installed_configured_https(
     return Err(opening_refused(Adoption(UninstalledBootstrapProfile)))
   }
   open_installed_local_packaged_sdk(
-    root,
-    artifact,
+    Packaged(root, artifact),
     state_parent,
     operator_home,
     options,
@@ -987,8 +1061,7 @@ pub fn client_initialize_installed_configured_https(
     return Err(opening_refused(Adoption(UninstalledBootstrapProfile)))
   }
   open_installed_local_packaged_sdk(
-    root,
-    artifact,
+    Packaged(root, artifact),
     installation_parent + "/" + installation_name,
     "",
     options,
@@ -1014,8 +1087,7 @@ pub fn client_installed_configured_https_scope(
 
 ///|
 fn open_installed_local_packaged_sdk(
-  root : String,
-  artifact : String,
+  originals : InstalledSdkOriginals,
   state_parent : String,
   operator_home : String,
   options : InstalledLocalOptionsSelection,
@@ -1028,15 +1100,22 @@ fn open_installed_local_packaged_sdk(
   fresh_at~ : String? = None,
   connector_publication~ : String? = None,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
-  let metadata = @json.parse(artifact) catch {
-    _ => return Err(opening_refused(Runtime(InvalidManifest)))
-  }
-  guard metadata is Object(fields) &&
-    fields.get("sourceSha") is Some(String(source)) &&
-    fields.get("platform") is Some(String(platform)) &&
-    fields.get("localRuntime") is Some(Object(runtime)) &&
-    runtime.get("sha256") is Some(String(manifest)) else {
-    return Err(opening_refused(Runtime(InvalidManifest)))
+  let (root, source, platform, manifest, workerd_wire) = match originals {
+    Workerd(wire, source, manifest) =>
+      ("", source, "workerd", manifest, Some(wire))
+    Packaged(root, artifact) => {
+      let metadata = @json.parse(artifact) catch {
+        _ => return Err(opening_refused(Runtime(InvalidManifest)))
+      }
+      guard metadata is Object(fields) &&
+        fields.get("sourceSha") is Some(String(source)) &&
+        fields.get("platform") is Some(String(platform)) &&
+        fields.get("localRuntime") is Some(Object(runtime)) &&
+        runtime.get("sha256") is Some(String(manifest)) else {
+        return Err(opening_refused(Runtime(InvalidManifest)))
+      }
+      (root, source, platform, manifest, None)
+    }
   }
   let mib = 1048576L
   guard @client.client_local_preparation_initial_limits(
@@ -1097,6 +1176,7 @@ fn open_installed_local_packaged_sdk(
     crypto,
     journal_open,
     configured,
+    workerd_wire?,
     grow_in_process_read=true,
     initialize_https~,
     fresh_at~,
@@ -1133,8 +1213,7 @@ pub fn client_open_retained_connector_publication(
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
   open_installed_local_packaged_sdk(
-    "",
-    artifact,
+    Packaged("", artifact),
     directory,
     "",
     {

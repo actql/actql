@@ -3,6 +3,7 @@
 // compatibility issuer. Runtime capture owns each physical observation.
 struct NativeLocalPackagedRuntime {
   mut manifest : @host.ClientNativeLocalRuntime?
+  mut linked_wire : String?
   mut assets : @host.ClientLocalProductAssets?
   mut installed_contracts : @local.ClientInstalledSequenceContracts?
   mut query_contracts : (String, String)?
@@ -203,6 +204,7 @@ fn local_runtime_empty(
 ) -> NativeLocalPackagedRuntime {
   {
     manifest: None,
+    linked_wire: None,
     assets: None,
     installed_contracts: None,
     query_contracts: None,
@@ -424,12 +426,21 @@ pub fn open_native_local_packaged_runtime_in_original_read(
   diagnostic_ceiling : Int32,
   command_preparation~ : Bool = false,
   original_resources~ : @arena.InstalledArenaLocalHostResources? = None,
+  workerd_wire? : String,
   root_primitives? : @filesystem.LocalRootPrimitives,
 ) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeOpenIssue] {
   guard original_read is Some((host, original)) else {
     return Err(Refused(OriginalReadUnavailable))
   }
-  if !local_runtime_path_valid(root_path) || diagnostic_ceiling <= 0 {
+  if diagnostic_ceiling <= 0 ||
+    (match workerd_wire {
+      Some(_) =>
+        platform != "workerd" ||
+        command_preparation ||
+        original_resources is None ||
+        !root_path.is_empty()
+      None => !local_runtime_path_valid(root_path)
+    }) {
     return Err(Refused(InvalidInput))
   }
   if command_preparation && !native_runtime_command_original_available() {
@@ -456,6 +467,21 @@ pub fn open_native_local_packaged_runtime_in_original_read(
     original_resources~,
   )
   runtime.read_scope_entered = true
+  if workerd_wire is Some(wire) {
+    let result = match
+      @host.admit_client_workerd_runtime(wire, source_sha, manifest_sha256) {
+      Err(_) => Err(InvalidManifest)
+      Ok(linked) => {
+        runtime.linked_wire = Some(linked.wire)
+        local_runtime_install_assets(
+          runtime,
+          linked.assets,
+          Some(linked.query_contracts),
+        )
+      }
+    }
+    return local_runtime_finish_open(runtime, result)
+  }
   let result = match
     @filesystem.open_root_in_current_read_context_with_custody(
       root_path,
@@ -607,33 +633,43 @@ fn local_runtime_capture(
       ordered: bodies.get("ordered"),
       result_policy: bodies.get("result-policy").unwrap(),
     }
-    let installed_contracts = match
-      @local.prepare_installed_sequence_contracts(
-        assets.registry,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-      ) {
-      Ok(value) => value
-      Err(_) => local_runtime_stop(InvalidManifest)
-    }
-    runtime.assets = Some(assets)
-    runtime.installed_contracts = Some(installed_contracts)
-    runtime.query_contracts = match
+    let query_contracts = match
       (bodies.get("query"), bodies.get("query-evidence")) {
       (Some(query), Some(evidence)) => Some((query, evidence))
       (None, None) => None
       _ => local_runtime_stop(InvalidManifest)
     }
-    runtime.ready = true
-    match runtime.local_runtime_check_originals() {
-      Ok(_) => Ok(runtime)
-      Err(issue) => Err(issue)
-    }
+    local_runtime_install_assets(runtime, assets, query_contracts)
   } catch {
     LocalRuntimeStop(issue) => Err(issue)
   }
   result
+}
+
+///|
+fn local_runtime_install_assets(
+  runtime : NativeLocalPackagedRuntime,
+  assets : @host.ClientLocalProductAssets,
+  query_contracts : (String, String)?,
+) -> Result[NativeLocalPackagedRuntime, NativeLocalPackagedRuntimeIssue] {
+  let installed_contracts = match
+    @local.prepare_installed_sequence_contracts(
+      assets.registry,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(InvalidManifest)
+  }
+  runtime.assets = Some(assets)
+  runtime.installed_contracts = Some(installed_contracts)
+  runtime.query_contracts = query_contracts
+  runtime.ready = true
+  match runtime.local_runtime_check_originals() {
+    Ok(_) => Ok(runtime)
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
@@ -802,6 +838,24 @@ fn NativeLocalPackagedRuntime::local_runtime_require_live(
     }
   }
   Ok(())
+}
+
+///|
+/// Linked originals bind the same adopted wire without issuing a native
+/// library manifest or granting eligibility for native runtime migration.
+fn NativeLocalPackagedRuntime::original_manifest_wire(
+  self : Self,
+) -> Result[String, NativeLocalPackagedRuntimeIssue] {
+  guard self.linked_wire is Some(wire) else {
+    return self.manifest().map(@host.client_native_local_runtime_original)
+  }
+  if local_runtime_read_begin(self) is Err(issue) {
+    return Err(issue)
+  }
+  local_runtime_read_finish(
+    self,
+    self.local_runtime_require_live().map(_ => wire),
+  )
 }
 
 ///|
@@ -981,6 +1035,7 @@ fn NativeLocalPackagedRuntime::local_runtime_close_originals(
   self.witnesses.clear()
   self.directories.clear()
   self.manifest = None
+  self.linked_wire = None
   self.assets = None
   self.installed_contracts = None
   self.query_contracts = None

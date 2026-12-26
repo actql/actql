@@ -605,7 +605,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
       return Err(RuntimeBinding(CapacityPolicyMismatch))
     }
   }
-  let manifest = match current.manifest() {
+  let current_wire = match current.original_manifest_wire() {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
@@ -614,8 +614,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     Err(_) => return Err(CustodyLost)
   }
   let (assets, _) = installed_assets
-  let pair = if original_wire ==
-    @host.client_native_local_runtime_original(manifest) {
+  let pair = if original_wire == current_wire {
     // The unchanged cohort is not a migration; preserve its original path.
     if original_assets.registry != assets.registry ||
       original_assets.values != assets.values ||
@@ -739,6 +738,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
     }
     None
   } else {
+    guard current.manifest() is Ok(manifest) else { return Err(CustodyLost) }
     match require_local_historical_runtime_implementation() {
       Err(issue) => return Err(issue)
       Ok(_) => ()
