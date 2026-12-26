@@ -124,6 +124,27 @@ async test "status watch validates the original selector and options before proj
   assert_eq(optional(child, "run-id"), Some("original-run"))
   let plain = command().parse(argv=["status", "original-run"], env=Map([]))
   assert_true(local_status_watch_options(plain.subcommand.unwrap().1) is None)
+  for mode in [[], ["--mode", "remote"]] {
+    let args = [
+      ..mode, "--endpoint", "http://wrong-scheme", "status", "--ref-file", "original-run.json",
+      "--watch", "--until", "final",
+    ]
+    let remote = command().parse(argv=args[:], env=Map([]))
+    let watch = local_status_watch_options(
+      remote.subcommand.unwrap().1,
+      remote=true,
+    ).unwrap()
+    assert_true(watch.watch && watch.final_only)
+    assert_eq(
+      try {
+        ignore(execute_native_project_selection(remote))
+        "unexpected success"
+      } catch {
+        ClientStop(issue) => issue
+      },
+      "invalid Client Host endpoint",
+    )
+  }
   for
     (options, expected) in [
       (["--until", "final"], "LocalStatusUntilRequiresWatch"),
