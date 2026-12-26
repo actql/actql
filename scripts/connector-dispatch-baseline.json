@@ -216,8 +216,7 @@
     "src/connectors/snowflake/description/moon.pkg": {
       "imports": {
         "client_row_source_host": 1,
-        "execution_relation": 1,
-        "source_value": 1
+        "execution_relation": 1
       }
     },
     "src/connectors/snowflake/read/moon.pkg": {
@@ -238,7 +237,6 @@
   "adapters/host-node/adopted-host-fenced-close.test.mts": 5,
   "adapters/host-node/client-combined-control-public.test.mts": 12,
   "adapters/host-node/client-mock-source-occurrences.test.mjs": 18,
-  "adapters/host-node/client-publication-preparation-phase.test.mjs": 3,
   "adapters/host-node/client-result-alias-routing.test.mjs": 1,
   "adapters/host-node/client-run-wait-since.test.mts": 1,
   "adapters/host-node/client-timestamp-pattern-refusal.test.mjs": 1,
