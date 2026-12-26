@@ -13,7 +13,6 @@ import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
 const acceptance = packedInputs === undefined ? {
   runtime: {
@@ -224,14 +223,13 @@ function openCombinedModelEvidence(body, key, role, cid) {
   return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
 }
 
-function combinedModelSettlementEvidence(root, database, key, settled, role) {
+function combinedModelSettlementEvidence(database, key, settled, role) {
   const location = JSON.parse(Buffer.from(settled)).evidence.find(item => item.role === role);
   assert.ok(location);
   const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
     .get(location.holding_cid);
   assert.ok(stored);
-  const clear = openCombinedModelEvidence(
-    readCombinedModelEvidenceFile(root, location.holding_cid, stored.body), key, role, location.cid);
+  const clear = openCombinedModelEvidence(stored.body, key, role, location.cid);
   try {
     const {self_cid, ...capture} = JSON.parse(clear);
     assert.equal(self_cid, location.cid);
@@ -251,7 +249,7 @@ function combinedModelEvidence(f, ordinal, role) {
     const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
       AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
     assert.ok(row, 'the saved call has a settlement');
-    return combinedModelSettlementEvidence(join(f.root, 'host'), database, key, row.body, role);
+    return combinedModelSettlementEvidence(database, key, row.body, role);
   } finally {key.fill(0); database.close();}
 }
 
@@ -276,7 +274,7 @@ function combinedModelCalls(f, count) {
         slots[ordinal] = 'EnteredUnknown';
         continue;
       }
-      const capture = combinedModelSettlementEvidence(join(f.root, 'host'), database, evidenceKey, settled, 'model_slot_capture');
+      const capture = combinedModelSettlementEvidence(database, evidenceKey, settled, 'model_slot_capture');
       slots[ordinal] = capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
     }
     return slots;
