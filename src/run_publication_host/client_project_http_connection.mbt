@@ -145,6 +145,7 @@ fn[T, E] ClientProjectConnections::with_funded_http_fields(
   index : Int32,
   directory : String,
   keys : Array[String],
+  parameter_count : Int64,
   grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectHttpConnectionIssue) -> E,
   project : (String, String, @decode.ObjectView) -> T raise ClientProjectHttpConnectionStop,
@@ -157,7 +158,6 @@ fn[T, E] ClientProjectConnections::with_funded_http_fields(
     is Some(inventory) else {
     return Err(invalid({ path, reason: Capacity, }))
   }
-  let parameter_count = profile_parameters.length().to_int64()
   guard @execution.compose_preparation_representation([
       inventory,
       {
@@ -203,6 +203,7 @@ pub fn[E] ClientProjectConnections::funded_http_definition_path(
     index,
     directory,
     project_http_connection_fields + ["definition"],
+    0L,
     grow,
     invalid,
     (_, path, object) => {
@@ -240,45 +241,56 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
   external~ : Bool = false,
   profile_parameters~ : Array[@http.ProjectHttpProfileParameter] = [],
 ) -> Result[ClientProjectHttpConnection, E] {
-  let keys = project_http_connection_fields + (if external { ["definition"] } else { [] })
+  let keys = project_http_connection_fields +
+    (if external { ["definition"] } else { [] })
   for parameter in profile_parameters {
     keys.push(parameter.field)
   }
-  self.with_funded_http_fields(index, directory, keys, grow, invalid, (
-    connection_alias,
-    path,
-    object,
-  ) => {
-    let origin_path = path + ".api_origin"
-    let configured_origin = @decode.lookup(object, "api_origin").map(value => {
-      project_http_text(value, origin_path)
-    })
-    guard origin_policy.select(configured_origin) is Some(origin) else {
-      raise ClientProjectHttpConnectionStop({
-        path: origin_path,
-        reason: if configured_origin is None && origin_policy is Configured {
-          Required
-        } else {
-          Invalid
-        },
+  self.with_funded_http_fields(
+    index,
+    directory,
+    keys,
+    profile_parameters.length().to_int64(),
+    grow,
+    invalid,
+    (connection_alias, path, object) => {
+      let origin_path = path + ".api_origin"
+      let configured_origin = @decode.lookup(object, "api_origin").map(value => {
+        project_http_text(value, origin_path)
       })
-    }
-    let ca_path = @decode.lookup(object, "ca_path").map(value => {
-      project_http_path(value, path + ".ca_path", directory)
-    })
-    let token = project_http_token(object, path, directory)
-    let parameters = Array(capacity=profile_parameters.length())
-    for parameter in profile_parameters {
-      let parameter_path = path + "." + parameter.field
-      let value = project_http_text(
-        project_http_member(object, parameter.field, path),
-        parameter_path,
-      )
-      if !(parameter.accepts)(value) {
-        reject_project_http_connection(parameter_path, Invalid)
+      guard origin_policy.select(configured_origin) is Some(origin) else {
+        raise ClientProjectHttpConnectionStop({
+          path: origin_path,
+          reason: if configured_origin is None && origin_policy is Configured {
+            Required
+          } else {
+            Invalid
+          },
+        })
       }
-      parameters.push((parameter.profile_key, value))
-    }
-    { connection_alias, origin, ca_path, token, profile_parameters: parameters, }
-  })
+      let ca_path = @decode.lookup(object, "ca_path").map(value => {
+        project_http_path(value, path + ".ca_path", directory)
+      })
+      let token = project_http_token(object, path, directory)
+      let parameters = Array(capacity=profile_parameters.length())
+      for parameter in profile_parameters {
+        let parameter_path = path + "." + parameter.field
+        let value = project_http_text(
+          project_http_member(object, parameter.field, path),
+          parameter_path,
+        )
+        if !(parameter.accepts)(value) {
+          reject_project_http_connection(parameter_path, Invalid)
+        }
+        parameters.push((parameter.profile_key, value))
+      }
+      {
+        connection_alias,
+        origin,
+        ca_path,
+        token,
+        profile_parameters: parameters,
+      }
+    },
+  )
 }

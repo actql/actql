@@ -90,7 +90,7 @@ fn bind_registered_linked_requests(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredLinkedEffectRequests, NativeLocalAdoptionIssue] {
   let prefix = "connector://" + linked.connector_id + "/"
-  guard registered_effect_mapping_operation(
+  guard @http_effects.select_installed_http_effect_mapping(
       linked.registration,
       saved.kind,
       saved.target,

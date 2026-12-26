@@ -176,6 +176,25 @@ fn installed_http_effect_profile_handler(
 }
 
 ///|
+pub fn select_installed_http_effect_mapping(
+  registration : String,
+  kind : String,
+  target : String,
+) -> (String, InstalledHttpEffectRegistration)? {
+  guard target.has_prefix("connector://") &&
+    target.rev_find("/") is Some(separator) &&
+    separator > "connector://".length() &&
+    separator + 1 < target.length() else {
+    return None
+  }
+  let resource = target.unsafe_substring(
+    start=separator + 1,
+    end=target.length(),
+  )
+  select_installed_http_effect_operation(registration, kind, resource)
+}
+
+///|
 pub fn installed_create_registration(
   registration : String,
 ) -> InstalledCreateRegistration? {
