@@ -905,7 +905,7 @@ let deniedModel = false, capabilityCredentialReads = 0, deniedCredentialReads = 
 let externalResultIssue;
 async function checkExternalRejectedRun(run: Run, status: Awaited<ReturnType<Run['status']>>) {
   assert.equal(status.status, 'failed');
-  assert.equal(status.control.physical_stop, 'confirmed');
+  assert.equal(status.control?.physical_stop, 'confirmed');
   assert.equal(status.terminal_error?.code, 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE');
   externalTerminal = status.status;
   await assert.rejects(async () => (await run.result('answer')).all(), error => {
