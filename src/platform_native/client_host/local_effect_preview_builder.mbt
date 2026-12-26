@@ -721,8 +721,10 @@ fn build_native_local_effect_preview(
         "result_artifact_cid": Json::string(
           @host.client_effect_local_result_artifact_cid(artifact),
         ),
+        // The Command contract selects exact scope and payload. The
+        // sealed Preview records a targeted operation without a row diff.
         "preview_strength": if command {
-          Json("exact")
+          Json("targeted")
         } else {
           Json("full_diff")
         },

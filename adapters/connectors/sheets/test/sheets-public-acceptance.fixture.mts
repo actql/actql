@@ -393,11 +393,24 @@ async function sheetsLocalSigner(directory: string) {
   return {keyId, reviewerId: owner, sign: (bytes: Uint8Array) => sign(null, bytes, key)};
 }
 
-async function approve(host: Connection, execution: Execution) {
+async function approve(host: Connection, execution: Execution,
+  command?: Readonly<{id: string; input: Readonly<{rows?: readonly RawRow[]}>}>) {
   const reviewer = host.client ?? await host.as('reviewer-token');
   const checkpoints = (await reviewer.checkpoints()).items;
   assert.equal(checkpoints.length, 1, 'one Set approval, not one approval per row');
   assert.equal(checkpoints[0].kind, 'effect_set');
+  if (command !== undefined) {
+    const review = await reviewer.reviewCheckpoint(checkpoints[0]);
+    assert.equal(review.artifactCid, checkpoints[0].reviewProjectionCid);
+    const {displayed_rows: displayed} = JSON.parse(Buffer.from(review.bytes).toString('utf8'));
+    assert.equal(displayed.length, 1);
+    assert.equal(displayed[0].effect_id, command.id);
+    assert.equal(displayed[0].preview_strength, 'targeted');
+    assert.deepEqual(displayed[0].target_guard, {state: 'not_applicable'});
+    assert.deepEqual(displayed[0].before, {state: 'not_applicable'});
+    assert.deepEqual(displayed[0].after, {state: 'not_applicable'});
+    assert.deepEqual(displayed[0].intended_changes, {state: 'present', value: command.input});
+  }
   const answer = await reviewer.resolveCheckpoints([{checkpoint: checkpoints[0], decision: 'approved'}],
     {signer: {...(host.client ? host.signer : signer), authorityScopeCid: execution.ref.authorityScopeCid}});
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
@@ -448,7 +461,7 @@ test('Sheets clear Command retains original requests through Local and HTTPS app
     const resumedClient = resumed.client ?? await resumed.as('owner-token');
     const restored = await resumedClient.attach(execution.ref);
     assert.equal(setup.api.seen().length, capturedCalls, 'restore does not reacquire the target');
-    await approve(resumed, restored);
+    await approve(resumed, restored, {id: 'clear', input: {}});
     await restored.reconcile();
     const done = await until(async () => {
       const current = await restored.status();
@@ -544,7 +557,7 @@ test('Sheets range Command uses the real Local and HTTPS approval owners and ori
     const waiting = await settled(execution);
     assert.equal(waiting.status, 'waiting_checkpoint', JSON.stringify(waiting));
     assert.equal(setup.state.updated!.length, 0, 'metadata admission is not a write grant');
-    await approve(first, execution);
+    await approve(first, execution, {id: 'replace', input: {rows}});
     await execution.reconcile();
     const done = await until(async () => {
       const current = await execution.status();
