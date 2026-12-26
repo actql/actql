@@ -889,7 +889,10 @@ pub fn client_program_project_original_static_effect_check(
       continue
     }
     let mapping = match result {
-      Ok(complete) if kind == "delete" || kind == "create" || kind == "update" => {
+      Ok(complete) if kind == "delete" ||
+        kind == "create" ||
+        kind == "update" ||
+        kind == "upsert" => {
         // Use the completed rule for this exact retained Effect header.
         let rules = @effect_results.effect_static_candidate_mapping_rules(
           @checked.effect_program_static_effects(complete),
@@ -925,14 +928,19 @@ pub fn client_program_project_original_static_effect_check(
       mapping
       .map(cid => registered_mappings.creates.contains(cid))
       .unwrap_or(false)
-    let visible_update = kind == "update" &&
+    // A published mutation can own CREATE and UPSERT as well as UPDATE.
+    // The completed rule above binds the operation to this exact Mapping CID.
+    let visible_mutation = (
+        kind == "update" || kind == "create" || kind == "upsert"
+      ) &&
       matched &&
       mapping
       .map(cid => registered_mappings.mutations.contains(cid))
       .unwrap_or(false)
     if kind != "update" &&
       !(kind == "delete" && mapping is Some(_)) &&
-      !visible_create {
+      !visible_create &&
+      !visible_mutation {
       // This header retains its original Program stage, not a lowered Query
       // position. Only authored structured input may expose that effects node.
       findings.push(
@@ -952,7 +960,7 @@ pub fn client_program_project_original_static_effect_check(
       continue
     }
     let visible = visible_create ||
-      visible_update ||
+      visible_mutation ||
       (match update {
         None => false
         Some(update) => {
