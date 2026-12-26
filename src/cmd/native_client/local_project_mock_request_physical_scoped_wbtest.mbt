@@ -2469,7 +2469,32 @@ fn native_shared_file_effect_observes_and_previews(
     [3, 2]
   }
   let authorized = []
+  let opened = []
+  let observe_open = () => opened.push(authorized.last().unwrap())
   let mut progress = 0
+  try {
+    state.acquisition.capture_all(
+      original,
+      run,
+      facility.arena,
+      facility.physical,
+      authorize=(_, _) => {
+        raise @local_host.NativeLocalDirectFileEffectIssue::Authority(
+          AuthorizationDenied,
+        )
+      },
+      progress=() => fail("Refused Source reached physical work"),
+      observe_open~,
+      open_in_request=work => work(),
+      with_request=work => work(),
+    )
+    fail("Expected Source authorization to refuse")
+  } catch {
+    @local_host.NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied) =>
+      ()
+    issue => raise issue
+  }
+  assert_eq(opened.length(), 0)
   state.acquisition.capture_all(
     original,
     run,
@@ -2477,10 +2502,12 @@ fn native_shared_file_effect_observes_and_previews(
     facility.physical,
     authorize=(_, resource) => authorized.push(resource),
     progress=() => progress += 1,
+    observe_open~,
     open_in_request=work => work(),
     with_request=work => work(),
   )
   assert_eq(authorized, ["Account", "Account", "Contact", "Contact"])
+  assert_eq(opened, ["Account", "Contact"])
   assert_true(progress >= source_rows.length())
   for index, rows in source_rows {
     let source = @row_host.row_captured_input_source(

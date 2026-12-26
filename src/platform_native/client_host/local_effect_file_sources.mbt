@@ -556,6 +556,7 @@ pub fn NativeLocalFileEffectSources::capture_all(
   execution : @arena.InstalledArenaRetainedExecution,
   authorize~ : (String, String) -> Unit raise,
   progress~ : () -> Unit raise,
+  observe_open? : () -> Unit,
   open_in_request~ : (
     () -> @row_file.NativeRelationFileCapture raise NativeLocalFileEffectAcquisitionIssue,
   ) -> @row_file.NativeRelationFileCapture raise,
@@ -585,15 +586,25 @@ pub fn NativeLocalFileEffectSources::capture_all(
       }
     })
     let mut done = false
+    let advance = () => {
+      match self.advance(capture) {
+        Ok(complete) => done = complete
+        Err(issue) =>
+          raise NativeLocalFileEffectAcquisitionIssue::Advance(issue)
+      }
+    }
+    progress()
+    with_request(() => {
+      // The first successful advance opens this occurrence's physical input.
+      // The existing observation callback defers delivery until the Read returns.
+      advance()
+      if observe_open is Some(observe) {
+        observe()
+      }
+    })
     while !done {
       progress()
-      with_request(() => {
-        match self.advance(capture) {
-          Ok(complete) => done = complete
-          Err(issue) =>
-            raise NativeLocalFileEffectAcquisitionIssue::Advance(issue)
-        }
-      })
+      with_request(advance)
     }
     authorize(connection, resource)
     with_request(() => {

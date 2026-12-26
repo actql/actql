@@ -560,6 +560,21 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
   progress : () -> Unit raise Error,
 ) -> (String, String) raise Error {
   let started = (ports.clock)()
+  let observe_open = if journal.installed_run_observation() is Some(observer) &&
+    self.source_start is Some(start) &&
+    @publication.run_definition_namespace(self.first.definition)
+    is Some(namespace_id) {
+    let key : @sqlite.NativeJournalObservationKey = {
+      namespace_id,
+      authority_scope_cid: @host.client_request_authority_scope_cid(
+        start.request,
+      ),
+      definition_cid: start.definition_cid,
+    }
+    Some(() => (observer.emit)(key, ObservedSourceAttemptStarted))
+  } else {
+    None
+  }
   self.acquisition.capture_all(
     self.first,
     run,
@@ -567,6 +582,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_file_sources_in_original_read(
     ports.execution,
     authorize~,
     progress~,
+    observe_open?,
     open_in_request=task => ports.with_request(journal, () => task()),
     with_request=task => ports.with_request(journal, () => task()),
     root_primitives?=ports.root_primitives,
