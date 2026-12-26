@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {checked} from '../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from './installed-row-source-environment.mjs';
-import {rowSourceMapping} from './installed-row-source-mapping.mjs';
-import type {RowSourceMappingRuntime} from './installed-row-source-mapping.mjs';
+import {checked} from '../../../host-common/runtime-result.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
-type Common = RowSourceMappingRuntime & {
+type Common = {
+  clientProgramRowSourcePrepareMapping(declaration: unknown, writes: string, resource: string,
+    sources: string): string;
   clientProgramRowSourceRestoreRelationDeclaration(connectorId: string, registration: string,
     version: string, views: string, expectedCatalogCid: string | undefined): unknown;
   clientProgramRowSourceDeclarationJson(declaration: unknown): string;
@@ -19,7 +19,8 @@ type Common = RowSourceMappingRuntime & {
     environment: unknown, parameters: string | undefined, evidence: readonly unknown[]): unknown;
   clientProgramEffectPreparationReady(outcome: unknown): unknown;
 };
-type Mapping = ReturnType<typeof rowSourceMapping>;
+type Mapping = Readonly<{target: string; mappingRef: string; mappingCid: string; body: string}>;
+type MappingReply = Readonly<{issue: string}> | Readonly<{mapping_ref: string; mapping_cid: string; body: string}>;
 type Operation = 'create' | 'update' | 'upsert' | 'delete';
 type Effect = {
   target: Mapping['target']; mapping: Mapping['mappingRef']; from: {result: string};
@@ -27,8 +28,8 @@ type Effect = {
 };
 
 const moon: Common = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
-const read = (path: string) => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
+  '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+const read = (path: string) => readFile(new URL(`../../../../${path}`, import.meta.url), 'utf8');
 const [views, baseWire] = await Promise.all([
   read('src/connectors/github/source-views.json'),
   read('spec/local-check-environment.json').then(wire => wire.trimEnd()),
@@ -41,11 +42,20 @@ const writes = JSON.stringify({writes: [{resource: 'entries',
   fields: [{name: 'text', type: 'string', nullable: false}],
   create: {fields: ['text'], required: ['text'],
     permission: 'fixture:append'}}]});
-const mappingFor = (declaration: unknown) => rowSourceMapping(moon, declaration,
-  writes, 'entries', [{target: 'text', field: 'text', null_behavior: 'reject'}]);
+const sourceFields = JSON.stringify([{target: 'text', field: 'text', null_behavior: 'reject'}]);
+function mappingReply(declaration: unknown, specification: string): MappingReply {
+  return JSON.parse(moon.clientProgramRowSourcePrepareMapping(declaration, specification, 'entries', sourceFields));
+}
+
+function mappingFor(declaration: unknown): Mapping {
+  const reply = mappingReply(declaration, writes);
+  if ('issue' in reply) assert.fail(reply.issue);
+  return {target: JSON.parse(reply.body).target_ref, mappingRef: reply.mapping_ref,
+    mappingCid: reply.mapping_cid, body: reply.body};
+}
 const prepareWith = (declaration: unknown, bodies: readonly string[]) => {
   const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
-  const environment = rowSourceCheckEnvironment(baseWire, declared, bodies);
+  const environment = declaredSourceFixtureEnvironment(baseWire, declared, bodies);
   const owner = moon.clientProgramCheckEnvironment(environment.wire,
     environment.evidenceCid, false, false, true, false, false, false, false);
   assert.ok(owner);
@@ -97,8 +107,6 @@ test('collection omission, row addressing and modified collection bindings are r
     request(program(mapping))), undefined);
   for (const bad of [writes.replace('"primary_identity":null,', ''),
     writes.replace('"collection_identity":{"container":"weekly","partition":7},', '')]) {
-    assert.throws(() => rowSourceMapping(moon, declaration, bad,
-      'entries', [{target: 'text', field: 'text', null_behavior: 'reject'}]),
-    {code: 'RowSourceMappingInvalidSpecification'});
+    assert.deepEqual(mappingReply(declaration, bad), {issue: 'InvalidSpecification'});
   }
 });

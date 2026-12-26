@@ -245,7 +245,6 @@
   "adapters/host-node/client-result-alias-routing.test.mjs": 1,
   "adapters/host-node/client-run-wait-since.test.mts": 1,
   "adapters/host-node/client-timestamp-pattern-refusal.test.mjs": 1,
-  "adapters/host-node/collection-mapping.test.mts": 3,
   "adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mts": 1,
   "adapters/host-node/duckdb-import-boundary.test.mts": 19,
   "adapters/host-node/embedded-installation.test.mjs": 15,
