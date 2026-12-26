@@ -149,7 +149,11 @@ pub fn client_query_frontend_submission_problem(
       ),
     )
   }
-  if issue is QueryLowering(AmbiguousParameterDeclaration | UnboundGraphCompositionPeer) {
+  if issue
+    is QueryLowering(
+      AmbiguousParameterDeclaration
+      | UnboundGraphCompositionPeer,
+    ) {
     return Some(("ClientProgramRejected", "invalid_input"))
   }
   if issue is QueryLowering(UnsupportedGraphElementProjection) {
