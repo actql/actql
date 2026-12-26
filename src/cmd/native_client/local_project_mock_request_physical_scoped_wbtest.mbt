@@ -1348,15 +1348,24 @@ test "Native Model selection backs all three simultaneous original vectors" {
         count,
         mock_work~,
       ).unwrap()
-      // The compiled view and all three growing original vectors coexist.
-      // Array overhead is 9H/51R, plus one slot and scalar per element.
-      let elements = 3L * count.to_int64()
-      assert_eq(first.record_headers - base.record_headers, 4L + 9L)
+      // One compiled view and three growing original vectors coexist.
+      let vector = @execution.preparation_array_representation(
+        1L,
+        count.to_int64(),
+        true,
+      ).unwrap()
+      assert_eq(
+        first.record_headers - base.record_headers,
+        4L + 3L * vector.record_headers,
+      )
       assert_eq(
         first.reference_slots - base.reference_slots,
-        12L + 51L + elements,
+        12L + 3L * vector.reference_slots,
       )
-      assert_eq(first.scalar_words - base.scalar_words, 3L + elements)
+      assert_eq(
+        first.scalar_words - base.scalar_words,
+        3L + 3L * vector.scalar_words,
+      )
       assert_eq(first.owned_utf16_units, 0L)
       assert_eq(first.owned_wire_bytes, 0L)
     }
