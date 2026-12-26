@@ -240,9 +240,13 @@ function combinedModelSettlementEvidence(root, database, key, settled, role) {
   } finally {clear.fill(0);}
 }
 
+function modelEvidenceKeyPath(f) {
+  return join(f.root, 'host', 'state', 'private-evidence.key');
+}
+
 function combinedModelEvidence(f, ordinal, role) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  const key = readFileSync(modelEvidenceKeyPath(f));
   try {
     const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
       AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
@@ -253,7 +257,7 @@ function combinedModelEvidence(f, ordinal, role) {
 
 function combinedModelCalls(f, count) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const evidenceKey = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  const evidenceKey = readFileSync(modelEvidenceKeyPath(f));
   try {
     const rows = database.prepare(`SELECT ordinal.record_key AS slot, original.record_key AS entered,
       settlement.body AS settled FROM actql_records ordinal
@@ -281,7 +285,7 @@ function combinedModelCalls(f, count) {
 
 function savedCombinedModelContinuation(f, ref) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  const key = readFileSync(modelEvidenceKeyPath(f));
   try {
     const runs = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
     assert.equal(runs.length, 1);
@@ -326,7 +330,7 @@ test('public Model https: refuses a replaced Checkpoint key before opening saved
   assert.equal(waiting.status, 'waiting_checkpoint');
   const saved = savedModelOriginalRows(f);
   assert.ok(saved.some(row => row.namespace === 'model_evidence_custody'));
-  const key = join(f.root, 'host', 'state', 'private-evidence.key');
+  const key = modelEvidenceKeyPath(f);
   const binding = join(f.root, 'host', 'state', 'private-evidence-binding');
   const originalBinding = readFileSync(binding);
   renameSync(key, `${key}.original`);
