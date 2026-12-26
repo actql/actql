@@ -270,6 +270,7 @@ fn relation_return_adoption_label(
       "Adoption.MockProjectInput; original custody retained"
     CustodyLost => "Adoption.CustodyLost; original custody retained"
     SourceChanged => "Adoption.SourceChanged; original custody retained"
+    SourceOriginalUnavailable => "Adoption.SourceOriginalUnavailable"
     AmbiguousInitialization => "Adoption.AmbiguousInitialization"
     InterruptedInitialization => "Adoption.InterruptedInitialization"
     ContentEvidenceKeyUnavailable => "Adoption.ContentEvidenceKeyUnavailable"

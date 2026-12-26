@@ -117,6 +117,7 @@ fn relation_initial_open_adoption_issue(
       "unexpected during initial open: ProjectSourceConnection"
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
+    SourceOriginalUnavailable => "SourceOriginalUnavailable"
     AmbiguousInitialization => "AmbiguousInitialization"
     ContentEvidenceKeyUnavailable => "ContentEvidenceKeyUnavailable"
     Closed => "Closed"
