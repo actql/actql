@@ -359,6 +359,11 @@ fn NativeLocalJournalCapture::prepare_project_http_check(
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
 ) -> Result[@host.ClientProjectReadCheck, NativeLocalAdoptionIssue] {
+  let fund = (units, retain_output) => {
+    self
+    .fund_project_read_construction(units, retain_output)
+    .map_err(_ => ConfigurationLimit)
+  }
   @host.prepare_funded_client_project_read_check(
     environment,
     inputs,
@@ -381,14 +386,8 @@ fn NativeLocalJournalCapture::prepare_project_http_check(
       }
     },
     principal,
-    units => {
-      if @execution.preparation_representation_cost(units) is Some(bytes) &&
-        self.fund_saved_result_read_metadata(bytes, bytes) {
-        Ok(())
-      } else {
-        Err(ConfigurationLimit)
-      }
-    },
+    units => fund(units, true),
     _ => HttpSourceConfiguration(Profile),
+    prepare_working=Some(units => fund(units, false)),
   )
 }
