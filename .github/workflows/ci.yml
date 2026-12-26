@@ -1388,7 +1388,9 @@ jobs:
         run: |
           export ACTQL_TEST_GMAIL_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_GMAIL_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
-          node --test adapters/connectors/gmail/test/gmail-adopted-threads.fixture.mjs
+          node --test --test-concurrency=1 \
+            adapters/connectors/gmail/test/gmail-adopted-threads.fixture.mjs \
+            adapters/connectors/gmail/test/gmail-adopted-labels.fixture.mjs
       - name: Exercise installed HubSpot Source and Effect Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |

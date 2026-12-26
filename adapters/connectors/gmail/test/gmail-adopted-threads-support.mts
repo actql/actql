@@ -1,7 +1,7 @@
 import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -32,6 +32,7 @@ export const metadata = unorderedSourceTarget(`${collection}/a%2F%2B?format=meta
 export const continuation = unorderedSourceTarget(`${list}&pageToken=opaque%2F%2B%20%3D`);
 export const rows = [{id: item, subject}];
 const schemaWire = '{"id":{"nullable":false,"type":"string"},"labels":{"items":{"nullable":false,"type":"string"},"nullable":false,"type":"array"},"last_message_date":{"nullable":true,"type":"timestamp"},"message_count":{"nullable":false,"type":"int64"},"subject":{"nullable":true,"type":"string"}}';
+const labelSchemaWire = '{"id":{"nullable":false,"type":"string"},"name":{"nullable":false,"type":"string"},"type":{"nullable":false,"type":"string"}}';
 const fields = ['id', 'subject'];
 export const resultName = 'threads';
 export const connection = 'gmail:mailbox';
@@ -53,7 +54,7 @@ export function assertTerminal(state: RunState) {
   assert.equal(state.terminal_error, undefined);
 }
 
-async function sourceEnvironment() {
+async function sourceEnvironment(resource: 'threads' | 'labels') {
   const [runtime, base]: [
     typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
     string,
@@ -61,10 +62,11 @@ async function sourceEnvironment() {
     import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
     readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
   ]);
+  const wire = resource === 'threads' ? schemaWire : labelSchemaWire;
   const declaration = checked(runtime.clientProgramRowSourceRestoreRelationDeclaration(
     'mailbox', 'gmail', 'gmail/0.1', JSON.stringify({views: [{
-      resource: 'threads', resource_kind: 'gmail_threads', schema_wire: schemaWire,
-      schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex'),
+      resource, resource_kind: `gmail_${resource}`, schema_wire: wire,
+      schema_cid: 'sha256:' + createHash('sha256').update(wire).digest('hex'),
       facts_wire: '{"relation_keys":{"candidate_keys":[["id"]]}}',
     }]}), undefined));
   return declaredSourceFixtureEnvironment(base.trimEnd(),
@@ -72,7 +74,8 @@ async function sourceEnvironment() {
 }
 
 export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
-  onFirstList?: () => Promise<void>, artifactDirectory?: string) {
+  onFirstList?: () => Promise<void>, artifactDirectory?: string,
+  labels?: {path: string; body: unknown}) {
   const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(binary);
   const runtime = artifactDirectory ?? dirname(dirname(binary));
@@ -86,8 +89,16 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
     const executable = await readFile(binary);
     assert.equal(createHash('sha256').update(executable).digest('hex'), nativeArtifact.binarySha256);
   }
-  const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-gmail-adopted-', label: 'Adopted Gmail threads'});
-  const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: [
+  const resource = labels === undefined ? 'threads' : 'labels';
+  const scratch = await createOwnedScratch({parent: await realpath(tmpdir()),
+    prefix: 'actql-gmail-adopted-', label: `Adopted Gmail ${resource}`});
+  const provider = await openHttpsExchangeFixture(t, {credential: probe?.credential(), routes: labels ? [
+    {method: 'GET', pathname: labels.path.split('?')[0]!, handle(request) {
+      assert(request.authorized);
+      assert.equal(request.path, labels.path);
+      return {body: labels.body};
+    }},
+  ] : [
     {method: 'GET', pathname: collection, async handle(request) {
       assert(request.authorized);
       const page = () => {
@@ -116,8 +127,8 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
     writeFile(credentialPrivateKeyPath, key.export({format: 'pem', type: 'pkcs8'}), {mode: 0o600, flag: 'wx'}),
     writeFile(credentialSecretPath, 'gmail-fixture-secret', {mode: 0o600, flag: 'wx'}),
   ]);
-  const environment = await sourceEnvironment();
-  const sourceRef = 'connector://mailbox/threads#records';
+  const environment = await sourceEnvironment(resource);
+  const sourceRef = `connector://mailbox/${resource}#records`;
   const snapshot = (JSON.parse(environment).schema_snapshots as {
     source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
   }[]).find(value => value.source_ref === sourceRef);
@@ -130,13 +141,13 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
     caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
   };
   const profile = {
-    version: 'actql-installed-gmail-source/0.1', connectorId: 'mailbox', mailbox, resource: 'threads',
-    queryAliases: [{name: 'gmail.threads', sourceRef,
+    version: 'actql-installed-gmail-source/0.1', connectorId: 'mailbox', mailbox, resource,
+    queryAliases: [{name: `gmail.${resource}`, sourceRef,
       sourceViewContractCid: snapshot.source_view_contract_cid, schemaContractCid: snapshot.carrier_schema_contract_cid}],
     siteProfilePath: join(configuration, siteFile),
     accountConfigurationWire: canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'fixture',
-      entries: [{entry_id: 'threads-read', outcome: 'allow', principal: {any_of: ['operator']},
-        connection: {any_of: [connection]}, resource: {any_of: ['threads']},
+      entries: [{entry_id: `${resource}-read`, outcome: 'allow', principal: {any_of: ['operator']},
+        connection: {any_of: [connection]}, resource: {any_of: [resource]},
         operation: {any_of: ['read']}, exclusions: []}]}),
     limits: {maxResponseBytes: 4096, maxTotalResponseBytes: 16384, maxNodes: 512, maxDepth: 16,
       perPage: 2, maxPages: 2, maxRows: 2, maxRequests: probe?.maxRequests ?? 4, maxRouteComponentBytes: 128, maxTargetBytes: 2048,
@@ -145,7 +156,7 @@ export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,
       maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384},
   };
   await adoptHttpsSiteForTest({directory, profile, site, siteFile, environment, artifactDirectory: runtime,
-    realization: 'row-source-acquired', sourceConnection: connection, resources: ['threads'], results: ['main', resultName]});
+    realization: 'row-source-acquired', sourceConnection: connection, resources: [resource], results: ['main', resource]});
   return {nativeArtifact, scratch, provider, directory, configuration};
 }
 
