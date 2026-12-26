@@ -5,7 +5,7 @@ import * as transaction from '../adapters/host-common/sqlite-transaction.mjs';
 import * as strategy from '../adapters/host-common/strategy.mjs';
 import {installTaskObservation, projectTaskObservation} from '../adapters/host-common/task-observation.mjs';
 import {authorizationBoundary, cleanupBoundary, unknownCommitBoundary} from './query-boundary-behavior.fixture.mjs';
-import {hostApprovalBoundary, hostCompletionBoundary, hostPreflightCustodyBoundary} from './query-host-boundary.fixture.mjs';
+import {hostApprovalBoundary, hostCompletionBoundary} from './query-host-boundary.fixture.mjs';
 
 // These exercise real adapter/SQLite boundaries. They do not claim full Host
 // execution, Common semantic completion, recovery acceptance or installed E2E.
@@ -25,9 +25,6 @@ test('Host refuses activation before dispatch through its installed authorizatio
 });
 test('Host uses exact registrations and Common completion rather than callback success', async () => {
   await hostCompletionBoundary(strategy);
-});
-test('Host transfers preflight cleanup custody before fallible physical stop', async () => {
-  await hostPreflightCustodyBoundary(strategy);
 });
 test('optional task observation receives frozen facts and cannot change execution by throwing', () => {
   const seen: Parameters<Parameters<typeof installTaskObservation>[0]>[0][] = [];

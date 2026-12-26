@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInstalledStrategy, StrategyHostError} from '../host-common/strategy.mjs';
-import {loadStrategyPreflightRuntime} from '../host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
-import {dispatchFailureSnapshot as snapshot} from './client-dispatch-diagnostic.mjs';
 import {createStrategySiteControlFixture, finalizerCase, asynchronousCloseCase} from './finalizer-fixture.mjs';
 import {installCompletionObserver, completionObserver, taskStartObserver} from '../host-common/completion-observer.mjs';
 import {beginExecutionSiteTeardown, createInProcessExecutionSite,
@@ -259,118 +257,6 @@ test('installed Host snapshots the checked Program and Result inventory', async 
   assert(result.resultInventory.every(Object.isFrozen));
   assert(Object.isFrozen(result.publicationInventory));
   result.close();
-});
-
-test('publication preflight finishes before any Compute contribution starts',
-  async () => {
-    const registration = {};
-    const admitted = fixture([registration]);
-    const programDefinitionCid = `sha256:${'1'.repeat(64)}`;
-    admitted.core.programDefinitionCid = () => programDefinitionCid;
-    admitted.core.resultInventory = () => [{
-      name: 'answer',
-      task: 1,
-      definition: {
-        program_definition_cid: programDefinitionCid,
-        result_definition_cid: `sha256:${'2'.repeat(64)}`,
-        result_name: 'answer',
-        version: 'actql-result-definition/0.1',
-      },
-      definitionContract: Object.freeze({name: 'result_definition'}),
-    }];
-    let runs = 0;
-    const preflight = Object.freeze({kind: 'publication-preflight'});
-    const result = await runInstalledStrategy({
-      setup: admitted.setup,
-      runtime: {
-        core: admitted.core,
-        contributions: [{
-          registration,
-          run() {
-            runs++;
-            admitted.complete.add(1);
-          },
-        }],
-      },
-      publication: {
-        beforeCompute: facts => {
-          assert.equal(runs, 0);
-          assert.equal(facts.programDefinitionCid, programDefinitionCid);
-          assert.deepEqual(facts.resultInventory, [
-            {name: 'answer', task: 1},
-          ]);
-          assert.equal(facts.publicationInventory.occurrences.length, 1);
-          return preflight;
-        },
-      },
-    });
-    assert.equal(runs, 1);
-    assert.equal(result.publicationPreflight, preflight);
-    result.close();
-
-    const rejected = fixture([registration]);
-    rejected.core.rejectStrategyPreflight = await loadStrategyPreflightRuntime();
-    rejected.core.programDefinitionCid = () => programDefinitionCid;
-    rejected.core.resultInventory = admitted.core.resultInventory;
-    let rejectedRuns = 0;
-    await assert.rejects(runInstalledStrategy({
-      setup: rejected.setup,
-      runtime: {
-        core: rejected.core,
-        contributions: [{
-          registration,
-          run() {
-            rejectedRuns++;
-            rejected.complete.add(1);
-          },
-        }],
-      },
-      publication: {
-        beforeCompute: () => { throw new Error('publication capacity rejected'); },
-      },
-    }), /publication capacity rejected/u);
-    assert.equal(rejectedRuns, 0);
-    assert.equal(rejected.stopped(), 1);
-  });
-
-test('the existing Site failure wrapper preserves original resource DATA without traversing causes', async () => {
-  const diagnostic = Object.freeze({code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes'});
-  const original = Object.assign(new Error('original'), {primaryDiagnostic: diagnostic});
-  const cleanupHandle = Object.freeze({});
-  const cleanupFailure = Object.assign(new Error('original stop refusal'), {cleanupHandle});
-  const noCall = () => assert.fail('preflight refusal must not start compute');
-  const rejectStrategyPreflight = await loadStrategyPreflightRuntime();
-  async function wrap(primary) {
-    const setup = {};
-    let stops = 0;
-    const core = {
-      siteControl: undefined, rejectStrategyPreflight,
-      count: noCall, next: noCall, taskCapacity: noCall, completed: noCall, finished: noCall,
-      closeOutputs: noCall, output: noCall, usage: noCall, explain: noCall,
-      stop(actual) {
-        assert.strictEqual(actual, setup);
-        stops++;
-        throw cleanupFailure;
-      },
-    };
-    try {
-      await runInstalledStrategy({setup, runtime: {core, contributions: []},
-        publication: {beforeCompute() {throw primary;}}});
-    } catch (error) {
-      assert(error instanceof StrategyHostError);
-      assert.equal(stops, 1);
-      assert.strictEqual(error.cause, primary);
-      return error;
-    }
-    assert.fail('preflight must preserve the failure while stopping');
-  }
-  const middle = await wrap(original);
-  const outer = await wrap(middle);
-  assert.strictEqual(outer.primaryFailure, middle);
-  assert.strictEqual(outer.cleanupHandle, cleanupHandle);
-  assert.strictEqual(outer.primaryDiagnostic, diagnostic);
-  assert.deepEqual(outer.cleanupErrors, [cleanupFailure, cleanupFailure]);
-  assert.deepEqual(snapshot(outer).primaryDiagnostic, diagnostic);
 });
 
 test('standard Host owns publication control and exact execution binding', async () => {
@@ -1047,6 +933,12 @@ test('confirmed execution cleanup releases Site capacity exactly once', async ()
       return this.status();
     },
   });
+  const primaryDiagnostic = Object.freeze({code: 'MoonBitHostFailure',
+    phase: 'local_managed_advance', kind: 'resource', task: 1, dimension: 'retained_bytes'});
+  const stopFailure = new Error('original stop refusal');
+  const primary = Object.assign(new Error('cleanup pending'), {
+    primaryDiagnostic, cleanupErrors: [stopFailure], cleanupPending: true, cleanupHandle,
+  });
   const result = await runInstalledStrategy({
     setup: f.setup,
     runtime: {
@@ -1055,15 +947,15 @@ test('confirmed execution cleanup releases Site capacity exactly once', async ()
         registration,
         managedSelectionKey: 'confirmed-cleanup',
         run() {
-          throw Object.assign(new Error('cleanup pending'), {
-            cleanupPending: true,
-            cleanupHandle,
-          });
+          throw primary;
         },
       }],
       sitePolicy: prepareExecutionSitePolicy({sites: [selectedSite]}),
     },
   });
+  assert.equal(result.failure.primaryFailure, primary);
+  assert.equal(result.failure.primaryDiagnostic, primaryDiagnostic);
+  assert.deepEqual(result.failure.cleanupErrors, [stopFailure]);
   assert.equal(executionSiteStatus(selectedSite).activeOperations, 1);
   assert.equal(await result.cleanup(), true);
   assert.equal(retries, 1);

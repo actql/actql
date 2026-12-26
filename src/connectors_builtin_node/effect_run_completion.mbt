@@ -1,12 +1,4 @@
 ///|
-#export_name("clientRejectStrategyPreflight")
-pub fn client_reject_strategy_preflight(
-  ports : @publication_js.JsStrategyPreflightPorts,
-) -> Unit {
-  @publication_js.reject_strategy_preflight_js(ports)
-}
-
-///|
 #export_name("clientCompleteEffectRunPublication")
 pub fn client_complete_effect_run_publication(
   progress : @publication_js.JsEffectRunCompletionValue,

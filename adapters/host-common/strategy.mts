@@ -40,11 +40,9 @@ import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
 import {prepareCompletedEffectFreeRunPublication} from './run-publication-preflight.mjs';
 import {ExecutionAuthorizationError, missingAuthorizationGate} from './authorization-gate.mjs';
 import {projectTaskObservation, projectTaskLogicalObservation} from './task-observation.mjs';
-import {ledgerUsageSnapshotHasPendingResources} from './ledger-usage.mjs';
 
 import {StrategyHostError, type SynchronousRuntimeData} from './runtime-result.mjs';
 export {StrategyHostError} from './runtime-result.mjs';
-import type {StrategyPreflightOwner, StrategyPreflightReject} from './runtime-execution-control.mjs';
 import type {withManagedOutputRows} from '../store-local/managed-memory-representations.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -57,7 +55,6 @@ type SiteDescription = ReturnType<typeof executionSiteDescription>;
 type SuccessProgress = ReturnType<typeof beginExecutionSiteHostTaskSuccess>;
 type CleanupStatus = Readonly<{pending?: unknown; errors?: unknown}>;
 type CleanupHandle = Readonly<{status(): CleanupStatus | undefined; retry(): Awaitable<unknown>}>;
-type SiteInstallationCleanup = Readonly<{status(): CleanupStatus | undefined; retry(): SynchronousRuntimeData}>;
 type RememberCleanup = (error: unknown, releaseOwner?: object) => void;
 type CloseOwner = Readonly<{
   close?(): unknown;
@@ -198,10 +195,8 @@ type Core = Readonly<{
   stop(setup: object): SynchronousRuntimeData;
   closeOutputs(setup: object): SynchronousRuntimeData;
   usage(setup: object): CommonObject;
-  rejectStrategyPreflight?: StrategyPreflightReject;
   explain(setup: object, maxBytes: number, maxNodes: number): SynchronousRuntimeData;
   output(setup: object, task: number): CommonObject | null | undefined;
-  preparationUsageIsolated?(setup: object, holder: unknown): boolean;
   outputExportControl?: OutputExportControl;
   publicationControl?: Readonly<{issueResultArtifact?: unknown}>;
 }>;
@@ -232,19 +227,6 @@ type ResultPublication = Readonly<{
   transformation?: unknown;
   resultProgress?: unknown;
 }>;
-type PreflightCleanupOptions = Readonly<{
-  core: Core;
-  setup: object;
-  siteCleanup?: SiteInstallationCleanup;
-  preparationHolder?: unknown;
-}>;
-type RetainPreflightCleanup = (owner: StrategyPreflightOwner) => SynchronousRuntimeData;
-type PreflightEvent = Readonly<{
-  programDefinitionCid: string | undefined;
-  resultInventory: readonly CheckedResultOccurrence[];
-  publicationInventory: PublicationInventory | undefined;
-  publicationControl: Core['publicationControl'];
-}>;
 type StrategyOptions = Readonly<{
   setup: object;
   runtime: Readonly<{
@@ -262,8 +244,6 @@ type StrategyOptions = Readonly<{
     relationSample?: RelationSampleControl;
     taskControl?: TaskControl;
   }>;
-  publication?: Readonly<{beforeCompute?: (event: PreflightEvent) => Awaitable<unknown>}>;
-  cleanup?: Readonly<{retainPreflightCleanup?: RetainPreflightCleanup; preparationHolder?: unknown}>;
 }>;
 type InstalledExecution = Readonly<{
   status: 'host-tasks-waiting' | 'host-tasks-failed' | 'host-tasks-completed';
@@ -275,7 +255,6 @@ type InstalledExecution = Readonly<{
   programDefinitionCid: string | undefined;
   resultInventory: readonly CheckedResultOccurrence[];
   publicationInventory: PublicationInventory | undefined;
-  publicationPreflight?: unknown;
   publishEffectFreeRun(store: unknown, publication: unknown, signal?: AbortSignal, resource?: unknown): Promise<unknown>;
   storePublicationResult(result: number, store: unknown, publication: ResultPublication, signal?: AbortSignal, resource?: unknown):
     Promise<PublicationPayload & Readonly<{occurrence: Readonly<{name: string; task: number; definition: unknown}>}>>;
@@ -294,7 +273,6 @@ type InstalledExecution = Readonly<{
 }>;
 
 const active = new WeakSet<object>();
-const releasedPreflightSetups = new WeakSet<object>();
 const publicationContract = (value: unknown): value is PublicationDefinition => value !== null &&
   typeof value === 'object' && typeof (value as PublicationDefinition).name === 'string' &&
   typeof (value as PublicationDefinition).identity === 'string' && typeof (value as PublicationDefinition).wire === 'string';
@@ -537,26 +515,6 @@ function coreOutputSiteOwner(core: Core, setup: object, siteInstallation: SiteIn
   });
 }
 
-// Bind the exact refused setup and its existing physical operations to the
-// compiled preflight owner. The enclosing Strategy still owns its registry.
-function rejectSetupPreflight({primary, core, setup, retainPreflightCleanup, siteCleanup, preparationHolder}:
-  PreflightCleanupOptions & Readonly<{primary: unknown; retainPreflightCleanup?: RetainPreflightCleanup}>): never {
-  return core.rejectStrategyPreflight!({
-    primary,
-    retain: retainPreflightCleanup,
-    stop: () => core.stop(setup),
-    closeOutputs: () => core.closeOutputs(setup),
-    siteStatus: siteCleanup === undefined ? undefined : () => siteCleanup.status(),
-    retrySite: () => siteCleanup!.retry(),
-    usagePending: () => ledgerUsageSnapshotHasPendingResources(core.usage(setup)),
-    usageIsolated: preparationHolder === undefined ? undefined : () => core.preparationUsageIsolated?.(setup, preparationHolder),
-    clearActive: () => {active.delete(setup);},
-    rememberRetirement: () => {releasedPreflightSetups.add(setup);},
-    pendingError: code => new StrategyHostError(code),
-    originalFailure: () => ownedStrategyFailure(primary, 'PublicationPreflightFailed'),
-  });
-}
-
 // Trusted internal composition only. Public Node options are separately
 // snapshotted; they never supply this runtime or these admission callbacks.
 export async function runInstalledStrategy({
@@ -564,12 +522,7 @@ export async function runInstalledStrategy({
   runtime: {core, contributions, sitePolicy, observeFailure,
     authorization = missingAuthorizationGate()},
   control: {signal, observeCompletion, observeTaskStart, taskObservation, relationSample, taskControl} = {},
-  publication: {beforeCompute} = {},
-  cleanup: {retainPreflightCleanup, preparationHolder} = {},
 }: StrategyOptions): Promise<InstalledExecution> {
-  if (retainPreflightCleanup !== undefined && typeof retainPreflightCleanup !== 'function') {
-    throw new StrategyHostError('InvalidPreflightCleanupReceiver');
-  }
   if (observeCompletion !== undefined && typeof observeCompletion !== 'function') {
     throw new StrategyHostError('InvalidCompletionObserver');
   }
@@ -587,14 +540,10 @@ export async function runInstalledStrategy({
     throw new StrategyHostError('InvalidAuthorizationGate');
   }
   if (active.has(setup)) throw new StrategyHostError('StrategyAlreadyRunning');
-  if (releasedPreflightSetups.has(setup)) throw new StrategyHostError('ReleasedStrategy');
   core = Object.freeze({ ...core });
   // Seal the per-task activation requirement before any implementation can
   // start a task. Every start below consumes an exact grant for its task.
   core.requireActivation?.(setup);
-  if (beforeCompute !== undefined && typeof beforeCompute !== 'function') {
-    throw new StrategyHostError('InvalidBeforeComputeAdmission');
-  }
   const programDefinitionCid = core.programDefinitionCid?.(setup);
   const programHasEffects = core.programHasEffects?.(setup) === true;
   const resultInventory = core.resultInventory?.(setup) ?? [];
@@ -622,21 +571,6 @@ export async function runInstalledStrategy({
         }))),
     });
   active.add(setup);
-  let preflight: unknown;
-  try {
-    if (beforeCompute !== undefined) {
-      signal?.throwIfAborted();
-      preflight = await beforeCompute(Object.freeze({
-        programDefinitionCid,
-        resultInventory: checkedResultInventory,
-        publicationInventory,
-        publicationControl: core.publicationControl,
-      }));
-      signal?.throwIfAborted();
-    }
-  } catch (primary) {
-    rejectSetupPreflight({primary, core, setup, retainPreflightCleanup, preparationHolder});
-  }
   // Snapshot the implementation set before invoking any implementation. Opaque
   // registration object identity, never a display name, selects the driver.
   const installed = new Map<unknown, Contribution>();
@@ -656,20 +590,11 @@ export async function runInstalledStrategy({
       finish: entry.finish,
     }));
   }
-  let siteInstallation;
-  try {
-    siteInstallation = installExecutionSites(
-      sitePolicy ?? prepareSingleExecutionSitePolicy(),
-      [...installed.values()],
-      core.siteControl,
-    );
-  } catch (primary) {
-    const siteCleanup = failureMember(primary, 'cleanupHandle') as SiteInstallationCleanup | undefined;
-    if (retainPreflightCleanup === undefined ||
-        typeof failureMember(siteCleanup, 'status') !== 'function' ||
-        typeof failureMember(siteCleanup, 'retry') !== 'function') throw primary;
-    rejectSetupPreflight({primary, core, setup, retainPreflightCleanup, siteCleanup, preparationHolder});
-  }
+  const siteInstallation = installExecutionSites(
+    sitePolicy ?? prepareSingleExecutionSitePolicy(),
+    [...installed.values()],
+    core.siteControl,
+  );
   const transfers = createManagedSiteTransferCoordinator(
     setup, core as Core & TransferCore, siteInstallation, {
       authorization,
@@ -1347,7 +1272,6 @@ export async function runInstalledStrategy({
     programDefinitionCid,
     resultInventory: checkedResultInventory,
     publicationInventory,
-    ...(preflight === undefined ? {} : {publicationPreflight: preflight}),
     async publishEffectFreeRun(store: unknown, publication: unknown, signal?: AbortSignal, publicationResource?: unknown) {
       if (cleanupOwner.closed()) throw new StrategyHostError('ReleasedStrategy');
       if (programHasEffects) {

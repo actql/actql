@@ -31,8 +31,6 @@ pub fn publish_effect_outcome_js(@run_publication.EffectRunPublicationDispositio
 
 pub fn reconcile_recorded_effect_js(JsRecordedEffectExecution) -> @js_async.Promise[JsEffectExecutionValue]
 
-pub fn reject_strategy_preflight_js(JsStrategyPreflightPorts) -> Unit
-
 pub fn relation_sample_journal_scope_js(JsRelationSampleJournalPorts) -> JsRelationSampleJournalScope
 
 pub fn report_refused_effect_publication_js(@run_publication.EffectRunPublicationDisposition, JsEffectRunCompletionValue) -> JsEffectRunCompletionValue
@@ -92,9 +90,6 @@ pub type JsResultDeliverySinkProgress
 
 #external
 pub type JsResultDeliverySinkReport
-
-#external
-pub type JsStrategyPreflightPorts
 
 // Type aliases
 pub type JsEffectPublicationOutcome = @run_publication.ClientEffectPublication[JsEffectRunCompletionValue]

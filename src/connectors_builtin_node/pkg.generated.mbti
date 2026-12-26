@@ -6571,8 +6571,6 @@ pub fn client_recover_node_values_cancellation(ClientNodeValuesCancellationWrite
 
 pub fn client_refuse_unsent_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, String, ClientNodeEffectJournalAccess, () -> Int64, ClientNodeEffectTargetReadFailure?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
-pub fn client_reject_strategy_preflight(@run_publication_js.JsStrategyPreflightPorts) -> Unit
-
 pub fn client_release_node_empty_source_capture(ClientNodeSourceCaptureCleanup) -> Result[Unit, @journal.HostError]
 
 pub fn client_release_node_query_status(NodeQueryStatus, NodeQueryStatusReadPorts) -> @js_async.Promise[NodeQueryValue]

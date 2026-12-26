@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {checkNodeEntryCleanupBoundary} from './fixtures/node-entry-cleanup.fixture.mjs';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
 import {createEffectUnitResultControls} from '../host-common/runtime-effect-unit-result-control.mjs';
@@ -16,10 +15,6 @@ function composedSourceFunction(path, name, ports) {
   assert(node);
   return Function(...Object.keys(ports), `return (${text.slice(node.start, node.end)});`)(...Object.values(ports));
 }
-
-test('internal composed entry preserves the original fifth cleanup envelope without public Result mode', async () => {
-  await checkNodeEntryCleanupBoundary({publicResult: false});
-});
 
 // Actual Effect publication consumer; stop at its existing plan constructor.
 // Logical dependency identity is a set, while each acquired Source occurrence

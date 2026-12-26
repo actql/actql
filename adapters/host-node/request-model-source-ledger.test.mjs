@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {clientCreateNodeInferCleanup, clientCloseNodeInferCleanup, clientNodeInferCleanupPending}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {checkNodeEntryCleanupBoundary} from './fixtures/node-entry-cleanup.fixture.mjs';
 
 test('same Model cleanup keeps the first nullable physical failure while retaining both original children', async () => {
   for (const primary of [undefined, null]) {
@@ -22,8 +21,4 @@ test('same Model cleanup keeps the first nullable physical failure while retaini
     assert.equal(caught, true); assert.deepEqual(events, ['capture', 'continuation']);
     assert.equal(clientNodeInferCleanupPending(owner, ports), true);
   }
-});
-
-test('fixed Node entry forwards only the original installed cleanup envelope beside its captured runtime composition', async () => {
-  await checkNodeEntryCleanupBoundary({publicResult: true});
 });

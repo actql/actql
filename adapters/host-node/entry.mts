@@ -14,7 +14,6 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 type StrategyOptions = Parameters<typeof runInstalledStrategy>[0];
 type StrategyControl = NonNullable<StrategyOptions['control']>;
 type InstalledRuntime = StrategyOptions['runtime'];
-type StrategyCleanup = NonNullable<StrategyOptions['cleanup']>;
 type EntryCore = InstalledRuntime['core'] & Readonly<{
   requireActivation(setup: object): SynchronousRuntimeData;
 }>;
@@ -40,9 +39,8 @@ type CapturedStrategyTarget<Runtime extends NodeRuntime> = Readonly<{
   composition: Composition<Runtime>;
   control?: EntryControl;
   results?: Readonly<{publishCheckedResults?: boolean}>;
-  cleanup?: StrategyCleanup;
 }>;
-type CapturedEffectTarget<Runtime extends NodeRuntime> = Pick<CapturedStrategyTarget<Runtime>, 'options' | 'control' | 'composition' | 'cleanup'> &
+type CapturedEffectTarget<Runtime extends NodeRuntime> = Pick<CapturedStrategyTarget<Runtime>, 'options' | 'control' | 'composition'> &
   Readonly<{owner: unknown}>;
 
 const runtimeUrl = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
@@ -53,7 +51,6 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
   composition: {loadRuntime, install},
   control: {signal, observer, taskObservation, relationSample, taskControl} = {},
   results: {publishCheckedResults} = {},
-  cleanup: {retainPreflightCleanup, preparationHolder} = {},
 }: CapturedStrategyTarget<Runtime>) {
   signal?.throwIfAborted();
   const observeCompletion = completionObserver(observer);
@@ -95,7 +92,6 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
       sitePolicy: configurations.executionSitePolicy as InstalledRuntime['sitePolicy'], authorization},
     control: {signal, observeCompletion,
       observeTaskStart: taskStartObserver(observer), taskObservation, relationSample, taskControl},
-    cleanup: {retainPreflightCleanup, preparationHolder},
   });
 }
 
@@ -103,7 +99,7 @@ async function runCapturedStrategyTarget<Runtime extends NodeRuntime>({
 // apply or publication success. The exact captured owner remains with the
 // caller for Result pins, Preview, and subsequent durable Effect progress.
 async function runCapturedEffectComputationTarget<Runtime extends NodeRuntime>({
-  owner, options, control, composition, cleanup,
+  owner, options, control, composition,
 }: CapturedEffectTarget<Runtime>) {
   const moon = await composition.loadRuntime();
   if (typeof moon.clientProgramLocalEffectHostRuntime !== 'function') {
@@ -116,7 +112,7 @@ async function runCapturedEffectComputationTarget<Runtime extends NodeRuntime>({
     throw new TypeError('InvalidCapturedEffectComputation');
   }
   return runCapturedStrategyTarget({setup, options, control, composition,
-    results: {publishCheckedResults: false}, cleanup});
+    results: {publishCheckedResults: false}});
 }
 
 // Build-time composition selects a concrete MoonBit artifact and its matching
@@ -127,16 +123,15 @@ export function createNodeHostEntry<Runtime extends NodeRuntime>(loadRuntime: Lo
   // Constructed only by installed composition, never read from caller options.
   const composition = Object.freeze({loadRuntime: load, install});
   return Object.freeze({
-    runCapturedStrategy: (setup: object, options: unknown = {}, signal?: AbortSignal, observer?: unknown, cleanup?: StrategyCleanup) =>
+    runCapturedStrategy: (setup: object, options: unknown = {}, signal?: AbortSignal, observer?: unknown) =>
       runCapturedStrategyTarget({setup, options, composition,
-        control: {signal, observer}, results: {publishCheckedResults: true}, cleanup}),
-    runCapturedInternalStrategy: (setup: object, options: unknown = {}, signal?: AbortSignal, observer?: unknown, cleanup?: StrategyCleanup) =>
+        control: {signal, observer}, results: {publishCheckedResults: true}}),
+    runCapturedInternalStrategy: (setup: object, options: unknown = {}, signal?: AbortSignal, observer?: unknown) =>
       runCapturedStrategyTarget({setup, options, composition,
-        control: {signal, observer}, results: {publishCheckedResults: false}, cleanup}),
+        control: {signal, observer}, results: {publishCheckedResults: false}}),
     runCapturedEffectComputation: (
-      owner: unknown, options: unknown = {}, signal?: AbortSignal, observer?: unknown, cleanup?: StrategyCleanup,
-    ) => runCapturedEffectComputationTarget({owner, options, composition,
-      control: {signal, observer}, cleanup}),
+      owner: unknown, options: unknown = {}, signal?: AbortSignal, observer?: unknown,
+    ) => runCapturedEffectComputationTarget({owner, options, composition, control: {signal, observer}}),
   });
 }
 

@@ -15,28 +15,6 @@ type Transfer = ReturnType<TransferCore['transferBegin']>;
 type Progress = ReturnType<TransferCore['transferProgressBegin']>;
 type Receipt = ReturnType<TransferCore['transferComplete']>;
 type DestinationAdmission = Parameters<TransferCore['transferRecordDestinationAdmission']>[1];
-type StrategyPreflightStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
-export type StrategyPreflightOwner = Readonly<{
-  close(): void;
-  cleanup(): boolean;
-  cleanupPending(): boolean;
-  status(): StrategyPreflightStatus;
-  retry(): StrategyPreflightStatus;
-}>;
-export type StrategyPreflightReject = (ports: Readonly<{
-  primary: unknown;
-  retain?: (owner: StrategyPreflightOwner) => void;
-  stop(): void;
-  closeOutputs(): void;
-  siteStatus?: () => Readonly<{pending?: unknown}> | undefined;
-  retrySite(): void;
-  usagePending(): boolean;
-  usageIsolated?: () => boolean | undefined;
-  clearActive(): void;
-  rememberRetirement(): void;
-  pendingError(code: string): Error;
-  originalFailure(): Error;
-}>) => never;
 type Runtime = Readonly<{
   strategyHostCount(setup: unknown): number;
   strategyHostProgramDefinitionCid(setup: unknown): string;
@@ -90,16 +68,12 @@ type Runtime = Readonly<{
   strategyHostTransferCleanupAction(progress: Progress): unknown;
   strategyHostTransferReceipt(receipt: Receipt): readonly bigint[];
   strategyHostExplain(setup: unknown, maxBytes: number, maxNodes: number): unknown;
-  strategyHostRun(setup: unknown): unknown;
-  clientRejectStrategyPreflight?: StrategyPreflightReject;
-  clientProgramPreparationBorrowUsageIsolated?(holder: unknown, run: unknown): boolean;
   strategyHostUsage(setup: unknown): readonly bigint[];
 }>;
 
 export function createRuntimeExecutionControls(moon: Runtime, publications: Publication) {
   return {
     count: moon.strategyHostCount,
-    rejectStrategyPreflight: moon.clientRejectStrategyPreflight,
     programDefinitionCid: moon.strategyHostProgramDefinitionCid,
     programHasEffects: moon.strategyHostHasEffects,
     resultInventory(value: unknown) {
@@ -230,9 +204,6 @@ export function createRuntimeExecutionControls(moon: Runtime, publications: Publ
     transferReceipt: moon.strategyHostTransferReceipt as Runtime['strategyHostTransferReceipt'],
     explain: (value: unknown, bytes: number, nodes: number) =>
       JSON.parse(checked(moon.strategyHostExplain(value, bytes, nodes)) as string) as SynchronousRuntimeData,
-    preparationUsageIsolated: (value: unknown, holder: unknown) =>
-      typeof moon.clientProgramPreparationBorrowUsageIsolated === 'function' &&
-      moon.clientProgramPreparationBorrowUsageIsolated(holder, moon.strategyHostRun(value)) === true,
     usage: (value: unknown) => ledgerUsageSnapshot(moon.strategyHostUsage(value)),
   };
 }

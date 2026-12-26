@@ -1,19 +1,14 @@
 // Protocol peers for the real JS driver; no Common semantic completion proof.
 import assert from 'node:assert/strict';
-import {StrategyHostError} from '../adapters/host-common/strategy.mjs';
-import {loadStrategyPreflightRuntime} from '../adapters/host-common/fixtures/strategy-preflight-runtime.fixture.mjs';
 import {createStrategySiteControlFixture} from '../adapters/host-node/finalizer-fixture.mjs';
 
 type Strategy = Pick<typeof import('../adapters/host-common/strategy.mjs'), 'runInstalledStrategy'>;
 type Run = Strategy['runInstalledStrategy'];
 type Options = Parameters<Run>[0];
 type Runtime = Options['runtime'];
-type RetainCleanup = NonNullable<NonNullable<Options['cleanup']>['retainPreflightCleanup']>;
 type Controls = {
   authorization?: Runtime['authorization'];
   observeCompletion?: NonNullable<Options['control']>['observeCompletion'];
-  beforeCompute?: NonNullable<Options['publication']>['beforeCompute'];
-  retainPreflightCleanup?: RetainCleanup;
 };
 
 function fixture() {
@@ -46,13 +41,11 @@ function fixture() {
 
 // The fixture invokes the same internal Strategy entry as the installed host.
 function invoke(run: Run, f: ReturnType<typeof fixture>, entries: Runtime['contributions'],
-  {authorization, observeCompletion, beforeCompute, retainPreflightCleanup}: Controls = {}) {
+  {authorization, observeCompletion}: Controls = {}) {
   return run({
     setup: f.setup,
     runtime: {core: f.core, contributions: entries, authorization},
     control: {observeCompletion},
-    publication: {beforeCompute},
-    cleanup: {retainPreflightCleanup},
   });
 }
 
@@ -93,31 +86,4 @@ export async function hostCompletionBoundary({runInstalledStrategy: run}: Strate
       'Host completion: preserve the first typed ownership/completion refusal');
     } finally { await result.close(); }
   }
-}
-
-export async function hostPreflightCustodyBoundary({runInstalledStrategy: run}: Strategy) {
-  const f = fixture(), events: string[] = [], primary = new Error('preflight failure');
-  const closeFailure = new Error('stop failed');
-  let retained: Parameters<RetainCleanup>[0] | undefined;
-  let attempts = 0;
-  let failure: unknown;
-  const rejectStrategyPreflight = await loadStrategyPreflightRuntime();
-  const preflight = {...f, core: {...f.core, rejectStrategyPreflight,
-    stop() { events.push('stop'); if (++attempts === 1) throw closeFailure; }}};
-  try {
-    await invoke(run, preflight, [], {beforeCompute() { throw primary; },
-      retainPreflightCleanup(owner) { events.push('retained'); retained = owner; }});
-    assert.fail('preflight must refuse');
-  } catch (error) { failure = error; }
-  assert.equal(events[0], 'retained',
-    'preflight custody: transfer the exact cleanup owner before fallible stop');
-  assert(failure instanceof StrategyHostError);
-  assert(retained);
-  assert.equal(failure.primaryFailure, primary);
-  assert.equal(failure.cleanupHandle, retained);
-  assert.equal(retained.status().pending, true);
-  assert.equal(retained.retry().pending, false);
-  assert.equal(attempts, 2);
-  assert.equal(retained.retry().pending, false);
-  assert.equal(attempts, 2);
 }
