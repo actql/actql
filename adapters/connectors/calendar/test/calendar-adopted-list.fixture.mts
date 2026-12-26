@@ -16,6 +16,11 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {CheckOutcome, Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
+import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.mjs';
+import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
+import {configuration as inferConfiguration, instructions as inferInstructions} from
+  '../../../../scripts/fixtures/installed-acquired-infer-fixture.mjs';
+import {packedInferHttpPeer} from '../../../../scripts/fixtures/packed-infer-http-peer.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
@@ -40,6 +45,7 @@ async function connectInstalled(): Promise<typeof import('@actql/node')> {
   return import(pathToFileURL(resolveInstalled('@actql/node')).href);
 }
 const coldMode = 'calendar-cold-read';
+const modelColdMode = 'calendar-model-cold-read';
 const fileComputeColdMode = 'calendar-file-compute-cold-read';
 const connectorId = 'fixture';
 const resource = 'calendars';
@@ -65,7 +71,7 @@ const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 5
   maxRowsWireNodes: 100, maxRowsWireDepth: 8,
   maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};
 
-async function calendarEnvironment(graphConstruction = false) {
+async function calendarEnvironment(graphConstruction = false, selected = declaration) {
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
   let environment = base.trimEnd();
   if (graphConstruction) {
@@ -76,7 +82,7 @@ async function calendarEnvironment(graphConstruction = false) {
     };
     environment = JSON.stringify({...original, evidence_bundle_cid: nativeFixtureContractCid(original)});
   }
-  return declaredSourceFixtureEnvironment(environment, declaration).wire;
+  return declaredSourceFixtureEnvironment(environment, selected).wire;
 }
 
 function listProgram(id: string) {
@@ -163,13 +169,14 @@ async function readCold(inputPath: string) {
 }
 
 async function adoptCalendar(t: TestContext, {
-  holdFirstReply, probe, withDatabase = false, withFile = false, graphConstruction = false,
+  holdFirstReply, probe, withDatabase = false, withFile = false, graphConstruction = false, model,
 }: {
   holdFirstReply?: () => Promise<void>;
   probe?: AdoptedHttpSourceProbe;
   withDatabase?: boolean;
   withFile?: boolean;
   graphConstruction?: boolean;
+  model?: 'internal' | 'unclassified' | 'weak-original';
 } = {}) {
   const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(nativeBinary, 'Select the installed Native CLI platform package');
@@ -209,6 +216,7 @@ async function adoptCalendar(t: TestContext, {
     writeFile(credentialSecretPath, 'calendar-fixture-secret', {mode: 0o600, flag: 'wx'}),
   ]);
   const site = {
+    ...(model === 'internal' || model === 'weak-original' ? {resourceClassifications: {calendars: 'internal'}} : {}),
     version: 'actql-installed-calendar-site/0.1', apiOrigin: provider.origin,
     credentialAuthorityId: 'calendar-fixture', credentialKeyId: 'key',
     credentialPrivateKeyPath, credentialPublicKeyPath,
@@ -217,10 +225,11 @@ async function adoptCalendar(t: TestContext, {
     caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
   };
   const connection = `calendar:${connectorId}`;
-  const environment = await calendarEnvironment(graphConstruction);
+  const environment = await calendarEnvironment(graphConstruction,
+    model === 'internal' ? internalCalendarDeclaration() : declaration);
   const sourceRef = `connector://${connectorId}/${resource}#records`;
   const snapshots = JSON.parse(environment).schema_snapshots as {
-    source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
+    source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string; source_data_policy_cid: string;
   }[];
   const snapshot = snapshots.find(value => value.source_ref === sourceRef);
   assert.ok(snapshot, 'Calendar publishes the adopted view to static Check');
@@ -237,19 +246,23 @@ async function adoptCalendar(t: TestContext, {
       ...limits, maxRequests: probe?.maxRequests ?? limits.maxRequests,
     },
   };
+  const modelPeer = model === undefined ? undefined : await openCalendarModel(t, scratch.path);
+  const prepareOperator = modelPeer === undefined ? undefined : (source: string) =>
+    adoptCalendarModel(source, modelPeer, snapshot, model === 'internal', nativeArtifact.localRuntime.sha256);
   // The launcher admits the Native package's original library paths.
   const account = withDatabase ? await adoptCalendarWithDatabase({
     directory, scratch: scratch.path, runtime, profile, site, siteFile, environment, connection,
   }) : await adoptHttpsSiteForTest({directory, profile, site, siteFile,
     environment, artifactDirectory: runtime,
     realization: 'row-source-acquired', sourceConnection: connection, resources: [resource],
-    results: [withFile ? 'main' : resultName], sourceInOperatorConfig: withFile,
-    prepareOperator: withFile ? source => declareCalendarFile(source, directory) : undefined});
+    results: [model ? 'answer' : withFile ? 'main' : resultName], sourceInOperatorConfig: withFile || model !== undefined,
+    initializeSigning: model !== undefined,
+    prepareOperator: withFile ? source => declareCalendarFile(source, directory) : prepareOperator});
   assert.deepEqual(provider.seen(), []);
 
   const expectedRequests = targets.map(path => ({method: 'GET', path, authorized: true}));
   const requests = () => provider.seen().map(({method, path, authorized}) => ({method, path: unorderedSourceTarget(path ?? ''), authorized}));
-  return {scratch, account, directory, configuration, requests, expectedRequests, provider};
+  return {scratch, account, directory, configuration, requests, expectedRequests, provider, modelPeer, snapshot};
 }
 
 async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, site, siteFile,
@@ -717,13 +730,247 @@ async function testFileCompute(t: TestContext) {
 }
 
 
-if (process.argv[2] === coldMode) {
+const fixtureCid = (body: unknown) => `sha256:${createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
+
+// Use the published Unknown fixture as the weak original. Build the independent
+// expected classified declaration by rebinding only the policy and its owners.
+function internalCalendarDeclaration() {
+  const original = structuredClone(declaration);
+  const contracts = original.contracts.map(wire => JSON.parse(wire));
+  const policy = contracts.find(contract => contract.kind === 'data_policy');
+  assert(policy && policy.body.classification === 'unknown');
+  const seal = (document: Record<string, unknown>, key: string) => {
+    const {[key]: previous, ...body} = document;
+    assert.equal(typeof previous, 'string');
+    document[key] = fixtureCid(body);
+  };
+  policy.body.classification = 'internal';
+  seal(policy, 'cid');
+  const [view] = original.view_bodies.map(wire => JSON.parse(wire));
+  view.output.data_policy.cid = policy.cid;
+  seal(view, 'contract_cid');
+  const catalog = JSON.parse(original.catalog);
+  catalog.contracts = contracts.toSorted((left, right) => left.cid.localeCompare(right.cid));
+  catalog.source_views = [view];
+  seal(catalog, 'catalog_cid');
+  original.catalog = canonicalJson(catalog);
+  original.catalog_cid = catalog.catalog_cid;
+  original.contracts = contracts.map(contract => canonicalJson(contract));
+  original.view_bodies = [canonicalJson(view)];
+  original.views[0] = {...original.views[0], view_cid: view.contract_cid, data_policy_cid: policy.cid};
+  original.evidence_capabilities = original.evidence_capabilities.map(wire => canonicalJson({
+    ...JSON.parse(wire), source_contract_cid: view.contract_cid, source_view_contract_cid: view.contract_cid,
+  }));
+  original.evidence_schemas = original.evidence_schemas.map(wire => canonicalJson({
+    ...JSON.parse(wire), source_contract_cid: view.contract_cid, source_view_contract_cid: view.contract_cid,
+    source_data_policy_cid: policy.cid, data_classification: 'internal',
+  }));
+  return original;
+}
+
+async function openCalendarModel(t: TestContext, root: string) {
+  const {key, cert, caPath} = await fixtureCertificates(root);
+  const texts: string[] = [];
+  const model = 'packed-acquired-risk-model';
+  const peer = packedInferHttpPeer({key, cert}, text => {
+    assert(rows.some(row => row.summary === text));
+    assert(!texts.includes(text));
+    texts.push(text);
+    return {id: `calendar-model-${texts.length}`, risk: 'high'};
+  }, {model, instructions: inferInstructions});
+  let posts = 0;
+  let connections = 0;
+  peer.server.prependListener('request', () => { posts++; });
+  peer.server.on('connection', () => { connections++; });
+  await new Promise<void>((resolve, reject) => {
+    peer.server.once('error', reject);
+    peer.server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => {
+    peer.server.closeAllConnections();
+    return new Promise<void>((resolve, reject) => peer.server.close(error => error ? reject(error) : resolve()));
+  });
+  const endpoint = `https://127.0.0.1:${(peer.server.address() as AddressInfo).port}/v1/chat/completions`;
+  return {endpoint, caPath, model, texts, healthy: peer.assertHealthy, counts: () => ({posts, connections})};
+}
+
+type CalendarModelSnapshot = {source_ref: string; source_view_contract_cid: string; source_data_policy_cid: string};
+
+async function adoptCalendarModel(source: string, peer: Awaited<ReturnType<typeof openCalendarModel>>,
+  snapshot: CalendarModelSnapshot, classified: boolean, runtimeSha256: string) {
+  const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
+  const {evidence_bundle_cid: _previous, ...environment} = await read('environment.json');
+  const {installation} = inferConfiguration(environment);
+  const [original] = JSON.parse(installation.environmentWire).model_task_contracts;
+  const prompt = {version: 'actql-model-prompt/0.1',
+    payload: {format: 'actql.openai_chat_prompt/0.1', instructions: inferInstructions}};
+  const task = {...original, prompt_template_cid: fixtureCid(prompt), data_handling: {
+    ...original.data_handling, allowed_regions: ['explicit-fixture-region'],
+  }};
+  const response = fixtureCid({version: 'actql-source-response-policy/0.1',
+    classification: classified ? 'internal' : 'unknown', minimum_classification: null,
+    source_data_policy_cid: snapshot.source_data_policy_cid, source_ref: snapshot.source_ref,
+    source_view_contract_cid: snapshot.source_view_contract_cid});
+  const dataPolicy = canonicalJson({version: 'actql-effective-data-policy/0.1',
+    classification: 'unknown', unknown_provenance: true,
+    source_data_policy_cids: [snapshot.source_data_policy_cid], source_response_policy_cids: [response]});
+  const configured = await configureModelTask({project: source, endpoint: peer.endpoint, certPath: peer.caPath,
+    dataPolicy, runtimeSha256, selection: {prefix: 'model', taskId: task.task_id, model: peer.model,
+      token: 'packed-infer-fixture-token', provider: task.connector_id, apiMode: 'chat-completions'},
+    executionLimits: {attempts: 2, requestBytes: 1000, tokens: 66, durationMs: 500},
+    itemCount: 2, projectRegistry: false, originalTask: {task, prompt: {...prompt, self_cid: fixtureCid(prompt)}},
+  });
+  environment.model_task_contracts = [configured.task];
+  const authorization = await writeAdoptedModelAuthorization(source, 'operator', 'cli');
+  const config = await read('config.json');
+  config.native.check_environment.evidence_bundle_cid = fixtureCid(environment);
+  config.native.local.model_http_installations = [configured.installation];
+  config.native.local.model_authorization_file = authorization.file;
+  config.native.local.installation_files.push(...configured.files, ...authorization.files);
+  config.native.local.installation_files.sort();
+  const permit = residentSourceFixturePermission;
+  const account = await read('account.json');
+  account.entries.push(permit('model-issuer', `credential/${authorization.issuer}`, 'issue'),
+    permit('model-resolve', 'run', 'resolve'),
+    {...permit('model-attest', `key/${authorization.hostKey}`, 'sign'), principal: {any_of: [authorization.attester]}},
+    ...['infer', 'model_raw_capture'].map(operation => ({
+      ...permit(`model-${operation}`, configured.task.contract_cid!, operation),
+      connection: {any_of: [task.connector_id]},
+    })));
+  account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) => left.entry_id.localeCompare(right.entry_id));
+  await Promise.all(Object.entries({
+    'environment.json': {...environment, evidence_bundle_cid: config.native.check_environment.evidence_bundle_cid},
+    'config.json': config, 'account.json': account,
+  }).map(([name, body]) => writeFile(join(source, name), canonicalJson(body))));
+}
+
+const calendarModelProgram = {version: 'actql/0.1', id: 'calendar-classified-model', stages: [{
+  id: 'infer', inputs: {calendar: {connector: connectorId, resource, view: 'records'}},
+  steps: [{filter: 'true'}, {select: ['id', 'summary']}, {assert_rows: {unique_by: ['id']}},
+    {infer: {contract: 'model-task:packed-acquired-risk.v1', key: 'id',
+      input: {text: {field: 'summary'}}}, as: 'answers'}],
+  results: {answers: {from: 'answers', fields: ['id', 'outcome', 'value']}},
+}], results: {answer: {from: {stage: 'infer', result: 'answers'}}}};
+const calendarModelRows = rows.map(({id}) => ({id, outcome: 'ok', value: {reason: null, risk: 'high'}}));
+
+async function readCalendarModelCold(path: string) {
+  const original: {directory: string; submission: SubmissionReference; ref: RunReference; runId: string} =
+    JSON.parse(await readFile(path, 'utf8'));
+  const {connect} = await connectInstalled();
+  let credentialReads = 0;
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+    directory: original.directory,
+    resolveSourceSecret() { credentialReads++; throw new Error('UnexpectedCalendarSourceReplay'); },
+  }});
+  try {
+    const outcome = await client.lookupSubmission(original.submission);
+    assert.equal(outcome.kind, 'ready');
+    assert.deepEqual(outcome.admission.ref, original.ref);
+    const run = await client.attach(original.ref);
+    const state = await run.status();
+    assertClean(state);
+    assert.equal(state.run_id, original.runId);
+    assert.deepEqual(await run.result('answer').all(), calendarModelRows);
+  } finally { await client.close(); }
+  assert.equal(credentialReads, 0);
+  process.stdout.write(JSON.stringify({pid: process.pid, closed: true}));
+}
+
+async function testCalendarModel(t: TestContext) {
+  for (const model of ['internal', 'unclassified', 'weak-original'] as const) await t.test(model, async subtest => {
+    const {scratch, directory, configuration, requests, expectedRequests, modelPeer, snapshot} =
+      await adoptCalendar(subtest, {model});
+    assert(modelPeer);
+    const {ClientError, connect} = await connectInstalled();
+    const open = () => connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    if (model === 'weak-original') {
+      const environment = join(configuration, 'environment.json');
+      const original = await readFile(environment);
+      await assert.rejects(async () => {
+        const client = await open();
+        await client.close();
+      }, {code: 'InstalledSourceInitializationUnavailable'});
+      assert.deepEqual(await readFile(environment), original);
+      assert.equal(snapshot.source_view_contract_cid, declaration.views[0].view_cid);
+      assert.equal(snapshot.source_data_policy_cid, declaration.views[0].data_policy_cid);
+      assert.deepEqual(requests(), []);
+      assert.deepEqual(modelPeer.counts(), {posts: 0, connections: 0});
+      subtest.diagnostic(JSON.stringify({model, viewCid: snapshot.source_view_contract_cid,
+        policyCid: snapshot.source_data_policy_cid, calendarGets: 0, modelPosts: 0, modelConnections: 0}));
+      scratch.passed();
+      return;
+    }
+    const client = await open();
+    let saved: {directory: string; submission: SubmissionReference; ref: RunReference; runId: string} | undefined;
+    try {
+      const checked = await client.check(calendarModelProgram, {kind: 'program', scope: 'bound_input'});
+      subtest.diagnostic(JSON.stringify({model, check: checked.outcome,
+        runnable: checked.outcome === 'completed' ? checked.report.runnable : undefined}));
+      const submission = client.newSubmission({nonce: `calendar-model-${model}`});
+      const outcome = await client.start(calendarModelProgram, {submissionRef: submission}).then(async run => ({
+        run, state: await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)}),
+      }), error => {
+        assert(error instanceof ClientError);
+        return {error};
+      });
+      if ('error' in outcome) {
+        const retained = await client.lookupSubmission(submission);
+        subtest.diagnostic(JSON.stringify({code: outcome.error.code, submission: retained.kind,
+          problem: retained.kind === 'preparation_failed' ? retained.problem.code : undefined,
+          cause: typeof outcome.error.cause === 'object' && outcome.error.cause !== null &&
+            'code' in outcome.error.cause ? outcome.error.cause.code : undefined,
+          requests: requests().length, ...modelPeer.counts()}));
+      }
+      if (model === 'internal') {
+        assert('run' in outcome, 'Classified View must be accepted');
+        assertClean(outcome.state);
+        assert.deepEqual(await outcome.run.result('answer').all(), calendarModelRows);
+        assert.deepEqual(requests(), expectedRequests);
+        assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
+        assert.equal(modelPeer.counts().posts, 2);
+        saved = {directory, submission, ref: outcome.run.ref, runId: outcome.state.run_id};
+      } else {
+        assert('error' in outcome);
+        assert.equal(outcome.error.code, 'SubmissionPreparationFailed');
+        const original = await client.lookupSubmission(submission);
+        assert.equal(original.kind, 'preparation_failed');
+        assert.deepEqual(original.submissionRef, submission);
+        assert.equal(original.problem.code, 'ACTQL_E_EGRESS_PROVENANCE_UNKNOWN');
+        assert.deepEqual(modelPeer.counts(), {posts: 0, connections: 0});
+      }
+    } finally { await client.close(); }
+    modelPeer.healthy();
+    const before = modelPeer.counts();
+    if (saved) {
+      const retained = join(scratch.path, 'calendar-model-original.json');
+      await writeFile(retained, JSON.stringify(saved), {mode: 0o600, flag: 'wx'});
+      const cold = execute(process.execPath, [fileURLToPath(import.meta.url), modelColdMode, retained],
+        {timeout: 30_000, env: process.env, maxBuffer: 64 * 1024});
+      assert.notEqual(cold.child.pid, process.pid);
+      assert.deepEqual(JSON.parse((await cold).stdout), {pid: cold.child.pid, closed: true});
+      assert.deepEqual(requests(), expectedRequests);
+    }
+    assert.deepEqual(modelPeer.counts(), before);
+    subtest.diagnostic(JSON.stringify({model, viewCid: snapshot.source_view_contract_cid,
+      policyCid: snapshot.source_data_policy_cid, calendarGets: requests().length, modelPosts: before.posts,
+      modelConnections: before.connections, coldAdditional: saved === undefined ? undefined : 0}));
+    scratch.passed();
+  });
+}
+
+if (process.argv[2] === modelColdMode) {
+  assert(process.argv[3]);
+  await readCalendarModelCold(process.argv[3]);
+} else if (process.argv[2] === coldMode) {
   assert(process.argv[3]);
   await readCold(process.argv[3]);
 } else if (process.argv[2] === fileComputeColdMode) {
   assert(process.argv[3]);
   await readFileComputeCold(process.argv[3]);
 } else {
+  if (process.env.ACTQL_TEST_CALENDAR_MODEL_CLASSIFICATION === '1') {
+    test('adopted Calendar model receives only rows from the original classified View', testCalendarModel);
+  }
   test('adopted Calendar SERIALIZE publishes the same Content after a cold read', async t => {
     const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
     const {connect} = await connectInstalled();
