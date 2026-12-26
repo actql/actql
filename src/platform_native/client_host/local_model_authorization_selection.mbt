@@ -285,6 +285,43 @@ pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(
 }
 
 ///|
+/// Restore the checker Environment from the current File's declarations
+/// before claiming saved Model work. The eventual Work owns payload access.
+pub fn NativeLocalJournalCapture::declared_file_model_recovery_approval_in_original_read(
+  self : Self,
+  settings : LocalHostSettings,
+  original : NativeLocalModelAuthorizationOriginal,
+  base : @checked.CheckEnvironment,
+  source : NativeLocalDeclaredFileSourceOriginal,
+) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
+  guard settings.source_file == Some(source.name) else {
+    return Err(ModelAuthorizationSourceBindingRequired)
+  }
+  self
+  .prepare_declared_file_sources(source, settings.principal, (retained, working) => {
+    self.fund_saved_result_read_metadata(retained, working)
+  })
+  .bind(file => {
+    defer file.retire()
+    file.prepare_check_environment(base)
+  })
+  .map_err(issue => {
+    match issue {
+      Authority(cause) => ModelAuthorizationAdoption(cause)
+      _ => ModelAuthorizationSourceBindingRequired
+    }
+  })
+  .bind(environment => {
+    self.model_approval_on_selected_configuration(
+      settings,
+      original,
+      environment,
+      Some(source.body),
+    )
+  })
+}
+
+///|
 fn NativeLocalJournalCapture::model_approval_on_selected_configuration(
   self : Self,
   settings : LocalHostSettings,

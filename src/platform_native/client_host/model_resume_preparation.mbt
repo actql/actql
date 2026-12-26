@@ -956,29 +956,12 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
       guard selected_source is DeclaredFile(source) else {
         return Err(ModelAuthorizationSourceBindingRequired)
       }
-      self
-      .prepare_selected_declared_file_sources([source], settings.principal, (
-        retained,
-        working,
-      ) => self.fund_saved_result_read_metadata(retained, working))
-      .bind(file => {
-        defer file.retire()
-        file.prepare_check_environment(context.environment)
-      })
-      .map_err(issue => {
-        match issue {
-          Authority(cause) => ModelAuthorizationAdoption(cause)
-          _ => ModelAuthorizationSourceBindingRequired
-        }
-      })
-      .bind(environment => {
-        self.model_approval_on_selected_configuration(
-          settings,
-          authorization,
-          environment,
-          Some(source.body),
-        )
-      })
+      self.declared_file_model_recovery_approval_in_original_read(
+        settings,
+        authorization,
+        context.environment,
+        source,
+      )
     })
   })
 }

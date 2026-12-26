@@ -3335,6 +3335,7 @@ pub fn NativeLocalJournalCapture::configured_https_site_base_in_original_read(Se
 pub fn NativeLocalJournalCapture::configured_https_source_environment_current(Self, NativeLocalAdoptedRequestEnvironment, @program_check.CheckEnvironment, String, shared_sources? : Array[NativeLocalHttpSourceOriginal]) -> Bool
 pub fn NativeLocalJournalCapture::consume_observation_budget(Self, @sqlite.NativeJournalObservationKey, String, String, Int64, Int64, Int64, String?) -> NativeObservationCharge?
 pub fn NativeLocalJournalCapture::declared_file_model_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
+pub fn NativeLocalJournalCapture::declared_file_model_recovery_approval_in_original_read(Self, LocalHostSettings, NativeLocalModelAuthorizationOriginal, @program_check.CheckEnvironment, NativeLocalDeclaredFileSourceOriginal) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue]
 pub fn NativeLocalJournalCapture::declared_file_source_current(Self, NativeLocalDeclaredFileSourceOriginal) -> Bool
 pub fn NativeLocalJournalCapture::defer_journal_observation(Self, () -> Unit) -> Bool
 pub fn NativeLocalJournalCapture::delegated_read_scope_in_original_read(Self) -> Result[String?, NativeLocalAdoptionIssue]

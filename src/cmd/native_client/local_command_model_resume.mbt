@@ -350,6 +350,11 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
                 ClientStop(message) => return Err(CommandApplication(message))
               }
               match configuration.sources.declared_file() {
+                Some(source) if self.file.declared_sources() is None &&
+                  self.project is None =>
+                  capture.declared_file_model_recovery_approval_in_original_read(
+                    settings, authorization, environment, source,
+                  )
                 Some(source) =>
                   capture.declared_file_model_approval_in_original_read(
                     settings, authorization, environment, source,
