@@ -182,6 +182,7 @@ fn construct_local_business_intent(
   read : (String, Bool) -> String raise ClientStop,
   reserve_inline : (Int64) -> Unit raise ClientStop,
 ) -> @run_host.ClientSubmittedIntent raise ClientStop {
+  let requested_stop = native_requested_stop_before(child)
   let query = local_quick_query_requested(operation, child)
   let program = if operation == "start" {
     read(required(child, "program-file"), true)
@@ -225,7 +226,7 @@ fn construct_local_business_intent(
     Some(file) => read(file, true)
     None => "null"
   }
-  let stop_before = match native_requested_stop_before(child) {
+  let stop_before = match requested_stop {
     Some(value) => ",\"stopBefore\":" + local_business_quote_input(value)
     None => ""
   }
