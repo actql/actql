@@ -128,15 +128,13 @@ fn runtime_member(
 }
 
 ///|
-fn runtime_assemble(
+fn runtime_envelope(
   wire : String,
   source_sha : String,
   platform : String,
   manifest_sha256 : String,
-) -> ClientNativeLocalRuntime raise ProductRuntimeFailure {
-  if !runtime_hex(source_sha, 40) ||
-    !runtime_hex(manifest_sha256, 64) ||
-    (platform != "darwin-arm64" && platform != "linux-x64-gnu") {
+) -> @decode.ObjectView raise ProductRuntimeFailure {
+  if !runtime_hex(source_sha, 40) || !runtime_hex(manifest_sha256, 64) {
     runtime_refuse(InvalidIdentity)
   }
   let bytes = @utf8.encode(wire)
@@ -164,6 +162,90 @@ fn runtime_assemble(
     runtime_text(root, "platform") != platform {
     runtime_refuse(InvalidIdentity)
   }
+  root
+}
+
+///|
+fn runtime_assets(
+  root : @decode.ObjectView,
+) -> Array[ClientNativeLocalRuntimeMember] raise ProductRuntimeFailure {
+  let assets = []
+  let asset_roles : Array[String] = []
+  for item in runtime_elements(root, "assets", 5, 8) {
+    let object = runtime_object(item, ["role", "path", "bytes", "sha256"])
+    let role = runtime_text(object, "role")
+    if ![
+        "environment", "registry", "values", "fragment", "ordered", "result-policy",
+        "query", "query-evidence",
+      ].contains(role) ||
+      asset_roles.contains(role) {
+      runtime_refuse(InvalidMember)
+    }
+    let entry = runtime_member(object, role, "data", 65536L)
+    if entry.path != "data/" + role + ".json" {
+      runtime_refuse(InvalidMember)
+    }
+    asset_roles.push(role)
+    assets.push(entry)
+  }
+  if !["environment", "registry", "values", "fragment", "result-policy"].all(role => {
+      asset_roles.contains(role)
+    }) ||
+    asset_roles.contains("query") != asset_roles.contains("query-evidence") {
+    runtime_refuse(InvalidClosure)
+  }
+  assets
+}
+
+///|
+fn runtime_originals_match(
+  members : Array[ClientNativeLocalRuntimeMember],
+  assets : ClientLocalProductAssets,
+  query_contracts : (String, String)?,
+) -> Bool {
+  // Packaged asset bytes must match this exact original manifest, not merely
+  // another accepted registry or a freshly generated replacement body.
+  for entry in members {
+    let body = match entry.role {
+      "environment" => Some(assets.environment)
+      "registry" => Some(assets.registry)
+      "values" => Some(assets.values)
+      "fragment" => Some(assets.fragment)
+      "ordered" => assets.ordered
+      "result-policy" => Some(assets.result_policy)
+      "query" => query_contracts.map(value => value.0)
+      "query-evidence" => query_contracts.map(value => value.1)
+      _ => None
+    }
+    if entry.path.has_prefix("data/") {
+      guard body is Some(wire) else { return false }
+      let bytes = @utf8.encode(wire)
+      if bytes.length().to_int64() != entry.bytes ||
+        @sha.hex(bytes) != entry.sha256 {
+        return false
+      }
+    }
+  }
+  if assets.ordered is Some(_) && !members.any(entry => entry.role == "ordered") {
+    return false
+  }
+  if query_contracts is Some(_) && !members.any(entry => entry.role == "query") {
+    return false
+  }
+  true
+}
+
+///|
+fn runtime_assemble(
+  wire : String,
+  source_sha : String,
+  platform : String,
+  manifest_sha256 : String,
+) -> ClientNativeLocalRuntime raise ProductRuntimeFailure {
+  if platform != "darwin-arm64" && platform != "linux-x64-gnu" {
+    runtime_refuse(InvalidIdentity)
+  }
+  let root = runtime_envelope(wire, source_sha, platform, manifest_sha256)
   let members : Array[ClientNativeLocalRuntimeMember] = []
   let paths : Array[String] = []
   let mut total = 0L
@@ -268,29 +350,8 @@ fn runtime_assemble(
     }) {
     runtime_refuse(InvalidClosure)
   }
-  let asset_roles : Array[String] = []
-  for item in runtime_elements(root, "assets", 5, 8) {
-    let object = runtime_object(item, ["role", "path", "bytes", "sha256"])
-    let role = runtime_text(object, "role")
-    if ![
-        "environment", "registry", "values", "fragment", "ordered", "result-policy",
-        "query", "query-evidence",
-      ].contains(role) ||
-      asset_roles.contains(role) {
-      runtime_refuse(InvalidMember)
-    }
-    let entry = runtime_member(object, role, "data", 65536L)
-    if entry.path != "data/" + role + ".json" {
-      runtime_refuse(InvalidMember)
-    }
-    asset_roles.push(role)
+  for entry in runtime_assets(root) {
     append(entry)
-  }
-  if !["environment", "registry", "values", "fragment", "result-policy"].all(role => {
-      asset_roles.contains(role)
-    }) ||
-    asset_roles.contains("query") != asset_roles.contains("query-evidence") {
-    runtime_refuse(InvalidClosure)
   }
   { wire, source_sha, platform, members, }
 }
@@ -349,35 +410,7 @@ fn assemble_client_native_local_product_originals(
   declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   try {
-    // Packaged asset bytes must match this exact original manifest, not merely
-    // another accepted registry or a freshly generated replacement body.
-    for entry in runtime.members {
-      let body = match entry.role {
-        "environment" => Some(assets.environment)
-        "registry" => Some(assets.registry)
-        "values" => Some(assets.values)
-        "fragment" => Some(assets.fragment)
-        "ordered" => assets.ordered
-        "result-policy" => Some(assets.result_policy)
-        "query" => query_contracts.map(value => value.0)
-        "query-evidence" => query_contracts.map(value => value.1)
-        _ => None
-      }
-      if entry.path.has_prefix("data/") {
-        guard body is Some(wire) else { return Err(UnsupportedAsset) }
-        let bytes = @utf8.encode(wire)
-        if bytes.length().to_int64() != entry.bytes ||
-          @sha.hex(bytes) != entry.sha256 {
-          return Err(UnsupportedAsset)
-        }
-      }
-    }
-    if assets.ordered is Some(_) &&
-      !runtime.members.any(entry => entry.role == "ordered") {
-      return Err(UnsupportedAsset)
-    }
-    if query_contracts is Some(_) &&
-      !runtime.members.any(entry => entry.role == "query") {
+    if !runtime_originals_match(runtime.members, assets, query_contracts) {
       return Err(UnsupportedAsset)
     }
     let originals = product_require(

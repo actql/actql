@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import {workerdRuntimeOriginals} from '../../scripts/native-cli-default-assets.mjs';
+import {createTestRuntime} from './runtime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -65,4 +68,33 @@ test('the conformance timer adapter refuses changed declarations and additional 
     `${timer}(0, other);`, `const alias = ${timer};`]) {
     assert.throws(() => adaptWorkersRuntime(declaration + use, adaptation), /UnexpectedMoonSchedulerUse/);
   }
+});
+
+test('Workerd package verifies the linked originals before opening a Host', async () => {
+  const original = workerdRuntimeOriginals('a'.repeat(40));
+  const source = readFileSync(new URL('../../_build/workers/modules/fixture.mjs', import.meta.url), 'utf8');
+  const runtime = createTestRuntime(source + `
+    export default { async fetch(request) {
+      const {wire, sourceSha, sha256} = await request.json();
+      const host = instantiate({hashSeed: 0, scheduleNextTurn: callback => setTimeout(callback, 0)});
+      return new Response(host.workersRuntimeOriginal(wire, sourceSha, sha256));
+    } };
+  `);
+  const admit = async (input: typeof original) => {
+    const response = await runtime.dispatchFetch('http://worker.test/runtime', {
+      method: 'POST', body: JSON.stringify(input),
+    });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  try {
+    assert.equal(await admit(original), original.wire);
+    assert.equal(await admit({...original, sourceSha: 'b'.repeat(40)}), '');
+    assert.equal(await admit({...original, wire: original.wire + ' '}), '');
+    const changed = JSON.parse(original.wire);
+    changed.assets[0].sha256 = '0'.repeat(64);
+    const wire = JSON.stringify(changed);
+    assert.equal(await admit({...original, wire, sha256: createHash('sha256').update(wire).digest('hex')}), '');
+    assert.equal(await admit(original), original.wire);
+  } finally { await runtime.dispose(); }
 });

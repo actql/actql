@@ -50,6 +50,17 @@ export function nativeLocalDefaultAssets(sourceRoot = root) {
   return assets;
 }
 
+// Internal installation input for the ordinary Workerd Host. Keep the same
+// manifest envelope. Only linked assets have originals in this environment.
+export function workerdRuntimeOriginals(sourceSha: string, sourceRoot = root) {
+  const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
+  const assets = [...nativeLocalDefaultAssets(sourceRoot)].map(([role, body]) => ({
+    role, path: `data/${role}.json`, bytes: body.length, sha256: sha256(body),
+  }));
+  const wire = JSON.stringify({sourceSha, platform: 'workerd', libraries: [], assets, licenses: []});
+  return Object.freeze({sourceSha, wire, sha256: sha256(wire)});
+}
+
 export function nativeLocalDefaultFixture(sourceRoot = root) {
   const assets = nativeLocalDefaultAssets(sourceRoot);
   // Registry/Values/ordered fixtures already come from the authoritative
@@ -73,6 +84,9 @@ export function localProductDefaultAssets(sourceRoot = root) {
     `    ordered: Some(\n      ${JSON.stringify(assets.get('ordered')!.toString('utf8'))},\n    ),\n` +
     `    result_policy: ${JSON.stringify(assets.get('result-policy')!.toString('utf8'))},\n` +
     '  }\n}\n' +
+    '\n///|\nfn workerd_query_originals() -> (String, String) {\n  (\n' +
+    ['query', 'query-evidence'].map(role => '    ' + JSON.stringify(assets.get(role)!.toString('utf8')) + ',\n').join('') +
+    '  )\n}\n' +
     '\n///|\n// Packaged DATA only; the actual Host retains authenticated first-adoption custody.\n' +
     'fn client_local_default_signing_policy_wire() -> String {\n  ' +
     JSON.stringify(JSON.stringify(signing)) + '\n}\n' +

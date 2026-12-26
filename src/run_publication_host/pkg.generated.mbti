@@ -263,6 +263,8 @@ pub fn admit_client_transfer_input(@remote_site_protocol.RemoteInputBinding, Int
 
 pub fn admit_client_values_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], numeric_profile_cid? : String?) -> Result[ClientValuesRunMaterials, ClientValuesRunMaterialsIssue]
 
+pub fn admit_client_workerd_runtime(String, String, String) -> Result[ClientWorkerdRuntime, ClientNativeLocalRuntimeIssue]
+
 pub fn[E] admit_funded_client_project_model_registry(String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectBindingsIssue) -> E, settle? : ((Int64) -> Result[Unit, E])?) -> Result[ClientProjectModelRegistry, E]
 
 pub fn admit_local_relation_check_environment(String, String, graph? : Bool, tea? : Bool) -> @program_check.CheckEnvironment?
@@ -11125,6 +11127,13 @@ type ClientWholeModelEgressOriginal
 type ClientWholeModelOutcomeRecorder
 
 type ClientWholeModelTerminalRecorder
+
+pub struct ClientWorkerdRuntime {
+  wire : String
+  source_sha : String
+  assets : ClientLocalProductAssets
+  query_contracts : (String, String)
+}
 
 type CommittedReadContext
 pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]

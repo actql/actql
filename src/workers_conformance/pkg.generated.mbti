@@ -3385,6 +3385,8 @@ pub fn workers_finite_start_owned_run(WorkersFiniteRunOwner, WorkersFiniteJsValu
 
 pub fn workers_finite_template(WorkersFiniteCompilation) -> @run_publication.RunEvidenceValue
 
+pub fn workers_runtime_original(String, String, String) -> String
+
 pub fn workers_saved_result_js(String) -> @js_async.Promise[String]
 
 pub fn workers_saved_run_status_js(String) -> @js_async.Promise[String]
