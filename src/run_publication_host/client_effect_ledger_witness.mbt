@@ -145,23 +145,31 @@ fn client_effect_ledger_base_text_for_owner(
   entries : Array[@effect.EffectLedgerEntry],
 ) -> String? {
   let bundle = if entries.is_empty() {
-    ""
+    None
   } else {
     guard client_effect_ledger_bundle(owner.companion_cid(), entries)
-      is Some(bundle) else {
+      is Some(frame) else {
       return None
     }
-    bundle.wire()
+    Some(frame)
   }
-  Some(
-    owner.witness_header() +
-    "\n" +
-    @publication.publication_contract_identity(definition) +
-    "\n" +
-    client_request_scope_cid(request) +
-    "\n" +
-    bundle,
-  )
+  Some(client_effect_ledger_witness_header(owner, request, definition, bundle))
+}
+
+///|
+fn client_effect_ledger_witness_header(
+  owner : ClientEffectLedgerOwner,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  bundle : ClientEffectLedgerBundle?,
+) -> String {
+  owner.witness_header() +
+  "\n" +
+  @publication.publication_contract_identity(definition) +
+  "\n" +
+  client_request_scope_cid(request) +
+  "\n" +
+  bundle.map(frame => frame.wire()).unwrap_or("")
 }
 
 ///|

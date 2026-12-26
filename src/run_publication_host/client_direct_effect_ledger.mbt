@@ -13,6 +13,7 @@ pub struct ClientDirectEffectLedgerPlan {
   priv file_original : ClientRunObservationOriginals?
   priv witness : ClientJournalPhysicalRow
   priv entries : Array[@effect.EffectLedgerEntry]
+  priv bundle : ClientEffectLedgerBundle
   priv suffix : String
 }
 
@@ -137,14 +138,17 @@ fn prepare_direct_effect_ledger_for_run(
     Err(Encoding(CapacityExceeded)) => return Err(EffectDispatchCapacity)
     Err(_) => return Err(InvalidEffectDispatch)
   }
-  guard client_effect_ledger_base_text_for_owner(
-      owner,
-      run.request,
-      run.definition,
-      entries,
-    )
-    is Some(witness) &&
-    witness.length().to_int64() <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES else {
+  guard client_effect_ledger_bundle(owner.companion_cid(), entries)
+    is Some(bundle) else {
+    return Err(EffectDispatchCapacity)
+  }
+  let witness = client_effect_ledger_witness_header(
+    owner,
+    run.request,
+    run.definition,
+    Some(bundle),
+  )
+  guard witness.length().to_int64() <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES else {
     return Err(EffectDispatchCapacity)
   }
   let witness = { key: scope, revision: 0L, body: @utf8.encode(witness), }
@@ -172,6 +176,7 @@ fn prepare_direct_effect_ledger_for_run(
     file_original: None,
     witness,
     entries,
+    bundle,
     suffix: "",
     write: {
       guards: [{ namespace_name: "client_runs", row: before, }],
@@ -421,17 +426,21 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
   ) else {
     return Err(EffectDispatchCapacity)
   }
-  let all = self.entries + entries
   let limit = CLIENT_EFFECT_LEDGER_WITNESS_BYTES.to_int()
-  guard client_effect_ledger_base_text_for_owner(
-      self.owner,
-      self.run.request,
-      self.run.definition,
-      all,
+  guard client_effect_ledger_bundle(
+      self.anchor_cid,
+      entries,
+      prior=Some(self.bundle),
     )
-    is Some(base) else {
+    is Some(bundle) else {
     return Err(EffectDispatchCapacity)
   }
+  let base = client_effect_ledger_witness_header(
+    self.owner,
+    self.run.request,
+    self.run.definition,
+    Some(bundle),
+  )
   let mut extent = base.length() + suffix.length()
   if extent > limit {
     return Err(EffectDispatchCapacity)
@@ -454,6 +463,7 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
   guard before_encode(extent, 4 * entries.length() + 4, 4) is Ok(_) else {
     return Err(EffectDispatchCapacity)
   }
+  let all = self.entries + entries
   let witness : ClientJournalPhysicalRow = {
     key: scope,
     revision: self.witness.revision + entries.length().to_int64() + responses,
@@ -462,6 +472,7 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
   Ok({
     ..self,
     entries: all,
+    bundle,
     suffix,
     witness,
     write: {
@@ -814,7 +825,7 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
     fund,
     Some(self.original.evidence.observation),
   ).bind(value => {
-    let (entries, suffix, all_settled) = value
+    let (entries, suffix, all_settled, bundle) = value
     let anchor_cid = owner.companion_cid()
     has_unsettled_effect_http_response(
       run,
@@ -836,6 +847,7 @@ pub fn[E] ClientLocalSavedRunOriginal::open_recorded_direct_effect(
           file_original: Some(self.original.evidence.observation),
           witness,
           entries,
+          bundle,
           suffix,
           write: { guards: [], mutations: [], exact_replacement: None, },
         }
@@ -891,7 +903,7 @@ fn[E] read_direct_effect_ledger_witness(
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
   file_original : ClientRunObservationOriginals?,
 ) -> Result[
-  (Array[@effect.EffectLedgerEntry], String, Bool),
+  (Array[@effect.EffectLedgerEntry], String, Bool, ClientEffectLedgerBundle),
   ClientEffectDispatchWriteIssue[E],
 ] {
   let invalid = DispatchOriginalChanged
@@ -974,7 +986,7 @@ fn[E] read_direct_effect_ledger_witness(
       .all(head => {
         head.state is (@effect.Applied | @effect.Accepted | @effect.Failed)
       })
-    (entries, suffix, all_settled)
+    (entries, suffix, all_settled, bundle)
   })
 }
 

@@ -50,34 +50,34 @@ fn read_client_effect_ledger_bundle(wire : String) -> ClientEffectLedgerBundle? 
 }
 
 ///|
-// Hash the admitted, fixed-width identities in place. No array or joined
-// text proportional to the ledger is materialized in either physical row.
+// The owner seeds the first link. Later links consume only the previous
+// commitment and the new entry CID. Cold replay uses the same fold.
 fn client_effect_ledger_bundle(
   owner : String,
   entries : Array[@effect.EffectLedgerEntry],
+  prior~ : ClientEffectLedgerBundle? = None,
 ) -> ClientEffectLedgerBundle? {
-  guard !entries.is_empty() &&
-    (
-      entries.length() == 1 ||
-      entries[0].cid != entries[entries.length() - 1].cid
-    ) &&
-    client_effect_history_work_fits(entries.length().to_int64()) else {
+  let count = prior.map(frame => frame.count).unwrap_or(0).to_int64() +
+    entries.length().to_int64()
+  guard !entries.is_empty() && client_effect_history_work_fits(count) else {
     return None
   }
-  let hash = @sha.hasher()
+  let first = prior.map(frame => frame.first).unwrap_or(entries[0].cid)
+  let head = entries[entries.length() - 1].cid
+  if count > 1L && first == head {
+    return None
+  }
+  let mut digest = prior.map(frame => frame.cid).unwrap_or(owner)
   try {
-    @sha.update(hash, b"actql-effect-ledger-bundle/0.1\n")
-    @sha.update_ascii_range(hash, owner, 0, owner.length())
     for entry in entries {
+      let hash = @sha.hasher()
+      @sha.update(hash, b"actql-effect-ledger-bundle/0.1\n")
+      @sha.update_ascii_range(hash, digest, 0, digest.length())
       @sha.update_byte(hash, b'\n')
       @sha.update_ascii_range(hash, entry.cid, 0, entry.cid.length())
+      digest = "sha256:" + @sha.finish_hex(hash)
     }
-    Some({
-      count: entries.length(),
-      first: entries[0].cid,
-      head: entries[entries.length() - 1].cid,
-      cid: "sha256:" + @sha.finish_hex(hash),
-    })
+    Some({ count: count.to_int(), first, head, cid: digest, })
   } catch {
     _ => None
   }

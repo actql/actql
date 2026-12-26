@@ -298,10 +298,19 @@ test "Checkpoint and custody commit the same ordered bundle, including middle he
   let checkpoint = { ..waiting, effect_ledger: entries, }
   let wire = client_checkpoint_journal_companion_row_body(checkpoint).unwrap()
   let ids = entries.map(entry => entry.cid)
-  let digest = @sha.text_hex(
-    "actql-effect-ledger-bundle/0.1\n" + owner + "\n" + ids.join("\n"),
+  let mut digest = owner
+  for id in ids {
+    digest = "sha256:" +
+      @sha.text_hex("actql-effect-ledger-bundle/0.1\n" + digest + "\n" + id).unwrap()
+  }
+  let frame = "4 " + ids[0] + " " + ids[3] + " " + digest
+  let prefix = client_effect_ledger_bundle(owner, entries[:2].to_owned()).unwrap()
+  let next = client_effect_ledger_bundle(
+    owner,
+    entries[2:].to_owned(),
+    prior=Some(prefix),
   ).unwrap()
-  let frame = "4 " + ids[0] + " " + ids[3] + " sha256:" + digest
+  assert_eq(next.wire(), frame)
   assert_true(wire.contains("\"effect_ledger\":\"" + frame + "\""))
   assert_false(wire.contains(ids[1]))
   assert_false(wire.contains(ids[2]))
@@ -364,11 +373,11 @@ test "Checkpoint and custody commit the same ordered bundle, including middle he
   )
   for
     changed in [
-      "04 " + ids[0] + " " + ids[3] + " sha256:" + digest,
-      "4 " + ids[2] + " " + ids[3] + " sha256:" + digest,
-      "4 " + ids[0] + " " + ids[1] + " sha256:" + digest,
+      "04 " + ids[0] + " " + ids[3] + " " + digest,
+      "4 " + ids[2] + " " + ids[3] + " " + digest,
+      "4 " + ids[0] + " " + ids[1] + " " + digest,
       "4 " + ids[0] + " " + ids[3] + " " + ids[1],
-      "2147483648 " + ids[0] + " " + ids[3] + " sha256:" + digest,
+      "2147483648 " + ids[0] + " " + ids[3] + " " + digest,
     ] {
     assert_true(
       restore(wire.replace(old=frame, new=changed), entries)
