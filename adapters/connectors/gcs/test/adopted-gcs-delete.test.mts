@@ -14,12 +14,11 @@ import type {Client, Execution} from '@actql/sdk';
 import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
-import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
-import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
+import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {approveDelete, deleteInNewProcess, openGcsHttps, openGcsLocal, providerHostname,
   redirectProviderSocket, type GcsHost} from './adopted-gcs-delete-process.fixture.mjs';
 
@@ -38,27 +37,23 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
     prefix: 'in/', mediaType: 'text/csv', siteProfilePath, accountConfigurationWire,
     limits: {...gcsFixtureReadLimits},
   };
-  const uploaded = withSource ? gcsSourceFixtureData(common, sourceProfile) : undefined;
-  const published = uploaded?.catalog ??
-    restoreGcsSourceDeclaration(common, sourceProfile, undefined, {includeObjects: true}).declared;
-  const declarationWire = JSON.stringify(published);
-  const catalogCid = published.catalog_cid;
-  const binding = prepareGcsObjectBinding(gcs, {kind: 'delete', bucket: 'bucket', prefix: 'in/', catalogCid,
-    installationCid: cid('GCS publication construction'), contractCid: cid('GCS Mapping construction'),
-    permissions: ['storage.objects.delete', 'storage.objects.get'],
-    metadata: {maxBytes: 8192, maxNodes: 1000, maxDepth: 12, maxEntries: 16},
-    maxPathBytes: 4096, maxBodyBytes: 8192, maxIdentityBytes: 16384});
-  const mappingWire = checked(gcs.gcsObjectMutationMappingJson(binding, declarationWire,
-    'exports', 65536, 8192, 64));
+  const original = gcsSourceFixtureData(common, sourceProfile);
+  const declaration = withSource ? original.catalog : original.declared;
+  const catalogCid = declaration.catalog_cid;
+  const binding = checked(gcs.gcsObjectMutationBinding('delete', sourceProfile.bucket, sourceProfile.prefix,
+    catalogCid, cid('GCS publication construction'), cid('GCS Mapping construction'),
+    ['storage.objects.delete', 'storage.objects.get'], 8192, 1000, 12, 16, 4096, 8192, 16384));
+  const mappingWire = checked(gcs.gcsObjectMutationMappingJson(binding, JSON.stringify(declaration),
+    sourceProfile.connectorId, 65536, 8192, 64));
   assert(typeof mappingWire === 'string');
   const mapping = JSON.parse(mappingWire);
   assert.equal(mapping.target_ref, target);
   assert.equal(mapping.permission_rules[0].effect_kind, 'delete');
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const declaration = JSON.parse(declarationWire);
-  const {wire: publication, evidenceCid: publicationEvidenceCid} = rowSourceCheckEnvironment(base, declaration, [mappingWire]);
-  const sourceEnvironment = uploaded === undefined ? undefined
-    : rowSourceCheckEnvironment(base, declaration, [uploaded.mapping, mappingWire]);
+  const {wire: publication, evidenceCid: publicationEvidenceCid} =
+    declaredSourceFixtureEnvironment(base, declaration, [mappingWire]);
+  const sourceEnvironment = withSource
+    ? declaredSourceFixtureEnvironment(base, declaration, [original.mapping, mappingWire]) : undefined;
   assert(Buffer.byteLength(publication) <= 65536);
   return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref, sourceProfile, sourceEnvironment};
 }
@@ -263,17 +258,27 @@ async function waitForDeleteCheckpoint(execution: Execution, deadline: AbortSign
 }
 
 test('GCS DELETE fixture publishes the exact Source Catalog and single DELETE Mapping', async t => {
-  const {publication, catalogCid, publicationEvidenceCid, mappingRef} = await publicationOriginal(
-    '/gcs-test/site.json', canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'gcs-delete-public',
-      entries: []}));
-  assert.match(catalogCid, /^sha256:[0-9a-f]{64}$/u);
-  assert.match(publicationEvidenceCid, /^sha256:[0-9a-f]{64}$/u);
-  const environment = JSON.parse(publication);
-  assert.equal(environment.version, 'actql-check-environment/0.1');
-  assert.equal(environment.connector_catalogs.length, 1);
-  assert.equal(environment.mapping_contracts.length, 1);
-  assert.equal(environment.mapping_contracts[0].mapping_ref, mappingRef);
-  t.diagnostic(`GCS publication ${publicationEvidenceCid} has ${Buffer.byteLength(publication)} bytes`);
+  const account = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'gcs-delete-public',
+    entries: []});
+  for (const withSource of [false, true]) {
+    const {publication, catalogCid, publicationEvidenceCid, mappingRef, sourceEnvironment} =
+      await publicationOriginal('/gcs-test/site.json', account, withSource);
+    assert.match(catalogCid, /^sha256:[0-9a-f]{64}$/u);
+    assert.match(publicationEvidenceCid, /^sha256:[0-9a-f]{64}$/u);
+    const environment = JSON.parse(publication);
+    assert.equal(environment.version, 'actql-check-environment/0.1');
+    assert.equal(environment.connector_catalogs.length, 1);
+    assert.equal(environment.mapping_contracts.length, 1);
+    assert.equal(environment.mapping_contracts[0].mapping_ref, mappingRef);
+    if (withSource) {
+      assert(sourceEnvironment);
+      const source = JSON.parse(sourceEnvironment.wire);
+      assert.deepEqual(source.connector_catalogs, environment.connector_catalogs);
+      assert.deepEqual(source.mapping_contracts.map((mapping: {mapping_ref: string}) => mapping.mapping_ref).sort(),
+        [mappingRef, 'mapping:exports.gcs.objects.upload.v1'].sort());
+    }
+    t.diagnostic(`GCS publication ${publicationEvidenceCid} has ${Buffer.byteLength(publication)} bytes`);
+  }
 });
 
 test('signed adopted GCS DELETE plans the same original Mapping from Local and HTTPS without provider I/O', async t => {
