@@ -1992,10 +1992,13 @@ console.log('identity-refused');
       assert.notEqual(cold.pid, live.pid);
       assert.deepEqual(cold, {...live, pid: cold.pid}, 'cold attach reads the same failed Run');
       assert.equal(server.seen.length - after, 0, 'observing the failed Run makes no provider request');
-      assert.deepEqual(server.seen.slice(before, after).map(request => request.method), Array(6).fill('GET'),
-        'Commit denial happens after Target Read and Preview refresh and before dispatch');
-      assert.equal(live.error, 'ACTQL_E_UNPUBLISHED_RUN');
-      console.log(`packed Effect Commit refusal survives cold attach (${transport}): failed, GET 6, PATCH 0, cold requests 0`);
+      const targetPath = '/services/data/v62.0/sobjects/Test_Record__c/';
+      assert.deepEqual(server.seen.slice(before, after)
+        .map(request => `${request.method} ${request.path}`).sort(),
+      ['a00000000000001', 'a00000000000002', 'describe'].map(path => `GET ${targetPath}${path}`),
+      'Commit denial preserves the original Target Read and prevents dispatch');
+      assert.equal(live.error, 'ACTQL_E_ACCOUNT_DENIED');
+      console.log(`packed Effect Commit refusal survives cold attach (${transport}): failed, target GET 3, PATCH 0, cold requests 0`);
     }
   }
   if (effectCommitRefusalOnly || process.argv.length === 2) {
