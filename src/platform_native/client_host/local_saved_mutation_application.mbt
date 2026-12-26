@@ -27,12 +27,16 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
     }
     let requests = match
       registered_mutation_saved_requests(
-        self.codec.recovery, self.selection.resource, input, fund,
+        self.codec.recovery,
+        self.selection.resource,
+        input,
+        fund,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
     let rows = Array(capacity=input.rows.length())
+    let binding = self.approved_binding()
     for ordinal, row in input.rows {
       guard (input.current)() &&
         (
@@ -61,24 +65,21 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
         _ => return Err(CustodyLost)
       }
       let approved : @installed_effect.InstalledEffectApprovedRow = {
-        connector_id: self.connector_id,
-        site_scope: self.codec.site_scope,
-        origin: self.site.origin,
-        resource: self.selection.resource,
-        mapping_ref: self.selection.mapping_ref,
-        mapping_cid: self.selection.mapping_cid,
         value_wire,
         selector_wire,
         dispatch_key_cid: row.dispatch_key_cid,
         target_recovery_wire,
         saved_request_wire: Some(saved_wire),
       }
-      let delivery = match self.codec.prepare_delivery(approved, fund) {
+      let delivery = match
+        self.codec.prepare_delivery(binding, approved, fund) {
         Ok(value) => value
         Err(issue) => return Err(local_effect_declaration_issue(issue))
       }
-      guard delivery.recovery_wire == saved_wire &&
-        portable_saved_effect_http_request(self.site.origin, delivery.request)
+      guard portable_saved_effect_http_request(
+          self.site.origin,
+          delivery.request,
+        )
         is Ok((request, operation)) else {
         return Err(CustodyLost)
       }
@@ -137,8 +138,7 @@ fn registered_mutation_saved_requests(
         "version", "binding", "member", "requests",
       ])
       is Ok(fields) &&
-      epoch_text(fields, "version") ==
-      Some(recovery.envelope_version) &&
+      epoch_text(fields, "version") == Some(recovery.envelope_version) &&
       @decode.required(fields, "binding").bind(@decode.open_object)
       is Ok(binding) &&
       epoch_text(binding, "siteBindingCid") == Some(selected.binding_cid) &&

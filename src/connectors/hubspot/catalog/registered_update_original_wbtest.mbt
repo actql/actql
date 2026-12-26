@@ -50,39 +50,44 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
   let request_wire =
     #|{"logical":{"version":"actql-installed-hubspot-update-request/0.1","connectorId":"fixture","origin":"https://hubspot.invalid","portalId":"7","resource":"companies","mappingRef":"mapping","mappingCid":"mapping-cid","markerProperty":"marker","valueWire":"value","selectorWire":"target"},"logicalCid":"logical","requestTag":"key","requestCid":"request","body":"checked body"}
   let request = parse(request_wire)
-  let expected : @installed_effect.InstalledEffectApprovedRow = {
+  let binding : @installed_effect.InstalledEffectMutationBinding = {
     connector_id: "fixture",
-    site_scope: "7",
     origin: "https://hubspot.invalid",
-    resource: "companies",
-    mapping_ref: "mapping",
-    mapping_cid: "mapping-cid",
+    selection: {
+      resource: "companies",
+      mapping_ref: "mapping",
+      mapping_cid: "mapping-cid",
+    },
+  }
+  let expected : @installed_effect.InstalledEffectApprovedRow = {
     value_wire: "value",
     selector_wire: "target",
     dispatch_key_cid: "key",
     target_recovery_wire: None,
     saved_request_wire: None,
   }
-  let bound = bind_registered_update_request(selected, request, expected).unwrap()
+  let bound = bind_registered_update_request(
+    selected, request, binding, "7", expected,
+  ).unwrap()
   assert_eq(bound.logical_cid, "logical")
   assert_eq(bound.request_cid, "request")
   assert_eq(bound.body, "checked body")
   assert_true(
-    bind_registered_update_request(selected, request, {
+    bind_registered_update_request(selected, request, binding, "7", {
       ..expected,
       selector_wire: "other target",
     })
     is None,
   )
   assert_true(
-    bind_registered_update_request(selected, request, {
+    bind_registered_update_request(selected, request, binding, "7", {
       ..expected,
       value_wire: "other value",
     })
     is None,
   )
   assert_true(
-    bind_registered_update_request(selected, request, {
+    bind_registered_update_request(selected, request, binding, "7", {
       ..expected,
       dispatch_key_cid: "foreign key",
     })
@@ -105,13 +110,16 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
     [],
     mapping_limits(),
   ).unwrap()
-  let approved : @installed_effect.InstalledEffectApprovedRow = {
+  let binding : @installed_effect.InstalledEffectMutationBinding = {
     connector_id: "fixture",
-    site_scope: "7",
     origin: "https://hubspot.invalid",
-    resource: "companies",
-    mapping_ref: mapping.mapping_ref,
-    mapping_cid: mapping.mapping_cid,
+    selection: {
+      resource: "companies",
+      mapping_ref: mapping.mapping_ref,
+      mapping_cid: mapping.mapping_cid,
+    },
+  }
+  let approved : @installed_effect.InstalledEffectApprovedRow = {
     value_wire: "{\"name\":\"new value\"}",
     selector_wire: "\"9007199254740993\"",
     dispatch_key_cid: "sha256:" + "b".repeat(64),
@@ -126,6 +134,8 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
     prepare_registered_update_delivery(
       selected,
       mapping,
+      binding,
+      "7",
       row,
       write_limits(),
       request_limits(),
@@ -136,7 +146,9 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
   assert_eq(delivery.request.verb.name(), "POST")
   assert_eq(delivery.request.path, registered_update_mapping_path(selected))
   let wire = registered_update_test_cursor(delivery.recovery_wire)
-  let saved = bind_registered_update_request(selected, wire, approved).unwrap()
+  let saved = bind_registered_update_request(
+    selected, wire, binding, "7", approved,
+  ).unwrap()
   assert_eq(saved.request_cid, delivery.original.request_cid)
   assert_eq(saved.logical_cid, delivery.original.logical_cid)
   assert_eq(saved.body, @utf8.decode(delivery.request.body))
@@ -144,7 +156,6 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
   assert_true(
     saved.body.contains("\"marker\":\"" + approved.dispatch_key_cid + "\""),
   )
-  assert_true(deliver({ ..approved, mapping_cid: "foreign", }) is None)
   let response : @http.Response = {
     accepted: true,
     status: 200,

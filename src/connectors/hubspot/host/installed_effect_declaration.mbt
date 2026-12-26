@@ -331,9 +331,15 @@ pub fn installed_hubspot_update_delivery_codec(
       is Some(footprint) else {
       return Err(InvalidConfiguration)
     }
+    let binding : @installed_effect.InstalledEffectMutationBinding = {
+      connector_id: profile.connector_id,
+      origin,
+      selection,
+    }
     Ok({
       revision: "hubspot/0.1",
       site_scope: profile.portal_id,
+      binding,
       describe,
       target_read_recipes: [
         describe[0].recipe(),
@@ -406,12 +412,6 @@ pub fn installed_hubspot_update_delivery_codec(
         ],
       },
       prepare: (row, reserve) => {
-        guard row.resource == selection.resource &&
-          row.connector_id == profile.connector_id &&
-          row.origin == origin &&
-          row.site_scope == profile.portal_id else {
-          return Err(InvalidConfiguration)
-        }
         guard reserve(capacity.retained_bytes, capacity.execution_bytes) else {
           return Err(ConfigurationCapacity)
         }
@@ -419,6 +419,8 @@ pub fn installed_hubspot_update_delivery_codec(
           @catalog.prepare_registered_update_delivery(
             mapping.shape,
             mapping.execution,
+            binding,
+            profile.portal_id,
             row,
             body,
             request,

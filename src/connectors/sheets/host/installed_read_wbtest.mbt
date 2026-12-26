@@ -213,12 +213,6 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     selected,
   ).unwrap()
   let row : @installed_effect.InstalledEffectApprovedRow = {
-    connector_id: "sheet-book",
-    site_scope: "book",
-    origin: adoption.origin,
-    resource: selected.resource,
-    mapping_ref: selected.mapping_ref,
-    mapping_cid: selected.mapping_cid,
     value_wire: "{\"text\":\"=literal\",\"amount\":12}",
     selector_wire: "1",
     dispatch_key_cid: "sha256:" + "b".repeat(64),
@@ -228,7 +222,9 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
   let candidate = append
     .prepare_candidate(row.value_wire, row.selector_wire, (_, _) => true)
     .unwrap()
-  let delivery = append.prepare_delivery(row, (_, _) => true).unwrap()
+  let delivery = append
+    .prepare_delivery(append.binding, row, (_, _) => true)
+    .unwrap()
   assert_eq(delivery.original.logical_cid, candidate.logical_cid)
   assert_eq(delivery.original.request_cid, candidate.logical_cid)
   assert_eq(delivery.request.operation, "sheets:cells:append")
@@ -390,7 +386,6 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       (_, _) => true,
     ).unwrap()
     let command_ref = original_range.command.mapping_ref
-    let command_cid = original_range.command.mapping_cid
     assert_eq(original_range.declaration.view_bodies, range_base.view_bodies)
     assert_eq(
       command_ref,
@@ -432,18 +427,18 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     }
     let selected_row : @installed_effect.InstalledEffectApprovedRow = {
       ..row,
-      resource: "range_target",
-      mapping_ref: command_ref,
-      mapping_cid: command_cid,
       value_wire: value,
       selector_wire: reference.wire,
     }
     let candidate = codec
       .prepare_candidate(value, reference.wire, (_, _) => true)
       .unwrap()
-    let request = codec.prepare_delivery(selected_row, (_, _) => true).unwrap()
+    let request = codec
+      .prepare_delivery(codec.binding, selected_row, (_, _) => true)
+      .unwrap()
     let recovered = codec
       .prepare_delivery(
+        codec.binding,
         { ..selected_row, saved_request_wire: Some(request.recovery_wire), },
         (_, _) => true,
       )
@@ -457,7 +452,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       is Err(InvalidConfiguration),
     )
     assert_true(
-      codec.prepare_delivery(selected_row, (_, _) => false)
+      codec.prepare_delivery(codec.binding, selected_row, (_, _) => false)
       is Err(ConfigurationCapacity),
     )
     let expected_result : Map[String, Json] = Map([

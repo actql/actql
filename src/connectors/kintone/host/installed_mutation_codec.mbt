@@ -91,6 +91,11 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
   Ok({
     revision: "kintone/0.1",
     site_scope: profile.app_id,
+    binding: {
+      connector_id: profile.connector_id,
+      origin: self.origin,
+      selection,
+    },
     describe: [],
     target_read_recipes: [form_recipe, target_recipe, form_recipe],
     recovery: {
@@ -146,14 +151,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
       Ok({ logical_cid, footprint, checks: [form_read, target, form_read], })
     },
     prepare: (row, fund) => {
-      guard row.connector_id == profile.connector_id &&
-        row.site_scope == profile.app_id &&
-        row.origin == self.origin &&
-        row.resource == selection.resource &&
-        row.mapping_ref == selection.mapping_ref &&
-        row.mapping_cid == selection.mapping_cid &&
-        @publication.valid_contract_cid(row.dispatch_key_cid) &&
-        row.target_recovery_wire is Some(observed) else {
+      guard row.target_recovery_wire is Some(observed) else {
         return Err(InvalidConfiguration)
       }
       guard fund(
@@ -180,10 +178,6 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
         return Err(InvalidConfiguration)
       }
       let recovery_wire = row.dispatch_key_cid + "/" + request_cid
-      guard row.saved_request_wire is None ||
-        row.saved_request_wire == Some(recovery_wire) else {
-        return Err(InvalidConfiguration)
-      }
       let body = @utf8.decode(request.body) catch {
         _ => return Err(InvalidConfiguration)
       }

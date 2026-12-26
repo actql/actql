@@ -20,7 +20,7 @@ pub fn account_details_http_read_path() -> String
 
 pub fn account_initialization_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn bind_registered_update_request(@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledEffectApprovedRow) -> @installed_effect.InstalledEffectBoundRow?
+pub fn bind_registered_update_request(@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledEffectMutationBinding, String, @installed_effect.InstalledEffectApprovedRow) -> @installed_effect.InstalledEffectBoundRow?
 
 pub fn check_installed_update_publication(@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, String, @decode_core.Cursor) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
@@ -94,7 +94,7 @@ pub fn prepare_record_request_marker(PropertyCatalog, String, String, WriteBodyL
 
 pub fn prepare_record_target(PropertyCatalog, String, Bytes, WriteBodyLimits) -> Result[RecordTarget, RecordRequestIssue]
 
-pub fn prepare_registered_update_delivery(@installed_effect.InstalledLinkedEffectMapping, ExecutionMapping, @installed_effect.InstalledEffectApprovedRow, WriteBodyLimits, RecordRequestLimits, @source_value.ParseLimits) -> @installed_effect.InstalledEffectMutationDelivery?
+pub fn prepare_registered_update_delivery(@installed_effect.InstalledLinkedEffectMapping, ExecutionMapping, @installed_effect.InstalledEffectMutationBinding, String, @installed_effect.InstalledEffectApprovedRow, WriteBodyLimits, RecordRequestLimits, @source_value.ParseLimits) -> @installed_effect.InstalledEffectMutationDelivery?
 
 pub fn prepare_write_body(PropertyCatalog, Array[String], Bytes, WriteBodyLimits) -> Result[WriteBody, WriteBodyIssue]
 

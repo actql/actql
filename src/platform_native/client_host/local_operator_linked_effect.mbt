@@ -155,6 +155,15 @@ fn bind_registered_linked_requests(
   }
   guard fund(retained, retained) else { return Err(ConfigurationLimit) }
   let site = linked.original_site
+  let binding : @installed_effect.InstalledEffectMutationBinding = {
+    connector_id: linked.connector_id,
+    origin: site.origin,
+    selection: {
+      resource,
+      mapping_ref: saved.mapping,
+      mapping_cid: saved.mapping_cid,
+    },
+  }
   let bound = Array(capacity=rows.length())
   for ordinal, row in rows {
     guard row.guard_version_cid is Some(_) &&
@@ -181,13 +190,7 @@ fn bind_registered_linked_requests(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    guard (mutation.bind_row)(mapping, cursor, {
-        connector_id: linked.connector_id,
-        site_scope: linked.site_scope,
-        origin: site.origin,
-        resource,
-        mapping_ref: saved.mapping,
-        mapping_cid: saved.mapping_cid,
+    guard (mutation.bind_row)(mapping, cursor, binding, linked.site_scope, {
         value_wire,
         selector_wire,
         dispatch_key_cid: row.dispatch_key_cid,

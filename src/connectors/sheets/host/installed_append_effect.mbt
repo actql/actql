@@ -119,6 +119,7 @@ pub fn installed_sheets_append_codec(
   Ok({
     revision: "sheets/0.1",
     site_scope: spreadsheet_id,
+    binding: { connector_id, origin, selection, },
     describe: [describe],
     target_read_recipes: [],
     recovery: {
@@ -148,15 +149,6 @@ pub fn installed_sheets_append_codec(
       })
     },
     prepare: (row, reserve) => {
-      guard row.connector_id == connector_id &&
-        row.site_scope == spreadsheet_id &&
-        row.origin == origin &&
-        row.resource == selection.resource &&
-        row.mapping_ref == selection.mapping_ref &&
-        row.mapping_cid == selection.mapping_cid &&
-        @publication.valid_contract_cid(row.dispatch_key_cid) else {
-        return Err(InvalidConfiguration)
-      }
       prepare(row.value_wire, reserve).map(pair => {
         let (body, cid) = pair
         {
@@ -265,7 +257,11 @@ pub fn restore_installed_sheets_append(
   }
   let publication = match
     read_installed_sheets_effect_publication(
-      wire, connector_id, site.origin, site.fields, fund,
+      wire,
+      connector_id,
+      site.origin,
+      site.fields,
+      fund,
     ) {
     Ok(publication) => publication
     Err(issue) => return Err(issue)

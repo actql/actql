@@ -185,6 +185,7 @@ fn NativeRegisteredMutationCapture::seal_recovery(
   guard self.rows.length() == keys.length() else { raise RequestUnavailable }
   let original = self.plan.original
   let limits = native_checkpoint_limits()
+  let binding = original.approved_binding()
   let requests = Array(capacity=keys.length())
   let recovery_bytes = Int32::min(
     limits.max_wire_bytes,
@@ -193,19 +194,14 @@ fn NativeRegisteredMutationCapture::seal_recovery(
   let mut remaining = recovery_bytes
   for index, row in self.rows {
     let approved : @installed_effect.InstalledEffectApprovedRow = {
-      connector_id: original.connector_id,
-      site_scope: original.codec.site_scope,
-      origin: original.site.origin,
-      resource: original.selection.resource,
-      mapping_ref: original.selection.mapping_ref,
-      mapping_cid: original.selection.mapping_cid,
       value_wire: row.value,
       selector_wire: row.selector,
       dispatch_key_cid: @effect.effect_dispatch_key_cid(keys[index]),
       target_recovery_wire: row.target_recovery_wire,
       saved_request_wire: None,
     }
-    guard original.codec.prepare_delivery(approved, fund) is Ok(delivery) &&
+    guard original.codec.prepare_delivery(binding, approved, fund)
+      is Ok(delivery) &&
       delivery.original.logical_cid == row.logical_cid &&
       @scalar.admit_utf8_length(delivery.recovery_wire, remaining) is Ok(bytes) else {
       raise RequestUnavailable

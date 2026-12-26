@@ -75,7 +75,7 @@ pub struct InstalledLinkedPublicationMutation {
   mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
   recovery_kind : String
   recovery_rows : (@decode_core.Cursor, String, String, Int32) -> @decode_core.Cursor?
-  bind_row : (@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledEffectApprovedRow) -> @installed_effect.InstalledEffectBoundRow?
+  bind_row : (@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledEffectMutationBinding, String, @installed_effect.InstalledEffectApprovedRow) -> @installed_effect.InstalledEffectBoundRow?
   transports : (String, String, String, @connector_io.CredentialRequestHeaders?, @connector_io.CredentialResponseHeaderNames?) -> Bool
   declaration : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
   delivery : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, @installed_effect.InstalledEffectMappingSelection, Int32, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]

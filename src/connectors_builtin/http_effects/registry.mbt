@@ -97,6 +97,8 @@ pub struct InstalledLinkedPublicationMutation {
   bind_row : (
     @installed_effect.InstalledLinkedEffectMapping,
     @decode.Cursor,
+    @installed_effect.InstalledEffectMutationBinding,
+    String,
     @installed_effect.InstalledEffectApprovedRow,
   ) -> @installed_effect.InstalledEffectBoundRow?
   transports : (

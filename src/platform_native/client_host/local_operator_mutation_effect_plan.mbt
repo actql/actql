@@ -11,6 +11,17 @@ priv struct NativeRegisteredMutationOriginal {
 }
 
 ///|
+fn NativeRegisteredMutationOriginal::approved_binding(
+  self : Self,
+) -> @installed_effect.InstalledEffectMutationBinding {
+  {
+    connector_id: self.connector_id,
+    origin: self.site.origin,
+    selection: self.selection,
+  }
+}
+
+///|
 pub(all) enum NativeRegisteredEffectPlan {
   Create(NativeRegisteredCreatePlan)
   Mutation(NativeRegisteredMutationPlan)

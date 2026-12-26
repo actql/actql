@@ -1,11 +1,5 @@
 ///|
 pub(all) struct InstalledEffectApprovedRow {
-  connector_id : String
-  site_scope : String
-  origin : String
-  resource : String
-  mapping_ref : String
-  mapping_cid : String
   // A Delete has no intended value and uses an empty wire.
   value_wire : String
   selector_wire : String
@@ -32,10 +26,20 @@ pub(all) struct InstalledEffectMutationDelivery {
 }
 
 ///|
+#derive(Eq)
 pub(all) struct InstalledEffectMappingSelection {
   resource : String
   mapping_ref : String
   mapping_cid : String
+}
+
+///|
+/// The Site and checked contract are selected once for the entire member.
+#derive(Eq)
+pub(all) struct InstalledEffectMutationBinding {
+  connector_id : String
+  origin : String
+  selection : InstalledEffectMappingSelection
 }
 
 ///|
@@ -108,6 +112,7 @@ pub(all) struct InstalledEffectMutationCandidate {
 pub(all) struct InstalledEffectMutationCodec {
   revision : String
   site_scope : String
+  binding : InstalledEffectMutationBinding
   describe : FixedArray[InstalledEffectMutationRead]
   target_read_recipes : FixedArray[InstalledEffectMutationReadRecipe]
   recovery : InstalledEffectMutationRecovery
@@ -170,15 +175,23 @@ pub fn InstalledEffectMutationCodec::prepare_candidate(
 /// select a different write operation for an absent target on the same row.
 pub fn InstalledEffectMutationCodec::prepare_delivery(
   self : Self,
+  binding : InstalledEffectMutationBinding,
   row : InstalledEffectApprovedRow,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   InstalledEffectMutationDelivery,
   InstalledHttpEffectDeclarationIssue,
 ] {
+  guard self.binding == binding &&
+    @publication.valid_contract_cid(row.dispatch_key_cid) else {
+    return Err(InvalidConfiguration)
+  }
   (self.prepare)(row, fund).bind(delivery => {
     let request = delivery.request
-    guard self.recipe.writes
+    guard row.saved_request_wire.map_or(true, wire => {
+        wire == delivery.recovery_wire
+      }) &&
+      self.recipe.writes
       .iter()
       .any(write => {
         write.operation == request.operation &&

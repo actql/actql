@@ -91,6 +91,7 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
   Ok({
     revision: "gcs/0.1",
     site_scope: scope,
+    binding: { connector_id, origin: gcs_source_origin, selection, },
     describe: [],
     target_read_recipes: [read],
     recovery: {
@@ -141,14 +142,7 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
       Ok({ logical_cid, footprint, checks: [check], })
     },
     prepare: (row, fund) => {
-      guard row.connector_id == connector_id &&
-        row.site_scope == scope &&
-        row.origin == gcs_source_origin &&
-        row.resource == resource &&
-        row.mapping_ref == selection.mapping_ref &&
-        row.mapping_cid == selection.mapping_cid &&
-        mutation_cid(row.dispatch_key_cid) &&
-        row.target_recovery_wire is Some(original) else {
+      guard row.target_recovery_wire is Some(original) else {
         return Err(InvalidConfiguration)
       }
       guard fund(restore.retained_bytes, restore.execution_bytes) else {
@@ -164,10 +158,6 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
         write.cid +
         "/" +
         write.original.response_sha256
-      guard row.saved_request_wire is None ||
-        row.saved_request_wire == Some(recovery_wire) else {
-        return Err(InvalidConfiguration)
-      }
       Ok({
         original: { logical_cid, request_cid: write.cid, body: write.body, },
         recovery_wire,

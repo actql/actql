@@ -161,6 +161,8 @@ pub fn registered_update_recovery_rows(
 pub fn bind_registered_update_request(
   mapping : @installed_effect.InstalledLinkedEffectMapping,
   request : @decode.Cursor,
+  binding : @installed_effect.InstalledEffectMutationBinding,
+  site_scope : String,
   approved : @installed_effect.InstalledEffectApprovedRow,
 ) -> @installed_effect.InstalledEffectBoundRow? {
   guard @decode.closed_object(request, [
@@ -181,12 +183,15 @@ pub fn bind_registered_update_request(
     is Ok(logical) &&
     installed_update_text(logical, "version") ==
     Some("actql-installed-hubspot-update-request/0.1") &&
-    installed_update_text(logical, "connectorId") == Some(approved.connector_id) &&
-    installed_update_text(logical, "origin") == Some(approved.origin) &&
-    installed_update_text(logical, "portalId") == Some(approved.site_scope) &&
-    installed_update_text(logical, "resource") == Some(approved.resource) &&
-    installed_update_text(logical, "mappingRef") == Some(approved.mapping_ref) &&
-    installed_update_text(logical, "mappingCid") == Some(approved.mapping_cid) &&
+    installed_update_text(logical, "connectorId") == Some(binding.connector_id) &&
+    installed_update_text(logical, "origin") == Some(binding.origin) &&
+    installed_update_text(logical, "portalId") == Some(site_scope) &&
+    installed_update_text(logical, "resource") ==
+    Some(binding.selection.resource) &&
+    installed_update_text(logical, "mappingRef") ==
+    Some(binding.selection.mapping_ref) &&
+    installed_update_text(logical, "mappingCid") ==
+    Some(binding.selection.mapping_cid) &&
     installed_update_text(logical, "markerProperty") ==
     Some(mapping.marker_field) &&
     installed_update_text(logical, "valueWire") == Some(approved.value_wire) &&
@@ -204,16 +209,15 @@ pub fn bind_registered_update_request(
 pub fn prepare_registered_update_delivery(
   mapping : @installed_effect.InstalledLinkedEffectMapping,
   execution : ExecutionMapping,
+  binding : @installed_effect.InstalledEffectMutationBinding,
+  site_scope : String,
   row : @installed_effect.InstalledEffectApprovedRow,
   body_limits : WriteBodyLimits,
   request_limits : RecordRequestLimits,
   response_limits : @source.ParseLimits,
 ) -> @installed_effect.InstalledEffectMutationDelivery? {
   guard execution.operation is Update &&
-    execution.mapping_ref == row.mapping_ref &&
-    execution.mapping_cid == row.mapping_cid &&
-    execution.catalog.object_type == mapping.resource_type &&
-    mapping_cid_valid(row.dispatch_key_cid) else {
+    execution.catalog.object_type == mapping.resource_type else {
     return None
   }
   let catalog = execution.catalog
@@ -243,14 +247,10 @@ pub fn prepare_registered_update_delivery(
   }
   let logical = registered_update_logical_value(
     mapping,
-    {
-      resource: row.resource,
-      mapping_ref: row.mapping_ref,
-      mapping_cid: row.mapping_cid,
-    },
-    row.connector_id,
-    row.origin,
-    row.site_scope,
+    binding.selection,
+    binding.connector_id,
+    binding.origin,
+    site_scope,
     row.value_wire,
     row.selector_wire,
   )

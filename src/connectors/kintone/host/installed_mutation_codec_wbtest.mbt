@@ -110,22 +110,19 @@ test "installed Kintone mutations bind the adopted Form and retain exact conditi
       fail("missing target original")
     }
     let approved : @installed_effect.InstalledEffectApprovedRow = {
-      connector_id: "kintone",
-      site_scope: "12",
-      origin: adoption.origin,
-      resource,
-      mapping_ref: selection.mapping_ref,
-      mapping_cid: selection.mapping_cid,
       value_wire: value,
       selector_wire: selector,
       dispatch_key_cid: "sha256:" + "b".repeat(64),
       target_recovery_wire: Some(target),
       saved_request_wire: None,
     }
-    let delivery = codec.prepare_delivery(approved, fund).unwrap()
+    let delivery = codec
+      .prepare_delivery(codec.binding, approved, fund)
+      .unwrap()
     let cold = open(selection).unwrap().mutation_codec().unwrap()
     let restored = cold
       .prepare_delivery(
+        codec.binding,
         { ..approved, saved_request_wire: Some(delivery.recovery_wire), },
         fund,
       )
@@ -136,7 +133,11 @@ test "installed Kintone mutations bind the adopted Form and retain exact conditi
     assert_true(restored.original.body.contains("9007199254740994"))
     assert_eq(restored.request.path, "/k/guest/5/v1/records.json")
     assert_true(
-      cold.prepare_delivery({ ..approved, target_recovery_wire: None, }, fund)
+      cold.prepare_delivery(
+        codec.binding,
+        { ..approved, target_recovery_wire: None, },
+        fund,
+      )
       is Err(InvalidConfiguration),
     )
     if kind == "upsert" {
@@ -150,11 +151,12 @@ test "installed Kintone mutations bind the adopted Form and retain exact conditi
       }
       let insert = { ..approved, target_recovery_wire: Some(target), }
       assert_eq(
-        cold.prepare_delivery(insert, fund).unwrap().request.operation,
+        cold.prepare_delivery(codec.binding, insert, fund).unwrap().request.operation,
         "kintone:records:create",
       )
       assert_true(
         cold.prepare_delivery(
+          codec.binding,
           { ..insert, saved_request_wire: Some(delivery.recovery_wire), },
           fund,
         )

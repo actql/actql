@@ -148,6 +148,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
   Ok({
     revision: connector_revision,
     site_scope: binding.org_id,
+    binding: { connector_id, origin: site.origin, selection, },
     describe: [describe],
     target_read_recipes: checks,
     recipe: {
@@ -230,15 +231,6 @@ fn SalesforceEffectPublication::write_mutation_codec(
       })
     },
     prepare: (row, reserve) => {
-      guard row.connector_id == connector_id &&
-        row.origin == site.origin &&
-        row.site_scope == binding.org_id &&
-        row.resource == resource &&
-        row.mapping_ref == selection.mapping_ref &&
-        row.mapping_cid == selection.mapping_cid &&
-        @publication.valid_contract_cid(row.dispatch_key_cid) else {
-        return Err(InvalidConfiguration)
-      }
       prepare(row.value_wire, row.selector_wire, reserve).map(planned => {
         original: {
           logical_cid: planned.request_cid,
