@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import type {Server} from 'node:http';
 import {connect} from '../../packages/sdk/index.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
+import {createFixtureClientHttpHandler} from './fixtures/client-http-preparation.fixture.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -16,7 +16,7 @@ import {cid, ref, legacyState, paused as fixturePaused} from '../../scripts/fixt
 type Installation = Parameters<typeof installClientRunInspect<object, object | undefined, object | undefined, typeof legacyState>>[0];
 type InspectRequest = Parameters<Installation['authorize']>[0];
 type Original = ReturnType<Installation['lookupOriginal']>;
-type HostOptions = Parameters<typeof createClientHttpHandler>[0];
+type HostOptions = Parameters<typeof createFixtureClientHttpHandler>[0];
 
 const view = () => ({version: 'actql-run-view/0.1', run_ref: structuredClone(ref),
   run_state: {version: 'actql-controlled-run-state/0.1',
@@ -324,7 +324,7 @@ for (const transport of ['local', 'http-loopback']) {
         },
       });
     } else {
-      const activeServer = createServer(createClientHttpHandler({...operations,
+      const activeServer = createServer(createFixtureClientHttpHandler({...operations,
         authenticate: () => 'inspect-test', loopbackHttp: true,
         prepareRequest(operation, body) {
           assert(operation === 'connect' || operation === 'attach' || operation === 'inspect-run');

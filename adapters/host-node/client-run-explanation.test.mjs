@@ -8,7 +8,7 @@ import {createServer, request as sendRequest} from 'node:http';
 import {clientProgramSameSavedRunExplanationOriginal as sameExplanationOriginal} from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installClientRunExplanation} from './client-run-explanation.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
+import {createFixtureClientHttpHandler} from './fixtures/client-http-preparation.fixture.mjs';
 import {runExplanation, explanationFacts} from '../../scripts/fixtures/explanation-facts-vectors.mjs';
 const connection = Object.freeze({mode: 'local', owner: 'local',
   consentRefs: Object.freeze([]), runners: Object.freeze([])});
@@ -182,10 +182,10 @@ function responseFixture() {
 }
 function httpRead(f, response, operation = 'run-explanation') {
   const {principalId, ...body} = request(), events = [];
-  const input = Readable.from([Buffer.from(JSON.stringify(body))]);
+  const input = Readable.from([Buffer.from(JSON.stringify(body))], {objectMode: false});
   Object.assign(input, {method: 'POST', url: '/actql/client/0.1/' + operation,
     headers: {'content-type': 'application/json'}});
-  const handler = createClientHttpHandler({authenticate: () => principalId,
+  const handler = createFixtureClientHttpHandler({authenticate: () => principalId,
     authorizeConnection: () => true, runExplanation: f.handler,
     runExplanationContext: f.handler,
     prepareRequest: (selectedOperation, original) => {
@@ -228,7 +228,7 @@ test('HTTP explanation ingress uses actual native response completion before ret
     assert.equal(cause, undefined); assert.equal(response.writableFinished, true);
     f.held.delete(input);
   }}});
-  const handler = createClientHttpHandler({authenticate: () => 'original-caller',
+  const handler = createFixtureClientHttpHandler({authenticate: () => 'original-caller',
     authorizeConnection: () => true, runExplanation: f.handler,
     prepareRequest: (_operation, original) => ({body: original, bindRequest() {}, beforeReply() {},
       finish(terminal) {assert.equal(terminal, 'returned'); assert.equal(f.held.size, 0); finished = true;}})});

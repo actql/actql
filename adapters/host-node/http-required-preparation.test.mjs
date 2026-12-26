@@ -11,8 +11,10 @@ test('HTTP ingress requires Request preparation before installing a handler', ()
   };
   // Missing preparation cannot select an unprepared dispatch route. The
   // rejection is installation failure, not a submitted operation outcome.
-  assert.throws(() => createClientHttpHandler(installation),
-    {name: 'TypeError', message: 'InvalidClientHostInstallation'});
+  for (const options of [installation, {...installation, prepareRequest() {calls++;}}]) {
+    assert.throws(() => createClientHttpHandler(options),
+      {name: 'TypeError', message: 'InvalidClientHostInstallation'});
+  }
   assert.equal(calls, 0);
 });
 

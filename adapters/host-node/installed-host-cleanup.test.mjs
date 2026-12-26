@@ -135,9 +135,10 @@ test('first Remote Host close joins the original post-EOF Request and Store FD',
     };
     syncBuiltinESMExports();
 
-    const {bindRemoteHttpTransport, createClientHttpHandler} = await import('./client-http.mjs');
+    const {bindRemoteHttpTransport} = await import('./client-http.mjs');
+    const {createFixtureClientHttpHandler} = await import('./fixtures/client-http-preparation.fixture.mjs');
     const {host: runtime} = await loadInstalledNodeHostAbi();
-    const handler = createClientHttpHandler({
+    const handler = createFixtureClientHttpHandler({
       authenticate: () => 'owner', loopbackHttp: true,
       authorizeConnection: () => true,
       async deliverResult(_request, sink) {

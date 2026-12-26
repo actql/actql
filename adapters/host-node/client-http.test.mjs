@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createClientHttpHandler} from './client-http.mjs';
+import {createFixtureClientHttpHandler} from './fixtures/client-http-preparation.fixture.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {createDiagnosticObserver, diagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
@@ -45,7 +45,7 @@ async function withServer(handler, run) {
 }
 
 test('HTTP Check rejects unpaired source surrogates before authorization or dispatch', async () => {
-  const handler = createClientHttpHandler({
+  const handler = createFixtureClientHttpHandler({
     authenticate: () => 'principal',
     authorizeConnection() { assert.fail('Invalid source must not be authorized'); },
     prepareRequest() { assert.fail('Invalid source must not be prepared'); },
@@ -106,7 +106,7 @@ test('closing one diagnostic owner does not poison a later installation',
 
 test('installed preparation cannot disappear before Run acceptance', async () => {
   let preparations = 0, admissions = 0;
-  const handler = createClientHttpHandler({
+  const handler = createFixtureClientHttpHandler({
     authenticate: () => 'principal-a', authorizeConnection: () => true,
     prepareRequest(operation) {
       assert.equal(operation, 'submit-intent');
@@ -158,7 +158,7 @@ test('installed preparation cannot disappear before Run acceptance', async () =>
 test('HTTP Request preparation retains the original through aliases and finishes after dispatch', async () => {
   const events = [];
   let original, derived;
-  const handler = createClientHttpHandler({
+  const handler = createFixtureClientHttpHandler({
     authenticate() {events.push('authenticate'); return 'original-principal';},
     authorizeConnection() {events.push('authorize'); return true;},
     async prepareRequest(operation, request) {
@@ -194,7 +194,7 @@ test('HTTP Request preparation retains the original through aliases and finishes
 
 test('HTTP Request preparation failure cannot dispatch or become a known refusal', async () => {
   let dispatches = 0;
-  const handler = createClientHttpHandler({authenticate: () => 'principal',
+  const handler = createFixtureClientHttpHandler({authenticate: () => 'principal',
     authorizeConnection: () => true,
     prepareRequest() {throw new TypeError('OriginalPreparationFailure');},
     observeRun() {dispatches++; return state;},
@@ -216,7 +216,7 @@ test('HTTP Request preparation failure cannot dispatch or become a known refusal
 
 test('selected HTTP Request preparation cannot fall back after an absent carrier', async () => {
   let dispatches = 0;
-  const handler = createClientHttpHandler({authenticate: () => 'principal',
+  const handler = createFixtureClientHttpHandler({authenticate: () => 'principal',
     authorizeConnection: () => true, prepareRequest() {},
     observeRun() {dispatches++; return state;},
   });
@@ -242,7 +242,7 @@ test('HTTP read response close releases its original Request when end callback i
     let handlerSettled = false, originalEndCallback;
     let responseClosed;
     const closed = new Promise(resolve => { responseClosed = resolve; });
-    const handler = createClientHttpHandler({
+    const handler = createFixtureClientHttpHandler({
       authenticate: () => 'principal', authorizeConnection: () => true,
       prepareRequest(operation, original) {
         assert.equal(operation, 'read');
@@ -307,7 +307,7 @@ async function httpReadSettlement(mode, edge = 'end') {
   const acknowledgements = [];
   let ended;
   const handlerEnded = new Promise(resolve => { ended = resolve; });
-  const handler = createClientHttpHandler({
+  const handler = createFixtureClientHttpHandler({
     authenticate: () => 'principal', authorizeConnection: () => true,
     prepareRequest(_operation, original) {
       return {body: original, bindRequest() {}, beforeReply() {},
@@ -416,7 +416,7 @@ test('HTTP Result bind failure prevents service entry and finishes only its orig
     const primary = new Error('OriginalResultRequestBindFailure');
     const terminals = [];
     let services = 0, binds = 0;
-    const handler = createClientHttpHandler({
+    const handler = createFixtureClientHttpHandler({
       authenticate: () => 'original-principal', authorizeConnection: () => true,
       prepareRequest(_operation, body) {
         return {body, beforeReply() {assert.fail('Failed bind cannot publish');},

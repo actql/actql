@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import type {TestContext} from 'node:test';
 import type {ClientHostOperation, WireConnection, WireRunRef} from '../../../packages/client-wire/index.js';
-import {createClientHttpHandler} from '../client-http.mjs';
+import {createFixtureClientHttpHandler} from './client-http-preparation.fixture.mjs';
 
 export async function workspaceHttpRequests(t: TestContext, mapping: 'absent' | 'mismatched' | 'failed' | 'matching') {
   const authenticated: string[] = [];
   const mapped: string[] = [];
   const authorized: {operation: ClientHostOperation; connection: WireConnection; principalId: string; ref?: WireRunRef}[] = [];
   let prepared = 0;
-  const server = createServer(createClientHttpHandler({
+  const server = createServer(createFixtureClientHttpHandler({
     loopbackHttp: true,
     authenticate(credential) {
       authenticated.push(credential ?? '');

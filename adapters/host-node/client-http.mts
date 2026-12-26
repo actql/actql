@@ -1,7 +1,7 @@
 // Client-Host HTTP ingress. Authentication and connection consent are installed
 // by the Host; Run meaning and read admission stay with the existing services.
 import {
-  finishResponse, mayReply, readBoundedRequest, startResponse, writeResponse,
+  finishResponse, mayReply, startResponse, writeResponse,
 } from '../host-common/http-server-operations.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
@@ -114,12 +114,9 @@ type HttpInstallation = HandlerPorts & Readonly<{
   maxRequestBytes?: number;
   observeOperation?: InstalledOperationObservation;
   loopbackHttp?: boolean;
-}> & (
-  Readonly<{beforeBody(operation: ClientHostOperation, limit: number, signal: AbortSignal):
-    BodyLifetime | PromiseLike<BodyLifetime>; prepareRequest?: never}> |
-  Readonly<{beforeBody?: never; prepareRequest(operation: ClientHostOperation, request: RequestFields):
-    RequestLifetime | PromiseLike<RequestLifetime>}>
-);
+  beforeBody(operation: ClientHostOperation, limit: number, signal: AbortSignal):
+    BodyLifetime | PromiseLike<BodyLifetime>;
+}>;
 
 const operations = new Set<ClientHostOperation>(clientHostOperations.filter(operation => operation !== 'submit'));
 
@@ -149,15 +146,6 @@ function invalid(code: string): never {
   const error = new Error(code) as Error & {code: string};
   error.code = code;
   throw error;
-}
-
-async function boundedJson(request: IncomingMessage, maxBytes: number): Promise<unknown> {
-  const bytes = await readBoundedRequest(request, maxBytes,
-    () => invalid('ClientRequestTooLarge'), false);
-  try {
-    return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
-  }
-  catch { invalid('InvalidClientRequest'); }
 }
 
 // Own bounded copies only. IncomingMessage/socket producer allocations remain
@@ -304,12 +292,12 @@ export function createClientHttpHandler({
   resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
   maxRequestBytes = 65536, observe, observeOperation, loopbackHttp = false,
-  prepareRequest, beforeBody,
+  beforeBody,
 }: HttpInstallation) {
   if (typeof authenticate !== 'function' ||
       typeof authorizeConnection !== 'function' ||
       typeof loopbackHttp !== 'boolean' ||
-      (prepareRequest === undefined && beforeBody === undefined) ||
+      typeof beforeBody !== 'function' ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0) {
     throw new TypeError('InvalidClientHostInstallation');
   }
@@ -340,22 +328,19 @@ export function createClientHttpHandler({
       if (typeof principal !== 'string' || principal.length === 0) {
         invalid('ClientAuthenticationDenied');
       }
-      if (beforeBody !== undefined) {
-        const bodyAttempt = observationAttempt(response);
-        try {
-          const original = await beforeBody(operation, maxRequestBytes, bodyAttempt.signal);
-          bodyLifetime = {
-            beforeRead: original.beforeRead.bind(original),
-            beforeJson: original.beforeJson.bind(original),
-            prepareRequest: original.prepareRequest.bind(original),
-            finish: original.finish.bind(original),
-          };
-        } finally {
-          bodyAttempt.release();
-        }
+      const bodyAttempt = observationAttempt(response);
+      try {
+        const original = await beforeBody(operation, maxRequestBytes, bodyAttempt.signal);
+        bodyLifetime = {
+          beforeRead: original.beforeRead.bind(original),
+          beforeJson: original.beforeJson.bind(original),
+          prepareRequest: original.prepareRequest.bind(original),
+          finish: original.finish.bind(original),
+        };
+      } finally {
+        bodyAttempt.release();
       }
-      const decoded = bodyLifetime === undefined ? await boundedJson(request, maxRequestBytes)
-        : await preparedJson(request, maxRequestBytes, bodyLifetime);
+      const decoded = await preparedJson(request, maxRequestBytes, bodyLifetime);
       const prepared = prepareClientHostRequest(operation, decoded);
       if (prepared === undefined) invalid('InvalidClientRequest');
       const {body, connection} = prepared as Readonly<{body: RoutedBody; connection: WireConnection}>;
@@ -401,8 +386,7 @@ export function createClientHttpHandler({
         ...Object.fromEntries(Object.entries(body)
           .filter(([key]) => key !== 'connection' && key !== 'ref')),
         ...(ref === undefined ? {} : {ref})});
-      requestLifetime = bodyLifetime === undefined ? await prepareRequest!(operation, originalRequest)
-        : await bodyLifetime.prepareRequest(originalRequest);
+      requestLifetime = await bodyLifetime.prepareRequest(originalRequest);
       const admittedRequest = requestLifetime.body;
       const invoke = async (handler: HandlerPorts[keyof HandlerPorts] | DispatchedHandler,
         signal?: AbortSignal, preparedProgram?: unknown, consume?: ReplyConsumer) => {

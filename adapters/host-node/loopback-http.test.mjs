@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createServer, request} from 'node:http';
 import {Server, Socket} from 'node:net';
 import {isLoopbackSocketAddress, isLoopbackHttpRequest} from './loopback-http.mjs';
-import {createClientHttpHandler} from './client-http.mjs';
+import {createFixtureClientHttpHandler} from './fixtures/client-http-preparation.fixture.mjs';
 
 test('loopback addresses exclude wildcard, mapped, named and malformed alternatives', () => {
   for (const value of ['127.0.0.1', '127.20.30.40', '127.255.255.255', '::1']) {
@@ -45,7 +45,7 @@ test('untrusted physical ingress is refused before auth despite spoofed local he
   let observedBind;
   Server.prototype.address = function() {return this === server ? observedBind : address.call(this);};
   let authentication = 0, authorization = 0, workspace = 0, preparation = 0;
-  const handler = createClientHttpHandler({loopbackHttp: true,
+  const handler = createFixtureClientHttpHandler({loopbackHttp: true,
     authenticate() {authentication++; return 'owner';},
     authorizeConnection() {authorization++; return true;},
     workspaceForPrincipal() {workspace++; return 'workspace';},
