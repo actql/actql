@@ -33,6 +33,8 @@ pub(all) struct InstalledEffectApprovedRow {
   value_wire : String
   selector_wire : String
   dispatch_key_cid : String
+  target_recovery_wire : String?
+  saved_request_wire : String?
 }
 
 pub(all) struct InstalledEffectBoundRow {
@@ -64,6 +66,7 @@ pub(all) struct InstalledEffectMutationCodec {
   recipe : InstalledEffectMutationRecipe
 }
 pub fn InstalledEffectMutationCodec::prepare_candidate(Self, String, String, (Int64, Int64) -> Bool) -> Result[InstalledEffectMutationCandidate, InstalledHttpEffectDeclarationIssue]
+pub fn InstalledEffectMutationCodec::prepare_delivery(Self, InstalledEffectApprovedRow, (Int64, Int64) -> Bool) -> Result[InstalledEffectMutationDelivery, InstalledHttpEffectDeclarationIssue]
 
 pub(all) struct InstalledEffectMutationDelivery {
   original : InstalledEffectBoundRow
@@ -97,9 +100,7 @@ pub(all) struct InstalledEffectMutationRecipe {
   request : @execution_relation.ExecutionCapacity
   finalization : @execution_relation.ExecutionCapacity
   target : @execution_relation.ExecutionCapacity
-  response : @execution_relation.ExecutionCapacity
-  max_request_bytes : Int32
-  max_response_bytes : Int32
+  writes : FixedArray[InstalledEffectMutationWriteRecipe]
 }
 
 pub(all) struct InstalledEffectMutationRecovery {
@@ -111,10 +112,18 @@ pub(all) struct InstalledEffectMutationRecovery {
   writes : Array[@json.Json]
 }
 
+pub(all) struct InstalledEffectMutationWriteRecipe {
+  operation : String
+  verb : @connector_io.Method
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+  response : @execution_relation.ExecutionCapacity
+}
+
 pub(all) enum InstalledEffectTargetObservation {
   Verified
-  Before(String, String)
-  Absent
+  Before(String, String, String?)
+  Absent(String?)
 }
 
 pub(all) struct InstalledHttpEffectCreate {

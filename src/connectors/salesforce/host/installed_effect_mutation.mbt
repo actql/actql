@@ -162,9 +162,19 @@ fn SalesforceEffectPublication::write_mutation_codec(
       request: request_capacity,
       finalization: request_capacity,
       target: target_capacity,
-      response: response_capacity,
-      max_request_bytes: request.max_body_bytes,
-      max_response_bytes: response.max_bytes,
+      writes: [
+        {
+          operation: @catalog.write_grant_operation(mapping.operation),
+          verb: if kind == "create" {
+            Post
+          } else {
+            Patch
+          },
+          max_request_bytes: request.max_body_bytes,
+          max_response_bytes: response.max_bytes,
+          response: response_capacity,
+        },
+      ],
     },
     recovery: {
       kind: "salesforce-record-requests",
@@ -208,8 +218,8 @@ fn SalesforceEffectPublication::write_mutation_codec(
                 project: receipt => {
                   match project(receipt.response) {
                     Some(Existing(_, before, version)) =>
-                      Some(Before(before, version))
-                    Some(Absent) => Some(Absent)
+                      Some(Before(before, version, None))
+                    Some(Absent) => Some(Absent(None))
                     None => None
                   }
                 },

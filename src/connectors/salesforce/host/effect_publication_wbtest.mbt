@@ -556,7 +556,7 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
   )
   assert_eq(candidate.checks[0].request.path, prepared.request.path)
   guard (candidate.checks[0].project)({ response: read, use_cid, })
-    is Some(Before(projected_before, projected_guard)) else {
+    is Some(Before(projected_before, projected_guard, None)) else {
     fail("the installed codec must retain the provider's original Before")
   }
   assert_eq(projected_before, before)
@@ -571,8 +571,28 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
     value_wire: "{\"Name\":\"After\"}",
     selector_wire: "\"a00000000000001AAA\"",
     dispatch_key_cid: use_cid,
+    target_recovery_wire: None,
+    saved_request_wire: None,
   }
-  let delivery = (codec.prepare)(row, (_, _) => true).unwrap()
+  let delivery = codec.prepare_delivery(row, (_, _) => true).unwrap()
+  let update = codec.recipe.writes[0]
+  let create = { ..update, operation: "salesforce:record:create", verb: Post, }
+  let alternative = {
+    ..codec,
+    recipe: { ..codec.recipe, writes: [create, update], },
+  }
+  assert_eq(
+    alternative.prepare_delivery(row, (_, _) => true).unwrap().original.request_cid,
+    prepared.request_cid,
+  )
+  let wrong_method = { ..update, verb: Put, }
+  let foreign = {
+    ..codec,
+    recipe: { ..codec.recipe, writes: [create, wrong_method], },
+  }
+  assert_true(
+    foreign.prepare_delivery(row, (_, _) => true) is Err(InvalidConfiguration),
+  )
   assert_eq(delivery.request.body, b"{\"Name\":\"After\"}")
   assert_eq(delivery.original.request_cid, candidate.logical_cid)
   assert_eq(delivery.recovery_wire, use_cid + "/" + prepared.request_cid)

@@ -39,19 +39,23 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
         ) &&
         @publication.effect_preview_ordered_row_identity(preview, 0, ordinal)
         is Some(row_preview_cid) &&
-        @publication.effect_preview_ordered_row_intended_value_wire(
-          preview, 0, ordinal,
-        )
-        is Some(value_wire) &&
         @publication.effect_preview_ordered_row_correlation_wire(
           preview, 0, ordinal,
         )
         is Some(selector_wire) &&
-        @decode.element_at(requests, row.source_index).bind(value => {
-          @decode.text(value).to_option()
-        })
-        is Some(saved_wire) else {
+        @decode.element_at(requests, row.source_index).bind(
+          installed_mutation_recovery_row,
+        )
+        is Some((saved_wire, target_recovery_wire)) else {
         return Err(CustodyLost)
+      }
+      let value = @publication.effect_preview_ordered_row_intended_value_wire(
+        preview, 0, ordinal,
+      )
+      let value_wire = match value {
+        None if input.selected_effect.kind == "delete" => ""
+        Some(value) if input.selected_effect.kind != "delete" => value
+        _ => return Err(CustodyLost)
       }
       let approved : @installed_effect.InstalledEffectApprovedRow = {
         connector_id: self.connector_id,
@@ -63,13 +67,14 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
         value_wire,
         selector_wire,
         dispatch_key_cid: row.dispatch_key_cid,
+        target_recovery_wire,
+        saved_request_wire: Some(saved_wire),
       }
-      let delivery = match (self.codec.prepare)(approved, fund) {
+      let delivery = match self.codec.prepare_delivery(approved, fund) {
         Ok(value) => value
         Err(issue) => return Err(local_effect_declaration_issue(issue))
       }
       guard delivery.recovery_wire == saved_wire &&
-        delivery.request.operation == self.codec.recipe.operation &&
         portable_saved_effect_http_request(self.site.origin, delivery.request)
         is Ok((request, operation)) else {
         return Err(CustodyLost)
@@ -155,6 +160,22 @@ fn NativeRegisteredMutationOriginal::saved_request_rows(
 }
 
 ///|
+/// Older and unobserved requests carry only their existing provider wire.
+fn installed_mutation_recovery_row(
+  cursor : @decode.Cursor,
+) -> (String, String?)? {
+  if @decode.text(cursor) is Ok(request) {
+    return Some((request, None))
+  }
+  guard @decode.closed_object(cursor, ["target", "request"]) is Ok(fields) &&
+    @decode.nonempty_text_field(fields, "target") is Some(target) &&
+    @decode.nonempty_text_field(fields, "request") is Some(request) else {
+    return None
+  }
+  Some((request, Some(target)))
+}
+
+///|
 fn[Cause] NativeRegisteredMutationOriginal::saved_read(
   self : Self,
   check : @installed_effect.InstalledEffectMutationRead,
@@ -174,9 +195,9 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
     response => {
       match (check.project)(response) {
         Some(Verified) if !check.checks_target => Some(true)
-        Some(Before(_, version)) if check.checks_target =>
+        Some(Before(_, version, _)) if check.checks_target =>
           Some(guard_version == Some(version))
-        Some(Absent) if check.checks_target => Some(guard_version is None)
+        Some(Absent(_)) if check.checks_target => Some(guard_version is None)
         _ => None
       }
     },

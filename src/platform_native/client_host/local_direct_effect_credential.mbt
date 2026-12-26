@@ -70,6 +70,7 @@ priv struct NativeDirectRegisteredDelivery {
   transport : NativeRegisteredCreateTransport[Unit]
   credential : @credential_resource.NativeCredentialMaterial
   mutation_slot : Int32
+  mutation_operation : String?
   check_slot : Int32?
   confirmation_slot : Int32?
   return_observation : async () -> Bool noraise
@@ -90,6 +91,7 @@ fn NativeRegisteredCreateSubmission::direct_delivery(
     transport: self.transport,
     credential: HostResolver,
     mutation_slot: NativeRegisteredCreateRowRole::Mutation.slot(),
+    mutation_operation: None,
     check_slot: None,
     confirmation_slot: Some(
       NativeRegisteredCreateRowRole::ConfirmationRead.slot(),
@@ -114,6 +116,7 @@ fn NativeRegisteredMutationSubmission::direct_delivery(
     transport: self.transport,
     credential: original.site.mutation_credential(),
     mutation_slot: 2,
+    mutation_operation: Some(original.codec.recipe.operation),
     check_slot: Some(3 + original.codec.target_read_recipes.length()),
     confirmation_slot: None,
     return_observation: () => self.return_observation(),

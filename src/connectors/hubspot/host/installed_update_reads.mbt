@@ -102,6 +102,7 @@ fn hubspot_update_target_observation(
           limits.max_depth,
         ),
         version,
+        None,
       ),
     )
   } catch {

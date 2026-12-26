@@ -60,6 +60,8 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
     value_wire: "value",
     selector_wire: "target",
     dispatch_key_cid: "key",
+    target_recovery_wire: None,
+    saved_request_wire: None,
   }
   let bound = bind_registered_update_request(selected, request, expected).unwrap()
   assert_eq(bound.logical_cid, "logical")
@@ -113,6 +115,8 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
     value_wire: "{\"name\":\"new value\"}",
     selector_wire: "\"9007199254740993\"",
     dispatch_key_cid: "sha256:" + "b".repeat(64),
+    target_recovery_wire: None,
+    saved_request_wire: None,
   }
   let selected : @installed_effect.InstalledLinkedEffectMapping = {
     resource_type: original.object_type,

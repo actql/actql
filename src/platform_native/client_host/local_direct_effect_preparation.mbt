@@ -1255,7 +1255,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
       true,
       delivery.mutation_slot,
       ordinal,
-      row.request.operation,
+      delivery.mutation_operation.unwrap_or(row.request.operation),
     ) {
     Ok(value) => value
     Err(issue) => return Err(DirectRowResource(issue))

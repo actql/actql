@@ -106,6 +106,45 @@ fn native_effect_mutation_extents(
 ) -> NativeEffectMutationExtents? {
   let recipe = codec.recipe
   let mutation_operation = recipe.operation
+  guard !recipe.writes.is_empty() else { return None }
+  let mut mutation_request = 0
+  let mut mutation_response = 0
+  let mut mutation_retained = 0L
+  let mut mutation_execution = 0L
+  let mut mutation_transfer = 0L
+  for index, write in recipe.writes {
+    guard !write.operation.is_empty() &&
+      write.verb is (Post | Put | Patch | Delete) &&
+      @connector_io.valid_credential_request_bytes(
+        write.verb,
+        0,
+        write.max_request_bytes,
+      ) &&
+      write.max_response_bytes > 0 else {
+      return None
+    }
+    for prior in 0..<index {
+      if recipe.writes[prior].operation == write.operation {
+        return None
+      }
+    }
+    mutation_request = Int32::max(mutation_request, write.max_request_bytes)
+    mutation_response = Int32::max(mutation_response, write.max_response_bytes)
+    mutation_retained = Int64::max(
+      mutation_retained,
+      write.response.retained_bytes,
+    )
+    mutation_execution = Int64::max(
+      mutation_execution,
+      write.response.execution_bytes,
+    )
+    mutation_transfer = Int64::max(
+      mutation_transfer,
+      write.max_request_bytes.to_int64() +
+      write.max_response_bytes.to_int64() +
+      1L,
+    )
+  }
   let mut metadata_retained = 0L
   let mut metadata_peak = 0L
   let mut metadata_request = 1
@@ -138,7 +177,9 @@ fn native_effect_mutation_extents(
       )
     }
   }
-  guard @execution.execution_capacity(metadata_retained, metadata_peak)
+  guard @execution.execution_capacity(mutation_retained, mutation_execution)
+    is Some(response) &&
+    @execution.execution_capacity(metadata_retained, metadata_peak)
     is Some(metadata) &&
     @execution.execution_capacity(0L, 0L) is Some(zero) &&
     @execution.execution_capacity(
@@ -157,7 +198,7 @@ fn native_effect_mutation_extents(
       Some([
         (recipe.request, None, None),
         (recipe.target, None, None),
-        (recipe.response, None, None),
+        (response, None, None),
         (metadata, None, None),
       ]),
       Some([zero, cold_row, zero]),
@@ -167,8 +208,8 @@ fn native_effect_mutation_extents(
       recipe.row_input.max_input_bytes,
       recipe.row_input.max_nodes,
       recipe.row_input.max_depth,
-      recipe.max_request_bytes,
-      recipe.max_response_bytes,
+      mutation_request,
+      mutation_response,
       target_checks > 0,
       target_request,
       target_response,
@@ -226,12 +267,7 @@ fn native_effect_mutation_extents(
     )
     is Ok(finalized_request) &&
     @local.prepare_installed_effect_operation_extent(
-      mutation_operation,
-      write,
-      recipe.max_request_bytes.to_int64() +
-      recipe.max_response_bytes.to_int64() +
-      1L,
-      true,
+      mutation_operation, write, mutation_transfer, true,
     )
     is Ok(mutation) else {
     return None
@@ -245,7 +281,7 @@ fn native_effect_mutation_extents(
     target,
     mutation,
     max_http_response_bytes: Int32::max(
-      recipe.max_response_bytes,
+      mutation_response,
       Int32::max(metadata_response, target_response),
     ),
   })

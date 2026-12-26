@@ -395,9 +395,15 @@ pub fn installed_hubspot_update_delivery_codec(
         request: capacity,
         finalization,
         target: target_capacity,
-        response: response_capacity,
-        max_request_bytes: request.max_body_bytes,
-        max_response_bytes: response.max_input_bytes,
+        writes: [
+          {
+            operation: "hubspot:objects:batch-update",
+            verb: Post,
+            max_request_bytes: request.max_body_bytes,
+            max_response_bytes: response.max_input_bytes,
+            response: response_capacity,
+          },
+        ],
       },
       prepare: (row, reserve) => {
         guard row.resource == selection.resource &&

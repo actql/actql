@@ -257,3 +257,26 @@ test "registered metadata reads require the exact linked Source scope" {
     registered_effect_check_resource_matches(member_check, "rows", "rows", None),
   )
 }
+
+///|
+test "registered write recovery preserves an optional original target wire" {
+  let limits = native_checkpoint_limits()
+  let request =
+    #|{"integrity":"request","body":"{\"field\":\"accepted\"}"}
+  let observation =
+    #|{"status":200,"headers":[["etag","W/\"1\""]],"body":"eyJpZCI6MX0="}
+  for target in [None, Some(observation)] {
+    let saved = installed_mutation_recovery_row_wire(request, target)
+    let wire = saved_registered_create_outcome(saved, limits).unwrap()
+    let cursor = registered_effect_recovery_cursor(wire, limits, (_, _) => true).unwrap()
+    assert_eq(installed_mutation_recovery_row(cursor), Some((request, target)))
+  }
+  let invalid = registered_effect_recovery_cursor(
+    (
+      #|{"target":"","request":"known"}
+    ),
+    limits,
+    (_, _) => true,
+  ).unwrap()
+  assert_true(installed_mutation_recovery_row(invalid) is None)
+}

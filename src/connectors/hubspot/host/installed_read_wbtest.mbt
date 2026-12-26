@@ -227,12 +227,13 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
   let target_body : String =
     #|{"status":"COMPLETE","results":[{"id":"9007199254740993","archived":false,"updatedAt":"2025-01-02T03:04:05.000Z","properties":{"name":"original"}}]}
   guard (target.project)(reply(@utf8.encode(target_body)))
-    is Some(Before(before, version)) else {
+    is Some(Before(before, version, None)) else {
     fail("the correlated target must return its checked Before and version")
   }
   assert_eq(before, "{\"name\":\"original\"}")
   let newer = target_body.replace(old="2025-01-02", new="2025-01-03")
-  guard (target.project)(reply(@utf8.encode(newer))) is Some(Before(_, changed)) else {
+  guard (target.project)(reply(@utf8.encode(newer)))
+    is Some(Before(_, changed, None)) else {
     fail("the changed record must return its own guard")
   }
   assert_true(version != changed)

@@ -169,10 +169,10 @@ fn bind_registered_linked_requests(
         ordinal,
       )
       is Some(selector_wire) &&
-      @decode.element_at(requests, row.source_index).bind(value => {
-        @decode.text(value).to_option()
-      })
-      is Some(wire) else {
+      @decode.element_at(requests, row.source_index).bind(
+        installed_mutation_recovery_row,
+      )
+      is Some((wire, target_recovery_wire)) else {
       return Err(CustodyLost)
     }
     let cursor = match
@@ -190,6 +190,8 @@ fn bind_registered_linked_requests(
         value_wire,
         selector_wire,
         dispatch_key_cid: row.dispatch_key_cid,
+        target_recovery_wire,
+        saved_request_wire: Some(wire),
       })
       is Some(request) else {
       return Err(CustodyLost)

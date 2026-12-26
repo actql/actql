@@ -6,9 +6,12 @@ pub(all) struct InstalledEffectApprovedRow {
   resource : String
   mapping_ref : String
   mapping_cid : String
+  // A Delete has no intended value and uses an empty wire.
   value_wire : String
   selector_wire : String
   dispatch_key_cid : String
+  target_recovery_wire : String?
+  saved_request_wire : String?
 }
 
 ///|
@@ -38,8 +41,9 @@ pub(all) struct InstalledEffectMappingSelection {
 ///|
 pub(all) enum InstalledEffectTargetObservation {
   Verified
-  Before(String, String)
-  Absent
+  // Before value, version guard and optional original observation wire.
+  Before(String, String, String?)
+  Absent(String?)
 }
 
 ///|
@@ -52,6 +56,15 @@ pub(all) struct InstalledEffectMutationRead {
 }
 
 ///|
+pub(all) struct InstalledEffectMutationWriteRecipe {
+  operation : String
+  verb : @http.Method
+  max_request_bytes : Int32
+  max_response_bytes : Int32
+  response : @execution.ExecutionCapacity
+}
+
+///|
 pub(all) struct InstalledEffectMutationRecipe {
   operation : String
   max_rows : Int32
@@ -60,9 +73,7 @@ pub(all) struct InstalledEffectMutationRecipe {
   request : @execution.ExecutionCapacity
   finalization : @execution.ExecutionCapacity
   target : @execution.ExecutionCapacity
-  response : @execution.ExecutionCapacity
-  max_request_bytes : Int32
-  max_response_bytes : Int32
+  writes : FixedArray[InstalledEffectMutationWriteRecipe]
 }
 
 ///|
@@ -151,5 +162,33 @@ pub fn InstalledEffectMutationCodec::prepare_candidate(
       }
     }
     Ok(candidate)
+  })
+}
+
+///|
+/// Finalize under one of the original physical declarations. An Upsert can
+/// select a different write operation for an absent target on the same row.
+pub fn InstalledEffectMutationCodec::prepare_delivery(
+  self : Self,
+  row : InstalledEffectApprovedRow,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  InstalledEffectMutationDelivery,
+  InstalledHttpEffectDeclarationIssue,
+] {
+  (self.prepare)(row, fund).bind(delivery => {
+    let request = delivery.request
+    guard self.recipe.writes
+      .iter()
+      .any(write => {
+        write.operation == request.operation &&
+        write.verb.name() == request.verb.name() &&
+        write.max_request_bytes == request.max_request_bytes &&
+        write.max_response_bytes == request.max_response_bytes &&
+        request.body.length() <= write.max_request_bytes
+      }) else {
+      return Err(InvalidConfiguration)
+    }
+    Ok(delivery)
   })
 }

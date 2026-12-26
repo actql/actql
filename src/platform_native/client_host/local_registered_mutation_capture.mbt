@@ -14,6 +14,7 @@ priv struct NativeRegisteredMutationRow {
   proposal : String
   logical_cid : String
   checks : FixedArray[@installed_effect.InstalledEffectMutationRead]
+  mut target_recovery_wire : String?
 }
 
 ///|
@@ -90,12 +91,24 @@ fn NativeRegisteredMutationPlan::capture_rows(
     remaining -= selector_bytes + proposal_bytes
     retained = construction.fund_preview_target_row(proposal, retained, report)
     let parsed = native_local_effect_preview_json(proposal)
-    guard parsed is Object(fields) &&
-      fields
-      .get("value")
-      .bind(value => saved_registered_create_outcome(value, limits))
-      is Some(value) &&
-      @scalar.admit_utf8_length(value, codec.recipe.row_input.max_input_bytes)
+    guard parsed is Object(fields) else {
+      raise NativeLocalEffectPreviewIssue::TargetUnavailable
+    }
+    let value = match fields.get("value") {
+      None if self.kind == "delete" &&
+        fields.get("state") == Some(Json("not_applicable")) => ""
+      Some(value) if self.kind != "delete" => {
+        guard saved_registered_create_outcome(value, limits) is Some(wire) else {
+          raise NativeLocalEffectPreviewIssue::TargetUnavailable
+        }
+        wire
+      }
+      _ => raise NativeLocalEffectPreviewIssue::TargetUnavailable
+    }
+    guard @scalar.admit_utf8_length(
+        value,
+        codec.recipe.row_input.max_input_bytes,
+      )
       is Ok(_) &&
       construction.prepare_body(
         report,
@@ -130,6 +143,7 @@ fn NativeRegisteredMutationPlan::capture_rows(
       proposal,
       logical_cid: candidate.logical_cid,
       checks: candidate.checks,
+      target_recovery_wire: None,
     })
     logical.push(Json(candidate.logical_cid))
     footprints.push(candidate.footprint)
@@ -188,14 +202,27 @@ fn NativeRegisteredMutationCapture::seal_recovery(
       value_wire: row.value,
       selector_wire: row.selector,
       dispatch_key_cid: @effect.effect_dispatch_key_cid(keys[index]),
+      target_recovery_wire: row.target_recovery_wire,
+      saved_request_wire: None,
     }
-    guard (original.codec.prepare)(approved, fund) is Ok(delivery) &&
+    guard original.codec.prepare_delivery(approved, fund) is Ok(delivery) &&
       delivery.original.logical_cid == row.logical_cid &&
       @scalar.admit_utf8_length(delivery.recovery_wire, remaining) is Ok(bytes) else {
       raise RequestUnavailable
     }
     remaining -= bytes
-    requests.push(Json(delivery.recovery_wire))
+    if row.target_recovery_wire is Some(wire) {
+      guard @scalar.admit_utf8_length(wire, remaining) is Ok(bytes) else {
+        raise RequestUnavailable
+      }
+      remaining -= bytes
+    }
+    requests.push(
+      installed_mutation_recovery_row_wire(
+        delivery.recovery_wire,
+        row.target_recovery_wire,
+      ),
+    )
   }
   let descriptor : Json = {
     "effectId": Json(self.plan.effect_id),
@@ -347,18 +374,30 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     for index, check in row.checks {
       match observe(check, true, index + 3, ordinal, row.logical_cid) {
         Verified if !check.checks_target => ()
-        Before(_, _) | Absent as observation if check.checks_target &&
+        Before(_, _, _) | Absent(_) as observation if check.checks_target &&
           target is None => target = Some(observation)
         _ => raise RejectedTarget
       }
     }
-    let (before_wire, version_cid) = match target {
-      Some(Before(wire, version)) if self.plan.kind != "create" =>
-        (Some(wire), Some(version))
-      Some(Absent) if self.plan.kind == "upsert" => (None, None)
-      None if self.plan.kind == "create" => (None, None)
+    let (before_wire, version_cid, recovery) = match target {
+      Some(Before(wire, version, recovery)) if self.plan.kind != "create" =>
+        (Some(wire), Some(version), recovery)
+      Some(Absent(recovery)) if self.plan.kind == "upsert" =>
+        (None, None, recovery)
+      None if self.plan.kind == "create" => (None, None, None)
       _ => raise RejectedTarget
     }
+    if recovery is Some(original_wire) {
+      guard @scalar.admit_utf8_length(
+          original_wire,
+          original.codec.recipe.max_recovery_bytes,
+        )
+        is Ok(bytes) &&
+        bytes > 0 else {
+        raise RejectedTarget
+      }
+    }
+    row.target_recovery_wire = recovery
     rows.push({
       identity_wire: row.selector,
       proposal_wire: row.proposal,
@@ -399,4 +438,15 @@ fn installed_mutation_member_footprint(rows : Array[Json]) -> Json? {
   let footprint = first.copy()
   footprint[identities] = Json::array(targets)
   Some(Json::object(footprint))
+}
+
+///|
+fn installed_mutation_recovery_row_wire(
+  request : String,
+  target : String?,
+) -> Json {
+  match target {
+    None => Json(request)
+    Some(wire) => { "target": Json(wire), "request": Json(request) }
+  }
 }
