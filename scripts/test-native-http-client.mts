@@ -39,7 +39,7 @@ import {remoteTransferControl} from '../adapters/host-common/remote-transfer-con
 import {startNativeEffectCheckpointServer} from './fixtures/native-effect-checkpoint-server.mjs';
 import {nativeEffectReviewFixture} from './fixtures/native-effect-review-fixture.mjs';
 import {startNativeBearerServers} from './fixtures/native-bearer-servers.mjs';
-import {startHttpsOutboundSiteGateway} from
+import {startAdoptedHttpsOutboundSiteGateway} from
   '../adapters/host-node/outbound-site-gateway.mjs';
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
@@ -267,7 +267,7 @@ let bearerServers: Awaited<ReturnType<typeof startNativeBearerServers>> | undefi
 let effectCheckpointServer: Awaited<ReturnType<typeof startNativeEffectCheckpointServer>> | undefined;
 let effectReviewServer: HttpsServer | undefined;
 let applicationControlProxy: HttpsServer | undefined;
-let standardGateway: Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>> | undefined;
+let standardGateway: Awaited<ReturnType<typeof startAdoptedHttpsOutboundSiteGateway>> | undefined;
 let remoteSiteControl: RemoteSiteControl | undefined;
 let outboundPolls = 0;
 let placementPolicyAttempts = 0;
@@ -1589,17 +1589,14 @@ verification: try {
     {keyId: 'key-a', privateKey: runtimeKeys.privateKey},
   );
   const siteCertificate = await readFile(join(root, 'client.crt'));
-  standardGateway = await startHttpsOutboundSiteGateway({
+  standardGateway = await startAdoptedHttpsOutboundSiteGateway({
     host: nativeHttpHost,
-    key: await readFile(join(root, 'server.key')),
-    cert: await readFile(join(root, 'server.crt')),
-    ca: await readFile(join(root, 'ca.crt')),
-    siteAuthorities: new Map([[
-      new X509Certificate(siteCertificate).fingerprint256,
-      {siteKey: 'native-standard-transfer-site', siteGeneration: 1},
-    ]]),
-    control: remoteSiteControl,
-  });
+    key: await readFile(join(root, 'server.key'), 'utf8'),
+    cert: await readFile(join(root, 'server.crt'), 'utf8'),
+    ca: await readFile(join(root, 'ca.crt'), 'utf8'),
+    peers: [{fingerprint: new X509Certificate(siteCertificate).fingerprint256,
+      site_key: 'native-standard-transfer-site', site_generation: 1}],
+  }, {control: remoteSiteControl});
   const testEnvironment = {
     ...process.env,
     ...(compilerScope?.environment ?? {}),

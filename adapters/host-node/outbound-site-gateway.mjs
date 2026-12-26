@@ -77,25 +77,6 @@ export function outboundSiteCertificateFingerprint(certificate) {
   }
 }
 
-// The admitted projection is returned after the original Host Read. Its peer
-// bindings are already checked; the adapter only converts TLS server inputs.
-export function startAdoptedHttpsOutboundSiteGateway(material, operations) {
-  return startHttpsOutboundSiteGateway({
-    ...operations,
-    host: material.host ?? operations.host,
-    port: material.port ?? operations.port,
-    key: material.key,
-    cert: material.cert,
-    ca: material.ca,
-    siteAuthorities: new Map(material.peers.map(peer => [
-      peer.fingerprint,
-      {siteKey: peer.site_key, siteGeneration: peer.site_generation},
-    ])),
-    bearerAuthorities: new Map(),
-    prepareRetainedConsumerCurrent: undefined,
-  });
-}
-
 async function listenSiteSocket(server, host, port) {
   server.on('clientError', (_error, socket) => socket.destroy());
   await new Promise((resolve, reject) => {
@@ -321,28 +302,25 @@ export function bindPlacedFileGatewayDelivery(gateway, borrowCurrent) {
 // An installed durable receiver returns an owner-backed synchronous
 // canRetireCancellationDelivery() projection for Cancel. Missing confirmation
 // retains the waiter. Without a receiver this is only a transport gateway.
-export async function startHttpsOutboundSiteGateway({
+export async function startAdoptedHttpsOutboundSiteGateway(material, {
   host = '127.0.0.1',
   port = 0,
-  key,
-  cert,
-  ca,
-  siteAuthorities = new Map(),
-  bearerAuthorities = new Map(),
   control,
   receiveObservation,
   retainedInput,
   receiveRetainedInput,
-  prepareRetainedConsumerCurrent,
   maxRequestBytes = 65_536,
   maxPendingDispatches = 1024,
   idlePollMilliseconds = 1000,
 } = {}) {
+  // The original Host Read supplies the mTLS material and peer bindings.
+  // A physical listen override cannot replace its adopted address.
+  const {key, cert, ca, peers} = material;
+  host = material.host ?? host;
+  port = material.port ?? port;
   if (!text(host) || !Number.isSafeInteger(port) || port < 0 ||
       key === undefined || cert === undefined || ca === undefined ||
-      !(siteAuthorities instanceof Map) ||
-      !(bearerAuthorities instanceof Map) ||
-      siteAuthorities.size + bearerAuthorities.size === 0 ||
+      !Array.isArray(peers) || peers.length === 0 ||
       control === null || typeof control !== 'object' ||
       typeof control.identity !== 'function' ||
       typeof control.journalKey !== 'function' ||
@@ -366,9 +344,6 @@ export async function startHttpsOutboundSiteGateway({
             'retainedInputTransferEnvelope', 'admitRetainedInputResult']
             .some(name => typeof retainedInput[name] !== 'function') ||
           typeof receiveRetainedInput !== 'function')) ||
-      (prepareRetainedConsumerCurrent !== undefined &&
-        (typeof prepareRetainedConsumerCurrent !== 'function' ||
-          typeof receiveRetainedInput !== 'function')) ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0 ||
       !Number.isSafeInteger(maxPendingDispatches) ||
       maxPendingDispatches <= 0 ||
@@ -378,26 +353,13 @@ export async function startHttpsOutboundSiteGateway({
   }
   const bindings = new Map();
   const fingerprints = new Map();
-  const certificateBindings = new Set();
-  for (const [fingerprint, raw] of siteAuthorities) {
+  for (const {fingerprint, site_key: siteKey, site_generation: siteGeneration} of peers) {
     if (!text(fingerprint)) fail('InvalidOutboundSiteBinding');
-    const binding = checkedBinding(raw);
-    const key = bindingKey(binding.siteKey, binding.siteGeneration);
-    if (bindings.has(key)) fail('DuplicateOutboundSiteBinding');
+    const binding = checkedBinding({siteKey, siteGeneration});
+    const key = bindingKey(siteKey, siteGeneration);
+    if (bindings.has(key) || fingerprints.has(fingerprint)) fail('DuplicateOutboundSiteBinding');
     bindings.set(key, binding);
     fingerprints.set(fingerprint, binding);
-    certificateBindings.add(binding);
-  }
-  // A Site may instead authenticate with a bearer credential; only the
-  // SHA-256 of each accepted credential is held here.
-  const bearers = new Map();
-  for (const [digest, raw] of bearerAuthorities) {
-    if (!/^[0-9a-f]{64}$/u.test(digest)) fail('InvalidOutboundSiteBinding');
-    const binding = checkedBinding(raw);
-    const key = bindingKey(binding.siteKey, binding.siteGeneration);
-    if (bindings.has(key)) fail('DuplicateOutboundSiteBinding');
-    bindings.set(key, binding);
-    bearers.set(digest, binding);
   }
   const pending = new Map();
   // Dispatch envelopes that also carry run materials, by dispatch identity.
@@ -470,12 +432,9 @@ export async function startHttpsOutboundSiteGateway({
         typeof receiveOriginalObservation !== 'function') {
       fail('InvalidOutboundObservationReceiver');
     }
-    const prepareWorkCurrent = delivery?.prepareRetainedConsumerCurrent;
     const readWorkCurrent = delivery?.readRetainedConsumerCurrent;
-    if (prepareWorkCurrent !== undefined &&
-        (typeof prepareWorkCurrent !== 'function' ||
-          receiveOriginalObservation === undefined ||
-          (receiveRetainedInput !== undefined && typeof receiveRetainedInput !== 'function'))) {
+    if (readWorkCurrent !== undefined &&
+        (typeof readWorkCurrent !== 'function' || receiveOriginalObservation === undefined)) {
       fail('InvalidOutboundRetainedInputReceiver');
     }
     const savedEnvelope = operation === 'dispatch'
@@ -504,12 +463,10 @@ export async function startHttpsOutboundSiteGateway({
       if (entry.receiveOriginalObservation !== receiveOriginalObservation ||
           entry.receiveOriginalOutput !== receiveOriginalOutput ||
           entry.directDelivery !== directDelivery ||
-          entry.prepareWorkCurrent !== prepareWorkCurrent ||
           entry.readWorkCurrent !== readWorkCurrent) {
         fail('OutboundObservationReceiverCollision');
       }
       if (retainedEnvelope !== undefined && (entry.envelope !== retainedEnvelope ||
-          entry.retained.returnSaved !== retained.returnSaved ||
           entry.retained.admitOriginal !== retained.admitOriginal ||
           entry.retained.receiveOriginal !== retained.receiveOriginal)) {
         fail('OutboundRetainedInputBindingCollision');
@@ -541,11 +498,6 @@ export async function startHttpsOutboundSiteGateway({
       fail('OutboundSiteGatewayCapacityExceeded');
     }
     const siteBinding = exactBinding(dispatch);
-    if ((receiveOriginalObservation !== undefined || receiveOriginalOutput !== undefined ||
-        retained?.admitOriginal !== undefined) &&
-        !Array.from(fingerprints.values()).includes(siteBinding)) {
-      fail('OutboundSiteBindingUnavailable');
-    }
     const originalEnvelope = suppliedEnvelope ?? savedEnvelope;
     const output = operation === 'output'
       ? control.admitPollOutput(outputEnvelope)
@@ -567,7 +519,6 @@ export async function startHttpsOutboundSiteGateway({
       receiveOriginalObservation,
       receiveOriginalOutput,
       directDelivery,
-      prepareWorkCurrent,
       readWorkCurrent,
       observationOnly: delivery?.observeOutputOnly === true,
       oneOffer: (operation === 'dispatch' && receiveOriginalObservation !== undefined) ||
@@ -677,18 +628,10 @@ export async function startHttpsOutboundSiteGateway({
   // An explicit query or cancellation of the same exact dispatch must not
   // sit behind its unresolved send (for example, after a lost acceptance).
   // Keep FIFO ordering for unrelated work and for release/output custody.
-  const nextEntry = (binding, certificateBinding) => [...pending.values()]
+  const nextEntry = binding => [...pending.values()]
     .filter(entry => entry.binding === binding && !queryPreemptsDispatch(entry) &&
-      !entry.observationOnly && !(entry.oneOffer && entry.offered) &&
-      (entry.operation !== 'site-admission' || certificateBinding === binding))
+      !entry.observationOnly && !(entry.oneOffer && entry.offered))
     .sort((left, right) => left.sequence - right.sequence)[0];
-
-  const retainedConsumerWaiter = ({binding, consumerCid}) => {
-    for (const operation of ['query', 'dispatch']) {
-      const entry = pending.get(`${operation}:${consumerCid}`);
-      if (entry?.binding === binding && entry.prepareWorkCurrent !== undefined) return entry;
-    }
-  };
 
   const lendRetainedCurrent = async (request, response, binding) => {
     const consumerCid = request.headers['actql-dispatch-cid'];
@@ -697,12 +640,8 @@ export async function startHttpsOutboundSiteGateway({
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
-    const scope = {binding, consumerCid, queryId};
     const loan = retainedCurrentLoans.get(consumerCid);
-    const waiter = retainedConsumerWaiter(scope);
-    const prepare = waiter?.prepareWorkCurrent ?? prepareRetainedConsumerCurrent;
-    const borrowedWork = loan?.binding === binding ? loan : undefined;
-    if (borrowedWork === undefined && prepare === undefined) {
+    if (loan?.binding !== binding) {
       replyJson(response, 404, {error: 'not_found'});
       return;
     }
@@ -712,48 +651,15 @@ export async function startHttpsOutboundSiteGateway({
     response.once('close', close);
     try {
       signal.throwIfAborted();
-      if (borrowedWork !== undefined) {
-        // Status waiters are transient. The original Work lends its current
-        // reader throughout the dispatch until it starts Cancel or Release.
-        const answer = await borrowedWork.read(scope, signal);
-        signal.throwIfAborted();
-        if (answer === undefined || retainedCurrentLoans.get(consumerCid) !== borrowedWork) {
-          replyJson(response, 404, {error: 'not_found'});
-          return;
-        }
-        replyJson(response, 200, answer);
-        return;
-      }
-      const original = prepare(scope);
-      if (original === undefined) {
-        replyJson(response, 404, {error: 'not_found'});
-        return;
-      }
-      const {envelope} = original;
-      // An installed Work's current port owns admission of the producer's
-      // reply. The standalone gateway can still lend its separate receiver.
-      const admission = receiveRetainedInput === undefined
-        ? {admitOriginal: original.admit}
-        : {admitCurrent: original.admit};
-      const saved = await waitFor(original.dispatch, signal,
-        'retained-current', undefined, undefined, undefined, undefined, undefined, undefined,
-        {envelope, ...admission, discardWithoutWaiters: true, returnSaved: true});
+      // A status waiter may leave during the Read. Only the original Work
+      // can lend it, and returning that Work also retires an in-flight answer.
+      const answer = await loan.read({binding, consumerCid, queryId}, signal);
       signal.throwIfAborted();
-      // A stopped Work must return its waiter before any report escapes.
-      if (waiter !== undefined && pending.get(waiter.key) !== waiter) {
+      if (answer === undefined || retainedCurrentLoans.get(consumerCid) !== loan) {
         replyJson(response, 404, {error: 'not_found'});
         return;
       }
-      // Reborrow the same Coordinator selection after the producer await.
-      const latest = prepare(scope);
-      if (latest === undefined || latest.envelope !== envelope) {
-        replyJson(response, 404, {error: 'not_found'});
-        return;
-      }
-      // The current owner admits the same exact producer bytes before they leave
-      // this authenticated request. The gateway relays the admitted original.
-      latest.admit(saved);
-      replyJson(response, 200, {query: envelope, reply: saved.wire});
+      replyJson(response, 200, answer);
     } catch {
       if (!abort.signal.aborted) replyJson(response, 503, {error: 'current_unavailable'});
     } finally {
@@ -766,21 +672,13 @@ export async function startHttpsOutboundSiteGateway({
     cert,
     ca,
     requestCert: true,
-    rejectUnauthorized: bearers.size === 0,
+    rejectUnauthorized: true,
     minVersion: 'TLSv1.3',
   }, async (request, response) => {
     let observationAdmissionAttempted = false;
     try {
-      const peer = request.socket.getPeerCertificate();
-      const authorization = request.headers.authorization;
-      const bearer = typeof authorization === 'string' &&
-        authorization.startsWith('Bearer ')
-        ? bearers.get(createHash('sha256')
-          .update(authorization.slice('Bearer '.length)).digest('hex'))
-        : undefined;
-      const certificateBinding = request.socket.authorized
-        ? fingerprints.get(peer.fingerprint256) : undefined;
-      const binding = bearer ?? certificateBinding;
+      const binding = request.socket.authorized
+        ? fingerprints.get(request.socket.getPeerCertificate().fingerprint256) : undefined;
       if (binding === undefined) {
         replyJson(response, 404, {error: 'not_found'});
         return;
@@ -796,7 +694,7 @@ export async function startHttpsOutboundSiteGateway({
       }
       const body = await readBounded(request, maxRequestBytes);
       if (request.url === retainedCurrent) {
-        if (body !== '{}' || certificateBinding !== binding) {
+        if (body !== '{}') {
           replyJson(response, 404, {error: 'not_found'});
           return;
         }
@@ -808,10 +706,10 @@ export async function startHttpsOutboundSiteGateway({
           replyJson(response, 400, {error: 'invalid_request'});
           return;
         }
-        let entry = nextEntry(binding, certificateBinding);
+        let entry = nextEntry(binding);
         if (entry === undefined && !admissionClosed) {
           await waitForPoll(binding);
-          entry = nextEntry(binding, certificateBinding);
+          entry = nextEntry(binding);
         }
         if (entry === undefined) {
           response.writeHead(204, {'cache-control': 'no-store'});
@@ -827,7 +725,7 @@ export async function startHttpsOutboundSiteGateway({
       const admissionCid = request.headers['actql-site-admission-request'];
       if (admissionCid !== undefined) {
         const entry = pending.get(`site-admission:${admissionCid}`);
-        if (certificateBinding !== binding || entry?.binding !== binding || !entry.offered) {
+        if (entry?.binding !== binding || !entry.offered) {
           replyJson(response, 404, {error: 'not_found'});
           return;
         }
@@ -868,7 +766,7 @@ export async function startHttpsOutboundSiteGateway({
           await receiveRetainedInput(Object.freeze({operation: entry.operation,
             dispatch: entry.dispatch, binding, saved, admitted}));
         }
-        settle(entry, 'resolve', entry.retained.returnSaved ? saved : admitted);
+        settle(entry, 'resolve', admitted);
         replyJson(response, 200, {accepted: true});
         return;
       }
@@ -1114,7 +1012,7 @@ export async function startHttpsOutboundSiteGateway({
       timeoutMilliseconds, signal} = {}) {
       const binding = bindings.get(bindingKey(siteKey, siteGeneration));
       const key = `site-admission:${requestCid}`;
-      if (admissionClosed || binding === undefined || !certificateBindings.has(binding) ||
+      if (admissionClosed || binding === undefined ||
           !text(requestCid) || !text(envelope) || typeof admit !== 'function' ||
           !Number.isInteger(timeoutMilliseconds) ||
           timeoutMilliseconds < 1 || timeoutMilliseconds > 2_147_483_647 ||
@@ -1136,7 +1034,7 @@ export async function startHttpsOutboundSiteGateway({
       });
     },
     dispatch({dispatch, inputBindingBody, dispatchEnvelope, receiveOriginalObservation,
-      prepareRetainedConsumerCurrent, readRetainedConsumerCurrent, signal} = {}) {
+      readRetainedConsumerCurrent, signal} = {}) {
       if (signal?.aborted) return Promise.reject(signal.reason);
       if (dispatchEnvelope !== undefined) {
         if (typeof dispatchEnvelope !== 'string') fail('InvalidOutboundDispatch');
@@ -1155,8 +1053,7 @@ export async function startHttpsOutboundSiteGateway({
         fail('InvalidOutboundDispatch');
       }
       return waitFor(dispatch, signal, 'dispatch',
-        {inputBindingBody, dispatchEnvelope, receiveOriginalObservation, prepareRetainedConsumerCurrent,
-          readRetainedConsumerCurrent});
+        {inputBindingBody, dispatchEnvelope, receiveOriginalObservation, readRetainedConsumerCurrent});
     },
     output({
       dispatch,
@@ -1230,11 +1127,10 @@ export async function startHttpsOutboundSiteGateway({
         }),
       );
     },
-    query({dispatch, receiveOriginalObservation, prepareRetainedConsumerCurrent, readRetainedConsumerCurrent, signal} = {}) {
+    query({dispatch, receiveOriginalObservation, readRetainedConsumerCurrent, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');
       return waitFor(dispatch, signal, 'query',
-        {receiveOriginalObservation, prepareRetainedConsumerCurrent,
-          readRetainedConsumerCurrent});
+        {receiveOriginalObservation, readRetainedConsumerCurrent});
     },
     retainedPlan({dispatch, intent, current, limits, original, signal} = {}) {
       if (original !== undefined) {

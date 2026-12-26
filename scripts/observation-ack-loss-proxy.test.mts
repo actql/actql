@@ -55,7 +55,7 @@ test('real HTTPS proxy snapshots selection before delayed ACK and drops once aft
     let holdNext = false, lostReply = false, droppedBody, committed = 0;
     let pollReply = cancel('foreign'), pollStatus = 200;
     const offers: string[] = [];
-    const upstream = createServer({key, cert}, async (incoming, outgoing) => {
+    const upstream = createServer({key, cert, ca: cert, requestCert: true, rejectUnauthorized: true}, async (incoming, outgoing) => {
       for await (const _chunk of incoming) { /* Consume the actual request. */ }
       if (incoming.url!.endsWith('/observations')) {
         committed++;
@@ -78,7 +78,7 @@ test('real HTTPS proxy snapshots selection before delayed ACK and drops once aft
     });
     await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
     const proxy = await observationAckLossProxy({
-      origin: 'https://127.0.0.1:' + (upstream.address() as AddressInfo).port, key, cert, ca: cert,
+      origin: 'https://127.0.0.1:' + (upstream.address() as AddressInfo).port, key, cert, ca: cert, client: {key, cert},
       allowDispatch: () => true,
       loseAck: body => cancellationAckMatches(body, {
         dispatchRequestCid: target, executionState: 2,
@@ -103,7 +103,7 @@ test('real HTTPS proxy snapshots selection before delayed ACK and drops once aft
     t.after(() => proxy.close());
     const post = (path: string, body = '{}') => new Promise<number | undefined>((resolve, reject) => {
       const outgoing = request(proxy.origin + path,
-        {method: 'POST', ca: cert, agent: false}, response => {
+        {method: 'POST', ca: cert, cert, key, agent: false}, response => {
           response.resume();
           response.on('end', () => resolve(response.statusCode));
         });

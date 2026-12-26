@@ -1,5 +1,5 @@
 // Real-process acceptance for the outbound-only resident Site: a native
-// control process polls a bearer-authenticated outbound gateway (standing in
+// control process polls a mutually authenticated outbound gateway (standing in
 // for the Cloud), admits a source-free Values Run from typed run materials,
 // and runs it in a separate executor holder. The executor entry count is
 // read from a synced evidence file, never from transport logs.
@@ -16,7 +16,7 @@ import {once} from 'node:events';
 import {request as httpsRequest} from 'node:https';
 import {chmod, cp, mkdir, mkdtemp, open, readdir, readFile, rename, rm, rmdir, stat, writeFile} from
   'node:fs/promises';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {createServer, type AddressInfo} from 'node:net';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -33,7 +33,7 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
 import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
 import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs';
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
-import {startHttpsOutboundSiteGateway} from
+import {startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
   '../adapters/host-node/outbound-site-gateway.mjs';
 import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
 import {cancellationAckMatches, observationAckLossProxy} from './fixtures/observation-ack-loss-proxy.mjs';
@@ -63,9 +63,11 @@ type WithOrdinaryCompilation<Operation> = Operation extends
 type RunAdmission = Parameters<RunHost['issueTaskRunMaterials']>[2];
 type AllowedEffectRun = Parameters<RunHost['issueEffectSourceDispatch']>[0];
 type PreparedEffect = ReturnType<typeof prepareResidentEffectComputation> & {compiled?: never; retainedEnvironment?: never};
-type GatewayTransport = Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>>;
+type GatewayTransport = Awaited<ReturnType<typeof startAdoptedHttpsOutboundSiteGateway>>;
 type Dispatch = Parameters<SiteControl['identity']>[0];
-type GatewayDispatch = Parameters<GatewayTransport['dispatch']>[0] & {dispatch: Dispatch};
+type GatewayDispatch = Parameters<GatewayTransport['dispatch']>[0] & {
+  dispatch: Dispatch; readRetainedConsumerCurrent?: ReadRetainedConsumerCurrent;
+};
 type Gateway = Omit<GatewayTransport, 'dispatch'> & {
   dispatch(value: GatewayDispatch): ReturnType<GatewayTransport['dispatch']>;
 };
@@ -74,7 +76,8 @@ type UpstreamReply = Parameters<ProxyTransform>[1];
 type InvalidAck = {name: string; reply: (upstream: UpstreamReply) => Exclude<Awaited<ReturnType<ProxyTransform>>, undefined>};
 type DispatchAnswer = Awaited<ReturnType<Gateway['query']>>;
 type SiteControl = ReturnType<typeof remoteSiteControl>;
-type GatewayObservation = Parameters<NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['receiveObservation']>>[0];
+type GatewayOptions = Parameters<typeof startAdoptedHttpsOutboundSiteGateway>[1];
+type GatewayObservation = Parameters<NonNullable<GatewayOptions['receiveObservation']>>[0];
 type ResidentLine = {kind: string; text?: string; operation?: string; sent?: string; reason?: string;
   boundary?: string; attempt?: string; payloads?: string; point?: string; request_cid?: string;
   scope?: string; step?: string; claimant?: string};
@@ -256,7 +259,7 @@ try {
     : undefined;
   const siteControl = remoteSiteControl(moonModule);
 
-  // Server TLS only; the Site authenticates with a bearer credential.
+  // The Gateway authenticates the control peer separately from Direct Transfer.
   openssl('genrsa', '-out', 'ca.key', '2048');
   openssl('req', '-x509', '-new', '-key', 'ca.key', '-out', 'ca.crt',
     '-subj', '/CN=ActQL Resident Test CA', '-days', '1');
@@ -268,32 +271,39 @@ try {
   openssl('x509', '-req', '-in', 'server.csr', '-CA', 'ca.crt', '-CAkey',
     'ca.key', '-CAcreateserial', '-out', 'server.crt', '-days', '1',
     '-extfile', 'server.ext');
-  // The Site sends Results with its own transfer credential (mTLS here).
   await writeFile(join(root, 'client.ext'), 'extendedKeyUsage=clientAuth\n');
-  openssl('genrsa', '-out', 'transfer.key', '2048');
-  openssl('req', '-new', '-key', 'transfer.key', '-out', 'transfer.csr',
-    '-subj', '/CN=resident-site-transfer');
-  openssl('x509', '-req', '-in', 'transfer.csr', '-CA', 'ca.crt', '-CAkey',
-    'ca.key', '-CAcreateserial', '-out', 'transfer.crt', '-days', '1',
-    '-extfile', 'client.ext');
-  const token = 'resident-site-credential-a';
-  const tokenFile = join(root, 'control.token');
-  await writeFile(tokenFile, `${token}\n`, {mode: 0o600});
-  await chmod(tokenFile, 0o600);
+  const issueClient = (name: string, subject: string) => {
+    openssl('genrsa', '-out', name + '.key', '2048');
+    openssl('req', '-new', '-key', name + '.key', '-out', name + '.csr', '-subj', '/CN=' + subject);
+    openssl('x509', '-req', '-in', name + '.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key',
+      '-CAcreateserial', '-out', name + '.crt', '-days', '1', '-extfile', 'client.ext');
+  };
+  issueClient('transfer', 'resident-site-transfer');
+  issueClient('control', 'resident-site-control');
   const siteKey = 'resident-site';
   const placedSite = {siteKey: 'resident-receiver', siteGeneration: 7};
   let placedCertificate: Buffer | undefined;
   if (retainedPlacedMode) {
-    openssl('genrsa', '-out', 'placed.key', '2048');
-    openssl('req', '-new', '-key', 'placed.key', '-out', 'placed.csr', '-subj', '/CN=resident-receiver');
-    openssl('x509', '-req', '-in', 'placed.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key',
-      '-CAcreateserial', '-out', 'placed.crt', '-days', '1', '-extfile', 'client.ext');
+    issueClient('placed', placedSite.siteKey);
     placedCertificate = await readFile(join(root, 'placed.crt'));
   }
-  type CurrentReply = ReturnType<RunHost['admitRetainedInputCurrentReply']>;
-  type GatewayOptions = Parameters<typeof startHttpsOutboundSiteGateway<CurrentReply>>[0];
-  type RetainedConsumerRead = NonNullable<GatewayOptions['prepareRetainedConsumerCurrent']>;
-  let placedCurrent: RetainedConsumerRead = () => undefined;
+  const controlPeer = {
+    cert: await readFile(join(root, 'control.crt')),
+    key: await readFile(join(root, 'control.key')),
+  };
+  const gatewayMaterial = {
+    key: await readFile(join(root, 'server.key'), 'utf8'),
+    cert: await readFile(join(root, 'server.crt'), 'utf8'),
+    ca: await readFile(join(root, 'ca.crt'), 'utf8'),
+    peers: [{fingerprint: new X509Certificate(controlPeer.cert).fingerprint256,
+      site_key: siteKey, site_generation: 1}],
+  };
+  if (placedCertificate !== undefined) {
+    gatewayMaterial.peers.push({fingerprint: new X509Certificate(placedCertificate).fingerprint256,
+      site_key: placedSite.siteKey, site_generation: placedSite.siteGeneration});
+  }
+  const proxyTls = {key: gatewayMaterial.key, cert: gatewayMaterial.cert, ca: gatewayMaterial.ca,
+    client: controlPeer};
   const coordinatorRoot = join(root, 'resident-coordinator');
   const coordinatorFixture = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
   const retainedDispatches = new Set<string>();
@@ -302,94 +312,82 @@ try {
   const dispatchCid = (dispatch: Dispatch) => siteControl.identity(dispatch);
   const dispatchState = (dispatch: Dispatch) =>
     coordinator.recordStateCodes(coordinatorFixture.dispatch(dispatchCid(dispatch)).record);
+  const saveRetained = (operation: string, saved: Readonly<{cid: string; wire: string}>) => {
+    writeFileSync(join(root, operation + '-' + saved.cid.slice(7) + '.json'), saved.wire,
+      {mode: 0o600, flush: true});
+  };
+  const receiveObservation = async (value: GatewayObservation) => {
+    try {
+      const hint = JSON.parse(value.body);
+      const reportVersion = typeof hint.version === 'string'
+        ? hint.version.replace('actql-remote-placed-retained-', 'actql-remote-retained-') : undefined;
+      if (retainedConsumerMode &&
+          ['actql-remote-retained-input-plan/0.1', 'actql-remote-retained-input-result/0.1',
+            'actql-remote-retained-input-current-reply/0.1']
+            .includes(reportVersion!)) {
+        // A queued duplicate can arrive after its transport waiter has
+        // settled. Confirm the exact admitted report custody and current
+        // authenticated Site; never ACK an unadmitted report here.
+        const operation = reportVersion === 'actql-remote-retained-input-plan/0.1'
+          ? 'retained-plan' : reportVersion === 'actql-remote-retained-input-result/0.1'
+            ? 'retained-transfer' : 'retained-current';
+        const saved = await readFile(join(root,
+          `${operation}-${createHash('sha256').update(value.body).digest('hex')}.json`), 'utf8');
+        assert.equal(saved, value.body);
+        const original = coordinatorFixture.dispatch(hint.dispatch_request_cid);
+        const scope = siteControl.journalKey(siteControl.admitJson(
+          coordinator.dispatchJson(original.request), hint.dispatch_request_cid));
+        assert.equal(scope[1], value.binding.siteKey);
+        assert.equal(Number(scope[2]), value.binding.siteGeneration);
+        return Object.freeze({});
+      }
+      // Output plans are a request/response waiter, not an execution
+      // observation. The Coordinator owner admits the resulting report
+      // below, after the plan has been used to build its exact Output
+      // record.
+      if (JSON.parse(value.body).version === 'actql-remote-output-plan/0.1') {
+        return Object.freeze({});
+      }
+      if (crashOutputReceiver !== undefined &&
+          JSON.parse(value.body).version === 'actql-remote-output-result/0.1') {
+        const crash = crashOutputReceiver;
+        crashOutputReceiver = undefined;
+        await crash(value);
+      }
+      const isOutput = hint.version === 'actql-remote-output-result/0.1';
+      const output = isOutput ? outputAdmissions.get(hint.intent_cid) : undefined;
+      if (isOutput) assert.ok(output, 'Output report must match a checked plan');
+      const receipt = coordinatorFixture.observe(value, output);
+      observationBodies.push(value.body);
+      return receipt;
+    } catch (error) {
+      if (observationFailures.length < 4) observationFailures.push({
+        code: (error as ObservationError).code, message: (error as ObservationError).message, cause: (error as ObservationError).cause,
+        issueCode: (error as ObservationError).issueCode, binding: value.binding,
+        observation: JSON.parse(value.body),
+      });
+      throw error;
+    }
+  };
+  const transportOptions = {control: siteControl, receiveObservation, idlePollMilliseconds: 200};
+  const operations: GatewayOptions = retainedConsumerMode ? {
+    ...transportOptions, retainedInput: runHost,
+    receiveRetainedInput: value => saveRetained(value.operation, value.saved),
+  } : transportOptions;
   const startGateway = async (port?: number) => {
-  const transport = await startHttpsOutboundSiteGateway({
-    ...(port === undefined ? {} : {port}),
-    key: await readFile(join(root, 'server.key')),
-    cert: await readFile(join(root, 'server.crt')),
-    ca: await readFile(join(root, 'ca.crt')),
-    bearerAuthorities: new Map([[
-      createHash('sha256').update(token).digest('hex'),
-      {siteKey, siteGeneration: 1},
-    ]]),
-    control: siteControl,
-    ...(placedCertificate === undefined ? {} : {
-      siteAuthorities: new Map([[new X509Certificate(placedCertificate).fingerprint256, placedSite]]),
-      prepareRetainedConsumerCurrent: (value: Parameters<RetainedConsumerRead>[0]) => placedCurrent(value),
-    }),
-    ...(retainedConsumerMode ? {retainedInput: runHost,
-      receiveRetainedInput: async value => {
-        const file = await open(join(root,
-          `${value.operation}-${value.saved.cid.slice(7)}.json`), 'w', 0o600);
-        try {
-          await file.writeFile(value.saved.wire);
-          await file.sync();
-        } finally { await file.close(); }
-      }} : {}),
-    receiveObservation: async value => {
-        try {
-          const hint = JSON.parse(value.body);
-          const reportVersion = typeof hint.version === 'string'
-            ? hint.version.replace('actql-remote-placed-retained-', 'actql-remote-retained-') : undefined;
-          if (retainedConsumerMode &&
-              ['actql-remote-retained-input-plan/0.1', 'actql-remote-retained-input-result/0.1',
-                'actql-remote-retained-input-current-reply/0.1']
-                .includes(reportVersion!)) {
-            // A queued duplicate can arrive after its transport waiter has
-            // settled. Confirm the exact admitted report custody and current
-            // authenticated Site; never ACK an unadmitted report here.
-            const operation = reportVersion === 'actql-remote-retained-input-plan/0.1'
-              ? 'retained-plan' : reportVersion === 'actql-remote-retained-input-result/0.1'
-                ? 'retained-transfer' : 'retained-current';
-            const saved = await readFile(join(root,
-              `${operation}-${createHash('sha256').update(value.body).digest('hex')}.json`), 'utf8');
-            assert.equal(saved, value.body);
-            const original = coordinatorFixture.dispatch(hint.dispatch_request_cid);
-            const scope = siteControl.journalKey(siteControl.admitJson(
-              coordinator.dispatchJson(original.request), hint.dispatch_request_cid));
-            assert.equal(scope[1], value.binding.siteKey);
-            assert.equal(Number(scope[2]), value.binding.siteGeneration);
-            return Object.freeze({});
-          }
-          // Output plans are a request/response waiter, not an execution
-          // observation. The Coordinator owner admits the resulting report
-          // below, after the plan has been used to build its exact Output
-          // record.
-          if (JSON.parse(value.body).version === 'actql-remote-output-plan/0.1') {
-            return Object.freeze({});
-          }
-          if (crashOutputReceiver !== undefined &&
-              JSON.parse(value.body).version === 'actql-remote-output-result/0.1') {
-            const crash = crashOutputReceiver;
-            crashOutputReceiver = undefined;
-            await crash(value);
-          }
-          const isOutput = hint.version === 'actql-remote-output-result/0.1';
-          const output = isOutput ? outputAdmissions.get(hint.intent_cid) : undefined;
-          if (isOutput) assert.ok(output, 'Output report must match a checked plan');
-          const receipt = coordinatorFixture.observe(value, output);
-          observationBodies.push(value.body);
-          return receipt;
-        } catch (error) {
-          if (observationFailures.length < 4) observationFailures.push({
-            code: (error as ObservationError).code, message: (error as ObservationError).message, cause: (error as ObservationError).cause,
-            issueCode: (error as ObservationError).issueCode, binding: value.binding,
-            observation: JSON.parse(value.body),
-          });
-          throw error;
+    const transport = await startAdoptedHttpsOutboundSiteGateway({
+      ...gatewayMaterial, ...(port === undefined ? {} : {port}),
+    }, operations);
+    return Object.freeze({...transport,
+      async dispatch(value: GatewayDispatch) {
+        // The same original Coordinator receives status and cleanup observations.
+        ensureOutputReceiver(value.dispatch);
+        if (value.readRetainedConsumerCurrent !== undefined) {
+          return transport.dispatch({...value, receiveOriginalObservation: receiveObservation});
         }
+        return transport.dispatch(value);
       },
-    idlePollMilliseconds: 200,
-  } as GatewayOptions);
-  return Object.freeze({...transport,
-    async dispatch(value: Parameters<Gateway['dispatch']>[0]) {
-      // Admit the same original Coordinator intent before transport can send
-      // this dispatch. Status and Release then share its real current owner;
-      // a fixture callback without that owner is not a cleanup receipt.
-      ensureOutputReceiver(value.dispatch);
-      return transport.dispatch(value);
-    },
-  });
+    });
   };
   gateway = await startGateway();
 
@@ -713,7 +711,8 @@ try {
     '--bundle-public-key-file', 'runtime-public.pem', '--target-triple',
     targetTriple!, '--component-cid', componentCid, '--site-key', siteKey,
     '--site-generation', '1', '--executor-slot', join(root, 'executor.slot'),
-    '--ca', join(root, 'ca.crt'), '--control-bearer-file', tokenFile,
+    '--ca', join(root, 'ca.crt'),
+    '--control-cert', join(root, 'control.crt'), '--control-key', join(root, 'control.key'),
     '--poll-url',
     `${gateway.origin}/v1/sites/${siteKey}/generations/1/outbound/poll`,
     '--observation-url',
@@ -755,8 +754,8 @@ try {
     configured[configured.indexOf('--site-key') + 1] = site.siteKey;
     configured[configured.indexOf('--site-generation') + 1] = String(site.siteGeneration);
     if (usePlacedCertificate) {
-      configured.splice(configured.indexOf('--control-bearer-file'), 2,
-        '--control-cert', join(root, 'placed.crt'), '--control-key', join(root, 'placed.key'));
+      configured[configured.indexOf('--control-cert') + 1] = join(root, 'placed.crt');
+      configured[configured.indexOf('--control-key') + 1] = join(root, 'placed.key');
       configured[configured.indexOf('--transfer-cert') + 1] = join(root, 'placed.crt');
       configured[configured.indexOf('--transfer-key') + 1] = join(root, 'placed.key');
       configured[configured.indexOf('--executor-slot') + 1] = join(root, 'placed-executor.slot');
@@ -1088,10 +1087,7 @@ try {
       const dispatch = dispatchFor(`resident-cancel-${mode}`, 400 + index);
       ensureOutputReceiver(dispatch);
       if (mode === 'lost-reply' || mode === 'running-lost-reply') {
-        ackLossProxy = await observationAckLossProxy({origin: gateway.origin,
-          key: await readFile(join(root, 'server.key')),
-          cert: await readFile(join(root, 'server.crt')),
-          ca: await readFile(join(root, 'ca.crt')),
+        ackLossProxy = await observationAckLossProxy({origin: gateway.origin, ...proxyTls,
           loseAck: body => cancellationAckMatches(body, {
             dispatchRequestCid: siteControl.identity(dispatch),
             executionState: mode === 'running-lost-reply' ? 2 : 5,
@@ -1663,28 +1659,44 @@ try {
       if (placement !== undefined) {
         ensureOutputReceiver(consumerDispatch, consumerEnvelope);
         let currentCoordinator: ReturnType<typeof residentCoordinator> | undefined;
-        placedCurrent = ({consumerCid, binding, queryId}) => {
-          if (currentCoordinator === undefined || consumerCid !== issued.cid ||
-              binding.siteKey !== placement.siteKey || binding.siteGeneration !== placement.siteGeneration) {
-            return undefined;
-          }
-          const {wire: consumerRecordWire, delivery: deliveryWire} = currentCoordinator.readAcceptedDelivery(consumerCid);
-          if (deliveryWire === undefined) return undefined;
-          const currentLimits = {maxChunks: limits.maxChunks,
-            maxManifestBytes: limits.maxManifestBytes, maxReferencedBytes: limits.maxReferencedBytes};
-          const query = runHost.prepareRetainedConsumerCurrentQuery({
-            consumer: {cid: consumerCid, deliveryWire}, consumerRecordWire,
-            producer: runHost.prepareRetainedInputProducer(edge, producerCurrent), current,
-            maxBindingBytes: limits.maxBindingBytes, limits: currentLimits,
-          }, binding, queryId);
-          return {dispatch: producerDispatch, envelope: runHost.retainedInputCurrentEnvelope(query),
-            admit: saved => runHost.admitRetainedInputCurrentReply(query, saved, currentLimits)};
+        const currentLimits = {maxChunks: limits.maxChunks,
+          maxManifestBytes: limits.maxManifestBytes, maxReferencedBytes: limits.maxReferencedBytes};
+        const readRetainedConsumerCurrent: ReadRetainedConsumerCurrent = async (
+          {consumerCid, binding, queryId}, signal,
+        ) => {
+          // The common Host binds the authenticated peer and challenge to
+          // the accepted Coordinator delivery, both before and after I/O.
+          const borrow = () => {
+            const original = currentCoordinator?.readAcceptedDelivery(consumerCid);
+            if (original?.delivery === undefined) return undefined;
+            return runHost.prepareRetainedConsumerCurrentQuery({
+              consumer: {cid: consumerCid, deliveryWire: original.delivery}, consumerRecordWire: original.wire,
+              producer: runHost.prepareRetainedInputProducer(edge, producerCurrent), current,
+              maxBindingBytes: limits.maxBindingBytes, limits: currentLimits,
+            }, binding, queryId);
+          };
+          const query = borrow();
+          if (query === undefined) return undefined;
+          const envelope = runHost.retainedInputCurrentEnvelope(query);
+          const saved = await gateway.retainedCurrent({dispatch: producerDispatch, signal, original: {
+            envelope, transferEnvelope: runHost.retainedInputTransferEnvelope(plan),
+            admit(saved) {
+              runHost.admitRetainedInputCurrentReply(query, saved, currentLimits);
+              saveRetained('retained-current', saved);
+              return saved;
+            },
+          }});
+          signal.throwIfAborted();
+          const latest = borrow();
+          if (latest === undefined || runHost.retainedInputCurrentEnvelope(latest) !== envelope) return undefined;
+          runHost.admitRetainedInputCurrentReply(latest, saved, currentLimits);
+          return {query: envelope, reply: saved.wire};
         };
         assert.ok(placed);
         currentSite = placed;
         assert.equal(prepareTaskStart(consumerDispatch, 1), true);
         await within(gateway.dispatch({dispatch: consumerDispatch, inputBindingBody: consumerBinding,
-          dispatchEnvelope: consumerEnvelope}), 'placed consumer dispatch');
+          dispatchEnvelope: consumerEnvelope, readRetainedConsumerCurrent}), 'placed consumer dispatch');
         await waitFor(() => placed.lines.some(line => line.kind === 'holder-unclaimed'),
           'placed consumer waits for the original current reply');
         assert.equal(inspectProgress().executionComplete, false);
@@ -1706,6 +1718,7 @@ try {
           return JSON.parse(Buffer.concat(frames).toString('utf8'));
         };
         assert.deepEqual(await readResult(), expectedRows);
+        gateway.returnRetainedConsumer(consumerDispatch);
         await within(gateway.release({dispatch: consumerDispatch}), 'placed consumer release');
         await within(gateway.release({dispatch: producerDispatch}), 'placed producer release');
         await waitFor(() => placed.lines.some(line => line.kind === 'holder-released'),
@@ -2233,10 +2246,7 @@ try {
       if (mode === 'recovered-observation') {
         // A second handout must not hide failure to report the first recovered
         // release. This proxy changes transport only, never the Owner's state.
-        ackLossProxy = await observationAckLossProxy({origin: gateway.origin,
-          key: await readFile(join(root, 'server.key')),
-          cert: await readFile(join(root, 'server.crt')),
-          ca: await readFile(join(root, 'ca.crt')),
+        ackLossProxy = await observationAckLossProxy({origin: gateway.origin, ...proxyTls,
           loseAck: () => false, allowDispatch: () => true, onAckLost: () => {},
           transformReply: (_body, upstream) => {
             if (upstream.status === 200 &&
@@ -2248,10 +2258,7 @@ try {
           }});
       }
       if (mode === 'lost-release') {
-        ackLossProxy = await observationAckLossProxy({origin: gateway.origin,
-          key: await readFile(join(root, 'server.key')),
-          cert: await readFile(join(root, 'server.crt')),
-          ca: await readFile(join(root, 'ca.crt')),
+        ackLossProxy = await observationAckLossProxy({origin: gateway.origin, ...proxyTls,
           loseAck: () => false, allowDispatch: () => true, onAckLost: () => {},
           transformReply: (_body, upstream) => {
             if (!lostRelease && upstream.status === 200 &&
@@ -2445,11 +2452,7 @@ try {
     let holdOutputReply: ((upstream: UpstreamReply) => Promise<UpstreamReply>) | undefined;
     const invalidAckCases: string[] = [];
     const reportBodies: string[] = [];
-    ackLossProxy = await observationAckLossProxy({
-      origin: gateway.origin,
-      key: await readFile(join(root, 'server.key')),
-      cert: await readFile(join(root, 'server.crt')),
-      ca: await readFile(join(root, 'ca.crt')),
+    ackLossProxy = await observationAckLossProxy({origin: gateway.origin, ...proxyTls,
       loseAck: body => {
         const hint = JSON.parse(body);
         return dropOutputAck && hint.version === 'actql-remote-output-result/0.1';
@@ -2668,9 +2671,7 @@ try {
     let loseTerminal: Dispatch | undefined;
     const terminalAckLosses: string[] = [];
     const lostBodies: string[] = [];
-    ackLossProxy = await observationAckLossProxy({origin: gateway.origin,
-      key: await readFile(join(root, 'server.key')),
-      cert: await readFile(join(root, 'server.crt')), ca: await readFile(join(root, 'ca.crt')),
+    ackLossProxy = await observationAckLossProxy({origin: gateway.origin, ...proxyTls,
       loseAck: body => {
         const hint = JSON.parse(body);
         if (hint.dispatch_request_cid === loseDispatchCid) return true;
@@ -2859,13 +2860,12 @@ try {
     const savedState = coordinatorFixture.dispatchWire(dispatchCid(dispatch));
     const firstBody = observationBodies[0];
     const latestBody = observationBodies.at(-1);
-    const observationCa = await readFile(join(root, 'ca.crt'));
     assert.ok(firstBody && latestBody && firstBody !== latestBody);
     const submitObservation = (body: string, loseAck = false) => new Promise<number | 'lost' | undefined>((resolve, reject) => {
       const request = httpsRequest(new URL(
         `/v1/sites/${siteKey}/generations/1/outbound/observations`, gateway.origin),
-      {method: 'POST', ca: observationCa, headers: {
-        authorization: `Bearer ${token}`, 'content-type': 'application/json',
+      {method: 'POST', ca: gatewayMaterial.ca, ...controlPeer, headers: {
+        'content-type': 'application/json',
         'content-length': Buffer.byteLength(body),
       }}, response => {
         if (loseAck) {
@@ -2911,7 +2911,12 @@ try {
 
   // 1. A source-free Values Run is accepted, executed once in a holder and
   //    reported with its terminal record.
-  const site = startSite();
+  // Exercise the Native Client's credential-file refusal and repair below.
+  // The gateway authenticates only the adopted control certificate.
+  const token = 'resident-site-credential-a';
+  const tokenFile = join(root, 'control.token');
+  await writeFile(tokenFile, token + '\n', {mode: 0o600});
+  const site = startSite(['--control-bearer-file', tokenFile]);
   currentSite = site;
   const first = dispatchFor('resident-dispatch-1', 1);
   residentPhase('first-dispatch-enter');

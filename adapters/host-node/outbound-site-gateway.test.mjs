@@ -21,7 +21,6 @@ import {
   initializeAdoptedPlacedFileSite,
   outboundSiteCertificateFingerprint,
   startAdoptedHttpsOutboundSiteGateway,
-  startHttpsOutboundSiteGateway,
 } from './outbound-site-gateway.mjs';
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
@@ -97,6 +96,12 @@ async function certificates(root) {
     foreignKey: await read('foreign.key'),
     foreignCertificate: await read('foreign.crt'),
   });
+}
+
+function gatewayMaterial(material, otherPeers = []) {
+  return {key: material.serverKey.toString(), cert: material.serverCertificate.toString(),
+    ca: material.ca.toString(),
+    peers: [{fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1}, ...otherPeers]};
 }
 
 function post(origin, path, material, body = '{}', extraHeaders = {}, signal) {
@@ -182,17 +187,16 @@ test('retained-input transport requires every admission and custody hook', async
     'admitRetainedInputPlan', 'retainedInputPlanFacts',
     'retainedInputTransferEnvelope', 'admitRetainedInputResult'];
   const owner = Object.fromEntries(names.map(name => [name, () => {}]));
-  const options = {key: Buffer.from('unused'), cert: Buffer.from('unused'),
-    ca: Buffer.from('unused'), bearerAuthorities: new Map([
-      [physicalCid('test-token').slice(7), {siteKey: 'site-a', siteGeneration: 1}]]),
-    control, retainedInput: owner, receiveRetainedInput: async () => {}};
+  const material = {key: 'unused', cert: 'unused', ca: 'unused',
+    peers: [{fingerprint: 'unused', site_key: 'site-a', site_generation: 1}]};
+  const options = {control, retainedInput: owner, receiveRetainedInput: async () => {}};
   for (const name of names) {
     const incomplete = {...owner};
     delete incomplete[name];
-    await assert.rejects(startHttpsOutboundSiteGateway({...options, retainedInput: incomplete}),
+    await assert.rejects(startAdoptedHttpsOutboundSiteGateway(material, {...options, retainedInput: incomplete}),
       {code: 'InvalidOutboundSiteGatewayConfiguration'});
   }
-  await assert.rejects(startHttpsOutboundSiteGateway({...options, receiveRetainedInput: undefined}),
+  await assert.rejects(startAdoptedHttpsOutboundSiteGateway(material, {...options, receiveRetainedInput: undefined}),
     {code: 'InvalidOutboundSiteGatewayConfiguration'});
 });
 
@@ -225,10 +229,7 @@ test('retained-input transport keeps its obligation across stale status and cust
     };
     let custodyCalls = 0;
     let ordinaryObservations = 0;
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]), control, retainedInput,
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control, retainedInput,
       receiveRetainedInput: async value => {
         assert.equal(value.admitted, admitted);
         assert.equal(value.operation, 'retained-plan');
@@ -920,12 +921,7 @@ test('Accepted status can resolve dispatch before execution starts',
     const root = await mkdtemp(join(scratch, 'outbound-accepted-status-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const material = await certificates(root);
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]),
-      control,
-    });
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control});
     t.after(() => gateway.close());
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
@@ -986,16 +982,7 @@ test('exact query is delivered and answered ahead of an unresolved dispatch',
     const root = await mkdtemp(join(scratch, 'outbound-query-priority-'));
     t.after(() => rm(root, {recursive: true, force: true}));
     const certificates_ = await certificates(root);
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: certificates_.serverKey,
-      cert: certificates_.serverCertificate,
-      ca: certificates_.ca,
-      siteAuthorities: new Map([[
-        certificates_.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1},
-      ]]),
-      control,
-    });
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(certificates_), {control});
     t.after(() => gateway.close());
     const path = '/v1/sites/site-a/generations/1/outbound';
     const siteMaterial = {
@@ -1131,22 +1118,23 @@ test('the exact Work receives accepted observations before mTLS ACK', {timeout: 
     observed.push(receipt);
     return receipt;
   };
-  const gateway = await startHttpsOutboundSiteGateway({
-    key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-    siteAuthorities: new Map([[material.siteFingerprint,
-      {siteKey: 'site-a', siteGeneration: 1}]]),
-    bearerAuthorities: new Map([[physicalCid('work-bearer').slice(7),
-      {siteKey: 'site-b', siteGeneration: 1}]]),
+  const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {
     control, idlePollMilliseconds: 10,
     receiveObservation: () => assert.fail('the pending Work owns this reply'),
   });
   t.after(() => gateway.close());
   const path = '/v1/sites/site-a/generations/1/outbound';
-  const bearer = dispatch({siteKey: 'site-b', dispatchId: 'bearer-work-observer'});
-  assert.throws(() => gateway.dispatch({dispatch: bearer, inputBindingBody: '{}',
+  const unregistered = dispatch({siteKey: 'site-b', dispatchId: 'unregistered-work-observer'});
+  assert.throws(() => gateway.dispatch({dispatch: unregistered, inputBindingBody: '{}',
     receiveOriginalObservation}), {code: 'OutboundSiteBindingUnavailable'});
-  assert.throws(() => gateway.query({dispatch: bearer, receiveOriginalObservation}),
+  assert.throws(() => gateway.query({dispatch: unregistered, receiveOriginalObservation}),
     {code: 'OutboundSiteBindingUnavailable'});
+  assert.throws(() => gateway.query({dispatch: request, readRetainedConsumerCurrent: async () => undefined}),
+    {code: 'InvalidOutboundRetainedInputReceiver'});
+  assert.equal(gateway.pending(), 0);
+  // A bearer header cannot stand in for the adopted mTLS peer.
+  await assert.rejects(post(gateway.origin, path + '/poll', {ca: material.ca}, '{}',
+    {authorization: 'Bearer unregistered'}), /certificate required|socket hang up|ECONNRESET|EPIPE/iu);
   const waiting = gateway.dispatch({dispatch: request, inputBindingBody: '{}',
     receiveOriginalObservation});
   waiting.catch(() => {});
@@ -1206,10 +1194,7 @@ for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellat
       key: material.siteKey};
     const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     let observations = 0;
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]), control,
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control,
       receiveObservation: async value => {
         const receipt = coordinator.observe(value);
         observations++;
@@ -1296,10 +1281,7 @@ for (const boundary of ['before poll', 'after poll']) {
       key: material.siteKey};
     const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     let observations = 0;
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]), control,
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control,
       receiveObservation: async value => {
         const receipt = coordinator.observe(value);
         observations++;
@@ -1368,10 +1350,7 @@ for (const receiver of ['durable', 'work', 'transport']) {
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
     const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]), control,
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control,
       ...(receiver === 'durable' ? {
         receiveObservation: value => coordinator.observe(value),
       } : {}),
@@ -1447,16 +1426,7 @@ test('outbound cancellation cannot admit work before dispatch', async t => {
   const root = await mkdtemp(join(scratch, 'outbound-cancel-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const certificates_ = await certificates(root);
-  const gateway = await startHttpsOutboundSiteGateway({
-    key: certificates_.serverKey,
-    cert: certificates_.serverCertificate,
-    ca: certificates_.ca,
-    siteAuthorities: new Map([[
-      certificates_.siteFingerprint,
-      {siteKey: 'site-a', siteGeneration: 1},
-    ]]),
-    control,
-  });
+  const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(certificates_), {control});
   t.after(() => gateway.close());
   const path = '/v1/sites/site-a/generations/1/outbound';
   const siteMaterial = {
@@ -1612,14 +1582,7 @@ test('outbound poll waits for work admitted during the idle window', async t => 
   const root = await mkdtemp(join(scratch, 'outbound-idle-poll-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const certificates_ = await certificates(root);
-  const gateway = await startHttpsOutboundSiteGateway({
-    key: certificates_.serverKey,
-    cert: certificates_.serverCertificate,
-    ca: certificates_.ca,
-    siteAuthorities: new Map([[
-      certificates_.siteFingerprint,
-      {siteKey: 'site-a', siteGeneration: 1},
-    ]]),
+  const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(certificates_), {
     control,
     idlePollMilliseconds: 1000,
   });
@@ -1668,10 +1631,7 @@ test('Cancel waiter applies the common retirement projection after durable admis
       key: material.siteKey};
     const owner = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     const projected = [];
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]),
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {
       control: {...control, responseCanRetireCancellationDelivery() {
         assert.fail('a durable receiver must project its latest owner');
       }},
@@ -1728,9 +1688,7 @@ test('Cancel stays with the original Work when its waiter leaves and admission i
       dispatch_request_cid: control.identity(request), revision: 1,
       state: [5, 0, 2, 0, 0], evidence: null, subject: null, measurement: null});
     let receives = 0;
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}]]),
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {
       control,
       receiveObservation() { assert.fail('cleanup must return to the original Work'); },
     });
@@ -1787,10 +1745,7 @@ test(`integrated Cancel ignores an old released reply after later recovered loss
   const receiptHeld = new Promise(resolve => { resumeReceipt = resolve; });
   const entered = new Promise(resolve => { receiptEntered = resolve; });
   t.after(() => resumeReceipt());
-  const gateway = await startHttpsOutboundSiteGateway({
-    key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-    siteAuthorities: new Map([[material.siteFingerprint,
-      {siteKey: 'site-a', siteGeneration: 1}]]), control,
+  const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control,
     receiveObservation: async value => {
       const receipt = coordinator.observe(value);
       observations++;
@@ -1900,10 +1855,7 @@ for (const mode of ['transport', 'missing', 'asynchronous', 'denied']) {
     const material = await certificates(root);
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]), control,
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control,
       ...(mode === 'transport' ? {} : {receiveObservation: () =>
         mode === 'missing' ? {} : {canRetireCancellationDelivery:
           mode === 'asynchronous' ? async () => true : () => false}})});
@@ -1963,10 +1915,7 @@ test('retained current receiver query keeps delivery pending across stale replie
       },
     };
     let custodyCalls = 0;
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
-      siteAuthorities: new Map([[material.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1}]]), control, retainedInput,
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material), {control, retainedInput,
       receiveRetainedInput: async value => {
         assert.equal(value.operation, 'retained-current');
         assert.equal(value.admitted, admitted);
@@ -2003,59 +1952,7 @@ test('retained current receiver query keeps delivery pending across stale replie
     assert.equal(gateway.pending(), 0);
   });
 
-test('installed File work lends producer current through its own admission port',
-  {timeout: 15_000}, async t => {
-    await mkdir(scratch, {recursive: true});
-    const root = await mkdtemp(join(scratch, 'installed-file-current-'));
-    t.after(() => rm(root, {recursive: true, force: true}));
-    const material = await certificates(root);
-    const producer = dispatch({dispatchId: 'file-producer'});
-    const consumer = dispatch({dispatchId: 'file-consumer', siteKey: 'site-b', siteGeneration: 7});
-    const consumerCid = control.identity(consumer);
-    const consumerSite = {siteKey: 'site-b', siteGeneration: 7};
-    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
-    const consumerTls = {ca: material.ca, cert: material.foreignCertificate, key: material.foreignKey};
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca, control,
-      siteAuthorities: new Map([
-        [material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
-        [new X509Certificate(material.foreignCertificate).fingerprint256, consumerSite],
-      ]),
-    });
-    t.after(() => gateway.close());
-    const signal = new AbortController();
-    const envelope = JSON.stringify({challenge: 'file-current'});
-    const wire = JSON.stringify({challenge: 'file-current', current: true});
-    const admissions = [];
-    const prepared = Promise.withResolvers();
-    const pending = gateway.query({dispatch: consumer, signal: signal.signal,
-      receiveOriginalObservation: () => assert.fail('No consumer observation was supplied'),
-      prepareRetainedConsumerCurrent: request => {
-        assert.deepEqual(request, {binding: consumerSite, consumerCid, queryId: 'file-current'});
-        prepared.resolve();
-        return {dispatch: producer, envelope, admit(saved) {
-          assert.deepEqual(saved, {wire, cid: physicalCid(wire)});
-          admissions.push(saved);
-          return saved;
-        }};
-      },
-    });
-    pending.catch(() => {});
-    t.after(() => signal.abort());
-    const source = '/v1/sites/site-a/generations/1/outbound';
-    const borrowed = post(gateway.origin, '/v1/sites/site-b/generations/7/outbound/retained-consumer-current',
-      consumerTls, '{}', {'actql-dispatch-cid': consumerCid, 'actql-retained-current-query': 'file-current'});
-    borrowed.catch(() => {});
-    await prepared.promise;
-    assert.equal((await post(gateway.origin, source + '/poll', sourceTls)).body, envelope);
-    assert.equal((await post(gateway.origin, source + '/observations', sourceTls, wire)).status, 200);
-    assert.deepEqual(await borrowed, {status: 200, body: JSON.stringify({query: envelope, reply: wire})});
-    assert.equal(admissions.length, 2);
-    signal.abort();
-    await assert.rejects(pending);
-  });
-
-test('authenticated placed consumer borrows the original producer current reply',
+test('the adopted Work keeps parallel producer replies distinct and refuses a returned Read',
   {timeout: 15_000}, async t => {
     await mkdir(scratch, {recursive: true});
     const root = await mkdtemp(join(scratch, 'placed-current-lend-'));
@@ -2063,114 +1960,100 @@ test('authenticated placed consumer borrows the original producer current reply'
     const material = await certificates(root);
     const producer = dispatch({dispatchId: 'placed-producer'});
     const producerCid = control.identity(producer);
-    const consumer = physicalCid('placed-consumer');
-    const consumerSite = {siteKey: 'site-b', siteGeneration: 7};
-    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
-    const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
-      key: material.foreignKey};
-    let current = true;
-    let revokeOnReply = true;
-    let coordinatorUnavailable = false;
-    let reads = 0;
-    const simultaneousReads = new Set();
-    let confirmSimultaneousReads;
-    const bothReads = new Promise(resolve => { confirmSimultaneousReads = resolve; });
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: material.serverKey, cert: material.serverCertificate, ca: material.ca, control,
-      siteAuthorities: new Map([
-        [material.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
-        [new X509Certificate(material.foreignCertificate).fingerprint256, consumerSite],
-      ]),
-      prepareRetainedConsumerCurrent: ({binding, consumerCid, queryId}) => {
-        reads += 1;
-        if (coordinatorUnavailable) throw new Error('Coordinator Read unavailable');
-        if (!current || consumerCid !== consumer) return undefined;
-        assert.deepEqual(binding, consumerSite);
-        if (queryId.endsWith('-reader')) {
-          simultaneousReads.add(queryId);
-          if (simultaneousReads.size === 2) confirmSimultaneousReads();
-        }
-        return {
-          dispatch: producer,
-          envelope: JSON.stringify({dispatch_request_cid: producerCid, challenge: queryId}),
-          admit(saved) {
-            assert.equal(saved.cid, physicalCid(saved.wire));
-            assert.deepEqual(JSON.parse(saved.wire), {challenge: queryId});
-            return saved;
-          },
-        };
-      },
-      receiveRetainedInput: () => { if (revokeOnReply) current = false; },
-    });
-    t.after(() => gateway.close());
+    const request = dispatch({dispatchId: 'placed-consumer', siteKey: 'site-b', siteGeneration: 7});
+    const consumer = control.identity(request);
+    const source = '/v1/sites/site-a/generations/1/outbound';
     const route = '/v1/sites/site-b/generations/7/outbound/retained-consumer-current';
+    const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
+    const consumerTls = {ca: material.ca, cert: material.foreignCertificate, key: material.foreignKey};
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material, [
+      {fingerprint: outboundSiteCertificateFingerprint(material.foreignCertificate.toString()),
+        site_key: 'site-b', site_generation: 7},
+    ]), {control});
+    t.after(() => gateway.close());
     const headers = challenge => ({'actql-dispatch-cid': consumer,
       'actql-retained-current-query': challenge});
+    const read = challenge => post(gateway.origin, route, consumerTls, '{}', headers(challenge));
+    const ok = value => ({$tag: 1, _0: value});
+    const reads = [];
+    const parallel = Promise.withResolvers();
+    const delivery = bindPlacedFileGatewayDelivery(gateway,
+      async (original, identity, site, generation, challenge, signal) => {
+        assert.equal(original, request);
+        assert.equal(identity, consumer);
+        assert.equal(site, 'site-b');
+        assert.equal(generation, 7);
+        reads.push(challenge);
+        if (challenge === 'unavailable') return {$tag: 0, _0: new Error('Coordinator Read unavailable')};
+        if (challenge === 'absent') return ok(undefined);
+        const query = JSON.stringify({dispatch_request_cid: producerCid, challenge});
+        const answer = gateway.retainedCurrent({dispatch: producer, signal, original: {
+          transferEnvelope: 'placed-transfer', envelope: query,
+          admit(saved) {
+            assert.equal(saved.cid, physicalCid(saved.wire));
+            assert.deepEqual(JSON.parse(saved.wire), {challenge});
+            return saved.wire;
+          },
+        }});
+        if (gateway.pending() === 2) parallel.resolve();
+        return ok({query, reply: await answer});
+      });
+    const stop = new AbortController();
+    const receive = () => assert.fail('The status waiter has left');
+    const pending = delivery.observe(request, receive, request, stop.signal);
+    stop.abort();
+    await assert.rejects(pending, {name: 'AbortError'});
+    assert.equal(gateway.pending(), 0);
     assert.equal((await post(gateway.origin, route, sourceTls, '{}', headers('foreign'))).status, 404);
-    assert.equal(reads, 0);
-    coordinatorUnavailable = true;
-    const unavailable = await post(gateway.origin, route, consumerTls, '{}', headers('coordinator-unavailable'));
+    assert.deepEqual(reads, []);
+    const unavailable = await read('unavailable');
     assert.equal(unavailable.status, 503);
     assert.deepEqual(JSON.parse(unavailable.body), {error: 'current_unavailable'});
-    assert.equal(reads, 1);
+    assert.equal((await read('absent')).status, 404);
     assert.equal(gateway.pending(), 0);
-    coordinatorUnavailable = false;
-    for (const challenge of ['revoked-during-io', 'same-current']) {
-      current = true;
-      const waiting = post(gateway.origin, route, consumerTls, '{}', headers(challenge));
-      waiting.catch(() => {});
-      const source = '/v1/sites/site-a/generations/1/outbound';
-      const query = await post(gateway.origin, source + '/poll', sourceTls);
-      assert.deepEqual(JSON.parse(query.body), {dispatch_request_cid: producerCid, challenge});
-      const response = JSON.stringify({challenge});
-      assert.equal((await post(gateway.origin, source + '/observations', sourceTls, response)).status, 200);
-      const received = await waiting;
-      if (revokeOnReply) {
-        assert.equal(received.status, 404);
-        revokeOnReply = false;
-      } else {
-        assert.equal(received.status, 200);
-        assert.deepEqual(JSON.parse(received.body), {query: query.body, reply: response});
-      }
-      assert.equal(gateway.pending(), 0);
-    }
-    assert.equal(reads, 5);
 
-    const source = '/v1/sites/site-a/generations/1/outbound';
-    const parallel = ['first-reader', 'second-reader'].map(challenge =>
-      post(gateway.origin, route, consumerTls, '{}', headers(challenge)));
-    await bothReads;
-    assert.equal(gateway.pending(), 2);
-    const received = new Set();
-    for (let index = 0; index < parallel.length; index++) {
+    const challenges = ['first-reader', 'second-reader'];
+    const waiting = Promise.all(challenges.map(read));
+    waiting.catch(() => {});
+    await parallel.promise;
+    const replyToProducer = async expected => {
       const query = await post(gateway.origin, source + '/poll', sourceTls);
       assert.equal(query.status, 200);
-      const {challenge} = JSON.parse(query.body);
-      assert.equal(received.has(challenge), false);
-      received.add(challenge);
+      const {dispatch_request_cid, challenge} = JSON.parse(query.body);
+      assert.equal(dispatch_request_cid, producerCid);
+      assert.ok(expected.delete(challenge));
       assert.equal((await post(gateway.origin, source + '/observations', sourceTls,
         JSON.stringify({challenge}))).status, 200);
+    };
+    const expected = new Set(challenges);
+    assert.equal(gateway.pending(), 2);
+    await replyToProducer(expected);
+    await replyToProducer(expected);
+    assert.equal(expected.size, 0);
+    const received = await waiting;
+    for (const [index, response] of received.entries()) {
+      const challenge = challenges[index];
+      assert.equal(response.status, 200);
+      assert.deepEqual(JSON.parse(response.body), {
+        query: JSON.stringify({dispatch_request_cid: producerCid, challenge}),
+        reply: JSON.stringify({challenge}),
+      });
     }
-    const replies = await Promise.all(parallel);
-    assert.deepEqual(replies.map(reply => reply.status), [200, 200]);
-    assert.deepEqual(replies.map(reply => JSON.parse(JSON.parse(reply.body).reply).challenge),
-      ['first-reader', 'second-reader']);
     assert.equal(gateway.pending(), 0);
-    assert.equal(reads, 9);
 
-    const waitingOnClose = post(gateway.origin, route, consumerTls, '{}',
-      headers('producer-stops-before-reply'), AbortSignal.timeout(5_000));
-    waitingOnClose.catch(() => {});
+    const revoked = read('returned-during-io');
+    revoked.catch(() => {});
     const inFlight = await post(gateway.origin, source + '/poll', sourceTls);
     assert.equal(inFlight.status, 200);
-    assert.equal(JSON.parse(inFlight.body).challenge, 'producer-stops-before-reply');
-    const closing = gateway.close();
-    const refused = await waitingOnClose;
-    assert.equal(refused.status, 503);
-    assert.deepEqual(JSON.parse(refused.body), {error: 'current_unavailable'});
-    assert.equal(await closing, true);
+    assert.equal(JSON.parse(inFlight.body).challenge, 'returned-during-io');
+    const retire = delivery.prepareCleanup(request, true, receive, () => true);
+    assert.equal(await retire(undefined, true), true);
+    assert.equal((await post(gateway.origin, source + '/observations', sourceTls,
+      JSON.stringify({challenge: 'returned-during-io'}))).status, 200);
+    assert.equal((await revoked).status, 404);
+    assert.equal((await read('returned')).status, 404);
+    assert.deepEqual(reads.sort(), ['unavailable', 'absent', ...challenges, 'returned-during-io'].sort());
     assert.equal(gateway.pending(), 0);
-    assert.equal(reads, 10);
   });
 
 test('placed consumer current follows its original Work across status waiters',
@@ -2184,16 +2067,11 @@ test('placed consumer current follows its original Work across status waiters',
     const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
       key: material.foreignKey};
     const custody = [];
-    const gateway = await startAdoptedHttpsOutboundSiteGateway({
-      key: material.serverKey.toString(),
-      cert: material.serverCertificate.toString(),
-      ca: material.ca.toString(),
-      peers: [
-        {fingerprint: material.siteFingerprint, site_key: 'site-a', site_generation: 1},
-        {fingerprint: new X509Certificate(material.foreignCertificate).fingerprint256,
-          site_key: 'site-b', site_generation: 7},
-      ],
-    }, {control, receiveRetainedInput: report => custody.push(report.saved.wire)});
+    const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material, [
+      {fingerprint: outboundSiteCertificateFingerprint(material.foreignCertificate.toString()),
+        site_key: 'site-b', site_generation: 7},
+    ]), {control, retainedInput: await import('../../packages/run-host-core/index.mjs'),
+      receiveRetainedInput: report => custody.push(report.saved.wire)});
     t.after(() => gateway.close());
     const ok = value => ({$tag: 1, _0: value});
     const reads = [];
@@ -2302,9 +2180,9 @@ test('placed consumer current follows its original Work across status waiters',
       assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
       assert.equal(gateway.pending(), 0);
     }
+    assert.deepEqual(custody, []);
     assert.deepEqual(reads, ['dispatch', 'dispatch', 'query', 'close']);
     assert.equal(observations.length, 2);
-    assert.deepEqual(custody, []);
   });
 
 test('placed File plan reports return only to the matching Work over mTLS',

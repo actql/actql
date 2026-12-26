@@ -1,4 +1,3 @@
-import type {TlsOptions} from 'node:tls';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {projectRemoteDispatchResponse} from './remote-site-client.mjs';
 import type {bindDirectTransferHttps} from '../site-node/https-direct-transfer.mjs';
@@ -31,12 +30,12 @@ type ObservationReceipt = Readonly<{
   canRetireReleaseDelivery?(): boolean;
   canRetireCancellationDelivery?(): boolean;
 }>;
-type RetainedObservation<Current = RetainedCurrent> = Readonly<{
+type RetainedObservation = Readonly<{
   operation: 'retained-plan' | 'retained-transfer' | 'retained-current';
   dispatch: DispatchOperation['dispatch'];
   binding: SiteBinding;
   saved: Readonly<{wire: string; cid: string}>;
-  admitted: RetainedPlan | RetainedResult | RetainedCurrent | Current;
+  admitted: RetainedPlan | RetainedResult | RetainedCurrent;
 }>;
 type OutputAnswer = Readonly<{
   result: ReturnType<SiteControl['admitOutputResult']>;
@@ -68,23 +67,13 @@ type PlanAnswer = Readonly<{
   payloadRequest: ReturnType<SiteControl['outputPlanPayloadRequest']>;
   transferRequest: ReturnType<SiteControl['outputPlanTransferRequest']>;
 }>;
-type RetainedConsumerCurrent<Current> = Readonly<{
-  dispatch: DispatchOperation['dispatch'];
-  envelope: string;
-  admit(saved: Readonly<{wire: string; cid: string}>): Current;
-}>;
-type PrepareRetainedConsumerCurrent<Current> = (
-  request: Readonly<{binding: SiteBinding; consumerCid: string; queryId: string}>,
-) => RetainedConsumerCurrent<Current> | undefined;
 type OriginalRetainedPoll<Reply> = Readonly<{
   envelope: string;
   admit(saved: Readonly<{wire: string; cid: string}>): Reply;
 }>;
-type GatewayOptions<Current = RetainedCurrent> = Required<Pick<TlsOptions, 'key' | 'cert' | 'ca'>> & {
+type AdoptedGatewayOperations = {
   host?: string;
   port?: number;
-  siteAuthorities?: Map<string, SiteBinding>;
-  bearerAuthorities?: Map<string, SiteBinding>;
   control: SiteControl;
   receiveObservation?(observation: Readonly<{body: string; binding: SiteBinding}>):
     ObservationReceipt | void | Promise<ObservationReceipt | void>;
@@ -92,25 +81,20 @@ type GatewayOptions<Current = RetainedCurrent> = Required<Pick<TlsOptions, 'key'
   maxPendingDispatches?: number;
   idlePollMilliseconds?: number;
 } & ({retainedInput: RetainedInput;
-  receiveRetainedInput(observation: RetainedObservation<Current>): void | Promise<void>;
-  prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;} |
-  {retainedInput?: undefined;
-    receiveRetainedInput(observation: RetainedObservation<Current>): void | Promise<void>;
-    prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;} |
-  {retainedInput?: undefined; receiveRetainedInput?: undefined; prepareRetainedConsumerCurrent?: undefined});
+  receiveRetainedInput(observation: RetainedObservation): void | Promise<void>;} |
+  {retainedInput?: undefined; receiveRetainedInput?: undefined});
 
 type WorkCurrentReply = Readonly<{query: string; reply: string}>;
-type ReadRetainedConsumerCurrent = (
+export type ReadRetainedConsumerCurrent = (
   request: Readonly<{binding: SiteBinding; consumerCid: string; queryId: string}>,
   signal: AbortSignal,
 ) => Promise<WorkCurrentReply | undefined>;
 
-type WorkObservation<T extends object, Current> = {
+type WorkObservation<T extends object> = {
   receiveOriginalObservation: OriginalSiteObserver<T>;
   readRetainedConsumerCurrent?: ReadRetainedConsumerCurrent;
-  prepareRetainedConsumerCurrent?: PrepareRetainedConsumerCurrent<Current>;
 };
-type OutboundSiteGateway<Current> = Readonly<{
+type OutboundSiteGateway = Readonly<{
   origin: string;
   port: number;
   returnRetainedConsumer(dispatch: DispatchOperation['dispatch']): void;
@@ -123,7 +107,7 @@ type OutboundSiteGateway<Current> = Readonly<{
     timeoutMilliseconds: number;
     signal?: AbortSignal;
   }): Promise<boolean>;
-  dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T, Current>):
+  dispatch<T extends object>(options: DispatchDelivery & WorkObservation<T>):
     Promise<ObservedDispatch<T>>;
   dispatch(options: DispatchDelivery): Promise<DispatchAnswer>;
   output<T>(options: WorkOutputDelivery & {
@@ -135,7 +119,7 @@ type OutboundSiteGateway<Current> = Readonly<{
     receiveOriginal(observation: OriginalOutputObservation): T | Promise<T>;
   }): Promise<PlanAnswer & Readonly<{originalObservation: T}>>;
   plan(options: PlanDelivery): Promise<PlanAnswer>;
-  query<T extends object>(options: DispatchOperation & WorkObservation<T, Current>):
+  query<T extends object>(options: DispatchOperation & WorkObservation<T>):
     Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
   retainedPlan<Reply>(options: DispatchOperation & {
@@ -165,8 +149,6 @@ type OutboundSiteGateway<Current> = Readonly<{
   close(): Promise<boolean>;
 }>;
 
-export function startHttpsOutboundSiteGateway<Current = RetainedCurrent>(options: GatewayOptions<Current>): Promise<OutboundSiteGateway<Current>>;
-
 export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
   host?: string;
   port?: number;
@@ -179,15 +161,11 @@ export type AdoptedOutboundSiteGatewayMaterial = Readonly<{
     site_generation: number;
   }>[];
 }>;
-type AdoptedGatewayOperations<T> = T extends unknown
-  ? Omit<T, 'key' | 'cert' | 'ca' | 'siteAuthorities' | 'bearerAuthorities' |
-    'prepareRetainedConsumerCurrent'>
-  : never;
 export function outboundSiteCertificateFingerprint(certificate: string): string;
-export function startAdoptedHttpsOutboundSiteGateway<Current = RetainedCurrent>(
+export function startAdoptedHttpsOutboundSiteGateway(
   material: AdoptedOutboundSiteGatewayMaterial,
-  operations: AdoptedGatewayOperations<GatewayOptions<Current>>,
-): Promise<OutboundSiteGateway<Current>>;
+  operations: AdoptedGatewayOperations,
+): Promise<OutboundSiteGateway>;
 
 export type AdoptedPlacedFileOutputMaterial = Readonly<{
   origin: string;
@@ -217,8 +195,8 @@ export type OpenBundleJournal = (path: string, fresh: boolean, maxRecordBytes: b
 type PlacedFilePhysicalPorts = Readonly<{
   sealStoredOutput?(delivery: unknown): WorkAbiReply<void>;
 }>;
-type PlacedFileTransportPorts<Current> = Readonly<{
-  transport: ReturnType<typeof bindPlacedFileGatewayDelivery<unknown, Current>> &
+type PlacedFileTransportPorts = Readonly<{
+  transport: ReturnType<typeof bindPlacedFileGatewayDelivery<unknown>> &
     Pick<PlacedFilePhysicalPorts, 'sealStoredOutput'> & Readonly<{
       isOpen(): boolean;
       observeSiteAdmission(siteKey: string, siteGeneration: number, requestCid: string,
@@ -227,10 +205,10 @@ type PlacedFileTransportPorts<Current> = Readonly<{
   exchangeInput: ReturnType<typeof bindDirectTransferHttps>;
 }>;
 
-export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurrent, Delivery = unknown>(
+export function initializeAdoptedPlacedFileSite<Original, Delivery = unknown>(
   abi: Readonly<{
     clientInitializeInstalledFileSite(original: Original, fingerprint: (pem: string) => string,
-      construct: (material: AdoptedPlacedFileMaterial) => Promise<PlacedFileTransportPorts<Current>>,
+      construct: (material: AdoptedPlacedFileMaterial) => Promise<PlacedFileTransportPorts>,
       close: () => Promise<boolean>, openBundleJournal: OpenBundleJournal): Promise<WorkAbiReply<boolean>>;
     clientInstalledFileRetainedConsumerCurrentQuery: WorkCurrentBorrow<unknown>;
     clientBorrowPlacedDirectBody(delivery: Delivery, transportCid: string, peerSite: string, peerGeneration: number,
@@ -239,10 +217,10 @@ export function initializeAdoptedPlacedFileSite<Original, Current = RetainedCurr
       WorkAbiReply<PlacedDirectBody>;
   }>,
   original: Original,
-  operations: AdoptedGatewayOperations<GatewayOptions<Current>> |
-    (() => Promise<AdoptedGatewayOperations<GatewayOptions<Current>>>),
+  operations: AdoptedGatewayOperations |
+    (() => Promise<AdoptedGatewayOperations>),
   physical: Readonly<{
-    prepare(gateway: OutboundSiteGateway<Current>,
+    prepare(gateway: OutboundSiteGateway,
       output: AdoptedPlacedFileOutputMaterial): PlacedFilePhysicalPorts | Promise<PlacedFilePhysicalPorts>;
     close(): boolean | Promise<boolean>;
   }>,
@@ -285,8 +263,8 @@ type PlacedOutputReportPoll<Receipt> = Readonly<{
   admit(wire: string): WorkAbiReply<Receipt>;
 }>;
 
-export function bindPlacedFileGatewayDelivery<CurrentPort, Current>(
-  gateway: OutboundSiteGateway<Current>,
+export function bindPlacedFileGatewayDelivery<CurrentPort>(
+  gateway: OutboundSiteGateway,
   borrowCurrent: WorkCurrentBorrow<CurrentPort>,
 ): Readonly<{
   planOutput<Reply>(poll: PlacedOutputPlanPoll<Reply>, signal?: AbortSignal): Promise<Reply>;

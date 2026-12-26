@@ -1,7 +1,9 @@
 // Test transport only. Forward the actual Site request to the real gateway;
 // lose its HTTPS ACK only after the gateway's durable receiver returned 200.
 // Holding a poll reply controls arrival order, not execution authorization.
+import {X509Certificate} from 'node:crypto';
 import {createServer, request, type ServerOptions} from 'node:https';
+import {TLSSocket} from 'node:tls';
 import type {AddressInfo} from 'node:net';
 
 type CancellationOptions = {
@@ -16,6 +18,7 @@ type UpstreamReply = {status: number | undefined; body: Buffer};
 type Reply = {status: number | undefined; body: string | Uint8Array};
 type ProxyOptions = Pick<ServerOptions, 'key' | 'cert' | 'ca'> & {
   origin: string;
+  client: {key: Buffer; cert: Buffer};
   loseAck(body: string): boolean;
   allowDispatch(envelope: Envelope): boolean;
   onAckLost(body: string): void;
@@ -37,18 +40,27 @@ export function cancellationAckMatches(body: string, {
     value.state[0] === executionState;
 }
 
-export async function observationAckLossProxy({origin, key, cert, ca,
+export async function observationAckLossProxy({origin, key, cert, ca, client,
   loseAck, allowDispatch, onAckLost, transformReply}: ProxyOptions) {
-  const server = createServer({key, cert, minVersion: 'TLSv1.3'}, async (incoming, outgoing) => {
+  const peer = new X509Certificate(client.cert).raw;
+  const server = createServer({key, cert, ca, requestCert: true, rejectUnauthorized: true,
+    minVersion: 'TLSv1.3'}, async (incoming, outgoing) => {
     try {
+      const destination = new URL(incoming.url!, origin);
+      if (!(incoming.socket instanceof TLSSocket) ||
+          !peer.equals(incoming.socket.getPeerCertificate().raw) || destination.origin !== origin) {
+        outgoing.writeHead(404);
+        outgoing.end();
+        return;
+      }
       const chunks: Buffer[] = [];
       for await (const chunk of incoming) chunks.push(chunk);
       const body = Buffer.concat(chunks);
       const observation = incoming.url!.endsWith('/observations');
       const drop = observation && loseAck(body.toString('utf8'));
       const upstream = await new Promise<UpstreamReply>((resolve, reject) => {
-        const forwarded = request(new URL(incoming.url!, origin), {
-          method: incoming.method, ca, headers: incoming.headers,
+        const forwarded = request(destination, {
+          method: incoming.method, ca, ...client, headers: incoming.headers,
         }, async response => {
           try {
             const parts: Buffer[] = [];
