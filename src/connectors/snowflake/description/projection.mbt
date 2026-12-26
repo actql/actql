@@ -158,6 +158,23 @@ pub fn prepare_read_projection(
 }
 
 ///|
+pub fn prefilter_read_projection(
+  projection : ReadProjection,
+  expression : @lower.Expression,
+  max_bytes : Int32,
+) -> Result[
+  (ReadProjection, @environment.PushdownDecision),
+  @environment.PushdownResidualReason,
+] {
+  guard @planning.render_source_sql_filter(
+    expression, quote_identifier, max_bytes,
+  ) is Some(filter) else {
+    return Err(SemanticMismatch)
+  }
+  Ok(({ ..projection, statement: projection.statement + " WHERE " + filter, }, Prefilter))
+}
+
+///|
 pub fn read_projection_matches_description(
   projection : ReadProjection,
   description : TableDescription,
@@ -214,5 +231,6 @@ pub fn generate_read_declaration(
     connector_revision,
     [read_projection_relation_view(projection, resource)],
     limits,
+    pushdown=Some([@planning.source_sql_filter_operations()]),
   )
 }

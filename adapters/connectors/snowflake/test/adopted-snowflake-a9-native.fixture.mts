@@ -5,16 +5,18 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
-import {adopt, binary, collection, expected, path, runtime, sql} from './adopted-snowflake-a9-source.fixture.mjs';
+import {adopt, binary, collection, expected, filteredSql, path, runtime, sql} from './adopted-snowflake-a9-source.fixture.mjs';
 
 const invoke = promisify(execFile);
 
 for (const [scenario, credential] of [
   ['signed-empty-partition', 'encrypted key pair'],
   ['preissued-keypair', 'pre-issued key-pair token'],
+  ['empty-partition', 'OAuth token with a checked WHERE'],
 ] as const) {
   test(`adopted Snowflake Native CLI supplies its original ${credential} and reads the retained rows`, async t => {
-    const fixture = await adopt(t, scenario);
+    const filtered = scenario === 'empty-partition';
+    const fixture = await adopt(t, scenario, {filtered});
     const environment = {...process.env, ...Object.fromEntries(
       fixture.environment.map(({name, value}) => [name, value])),
     ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
@@ -22,7 +24,7 @@ for (const [scenario, credential] of [
     const program = 'snowflake.sql';
     const submission = 'submission.json';
     const reference = 'run-reference.json';
-    await writeFile(join(configuration, program), sql, {flag: 'wx'});
+    await writeFile(join(configuration, program), filtered ? filteredSql : sql, {flag: 'wx'});
     const cli = async (...args: string[]) => {
       const pending = invoke(binary, ['--mode', 'local', '--config-root', configuration,
         '--config-file', 'config.json', ...args], {cwd: fixture.scratch.path, env: environment, timeout: 30_000});
@@ -60,7 +62,7 @@ for (const [scenario, credential] of [
       '--result-name', 'records', '--purpose', 'inspection', '--format', 'jsonl',
       '--attempt-id', 'read-snowflake-a9', '--max-output-bytes', '65536');
     assert.notEqual(cold.pid, started.pid);
-    assert.deepEqual(cold.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expected);
+    assert.deepEqual(cold.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), filtered ? expected.slice(0, 1) : expected);
     const replayed = await cli(...runArguments);
     const replay = JSON.parse(replayed.stdout);
     assert.notEqual(replayed.pid, started.pid);

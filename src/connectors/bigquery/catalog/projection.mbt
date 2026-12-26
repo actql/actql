@@ -6,6 +6,7 @@ pub struct ReadProjection {
   priv fields : Array[String]
   priv schema_wire : String
   priv schema_cid : String
+  priv filter : String?
 }
 
 ///|
@@ -72,10 +73,28 @@ pub fn prepare_read_projection(
       fields: names,
       schema_wire,
       schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema_wire)),
+      filter: None,
     })
   } catch {
     _ => Err(DescriptionLimit)
   }
+}
+
+///|
+pub fn prefilter_read_projection(
+  projection : ReadProjection,
+  expression : @lower.Expression,
+  max_bytes : Int32,
+) -> Result[
+  (ReadProjection, @environment.PushdownDecision),
+  @environment.PushdownResidualReason,
+] {
+  guard @planning.render_source_sql_filter(
+      expression, quoted_query_identifier, max_bytes,
+    ) is Some(filter) else {
+    return Err(SemanticMismatch)
+  }
+  Ok(({ ..projection, filter: Some(filter), }, Prefilter))
 }
 
 ///|
@@ -132,5 +151,6 @@ pub fn generate_read_declaration(
       },
     ],
     limits,
+    pushdown=Some([@planning.source_sql_filter_operations()]),
   )
 }

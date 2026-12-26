@@ -286,7 +286,9 @@ pub(all) enum PushdownOperation {
 }
 
 ///|
-fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
+pub fn PushdownOperation::declared_name(
+  operation : PushdownOperation,
+) -> String {
   match operation {
     Filter => "filter"
     Projection => "projection"

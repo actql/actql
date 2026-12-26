@@ -283,6 +283,11 @@ fn source_prefilter_total_leaf(value : Expression) -> Bool {
         (
           left.contract.shape is @contract.Signed64 &&
           right.contract.shape is @contract.Signed64
+        ) ||
+        (
+          value.body is Binary(Equal, _, _) &&
+          left.contract.shape is @contract.Text(_) &&
+          right.contract.shape is @contract.Text(_)
         )
       )
     _ => false

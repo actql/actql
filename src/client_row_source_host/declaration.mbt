@@ -304,6 +304,7 @@ fn generate_row_declaration_impl(
   resource_identities : Array[Json?]?,
   local_file_root : String?,
   limits : RowDeclarationLimits,
+  pushdown~ : Array[Array[@environment.PushdownOperation]]? = None,
 ) -> Result[RowDeclaration, RowDeclarationIssue] {
   if !valid_connector_id(connector_id) {
     return Err(InvalidConnectorId)
@@ -325,6 +326,9 @@ fn generate_row_declaration_impl(
     return Err(InvalidView)
   }
   if resource_identities is Some(values) && values.length() != views.length() {
+    return Err(InvalidView)
+  }
+  if pushdown is Some(values) && values.length() != views.length() {
     return Err(InvalidView)
   }
   let resources = []
@@ -441,15 +445,29 @@ fn generate_row_declaration_impl(
           ("classification", Json(classification)),
         ]),
       )
-      // Only projection is pushed: the common admission keeps the fields the
-      // checked input names. Filters, limits and order stay residual.
+      let operations = match pushdown {
+        None => [Json("projection")]
+        Some(by_view) => {
+          let names : Array[String] = []
+          for operation in by_view[view_index] {
+            let name = operation.declared_name()
+            if names.contains(name) {
+              return Err(InvalidView)
+            }
+            names.push(name)
+          }
+          names.sort()
+          names.map(Json::string)
+        }
+      }
+      let operations = Json::array(operations)
       let pushdown = envelopes.add(
         name + "/pushdown",
         "pushdown",
         object([
           ("version", Json("actql-source-view-pushdown/0.1")),
           ("carrier", Json("relation")),
-          ("operations", Json::array([Json("projection")])),
+          ("operations", operations),
         ]),
       )
       let acquisition_spec = match requests {
@@ -489,10 +507,7 @@ fn generate_row_declaration_impl(
         ),
         (
           "pushdown",
-          object([
-            ("contract", pushdown),
-            ("operations", Json::array([Json("projection")])),
-          ]),
+          object([("contract", pushdown), ("operations", operations)]),
         ),
       ]
       if resource_identities is Some(values) &&

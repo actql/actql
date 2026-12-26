@@ -75,6 +75,7 @@ pub fn single_relation_declaration_construction_inventory(
   connector_units : Int32,
   revision_units : Int32,
   limits : RowDeclarationLimits,
+  pushdown~ : ArrayView[@environment.PushdownOperation]? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   if schema_bytes < 0 ||
     schema_nodes < 1 ||
@@ -118,9 +119,24 @@ pub fn single_relation_declaration_construction_inventory(
     .length()
     .to_int64() +
     6L * source_ref
-  let pushdown_bytes = "{\"version\":\"actql-source-view-pushdown/0.1\",\"carrier\":\"relation\",\"operations\":[\"projection\"]}"
+  let (operation_bytes, extra_operations) = match pushdown {
+    None => (12L, 0L)
+    Some(operations) => {
+      let mut bytes = 0L
+      for operation in operations {
+        bytes += operation.declared_name().length().to_int64() + 3L
+      }
+      if operations.is_empty() {
+        (0L, 0L)
+      } else {
+        (bytes - 1L, operations.length().to_int64() - 1L)
+      }
+    }
+  }
+  let pushdown_bytes = "{\"version\":\"actql-source-view-pushdown/0.1\",\"carrier\":\"relation\",\"operations\":[]}"
     .length()
-    .to_int64()
+    .to_int64() +
+    operation_bytes
   let envelope_base = "{\"schema\":\"actql.contract/0.1\",\"id\":\"\",\"version\":\"\",\"kind\":\"\",\"body\":{},\"cid\":\"\"}"
     .length()
     .to_int64() -
@@ -149,9 +165,10 @@ pub fn single_relation_declaration_construction_inventory(
     .to_int64() -
     2L +
     reference
-  let view = "{\"schema\":\"actql.source_view/0.1\",\"connector_id\":\"\",\"connector_version\":\"\",\"resource_kind\":\"relation\",\"view_id\":\"records\",\"view_version\":\"\",\"acquisition\":{},\"request_processing\":{\"mutates_business_state\":false},\"output\":{\"carrier\":\"relation\",\"schema\":{},\"facts\":{},\"data_policy\":{}},\"pushdown\":{\"contract\":{},\"operations\":[\"projection\"]},\"contract_cid\":\"\"}"
+  let view = "{\"schema\":\"actql.source_view/0.1\",\"connector_id\":\"\",\"connector_version\":\"\",\"resource_kind\":\"relation\",\"view_id\":\"records\",\"view_version\":\"\",\"acquisition\":{},\"request_processing\":{\"mutates_business_state\":false},\"output\":{\"carrier\":\"relation\",\"schema\":{},\"facts\":{},\"data_policy\":{}},\"pushdown\":{\"contract\":{},\"operations\":[]},\"contract_cid\":\"\"}"
     .length()
-    .to_int64() -
+    .to_int64() +
+    operation_bytes -
     10L +
     acquisition +
     4L * reference +
@@ -204,7 +221,9 @@ pub fn single_relation_declaration_construction_inventory(
     is Some(input_forest) &&
     // Raw objects are assembled BEFORE the bounded emitters. Do not cap this
     // family at limits.max_nodes: a tiny writer limit can fail after assembly.
-    relation_construction_json_forest(98L + 29L + field_count.to_int64() + 16L)
+    relation_construction_json_forest(
+      98L + 29L + field_count.to_int64() + 16L + extra_operations,
+    )
     is Some(assembled) &&
     @execution.preparation_indexed_json_parse_units(
       acquisition.to_int(),
@@ -221,7 +240,7 @@ pub fn single_relation_declaration_construction_inventory(
       record_references: 65L + 16L * field_count.to_int64(),
       record_words: 32L + 8L * field_count.to_int64(),
       reference_arrays: 24L,
-      reference_items: 64L + 8L * field_count.to_int64(),
+      reference_items: 64L + 8L * field_count.to_int64() + 4L * extra_operations,
       scalar_arrays: 0L,
       scalar_items: 0L,
       maps: 2L,
@@ -266,9 +285,15 @@ pub fn single_relation_declaration_construction_inventory(
       (envelope_overhead + carrier_bytes, 8L + schema_nodes.to_int64()),
       (envelope_overhead + facts_bytes.to_int64(), 6L + facts_nodes.to_int64()),
       (envelope_overhead + policy_bytes, 10L),
-      (envelope_overhead + pushdown_bytes, 11L),
-      (view, 43L),
-      (catalog, 97L + schema_nodes.to_int64() + facts_nodes.to_int64()),
+      (envelope_overhead + pushdown_bytes, 11L + extra_operations),
+      (view, 43L + extra_operations),
+      (
+        catalog,
+        97L +
+        schema_nodes.to_int64() +
+        facts_nodes.to_int64() +
+        2L * extra_operations,
+      ),
       (128L + 6L * names, 4L),
       // validate_result_schema_wire emits canonical schema and its hash;
       // request/facts canonicalization has separate text writers.

@@ -130,6 +130,7 @@ pub fn generate_relation_row_declaration(
   views : Array[RowRelationViewSpec],
   limits : RowDeclarationLimits,
   classifications~ : Array[@environment.DataClassification]? = None,
+  pushdown~ : Array[Array[@environment.PushdownOperation]]? = None,
 ) -> Result[RowDeclaration, RowHostIssue] {
   generate_relation_row_declaration_with_resource_identities(
     connector_id,
@@ -140,6 +141,7 @@ pub fn generate_relation_row_declaration(
     classifications,
     None,
     None,
+    pushdown~,
   )
 }
 
@@ -156,6 +158,7 @@ fn generate_relation_row_declaration_with_resource_identities(
   classifications : Array[@environment.DataClassification]?,
   resource_identity_wires : Array[String?]?,
   local_file_root : String?,
+  pushdown~ : Array[Array[@environment.PushdownOperation]]? = None,
 ) -> Result[RowDeclaration, RowHostIssue] {
   if limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -389,6 +392,7 @@ fn generate_relation_row_declaration_with_resource_identities(
     Some(resource_identities),
     local_file_root,
     limits,
+    pushdown~,
   ).map_err(issue => Declaration(issue))
 }
 

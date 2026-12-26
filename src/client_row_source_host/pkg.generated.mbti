@@ -215,7 +215,7 @@ pub fn finish_row_run(RowRun) -> Result[Unit, RowHostIssue]
 
 pub fn[E] generate_funded_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (RowHostIssue) -> E, classifications? : Array[@check_environment.DataClassification]?) -> Result[RowDeclaration, E]
 
-pub fn generate_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], RowDeclarationLimits, classifications? : Array[@check_environment.DataClassification]?) -> Result[RowDeclaration, RowHostIssue]
+pub fn generate_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], RowDeclarationLimits, classifications? : Array[@check_environment.DataClassification]?, pushdown? : Array[Array[@check_environment.PushdownOperation]]?) -> Result[RowDeclaration, RowHostIssue]
 
 pub fn generate_row_declaration(String, String, String, Array[RowViewSpec], RowDeclarationLimits) -> Result[RowDeclaration, RowDeclarationIssue]
 
@@ -671,7 +671,7 @@ pub fn seal_row_run_streamed_transfer(RowRunResponseBorrow, Int64) -> Result[Row
 
 pub fn select_mock_seed_revision(Bytes, MockSeedRevision?) -> MockSeedSelection
 
-pub fn single_relation_declaration_construction_inventory(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, RowDeclarationLimits) -> @execution_relation.PreparationRepresentationUnits?
+pub fn single_relation_declaration_construction_inventory(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, RowDeclarationLimits, pushdown? : ArrayView[@check_environment.PushdownOperation]?) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn start_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]
 

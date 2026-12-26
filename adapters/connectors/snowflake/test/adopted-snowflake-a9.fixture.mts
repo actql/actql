@@ -87,7 +87,8 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
 
 for (const entrance of ['Local', 'HTTPS', 'filtered Local'] as const) {
   test(`adopted Snowflake ${entrance} preserves the original named result and replay`, async t => {
-    const fixture = await adopt(t, 'empty-partition', {resultName: 'usage'});
+    const filtered = entrance === 'filtered Local';
+    const fixture = await adopt(t, 'empty-partition', {resultName: 'usage', filtered});
     const [credential] = fixture.environment;
     const resolveSourceSecret = () => credential.value;
     const open = async () => {
@@ -125,7 +126,6 @@ for (const entrance of ['Local', 'HTTPS', 'filtered Local'] as const) {
         token, durability: 'durable'});
     };
     const client = await open();
-    const filtered = entrance === 'filtered Local';
     const query = 'SELECT ACCOUNT_ID AS account_id, ACTIVE_USERS AS active_users, TREND AS trend ' +
       'FROM snowflake.usage_30d' + (filtered ? " WHERE ACCOUNT_ID = 'a1'" : '') + ' |> RESULT usage';
     const rows = (filtered ? expected.slice(0, 1) : expected).map(({ACCOUNT_ID, ACTIVE_USERS, TREND}) =>

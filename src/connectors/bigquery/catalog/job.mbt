@@ -47,7 +47,8 @@ pub fn read_projection_statement(value : ReadProjection) -> String {
   " FROM " +
   [target.project, target.dataset, target.table]
   .map(quoted_query_identifier)
-  .join(".")
+  .join(".") +
+  value.filter.map_or("", filter => " WHERE " + filter)
 }
 
 ///|

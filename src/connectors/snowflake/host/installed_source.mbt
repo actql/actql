@@ -225,16 +225,28 @@ pub fn admit_snowflake_http_source(
       let request_id = @read.statement_request_id_for_invocation(
         selection.invocation_cid,
       )
-      guard @read.prepare_statement_request_material(
+      guard selection.prepare_with_leading_filter(
           projection,
-          index => selection.column_contract(index),
-          request_id,
-          warehouse,
-          role,
-          timeout,
-          size.request_bytes,
+          (projection, expression) => {
+            @description.prefilter_read_projection(
+              projection,
+              expression,
+              size.request_bytes,
+            )
+          },
+          projection => {
+            @read.prepare_statement_request_material(
+              projection,
+              index => selection.column_contract(index),
+              request_id,
+              warehouse,
+              role,
+              timeout,
+              size.request_bytes,
+            )
+          },
         )
-        is Ok(request) else {
+        is Ok((_, request)) else {
         return Err(InvalidResponse)
       }
       let contracts = []

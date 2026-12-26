@@ -1899,6 +1899,7 @@ pub(all) enum PushdownOperation {
   OrderBy
   Limit
 }
+pub fn PushdownOperation::declared_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PushdownResidualReason {

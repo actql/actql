@@ -22,7 +22,7 @@ test('fixed operator alias retains independently hashed request/row/view preimag
   assert.equal(view.output.schema.cid, indexed.get('row')!.cid);
   assert.equal(view.acquisition.request_schema.cid, indexed.get('request')!.cid);
   assert.equal(view.request_processing.mutates_business_state, false);
-  assert.deepEqual(view.pushdown.operations, ['projection']);
+  assert.deepEqual(view.pushdown.operations, ['filter', 'projection']);
 });
 
 test('shared response DATA preserves exact decimal38, SQL NULL and original statement identity', () => {

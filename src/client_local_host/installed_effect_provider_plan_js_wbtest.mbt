@@ -989,3 +989,103 @@ test "Effect Plan keeps the registered Query and its downstream Model on one Req
     ),
   )
 }
+
+///|
+test "SQL prefilter uses the checked Source and falls back when the request does not fit" {
+  let schema =
+    #|{"id":{"nullable":false,"type":"number"},"name":{"nullable":false,"type":"string"},"tag":{"nullable":true,"type":"string"}}
+  let declaration = @row_source_host.generate_relation_row_declaration(
+    "operation-source",
+    "fixture",
+    "fixture/0.1",
+    [
+      {
+        resource: "r",
+        resource_kind: "relation",
+        schema_wire: schema,
+        schema_cid: "sha256:" + @sha.hex(@utf8.encode(schema)),
+        request_schema_wire: None,
+        facts_wire: None,
+        acquisition_wire: None,
+      },
+    ],
+    {
+      max_bytes: 10000,
+      max_nodes: 1000,
+      max_depth: 32,
+      max_views: 1,
+      max_fields: 3,
+    },
+    pushdown=Some([[Projection, Filter]]),
+  ).unwrap()
+  for
+    (predicate, expected) in [
+      ("name = 'a1'", Some("\"name\" = 'a1'")),
+      ("tag = 'a1'", None),
+      ("name = 'é'", None),
+      ("name = 'a1' AND 1 / id > 0", None),
+    ] {
+    let plan = effect_operation_source_plan_fixture(
+      source_declaration=Some(declaration),
+      document_for=Some(document => {
+        document.replace(old="id > 0", new=predicate)
+      }),
+    )
+    let (input, initial, _, parent) = effect_parent_test_preparation(
+      plan,
+      prepared_installed_effect_managed_requirements(plan),
+    )
+    let owner = begin_preparation_owned_installed_effect_managed_run(
+      initial,
+      input,
+      parent,
+      plan.prepared,
+      plan.request,
+      plan,
+    ).unwrap()
+    let (read, requirement, acquisition, capacity) = begin_installed_effect_managed_source_read(
+      owner,
+      plan.declarations[0],
+      0,
+    ).unwrap()
+    let selected = installed_http_source_read_selection(
+      OriginalQueryRead(read, requirement, acquisition, capacity),
+      @planning.query_requirement_source(requirement).0,
+      "fixture-invocation",
+    )
+    let render = (original : String, expression : @lower.Expression) => {
+      match
+        @planning.render_source_sql_filter(
+          expression,
+          name => "\"" + name + "\"",
+          128,
+        ) {
+        Some(filter) =>
+          Ok((original + " WHERE " + filter, @environment.Prefilter))
+        None => Err(@environment.SemanticMismatch)
+      }
+    }
+    let original = "SELECT id, name, tag FROM rows"
+    let expected_sql = expected.map_or(original, filter => {
+      original + " WHERE " + filter
+    })
+    assert_eq(
+      selected.prepare_with_leading_filter(original, render, value => {
+        (Ok(value.length()) : Result[Int32, Unit])
+      }),
+      Ok((expected_sql, expected_sql.length())),
+    )
+    assert_eq(
+      selected.prepare_with_leading_filter(original, render, value => {
+        if value == original {
+          Ok(1)
+        } else {
+          Err(())
+        }
+      }),
+      Ok((original, 1)),
+    )
+    retire_installed_source_read(read).unwrap()
+    retire_installed_managed_run(owner).unwrap()
+  }
+}

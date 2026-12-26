@@ -34,10 +34,12 @@ const resource = 'usage_30d';
 const target = {connectorId: 'bigquery', resource, project: 'acme-project', dataset: 'product', table: 'usage', location: 'EU'};
 const peer = {...target, connectorId: 'bigquery-peer', resource: 'usage_peer', table: 'usage_peer'};
 const peerStatement = statement.replace('`usage`', '`usage_peer`');
-type FixtureCase = 'success' | 'submit-refused' | 'submit-lost' | 'status-refused' | 'sibling' |
+type FixtureCase = 'success' | 'filtered' | 'submit-refused' | 'submit-lost' | 'status-refused' | 'sibling' |
   'malformed-metadata' | 'invalid-table-schema';
 const token = 'bigquery-fixture-secret';
 const sql = 'SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM bigquery.usage_30d WHERE TRUE |> RESULT records';
+const filteredSql = sql.replace('WHERE TRUE', 'WHERE ACTIVE_USERS < 0');
+const filteredStatement = statement + ' WHERE `ACTIVE_USERS` < 0';
 const paths = '/bigquery/v2/projects/acme-project';
 const peerSql = sql.replace('bigquery.usage_30d', 'bigquery_peer.usage_peer');
 const selectedFields = Object.freeze([fields[0]!,
@@ -60,6 +62,7 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-bigquery-', label: 'Adopted BigQuery Job'});
   const jobs = new Map<string, string>();
+  const selectedRows = scenario === 'filtered' ? expected.slice(0, 1) : expected;
   const requestedJob = (pathname: string, route: 'jobs' | 'queries') => {
     const id = pathname.slice(paths.length + route.length + 2);
     const query = jobs.get(id);
@@ -83,7 +86,9 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
         assert.equal(jobs.has(jobId), false, 'the provider received a repeated Job POST');
         assert.deepEqual(submitted.jobReference, {jobId, location: 'EU', projectId: 'acme-project'});
         const query = submitted.configuration.query.query;
-        assert([statement, ...(scenario === 'sibling' ? [peerStatement] : [])].includes(query));
+        const statements = scenario === 'filtered' ? [filteredStatement]
+          : scenario === 'sibling' ? [statement, peerStatement] : [statement];
+        assert(statements.includes(query), query);
         assert.deepEqual(submitted.configuration.query, {
           maximumBytesBilled: '1000000', query, useLegacySql: false,
         });
@@ -100,7 +105,7 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
       {method: 'GET', pathname: /\/queries\/actql_[0-9a-f]{64}$/u, handle(request) {
         const {id} = requestedJob(request.pathname, 'queries');
         assert.deepEqual(request.query, {location: 'EU', maxResults: '2', timeoutMs: '0'});
-        return {body: resultBody(id, {selectedFields, rows: expected.map(value => [
+        return {body: resultBody(id, {selectedFields, rows: selectedRows.map(value => [
           value.ACCOUNT_ID, value.ACTIVE_USERS, value.TREND,
         ])}).toString('utf8')};
       }},
@@ -192,9 +197,14 @@ for (const phase of ['entered', 'accepted'] as const) {
   });
 }
 
-for (const refusal of [false, true]) {
-  test(`adopted BigQuery ${refusal ? 'preserves the provider HTTP refusal' : 'publishes the original Job rows'} across processes`, async t => {
-    const fixture = await adopt(t, refusal ? 'submit-refused' : 'success');
+for (const scenario of ['success', 'submit-refused', 'filtered'] as const) {
+  const refusal = scenario === 'submit-refused';
+  const source = scenario === 'filtered' ? filteredSql : sql;
+  const rows = scenario === 'filtered' ? expected.slice(0, 1) : expected;
+  const behavior = scenario === 'filtered' ? 'sends the checked WHERE and retains those rows'
+    : refusal ? 'preserves the provider HTTP refusal' : 'publishes the original Job rows';
+  test(`adopted BigQuery ${behavior} across processes`, async t => {
+    const fixture = await adopt(t, scenario);
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: fixture.directory}});
     const signal = AbortSignal.timeout(30_000);
@@ -203,7 +213,7 @@ for (const refusal of [false, true]) {
     let original;
     try {
       await writeFile(fixture.submission, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
-      const run = await client.startSource(sql, {format: 'sql', submissionRef, signal});
+      const run = await client.startSource(source, {format: 'sql', submissionRef, signal});
       original = run.ref;
       const state = await run.wait({until: 'terminal', signal});
       assert.equal(state.status, refusal ? 'failed' : 'succeeded', JSON.stringify(state));
@@ -214,16 +224,16 @@ for (const refusal of [false, true]) {
         await assert.rejects(run.result('records').all({signal}), {code: 'ResultUnavailable'});
       } else {
         assert.deepEqual(JSON.parse(JSON.stringify(await run.result('records').all({signal}),
-          (_, value) => typeof value === 'bigint' ? value.toString() : value)), expected);
+          (_, value) => typeof value === 'bigint' ? value.toString() : value)), rows);
       }
     } finally {
       await client.close();
     }
     assert.deepEqual(fixture.provider.seen().map(request => request.method), sends);
-    const [first, last] = (await child(fixture, refusal ? 'refusal' : 'success')).stdout.trim().split('\n').map(line => JSON.parse(line));
+    const [first, last] = (await child(fixture, refusal ? 'refusal' : 'success', source)).stdout.trim().split('\n').map(line => JSON.parse(line));
     if (!refusal) {
-      assert.deepEqual(first.rows, expected);
-      const description = JSON.parse((await child(fixture, 'describe')).stdout);
+      assert.deepEqual(first.rows, rows);
+      const description = JSON.parse((await child(fixture, 'describe', source)).stdout);
       assert.notEqual(description.pid, process.pid);
       assert.deepEqual(description.ref, original);
     }

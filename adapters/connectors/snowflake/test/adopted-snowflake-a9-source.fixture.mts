@@ -37,6 +37,7 @@ const selected = {connectorId: 'snowflake', resource, database: 'PRODUCT', schem
 const tokenEnvironment = 'ACTQL_TEST_SNOWFLAKE_A9_TOKEN';
 const token = 'snowflake-fixture-secret';
 export const sql = 'SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM snowflake.usage_30d WHERE TRUE |> RESULT records';
+export const filteredSql = sql.replace('WHERE TRUE', "WHERE ACCOUNT_ID = 'a1'");
 export const collection = '/api/v2/statements';
 const handle = 'original-accepted-statement';
 export const path = collection + '/' + handle;
@@ -50,9 +51,10 @@ async function sourceEnvironment() {
   return declaredSourceFixtureEnvironment(base, declaration).wire;
 }
 
-export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'records'} = {}) {
+export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'records', filtered = false} = {}) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-snowflake-a9-', label: 'Adopted Snowflake statement'});
+  const selectedRows = filtered ? rows.slice(0, 1) : rows;
   let submittedId: string | undefined;
   let originalToken: string | undefined;
   const keyPair = scenario === 'signed-empty-partition' ? generateKeyPairSync('rsa', {modulusLength: 2048}) : undefined;
@@ -101,7 +103,8 @@ export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'r
         assert.deepEqual(request.query, {requestId: id});
         assert.deepEqual(JSON.parse(request.body), {
           parameters: {multi_statement_count: '1'}, role: 'READER', timeout: 60, warehouse: 'ANALYTICS',
-          statement: 'SELECT "ACCOUNT_ID","ACTIVE_USERS","TREND" FROM "PRODUCT"."USAGE"."USAGE_30D"',
+          statement: 'SELECT "ACCOUNT_ID","ACTIVE_USERS","TREND" FROM "PRODUCT"."USAGE"."USAGE_30D"' +
+            (filtered ? " WHERE \"ACCOUNT_ID\" = 'a1'" : ''),
         });
         submittedId = id;
         return scenario === 'post-refused'
@@ -119,7 +122,7 @@ export async function adopt(t: TestContext, scenario: Scenario, {resultName = 'r
           return {body: {data: []}};
         }
         assert.deepEqual(request.query, {});
-        const result = resultBody({handle, parts: [3, 0], rows});
+        const result = resultBody({handle, parts: [selectedRows.length, 0], rows: selectedRows});
         if (keyPair !== undefined) {
           return {headers: gzipHeader, rawBody: gzipSync(result)};
         }

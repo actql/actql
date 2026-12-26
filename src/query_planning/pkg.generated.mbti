@@ -159,6 +159,8 @@ pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> Fixe
 
 pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int32, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
 
+pub fn render_source_sql_filter(@lowering_relation.Expression, (String) -> String, Int32) -> String?
+
 pub fn reserve_issuer_number(IssuerCounter) -> Int32?
 
 pub fn[C, Q, A, P] reserve_selected_query_evidence_attempt(QueryEvidenceRegistration[C, Q, A], AcquisitionChoice[Q], PreparedAcquisition[Q, P], (P) -> Q) -> Result[(P, QueryEvidenceAttemptAuthority[C, Q, A]), QueryEvidenceCustodyIssue]
@@ -172,6 +174,8 @@ pub fn source_acquisition_evidence_facts(@sourceview_resolution.SourceAcquisitio
 pub fn source_acquisition_evidence_members(@sourceview_resolution.SourceAcquisition) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
 pub fn source_request_declares_query_receipt(@sourceview_resolution.PipelineRequests, Int32) -> Result[Bool, @check_environment.SourceEvidenceMemberIssue]
+
+pub fn source_sql_filter_operations() -> Array[@check_environment.PushdownOperation]
 
 pub fn[I, A, R] verify_query_evidence_captured(QueryEvidenceCaptured[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R) -> Result[Unit, QueryEvidenceCustodyIssue]
 

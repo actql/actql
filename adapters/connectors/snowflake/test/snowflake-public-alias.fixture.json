@@ -3,7 +3,7 @@
   "alias": {
     "name": "snowflake.usage_30d",
     "sourceRef": "connector://snowflake/usage_30d#records",
-    "sourceViewContractCid": "sha256:df50f9150293e04506344dab14632b6a49799165a18e00a6c5fd87c5d0ddac7b",
+    "sourceViewContractCid": "sha256:f530d6c8b5bbc3ca9829f51bc76a4adb3ffe9660cfe6b11a93c85d0142ea258d",
     "schemaContractCid": "sha256:071615d2d160b4ee56b95e58517257f24804863524226108b80b09231d6fe0a9"
   },
   "preimages": [
@@ -34,14 +34,14 @@
     {
       "name": "pushdown",
       "key": "cid",
-      "canonicalPreimage": "{\"body\":{\"carrier\":\"relation\",\"operations\":[\"projection\"],\"version\":\"actql-source-view-pushdown/0.1\"},\"id\":\"snowflake/usage_30d/records/pushdown\",\"kind\":\"pushdown\",\"schema\":\"actql.contract/0.1\",\"version\":\"snowflake/0.1\"}",
-      "cid": "sha256:f79d9073ea345745799ef489bdd3c078475718c7b959a39bad5012e5daba4c94"
+      "canonicalPreimage": "{\"body\":{\"carrier\":\"relation\",\"operations\":[\"filter\",\"projection\"],\"version\":\"actql-source-view-pushdown/0.1\"},\"id\":\"snowflake/usage_30d/records/pushdown\",\"kind\":\"pushdown\",\"schema\":\"actql.contract/0.1\",\"version\":\"snowflake/0.1\"}",
+      "cid": "sha256:ad9019ab380471267d23ba3bee90c93e35b52376cb9a542045593b9c969073f2"
     },
     {
       "name": "view",
       "key": "contract_cid",
-      "canonicalPreimage": "{\"acquisition\":{\"authority\":\"read_content\",\"default_mode\":\"snapshot\",\"kind\":\"scan\",\"modes\":[{\"bounded\":true,\"mode\":\"snapshot\"}],\"request_schema\":{\"cid\":\"sha256:772a18c190b50fdccdf943343c127fb297a1a7f93233ace368c60f28cf8e9511\",\"id\":\"snowflake/usage_30d/records/request\",\"version\":\"snowflake/0.1\"}},\"connector_id\":\"snowflake\",\"connector_version\":\"snowflake/0.1\",\"output\":{\"carrier\":\"relation\",\"data_policy\":{\"cid\":\"sha256:9a888e1c927f90c738fe73210e330c262d65410c85a09276810a62f20c31b43c\",\"id\":\"snowflake/usage_30d/records/policy\",\"version\":\"snowflake/0.1\"},\"facts\":{\"cid\":\"sha256:1861cb227ba384d299d9287899b85cc5941cb17d06b0b42e2b8e34635a24d53d\",\"id\":\"snowflake/usage_30d/records/facts\",\"version\":\"snowflake/0.1\"},\"schema\":{\"cid\":\"sha256:071615d2d160b4ee56b95e58517257f24804863524226108b80b09231d6fe0a9\",\"id\":\"snowflake/usage_30d/records/row\",\"version\":\"snowflake/0.1\"}},\"pushdown\":{\"contract\":{\"cid\":\"sha256:f79d9073ea345745799ef489bdd3c078475718c7b959a39bad5012e5daba4c94\",\"id\":\"snowflake/usage_30d/records/pushdown\",\"version\":\"snowflake/0.1\"},\"operations\":[\"projection\"]},\"request_processing\":{\"mutates_business_state\":false},\"resource_kind\":\"relation\",\"schema\":\"actql.source_view/0.1\",\"view_id\":\"records\",\"view_version\":\"snowflake/0.1\"}",
-      "cid": "sha256:df50f9150293e04506344dab14632b6a49799165a18e00a6c5fd87c5d0ddac7b"
+      "canonicalPreimage": "{\"acquisition\":{\"authority\":\"read_content\",\"default_mode\":\"snapshot\",\"kind\":\"scan\",\"modes\":[{\"bounded\":true,\"mode\":\"snapshot\"}],\"request_schema\":{\"cid\":\"sha256:772a18c190b50fdccdf943343c127fb297a1a7f93233ace368c60f28cf8e9511\",\"id\":\"snowflake/usage_30d/records/request\",\"version\":\"snowflake/0.1\"}},\"connector_id\":\"snowflake\",\"connector_version\":\"snowflake/0.1\",\"output\":{\"carrier\":\"relation\",\"data_policy\":{\"cid\":\"sha256:9a888e1c927f90c738fe73210e330c262d65410c85a09276810a62f20c31b43c\",\"id\":\"snowflake/usage_30d/records/policy\",\"version\":\"snowflake/0.1\"},\"facts\":{\"cid\":\"sha256:1861cb227ba384d299d9287899b85cc5941cb17d06b0b42e2b8e34635a24d53d\",\"id\":\"snowflake/usage_30d/records/facts\",\"version\":\"snowflake/0.1\"},\"schema\":{\"cid\":\"sha256:071615d2d160b4ee56b95e58517257f24804863524226108b80b09231d6fe0a9\",\"id\":\"snowflake/usage_30d/records/row\",\"version\":\"snowflake/0.1\"}},\"pushdown\":{\"contract\":{\"cid\":\"sha256:ad9019ab380471267d23ba3bee90c93e35b52376cb9a542045593b9c969073f2\",\"id\":\"snowflake/usage_30d/records/pushdown\",\"version\":\"snowflake/0.1\"},\"operations\":[\"filter\",\"projection\"]},\"request_processing\":{\"mutates_business_state\":false},\"resource_kind\":\"relation\",\"schema\":\"actql.source_view/0.1\",\"view_id\":\"records\",\"view_version\":\"snowflake/0.1\"}",
+      "cid": "sha256:f530d6c8b5bbc3ca9829f51bc76a4adb3ffe9660cfe6b11a93c85d0142ea258d"
     }
   ],
   "hostAccountWire": "{\"account_id\":\"snowflake-public-fixture\",\"entries\":[{\"connection\":{\"all\":true},\"entry_id\":\"run-and-read\",\"exclusions\":[],\"operation\":{\"any_of\":[\"read\",\"write\"]},\"outcome\":\"allow\",\"principal\":{\"all\":true},\"resource\":{\"all\":true}}],\"version\":\"actql-execution-account-config/0.1\"}",

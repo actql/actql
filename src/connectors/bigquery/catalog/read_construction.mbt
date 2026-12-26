@@ -103,6 +103,7 @@ pub fn read_declaration_construction_capacity(
     @rows.single_relation_declaration_construction_inventory(
       schema_bytes, schema_nodes, f, 2, 1, resource_units, connector_units, revision_units,
       declaration,
+      pushdown=Some(@planning.source_sql_filter_operations()[:]),
     )
     is Some(common) &&
     @contract.object_retained_construction_extent(2 * f, f + 1) is Some(objects) &&

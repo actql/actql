@@ -157,6 +157,36 @@ pub fn InstalledHttpSourceReadSelection::leading_row_filter(
 }
 
 ///|
+pub fn[T, Prepared, Issue] InstalledHttpSourceReadSelection::prepare_with_leading_filter(
+  self : Self,
+  original : T,
+  render : (T, @lower.Expression) -> Result[
+    (T, @environment.PushdownDecision),
+    @environment.PushdownResidualReason,
+  ],
+  prepare : (T) -> Result[Prepared, Issue],
+) -> Result[(T, Prepared), Issue] {
+  if self.leading_row_filter() is Some(filter) {
+    let (candidate, decision) = @planning.apply_source_pushdown(
+      original,
+      filter.declaration,
+      FilterExpression(filter.expression),
+      requirement => {
+        match requirement {
+          FilterExpression(expression) => render(original, expression)
+          _ => Err(ImplementationUnavailable)
+        }
+      },
+    )
+    if (decision is Exact || decision is Prefilter) &&
+      prepare(candidate) is Ok(prepared) {
+      return Ok((candidate, prepared))
+    }
+  }
+  prepare(original).map(prepared => (original, prepared))
+}
+
+///|
 pub fn InstalledHttpSourceReadSelection::source_identity(
   self : Self,
 ) -> (String, String)? {

@@ -208,16 +208,30 @@ pub fn admit_bigquery_http_source(
           selection.invocation_cid,
           max_job_bytes,
         )
-        is Ok(job) &&
-        @read.prepare_job_transport(
+        is Ok(job) else {
+        return Err(InvalidResponse)
+      }
+      guard selection.prepare_with_leading_filter(
           projection,
-          job,
-          maximum,
-          max_results,
-          timeout,
-          size.request_bytes,
+          (projection, expression) => {
+            @catalog.prefilter_read_projection(
+              projection,
+              expression,
+              size.request_bytes,
+            )
+          },
+          projection => {
+            @read.prepare_job_transport(
+              projection,
+              job,
+              maximum,
+              max_results,
+              timeout,
+              size.request_bytes,
+            )
+          },
         )
-        is Ok(transport) else {
+        is Ok((projection, transport)) else {
         return Err(InvalidResponse)
       }
       let contracts = []
