@@ -3837,7 +3837,7 @@ pub fn prepare_client_source_acquisition(PreparedClientProgram, Int32, Int32) ->
 
 pub fn prepare_client_source_computation(ClientSubmittedIntent, @program_check.CheckEnvironment, String, public_primary? : Bool, publication_environment? : @client_source_publication.PreparedPublishedQueryEnvironment?) -> Result[ClientSourcePreparation, ClientSourcePreparationIssue]
 
-pub fn prepare_client_source_delegation_original(PreparedClientProgram, ClientRequestIdentity, @run_publication.PublicationContract, ClientSourceAcquisitionOriginals, FixedArray[@execution_authorization.DispatchAuthorization?], String, String, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientSourceDelegationOriginal, ClientJournalEncodingIssue]
+pub fn prepare_client_source_delegation_original(PreparedClientProgram, ClientRequestIdentity, @run_publication.PublicationContract, ClientSourceAcquisitionOriginals, FixedArray[@execution_authorization.DispatchAuthorization?], String, Array[@execution_authorization.AccessTuple], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientSourceDelegationOriginal, ClientJournalEncodingIssue]
 
 pub fn prepare_client_source_input(ClientSubmittedIntent, @program_check.CheckEnvironment, String) -> Result[ClientSourceInput, ClientSourcePreparationIssue]
 
@@ -10133,7 +10133,7 @@ type ClientSourceDelegationOriginal
 pub fn ClientSourceDelegationOriginal::current_account(Self, @execution_authorization.AdmittedAccountConfiguration) -> Bool
 pub fn ClientSourceDelegationOriginal::matches_acquisition(Self, Int32, ClientSourceAcquisitionOriginal) -> Bool
 pub fn ClientSourceDelegationOriginal::mutation_for(Self, ClientRequestIdentity, @run_publication.PublicationContract) -> ClientJournalPhysicalMutation?
-pub fn ClientSourceDelegationOriginal::permits_current_read(Self, ClientRequestIdentity, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, Array[String]) -> Bool
+pub fn ClientSourceDelegationOriginal::permits_current_read(Self, ClientRequestIdentity, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, (String) -> Array[String]?) -> Bool
 
 type ClientSourceFreeProjectBindings
 pub fn ClientSourceFreeProjectBindings::has_connectors_file(Self) -> Bool

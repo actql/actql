@@ -29,6 +29,12 @@ priv enum NativeLocalWorkSourceRefusal {
 }
 
 ///|
+type NativeLocalSourceReadCheck = (
+  @authorization.AccessTuple,
+  NativeLocalSiteSourceAuthority?,
+) -> Result[Unit, NativeLocalWorkSourceRefusal]
+
+///|
 priv struct NativeLocalValuesOriginalAccess {
   operation : NativeLocalStoreOperation
   host : NativeLocalHostConnection
@@ -926,6 +932,10 @@ fn NativeLocalValuesOriginalAccess::work_authorization_in_original_read(
     is Ok(true)) {
     return Err(OtherDenied)
   }
+  if self.source_delegation is Some(original) &&
+    !original.current_account(material.account) {
+    return Err(DelegationUnavailable)
+  }
   authorize_native_local_work_source(self.principal, self.connection, source, (
     tuple,
     site,
@@ -934,6 +944,7 @@ fn NativeLocalValuesOriginalAccess::work_authorization_in_original_read(
       Ok(outcome) =>
         capture.work_source_read_authorization(
           material.account,
+          self.connection,
           tuple,
           capture.site_read_outcome(material.account, site, tuple, outcome),
           delegated,
@@ -955,15 +966,41 @@ fn NativeLocalPolicyAuthority::configured_https_source_authorization(
     @host.ClientSourceDelegationOriginal,
   )? = None,
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
+  self.with_configured_source_checks(capture, delegated, check => {
+    authorize_native_local_work_source(
+      self.principal,
+      self.connection,
+      source,
+      check,
+    )
+  })
+}
+
+///|
+/// Lend the checks for one visit of the selected inputs in this Read. The
+/// publication visit must obtain its own current Account and check again.
+fn NativeLocalPolicyAuthority::with_configured_source_checks(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  delegated : (
+    @host.ClientRequestIdentity,
+    @host.ClientSourceDelegationOriginal,
+  )?,
+  visit : (NativeLocalSourceReadCheck) -> Result[
+    Unit,
+    NativeLocalWorkSourceRefusal,
+  ],
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   guard self.configured_https_write_account() is Some(account) else {
     return Err(OtherDenied)
   }
-  authorize_native_local_work_source(self.principal, self.connection, source, (
-    tuple,
-    site,
-  ) => {
+  if delegated is Some((_, original)) && !original.current_account(account) {
+    return Err(DelegationUnavailable)
+  }
+  visit((tuple, site) => {
     capture.work_source_read_authorization(
       account,
+      self.connection,
       tuple,
       capture.site_read_outcome(
         account,
@@ -980,6 +1017,7 @@ fn NativeLocalPolicyAuthority::configured_https_source_authorization(
 fn NativeLocalJournalCapture::work_source_read_authorization(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
+  host_connection : String,
   tuple : @authorization.AccessTuple,
   outcome : @authorization.AccountOutcome,
   delegated : (
@@ -990,16 +1028,16 @@ fn NativeLocalJournalCapture::work_source_read_authorization(
   match outcome {
     @authorization.Allow(_) => Ok(())
     @authorization.Delegate(_) => {
-      guard delegated is Some((request, original)) &&
-        self.installed_source_answering_authorities(
-          tuple.principal,
-          tuple.connection,
-          tuple.resource,
-        )
-        is Some(authorities) else {
+      guard delegated is Some((request, original)) else {
         return Err(DelegationUnavailable)
       }
-      if original.permits_current_read(request, account, tuple, authorities) {
+      if original.permits_current_read(request, account, tuple, source_ref => {
+          self.installed_source_answering_authorities(
+            tuple.principal,
+            host_connection,
+            source_ref,
+          )
+        }) {
         Ok(())
       } else {
         Err(DelegationUnavailable)
@@ -1010,48 +1048,62 @@ fn NativeLocalJournalCapture::work_source_read_authorization(
 }
 
 ///|
+/// Inspect the entire checked read set before asking for any answer. An
+/// explicit denial in either Account always wins over a delegated match.
+fn NativeLocalJournalCapture::source_read_refusal(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+  source : NativeLocalManagedFileSources,
+  collect? : (@authorization.AccessTuple, @authorization.AccountOutcome) -> Unit,
+) -> String? {
+  let authorized = source.authorize(principal, connection, (tuple, site) => {
+    let current = self.evaluate_read_account(account, tuple)
+    let outcome = self.site_read_outcome(account, site, tuple, current)
+    if outcome is @authorization.Deny(reason) {
+      return Err(AccountDenied(Some(reason)))
+    }
+    if native_local_site_source_read_denial(
+        site.bind(original => original.account),
+        tuple,
+      )
+      is Some(reason) {
+      return Err(AccountDenied(Some(reason)))
+    }
+    if collect is Some(visit) {
+      visit(tuple, outcome)
+    } else if outcome is @authorization.Delegate(_) {
+      return Err(DelegationUnavailable)
+    }
+    Ok(())
+  })
+  match authorized {
+    Ok(_) => None
+    Err(AccountDenied(Some(reason))) =>
+      Some(@authorization.deny_reason_error_code(reason))
+    Err(DelegationUnavailable) =>
+      Some(@authorization.DELEGATION_UNAVAILABLE_CODE)
+    Err(AccountDenied(None) | OtherDenied) =>
+      Some(@authorization.ACCOUNT_DENIED_CODE)
+  }
+}
+
+///|
 // The prepared capture supplies the same Source read tuples used at first
 // start. An admission denial can be recorded before any Run is accepted.
 fn NativeLocalJournalCapture::original_source_read_refusal_before_admission(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
-  source : NativeLocalWorkSourceOriginal,
+  source : NativeLocalManagedFileSources,
 ) -> Result[String?, NativeLocalAdoptionIssue] {
   let refusal = account => {
-    let authorized = authorize_native_local_work_source(
+    self.source_read_refusal(
+      account,
       policy.principal,
       policy.connection,
       source,
-      (tuple, site) => {
-        let current = self.evaluate_read_account(account, tuple)
-        match self.site_read_outcome(account, site, tuple, current) {
-          @authorization.Allow(_) =>
-            // The selected Site's funded Account can refuse this Source before
-            // admission. Its acquisition still owns any later delegated answer.
-            match
-              native_local_site_source_read_denial(
-                site.bind(original => original.account),
-                tuple,
-              ) {
-              Some(reason) => Err(AccountDenied(Some(reason)))
-              None => Ok(())
-            }
-          @authorization.Delegate(_) =>
-            // This admission path has no answering authority for File or Site reads.
-            Err(DelegationUnavailable)
-          @authorization.Deny(reason) => Err(AccountDenied(Some(reason)))
-        }
-      },
     )
-    match authorized {
-      Ok(_) => None
-      Err(AccountDenied(Some(reason))) =>
-        Some(@authorization.deny_reason_error_code(reason))
-      Err(DelegationUnavailable) =>
-        Some(@authorization.DELEGATION_UNAVAILABLE_CODE)
-      Err(AccountDenied(None) | OtherDenied) =>
-        Some(@authorization.ACCOUNT_DENIED_CODE)
-    }
   }
   match policy.https_write {
     Some(write) =>
@@ -1085,10 +1137,7 @@ fn authorize_native_local_work_source(
   principal : String,
   connection : String,
   source : NativeLocalWorkSourceOriginal,
-  authorize : (@authorization.AccessTuple, NativeLocalSiteSourceAuthority?) -> Result[
-    Unit,
-    NativeLocalWorkSourceRefusal,
-  ],
+  authorize : NativeLocalSourceReadCheck,
 ) -> Result[Unit, NativeLocalWorkSourceRefusal] {
   match source {
     SourceFree => Ok(())
@@ -1125,7 +1174,45 @@ fn authorize_native_local_work_source(
       }
       Ok(())
     }
-    ManagedRelationFiles(_, sources) => {
+    ManagedRelationFiles(_, sources) =>
+      NativeLocalManagedFileSources::Query(sources).authorize(
+        principal, connection, authorize,
+      )
+    ManagedWholeRelationFiles(_, sources) =>
+      NativeLocalManagedFileSources::WholeSet(sources).authorize(
+        principal, connection, authorize,
+      )
+    RelationFile(declaration, requirement, acquisition) => {
+      guard @rows.check_row_acquisition_original(
+          acquisition, declaration, requirement,
+        )
+        is Ok(_) &&
+        @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
+        return Err(OtherDenied)
+      }
+      authorize(
+        {
+          principal,
+          connection: declaration.connector_id,
+          resource,
+          operation: "read",
+        },
+        None,
+      )
+    }
+  }
+}
+
+///|
+/// Ask about exactly the same checked physical reads during admission and Work.
+fn NativeLocalManagedFileSources::authorize(
+  self : Self,
+  principal : String,
+  connection : String,
+  authorize : NativeLocalSourceReadCheck,
+) -> Result[Unit, NativeLocalWorkSourceRefusal] {
+  match self {
+    Query(sources) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         if source.physical is CatalogQuery(original) {
@@ -1189,7 +1276,7 @@ fn authorize_native_local_work_source(
       }
       Ok(())
     }
-    ManagedWholeRelationFiles(_, sources) => {
+    WholeSet(sources) => {
       guard !sources.is_empty() else { return Err(OtherDenied) }
       for source in sources {
         let acquisition = @local.installed_whole_source_acquisition(
@@ -1225,24 +1312,6 @@ fn authorize_native_local_work_source(
         }
       }
       Ok(())
-    }
-    RelationFile(declaration, requirement, acquisition) => {
-      guard @rows.check_row_acquisition_original(
-          acquisition, declaration, requirement,
-        )
-        is Ok(_) &&
-        @rows.row_source_target(declaration, requirement) is Ok((resource, _)) else {
-        return Err(OtherDenied)
-      }
-      authorize(
-        {
-          principal,
-          connection: declaration.connector_id,
-          resource,
-          operation: "read",
-        },
-        None,
-      )
     }
   }
 }

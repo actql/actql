@@ -100,6 +100,16 @@ fn relation_snapshot_fixture_logical() -> (
   @rows.RowAcquisition,
 ) raise {
   let declaration = relation_snapshot_fixture_declaration()
+  relation_snapshot_fixture_input(
+    relation_snapshot_fixture_program(declaration),
+    declaration,
+  )
+}
+
+///|
+fn relation_snapshot_fixture_program(
+  declaration : @rows.RowDeclaration,
+) -> @host.PreparedClientProgram raise {
   let (wire, cid) = relation_snapshot_fixture_environment(declaration)
   let environment = @host.admit_client_check_environment(
     wire,
@@ -109,13 +119,20 @@ fn relation_snapshot_fixture_logical() -> (
   ).unwrap()
   let document =
     #|{"version":"actql/0.1","id":"native-file-capture","stages":[{"id":"acquire","inputs":{"remote":{"connector":"native-file-fixture","resource":"records"}},"steps":[{"filter":"value > 1"},{"select":["id","value"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","value"]}}},{"id":"compute","inputs":{"input":{"result":{"stage":"acquire","result":"rows"}}},"steps":[{"filter":"value > 0"},{"select":["id","value"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","value"]}}}],"results":{"rows":{"from":{"stage":"compute","result":"rows"}}}}
-  let prepared = @host.prepare_effect_free_client_program(
+  @host.prepare_effect_free_client_program(
     document,
     Json,
     environment,
     None,
     @host.client_standard_program_preparation_limits(),
   ).unwrap()
+}
+
+///|
+fn relation_snapshot_fixture_input(
+  prepared : @host.PreparedClientProgram,
+  declaration : @rows.RowDeclaration,
+) -> (@rows.RowDeclaration, @planning.QueryRequirement, @rows.RowAcquisition) {
   let assets = @host.client_local_product_assets()
   let contracts = @local.prepare_installed_sequence_contracts(
     assets.registry,

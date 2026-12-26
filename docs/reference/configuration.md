@@ -205,9 +205,10 @@ In an adopted Native installation, set
 `native.local.source_acquisition_answering_authorities` in the operator-owned
 `actql-config/0.1` document selected by `adopt --config-file`. The standalone
 `actql-host/0.1` `host.json` uses the schema shown above. The optional setting
-lists entries with an exact installed resident `source_ref` and a nonempty
-`answering_authorities` array of distinct identities. Omitting the setting
-selects no Source answering authorities.
+selects a nonempty `answering_authorities` array of distinct identities for
+each listed `source_ref`. Use the exact reference from the installed resident
+Source, declared File view or HTTPS Site profile. Omitting the setting selects
+no Source answering authorities.
 
 ### Delegated Host decisions
 
@@ -216,8 +217,11 @@ Pass `installation.authorization.decide` to Local Node `connect()` or
 `openInstalledRemoteHttpHost` from `@actql/local-node/http-host`. Both use the
 same Host decision for an Account `delegate`.
 
-- `acquisition` identifies a checked resident DuckDB read. The configured
-  Source answering authorities above govern the answer.
+- `acquisition` identifies a checked resident DuckDB, declared File or HTTPS
+  Site read. The Source reference above selects who can answer. The Account
+  checks the physical connection and resource, which can have different names.
+  The Host checks the current Account and answering authority again before
+  reading and before publishing the Result.
 - `activation` identifies the original Model invocation. The installed Model
   answering authorities and required claims govern the answer. A defer or
   omission of the callback uses the existing Model Checkpoint.

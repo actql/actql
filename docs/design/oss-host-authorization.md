@@ -789,11 +789,26 @@ Run exists:
 - Owner cancellation is the same as for a held run: a waiting read ends
   cancelled and nothing is read.
 
-This profile has these limits:
-- Only the installed DuckDB source profile (one captured source) is
-  connected. `run_unit` Checkpoints on this Host are not connected here.
+The deferred remote profile has these limits:
+- The `read_access` Checkpoint path uses the installed DuckDB source profile
+  with one captured source. This path does not handle `run_unit` Checkpoints.
 - One Host process owns a state directory. A second one is refused by the
   Store owner.
+
+### Acquisition decisions on adopted Local and HTTPS Hosts
+
+The installed Host uses the same acquisition decision port for direct
+File, HTTP Site and resident reads. A checked Source reference selects the
+answering authorities. The Account evaluates the actual connection, resource
+and `read` operation. Each permit binds that tuple to the checked occurrence,
+its query or whole input, its physical installation and the original request.
+A separate keyed lookup cannot borrow the parent permit.
+
+The Journal Read is suspended during the answer. Before accepting it, the
+Host reopens the same Read and checks the installation, Account and answering
+authorities. The Run retains the ordered acquisition originals. Physical
+reads and publication each check the current permissions against those
+originals. Observing a saved Run never calls the answering port.
 
 ### Original source preparation in the portable Run Host
 

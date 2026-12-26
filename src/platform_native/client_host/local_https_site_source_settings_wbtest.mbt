@@ -137,7 +137,7 @@ test "adopted HTTPS Site aliases lower SQL against the same checking Catalog" {
     let publication = native_local_request_source_publication(
       environment,
       None,
-      installed=Some({ originals: [HttpsSite(site)], }),
+      installed=Some({ originals: [HttpsSite(site)], row_read_bindings: None, }),
     )
     if source_ref == view.source_ref {
       let (prepared, _) = publication.unwrap()

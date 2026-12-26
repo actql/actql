@@ -384,28 +384,16 @@ fn[Failure] NativeLocalJournalCapture::prepare_original_compiled_admission(
       )
     }
   }
-  if reopened is None &&
-    managed is Some(owner) &&
+  if !allow_source_delegation &&
+    reopened is None &&
+    managed is Some(_) &&
     file.bind(original => original.prepared_sources()) is Some(sources) {
-    // The resident decision already checked these Catalog reads, and the
-    // caller will consume any delegated answer before accepting the Run.
-    let delegates_catalog_queries = allow_source_delegation &&
-      sources is Query(inputs) &&
-      !inputs.is_empty() &&
-      inputs.all(input => input.physical is CatalogQuery(_))
-    if !delegates_catalog_queries {
-      let source = match sources {
-        Query(inputs) =>
-          NativeLocalWorkSourceOriginal::ManagedRelationFiles(owner, inputs)
-        WholeSet(inputs) => ManagedWholeRelationFiles(owner, inputs)
-      }
-      let access = self.original_source_read_refusal_before_admission(
-        policy, source,
-      )
-      if self.require_compiled_source_read(policy, selection, ports, access)
-        is Err(issue) {
-        return Err(issue)
-      }
+    let access = self.original_source_read_refusal_before_admission(
+      policy, sources,
+    )
+    if self.require_compiled_source_read(policy, selection, ports, access)
+      is Err(issue) {
+      return Err(issue)
     }
   }
   Ok(Some({ run, managed, issued_at, reopened: reopened.map(pair => pair.1), }))
@@ -586,11 +574,16 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   let infer_materials = special
     .bind(original => original.infer_materials)
     .unwrap_or(() => None)
-  let delegation = resident.bind(installations => {
-    policy
-    .source_decision(self, selection.request)
-    .map(decision => (decision, installations))
-  })
+  let delegation = if resident is Some(_) ||
+    (
+      file is Some(_) &&
+      self.retained_operator_settings() is Some((settings, _, _)) &&
+      !settings.source_acquisition_answering_authorities.is_empty()
+    ) {
+    policy.source_decision(self, selection.request)
+  } else {
+    None
+  }
   let original = match
     self.prepare_original_compiled_admission(
       policy,
@@ -607,15 +600,16 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
   }
   let source_delegation = match
     (delegation, original.reopened, original.managed) {
-    (Some((decision, installations)), None, Some(managed)) =>
+    (Some(decision), None, Some(managed)) =>
       match
-        self.authorize_resident_source(
+        self.authorize_prepared_sources(
           decision,
           prepared,
           selection.request,
           original.run.definition,
           managed,
-          installations,
+          resident,
+          file.bind(original => original.prepared_sources()),
         ) {
         Ok(value) => value
         Err(SourceDecisionRefused(problem)) =>
@@ -1057,7 +1051,10 @@ priv enum NativeLocalRunWork[Output, Failure] {
     NativeLocalResidentSourceEntry,
     NativeLocalResidentWorkInputs[Failure],
   )
-  File(NativeLocalFileWorkInputs[Failure])
+  File(
+    NativeLocalFileWorkInputs[Failure],
+    @host.ClientSourceDelegationOriginal?,
+  )
   Special(NativeLocalAcceptedWork[Output, Failure])
 }
 
@@ -1095,10 +1092,10 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
     )
   } else if has_sources {
     let prepare = (run, operation, store, source_delegation) => {
-      if source_delegation is None &&
-        inputs.file is Some(file) &&
-        file.original.prepared_sources() is Some(_) {
-        return Ok(NativeLocalRunWork::File(file))
+      if inputs.file is Some(file) &&
+        file.original.prepared_sources() is Some(sources) &&
+        (source_delegation is None || !sources.catalog_queries()) {
+        return Ok(NativeLocalRunWork::File(file, source_delegation))
       }
       guard inputs.resident is Some(resident) else {
         return Err((ports.refuse)(Publication(SourceGeometry)))
@@ -1193,7 +1190,7 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       })
       .map_err(issue => (ports.refuse)(Publication(issue)))
     }
-    File(file) => {
+    File(file, delegation) => {
       let authoring = match ports.authoring_evidence(prepared) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -1201,6 +1198,11 @@ pub async fn[Output, Failure] NativeLocalJournalCapture::run_original_local_work
       let (entry, generations) = match (file.prepare)(run, publisher) {
         Ok(value) => value
         Err(issue) => return Err(issue)
+      }
+      if delegation is Some(original) &&
+        !entry.bind_row_source_delegation(original) {
+        file.original.cancel_unclaimed_entry()
+        return Err((ports.refuse)(Publication(SourceGeometry)))
       }
       let published = self.publish_original_local_file(
         host,

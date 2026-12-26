@@ -281,17 +281,22 @@ fn source_policy_compilation(
 fn source_policy_delegation_account(
   prepared : @host.PreparedClientProgram,
   connection : String,
+  read~ : (String, String)? = None,
 ) -> String {
   let selected = @host.client_direct_acquisition_occurrence_subject(
     @host.select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap(),
     0,
   ).unwrap()
   let source = @planning.selected_source_evidence_facts(selected.source).unwrap()
+  let (read_connection, resource) = read.unwrap_or(
+    (connection, source.source_ref),
+  )
   let wire =
-    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"read","outcome":"delegate","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["SOURCE"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"read-run","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"write","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["selected-realization"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+    #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"read","outcome":"delegate","principal":{"any_of":["operator"]},"connection":{"any_of":["SELECTED"]},"resource":{"any_of":["SOURCE"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"read-run","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]},{"entry_id":"write","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["CONNECTION"]},"resource":{"any_of":["selected-realization"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
   wire
   .replace_all(old="CONNECTION", new=connection)
-  .replace(old="\"SOURCE\"", new=Json::string(source.source_ref).stringify())
+  .replace(old="\"SELECTED\"", new=Json::string(read_connection).stringify())
+  .replace(old="\"SOURCE\"", new=Json::string(resource).stringify())
 }
 
 ///|
@@ -389,7 +394,7 @@ fn source_policy_delegation(
     },
     [Some(accepted)],
     tuple.principal,
-    connection,
+    [tuple],
     (_, _, _) => Ok(()),
   ).unwrap()
 }
@@ -493,6 +498,7 @@ test "Source delegation commits with the Run and cold reads preserve its unstart
 #cfg(target="js")
 fn open_source_policy_https_test(
   prepared : @host.PreparedClientProgram,
+  read~ : (String, String)? = None,
   filesystem~ : @filesystem.LocalRootPrimitives = @node_filesystem.node_local_filesystem(),
 ) -> (NativeLocalJournalCapture, () -> Unit, String, String) {
   let (parent, _, _) = product_staging_test_roots()
@@ -505,7 +511,7 @@ fn open_source_policy_https_test(
     None,
     None,
   )
-  let wire = source_policy_delegation_account(prepared, connection)
+  let wire = source_policy_delegation_account(prepared, connection, read~)
   let resources = open_fixed_test_read_resources()
   let (host, read, pair) = resources.originals().unwrap()
   let opening = prepare_native_local_retained_product_opening(

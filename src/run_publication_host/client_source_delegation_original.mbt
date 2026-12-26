@@ -4,7 +4,7 @@
 struct ClientSourceDelegationOriginal {
   request : ClientRequestIdentity
   mutation : ClientJournalPhysicalMutation
-  decisions : Array[@authorization.DispatchAuthorization]
+  decisions : FixedArray[@authorization.DispatchAuthorization?]
   acquisitions : FixedArray[ClientSourceAcquisitionOriginal]
 }
 
@@ -57,17 +57,13 @@ fn source_delegation_original_json(
   source : ClientSourceAcquisitionOriginal,
   decision : @authorization.DispatchAuthorization,
   request : ClientRequestIdentity,
-  principal : String,
-  connection : String,
+  tuple : @authorization.AccessTuple,
 ) -> Json? {
   guard @authorization.dispatch_authorization_basis(decision)
     is HostPermit(subject, authority, claims) &&
     subject.boundary is Acquisition &&
-    subject.tuple ==
-    { principal, connection, resource: source.source_ref, operation: "read", } &&
+    subject.tuple == tuple &&
     subject.context_cid == client_request_scope_cid(request) &&
-    client_source_acquisition_read_tuple_cid(subject.tuple) ==
-    Some(source.read_tuple_cid) &&
     client_source_acquisition_subject_cid(source) == Some(subject.subject_cid) else {
     return None
   }
@@ -98,11 +94,12 @@ pub fn prepare_client_source_delegation_original(
   source : ClientSourceAcquisitionOriginals,
   decisions : FixedArray[@authorization.DispatchAuthorization?],
   principal : String,
-  connection : String,
+  tuples : Array[@authorization.AccessTuple],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientSourceDelegationOriginal, ClientJournalEncodingIssue] {
   let count = source.acquisitions.length()
   guard count > 0 &&
+    tuples.length() == count &&
     decisions.length() == count &&
     decisions.any(decision => decision is Some(_)) &&
     source.environment_cid == prepared_client_check_environment_cid(prepared) &&
@@ -122,9 +119,12 @@ pub fn prepare_client_source_delegation_original(
   let retained : FixedArray[Json?] = FixedArray::make(count, None)
   for index, original in source.acquisitions {
     guard client_direct_acquisition_occurrence_at(occurrences, index)
-      is Some((stage, input, _)) &&
-      original.coordinates.get(0) == Some(stage) &&
-      original.coordinates.get(1) == Some(input) &&
+      is Some((stage, input, task)) &&
+      original.coordinates == [stage, input, task] &&
+      tuples[index].principal == principal &&
+      tuples[index].operation == "read" &&
+      client_source_acquisition_read_tuple_cid(tuples[index]) ==
+      Some(original.read_tuple_cid) &&
       client_direct_acquisition_occurrence_subject(occurrences, index)
       is Some(subject) &&
       @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
@@ -138,7 +138,10 @@ pub fn prepare_client_source_delegation_original(
     }
     if decisions[index] is Some(decision) {
       guard source_delegation_original_json(
-          original, decision, request, principal, connection,
+          original,
+          decision,
+          request,
+          tuples[index],
         )
         is Some(value) else {
         return Err(Encoding)
@@ -157,7 +160,7 @@ pub fn prepare_client_source_delegation_original(
     {
       request,
       mutation: { target, expected_revision: None, body, },
-      decisions: decisions.iter().filter_map(value => value).collect(),
+      decisions: FixedArray::makei(count, index => decisions[index]),
       acquisitions: source.acquisitions,
     }
   })
@@ -185,7 +188,8 @@ pub fn ClientSourceDelegationOriginal::current_account(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
 ) -> Bool {
-  self.decisions.all(decision => {
+  self.decisions.all(slot => {
+    guard slot is Some(decision) else { return true }
     guard @authorization.dispatch_authorization_basis(decision)
       is HostPermit(subject, _, _) else {
       return false
@@ -219,22 +223,35 @@ pub fn ClientSourceDelegationOriginal::permits_current_read(
   request : ClientRequestIdentity,
   account : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
-  authorities : Array[String],
+  authorities : (String) -> Array[String]?,
 ) -> Bool {
-  client_request_identity_relation(self.request, request) is SameRequest &&
-  self.decisions.any(decision => {
-    @authorization.dispatch_authorization_basis(decision)
-    is HostPermit(subject, authority, _) &&
-    authorities.contains(authority) &&
-    @authorization.dispatch_authorization_matches(
-      decision,
-      account,
-      tuple,
-      Acquisition,
-      subject.subject_cid,
-      client_request_scope_cid(request),
-    )
-  })
+  guard client_request_identity_relation(self.request, request) is SameRequest else {
+    return false
+  }
+  // Distinct logical Sources can select the same physical tuple. Each
+  // occurrence must still have its own installed answering authority.
+  let mut found = false
+  for index, slot in self.decisions {
+    if slot is Some(decision) &&
+      @authorization.dispatch_authorization_basis(decision)
+      is HostPermit(subject, authority, _) &&
+      subject.tuple == tuple {
+      guard authorities(self.acquisitions[index].source_ref) is Some(eligible) &&
+        eligible.contains(authority) &&
+        @authorization.dispatch_authorization_matches(
+          decision,
+          account,
+          tuple,
+          Acquisition,
+          subject.subject_cid,
+          client_request_scope_cid(request),
+        ) else {
+        return false
+      }
+      found = true
+    }
+  }
+  found
 }
 
 ///|
@@ -352,11 +369,21 @@ pub fn[E] read_client_source_delegation_original(
           is Some(configuration) &&
           valid_client_request_cid(configuration) &&
           source_delegation_original_text(permit, "entry_id") is Some(_) &&
-          source_delegation_original_text(permit, "principal") is Some(_) &&
-          source_delegation_original_text(permit, "connection") is Some(_) &&
+          source_delegation_original_text(permit, "principal")
+          is Some(principal) &&
+          source_delegation_original_text(permit, "connection")
+          is Some(connection) &&
           source_delegation_original_text(permit, "resource") is Some(resource) &&
-          source_delegation_original_text(source, "source_ref") ==
-          Some(resource) &&
+          source_delegation_original_text(source, "source_ref") is Some(_) &&
+          source_delegation_original_text(source, "read_tuple_cid")
+          is Some(read_tuple_cid) &&
+          client_source_acquisition_read_tuple_cid({
+            principal,
+            connection,
+            resource,
+            operation: "read",
+          }) ==
+          Some(read_tuple_cid) &&
           source_delegation_original_text(permit, "operation") == Some("read") &&
           source_delegation_original_text(permit, "boundary") ==
           Some("acquisition") &&

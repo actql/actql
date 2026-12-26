@@ -173,6 +173,7 @@ fn verify_delegated_source_original(
       1
     },
   )
+  let tuples = members.iter().map(selection => selection.1).collect()
   let make = (originals, permits) => {
     prepare_client_source_delegation_original(
       prepared,
@@ -181,7 +182,7 @@ fn verify_delegated_source_original(
       originals,
       permits,
       "operator",
-      "cli",
+      tuples,
       (_, _, _) => Ok(()),
     )
   }
@@ -192,6 +193,39 @@ fn verify_delegated_source_original(
     wire.replace(old="\"delegate\"", new="\"deny\""),
   ).unwrap()
   assert_false(accepted.current_account(changed_account))
+  let selected = tuples[0]
+  let authorities = reference => {
+    if reference == inventory.acquisitions[0].source_ref {
+      Some(["host-policy"])
+    } else {
+      None
+    }
+  }
+  assert_true(
+    accepted.permits_current_read(request, account, selected, authorities),
+  )
+  assert_false(
+    accepted.permits_current_read(request, account, selected, _ => None),
+  )
+  assert_false(
+    accepted.permits_current_read(
+      request, changed_account, selected, authorities,
+    ),
+  )
+  for
+    other in [
+      { ..selected, connection: "other", },
+      { ..selected, principal: "other", },
+      { ..selected, resource: "other", },
+      { ..selected, operation: "write", },
+    ] {
+    tuples[0] = other
+    assert_true(make(inventory, decisions) is Err(Encoding))
+    assert_false(
+      accepted.permits_current_read(request, account, other, authorities),
+    )
+  }
+  tuples[0] = selected
   assert_true(make(inventory, FixedArray::make(count, None)) is Err(Encoding))
   let original = inventory.acquisitions[0]
   let changed = {
@@ -305,5 +339,13 @@ fn verify_delegated_source_original(
     observe(@utf8.encode(swapped), 0L, (_, _, _) => true)
     is Err("source custody refused"),
   )
-  assert_eq(reads.val, if count == 1 { 5 } else { 4 })
+  let changed_connection = @utf8.decode(exact.body).replace(
+    old="\"connection\":\"cli\"",
+    new="\"connection\":\"other\"",
+  )
+  assert_true(
+    observe(@utf8.encode(changed_connection), 0L, (_, _, _) => true)
+    is Err("source custody refused"),
+  )
+  assert_eq(reads.val, if count == 1 { 6 } else { 5 })
 }

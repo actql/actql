@@ -297,15 +297,23 @@ pub(all) enum NativeLocalSourceInstallation {
 }
 
 ///|
+#derive(Eq)
+priv enum NativeLocalRowReadBinding {
+  FileView(String, String, String, String)
+  SiteView(String, String, String)
+}
+
+///|
 /// Keep every selected Source original in its own entry. The entry owns only
 /// the adopted data; physical capabilities are borrowed from the current Read.
 pub struct NativeLocalInstalledSources {
   priv originals : Array[NativeLocalSourceInstallation]
+  priv row_read_bindings : Map[String, NativeLocalRowReadBinding]?
 }
 
 ///|
 pub fn NativeLocalInstalledSources::empty() -> Self {
-  { originals: [], }
+  { originals: [], row_read_bindings: None, }
 }
 
 ///|
@@ -415,7 +423,101 @@ pub fn LocalHostSettings::admit_source_originals(
     }
     originals.push(original)
   }
-  { originals, }
+  let row_read_bindings = if unavailable is None &&
+    !self.source_acquisition_answering_authorities.is_empty() {
+    let map_price = operator_metadata_price(
+      operator_metadata_units(1L, 2L, 2L, 0L),
+    )
+    fund_operator_settings(funding, map_price, map_price)
+    let row_read_bindings = Map([])
+    for original in originals {
+      original.collect_row_read_bindings(row_read_bindings, funding)
+    }
+    for selection in self.source_acquisition_answering_authorities {
+      let reference = selection.0
+      let resident = originals.any(source => {
+        source is Resident(original) &&
+        original.settings.sources.any(binding => binding.source_ref == reference)
+      })
+      if !resident && !row_read_bindings.contains(reference) {
+        operator_settings_stop(
+          "InvalidLocalSourceAcquisitionAnsweringAuthority",
+        )
+      }
+    }
+    Some(row_read_bindings)
+  } else {
+    None
+  }
+  { originals, row_read_bindings, }
+}
+
+///|
+/// Only adopted declarations may name a decision subject. The File scope
+/// binds the data path and catalog. A Site alias selects a checked view
+/// and its own installed Site document in the current settings manifest.
+fn NativeLocalSourceInstallation::collect_row_read_bindings(
+  self : Self,
+  bindings : Map[String, NativeLocalRowReadBinding],
+  funding : ((Int64, Int64) -> Bool)?,
+) -> Unit raise NativeLocalOperatorSettingsIssue {
+  let add = fn(
+    reference : String,
+    binding : NativeLocalRowReadBinding,
+  ) -> Unit raise NativeLocalOperatorSettingsIssue {
+    let price = operator_metadata_price(operator_metadata_units(2L, 8L, 1L, 0L))
+    fund_operator_settings(funding, price, price)
+    if bindings.get(reference) is Some(previous) && previous != binding {
+      operator_settings_stop("InvalidLocalSourceAcquisitionAnsweringAuthority")
+    }
+    bindings[reference] = binding
+  }
+  match self {
+    Resident(_) => ()
+    HttpsSite(site) =>
+      for profile in site.sites {
+        for entry in profile.query_aliases {
+          add(
+            entry.source_ref,
+            SiteView(profile.site_file, entry.view_cid, entry.schema_cid),
+          )
+        }
+      }
+    DeclaredFile(file) => {
+      let (connections, catalog, data_file) = file.material
+      let path_price = operator_metadata_price(
+        operator_metadata_units(3L, 2L, 0L, data_file.length().to_int64() + 1L),
+      )
+      fund_operator_settings(funding, path_price, path_price)
+      guard native_local_input_file_location("/", data_file)
+        is Some((directory, name)) else {
+        operator_settings_stop("LocalSourceOriginalNotSelected")
+      }
+      for index in 0..<catalog.count() {
+        guard catalog.mock_source_at(connections, index)
+          is Some((connection, provider, wire)) &&
+          @rows.relation_public_projection_construction_inventory(wire)
+          is Some(projection) else {
+          operator_settings_stop("LocalSourceOriginalNotSelected")
+        }
+        let price = operator_metadata_price(projection)
+        fund_operator_settings(funding, price, price)
+        guard local_native_file_source_declaration(
+            connection,
+            provider,
+            catalog.original_wire(),
+            wire,
+            data_file,
+          )
+          is Ok((_, declaration, _, scope)) else {
+          operator_settings_stop("LocalSourceOriginalNotSelected")
+        }
+        for view in declaration.views {
+          add(view.source_ref, FileView(directory, name, view.view_cid, scope))
+        }
+      }
+    }
+  }
 }
 
 ///|
