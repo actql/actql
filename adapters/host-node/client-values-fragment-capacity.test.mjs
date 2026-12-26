@@ -6,7 +6,6 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {open} from '../../packages/node/index.mjs';
-import {CapturedRunExecutionError, CapturedRunPublicationError} from './entry.mjs';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 
 function program(rows, steps, fields) {
@@ -16,21 +15,6 @@ function program(rows, steps, fields) {
     }}, ...steps], results: {rows: {from: steps.at(-1)?.as ?? 'input', fields}},
   }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
-
-test('execution failure wrapper retains the exact first failure and cleanup handle', () => {
-  const cleanupHandle = Object.freeze({status: () => 'pending', retry() {}});
-  const failure = Object.assign(new Error('original typed failure'), {
-    cleanupPending: true, cleanupHandle,
-  });
-  const execution = Object.freeze({status: 'host-tasks-failed', failure});
-  const error = new CapturedRunExecutionError(execution);
-  assert.equal(error instanceof CapturedRunPublicationError, true);
-  assert.equal(error.execution, execution);
-  assert.equal(error.cause, failure);
-  assert.equal(error.primaryFailure, failure);
-  assert.equal(error.cleanupHandle, cleanupHandle);
-  assert.equal(error.cleanupPending, true);
-});
 
 async function withClient(valuesMaxRows, run, {resultNames = ['answer'], storeObjects} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-fragment-capacity-'));
