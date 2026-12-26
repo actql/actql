@@ -179,7 +179,7 @@ export function pagedListing({items, origin, pathname, defaultSize = 30,
     maxSize?: number; sizeParameter?: string; pageParameter?: string; query?: Record<string, string>}) {
   const matchesFixed = (exchange: Exchange) => Object.entries(query).every(([name,
     value]) => exchange.query[name] === value);
-  return Object.freeze({method: 'GET', pathname, handle(exchange: Exchange) {
+  return Object.freeze({method: 'GET', pathname, handle(exchange: Exchange): Reply {
     if (!matchesFixed(exchange)) return {status: 404, body: ''};
     const size = Math.min(maxSize,
       Number(exchange.query[sizeParameter] ?? defaultSize));

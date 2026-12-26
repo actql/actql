@@ -8,7 +8,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {gzipSync} from 'node:zlib';
-import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
+import {requestTarget} from '../host-common/http-exchange.mjs';
+import {fixtureCertificates, openHttpsExchangeFixture, pagedListing} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles,
   decodeInstalledSourceGzip, runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
 import type {OriginalResponse} from './original-model-http-transport.mjs';
@@ -121,6 +122,86 @@ test('the installed Source returns exact response bytes and joins an oversized r
   assert.deepEqual(server.seen().map(({path, authorized}) => ({path, authorized})), [
     {path: '/exact', authorized: true}, {path: '/excess', authorized: true},
   ]);
+});
+
+test('the installed Source retains the original status and exactly encoded continuation without retrying', async t => {
+  const since = '2026-10-01T00:00:00Z';
+  const pathname = '/records';
+  const items = [{id: 1}, {id: 2}, {id: 3}];
+  let route: ReturnType<typeof pagedListing>;
+  const server = await openHttpsExchangeFixture(t, {
+    routes: [{method: 'GET', pathname, handle: exchange => route.handle(exchange)}],
+    faults: [
+      {kind: 'reply', pathname, reply: {status: 429, headers: {'retry-after': '1'}, body: {limited: true}}},
+      {kind: 'reply', pathname: '/moved', reply: {status: 302, headers: {location: '/records'}}},
+      {kind: 'lose-reply', pathname: '/lost'},
+    ],
+  });
+  route = pagedListing({items, origin: server.origin, pathname, maxSize: 2, query: {since}});
+  const files = createInstalledSourcePhysicalFiles();
+  t.after(() => files.close());
+  const physical = bindInstalledSourceHttp(files, () => 'fixture-token');
+  const scope = {principal: 'operator', namespace_id: 'workspace', environment: 'test',
+    operation: 'fixture:query:read', resource_origin: server.origin,
+    site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture'};
+  const get = async (target: string) => {
+    const expires = Date.now() + 60_000;
+    const credential = await physical.resolve({$tag: 2}, 128, expires, scope, 'sha256:' + 'a'.repeat(64));
+    assert.equal(credential.kind, 'acquired');
+    try {
+      const transport = await physical.prepare(server.ca, 4096, 0, server.origin, server.origin + target,
+        credential.bytes, {name: 'authorization', prefix: 'Bearer '}, expires, 30000, 'GET', [], [],
+        ['link', 'retry-after'], '');
+      try {
+        const response = await transport.invoke();
+        return {status: response.status, link: response.headers.get('link'),
+          retry: response.headers.get('retry-after'), body: (await readSourceBody(response)).toString('utf8')};
+      } finally {assert.equal(await transport.cleanup(), true);}
+    } finally {credential.bytes.fill(0);}
+  };
+  const target = requestTarget(pathname, [['since', since], ['per_page', '2']]);
+  const limited = await get(target);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.retry, '1');
+  assert.deepEqual(JSON.parse(limited.body), {limited: true});
+  assert.equal(server.seen().length, 1);
+  const first = await get(target);
+  assert.equal(first.status, 200);
+  assert.deepEqual(JSON.parse(first.body), items.slice(0, 2));
+  const next = '/records?since=2026-10-01T00%3A00%3A00Z&per_page=2&page=2';
+  assert.ok(first.link?.includes('<' + server.origin + next + '>; rel="next"'));
+  const second = await get(requestTarget(pathname, [['since', since], ['per_page', '2'], ['page', '2']]));
+  assert.deepEqual(JSON.parse(second.body), items.slice(2));
+  assert.doesNotMatch(second.link ?? '', /rel="next"/u);
+  assert.equal((await get('/moved')).status, 302);
+  await assert.rejects(get('/lost'));
+  assert.deepEqual(server.seen().map(exchange => exchange.path), [target, target, next, '/moved', '/lost']);
+  assert.ok(server.seen().every(exchange => exchange.authorized));
+  assert.equal(JSON.stringify(server.seen()).includes('fixture-token'), false);
+  assert.equal(server.remainingFaults(), 0);
+});
+
+test('expiry during the original Source resolver prevents acquisition and physical send', async t => {
+  const files = createInstalledSourcePhysicalFiles();
+  t.after(() => files.close());
+  const server = await openHttpsExchangeFixture(t);
+  const expires = Date.now() + 60_000;
+  let calls = 0;
+  const physical = bindInstalledSourceHttp(files, async () => {
+    calls++;
+    await Promise.resolve();
+    t.mock.method(Date, 'now', () => expires);
+    return 'fixture-token';
+  });
+  const scope = {principal: 'operator', namespace_id: 'workspace', environment: 'test',
+    operation: 'fixture:query:read', resource_origin: server.origin,
+    site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture'};
+  const result = await physical.resolve({$tag: 2}, 128, expires, scope, 'sha256:' + 'a'.repeat(64));
+  assert.equal(result.kind, 'refused');
+  assert.match(result.issue.message, /SourceCredentialExpired/u);
+  assert.equal(await result.close(), true);
+  assert.equal(calls, 1);
+  assert.deepEqual(server.seen(), []);
 });
 
 test('an adopted Source resolves its named environment only when no Host resolver is supplied', async t => {
