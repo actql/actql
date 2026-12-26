@@ -483,10 +483,10 @@ pub fn NativeClientMockModelWork::acknowledge_saved_settlement(
       self.provider_role is PortableHttp(_) &&
       @model.model_call_settlement_retains_strict_failure(saved.original)
     let acknowledged_call = if !self.closing &&
-      saved.count == 1 &&
+      (saved.count == 1 || self.claimed_model_resume() is Some(_)) &&
       @model.model_call_settlement_success_raw(saved.original) is Some(_) &&
       self.provider_role is PortableHttp(http) &&
-      http.cooperative_calls.get(0) is Some(call) {
+      http.cooperative_calls.get(saved.slot) is Some(call) {
       call
     } else {
       None

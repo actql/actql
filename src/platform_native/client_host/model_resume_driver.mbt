@@ -536,6 +536,36 @@ pub async fn NativeOriginalModelResumeExecution::drive_work_in_original_read(
     },
     issue => ModelBusiness(issue),
     publication_store=self.store,
+    // Only the single resumed Values Work can attest to its returned HTTP
+    // attempt here. File and grouped drivers own additional physical children.
+    finish_cancellation=Some(() => {
+      guard file is None &&
+        self.works is [work] &&
+        work.claimed_model_resume() is Some(_) &&
+        self.terminal.val is Some(publication) else {
+        return Ok(None)
+      }
+      let stage : NativeOriginalModelCancellation = {
+        work,
+        publisher: publication.publisher,
+        reference: publication.reference,
+      }
+      // Preserve the primary driver failure. Any Model cleanup issue goes
+      // to its original owner, and the saved Run carries the cancellation.
+      match
+        stage.finish_acknowledged_http_cancellation(
+          self.operation,
+          issue => {
+            retain_model_issue(issue)
+            None
+          },
+          issue => Some(issue),
+          issue => Some(StoreOperationCapture(issue)),
+        ) {
+        Err(Some(issue)) => Err(ModelBusiness(issue))
+        Err(None) | Ok(_) => Ok(None)
+      }
+    }),
     entered_business~,
   )
 }

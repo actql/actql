@@ -74,8 +74,19 @@ pub fn[T] NativeClientMockModelWork::observe_original_http_terminal(
 }
 
 ///|
-/// The single Model Work and its original Run publication from the
-/// initial Model driver. The step still needs a live stop and a current Read.
+fn NativeClientMockModelWork::claimed_model_resume(
+  self : Self,
+) -> NativeClaimedModelResume? {
+  match self.resumption {
+    Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), .. }) =>
+      Some(claim)
+    _ => None
+  }
+}
+
+///|
+/// The single initial or resumed Model Work and its original Run publication.
+/// The step still needs a live stop and a current Read.
 pub struct NativeOriginalModelCancellation {
   work : NativeClientMockModelWork
   publisher : NativeLocalPublisherBinding
@@ -275,6 +286,7 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
         self.reference,
         (work.current_time)(),
         @host.client_compiled_run_result_names(work.compiled),
+        resumed=work.claimed_model_resume(),
       )
       .map(saved => Some(ObservedModelCancellation(saved)))
       .map_err(journal_issue)
