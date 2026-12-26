@@ -818,39 +818,38 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
     }
     let operations = queries.operation_access()
     let reads = operations.reads
-    let candidate = Ref(false)
-    let observe = (owns_writer : Bool) => {
-      queries.with_original_journal_snapshot(reads, () => {
-        let state = host.journal
-          .read_selected_saved_run_locked(host.epoch, original, reads)
-          .bind(pair => {
-            let (submission, run) = pair
-            candidate.val = run.unobserved_compute_start(submission)
-            authority.restore_saved_run_in_snapshot(
-              submission,
-              run,
-              operations,
-              None,
-              reconcile_unobserved_start=reconcile_unobserved_start ||
-                (owns_writer && candidate.val),
-            )
-          })
-        Ok(
-          match state {
-            Ok((Some(value), _)) => Ok(value)
-            Ok((None, true)) =>
-              Err(NativeClientSavedRunStateIssue::ModelProofRequired)
-            Ok((None, false)) => Err(Unavailable)
-            Err(issue) => Err(Journal(issue))
-          },
-        )
-      })
-    }
-    let prior = observe(false)
-    guard !reconcile_unobserved_start && candidate.val && prior is Ok(Ok(_)) else {
-      return prior
-    }
-    self.observe_unowned_start(authority, prior, () => observe(true))
+    self.with_saved_run_start_observation(
+      authority,
+      (reconcile, candidate) => {
+        queries.with_original_journal_snapshot(reads, () => {
+          let state = host.journal
+            .read_selected_saved_run_locked(host.epoch, original, reads)
+            .bind(pair => {
+              let (submission, run) = pair
+              let unobserved = run.unobserved_compute_start(submission)
+              candidate(unobserved)
+              authority.restore_saved_run_in_snapshot(
+                submission,
+                run,
+                operations,
+                None,
+                reconcile_unobserved_start=reconcile &&
+                  (reconcile_unobserved_start || unobserved),
+              )
+            })
+          Ok(
+            match state {
+              Ok((Some(value), _)) => Ok(value)
+              Ok((None, true)) =>
+                Err(NativeClientSavedRunStateIssue::ModelProofRequired)
+              Ok((None, false)) => Err(Unavailable)
+              Err(issue) => Err(Journal(issue))
+            },
+          )
+        })
+      },
+      reconcile_unobserved_start~,
+    )
   })
 }
 

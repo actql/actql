@@ -93,24 +93,31 @@ async fn inspect_installed_run(
       selected,
       install,
     ) => {
-      store
-      .open_saved_run_observation(
-        runtime,
-        journal,
-        install,
-        original.root_primitives,
-      )
-      .bind(opened => {
+      let inspect = model_store => {
         journal
         .inspect_saved_run_in_original_read(
           authority,
           selected,
           limits,
-          (opened.0, run_ref.namespace_id, opened.1),
+          model_store~,
         )
         .map_err(issue => Adoption(issue))
         .bind(view => view.map_err(issue => SavedState(issue)))
-      })
+      }
+      match inspect(None) {
+        Err(SavedState(ModelProofRequired)) =>
+          store
+          .open_saved_run_observation(
+            runtime,
+            journal,
+            install,
+            original.root_primitives,
+          )
+          .bind(opened => {
+            inspect(Some((opened.0, run_ref.namespace_id, opened.1)))
+          })
+        other => other
+      }
     })
     original
     .return_saved_read(read, reply)
