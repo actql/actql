@@ -219,7 +219,8 @@ async fn NativeLocalDebugSession::wait_for_command(
 ) -> @publication.RunEvidenceValue? noraise {
   guard !self.stopped &&
     observed.run.debug_park is Some(park) &&
-    @values.timestamp_epoch_milliseconds(park.expires_at) is Some(expires) else {
+    @values.timestamp_epoch_milliseconds(park.expires_at) is Some(expires) &&
+    driver.access.operation.project_parked_task_facts() else {
     return None
   }
   self.next_input = Some(driver)

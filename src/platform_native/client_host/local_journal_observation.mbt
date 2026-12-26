@@ -140,6 +140,7 @@ pub(all) struct NativeInstalledRunObservation {
 priv struct NativeInstalledJournalObservation {
   run : NativeInstalledRunObservation?
   pending : Array[() -> Unit]
+  mut projecting_park : Bool
   mut write_unconfirmed : Bool
 }
 
@@ -159,7 +160,12 @@ pub fn NativeLocalJournalCapture::enable_journal_observation(
   guard observation_original_current(resources, host) is Ok(_) else {
     return false
   }
-  resources.observation = Some({ run, pending: [], write_unconfirmed: false, })
+  resources.observation = Some({
+    run,
+    pending: [],
+    projecting_park: false,
+    write_unconfirmed: false,
+  })
   true
 }
 
@@ -206,11 +212,41 @@ pub fn NativeLocalJournalCapture::flush_observation_callbacks(
     !observation.pending.is_empty() else {
     return
   }
+  observation.project_pending()
+}
+
+///|
+fn NativeInstalledJournalObservation::project_pending(
+  observation : Self,
+) -> Unit {
   let pending = observation.pending.copy()
   observation.pending.clear()
   for observe in pending {
     observe()
   }
+}
+
+///|
+// A committed Step can stay parked until its deadline. Project the facts
+// already issued by the scheduler before the pause becomes visible. The
+// original control loan suspends the Read for the same budget transactions.
+// Only the trusted queue projection is synchronous, delivery stays deferred.
+fn NativeLocalStoreOperation::project_parked_task_facts(self : Self) -> Bool {
+  guard self.receiver.original is Some(original) &&
+    original.observation is Some(observation) &&
+    !observation.pending.is_empty() else {
+    return true
+  }
+  self.with_original_source_control_read(capture => {
+    capture.outside_original_read(() => {
+      observation.projecting_park = true
+      defer {
+        observation.projecting_park = false
+      }
+      observation.project_pending()
+    })
+  })
+  is Ok(Ok(_))
 }
 
 ///|
@@ -235,12 +271,19 @@ fn[T] NativeLocalJournalCapture::with_observation_original(
   ) -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
   guard !self.closing &&
-    !self.read_operation.is_entered() &&
     self.read_operation_issue is None &&
     self.opening is JournalAcquired(host) &&
     self.original_resources is Some(original) &&
     original.store_operation is None &&
     original.observation is Some(observation) &&
+    (
+      !self.read_operation.is_entered() ||
+      (
+        observation.projecting_park &&
+        self.read_operation.may_reuse() &&
+        original.active_phase is None
+      )
+    ) &&
     host.database.original_observation_ports() is Some(ports) else {
     return Err(OriginalResourceScopePending)
   }
