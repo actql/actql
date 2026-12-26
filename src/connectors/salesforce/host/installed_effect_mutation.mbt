@@ -146,11 +146,16 @@ fn SalesforceEffectPublication::write_mutation_codec(
           restored.describe_limits,
           restored.max_observation_bytes,
         )
-        is Ok(current) &&
-        @catalog.recheck_write_projection(projection, current) is Ok(_) else {
+        is Ok(current) else {
         return None
       }
-      Some(Verified)
+      match @catalog.recheck_write_projection(projection, current) {
+        Ok(_) => Some(Verified)
+        Err(Requirement(ResourceNotCreateable | ResourceNotUpdateable))
+        | Err(Requirement(FieldNotCreateable(_) | FieldNotUpdateable(_))) =>
+          Some(WriteDenied)
+        Err(_) => None
+      }
     },
   }
   let observe_recipe : @installed_effect.InstalledEffectMutationReadRecipe = {

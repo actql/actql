@@ -611,6 +611,29 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
       response: { ..describe, body: @utf8.encode(changed), },
       use_cid,
     })
+    is Some(WriteDenied),
+  )
+  let denied_field = @utf8.decode(bytes).replace(
+    old="\"updateable\":true}",
+    new="\"updateable\":false}",
+  )
+  assert_true(
+    (describe_read.project)({
+      response: { ..describe, body: @utf8.encode(denied_field), },
+      use_cid,
+    })
+    is Some(WriteDenied),
+  )
+  assert_true(
+    (describe_read.project)({
+      response: {
+        ..describe,
+        status: 503,
+        accepted: false,
+        body: @utf8.encode(changed),
+      },
+      use_cid,
+    })
     is None,
   )
   assert_eq(candidate.checks[0].request.path, prepared.request.path)

@@ -253,6 +253,7 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
       }
       match (check.project)(response) {
         Some(Verified) if !check.checks_target => Some(true)
+        Some(WriteDenied) if !check.checks_target => Some(false)
         Some(Before(_, version, _)) if check.checks_target =>
           Some(guard_version == Some(version))
         Some(Absent(_)) if check.checks_target => Some(guard_version is None)

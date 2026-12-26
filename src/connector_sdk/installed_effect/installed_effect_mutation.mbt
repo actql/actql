@@ -45,6 +45,9 @@ pub(all) struct InstalledEffectMutationBinding {
 ///|
 pub(all) enum InstalledEffectTargetObservation {
   Verified
+  // The original metadata was refreshed and explicitly denies this write.
+  // Missing or invalid evidence is still represented by None.
+  WriteDenied
   // Before value, version guard and optional original observation wire.
   Before(String, String, String?)
   Absent(String?)
