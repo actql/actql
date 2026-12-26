@@ -2213,6 +2213,10 @@ async fn run_installed_local_submission(
           physical.site,
         )
         let refusal = match prepared {
+          Err(Preparation(Request(CheckOutcome(_)))) if submission.parent
+            is Some(parent) &&
+            @client.original_source_free_projection_collision(parent) =>
+            Some((@host.client_authored_query_input_problem, "invalid_input"))
           Err(Preparation(Request(CheckOutcome(_)))) if context.source.bind(source => {
               source.https_site()
             })
