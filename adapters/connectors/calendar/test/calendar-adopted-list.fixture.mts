@@ -259,6 +259,8 @@ async function adoptCalendar(t: TestContext, {
     environment, artifactDirectory: runtime,
     realization: 'row-source-acquired', sourceConnection: connection, resources: [resource],
     results: [model ? 'answer' : withFile ? 'main' : resultName], sourceInOperatorConfig: withFile || model !== undefined,
+    // The existing adopted INFER fixture reserves one Model Run's evidence and Result.
+    storeObjects: model === 'internal' ? 32 : undefined,
     initializeSigning: model !== undefined,
     prepareOperator: withFile ? source => declareCalendarFile(source, directory) : prepareOperator});
   assert.deepEqual(provider.seen(), []);
@@ -859,6 +861,13 @@ const calendarModelProgram = {version: 'actql/0.1', id: 'calendar-classified-mod
 }], results: {answer: {from: {stage: 'infer', result: 'answers'}}}};
 const calendarModelRows = rows.map(({id}) => ({id, outcome: 'ok', value: {reason: null, risk: 'high'}}));
 
+function assertCalendarModelResult(state: RunState) {
+  assert.equal(state.status, 'succeeded');
+  assert.equal(state.terminal_error, undefined);
+  assert.equal(state.checkpoint, undefined);
+  assert.equal(state.result_availability?.answer?.reason, 'confirmed_present');
+}
+
 async function readCalendarModelReview(client: Client, run: Execution, state: RunState) {
   assert.equal(state.status, 'waiting_checkpoint');
   assert.equal(state.result_available, false);
@@ -897,7 +906,7 @@ async function readCalendarModelCold(path: string) {
     if (original.approval) {
       assert.deepEqual(await readCalendarModelReview(client, run, state), original.approval);
     } else {
-      assertClean(state);
+      assertCalendarModelResult(state);
       assert.deepEqual(await run.result('answer').all(), calendarModelRows);
     }
   } finally { await client.close(); }
@@ -961,7 +970,7 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
           saved.approval = await readCalendarModelReview(client, run, state);
           assert.deepEqual(modelPeer.counts(), {posts: 0, connections: 0, tls: 0});
         } else {
-          assertClean(state);
+          assertCalendarModelResult(state);
           assert.deepEqual(await run.result('answer').all(), calendarModelRows);
           assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
           assert.equal(modelPeer.counts().posts, rows.length);
@@ -1035,7 +1044,7 @@ async function testNativeCalendarModel(t: TestContext) {
   const observed = JSON.parse((await native('status', '--ref-file', 'calendar-model-run.json', ...refArgs, '--json')).stdout);
   assert.equal(observed.kind, 'local_saved_run_state');
   assert.deepEqual(observed.ref, ref);
-  assertClean(observed.state);
+  assertCalendarModelResult(observed.state);
   assert.deepEqual(requests(), expectedRequests);
   assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
   const before = modelPeer.counts();
