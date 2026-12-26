@@ -13,6 +13,7 @@ pub struct InstalledHttpSourceSite {
   ca_path : String?
   public_key_path : String?
   secret : InstalledHttpSourceSecret
+  priv resource_classifications : Map[String, @environment.DataClassification]
 }
 
 ///|
@@ -59,7 +60,7 @@ pub fn admit_installed_http_source_site_with_fields(
   let fields = [
     "version", "apiOrigin", "credentialAuthorityId", "credentialKeyId", "credentialPrivateKeyPath",
     "environment", "journalRoot", "namespaceId", "siteGeneration", "siteKey", "caPath",
-    "credentialPublicKeyPath", "credentialSecretPath", "tokenEnvironment",
+    "credentialPublicKeyPath", "credentialSecretPath", "tokenEnvironment", "resourceClassifications",
   ]
   fields.append(connector_fields)
   guard @decode.closed_object(site, fields) is Ok(fields) &&
@@ -74,7 +75,9 @@ pub fn admit_installed_http_source_site_with_fields(
     is Ok(public_key_path) &&
     installed_http_source_optional_path(fields, "credentialSecretPath")
     is Ok(secret_path) &&
-    installed_http_source_environment_secret(fields) is Ok(environment) else {
+    installed_http_source_environment_secret(fields) is Ok(environment) &&
+    installed_http_site_resource_classifications(fields)
+    is Some(resource_classifications) else {
     return Err(Site)
   }
   let secret : InstalledHttpSourceSecret = match (secret_path, environment) {
@@ -83,7 +86,83 @@ pub fn admit_installed_http_source_site_with_fields(
     (None, Some(name)) => Environment(name)
     (None, None) => Resolver
   }
-  Ok({ origin, credential, ca_path, public_key_path, secret, })
+  Ok({
+    origin,
+    credential,
+    ca_path,
+    public_key_path,
+    secret,
+    resource_classifications,
+  })
+}
+
+///|
+fn installed_http_site_resource_classifications(
+  fields : @decode.ObjectView,
+) -> Map[String, @environment.DataClassification]? {
+  let classifications = Map([])
+  match @decode.field(fields, "resourceClassifications") {
+    Missing => ()
+    ExplicitNull => return None
+    Present(value) => {
+      guard @decode.object_length(value) is Some(count) else { return None }
+      for index in 0..<count {
+        guard @decode.field_at(value, index) is Some((resource, name)) &&
+          !resource.is_empty() &&
+          @decode.text(name)
+          .to_option()
+          .bind(@environment.data_classification_from_name)
+          is Some(classification) else {
+          return None
+        }
+        classifications[resource] = classification
+      }
+    }
+  }
+  Some(classifications)
+}
+
+///|
+fn InstalledHttpSourceProfile::site_classification(
+  self : Self,
+  resource : String,
+) -> @environment.DataClassification {
+  self.site_classifications.get(resource).unwrap_or(@environment.Unknown)
+}
+
+///|
+/// Lend Site classifications to generation. Verify the resulting policy
+/// before a reader can be selected, including when it restores a publication.
+pub fn InstalledHttpSourceSite::admit_classified_source(
+  self : Self,
+  adoption : InstalledHttpSourceAdoption,
+  admit : (InstalledHttpSourceAdoption) -> Result[
+    InstalledHttpSourceAdmission,
+    InstalledHttpSourceInstallationIssue,
+  ],
+) -> Result[InstalledHttpSourceAdmission, InstalledHttpSourceInstallationIssue] {
+  if self.resource_classifications.is_empty() {
+    return admit(adoption)
+  }
+  let profile = {
+    ..adoption.profile,
+    site_classifications: self.resource_classifications,
+  }
+  admit({ ..adoption, profile, }).bind(admitted => {
+    for view in admitted.definition.declaration.views {
+      if self.resource_classifications.get(view.resource) is Some(minimum) &&
+        minimum != @environment.Unknown {
+        guard @environment.data_classification_from_name(view.classification)
+          is Some(actual) &&
+          actual != @environment.Unknown &&
+          @environment.data_classification_rank(actual) >=
+          @environment.data_classification_rank(minimum) else {
+          return Err(Profile)
+        }
+      }
+    }
+    Ok(admitted)
+  })
 }
 
 ///|

@@ -77,6 +77,9 @@ pub fn installed_http_list_catalog(
     first.revision,
     views,
     adoption.fund,
+    classifications=Some(
+      views.map(view => adoption.profile.site_classification(view.resource)),
+    ),
   ).map(declaration => {
     catalog: AdoptedDeclaration(declaration),
     authentication: first.authentication,
@@ -200,6 +203,7 @@ pub fn prepare_installed_http_relation_declaration(
   revision : String,
   views : Array[RowRelationViewSpec],
   fund : (Int64, Int64) -> Bool,
+  classifications~ : Array[@environment.DataClassification]? = None,
 ) -> Result[RowDeclaration, InstalledHttpSourceInstallationIssue] {
   @row_source_host.generate_funded_relation_row_declaration(
     connector_id,
@@ -214,5 +218,6 @@ pub fn prepare_installed_http_relation_declaration(
       Ok(())
     },
     _ => Profile,
+    classifications~,
   )
 }

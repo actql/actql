@@ -270,6 +270,10 @@ pub fn contract_role(ContractEnvelope) -> String
 
 pub fn data_classification(SourceDataPolicy) -> DataClassification
 
+pub fn data_classification_from_name(String) -> DataClassification?
+
+pub fn data_classification_rank(DataClassification) -> Int32
+
 pub fn data_policy_at(SourceDataPolicies, Int32) -> SourceDataPolicy?
 
 pub fn data_policy_construction_extent(DataPolicyConstructionGeometry) -> RegistryConstructionExtent?

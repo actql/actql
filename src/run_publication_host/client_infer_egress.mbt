@@ -61,17 +61,6 @@ pub(all) enum ClientInferEgressIssue {
 }
 
 ///|
-fn infer_classification_rank(value : @environment.DataClassification) -> Int32 {
-  match value {
-    @environment.Public => 0
-    @environment.Internal => 1
-    @environment.Confidential => 2
-    @environment.Restricted => 3
-    @environment.Unknown => 4
-  }
-}
-
-///|
 pub fn admit_prepared_client_infer_egress(
   owner : PreparedClientProgram,
   step : Int32,
@@ -177,8 +166,8 @@ fn prepare_client_infer_egress_candidate(
   }
   let mut classification = match @infer.minimum_classification(infer) {
     Some(minimum) =>
-      if infer_classification_rank(minimum) >
-        infer_classification_rank(observed.classification) {
+      if @environment.data_classification_rank(minimum) >
+        @environment.data_classification_rank(observed.classification) {
         minimum
       } else {
         observed.classification
@@ -225,7 +214,8 @@ fn stronger_infer_classification(
   left : @environment.DataClassification,
   right : @environment.DataClassification,
 ) -> @environment.DataClassification {
-  if infer_classification_rank(left) >= infer_classification_rank(right) {
+  if @environment.data_classification_rank(left) >=
+    @environment.data_classification_rank(right) {
     left
   } else {
     right

@@ -9,6 +9,29 @@ pub(all) enum DataClassification {
 }
 
 ///|
+pub fn data_classification_from_name(name : String) -> DataClassification? {
+  match name {
+    "public" => Some(Public)
+    "internal" => Some(Internal)
+    "confidential" => Some(Confidential)
+    "restricted" => Some(Restricted)
+    "unknown" => Some(Unknown)
+    _ => None
+  }
+}
+
+///|
+pub fn data_classification_rank(value : DataClassification) -> Int32 {
+  match value {
+    Public => 0
+    Internal => 1
+    Confidential => 2
+    Restricted => 3
+    Unknown => 4
+  }
+}
+
+///|
 pub(all) struct DataPolicyLimits {
   max_work : Int32
   max_policies : Int32
@@ -136,13 +159,8 @@ fn read_source_data_policies(
     if version != "actql-source-data-policy/0.1" || source_ref == "" {
       return Err(InvalidPolicy(i))
     }
-    let classification = match name {
-      "public" => Public
-      "internal" => Internal
-      "confidential" => Confidential
-      "restricted" => Restricted
-      "unknown" => Unknown
-      _ => return Err(InvalidPolicy(i))
+    guard data_classification_from_name(name) is Some(classification) else {
+      return Err(InvalidPolicy(i))
     }
     let policy = { envelope, source_ref, classification, }
     by_cid[envelope.cid] = policy

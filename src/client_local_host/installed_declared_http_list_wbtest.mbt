@@ -337,3 +337,84 @@ test "omitted HTTP Source limits reserve one detail per admitted row" {
   assert_eq(list.page_size, details.page_size)
   assert_true(details.quoted_responses > 10000)
 }
+
+///|
+test "an adopted HTTP Site binds only the selected resource classification to its declaration" {
+  let profile_wire = @source.parse_json_bytes(
+    b"{\"connectorId\":\"original-directory\"}",
+    { max_input_bytes: 128, max_nodes: 16, max_depth: 4, },
+  ).unwrap()
+  let profile = installed_http_source_profile(
+    @decode.admit(profile_wire, {
+      max_nodes: 16,
+      max_depth: 4,
+      max_string_bytes: 128,
+      max_total_string_bytes: 128,
+    }).unwrap(),
+  )
+  let adoption : InstalledHttpSourceAdoption = {
+    profile,
+    origin: "https://service.example",
+    site_fields: Map([]),
+    files: Map([]),
+    project_store_command: None,
+    fund: (_, _) => true,
+  }
+  let site = extra => {
+    admit_installed_http_source_site(
+      http_source_site_fixture("1", extra),
+      "test-site/0.1",
+    ).unwrap()
+  }
+  let admit = selected => {
+    admit_installed_declared_http_list(
+      selected,
+      fixture_declared_http_list(),
+      (),
+    ).map(installed_http_source_admission)
+  }
+  let read = extra => {
+    site(extra).admit_classified_source(adoption, admit).unwrap()
+  }
+  let related = ",\"resourceClassifications\":{\"entries\":\"internal\",\"other\":\"restricted\"}"
+  let original = read(related)
+  let independently_read = read(related)
+  let view = original.definition.declaration.views[0]
+  let same_view = independently_read.definition.declaration.views[0]
+  assert_eq(view.classification, "internal")
+  assert_eq(view.source_ref, same_view.source_ref)
+  assert_eq(view.view_cid, same_view.view_cid)
+  assert_eq(view.data_policy_cid, same_view.data_policy_cid)
+  assert_eq(
+    original.definition.declaration.catalog_cid,
+    independently_read.definition.declaration.catalog_cid,
+  )
+  let missing = read("")
+  let unrelated = read(
+    ",\"resourceClassifications\":{\"other\":\"restricted\"}",
+  )
+  let unknown = missing.definition.declaration.views[0]
+  assert_eq(unknown.classification, "unknown")
+  assert_eq(
+    unknown.view_cid,
+    unrelated.definition.declaration.views[0].view_cid,
+  )
+  assert_true(unknown.data_policy_cid != view.data_policy_cid)
+  assert_true(unknown.view_cid != view.view_cid)
+
+  // Restored connector evidence remains authoritative. A Site cannot give an
+  // existing View a weaker classification or silently replace its policy CID.
+  let published = _ => Ok(original)
+  assert_eq(
+    site(",\"resourceClassifications\":{\"entries\":\"public\"}")
+    .admit_classified_source(adoption, published)
+    .unwrap().definition.declaration.views[0].data_policy_cid,
+    view.data_policy_cid,
+  )
+  assert_true(
+    site(",\"resourceClassifications\":{\"entries\":\"restricted\"}").admit_classified_source(
+      adoption, published,
+    )
+    is Err(Profile),
+  )
+}

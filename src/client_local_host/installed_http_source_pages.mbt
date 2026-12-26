@@ -194,6 +194,7 @@ pub struct InstalledHttpSourceProfile {
   priv original : @decode.Cursor
   dimensions : InstalledHttpSourceDimensions?
   priv default_policy : InstalledJsonSourceReaderPolicy?
+  priv site_classifications : Map[String, @environment.DataClassification]
 }
 
 ///|
@@ -316,7 +317,7 @@ pub fn installed_http_source_profile(
       })
     }
   }
-  { original, dimensions, default_policy, }
+  { original, dimensions, default_policy, site_classifications: Map([]), }
 }
 
 ///|

@@ -78,7 +78,10 @@ test "installed HTTP Source Site accepts only its version and absolute optional 
   )
   assert_true(admit_installed_http_source_site(valid, "other/0.1") is Err(Site))
   for
-    fields in [",\"caPath\":null", ",\"credentialPublicKeyPath\":\"relative\""] {
+    fields in [
+      ",\"caPath\":null", ",\"credentialPublicKeyPath\":\"relative\"", ",\"resourceClassifications\":null",
+      ",\"resourceClassifications\":[]", ",\"resourceClassifications\":{\"entry\":\"team-only\"}",
+    ] {
     assert_true(
       admit_installed_http_source_site(
         http_source_site_fixture("0", fields),

@@ -49,7 +49,7 @@ pub fn InstalledHttpSourceReader::prepare(
   PreparedHttpSourceReader,
   @local.InstalledHttpSourceInstallationIssue,
 ] {
-  match self {
+  let prepared = match self {
     Custom(origin, admit) => Ok({ origin, admit, })
     Rest(read) =>
       read().map(definition => {
@@ -61,6 +61,14 @@ pub fn InstalledHttpSourceReader::prepare(
         { origin: Default(definition.origin), admit, }
       })
   }
+  prepared.map(reader => {
+    let admit : InstalledHttpSourceAdmitter = (adoption, original) => {
+      original.site.admit_classified_source(adoption, classified => {
+        (reader.admit)(classified, original)
+      })
+    }
+    { origin: reader.origin, admit, }
+  })
 }
 
 ///|

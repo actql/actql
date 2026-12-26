@@ -223,6 +223,7 @@ pub fn[B] admit_installed_declared_http_list(
         max_views: 1,
         max_fields: columns.length(),
       },
+      classifications=Some([profile.site_classification(view.resource)]),
     )
     is Ok(declaration) else {
     return Err(Profile)
