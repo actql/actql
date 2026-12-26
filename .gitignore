@@ -241,7 +241,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/remote-acquisition-checkpoint.test.mjs
 !/adapters/host-node/remote-checkpoint-host.test.mjs
 !/adapters/host-node/request-domain-source-preflight.test.mjs
-!/adapters/host-node/request-model-caller-lifetime.test.mjs
 !/adapters/host-node/request-model-source-ledger.test.mjs
 !/adapters/host-node/rest-source-initial-material.test.mjs
 !/adapters/host-node/rest-source-page-typed.test.mjs

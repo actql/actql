@@ -214,26 +214,6 @@ type OriginalFunding = Readonly<{
 }>;
 type OriginalLink = Readonly<{operation: WeakRef<OriginalFunding>; funding: WeakRef<OriginalFunding>}>;
 type Materialization = OriginalLink & Readonly<{kind: 'capture' | EvidenceKind; count: number; bundle?: EvidenceBundle}>;
-type OriginalReadControl = Readonly<{
-  stopCheckedClientInferOriginalReadPreparation(compiled: unknown, definition: unknown, graph: unknown,
-    scope: unknown, read: unknown): unknown;
-  settleCheckedClientInferOriginalReadPreparation(compiled: unknown, definition: unknown, graph: unknown,
-    read: unknown, confirmed: boolean): unknown;
-  finishCheckedClientInferOriginalReadScope(compiled: unknown, definition: unknown, graph: unknown,
-    scope: unknown, confirmed: boolean): boolean;
-}>;
-type OriginalReadGroup = {
-  components: readonly OriginalReadMember[];
-  scopes: readonly unknown[]; graph: readonly unknown[]; control: OriginalReadControl;
-  compiled: unknown; runDefinition: unknown; scope: unknown; closed?: boolean; scopeFinished?: boolean;
-};
-type OriginalReadMember = {
-  group: OriginalReadGroup; control: OriginalReadControl; compiled: unknown; runDefinition: unknown;
-  graph: unknown; scope: unknown; read?: unknown; closed?: boolean; scopeFinished?: boolean;
-  runtimeBorrow?: unknown;
-  selection: Readonly<{finishTrustedRuntimeScope(scope: unknown, borrow: unknown, compiled: unknown,
-    definition: unknown, graph: unknown): boolean}>;
-};
 type OriginalControl = Readonly<{
   checkClientCompiledRunOwner(compiled: unknown, program: unknown): void;
   claimCheckedClientInferNodePreparationLayout(compiled: unknown, definition: unknown, graph: unknown,
@@ -366,7 +346,6 @@ const activeOperations = new WeakMap<object, unknown>();
 const originalOperations = new WeakSet<object>();
 const materializationReceipts = new WeakMap<object, Materialization>();
 const originalCopyFunders = new WeakMap<object, OriginalLink>();
-const cleanedOriginalReads = new WeakSet<object>();
 const isPromise = utilTypes.isPromise;
 const observePromise = Promise.prototype.then;
 
@@ -383,70 +362,6 @@ export function isModelCredentialRefusal(error: unknown) {
   return error instanceof ModelCredentialRefusal;
 }
 
-// A parent may retire this exact descriptor alias after the consumer's actual
-// Core cleanup. This observation issues no ACK and cannot mark another read,
-// release a Scope, or turn a stopped/unknown operation into completed cleanup.
-export function inferOriginalReadCleanupComplete(read: unknown) {
-  return cleanedOriginalReads.has(read as object);
-}
-
-// The same original parent's read retirement for Pure and Effect consumers.
-// A completed consuming execution does not settle its owning reservation.
-export function retireNodeInferOriginalRead({control, compiled, runDefinition, graph, scope, read}: Readonly<{
-  control: OriginalReadControl; compiled: unknown; runDefinition: unknown;
-  graph: unknown; scope: unknown; read: unknown;
-}>) {
-  if (read === undefined) return;
-  if (!inferOriginalReadCleanupComplete(read)) {
-    control.stopCheckedClientInferOriginalReadPreparation(compiled, runDefinition, graph, scope, read);
-  }
-  control.settleCheckedClientInferOriginalReadPreparation(compiled, runDefinition, graph, read, true);
-}
-// Finish the native closed group only after all actual read children retired.
-// This is a shared caller continuation, not a cleanup ACK or another owner.
-export function finishNodeInferOriginalReadScopes(model: OriginalReadGroup) {
-  const members = model?.components, scopes = model?.scopes, graph = model?.graph,
-    control = model?.control, compiled = model?.compiled, definition = model?.runDefinition;
-  const finish = control?.finishCheckedClientInferOriginalReadScope;
-  const current = () => {
-    if (!Array.isArray(members as unknown) || !Object.isFrozen(members) || members.length < 2 ||
-        !Array.isArray(scopes) || !Object.isFrozen(scopes) || scopes.length !== members.length ||
-        !Array.isArray(graph) || !Object.isFrozen(graph) || graph.length !== members.length ||
-        typeof finish !== 'function' || control.finishCheckedClientInferOriginalReadScope !== finish ||
-        model.components !== members || model.scopes !== scopes || model.graph !== graph ||
-        model.control !== control || model.compiled !== compiled || model.runDefinition !== definition ||
-        model.scope !== scopes[0] || model.closed || model.scopeFinished ||
-        members.some((member, index) => member.group !== model || member.control !== control ||
-          member.compiled !== compiled || member.runDefinition !== definition || member.graph !== graph[index] ||
-          member.scope !== scopes[index] || member.read !== undefined || member.closed || member.scopeFinished)) {
-      throw new TypeError('InvalidInstalledRequestModelPreparation');
-    }
-  };
-  function finishMember(index: number) {
-    const member = members[index], borrow = member.runtimeBorrow;
-    if (borrow === undefined) return Reflect.apply(finish, control, [compiled, definition, graph[index], scopes[index], true]);
-    if (member.selection.finishTrustedRuntimeScope(scopes[index], borrow, compiled, definition, graph[index]) !== true) return false;
-    current();
-    if (member.runtimeBorrow !== borrow) throw new TypeError('InvalidInstalledRequestModelPreparation');
-    member.runtimeBorrow = undefined;
-    return true;
-  }
-  current();
-  // The last actual Scope can close the group. Earlier pending members must not
-  // prevent reaching it. A second closed observation is callback-free in Core.
-  for (let index = 0; index < members.length; index++) {
-    finishMember(index);
-    current();
-  }
-  for (let index = 0; index < members.length; index++) {
-    const closed = finishMember(index);
-    current();
-    if (closed !== true) return false;
-  }
-  for (const member of members) {member.scopeFinished = true; member.closed = true;}
-  model.scopeFinished = true;
-  return true;
-}
 // This is nominal membership in the existing operation, not a resource Owner.
 // Escaped handles weakly borrow its retained record and cannot keep the original
 // Model/Scope/Ledger graph alive after actual operation cleanup.
@@ -951,10 +866,6 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
     if (!moon.clientProgramInferExecutionStopped(active)) return false;
     reclaimed = checked(moon.clientProgramCleanupInferExecution(active)) as boolean;
     if (reclaimed) {
-      if (reclaimed === true && originalConsumer !== undefined && originalRead !== null &&
-          (typeof originalRead === 'object' || typeof originalRead === 'function')) {
-        cleanedOriginalReads.add(originalRead);
-      }
       originalRead = undefined;
       originalInputBodyRead = undefined;
       signal?.removeEventListener('abort', requestStop);
