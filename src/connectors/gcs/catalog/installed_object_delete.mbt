@@ -17,6 +17,8 @@ let gcs_delete_recovery_bytes : Int32 = 32768
 ///|
 pub struct GcsInstalledDeleteOriginal {
   priv binding : ObjectMutationBinding
+  priv connector_id : String
+  priv selection : @installed_effect.InstalledEffectMappingSelection
 }
 
 ///|
@@ -40,7 +42,8 @@ pub fn admit_gcs_installed_delete_original(
   GcsInstalledDeleteOriginal,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard selection.resource == "objects" else {
+  guard selection.resource == "objects" &&
+    @decode.nonempty_text_field(profile, "connectorId") is Some(connector_id) else {
     return Err(InvalidConfiguration)
   }
   read_installed_gcs_effect_original(
@@ -65,7 +68,7 @@ pub fn admit_gcs_installed_delete_original(
       installation_cid,
       gcs_installed_delete_limits,
     )
-    .map(binding => { binding, })
+    .map(binding => { binding, connector_id, selection, })
     .map_err(_ => @installed_effect.InvalidConfiguration)
   })
 }

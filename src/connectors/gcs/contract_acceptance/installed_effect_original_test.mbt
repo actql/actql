@@ -136,6 +136,50 @@ test "selected GCS DELETE Mapping owns its exact target GET and bodyless conditi
   let reopened = open(selection, installation).unwrap()
   let request = reopened.restore_target(name, target.recovery_wire).unwrap()
   assert_eq(@gcs.object_mutation_cid(request), cid)
+  let codec = installed.mutation_codec().unwrap()
+  let selector = Json(name).stringify()
+  let logical = codec.prepare_candidate("", selector, (_, _) => true).unwrap()
+  assert_eq(logical.checks[0].request.path, path)
+  guard (logical.checks[0].project)({ response: receipt, use_cid: "", })
+    is Some(Before(_, _, Some(original))) else {
+    fail("missing GCS target original")
+  }
+  let row : @installed_effect.InstalledEffectApprovedRow = {
+    connector_id: "exports",
+    site_scope: installation,
+    origin: @gcs.gcs_source_origin,
+    resource: "objects",
+    mapping_ref: mapping.mapping_ref,
+    mapping_cid: mapping.mapping_cid,
+    value_wire: "",
+    selector_wire: selector,
+    dispatch_key_cid: "sha256:" + "c".repeat(64),
+    target_recovery_wire: Some(original),
+    saved_request_wire: None,
+  }
+  let delivery = codec.prepare_delivery(row, (_, _) => true).unwrap()
+  let cold = reopened.mutation_codec().unwrap()
+  let saved = { ..row, saved_request_wire: Some(delivery.recovery_wire), }
+  let restored = cold.prepare_delivery(saved, (_, _) => true).unwrap()
+  assert_eq(restored.original.logical_cid, logical.logical_cid)
+  assert_eq(restored.original.request_cid, cid)
+  assert_eq(restored.request.path, @gcs.object_mutation_path(request))
+  assert_eq(restored.request.body, b"")
+  let accepted = { ..receipt, status: 204, headers: [], body: b"", }
+  assert_eq(
+    (restored.project)("", accepted),
+    Some({ "state": "applied", "result": {} }),
+  )
+  assert_true(
+    (restored.project)("", { ..accepted, accepted: false, status: 404, })
+    is None,
+  )
+  assert_true(
+    cold.prepare_delivery({ ..saved, target_recovery_wire: None, }, (_, _) => {
+      true
+    })
+    is Err(InvalidConfiguration),
+  )
   let no_target = { ..receipt, accepted: false, status: 404, }
   assert_true(installed.observe_target(name, no_target) is Err(_))
   let changed_header = { ..receipt, headers: [("x-goog-metageneration", "3")], }
