@@ -149,7 +149,10 @@ fn native_effect_mutation_extents(
   let recipe = codec.recipe
   let mutation_operation = recipe.operation
   guard !recipe.writes.is_empty() else { return None }
-  let mut mutation_request = 0
+  // The common constructor needs a positive workspace extent even for a
+  // bodyless DELETE, just as it does for the read operations below. Keep the
+  // declared body limit and the actual transfer bound independent of it.
+  let mut mutation_request = 1
   let mut mutation_response = 0
   let mut mutation_retained = 0L
   let mut mutation_execution = 0L

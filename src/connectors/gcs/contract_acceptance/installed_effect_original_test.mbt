@@ -184,6 +184,11 @@ test "selected GCS DELETE Mapping owns its exact target GET and bodyless conditi
   assert_eq(restored.original.logical_cid, logical.logical_cid)
   assert_eq(restored.original.request_cid, cid)
   assert_eq(restored.request.path, @gcs.object_mutation_path(request))
+  assert_eq(codec.recipe.writes[0].max_request_bytes, 0)
+  assert_eq(delivery.request.max_request_bytes, 0)
+  assert_eq(delivery.request.body, b"")
+  assert_eq(cold.recipe.writes[0].max_request_bytes, 0)
+  assert_eq(restored.request.max_request_bytes, 0)
   assert_eq(restored.request.body, b"")
   let accepted = { ..receipt, status: 204, headers: [], body: b"", }
   assert_eq(

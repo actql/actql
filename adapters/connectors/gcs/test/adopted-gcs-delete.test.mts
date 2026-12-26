@@ -215,7 +215,7 @@ async function installation(t: TestContext, {withSource = false} = {}) {
       writeFile(join(root, 'original-submission.json'), canonicalJson(submissionRef), {mode: 0o600, flag: 'wx'}),
     ]);
     const read = promisify(execFile)(binary, [
-      '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      '--mode', 'local', '--config-root', source, '--config-file', 'config.json', '--input-root', root,
       'read', '--ref-file', 'original-run.json', '--submission-ref-file', 'original-submission.json',
       '--result-name', 'answer', '--purpose', 'inspection', '--format', 'jsonl',
       '--attempt-id', 'gcs-delete-native-cold-read', '--max-output-bytes', '65536',
