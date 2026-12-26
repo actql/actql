@@ -194,16 +194,24 @@ async fn InstalledEvaluation::publish(
   self : Self,
   work : @installed_host.NativeClientMockModelWork,
 ) -> Unit noraise {
-  guard work.evaluation_inventory() is Some(view) &&
-    self.targets.contains(view.target) else {
+  guard work.evaluation_subject() is Some((target, definition, authority)) else {
     return
   }
   let subject : Json = {
-    "runDefinitionCid": view.definition,
-    "authorityScopeCid": view.authority,
+    "runDefinitionCid": definition,
+    "authorityScopeCid": authority,
   }
-  self.record_publication(subject, view.target, (owns_capture, record) => {
-    self.publication_manifest(work, view, subject, owns_capture, record)
+  self.record_publication(subject, target, (owns_capture, record) => {
+    guard work.evaluation_inventory() is Some(view) else {
+      ignore(
+        record({
+          "status": "incomplete",
+          "reason": "RequiredEvidenceUnavailable",
+        }),
+      )
+      return
+    }
+    self.publication_manifest(work, view, target, subject, owns_capture, record)
   })
 }
 
@@ -212,6 +220,7 @@ async fn InstalledEvaluation::publication_manifest(
   self : Self,
   work : @installed_host.NativeClientMockModelWork,
   view : @installed_host.NativeEvaluationInventory,
+  target : String,
   subject : Json,
   owns_capture : Bool,
   record : async (Json) -> Bool noraise,
@@ -228,7 +237,7 @@ async fn InstalledEvaluation::publication_manifest(
   let scope : Json = {
     "runId": view.run_id,
     "subject": subject,
-    "target": view.target,
+    "target": target,
     "destination": self.destination,
     "purpose": "capture",
     "kind": self.kind,
@@ -251,7 +260,7 @@ async fn InstalledEvaluation::publication_manifest(
         "modelTaskCid": view.task,
       },
       "policy": policy,
-      "target": view.target,
+      "target": target,
       "destination": self.destination,
       "purpose": "capture",
       "wires": wires,
@@ -290,7 +299,7 @@ async fn InstalledEvaluation::publication_manifest(
     }
     let manifest : Json = {
       "subject": subject,
-      "target": view.target,
+      "target": target,
       "programCid": view.program,
       "modelTaskCid": view.task,
       "providerBindingCid": view.provider,
@@ -311,123 +320,122 @@ async fn InstalledEvaluation::publication_manifest(
     ignore(record(manifest(RequiredUnavailable)))
     return
   }
-  if self.kind == "usage" {
-    guard work.begin_evaluation_usage(self.max_bytes) is Some((usage, capture)) else {
-      ignore(record(manifest(RequiredUnavailable)))
+  if self.kind != "usage" {
+    let mut total = 0L
+    for entry in view.slots {
+      total += entry.geometry.0.to_int64()
+    }
+    if total > self.max_bytes.to_int64() {
+      statuses.fill(BudgetExceeded)
+      ignore(record(manifest(BudgetExceeded)))
       return
     }
-    defer ignore(@model.release_verified_model_capture(capture))
-    let mut recorded = false
-    let mut revoked = false
-    while @infer.next_original_infer_usage_action(usage) is Ok(Some(action)) {
-      let observed : @model.ModelUsageObservation = match
-        @model.original_model_usage_action_kind(action) {
-        Some("retain") => CopyRetained
-        Some("authorize") => {
-          guard @model.original_model_usage_action_slot(action) is Some(index) &&
-            view.slots.get(index) is Some(entry) &&
-            @infer.original_infer_usage_binding_matches(
-              usage,
-              action,
-              entry.slot,
-              entry.attempt,
-            ) else {
-            ignore(
-              @infer.observe_original_infer_usage_action(
-                usage,
-                action,
-                Unavailable,
-              ),
-            )
-            continue
-          }
-          if revoked || !current() || !self.allowed(scope) || !current() {
-            Denied
-          } else {
-            Authorized
-          }
-        }
-        Some("capture") =>
-          if @model.original_model_usage_action_slot(action) is Some(index) &&
-            @model.original_model_usage_action_wire(action) is Some(wire) &&
-            work.evaluation_semantic(index) is Some(semantic) {
-            let outcome = self.capture_item(
-              binding(index, semantic, { "usage": wire }),
-              current,
-            )
-            if outcome is Denied {
-              revoked = true
-            }
-            outcome
-          } else {
-            CallbackFailed
-          }
-        Some("record") => {
-          let completion = @infer.original_infer_usage_completion(usage)
-          for i in 0..<@infer.original_infer_usage_item_count(usage) {
-            if @infer.original_infer_usage_item(usage, i)
-              is Some((index, status)) {
-              statuses[index] = status
-            }
-          }
-          recorded = true
-          if record(manifest(completion)) {
-            Recorded
-          } else {
-            CallbackFailed
-          }
-        }
-        Some("retire") => CleanupComplete
-        _ => CallbackFailed
-      }
-      if @infer.observe_original_infer_usage_action(usage, action, observed)
-        is Err(_) {
-        break
-      }
-    }
-    if !recorded {
-      ignore(record(manifest(RequiredUnavailable)))
-    }
+  }
+  guard work.begin_evaluation_usage(self.max_bytes) is Some((usage, capture)) else {
+    ignore(record(manifest(RequiredUnavailable)))
     return
   }
-  let mut total = 0L
-  for entry in view.slots {
-    total += entry.geometry.0.to_int64()
-  }
-  let mut blocked : @model.ModelUsageCompletion = if total >
-    self.max_bytes.to_int64() {
-    BudgetExceeded
-  } else if !current() || !self.allowed(scope) || !current() {
-    ReadDenied
+  defer ignore(@model.release_verified_model_capture(capture))
+  let mut recorded = false
+  let permission = Ref(None)
+  let borrow_input = if self.kind == "usage" {
+    None
   } else {
-    Complete
+    Some((index, remaining) => {
+      work.evaluation_wire(capture, index, self.kind, remaining)
+    })
   }
-  let mut remaining = self.max_bytes
-  for index, entry in view.slots {
-    if blocked != Complete {
-      statuses[index] = blocked
-      continue
-    }
-    if remaining == 0 {
-      statuses[index] = BudgetExceeded
-      continue
-    }
-    if work.evaluation_wire(entry.index, self.kind, remaining)
-      is Some((semantic, wire, size)) {
-      remaining -= size
-      match
-        self.capture_item(
-          binding(index, semantic, { "typedInput": wire }),
-          current,
-        ) {
-        CaptureComplete => statuses[index] = Complete
-        Denied => {
-          blocked = ReadDenied
-          statuses[index] = ReadDenied
+  while @infer.next_original_infer_usage_action(usage, borrow_input?)
+        is Ok(Some(action)) {
+    let observed : @model.ModelUsageObservation = match
+      @model.original_model_usage_action_kind(action) {
+      Some("retain") => CopyRetained
+      Some("authorize") => {
+        guard @model.original_model_usage_action_slot(action) is Some(index) &&
+          view.slots.get(index) is Some(entry) &&
+          @infer.original_infer_usage_binding_matches(
+            usage,
+            action,
+            entry.slot,
+            entry.attempt,
+          ) else {
+          ignore(
+            @infer.observe_original_infer_usage_action(
+              usage,
+              action,
+              Unavailable,
+            ),
+          )
+          continue
         }
-        _ => statuses[index] = SinkFailure
+        self.authorize_item(scope, permission, current)
       }
+      Some("capture") =>
+        if @model.original_model_usage_action_slot(action) is Some(index) &&
+          @model.original_model_usage_action_wire(action) is Some(wire) &&
+          work.evaluation_semantic(index) is Some(semantic) {
+          let outcome = self.capture_item(
+            binding(
+              index,
+              semantic,
+              if self.kind == "usage" {
+                { "usage": wire }
+              } else {
+                { "typedInput": wire }
+              },
+            ),
+            current,
+          )
+          if outcome is Denied {
+            permission.val = Some(false)
+          }
+          outcome
+        } else {
+          CallbackFailed
+        }
+      Some("record") => {
+        let completion = @infer.original_infer_usage_completion(usage)
+        for i in 0..<@infer.original_infer_usage_item_count(usage) {
+          if @infer.original_infer_usage_item(usage, i) is Some((index, status)) {
+            statuses[index] = status
+          }
+        }
+        recorded = true
+        if record(manifest(completion)) {
+          Recorded
+        } else {
+          CallbackFailed
+        }
+      }
+      Some("retire") => CleanupComplete
+      _ => CallbackFailed
+    }
+    if @infer.observe_original_infer_usage_action(usage, action, observed)
+      is Err(_) {
+      break
     }
   }
-  ignore(record(manifest(Complete)))
+  if !recorded {
+    ignore(record(manifest(RequiredUnavailable)))
+  }
+}
+
+///|
+async fn InstalledEvaluation::authorize_item(
+  self : Self,
+  scope : Json,
+  permission : Ref[Bool?],
+  current : () -> Bool,
+) -> @model.ModelUsageObservation noraise {
+  if !current() {
+    permission.val = Some(false)
+  } else if permission.val is None {
+    let allowed = self.allowed(scope)
+    permission.val = Some(current() && allowed)
+  }
+  if permission.val == Some(true) {
+    Authorized
+  } else {
+    Denied
+  }
 }

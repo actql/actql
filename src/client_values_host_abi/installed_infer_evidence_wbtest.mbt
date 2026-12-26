@@ -108,11 +108,12 @@ async test "overlapping Runs record both manifests and retain the original captu
 extern "js" fn evaluation_capture_fixture(
   mode : String,
   expire : () -> Unit,
+  authorize : () -> Unit,
 ) -> InstalledLocalOptions =
-  #| (mode,expire) => {
+  #| (mode,expire,authorize) => {
   #|   let calls = 0;
   #|   return {target:"risk", destination:"local:test",kind:"usage",maxBytes:4096,
-  #|     authorizeCapture:()=>true, sink:{async record(){}, async capture(){
+  #|     authorizeCapture:()=>{authorize(); return true}, sink:{async record(){}, async capture(){
   #|       await Promise.resolve();
   #|       if (++calls === 1) {
   #|         if (mode === "revoked") expire();
@@ -129,11 +130,26 @@ extern "js" fn evaluation_capture_fixture(
 async test "capture checks current after await and accepts only enumerable data status per item" {
   for mode in ["revoked", "hidden", "accessor", "throw", "failed"] {
     let live = Ref(true)
+    let calls = Ref(0)
+    let permission = Ref(None)
     let evaluation = installed_evaluation(
-      evaluation_capture_fixture(mode, () => live.val = false),
+      evaluation_capture_fixture(mode, () => live.val = false, () => {
+        calls.val += 1
+      }),
     ).unwrap()
+    let scope : Json = {
+      "calls": [{ "attemptCid": "a" }, { "attemptCid": "b" }],
+    }
+    assert_true(
+      evaluation.authorize_item(scope, permission, () => live.val) is Authorized,
+    )
     let first = evaluation.capture_item(Json::null(), () => live.val)
-    let next = evaluation.capture_item(Json::null(), () => live.val)
+    let next = match
+      evaluation.authorize_item(scope, permission, () => live.val) {
+      Authorized => evaluation.capture_item(Json::null(), () => live.val)
+      other => other
+    }
+    assert_eq(calls.val, 1)
     if mode == "revoked" {
       assert_true(first is Denied && next is Denied)
     } else {

@@ -1170,7 +1170,8 @@ pub fn NativeClientMockModelWork::entered_model_http_call(Self, NativeLocalPacka
 pub fn NativeClientMockModelWork::evaluation_current(Self) -> Bool
 pub fn NativeClientMockModelWork::evaluation_inventory(Self) -> NativeEvaluationInventory?
 pub fn NativeClientMockModelWork::evaluation_semantic(Self, Int32) -> String?
-pub fn NativeClientMockModelWork::evaluation_wire(Self, Int32, String, Int32) -> (String, String, Int32)?
+pub fn NativeClientMockModelWork::evaluation_subject(Self) -> (String, String, String)?
+pub fn NativeClientMockModelWork::evaluation_wire(Self, @model_execution.VerifiedModelCapture, Int32, String, Int32) -> String?
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::leave_managed_model_step(Self, @client_infer_host.Execution, Bool) -> Result[Unit, NativeClientMockModelIssue]
@@ -1678,10 +1679,7 @@ pub enum NativeEffectModelUnitOriginal {
 }
 
 pub struct NativeEvaluationInventory {
-  target : String
   run_id : String
-  definition : String
-  authority : String
   program : String
   provider : String
   task : String

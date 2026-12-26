@@ -3,10 +3,14 @@
 // This establishes common ordering/custody, not physical Sink or normal I/O.
 test "usage continuation holds same publication through record and pending child cleanup" {
   for
-    (result, expected) in [
-      (@model.CaptureComplete, @model.Complete),
-      (@model.CaptureIncomplete, @model.SinkFailure),
-      (@model.Denied, @model.ReadDenied),
+    (typed, result, expected) in [
+      (false, @model.CaptureComplete, @model.Complete),
+      (true, @model.CaptureComplete, @model.Complete),
+      (true, @model.Unavailable, @model.RequiredUnavailable),
+      (true, @model.CaptureIncomplete, @model.SinkFailure),
+      (true, @model.Denied, @model.ReadDenied),
+      (false, @model.CaptureIncomplete, @model.SinkFailure),
+      (false, @model.Denied, @model.ReadDenied),
     ] {
     let (active, ledger, _) = original_observation_test_start()
     assert_true(fixture_finish(active) is Complete(_, ..))
@@ -58,20 +62,38 @@ test "usage continuation holds same publication through record and pending child
       ),
     )
     observe_original_infer_usage_action(usage, authorize, @model.Authorized).unwrap()
-    let capture_action = next_original_infer_usage_action(usage)
+    let borrow_input = if typed {
+      Some((slot : Int32, remaining : Int32) => {
+        if slot == 0 &&
+          remaining == 4096 &&
+          expected != @model.RequiredUnavailable {
+          Some("入力")
+        } else {
+          None
+        }
+      })
+    } else {
+      None
+    }
+    let capture_action = next_original_infer_usage_action(usage, borrow_input?)
       .unwrap()
       .unwrap()
-    assert_eq(
-      @model.original_model_usage_action_kind(capture_action),
-      Some("capture"),
-    )
-    assert_true(
-      @model.original_model_usage_action_wire(capture_action)
-      .unwrap()
-      .contains("input_tokens"),
-    )
-    observe_original_infer_usage_action(usage, capture_action, result).unwrap()
-    let record = next_original_infer_usage_action(usage).unwrap().unwrap()
+    let record = if expected == @model.RequiredUnavailable {
+      // A missing original goes straight to one receipt with no sink handoff.
+      capture_action
+    } else {
+      assert_eq(
+        @model.original_model_usage_action_kind(capture_action),
+        Some("capture"),
+      )
+      assert_true(
+        @model.original_model_usage_action_wire(capture_action)
+        .unwrap()
+        .contains(if typed { "入力" } else { "input_tokens" }),
+      )
+      observe_original_infer_usage_action(usage, capture_action, result).unwrap()
+      next_original_infer_usage_action(usage).unwrap().unwrap()
+    }
     assert_eq(@model.original_model_usage_action_kind(record), Some("record"))
     assert_eq(original_infer_usage_completion(usage), expected)
     assert_eq(original_infer_usage_item_count(usage), 1)

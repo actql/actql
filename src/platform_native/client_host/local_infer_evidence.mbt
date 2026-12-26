@@ -16,8 +16,7 @@ pub fn NativeClientMockModelWork::select_evaluation(
     !self.closing &&
     (match self.resumption {
       None => true
-      Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), .. }) =>
-        claim.original.inventory.slots.iter().all(slot => slot is Untouched)
+      Some({ mode: ClaimedModel, owner: CheckpointOwner(_), .. }) => true
       _ => false
     }) &&
     self.active is None &&
@@ -60,11 +59,28 @@ pub fn NativeClientMockModelWork::evaluation_current(self : Self) -> Bool {
 }
 
 ///|
+pub fn NativeClientMockModelWork::evaluation_subject(
+  self : Self,
+) -> (String, String, String)? {
+  guard self.evaluation_processed &&
+    !self.closed &&
+    !self.closing &&
+    @host.client_infer_occurrence_target_name(self.graph.occurrence)
+    is Some(target) else {
+    return None
+  }
+  Some(
+    (
+      target,
+      @publication.publication_contract_identity(self.definition),
+      @host.client_request_authority_scope_cid(self.request),
+    ),
+  )
+}
+
+///|
 pub struct NativeEvaluationInventory {
-  target : String
   run_id : String
-  definition : String
-  authority : String
   program : String
   provider : String
   task : String
@@ -81,8 +97,6 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
     self.active is Some(active) &&
     self.publication_capacity is Some(capacity) &&
     self.scope is Some(scope) &&
-    @host.client_infer_occurrence_target_name(self.graph.occurrence)
-    is Some(target) &&
     @publication.run_definition_run_id(self.definition) is Ok(run_id) &&
     @infer.original_infer_capture_inventory_capacity(active, capacity)
     is Ok((count, r, e)) &&
@@ -127,10 +141,7 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
     return None
   }
   Some({
-    target,
     run_id,
-    definition: @publication.publication_contract_identity(self.definition),
-    authority: @host.client_request_authority_scope_cid(self.request),
     program: @host.client_request_program_cid(self.request),
     provider: @publication.model_invocation_scope_provider_cid(scope),
     task,
@@ -144,10 +155,11 @@ pub fn NativeClientMockModelWork::evaluation_inventory(
 // from stored call JSON or claim that a logical frame is a rendered prompt.
 pub fn NativeClientMockModelWork::evaluation_wire(
   self : Self,
+  capture : @model.VerifiedModelCapture,
   index : Int32,
   kind : String,
   remaining : Int32,
-) -> (String, String, Int32)? {
+) -> String? {
   guard self.evaluation_current() &&
     remaining > 0 &&
     self.evidence_slots is Some(slots) &&
@@ -157,11 +169,9 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     self.scope is Some(scope) &&
     @publication.model_invocation_scope_slot(scope, index)
     is Some((slot, _, semantic)) &&
-    slot == entry.slot &&
-    @infer.acquire_capture(active) is Some(capture) else {
+    slot == entry.slot else {
     return None
   }
-  defer ignore(@model.release_verified_model_capture(capture))
   guard @model.verified_model_capture_call_at(capture, index) is Some(original) &&
     @publication.run_evidence_value_identity(original) == slot else {
     return None
@@ -212,7 +222,7 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     }
     wire
   }
-  @scalar.utf8_length_within(wire, remaining).map(size => (semantic, wire, size))
+  Some(wire)
 }
 
 ///|

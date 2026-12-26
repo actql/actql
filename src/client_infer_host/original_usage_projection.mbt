@@ -102,6 +102,7 @@ pub fn begin_original_infer_usage_publication(
 ///|
 pub fn next_original_infer_usage_action(
   value : OriginalInferUsagePublication,
+  borrow_input? : (Int32, Int32) -> String?,
 ) -> Result[@model.ModelUsageAction?, Issue] {
   if value.advancing {
     return Err(Model(@model.OutputIdentity))
@@ -117,7 +118,7 @@ pub fn next_original_infer_usage_action(
   if !original_infer_publication_owner_current(active) {
     @model.stop_original_model_usage_publication(publication)
   }
-  @model.next_original_model_usage_action(publication).map_err(issue => {
+  @model.next_original_model_usage_action(publication, borrow_input?).map_err(issue => {
     Model(issue)
   })
 }

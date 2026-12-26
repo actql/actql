@@ -347,7 +347,7 @@ pub fn native_decision_request_matches(NativeDecisionRequest, AdmittedModelProvi
 
 pub fn native_decision_request_wires(NativeDecisionRequest) -> (String, String)?
 
-pub fn next_original_model_usage_action(ModelUsagePublication) -> Result[ModelUsageAction?, ModelExecutionIssue]
+pub fn next_original_model_usage_action(ModelUsagePublication, borrow_input? : (Int32, Int32) -> String?) -> Result[ModelUsageAction?, ModelExecutionIssue]
 
 pub fn observe_model_raw_capture(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration, String, Int32, Int32, Bool, String) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue]
 

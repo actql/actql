@@ -210,7 +210,7 @@ pub fn matches(Execution, @run_publication_host.PreparedClientProgram) -> Bool
 
 pub fn model_cleanup_progress(Execution) -> Int32
 
-pub fn next_original_infer_usage_action(OriginalInferUsagePublication) -> Result[@model_execution.ModelUsageAction?, Issue]
+pub fn next_original_infer_usage_action(OriginalInferUsagePublication, borrow_input? : (Int32, Int32) -> String?) -> Result[@model_execution.ModelUsageAction?, Issue]
 
 pub fn observation_issuance_owner_slot_offset(ObservationIssuance, Execution) -> Int32?
 

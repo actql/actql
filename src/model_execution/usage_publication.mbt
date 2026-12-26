@@ -173,6 +173,7 @@ pub fn begin_original_model_usage_publication(
 /// the issued physical callback. No outstanding action may be advanced twice.
 pub fn next_original_model_usage_action(
   value : ModelUsagePublication,
+  borrow_input? : (Int32, Int32) -> String?,
 ) -> Result[ModelUsageAction?, ModelExecutionIssue] {
   if value.phase == Done {
     return Ok(None)
@@ -189,6 +190,48 @@ pub fn next_original_model_usage_action(
     value.stopped = true
     model_usage_set_incomplete(value, RequiredUnavailable)
     value.phase = Retire
+  }
+  let mut wire = None
+  if value.phase == Capture {
+    let remaining = value.max_bytes - value.copied_bytes
+    let capture = value.capture.unwrap()
+    // The Host supplies only the borrowed input. Selection, byte accounting,
+    // delivery and retirement belong to this same original publication.
+    let projected = if remaining < 1 {
+      None
+    } else if borrow_input is Some(borrow) {
+      borrow(value.slot, remaining)
+    } else {
+      match
+        project_original_model_capture_usage(
+          capture.owner,
+          value.capacity.unwrap(),
+          capture,
+          value.slot,
+          value.retained_prefix,
+          value.execution_prefix,
+          remaining,
+        ) {
+        Ok((output, _, _)) => Some(output)
+        Err(_) => None
+      }
+    }
+    if projected is Some(output) &&
+      @scalar.utf8_length_within(output, remaining) is Some(bytes) {
+      value.copied_bytes += bytes
+      wire = Some(output)
+    } else {
+      let reason : ModelUsageCompletion = if remaining < 1 ||
+        projected is Some(_) {
+        BudgetExceeded
+      } else {
+        RequiredUnavailable
+      }
+      value.items.push((value.slot, reason, value.attempt))
+      model_usage_set_incomplete(value, reason)
+      value.slot += 1
+      value.phase = Select
+    }
   }
   if value.phase == Select {
     value.attempt = None
@@ -207,51 +250,6 @@ pub fn next_original_model_usage_action(
       value.slot += 1
     }
     value.phase = if value.slot == value.count { Record } else { Authorize }
-  }
-  let mut wire = None
-  if value.phase == Capture {
-    let capture = value.capture.unwrap()
-    let remaining = value.max_bytes - value.copied_bytes
-    let projected = if remaining < 1 {
-      Err(ModelExecutionIssue::InvalidLimits)
-    } else {
-      project_original_model_capture_usage(
-        capture.owner,
-        value.capacity.unwrap(),
-        capture,
-        value.slot,
-        value.retained_prefix,
-        value.execution_prefix,
-        remaining,
-      )
-    }
-    match projected {
-      Err(_) => {
-        model_usage_set_incomplete(
-          value,
-          if remaining < 1 {
-            BudgetExceeded
-          } else {
-            RequiredUnavailable
-          },
-        )
-        value.phase = Record
-      }
-      Ok((output, _, _)) => {
-        // This exact seven-field writer contains only ASCII keys, original
-        // sha256 CIDs, decimal Int64/null and the two fixed origin words. Its
-        // UTF-16 length is therefore its byte extent; do not copy the wire to
-        // another UTF-8 buffer just to count it.
-        let bytes = output.length()
-        if bytes > remaining {
-          model_usage_set_incomplete(value, BudgetExceeded)
-          value.phase = Record
-        } else {
-          value.copied_bytes += bytes
-          wire = Some(output)
-        }
-      }
-    }
   }
   if value.phase != Retire &&
     (value.stopped || !model_usage_publication_current(value)) {
