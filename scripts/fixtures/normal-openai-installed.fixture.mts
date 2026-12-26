@@ -18,7 +18,7 @@ import {observeOwnScopedStateFds} from './conformance.mjs';
 import {installedDirectDependencyClosure, directProviderRefusalBody} from './direct-model-physical.fixture.mjs';
 import {closedModelRawEvidence, normalProviderDiagnostics, observeEnteredCancellation} from './normal-provider-diagnostics.fixture.mjs';
 import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal, assertSingleModelAdmission, readConfirmedModelResourceCut,
-  omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
+  failedProviderObservation, omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
   from './model-resource-cut.fixture.mjs';
 
 async function assertPublicationOwnerAvailable() {
@@ -1208,7 +1208,9 @@ finally {
   directDnsObserver?.disable();
   try {close = observeOwnScopedStateFds([resolve('.state')]);}
   catch (cause) {cleanup.push({name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code});if (!failed) {failed = true;primary = cause;}}
-  const recorded = await diagnostic.finish(firstClose, close, cleanup);
+  const observation = failed && fresh && timeoutMode !== undefined && originalRef
+    ? failedProviderObservation(originalRef, () => readSelectedModelJournal(originalRef!, 'unknown')) : undefined;
+  const recorded = await diagnostic.finish(firstClose, close, cleanup, observation);
   if (!recorded.complete && !failed) {failed = true;primary = Error('NormalProviderDiagnosticIncomplete');}
   const observedWork = recorded.value.work;
   if (missingKey && !failed && observedWork !== undefined) {

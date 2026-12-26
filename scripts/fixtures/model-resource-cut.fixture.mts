@@ -87,6 +87,69 @@ export function readConfirmedModelResourceCut() {
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
 
+// Read the one timeout Run after close. The last published control can precede
+// the current Checkpoint. Never infer a physical stop from close or settlement.
+export function failedProviderObservation(ref: RunReference, entered: () => {
+  scopeCid?: string; attemptCid?: string; evidence?: unknown;
+}) {
+  try {
+    const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
+    try {
+      journal.exec('BEGIN');
+      const rows = journal.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ? LIMIT 2');
+      const single = (namespace: string) => {
+        const found = rows.all(namespace);
+        assert.equal(found.length, 1);
+        return found[0]!;
+      };
+      const record = single('client_runs');
+      const run = parse(record.body);
+      const definition = JSON.parse(run.run_definition);
+      assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
+      assert.equal(definition.scope_id, ref.namespaceId);
+      assert.equal(JSON.parse(run.request).authority_scope_cid, ref.authorityScopeCid);
+      const checkpoint = run.checkpoint && JSON.parse(run.checkpoint);
+      const saved = checkpoint?.state && JSON.parse(checkpoint.state);
+      if (saved) assert.equal(saved.run_id, definition.run_id);
+      const intent = parse(single('client_submitted_intents').body);
+      const published = intent.run_state_original && JSON.parse(intent.run_state_original);
+      const state = published && JSON.parse(published.state);
+      if (published) {
+        assert.equal(published.run_definition_cid, ref.runDefinitionCid);
+        assert.equal(state.run_id, definition.run_id);
+      }
+      const point = journal.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
+      const scope = point.get('client_model_call_scopes', ref.runDefinitionCid)?.body;
+      const scopeCid = scope instanceof Uint8Array && scope.length === 142
+        ? Buffer.from(scope).toString('utf8', 0, 71) : undefined;
+      const ordinal = scopeCid && point.get('client_model_call_ordinals', scopeCid + ':0')?.body;
+      const attempt = ordinal instanceof Uint8Array ? Buffer.from(ordinal).toString('utf8') : undefined;
+      const entry = attempt && point.get('client_model_call_originals', attempt);
+      const original = entry && parse(entry.body);
+      const matched = !!original && original.slot === 0 && original.request_scope_cid === record.record_key &&
+        original.run_definition_cid === ref.runDefinitionCid && JSON.parse(original.attempt).self_cid === attempt;
+      const settlementPresent = !!attempt && matched && !!point.get('client_model_call_settlements', attempt);
+      let enteredEvidenceMatches: boolean | null = null;
+      if (matched && !settlementPresent) {
+        try {
+          const proof = entered();
+          enteredEvidenceMatches = proof.scopeCid === scopeCid && proof.attemptCid === attempt && !!proof.evidence;
+        } catch {enteredEvidenceMatches = false;}
+      }
+      const stop = state?.control?.physical_stop;
+      const status = ['running', 'waiting_checkpoint', 'resuming', 'needs_reconciliation', 'succeeded', 'failed', 'cancelled']
+        .find(value => value === state?.status);
+      return {sameRun: true, revision: Number(record.revision), dispatchReserved: run.dispatch_reserved === true,
+        physicalStartClaimed: run.physical_start_claimed === true, signedResolution: !!checkpoint?.verified_wire &&
+          !!checkpoint.resolution_cid, resuming: saved?.status === 'resuming',
+        publishedStatus: status ?? null, publishedRevision: Number.isSafeInteger(state?.revision) ? state.revision : null,
+        publishedStop: stop === 'unknown' || stop === 'confirmed' ? stop : null,
+        scopePresent: !!scopeCid, ordinalPresent: !!ordinal, attemptMatches: matched,
+        settlementPresent, enteredEvidenceMatches};
+    } finally {journal.close();}
+  } catch {return {unavailable: true};}
+}
+
 // A single registered invocation owns the Run and its dispatch reservation.
 export function assertSingleModelAdmission(ref: RunReference, state: 'SavedSuccess' | 'EnteredUnknown') {
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});

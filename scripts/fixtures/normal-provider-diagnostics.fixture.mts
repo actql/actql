@@ -215,9 +215,10 @@ export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>
       await put(path, value, true);
       await put('normal-diagnostic-before-assert.json', {phase, terminals, dispatchFailures, http: {calls, requests}, work: snapshot()}, false);
     },
-    async finish<Close, Fd, Cleanup>(firstClose: Close, fd: Fd, cleanup: Cleanup) {
+    async finish<Close, Fd, Cleanup>(firstClose: Close, fd: Fd, cleanup: Cleanup,
+      observation?: ReturnType<typeof import('./model-resource-cut.fixture.mjs').failedProviderObservation>) {
       const value = {phase, qualification: 'Instrumented caller diagnostics, not pristine timing or an internal physical ACK',
-        terminals, dispatchFailures, http: {calls, requests}, work: snapshot(), firstClose, fd, cleanup, diagnosticFailures: failures};
+        terminals, dispatchFailures, http: {calls, requests}, work: snapshot(), firstClose, fd, cleanup, observation, diagnosticFailures: failures};
       await put('normal-diagnostic.json', value, false);
       return {value, complete: failures.length === 0 && (work === undefined || value.work?.complete === true)};
     },
