@@ -34,7 +34,8 @@ import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectO
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
-import {nativeLauncherEnvelope, nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
+import {captureNativeMockCommand, nativeLauncherEnvelope,
+  nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -2013,10 +2014,26 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
     const environment: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
     const observedEnvironment: NodeJS.ProcessEnv = {...environment,
       ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1'};
-    const native = (label: string, args: string[]): ReturnType<typeof child> =>
-      child([cli, '--mode', 'local', '--config', configuration, '--state-dir', state, ...args],
-        project, label === 'run' || label === 'approve' ? observedEnvironment : environment,
-        'ordered-mock-native-' + label);
+    const native = async (operation: string, args: string[]) => {
+      const command = [cli, '--mode', 'local', '--config', configuration, '--state-dir', state, ...args];
+      const label = 'ordered-mock-native-' + operation;
+      if (operation !== 'run' && operation !== 'approve') return child(command, project, environment, label);
+      // Native intentionally drops diagnostics when its pipe is backpressured.
+      // Keep the entire original stream and launcher trailer in the fixture's file.
+      const stderrPath = join(project, label + '.stderr.log');
+      const observed = await captureNativeMockCommand(process.execPath, command, {
+        cwd: project, env: observedEnvironment, stderrPath,
+        timeout: 15000, maxBuffer: 1048576, killSignal: 'SIGTERM',
+      }).catch((cause: Error) => {
+        report.push({label, stderrPath, ...cause});
+        throw cause;
+      });
+      const {pid} = observed;
+      assert(pid !== undefined && pid > 0);
+      assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'});
+      report.push({label, status: 0, signal: null, ...observed});
+      return {...observed, pid};
+    };
     const nativeObservations = (stderr: string) =>
       nativeProjectAcceptanceObservations(nativeLauncherEnvelope(stderr, 'required').native);
     const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse-source-return') => child(
@@ -2106,9 +2123,10 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
     let started, ref, runId: string, checkpoint: string;
     if (entry === 'cli') {
       const referenceFile = join(project, 'submission.json');
-      const submissionRef = JSON.parse(native('new-submission', ['new-submission', '--request-id', 'ordered-mock-effect']).stdout);
+      const reference = await native('new-submission', ['new-submission', '--request-id', 'ordered-mock-effect']);
+      const submissionRef = JSON.parse(reference.stdout);
       await writeFile(referenceFile, JSON.stringify(submissionRef), {flag: 'wx'});
-      started = native('run', ['run', fixture.programFile, '--format', 'aql-json', '--stop-before', 'commit',
+      started = await native('run', ['run', fixture.programFile, '--format', 'aql-json', '--stop-before', 'commit',
         '--submission-ref-file', basename(referenceFile), '--operation-attempt-id', 'ordered-mock-effect']);
       const display = started.stdout.split('\n');
       assert(display.includes('Stored Effect Preview (read-only; not approval):'));
@@ -2119,11 +2137,12 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
       assert.deepEqual(observed.events.map(event => event.tag),
         Array.from({length: modelCount}, () => [0, 1, 2]).flat());
       assert.equal(new Set(observed.events.filter(event => event.tag === 1).map(event => event.identity)).size, modelCount);
-      const lookup = JSON.parse(native('lookup', ['lookup-submission', '--submission-ref-file', basename(referenceFile)]).stdout);
+      const lookedUp = await native('lookup', ['lookup-submission', '--submission-ref-file', basename(referenceFile)]);
+      const lookup = JSON.parse(lookedUp.stdout);
       assert.equal(lookup.phase, 'ready');
       ref = lookup.ref;
       runId = JSON.parse(display.find(line => line.startsWith('Run: '))!.slice(5));
-      const saved = JSON.parse(native('waiting', ['status', runId, '--json']).stdout);
+      const saved = JSON.parse((await native('waiting', ['status', runId, '--json'])).stdout);
       assert.equal(saved.status, 'waiting_checkpoint');
       assert.equal(saved.run_id, runId);
       assert.equal(saved.result_available, false);
@@ -2141,7 +2160,7 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
     const before = count(ref.runDefinitionCid);
     assert.equal(before.writes, 0);
     const approved = entry === 'cli'
-      ? native('approve', ['approve', checkpoint, '--wait', '--json'])
+      ? await native('approve', ['approve', checkpoint, '--wait', '--json'])
       : sdk('approve');
     const response = JSON.parse(approved.stdout);
     const applied = entry === 'sdk' ? response.state : response;
