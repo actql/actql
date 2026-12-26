@@ -2,15 +2,14 @@
 // Preserve the adopted structural operation and each peer occurrence. A reference is a
 // previously bound Graph producer; strings never become producer names.
 fn script_graph_composition_peer(
-  construction : Construction,
   argument : @query.SgaArgument,
   graphs : Array[ScriptGraph],
-) -> @builder.Node raise Abort {
+) -> ScriptGraph raise Abort {
   guard argument is Producer(name) else { raise Abort(InvalidQuery) }
   guard script_graph_named_input(name, graphs) is Some(graph) else {
     raise Abort(UnboundGraphCompositionPeer)
   }
-  construction.text(graph.producer)
+  graph
 }
 
 ///|
@@ -56,11 +55,16 @@ fn lower_script_graph_composition(
             }
             construction.array(
               items.map(item => {
-                script_graph_composition_peer(construction, item, graphs)
+                construction.text(
+                  script_graph_composition_peer(item, graphs).producer,
+                )
               }),
             )
           }
-          peer => script_graph_composition_peer(construction, peer, graphs)
+          peer =>
+            construction.text(
+              script_graph_composition_peer(peer, graphs).producer,
+            )
         }
       } else {
         script_traversal_argument(construction, argument.1, known, limits)

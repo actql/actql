@@ -82,7 +82,7 @@ test "Graph difference rejects unknown Relation and forward producer references"
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       )
-      is Err(UnknownRelation),
+      is Err(UnboundGraphCompositionPeer),
       msg=suffix,
     )
   }

@@ -94,10 +94,7 @@ fn lower_script_mean_generator(
       }
       construction.array(
         items.map(item => {
-          guard item is Producer(name) else { raise Abort(InvalidQuery) }
-          guard script_graph_named_input(name, graphs) is Some(graph) else {
-            raise Abort(UnknownRelation)
-          }
+          let graph = script_graph_composition_peer(item, graphs)
           samples.push(graph)
           construction.text(graph.producer)
         }),

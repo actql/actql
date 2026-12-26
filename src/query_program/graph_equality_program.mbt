@@ -16,12 +16,8 @@ fn lower_script_graph_pair_rows(
     "graph_diff" => ["delta"]
     _ => raise Abort(UnsupportedGraph)
   }
-  guard call.arguments is [("with", Producer(name))] else {
-    raise Abort(InvalidQuery)
-  }
-  guard script_graph_named_input(name, graphs) is Some(right) else {
-    raise Abort(UnknownRelation)
-  }
+  guard call.arguments is [("with", peer)] else { raise Abort(InvalidQuery) }
+  let right = script_graph_composition_peer(peer, graphs)
   let origin = match
     @origin.range(@query.query_document(query), call.start, call.end) {
     Ok(origin) => origin

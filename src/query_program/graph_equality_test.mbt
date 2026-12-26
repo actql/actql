@@ -116,7 +116,7 @@ test "Graph equality rejects unknown or Relation producer references" {
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       )
-      is Err(UnknownRelation),
+      is Err(UnboundGraphCompositionPeer),
       msg=name,
     )
   }
@@ -131,7 +131,7 @@ test "Graph equality rejects unknown or Relation producer references" {
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
-    is Err(UnknownRelation),
+    is Err(UnboundGraphCompositionPeer),
   )
 }
 

@@ -74,7 +74,7 @@ test "Mean source rejects implicit inputs non-Graph names and forward references
       if samples == "[]" {
         result is Err(InvalidQuery)
       } else {
-        result is Err(UnknownRelation)
+        result is Err(UnboundGraphCompositionPeer)
       },
     )
   }
