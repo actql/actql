@@ -935,7 +935,7 @@ const calendarModelContentProgram = {
   stages: [{
     ...calendarModelProgram.stages[0],
     steps: [...calendarModelProgram.stages[0].steps,
-      {serialize: {format: 'jsonl', fields: ['id', 'outcome'], order_by: [{id: 'asc'}],
+      {serialize: {format: 'jsonl', fields: ['id', 'outcome'], order_by: [{id: 'desc'}],
         name: calendarModelContentFilename, bounds: {max_rows: 2, max_bytes: 128}}, as: 'artifact'}],
     results: {answers: {from: 'artifact', fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
   }],
@@ -946,18 +946,36 @@ async function assertCalendarModelOutput(run: Execution, content: boolean) {
     assert.deepEqual(await run.result('answer').all(), calendarModelRows);
     return;
   }
-  const lines = calendarModelRows.toSorted((left, right) => left.id.localeCompare(right.id))
+  const lines = calendarModelRows.toSorted((left, right) => right.id.localeCompare(left.id))
     .map(({id, outcome}) => JSON.stringify({id, outcome}));
   await assertCalendarContent(run, 'answer', calendarModelContentFilename, Buffer.from(lines.join('\n') + '\n'));
 }
 
-function assertCalendarModelContentSettled(directory: string) {
+function assertCalendarModelContentSettled(directory: string, ref: RunReference) {
   const store = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
   try {
     const count = store.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
     assert.equal(count.get('client_runs')?.total, 1);
-    assert.equal(count.get('client_model_call_originals')?.total, rows.length);
-    assert.equal(count.get('client_model_call_settlements')?.total, rows.length);
+    const read = store.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? ORDER BY record_key');
+    const entries = new Map(read.all('client_model_call_originals')
+      .map(row => [row.record_key, createHash('sha256').update(row.body as Uint8Array).digest('hex')]));
+    const settlements = read.all('client_model_call_settlements');
+    assert.equal(entries.size, rows.length);
+    assert.deepEqual(settlements.map(row => row.record_key), [...entries.keys()]);
+    const receipts = settlements.map(row => {
+      const body = Buffer.from(row.body as Uint8Array);
+      const settled = JSON.parse(body.toString('utf8')) as {
+        attempt_cid: string; entry_digest: string; run_definition_cid: string; scope_cid: string; slot: number;
+      };
+      assert.equal(settled.attempt_cid, row.record_key);
+      assert.equal(settled.entry_digest, 'sha256:' + entries.get(row.record_key));
+      assert.equal(settled.run_definition_cid, ref.runDefinitionCid);
+      assert.match(settled.scope_cid, /^sha256:[a-f0-9]{64}$/u);
+      return {scope: settled.scope_cid, slot: settled.slot, digest: createHash('sha256').update(body).digest('hex')};
+    });
+    assert.equal(new Set(receipts.map(receipt => receipt.scope)).size, 1);
+    assert.deepEqual(receipts.map(receipt => receipt.slot).toSorted((a, b) => a - b), rows.map((_, index) => index));
+    return receipts;
   } finally {
     store.close();
   }
@@ -1104,9 +1122,9 @@ async function testCalendarModel(t: TestContext, positive: 'internal' | 'delegat
     modelPeer.healthy();
     const before = modelPeer.counts();
     if (saved) {
-      if (content) assertCalendarModelContentSettled(directory);
+      const settled = content ? assertCalendarModelContentSettled(directory, saved.ref) : undefined;
       await assertColdCalendarModel(scratch.path, saved);
-      if (content) assertCalendarModelContentSettled(directory);
+      if (settled) assert.deepEqual(assertCalendarModelContentSettled(directory, saved.ref), settled);
       assert.deepEqual(requests(), expectedRequests);
     }
     assert.deepEqual(modelPeer.counts(), before);
@@ -1186,9 +1204,9 @@ async function testNativeCalendarModel(t: TestContext, content = false) {
   assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
   const before = modelPeer.counts();
   assert.equal(before.posts, rows.length);
-  if (content) assertCalendarModelContentSettled(directory);
+  const settled = content ? assertCalendarModelContentSettled(directory, ref) : undefined;
   await assertColdCalendarModel(scratch.path, {directory, ref, submission, runId: observed.state.run_id, content}, pid);
-  if (content) assertCalendarModelContentSettled(directory);
+  if (settled) assert.deepEqual(assertCalendarModelContentSettled(directory, ref), settled);
   assert.deepEqual(requests(), expectedRequests);
   assert.deepEqual(modelPeer.counts(), before);
   modelPeer.healthy();
