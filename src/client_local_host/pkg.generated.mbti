@@ -352,7 +352,7 @@ pub fn check_installed_effect_operation_extent(ClientInstalledManagedRun, Client
 
 pub fn check_installed_keyed_source_read_current(ClientInstalledKeyedSourceRead) -> Result[Unit, ClientInstalledSourceReadIssue]
 
-pub fn check_installed_keyed_source_read_ledger(ClientInstalledKeyedSourceRead, @physical_resources.Ledger) -> Result[Unit, ClientInstalledSourceReadIssue]
+pub fn check_installed_keyed_source_read_ledger(ClientInstalledKeyedSourceRead, @physical_resources.Ledger, content_request? : @run_publication_host.ClientKeyedRequest?) -> Result[Unit, ClientInstalledSourceReadIssue]
 
 pub fn check_installed_managed_keyed_content_preparation(ClientInstalledManagedKeyedPreparation, @run_publication_host.PreparedClientProgram) -> Result[Unit, ClientInstalledManagedRunIssue]
 

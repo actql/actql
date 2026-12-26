@@ -4468,6 +4468,14 @@ fn original_composed_keyed_consumer(
       is Err(_),
     )
     retire_installed_keyed_source_read(read).unwrap()
+    assert_true(
+      check_installed_keyed_source_read_ledger(
+        read,
+        ledger,
+        content_request=Some(request),
+      )
+      is Err(Retired),
+    )
     assert_false(
       installed_keyed_source_read_acquisition_matches(read, acquisition),
     )

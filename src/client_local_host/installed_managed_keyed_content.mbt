@@ -365,10 +365,21 @@ pub fn begin_installed_managed_keyed_source_read(
 fn installed_model_keyed_source_ledger(
   value : ClientInstalledManagedRun,
   selected : ClientInstalledModelKeyedSource,
+  content_request~ : @publication_host.ClientKeyedRequest? = None,
 ) -> Result[@resources.Ledger, ClientInstalledSourceReadIssue] {
   let ledger = match require_installed_managed_run(value) {
     Err(issue) => return Err(ManagedRun(issue))
     Ok(ledger) => ledger
+  }
+  let parent_matches = match content_request {
+    Some(request) => {
+      guard physical_equal(request, selected.request) else {
+        return Err(ForeignOriginal)
+      }
+      @publication_host.client_composed_keyed_content_matches_model_parent
+    }
+    None =>
+      @publication_host.client_composed_keyed_request_retained_model_parent
   }
   guard value.preparation is Some(PlannedEffectManaged(_, plan)) &&
     physical_equal(plan, selected.plan) &&
@@ -381,7 +392,7 @@ fn installed_model_keyed_source_ledger(
     ) &&
     // The private selection already bound this immutable request/acquisition
     // pair. The retained-parent proof observes its producer current once.
-    @publication_host.client_composed_keyed_request_retained_model_parent(
+    parent_matches(
       selected.request,
       model.compiled,
       model.definition,
@@ -504,6 +515,7 @@ pub fn begin_installed_managed_model_keyed_source_read(
 ///|
 fn require_installed_keyed_source_read(
   value : ClientInstalledKeyedSourceRead,
+  content_request~ : @publication_host.ClientKeyedRequest? = None,
 ) -> Result[@resources.Ledger, ClientInstalledSourceReadIssue] {
   guard value.original is Some(original) && physical_equal(value, original) else {
     return Err(ForeignOriginal)
@@ -521,7 +533,7 @@ fn require_installed_keyed_source_read(
       physical_equal(request, model.request) else {
       return Err(ForeignOriginal)
     }
-    return installed_model_keyed_source_ledger(parent, model)
+    return installed_model_keyed_source_ledger(parent, model, content_request~)
   }
   if value.selected is None &&
     parent.preparation is Some(PlannedEffectManaged(_, plan)) {
@@ -568,8 +580,9 @@ pub fn installed_keyed_source_read_acquisition(
 pub fn check_installed_keyed_source_read_ledger(
   value : ClientInstalledKeyedSourceRead,
   expected : @resources.Ledger,
+  content_request~ : @publication_host.ClientKeyedRequest? = None,
 ) -> Result[Unit, ClientInstalledSourceReadIssue] {
-  match require_installed_keyed_source_read(value) {
+  match require_installed_keyed_source_read(value, content_request~) {
     Err(issue) => Err(issue)
     Ok(original) =>
       if physical_equal(original, expected) {

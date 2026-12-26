@@ -791,6 +791,42 @@ pub fn client_composed_keyed_request_retained_model_parent(
 }
 
 ///|
+// Once the Model task commits, its execution reads are gone. A ContentRef
+// already issued for this response still borrows the confirmed holding and
+// the original Source inventory. This check never selects a new request.
+pub fn client_composed_keyed_content_matches_model_parent(
+  request : ClientKeyedRequest,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  ledger : @resources.Ledger,
+) -> Bool {
+  if request.left.composed is Some(original) &&
+    original.host is Some(host) &&
+    @strategy.captured_task_completed(
+      @strategy.captured_effect_run_dag(host),
+      plan.task,
+    ) {
+    return request.io_complete &&
+      request.assembly_accounting is Some(lookup) &&
+      physical_equal(lookup.left, request.left) &&
+      physical_equal(original.compiled, compiled) &&
+      physical_equal(original.definition, definition) &&
+      physical_equal(lookup.ledger, ledger) &&
+      client_composed_keyed_original_model_plan(original) is Some(selected) &&
+      physical_equal(selected, plan) &&
+      client_composed_keyed_retained_observation_sources_match(
+        lookup,
+        plan.occurrence,
+        original.sources,
+      )
+  }
+  client_composed_keyed_request_retained_model_parent(
+    request, compiled, definition, plan, ledger,
+  )
+}
+
+///|
 // Actual completed-left length, not a checked estimate or the later Model
 // output count. Repeated keys use existing rows without allocating a second
 // physical child; one row can select at most its one original request slot.
@@ -845,15 +881,14 @@ pub fn client_composed_keyed_lookup_sources_match(
 }
 
 ///|
-// The already-admitted observation is provenance for a later Model, never an
+// The already-admitted observation is retained provenance, never an
 // execution read of the earlier keyed prefix. Its original Scope, response
 // holding and Source custody must still be retained after that task commits.
 fn client_composed_keyed_retained_observation_sources_match(
-  observed : ClientKeyedLookupObservation,
+  lookup : ClientKeyedLookupInput,
   occurrence : ClientInferOccurrence,
   sources : Array[@query.CapturedInputSource],
 ) -> Bool {
-  let lookup = observed.lookup
   guard !lookup.closed &&
     lookup.left.lookup_issue is None &&
     lookup.left.source is None &&

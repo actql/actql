@@ -1,4 +1,26 @@
 ///|
+// Completed Model tasks surrender execution reads. Request metadata remains
+// borrowed from the same response holding and original Source inventory.
+fn client_keyed_lookup_request_metadata_current(
+  lookup : ClientKeyedLookupInput,
+) -> Bool {
+  if lookup.left.composed is Some(original) &&
+    original.host is Some(host) &&
+    client_composed_keyed_original_model_plan(original) is Some(plan) &&
+    @strategy.captured_task_completed(
+      @strategy.captured_effect_run_dag(host),
+      plan.task,
+    ) {
+    return client_composed_keyed_retained_observation_sources_match(
+      lookup,
+      plan.occurrence,
+      original.sources,
+    )
+  }
+  client_keyed_lookup_input_identity(lookup) is Some(_)
+}
+
+///|
 /// Immutable request-set metadata for one original checked lookup. Its
 /// predispatch preparation and later completed publication reuse this SAME
 /// value; it proves no response, attempt, access or physical cleanup.
@@ -22,7 +44,7 @@ pub fn client_keyed_lookup_request_identity(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientKeyedLookupRequestIdentity, ClientKeyedRequestIssue] {
-  if client_keyed_lookup_input_identity(lookup) is None ||
+  if !client_keyed_lookup_request_metadata_current(lookup) ||
     lookup.pending_history is Some(_) {
     return Err(Assembly("unavailable_request_identity"))
   }
@@ -132,7 +154,7 @@ fn build_client_keyed_lookup_request_identity(
       lookup.left.lookup_issue is Some(_) {
       return Err(Assembly("retired_publication_input"))
     }
-  } else if client_keyed_lookup_input_identity(lookup) is None {
+  } else if !client_keyed_lookup_request_metadata_current(lookup) {
     return Err(Assembly("retired_request_identity"))
   }
   if lookup.native_read_profile is Some(_) {

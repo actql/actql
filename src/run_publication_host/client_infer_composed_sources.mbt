@@ -557,7 +557,7 @@ pub fn client_infer_composed_sources_matches(
         .unwrap_or(false)
       if inherited_host {
         if !client_composed_keyed_retained_observation_sources_match(
-            keyed,
+            keyed.lookup,
             original,
             value.inputs.map(input => input.source),
           ) {

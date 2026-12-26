@@ -357,7 +357,7 @@ fn NativeRelationFileCapture::content_available(
     return false
   }
   let at = (input.now_utc)()
-  self.current() &&
+  self.current(content_request=Some(input.request)) &&
   self.retained_keyed_original() &&
   self.content is Some(original) &&
   physical_equal(original, content) &&

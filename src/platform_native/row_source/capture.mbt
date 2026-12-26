@@ -226,7 +226,10 @@ fn NativeRelationFileCapture::normal_original(self : Self) -> Bool {
 }
 
 ///|
-fn NativeRelationFileCapture::current(self : Self) -> Bool {
+fn NativeRelationFileCapture::current(
+  self : Self,
+  content_request~ : @publication_host.ClientKeyedRequest? = None,
+) -> Bool {
   guard self.normal_original() &&
     self.failure is None &&
     !(self.phase is Closing) &&
@@ -242,7 +245,12 @@ fn NativeRelationFileCapture::current(self : Self) -> Bool {
   }
   if self.acquisition
     is Some(ManagedFileKeyedAcquisition(acquisition, read, _, _)) {
-    guard @local.check_installed_keyed_source_read_ledger(read, ledger) is Ok(_) else {
+    guard @local.check_installed_keyed_source_read_ledger(
+        read,
+        ledger,
+        content_request~,
+      )
+      is Ok(_) else {
       return false
     }
     return self.normal_original() &&

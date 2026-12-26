@@ -785,6 +785,8 @@ pub fn client_compiled_run_template(ClientCompiledRun) -> @run_publication.RunEv
 
 pub fn client_completed_effect_file_preview(ClientJournalPhysicalRow, ClientRunJournalEncoding) -> String?
 
+pub fn client_composed_keyed_content_matches_model_parent(ClientKeyedRequest, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @physical_resources.Ledger) -> Bool
+
 pub fn client_composed_keyed_host_inputs_match(@physical_strategy_host.CapturedEffectRunDAG, ClientInferPlanGraph, @physical_resources.Ledger, Array[@execution_query.CapturedInputSource], Array[@sourceview_resolution.SourceAcquisition], Array[(Int32, Int32, @execution_relation.ProducerRead)]) -> Bool
 
 pub fn client_composed_keyed_lookup_input_slot(ClientKeyedLookupInput, ClientInferOccurrence) -> Int32?
