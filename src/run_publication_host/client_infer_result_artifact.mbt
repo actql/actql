@@ -74,14 +74,42 @@ pub fn prepare_client_infer_fixed_result_artifact_input(
   completed : @execution.CompletedSegmentInputs,
   artifact : ClientEffectLocalResultArtifact,
   manifest : ClientEffectLocalManifest,
+  sources~ : ClientInferComposedSources? = None,
 ) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue] {
+  // A keyed join consumes its left prefix as one Relation. The imported
+  // Results were read by that prefix, before the managed suffix started.
+  let imports = if sources is Some(tuple) &&
+    tuple.keyed is Some((_, observed, _)) &&
+    client_infer_occurrence_coordinates(tuple.occurrence) ==
+    client_infer_occurrence_coordinates(occurrence) &&
+    observed.lookup.left.composed is Some(left) &&
+    left.completed is Some(prefix) {
+    guard client_infer_composed_sources_matches(tuple, occurrence) &&
+      observed.lookup.read is Some(right) &&
+      bindings is [(step, 0, first), (same, 1, second)] &&
+      step == same &&
+      step == @acquisition.keyed_join_step(left.keyed.binding.join) &&
+      @execution.fixed_relation_read_exact(
+        first,
+        @execution.fixed_completed_relation_read(observed.lookup.left.read),
+      ) &&
+      @execution.fixed_relation_read_exact(
+        second,
+        @execution.fixed_supplied_relation_read(right),
+      ) else {
+      return Err(ForeignInput)
+    }
+    prefix
+  } else {
+    completed
+  }
   prepare_client_infer_result_artifact_input_original(
     occurrence,
     plan,
     import_index,
     input,
     sequence,
-    completed,
+    imports,
     artifact,
     manifest,
     () => {

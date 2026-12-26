@@ -1419,6 +1419,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
               index,
               artifact,
               manifest,
+              sources=active.composed_sources,
             )
           WholeResult(index, artifact, manifest, reader) =>
             @input.client_infer_completed_whole_result_artifact_input(

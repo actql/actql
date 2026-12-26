@@ -625,6 +625,7 @@ pub fn client_infer_completed_result_artifact_input(
   import_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
+  sources~ : @publication_host.ClientInferComposedSources? = None,
 ) -> Result[
   @publication_host.ClientInferResultArtifactInput,
   @publication_host.ClientInferCallScopeIssue,
@@ -634,8 +635,16 @@ pub fn client_infer_completed_result_artifact_input(
     return Err(@publication_host.ForeignInput)
   }
   @publication_host.prepare_client_infer_fixed_result_artifact_input(
-    occurrence, plan, import_index, output, sequence, bindings, proof, artifact,
+    occurrence,
+    plan,
+    import_index,
+    output,
+    sequence,
+    bindings,
+    proof,
+    artifact,
     manifest,
+    sources~,
   )
 }
 
