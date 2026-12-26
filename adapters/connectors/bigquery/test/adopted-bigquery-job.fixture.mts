@@ -268,7 +268,7 @@ for (const scenario of ['status-refused', 'submit-lost'] as const) {
       }
       const run = await client.attach(original);
       const state = await run.status({signal});
-      assert.equal(state.status, 'running', JSON.stringify(state));
+      assert.equal(state.status, 'needs_reconciliation', JSON.stringify(state));
       assert.equal(state.control?.physical_stop, 'unknown');
       assert.equal(state.result_available, false);
       const reconciled = await run.reconcile({signal});

@@ -46,7 +46,7 @@ try {
   assert.deepEqual(run.ref, lookup.admission.ref);
   const status = await run.status({signal});
   if (action === 'replay') {
-    assert.equal(status.status, 'running');
+    assert.equal(status.status, 'needs_reconciliation');
     assert.equal(status.control?.physical_stop, 'unknown');
     assert.equal(status.result_available, false);
     const reconciled = await run.reconcile({signal});

@@ -48,7 +48,7 @@ for (const scenario of ['post-refused', 'observe-refused', 'observe-lost', 'empt
       }
       const run = await client.attach(reference);
       const state = unresolved ? await run.status({signal}) : await run.wait({until: 'terminal', signal});
-      assert.equal(state.status, unresolved ? 'running' : outcome === 'refused' ? 'failed' : 'succeeded');
+      assert.equal(state.status, unresolved ? 'needs_reconciliation' : outcome === 'refused' ? 'failed' : 'succeeded');
       assert.equal(state.control?.physical_stop, unresolved ? 'unknown' : 'confirmed');
       assert.equal(state.result_available, outcome === 'success');
       if (unresolved) {
