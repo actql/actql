@@ -138,8 +138,8 @@ fn query_binding_refusal_kind(issue : @query.BindingPreparationIssue) -> String 
   match typed.kind {
     GraphMatch(Structure(UnsupportedGraphOperation)) =>
       "source_implementation_limit"
-    Graph(InvalidPropertyStrategy(_) | DuplicateConstructionField(_)) =>
-      "source_invalid_input"
+    Graph(InvalidPropertyStrategy(_) | DuplicateConstructionField(_))
+    | Projection(OutputCollision(_)) => "source_invalid_input"
     Vector(_) if @checked.pipeline_diagnostic_category(typed.kind)
       is InvalidInput => "source_invalid_input"
     _ => "source_rejected"
