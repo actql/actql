@@ -403,6 +403,20 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
     ) => Some(("ClientParametersInvalid", "invalid_input"))
     Request(Preparation(ProgramCheck(Compilation(ValuesProfileUnsupported)))) =>
       Some(("ClientProgramUnsupported", "implementation_limit"))
+    // The checked Source profile conclusively rejects direct nested arrays.
+    // Keep the public refusal generic and leave opaque array limits unclassified.
+    Request(
+      Preparation(
+        SourceInput(
+          Source(
+            ArrayProfile(
+              UnsupportedNestedArray(_, _, _)
+              | UnsupportedNestedArrayColumn(_, _, _),
+            ),
+          ),
+        ),
+      ),
+    ) => Some(("ClientProgramRejected", "operation_failed"))
     Request(
       QueryLowering(
         Publication(
