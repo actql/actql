@@ -124,19 +124,40 @@ fn completed_export_progress_writer(
 }
 
 ///|
+fn emit_export_number(
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+  number : Double,
+  logical : Bool,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.number_value(
+    completed_export_progress_writer(stream, logical),
+    number,
+  )
+  release_slots(cursor.workspace, 2)
+  cursor.column += 1
+  cursor.phase = if logical { EmitLogicalColumn } else { EmitPhysicalColumn }
+}
+
+///|
 fn start_completed_export_cell_wire(
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
   writer : @encode.Writer,
   logical : Bool,
-) -> CompletedExportIssue? {
+  until_step : Int32,
+) -> CompletedExportIssue? raise @encode.EncodeFailure {
   let cell = completed_export_progress_cell(stream, cursor)
   if cell is Number(number) {
     // Keep the scalar wrapper and continuation slots at the original boundary.
     if !reserve_slots(cursor.workspace, 2) {
       return Some(Admission(CaptureLimit))
     }
-    cursor.phase = EmitNumber(number, logical)
+    if enter_export_frame(stream, until_step) {
+      emit_export_number(stream, cursor, number, logical)
+    } else {
+      cursor.phase = EmitNumber(number, logical)
+    }
   } else {
     match start_stepped_runtime_wire(cell, writer, cursor.workspace) {
       Ok(wire) => cursor.phase = EmitCell(wire, logical)
@@ -158,15 +179,50 @@ fn completed_export_scalar_wire_bytes(value : Value) -> Int32? {
 }
 
 ///|
+// Count every original transition, even when its continuation stays local.
+// Stop before the next transition if a callback closed the source.
+fn enter_export_frame(
+  stream : CompletedOutputExport,
+  until_step : Int32,
+) -> Bool {
+  if stream.poll_steps >= until_step || stream.source is None {
+    return false
+  }
+  stream.poll_steps += 1
+  true
+}
+
+///|
+fn finish_scalar_measurement(
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+  bytes : Int32,
+  is_null : Bool,
+) -> CompletedExportIssue? {
+  release_slots(cursor.workspace, 2)
+  if bytes > stream.measurement_max_bytes {
+    return Some(Wire(Encoding(@encode.OutputLimit)))
+  }
+  return record_completed_export_cell_usage(
+    stream, cursor, bytes, 1, 0, is_null,
+  )
+}
+
+///|
 // Keep the existing measurement poll and workspace admission without
 // constructing a scalar wire writer.
 fn start_completed_export_scalar_measurement(
+  stream : CompletedOutputExport,
+  until_step : Int32,
   cursor : CompletedExportRowProgress,
   bytes : Int32,
   is_null : Bool,
 ) -> CompletedExportIssue? {
   if !reserve_slots(cursor.workspace, 2) {
     return Some(Admission(CaptureLimit))
+  }
+  if enter_export_frame(stream, until_step) {
+    return finish_scalar_measurement(stream, cursor, bytes, is_null)
   }
   cursor.phase = if is_null {
     null_scalar_measurement
@@ -180,12 +236,15 @@ fn start_completed_export_scalar_measurement(
 
 ///|
 fn start_completed_export_cell_measurement(
+  until_step : Int32,
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
 ) -> CompletedExportIssue? {
   let cell = completed_export_progress_cell(stream, cursor)
   if completed_export_scalar_wire_bytes(cell) is Some(bytes) {
     return start_completed_export_scalar_measurement(
+      stream,
+      until_step,
       cursor,
       bytes,
       cell is Null,
@@ -216,6 +275,7 @@ fn start_completed_export_cell_measurement(
 
 ///|
 fn start_completed_export_value_admission(
+  until_step : Int32,
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
 ) -> CompletedExportIssue? {
@@ -233,6 +293,9 @@ fn start_completed_export_value_admission(
     // Keep the workspace admission and defer the node charge to the same step.
     if !reserve_slots(cursor.workspace, 1) {
       return Some(Admission(CaptureLimit))
+    }
+    if enter_export_frame(stream, until_step) {
+      return measure_export_number(until_step, stream, cursor, number)
     }
     cursor.phase = MeasureNumber(number)
   } else {
@@ -287,7 +350,46 @@ fn record_completed_export_cell_usage(
 }
 
 ///|
+fn measure_export_number(
+  until_step : Int32,
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+  number : Double,
+) -> CompletedExportIssue? {
+  release_slots(cursor.workspace, 1)
+  // The reserved slot has been released even if this step rejects.
+  cursor.phase = MeasureColumn
+  if !charge_node(stream.budget, 2) {
+    return Some(Admission(CaptureLimit))
+  }
+  if @encode.canonical_small_integer_byte_count(number) is Some(bytes) {
+    return start_completed_export_scalar_measurement(
+      stream, until_step, cursor, bytes, false,
+    )
+  }
+  return start_completed_export_cell_measurement(until_step, stream, cursor)
+}
+
+///|
+fn measure_export_short_name(
+  until_step : Int32,
+  stream : CompletedOutputExport,
+  cursor : CompletedExportRowProgress,
+) -> CompletedExportIssue? {
+  release_slots(cursor.workspace, 1)
+  cursor.phase = MeasureColumn
+  let name = stream.order.columns[cursor.column].0
+  if !charge_text(stream.budget, name) &&
+    charge_stepped_measure_text(name, 0, stream.budget) is None {
+    // A refusal keeps the debit for the same valid prefix.
+    return Some(Admission(CaptureLimit))
+  }
+  return start_completed_export_value_admission(until_step, stream, cursor)
+}
+
+///|
 fn advance_completed_export_row_frame(
+  until_step : Int32,
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
   fund_references : ((Int64, Int64) -> Bool)?,
@@ -340,6 +442,9 @@ fn advance_completed_export_row_frame(
           }
           let name = stream.order.columns[cursor.column].0
           cursor.phase = if name.length() <= 64 {
+            if enter_export_frame(stream, until_step) {
+              return measure_export_short_name(until_step, stream, cursor)
+            }
             MeasureShortName
           } else {
             MeasureName({
@@ -350,17 +455,8 @@ fn advance_completed_export_row_frame(
             })
           }
         }
-      MeasureShortName => {
-        release_slots(cursor.workspace, 1)
-        cursor.phase = MeasureColumn
-        let name = stream.order.columns[cursor.column].0
-        if !charge_text(stream.budget, name) &&
-          charge_stepped_measure_text(name, 0, stream.budget) is None {
-          // A refusal keeps the debit for the same valid prefix.
-          return Some(Admission(CaptureLimit))
-        }
-        return start_completed_export_value_admission(stream, cursor)
-      }
+      MeasureShortName =>
+        return measure_export_short_name(until_step, stream, cursor)
       MeasureName(measure) | MeasureCell(measure) =>
         match advance_stepped_measure_result(measure, stream.budget) {
           SteppedMeasureContinue => ()
@@ -371,33 +467,20 @@ fn advance_completed_export_row_frame(
           SteppedMeasureComplete => {
             clear_stepped_measure(measure)
             if cursor.phase is MeasureName(_) {
-              return start_completed_export_value_admission(stream, cursor)
+              return start_completed_export_value_admission(
+                until_step, stream, cursor,
+              )
             } else {
-              return start_completed_export_cell_measurement(stream, cursor)
+              return start_completed_export_cell_measurement(
+                until_step, stream, cursor,
+              )
             }
           }
         }
-      MeasureNumber(number) => {
-        release_slots(cursor.workspace, 1)
-        // The reserved slot has been released even if this step rejects.
-        cursor.phase = MeasureColumn
-        if !charge_node(stream.budget, 2) {
-          return Some(Admission(CaptureLimit))
-        }
-        if @encode.canonical_small_integer_byte_count(number) is Some(bytes) {
-          return start_completed_export_scalar_measurement(cursor, bytes, false)
-        }
-        return start_completed_export_cell_measurement(stream, cursor)
-      }
-      MeasureScalar(bytes, is_null) => {
-        release_slots(cursor.workspace, 2)
-        if bytes > stream.measurement_max_bytes {
-          return Some(Wire(Encoding(@encode.OutputLimit)))
-        }
-        return record_completed_export_cell_usage(
-          stream, cursor, bytes, 1, 0, is_null,
-        )
-      }
+      MeasureNumber(number) =>
+        return measure_export_number(until_step, stream, cursor, number)
+      MeasureScalar(bytes, is_null) =>
+        return finish_scalar_measurement(stream, cursor, bytes, is_null)
       MeasureWire(wire, writer) => {
         if stream.references is Some(references) &&
           wire.cursor is CapturedWire(captured) &&
@@ -492,7 +575,7 @@ fn advance_completed_export_row_frame(
               @encode.ordered_key(writer, name)
             }
             return start_completed_export_cell_wire(
-              stream, cursor, writer, logical,
+              stream, cursor, writer, logical, until_step,
             )
           }
         }
@@ -511,21 +594,11 @@ fn advance_completed_export_row_frame(
             cursor,
             completed_export_progress_writer(stream, logical),
             logical,
+            until_step,
           )
         }
-      EmitNumber(number, logical) => {
-        @encode.number_value(
-          completed_export_progress_writer(stream, logical),
-          number,
-        )
-        release_slots(cursor.workspace, 2)
-        cursor.column += 1
-        cursor.phase = if logical {
-          EmitLogicalColumn
-        } else {
-          EmitPhysicalColumn
-        }
-      }
+      EmitNumber(number, logical) =>
+        emit_export_number(stream, cursor, number, logical)
       EmitCell(wire, logical) =>
         match advance_stepped_runtime_wire(wire) {
           Err(Workspace) => return Some(Admission(CaptureLimit))
@@ -868,7 +941,8 @@ fn advance_completed_output_export_with_row_start(
     if stream.row == row_count {
       return Ok({ batch: None, complete: true, steps: 0, })
     }
-    for step in 0..<quantum {
+    while stream.poll_steps < quantum {
+      let step = stream.poll_steps
       if stream.source is None {
         return Err(Closed)
       }
@@ -990,7 +1064,15 @@ fn advance_completed_output_export_with_row_start(
       // Record entry before a frame can fail and clear its private cursor.
       // This is traversal progress, not another logical value-admission charge.
       stream.poll_steps += 1
-      if advance_completed_export_row_frame(stream, cursor, fund_references)
+      // Fragment callers must still get the drain check before every frame.
+      let until_step = if batch && whole_rows is None {
+        stream.poll_steps
+      } else {
+        quantum
+      }
+      if advance_completed_export_row_frame(
+          until_step, stream, cursor, fund_references,
+        )
         is Some(issue) {
         return Err(issue)
       }
@@ -1019,10 +1101,14 @@ fn advance_completed_output_export_with_row_start(
             issue => return Err(Wire(Encoding(issue)))
           }
           stream.drained_bytes = bytes
-          return Ok({ batch: Some(part), complete: false, steps: step + 1, })
+          return Ok({
+            batch: Some(part),
+            complete: false,
+            steps: stream.poll_steps,
+          })
         }
         if stream.row == stop_row {
-          return Ok({ batch: None, complete: false, steps: step + 1, })
+          return Ok({ batch: None, complete: false, steps: stream.poll_steps, })
         }
       }
     }
