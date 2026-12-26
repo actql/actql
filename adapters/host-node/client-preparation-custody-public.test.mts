@@ -364,6 +364,54 @@ for (const mode of ['registered-sdk', 'registered-cli', 'missing-key'] as const)
   test('adopted RunScope reviewer across processes / ' + mode, t => signedPreparation(t, mode));
 }
 
+async function preparationProcess(directory: string, data: object) {
+  const {stdout} = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
+    import assert from 'node:assert/strict';
+    import {connect} from ${JSON.stringify(new URL('../../packages/node/index.mjs', import.meta.url).href)};
+    import {getSubmissionOutcome, RequestHeld} from ${JSON.stringify(new URL('../../packages/sdk/index.mjs', import.meta.url).href)};
+    const [directory, body] = process.argv.slice(1);
+    const {input, requestId, missingKey, ref, submissionRef, signed} = JSON.parse(body);
+    let starts = 0, submitted;
+    const db = await connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, authorization: {observe(event) {
+        if (event === 'physical_start_reserved') starts++;
+      }}}});
+    try {
+      if (input) {
+        const identity = missingKey ? {submissionRef: db.newSubmission({nonce: requestId})} : {requestId};
+        await assert.rejects(db.start(input, {...identity, attemptId: 'original-preparation'}), error => {
+          if (!missingKey) assert(error instanceof RequestHeld);
+          submitted = getSubmissionOutcome(error);
+          assert.equal(submitted?.kind, missingKey ? 'preparation_failed' : 'held');
+          if (missingKey) {
+            assert.deepEqual(submitted.submissionRef, identity.submissionRef);
+            assert.equal(submitted.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+          }
+          return true;
+        });
+        assert.deepEqual(await db.lookupSubmission(submitted.submissionRef), submitted);
+        if (missingKey) assert.deepEqual((await db.checkpoints()).items, []);
+      } else {
+        const before = await db.lookupSubmission(submissionRef);
+        assert.equal(before.kind, 'ready');
+        assert.deepEqual(before.admission.ref, ref);
+        if (signed) {
+          const replay = await db.resolveCheckpoints([signed]);
+          assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
+        }
+        const run = await db.attach(ref);
+        assert.equal((await run.status()).status, 'succeeded');
+        assert.deepEqual(await run.result('answer').all(), [{x: 17}]);
+      }
+    } finally {await db.close();}
+    console.log(JSON.stringify({pid: process.pid, starts, submitted}));
+  `, directory, JSON.stringify(data)], {timeout: 30_000});
+  const result: {pid: number; starts: number; submitted?: ReturnType<typeof getSubmissionOutcome>} = JSON.parse(stdout);
+  assert.notEqual(result.pid, process.pid);
+  assert.equal(result.starts, 0);
+  return result;
+}
+
 async function signedPreparation(t: import('node:test').TestContext,
   mode: 'initial' | 'registered-sdk' | 'registered-cli' | 'missing-key') {
   const root = realpathSync(await mkdtemp(join(tmpdir(), 'actql-run-scope-')));
@@ -386,6 +434,12 @@ async function signedPreparation(t: import('node:test').TestContext,
     installation: {directory, authorization: {observe(event) {
       if (event === 'physical_start_reserved') starts++;
     }}}});
+  const requestId = 'signed-preparation';
+  const input = program(17);
+  // The registered SDK approver must recover the Preparation after its
+  // submitter has exited. A missing key must also stay refused on reopen.
+  const producer = mode === 'registered-sdk' || mode === 'missing-key'
+    ? await preparationProcess(directory, {input, requestId, missingKey: mode === 'missing-key'}) : undefined;
   let db = await openHost();
   t.after(() => db.close());
   const counts = () => {
@@ -398,24 +452,17 @@ async function signedPreparation(t: import('node:test').TestContext,
       return {...facts, starts};
     } finally {journal.close();}
   };
-  const requestId = 'signed-preparation';
-  const input = program(17);
   const before = {runs: 0, dispatch: 0, physical: 0, starts: 0};
   if (mode === 'missing-key') {
-    const submissionRef = db.newSubmission({nonce: requestId});
-    await assert.rejects(db.start(input, {submissionRef, attemptId: 'original-preparation'}), error => {
-      const outcome = getSubmissionOutcome(error);
-      assert.equal(outcome?.kind, 'preparation_failed');
-      assert.equal(outcome.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
-      assert.deepEqual(outcome.submissionRef, submissionRef);
-      return true;
-    });
-    assert.equal((await db.lookupSubmission(submissionRef)).kind, 'preparation_failed');
+    const refused = producer?.submitted;
+    assert.equal(refused?.kind, 'preparation_failed');
+    assert.equal(refused.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    assert.deepEqual(await db.lookupSubmission(refused.submissionRef), refused);
     assert.deepEqual((await db.checkpoints()).items, []);
     assert.deepEqual(counts(), before);
     return;
   }
-  const submitted = await db.start(input, {requestId, attemptId: 'original-preparation'}).then(
+  const submitted = producer ? producer.submitted : await db.start(input, {requestId, attemptId: 'original-preparation'}).then(
     () => assert.fail('no Run before a confirmed resolution'), error => {
       if (error instanceof RequestHeld) return getSubmissionOutcome(error);
       throw error;
@@ -529,38 +576,13 @@ async function signedPreparation(t: import('node:test').TestContext,
       assert.equal(grant.checkpoint_cid, held.checkpoint.checkpointCid);
     }
   }
-  const {stdout} = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
-    import assert from 'node:assert/strict';
-    import {connect} from ${JSON.stringify(new URL('../../packages/node/index.mjs', import.meta.url).href)};
-    const [directory, body] = process.argv.slice(1);
-    const {ref, submissionRef, signed} = JSON.parse(body);
-    let starts = 0;
-    const db = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory, authorization: {observe(event) {
-        if (event === 'physical_start_reserved') starts++;
-      }}}});
-    try {
-      const before = await db.lookupSubmission(submissionRef);
-      assert.equal(before.kind, 'ready');
-      assert.deepEqual(before.admission.ref, ref);
-      if (signed) {
-        const replay = await db.resolveCheckpoints([signed]);
-        assert.deepEqual(replay.results.map(result => result.status), ['duplicate']);
-      }
-      const run = await db.attach(ref);
-      assert.equal((await run.status()).status, 'succeeded');
-      assert.deepEqual(await run.result('answer').all(), [{x: 17}]);
-    } finally {await db.close();}
-    console.log(JSON.stringify({pid: process.pid, starts}));
-  `, directory, JSON.stringify({ref, submissionRef, signed})], {timeout: 30_000});
-  const replay = JSON.parse(stdout);
-  assert.notEqual(replay.pid, process.pid);
-  assert.equal(replay.starts, 0);
+  const replay = await preparationProcess(directory, {ref, submissionRef, signed});
+  if (producer) assert.notEqual(replay.pid, producer.pid);
   assert.deepEqual(counts(), once);
   assert.deepEqual(originals(), beforeReplay);
   if (mode !== 'initial') {
     t.diagnostic(JSON.stringify({mode, sameRun: true, starts, replayStarts: replay.starts,
-      sdkPid: process.pid, replayPid: replay.pid}));
+      submitterPid: producer?.pid ?? process.pid, sdkPid: process.pid, replayPid: replay.pid}));
     return;
   }
   assert(proof);
