@@ -243,7 +243,9 @@ fn NativeClientRunJournal::retain_returned_waiting_model_cancellation(
         )
         .bind(_ => {
           self.save_observed_run(
-            { ..run, checkpoint: Some(exited), }, run, operations,
+            { ..run, checkpoint: Some(exited), },
+            run,
+            operations,
           )
         })
         .bind(_ => {
