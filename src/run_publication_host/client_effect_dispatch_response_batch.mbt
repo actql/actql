@@ -162,6 +162,7 @@ pub fn[E] prepare_client_checkpoint_effect_http_response(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  progress~ : ClientEffectLedgerProgress? = None,
 ) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]] {
   prepare_effect_ledger_batch_response(
     CheckpointLedgerOwner(checkpoint.artifact.checkpoint_cid),
@@ -175,6 +176,7 @@ pub fn[E] prepare_client_checkpoint_effect_http_response(
     body,
     read,
     before_encode,
+    progress~,
   ).map(result => result.map(pair => pair.0))
 }
 
@@ -194,6 +196,7 @@ fn[E] prepare_effect_ledger_batch_response(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  progress~ : ClientEffectLedgerProgress? = None,
 ) -> Result[
   (ClientJournalPhysicalWritePlan, String)?,
   ClientEffectDispatchWriteIssue[E],
@@ -220,58 +223,119 @@ fn[E] prepare_effect_ledger_batch_response(
   let digest = @sha.hex(wire)
   let body_key = client_effect_http_response_key(row.key, metadata)
   let mut suffix = ""
+  let mut evidence_ordinal = -1
   let pending : Array[String] = []
-  let mut matched = 0
-  let mut invalid = false
-  let mut raw_matched = false
-  let (prior, base, _) = match
-    read_effect_ledger_witness(
-      owner,
-      run,
-      entries,
-      checkpoint,
-      row.key,
-      (table, key, bound) => {
-        read(table, key, bound).bind(value => {
-          if table == "client_effect_response_bytes" &&
-            key == body_key &&
-            value is Some(original) {
-            raw_matched = original.body == body
-          }
-          Ok(value)
-        })
-      },
-      visit=Some((entry, old) => {
-        match targets.get(entry.logical_item_locator_cid) {
-          Some(original) if original.cid == entry.cid => {
-            matched += 1
-            invalid = invalid || original.wire != entry.wire
-            let expected = client_effect_response_witness_fragment(
-              entry.cid,
-              digest,
-            )
-            match old {
-              None => pending.push(entry.cid)
-              Some(fragment) => invalid = invalid || fragment != expected
+  let (prior, base) = if progress is Some(index) {
+    guard checkpoint is Some(checkpoint) &&
+      dispatches is [dispatch] &&
+      index.dispatch_index(dispatch) is Some(ordinal) &&
+      index.witness(run.request, run.definition, checkpoint) is Some(current) &&
+      current.key == row.key else {
+      return Err(changed)
+    }
+    match
+      read("client_effect_custody", row.key, CLIENT_EFFECT_LEDGER_WITNESS_BYTES) {
+      Ok(Some(original)) if original.key == current.key &&
+        original.body == current.body &&
+        original.revision == current.revision => ()
+      Ok(_) => return Err(changed)
+      Err(issue) => return Err(DispatchRead(issue))
+    }
+    // A replay must still own exactly this stored pair. A missing member
+    // cannot turn a saved response back into a pending insert.
+    let saved = match
+      read_client_effect_saved_response(
+        run.request,
+        dispatch.cid,
+        CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+        client_effect_receipt_wire_limits(),
+        (table, key, limit) => {
+          read(table, key, limit).map_err(issue => DispatchRead(issue))
+        },
+        changed,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    match (index.responses.get(dispatch.cid), saved) {
+      (None, None) => ()
+      (Some((previous, stored)), Some(original)) if previous.wire ==
+        dispatch.wire &&
+        stored == digest &&
+        original.metadata == wire &&
+        original.body == body &&
+        original.protocol is HttpOriginal(_, _) => return Ok(None)
+      _ => return Err(changed)
+    }
+    guard index.response_suffix(ordinal, digest) is Some(next) else {
+      return Err(changed)
+    }
+    evidence_ordinal = Int32::max(ordinal, index.last_evidence)
+    suffix = next
+    pending.push(dispatch.cid)
+    (
+      current,
+      client_effect_ledger_witness_header(
+        owner,
+        run.request,
+        run.definition,
+        index.bundle,
+      ),
+    )
+  } else {
+    let mut matched = 0
+    let mut invalid = false
+    let mut raw_matched = false
+    let (prior, base, _) = match
+      read_effect_ledger_witness(
+        owner,
+        run,
+        entries,
+        checkpoint,
+        row.key,
+        (table, key, bound) => {
+          read(table, key, bound).bind(value => {
+            if table == "client_effect_response_bytes" &&
+              key == body_key &&
+              value is Some(original) {
+              raw_matched = original.body == body
             }
-            suffix = extend_client_effect_evidence(suffix, expected)
-          }
-          _ =>
-            if old is Some(fragment) {
-              suffix = extend_client_effect_evidence(suffix, fragment)
+            Ok(value)
+          })
+        },
+        visit=Some((entry, old) => {
+          match targets.get(entry.logical_item_locator_cid) {
+            Some(original) if original.cid == entry.cid => {
+              matched += 1
+              invalid = invalid || original.wire != entry.wire
+              let expected = client_effect_response_witness_fragment(
+                entry.cid,
+                digest,
+              )
+              match old {
+                None => pending.push(entry.cid)
+                Some(fragment) => invalid = invalid || fragment != expected
+              }
+              suffix = extend_client_effect_evidence(suffix, expected)
             }
-        }
-      }),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard !invalid && matched == targets.length() else { return Err(changed) }
-  if pending.is_empty() {
-    return if raw_matched { Ok(None) } else { Err(changed) }
-  }
-  if pending.length() != matched {
-    return Err(changed)
+            _ =>
+              if old is Some(fragment) {
+                suffix = extend_client_effect_evidence(suffix, fragment)
+              }
+          }
+        }),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard !invalid && matched == targets.length() else { return Err(changed) }
+    if pending.is_empty() {
+      return if raw_matched { Ok(None) } else { Err(changed) }
+    }
+    if pending.length() != matched {
+      return Err(changed)
+    }
+    (prior, base)
   }
   let extent = base.length() + suffix.length()
   let bytes = extent.to_int64() +
@@ -305,6 +369,15 @@ fn[E] prepare_effect_ledger_batch_response(
       expected_revision: None,
       body: wire,
     })
+  }
+  // Only the caller's exclusive, discardable transaction prefix advances.
+  // It becomes visible to another operation after the physical commit.
+  if progress is Some(index) {
+    let dispatch = dispatches[0]
+    index.responses[dispatch.cid] = (dispatch, digest)
+    index.last_evidence = evidence_ordinal
+    index.suffix = suffix
+    index.revision += 1L
   }
   Ok(
     Some(

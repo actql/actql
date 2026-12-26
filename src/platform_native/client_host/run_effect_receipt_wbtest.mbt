@@ -356,6 +356,76 @@ fn receipt_test_settle(
 
 ///|
 #cfg(target="native")
+test "Native receipt reobserves the selected dispatch and response before retaining the outcome" {
+  let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(
+    "client-receipt-original-head",
+  )
+  defer database.close_checked().unwrap()
+  journal
+  .record_effect_row_response(
+    dispatch,
+    { ..response_test_value(), status_code: 201, },
+    4096,
+  )
+  .unwrap()
+  let calls : Array[String] = []
+  let original = journal_test_operation_access(database, calls)
+  let settle = (operations : NativeClientJournalOperationAccess) => {
+    journal.record_effect_row_receipt_with_operations(
+      dispatch,
+      preview,
+      0,
+      0,
+      locator,
+      key,
+      basis.canonical_request_cid,
+      "{\"result\":{\"id\":\"001\"},\"state\":\"applied\"}",
+      () => true,
+      4096,
+      operations,
+    )
+  }
+  let (_, terminal) = settle(original).unwrap()
+  let entry = dispatch.dispatching
+  let scope = @host.client_request_scope_cid(dispatch.request)
+  let slot = @host.client_effect_ledger_entry_key(
+    scope,
+    dispatch.checkpoint_cid,
+    entry.prior_entry_cid.unwrap(),
+  )
+  assert_eq(effect_ledger_test_reads(calls), [
+    "read:" + effect_ledger_entry_table + ":" + slot,
+  ])
+  assert_eq(
+    calls.filter(call => {
+      call.has_prefix("read-bounded:client_effect_response_meta:")
+    }),
+    ["read-bounded:client_effect_response_meta:" + entry.cid],
+  )
+  let before = database.read("client_runs", scope).unwrap()
+  let missing = {
+    ..original,
+    reads: {
+      ..original.reads,
+      read_bounded: (table, key, maximum) => {
+        if table == "client_effect_response_meta" && key == entry.cid {
+          Err(@sqlite.NotFound)
+        } else {
+          (original.reads.read_bounded)(table, key, maximum)
+        }
+      },
+    },
+  }
+  assert_true(settle(missing) is Err(CustodyLost))
+  assert_eq(
+    database.read("client_runs", scope).unwrap().revision,
+    before.revision,
+  )
+  assert_eq(settle(original).unwrap().1.cid, terminal.cid)
+}
+
+///|
+#cfg(target="native")
 test "Native original receipt persists common terminal and exact replay across reopen" {
   let name = "client-row-receipt-reopen"
   let (database, journal, dispatch, preview, locator, key, basis) = receipt_test_dispatch(

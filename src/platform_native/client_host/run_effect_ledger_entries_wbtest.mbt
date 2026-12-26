@@ -464,18 +464,21 @@ test "Native companion dispatch admits the same pre-CAS Run before changing its 
     )
     is Ok(DispatchRecorded(_)),
   )
-  // Exactly two preexisting immutable entries in the first parsed Run. A
-  // second admission after rewriting the witness would reread both payloads.
-  assert_eq(
-    calls
-    .filter(call => call.has_prefix("read:" + effect_ledger_entry_table + ":"))
-    .length(),
-    2,
-  )
   guard journal.lookup(request, true) is Ok(Retained(record)) else {
     fail("Run missing")
   }
-  assert_eq(record.checkpoint.unwrap().effect_ledger.length(), 4)
+  let entries = record.checkpoint.unwrap().effect_ledger
+  assert_eq(entries.length(), 4)
+  // A new row has no predecessor of its own. Reobserve the global
+  // Dispatching slot, then append exactly this row under the original CAS.
+  let slot = @host.client_effect_ledger_entry_key(
+    @host.client_request_scope_cid(request),
+    claim.checkpoint_cid,
+    entries[0].cid,
+  )
+  assert_eq(effect_ledger_test_reads(calls), [
+    "read:" + effect_ledger_entry_table + ":" + slot,
+  ])
   database.close_checked().unwrap()
 }
 
@@ -549,4 +552,12 @@ test "Native Effect dispatch retains its grant only with the new original row" {
   assert_eq(attempts.val, 2)
   assert_true(original_database.val)
   database.close_checked().unwrap()
+}
+
+///|
+fn effect_ledger_test_reads(calls : Array[String]) -> Array[String] {
+  calls.filter(call => {
+    call.has_prefix("read:" + effect_ledger_entry_table + ":") ||
+    call.has_prefix("read-bounded:" + effect_ledger_entry_table + ":")
+  })
 }

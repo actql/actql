@@ -9,9 +9,13 @@ pub struct ClientEffectLedgerProgress {
   priv definition : String
   priv preview : String
   priv heads : Map[String, Int32]
-  priv entries : Array[@effect.EffectLedgerEntry]
+  priv prior : Array[Int32]
+  priv mut entries : Array[@effect.EffectLedgerEntry]
+  priv mut borrowed : Bool
+  priv responses : Map[String, (@effect.EffectLedgerEntry, String)]
   priv mut bundle : ClientEffectLedgerBundle?
-  priv suffix : String
+  priv mut last_evidence : Int32
+  priv mut suffix : String
   priv mut revision : Int64
 }
 
@@ -23,11 +27,20 @@ fn client_effect_ledger_progress(
   bundle : ClientEffectLedgerBundle?,
   suffix : String,
   revision : Int64,
+  responses : Map[String, (@effect.EffectLedgerEntry, String)],
 ) -> ClientEffectLedgerProgress {
   let heads : Map[String, Int32] = Map([])
-  let entries = checkpoint.effect_ledger.copy()
+  let entries = checkpoint.effect_ledger
+  let prior = Array(capacity=entries.length())
+  let mut last_evidence = -1
   for index, entry in entries {
-    heads[entry.logical_item_locator_cid] = index
+    if entry.has_definite_receipt() ||
+      (entry.state is @effect.Dispatching && responses.contains(entry.cid)) {
+      last_evidence = index
+    }
+    let locator = entry.logical_item_locator_cid
+    prior.push(heads.get(locator).unwrap_or(-1))
+    heads[locator] = index
   }
   {
     owner: checkpoint.artifact.checkpoint_cid,
@@ -35,8 +48,12 @@ fn client_effect_ledger_progress(
     definition,
     preview: checkpoint.artifact.checkpoint.required_artifact_cid,
     heads,
+    prior,
     entries,
+    borrowed: true,
+    responses,
     bundle,
+    last_evidence,
     suffix,
     revision,
   }
@@ -82,7 +99,8 @@ fn ClientEffectLedgerProgress::matches(
   let entries = checkpoint.effect_ledger
   guard self.owner == checkpoint.artifact.checkpoint_cid &&
     self.preview == checkpoint.artifact.checkpoint.required_artifact_cid &&
-    entries.length() == self.entries.length() else {
+    physical_equal(entries, self.entries) &&
+    entries.length() == self.prior.length() else {
     return false
   }
   match self.bundle {
@@ -134,8 +152,8 @@ fn ClientEffectLedgerProgress::head(
 }
 
 ///|
-// Only the new, typed successors are appended. The working array is detached
-// from the admitted record on acquisition. It never belongs to another open.
+// The initial read-only array also supports a response with unchanged
+// ledger entries. Detach exactly once, before the first actual append.
 fn ClientEffectLedgerProgress::append(
   self : Self,
   delta : Array[@effect.EffectLedgerEntry],
@@ -144,6 +162,10 @@ fn ClientEffectLedgerProgress::append(
     is Some(next) else {
     return None
   }
+  if self.borrowed {
+    self.entries = self.entries.copy()
+    self.borrowed = false
+  }
   for entry in delta {
     let locator = entry.logical_item_locator_cid
     if entry.logical_request_scope_cid != self.scope ||
@@ -151,6 +173,7 @@ fn ClientEffectLedgerProgress::append(
       !@effect.effect_ledger_entry_follows(self.head(locator), entry) {
       return None
     }
+    self.prior.push(self.heads.get(locator).unwrap_or(-1))
     self.heads[locator] = self.entries.length()
     self.entries.push(entry)
     if entry.state != @effect.Prepared {
@@ -159,4 +182,135 @@ fn ClientEffectLedgerProgress::append(
   }
   self.bundle = Some(next)
   Some(self.entries)
+}
+
+///|
+fn ClientEffectLedgerProgress::dispatch_index(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+) -> Int32? {
+  guard dispatch.state is @effect.Dispatching else { return None }
+  let mut index = self.heads
+    .get(dispatch.logical_item_locator_cid)
+    .unwrap_or(-1)
+  while index >= 0 {
+    let entry = self.entries[index]
+    if entry.cid == dispatch.cid && entry.wire == dispatch.wire {
+      return Some(index)
+    }
+    index = self.prior[index]
+  }
+  None
+}
+
+///|
+/// The handle identifies an original dispatch, including one which has
+/// since advanced through Unknown. It never grants permission to retry.
+pub fn ClientEffectLedgerProgress::contains_dispatch(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+) -> Bool {
+  self.dispatch_index(dispatch) is Some(_)
+}
+
+///|
+/// Return only this item's history in the original Ledger order. The
+/// ordinary receipt validator still checks every transition and attempt.
+pub fn ClientEffectLedgerProgress::history(
+  self : Self,
+  locator : String,
+) -> Array[@effect.EffectLedgerEntry] {
+  let history = []
+  let mut index = self.heads.get(locator).unwrap_or(-1)
+  while index >= 0 {
+    history.push(self.entries[index])
+    index = self.prior[index]
+  }
+  history.rev()
+}
+
+///|
+// The normal serial reply extends the committed evidence CID. A late
+// original can arrive after another response or receipt. Rebuild only the
+// ordered digest from admitted identities in that case, without rereading
+// an unrelated response body or changing the original dispatch order.
+fn ClientEffectLedgerProgress::response_suffix(
+  self : Self,
+  index : Int32,
+  digest : String,
+) -> String? {
+  let dispatch = self.entries[index]
+  let response = client_effect_response_witness_fragment(dispatch.cid, digest)
+  if index > self.last_evidence {
+    return Some(extend_client_effect_evidence(self.suffix, response))
+  }
+  let mut suffix = ""
+  for ordinal, entry in self.entries {
+    let fragment = match entry.state {
+      @effect.Dispatching if ordinal == index => response
+      @effect.Dispatching => {
+        guard self.responses.get(entry.cid) is Some((_, previous)) else {
+          continue
+        }
+        client_effect_response_witness_fragment(entry.cid, previous)
+      }
+      @effect.Applied | @effect.Accepted | @effect.Failed => {
+        guard entry.outcome_receipt_cid is Some(receipt) else { return None }
+        client_effect_receipt_witness_fragment(entry.cid, receipt)
+      }
+      @effect.Prepared | @effect.Unknown => continue
+    }
+    suffix = extend_client_effect_evidence(suffix, fragment)
+  }
+  Some(suffix)
+}
+
+///|
+/// No saved pair existed for this exact dispatch at prefix admission.
+pub fn ClientEffectLedgerProgress::response_pending(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+) -> Bool {
+  self.contains_dispatch(dispatch) && !self.responses.contains(dispatch.cid)
+}
+
+///|
+/// Validate the metadata identity admitted with the original response body.
+pub fn ClientEffectLedgerProgress::confirms_response(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+  metadata : Bytes,
+) -> Bool {
+  self.responses.get(dispatch.cid) is Some((original, digest)) &&
+  original.wire == dispatch.wire &&
+  digest == @sha.hex(metadata)
+}
+
+///|
+/// Append a typed outcome only for this item's saved response. Previous
+/// evidence, the receipt and the new head are committed in the same Write.
+pub fn ClientEffectLedgerProgress::append_receipt(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+  terminal : @effect.EffectLedgerEntry,
+  receipt : @publication.PublicationContract,
+  metadata : Bytes,
+) -> Array[@effect.EffectLedgerEntry]? {
+  let cid = @publication.publication_contract_identity(receipt)
+  guard self.confirms_response(dispatch, metadata) &&
+    dispatch.logical_item_locator_cid == terminal.logical_item_locator_cid &&
+    dispatch.attempt_sequence == terminal.attempt_sequence &&
+    @publication.effect_row_outcome_receipt_dispatch_identity(receipt) ==
+    Some(dispatch.cid) &&
+    terminal.has_definite_receipt() &&
+    terminal.outcome_receipt_cid == Some(cid) &&
+    self.append([terminal]) is Some(entries) else {
+    return None
+  }
+  self.last_evidence = entries.length() - 1
+  self.suffix = extend_client_effect_evidence(
+    self.suffix,
+    client_effect_receipt_witness_fragment(terminal.cid, cid),
+  )
+  Some(entries)
 }

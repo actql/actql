@@ -492,3 +492,131 @@ test "incremental Effect dispatch retains row history and matches one complete r
     entry.cid == first,
   )
 }
+
+///|
+test "saved response progress respects out-of-order originals and reads only the selected body" {
+  let (original, _) = checkpoint_journal_test_original()
+  let run = journal_encoding_original()
+  let key = client_request_scope_cid(run.request)
+  let mut checkpoint = { ..original, effect_ledger: [], }
+  let mut retained = None
+  let invalid = ClientCheckpointJournalIssue::InvalidMaterial
+  client_effect_ledger_witness(
+    run.request,
+    run.definition,
+    checkpoint,
+    _ => Ok(None),
+    _ => Err(invalid),
+    invalid,
+    retain=Some(index => retained = Some(index)),
+  ).unwrap()
+  |> ignore
+  guard retained is Some(progress) else { fail("missing working ledger") }
+  let sent = []
+  for index in 0..<4 {
+    let claim = checkpoint_journal_dispatch_claim(
+      run.request,
+      checkpoint,
+      index,
+      "f",
+    )
+    guard client_plan_effect_row_dispatch(
+        run.request,
+        checkpoint,
+        claim.locator,
+        claim.key,
+        claim.basis,
+        () => true,
+        progress=Some(progress),
+      )
+      is Ok(AppendEffectDispatch(entries, dispatch)) else {
+      fail("missing dispatch")
+    }
+    checkpoint = { ..checkpoint, effect_ledger: entries, }
+    sent.push(dispatch)
+  }
+  let records : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow] = Map([])
+  let witness_key = { namespace_name: "client_effect_custody", key, }
+  records[witness_key] = progress
+    .witness(run.request, run.definition, checkpoint)
+    .unwrap()
+  let mut run_row = inventory_row(key, b"run", revision=7L)
+  let touched = []
+  fn save(
+    dispatch,
+    body,
+    fund,
+    indexed,
+  ) -> Result[_, ClientEffectDispatchWriteIssue[String]] {
+    prepare_client_checkpoint_effect_http_response(
+      run_row,
+      run,
+      checkpoint,
+      [dispatch],
+      dispatch.cid,
+      200,
+      body,
+      (namespace_name, key, _) => {
+        if namespace_name == "client_effect_response_meta" {
+          touched.push(key)
+        }
+        Ok(records.get({ namespace_name, key, }))
+      },
+      (_, _, _) => if fund { Ok(()) } else { Err(CapacityExceeded) },
+      progress=if indexed { Some(progress) } else { None },
+    )
+  }
+  for index in [3, 0, 2, 1] {
+    let dispatch = sent[index]
+    let body = @utf8.encode("response-" + index.to_string())
+    let prior = records[witness_key]
+    assert_true(
+      save(dispatch, body, false, true)
+      is Err(DispatchPlanRefused(EffectDispatchCapacity)),
+    )
+    assert_eq(
+      progress.witness(run.request, run.definition, checkpoint).unwrap().body,
+      prior.body,
+    )
+    let full = save(dispatch, body, true, false).unwrap().unwrap()
+    touched.clear()
+    let incremental = save(dispatch, body, true, true).unwrap().unwrap()
+    assert_eq(touched, [dispatch.cid])
+    let next = incremental.exact_replacement.unwrap()
+    assert_eq(next.body, full.exact_replacement.unwrap().body)
+    assert_eq(next.revision, prior.revision + 1L)
+    assert_eq(next.original.row.body, prior.body)
+    for mutation in incremental.mutations {
+      records[mutation.target] = inventory_row(
+        mutation.target.key,
+        mutation.body,
+        revision=mutation.successor_revision(),
+      )
+    }
+    run_row = records[{ namespace_name: "client_runs", key, }]
+    records[witness_key] = inventory_row(key, next.body, revision=next.revision)
+    let confirmed = progress
+      .witness(run.request, run.definition, checkpoint)
+      .unwrap()
+    assert_eq(confirmed.body, next.body)
+    assert_eq(confirmed.revision, next.revision)
+    assert_true(save(dispatch, body, true, true) is Ok(None))
+    assert_true(
+      save(dispatch, b"changed", true, true) is Err(DispatchOriginalChanged),
+    )
+    let meta = {
+      namespace_name: "client_effect_response_meta",
+      key: dispatch.cid,
+    }
+    let stored = records[meta]
+    records.remove(meta)
+    assert_true(
+      save(dispatch, body, true, true) is Err(DispatchOriginalChanged),
+    )
+    records[meta] = stored
+    assert_eq(
+      progress.history(dispatch.logical_item_locator_cid).map(e => e.cid),
+      [dispatch.prior_entry_cid.unwrap(), dispatch.cid],
+    )
+  }
+}

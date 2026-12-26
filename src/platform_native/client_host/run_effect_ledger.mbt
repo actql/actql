@@ -233,6 +233,7 @@ struct NativeClientEffectDispatchClaim {
   checkpoint_cid : String
   resolution_cid : String
   dispatching : @effect.EffectLedgerEntry
+  ledger_tip : Ref[NativeEffectLedgerTip?]
 }
 
 ///|
@@ -345,6 +346,7 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
         checkpoint_cid: claim.checkpoint_cid,
         resolution_cid: claim.resolution_cid,
         dispatching,
+        ledger_tip: claim.ledger_tip,
       }),
     )
   })
@@ -615,6 +617,7 @@ fn NativeClientRunJournal::effect_row_observation_from_retained(
       checkpoint_cid: checkpoint.artifact.checkpoint_cid,
       resolution_cid,
       dispatching: original[0],
+      ledger_tip: Ref(None),
     }),
   )
 }

@@ -99,12 +99,13 @@ fn NativeClientRunJournal::require_effect_dispatch_locked(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   reads~ : NativeClientJournalReadAccess? = None,
+  ledger_write~ : NativeEffectLedgerWrite? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if !physical_equal(self, dispatch.journal) ||
     @effect.effect_ledger_entry_state_code(dispatch.dispatching) != 1 {
     return Err(Checkpoint(InvalidMaterial))
   }
-  let record = match self.retained(dispatch.request, reads~) {
+  let record = match self.retained(dispatch.request, reads~, ledger_write~) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
@@ -112,11 +113,15 @@ fn NativeClientRunJournal::require_effect_dispatch_locked(
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.artifact.checkpoint_cid == dispatch.checkpoint_cid &&
     checkpoint.resolution_cid == Some(dispatch.resolution_cid) &&
-    checkpoint.effect_ledger.any(entry => {
-      @effect.effect_ledger_entry_cid(entry) ==
-      @effect.effect_ledger_entry_cid(dispatch.dispatching) &&
-      @effect.effect_ledger_entry_wire(entry) ==
-      @effect.effect_ledger_entry_wire(dispatch.dispatching)
+    (match ledger_write {
+      Some(write) =>
+        write.progress is Some(progress) &&
+        progress.contains_dispatch(dispatch.dispatching)
+      None =>
+        checkpoint.effect_ledger.any(entry => {
+          entry.cid == dispatch.dispatching.cid &&
+          entry.wire == dispatch.dispatching.wire
+        })
     }) else {
     return Err(CustodyLost)
   }
@@ -165,9 +170,14 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
     return Err(Physical(@sqlite.BodyTooLarge))
   }
   let reads = Some(operations.reads)
-  self.transaction_with_reads(
-    () => {
-      let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
+  self.with_effect_ledger_write(
+    dispatch.ledger_tip,
+    dispatch.dispatching.logical_item_locator_cid,
+    operations,
+    write => {
+      let ledger_write = Some(write)
+      let record = match
+        self.require_effect_dispatch_locked(dispatch, reads~, ledger_write~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -175,12 +185,13 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
         return Err(CustodyLost)
       }
       let key = @host.client_request_scope_cid(record.request)
-      let row : @host.ClientJournalPhysicalRow = match
-        read_client_journal_value(self.database, "client_runs", key, reads) {
-        Ok(current) if current.revision == record.revision =>
-          { key, revision: current.revision, body: current.body, }
-        Ok(_) => return Err(CustodyLost)
-        Err(issue) => return Err(Physical(issue))
+      guard write.original is Some(original) && write.progress is Some(progress) else {
+        return Err(CustodyLost)
+      }
+      let row : @host.ClientJournalPhysicalRow = {
+        key,
+        revision: original.revision,
+        body: original.body,
       }
       let (run, _, _, _, _) = match
         @host.decode_native_client_run_journal_row_with_checkpoint_companion(
@@ -215,6 +226,7 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
           response.body,
           read,
           fund.unwrap_or((_, _, _) => Ok(())),
+          progress=Some(progress),
         ) {
         Ok(Some(value)) => value
         Ok(None) => return Ok(())
@@ -224,19 +236,21 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
         Err(_) => return Err(Checkpoint(InvalidMaterial))
       }
       let before = match
-        self.admit_retained_record(
-          row.key,
-          { body: row.body, revision: row.revision, },
-          reads~,
-        ) {
+        self.read_run_before_save(record, reads, ledger_write~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
       self
-      .stage_checkpoint_effect_http_response(record, before, plan, operations)
+      .stage_checkpoint_effect_http_response(
+        record,
+        before,
+        plan,
+        operations,
+        write,
+        dispatch.dispatching,
+      )
       .map(_ => retain_staged(plan))
     },
-    reads~,
   )
 }
 
@@ -249,6 +263,8 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
   before : NativeClientRunRecord,
   plan : @host.ClientJournalPhysicalWritePlan,
   operations : NativeClientJournalOperationAccess,
+  write : NativeEffectLedgerWrite,
+  dispatch : @effect.EffectLedgerEntry,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard plan.exact_replacement is Some(witness) &&
     witness.revision == witness.original.row.revision + 1L else {
@@ -286,6 +302,20 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
     }
   }
   @host.stage_client_journal_mutations(plan.mutations, stage, same, CustodyLost).bind(_ => {
+      // Check the staged pair, including its raw body digest, before the
+      // conditional witness replacement. Never adopt a partial observation.
+      match
+        read_client_effect_response_record(
+          self.database,
+          record.request,
+          dispatch.cid,
+          reads=Some(operations.reads),
+        ) {
+        Ok(Some(saved)) if write.progress is Some(progress) &&
+          progress.confirms_response(dispatch, saved.metadata) => ()
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
       let observed = witness.original
       match
         compare_exchange_client_journal_value(
@@ -296,7 +326,15 @@ fn NativeClientRunJournal::stage_checkpoint_effect_http_response(
           witness.body,
           operations,
         ) {
-        Ok(_) => self.save_observed_run(record, before, operations).map(_ => ())
+        Ok(_) =>
+          self
+          .save_observed_run(
+            record,
+            before,
+            operations,
+            ledger_write=Some(write),
+          )
+          .map(_ => ())
         Err(issue) => Err(Physical(issue))
       }
     },

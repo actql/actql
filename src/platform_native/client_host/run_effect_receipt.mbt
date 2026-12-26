@@ -147,9 +147,14 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
     max_response_bytes > native_client_effect_storage_profile.response_bytes {
     return Err(CapacityExceeded)
   }
-  self.transaction_with_reads(
-    () => {
-      let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
+  self.with_effect_ledger_write(
+    dispatch.ledger_tip,
+    dispatch.dispatching.logical_item_locator_cid,
+    operations,
+    write => {
+      let ledger_write = Some(write)
+      let record = match
+        self.require_effect_dispatch_locked(dispatch, reads~, ledger_write~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -161,6 +166,7 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
+      guard write.progress is Some(progress) else { return Err(CustodyLost) }
       let dispatch_cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
       let response = match
         read_client_effect_response_record(
@@ -171,8 +177,13 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         ) {
         Ok(Some(value)) if value.body.length() <= max_response_bytes => value
         Ok(Some(_)) => return Err(Physical(@sqlite.BodyTooLarge))
-        Ok(None) => return Err(Checkpoint(NeedsOriginalContinuation))
+        Ok(None) if progress.response_pending(dispatch.dispatching) =>
+          return Err(Checkpoint(NeedsOriginalContinuation))
+        Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
+      }
+      guard progress.confirms_response(dispatch.dispatching, response.metadata) else {
+        return Err(CustodyLost)
       }
       let bounds = native_client_effect_ledger_limits()
       let receipt = match
@@ -183,10 +194,9 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         Ok(value) => value
         Err(_) => return Err(Checkpoint(InvalidMaterial))
       }
-      let history = checkpoint.effect_ledger.filter(entry => {
-        @effect.effect_ledger_entry_locator_cid(entry) ==
-        @effect.effect_ledger_entry_locator_cid(dispatch.dispatching)
-      })
+      let history = progress.history(
+        dispatch.dispatching.logical_item_locator_cid,
+      )
       if history.is_empty() {
         return Err(CustodyLost)
       }
@@ -247,25 +257,14 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         // No unattached original is adopted into a new terminal transition.
         Ok(_) => return Err(CustodyLost)
       }
-      let entries = checkpoint.effect_ledger.copy()
-      entries.push(terminal)
-      let next = {
-        ..record,
-        checkpoint: Some({ ..checkpoint, effect_ledger: entries, }),
-      }
-      let witness = match
-        read_client_journal_value(
-          self.database,
-          "client_effect_custody",
-          @host.client_request_scope_cid(record.request),
-          reads,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Physical(issue))
-      }
-      let before = match self.read_run_before_save(record, reads) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+      guard progress.append_receipt(
+          dispatch.dispatching,
+          terminal,
+          receipt,
+          response.metadata,
+        )
+        is Some(entries) else {
+        return Err(CustodyLost)
       }
       match
         insert_client_journal_value(
@@ -278,29 +277,21 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(Physical(issue))
       }
-      let (body, _) = match
-        effect_ledger_custody_with_responses(self.database, next, reads~) {
-        Ok(value) => value
+      match read_client_effect_receipt(self.database, terminal, reads~) {
+        Ok(original) if @publication.publication_contract_json(original) ==
+          @publication.publication_contract_json(receipt) => ()
+        Ok(_) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
       }
-      match
-        compare_exchange_client_journal_value(
-          self.database,
-          "client_effect_custody",
-          @host.client_request_scope_cid(record.request),
-          witness.revision,
-          body,
-          operations,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Physical(issue))
-      }
-      match self.save_observed_run(next, before, operations) {
-        Ok(_) => Ok((receipt, terminal))
-        Err(issue) => Err(issue)
-      }
+      self
+      .save_effect_ledger(
+        record,
+        { ..checkpoint, effect_ledger: entries, },
+        operations~,
+        ledger_write~,
+      )
+      .map(_ => (receipt, terminal))
     },
-    reads~,
   )
 }
 

@@ -231,11 +231,13 @@ pub fn[E] client_effect_ledger_witness(
   let base = client_effect_ledger_witness_header(
     owner, request, definition, bundle,
   )
+  let responses = Map([])
   client_effect_ledger_original_suffix(
     checkpoint.effect_ledger,
     read_response,
     read_receipt,
     custody_lost,
+    responses~,
   ).map(evidence => {
     let revision = client_effect_ledger_witness_revision(
       Some(checkpoint),
@@ -250,6 +252,7 @@ pub fn[E] client_effect_ledger_witness(
           bundle,
           evidence.0,
           revision,
+          responses,
         ),
       )
     }
@@ -290,6 +293,7 @@ fn[E] client_effect_ledger_original_suffix(
   ],
   custody_lost : E,
   visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
+  responses~ : Map[String, (@effect.EffectLedgerEntry, String)] = Map([]),
 ) -> Result[(String, Int64), E] {
   if entries.is_empty() {
     return Ok(("", 0L))
@@ -303,23 +307,18 @@ fn[E] client_effect_ledger_original_suffix(
       visit(entry, fragment)
     }
   }
-  let responses : Map[String, @effect.EffectLedgerEntry] = Map([])
   let mut prepared = 0
   for entry in entries {
     match entry.state {
       @effect.Dispatching =>
         match read_response(entry) {
           Ok(Some(metadata)) => {
+            let digest = @sha.hex(metadata)
             observe(
               entry,
-              Some(
-                client_effect_response_witness_fragment(
-                  entry.cid,
-                  @sha.hex(metadata),
-                ),
-              ),
+              Some(client_effect_response_witness_fragment(entry.cid, digest)),
             )
-            responses[entry.cid] = entry
+            responses[entry.cid] = (entry, digest)
           }
           Ok(None) => observe(entry, None)
           Err(issue) => return Err(issue)
@@ -331,7 +330,7 @@ fn[E] client_effect_ledger_original_suffix(
         }
         guard @publication.effect_row_outcome_receipt_dispatch_identity(receipt)
           is Some(dispatch_cid) &&
-          responses.get(dispatch_cid) is Some(dispatch) &&
+          responses.get(dispatch_cid) is Some((dispatch, _)) &&
           dispatch.logical_item_locator_cid == entry.logical_item_locator_cid &&
           dispatch.attempt_sequence == entry.attempt_sequence else {
           return Err(custody_lost)

@@ -234,13 +234,17 @@ test "Native HTTP response does not read the unchanged Ledger companions after r
     operations,
   )
   .unwrap()
-  // Each of the two dispatches has a Prepared and a Dispatching companion.
-  assert_eq(
-    calls
-    .filter(call => call.has_prefix("read:" + effect_ledger_entry_table + ":"))
-    .length(),
-    4,
+  // The global and target heads coincide. No older companion is read
+  // before the response, and none is reacquired after replacing custody.
+  let last = dispatches[1].dispatching
+  let slot = @host.client_effect_ledger_entry_key(
+    @host.client_request_scope_cid(request),
+    dispatches[1].checkpoint_cid,
+    last.prior_entry_cid.unwrap(),
   )
+  assert_eq(effect_ledger_test_reads(calls), [
+    "read:" + effect_ledger_entry_table + ":" + slot,
+  ])
   assert_true(
     journal.effect_row_response(dispatches[0], () => true, 4096) is Ok(None),
   )
