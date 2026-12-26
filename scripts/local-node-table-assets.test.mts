@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const installedAdapter = 'adapters/host-node/ordinary-source-binding.mjs';
+const installedAdapter = 'adapters/host-node/installed-source-http-transport.mjs';
 test('Local package has no retired Table worker and retains its transport dependencies', () => {
   // Exercise the actual adapter graph copier, not an independently implemented
   // packer. This prepares JS/assets only and does not pack or compile MoonBit.
@@ -20,13 +20,14 @@ test('Local package has no retired Table worker and retains its transport depend
     assert.equal(result.status, 0, result.stderr);
   }
   assert.equal(existsSync(join(root, 'packages/local-node/adapters/connectors/local/iceberg')), false);
+  assert.equal(existsSync(join(root, 'packages/local-node/adapters/host-node/ordinary-source-binding.mjs')), false);
   assert.equal(existsSync(join(root, 'packages/local-node/spec/contracts/actql-local-table-iceberg.json')), false);
   const manifest = JSON.parse(readFileSync(join(root, 'packages/local-node/package.json'), 'utf8')) as {
     dependencies: Readonly<Record<string, string>>;
   };
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), ['@actql/client-wire', '@actql/sdk', '@duckdb/node-api', 'undici']);
   lockedClientTransport(manifest, JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')));
-  const installed = readFileSync(join(root, 'packages/local-node', installedAdapter), 'utf8');
+  const installed = readFileSync(join(root, 'packages/local-node/shared-local-host.mjs'), 'utf8');
   assert.match(installed, /from '@actql\/sdk\/host-port'/u);
   assert.doesNotMatch(installed, /packages\/sdk/u);
 });
@@ -49,7 +50,7 @@ test('Local packing refuses a removed or undeclared Connector asset', () => {
 
 test('Local packing refuses an adapter link before changing its target', () => {
   const outside = mkdtempSync(join(tmpdir(), 'local-adapter-target-'));
-  const sentinel = join(outside, 'ordinary-source-binding.mjs');
+  const sentinel = join(outside, 'outside.mjs');
   writeFileSync(sentinel, '# independent outside worker\n');
   const destination = join(root, 'packages/local-node', installedAdapter);
   const backup = `${destination}.fixture-backup`;
@@ -61,7 +62,7 @@ test('Local packing refuses an adapter link before changing its target', () => {
         {cwd: root, encoding: 'utf8', timeout: 30000});
       assert.ifError(result.error);
       assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /StaleLocalNodeAdapter:adapters\/host-node\/ordinary-source-binding\.mjs/);
+      assert.ok(result.stderr.includes(`StaleLocalNodeAdapter:${installedAdapter}`), result.stderr);
       assert.equal(readFileSync(sentinel, 'utf8'), '# independent outside worker\n');
     }
   } finally {
