@@ -349,7 +349,7 @@
   "src/client_local_host/installed_capture_provider_source_js_wbtest.mbt": 3,
   "src/client_local_host/installed_effect_native_control_js_wbtest.mbt": 2,
   "src/client_local_host/installed_effect_operation_parent_js_wbtest.mbt": 5,
-  "src/client_local_host/installed_effect_provider_plan_js_wbtest.mbt": 8,
+  "src/client_local_host/installed_effect_provider_plan_js_wbtest.mbt": 6,
   "src/client_local_host/installed_families/moon.pkg": 1,
   "src/client_local_host/installed_kintone_create_plan_js_wbtest.mbt": 39,
   "src/client_local_host/installed_kintone_create_plan_wbtest.mbt": 18,
