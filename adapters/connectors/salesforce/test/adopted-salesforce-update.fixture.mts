@@ -11,7 +11,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {connect} from '@actql/node';
-import {publishEffect, publishSource} from '@actql/local-node';
+import {type HostDecider, publishEffect, publishSource} from '@actql/local-node';
 import {ClientError, type SignedCheckpointAnswer} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
@@ -63,10 +63,11 @@ type PublishedSource = Readonly<{declared: Omit<FixtureSourceDeclaration, 'view_
   catalog_cid: string; source_views: readonly string[]; evidence: {observationJson: string};
 }}>;
 
-async function openUpdateClient(input: UpdateHost, transport: Transport) {
+async function openUpdateClient(input: UpdateHost, transport: Transport, decide?: HostDecider) {
   if (transport === 'local') {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: input.directory, resolveSourceSecret: secret, resolveEffectSecret: secret,
+        ...(decide === undefined ? {} : {authorization: {decide}}),
         ...(input.requestMemory === undefined ? {} : {requestMemory: input.requestMemory})}});
     return {client, close: () => client.close()};
   }
@@ -98,6 +99,7 @@ type UpdateOptions = Readonly<{
   sourceProvider?: SourceProviderOptions;
   sourceReadOutcome?: 'deny' | 'delegate';
   targetReadOutcome?: 'allow' | 'delegate';
+  decide?: HostDecider;
   commitOutcome?: 'allow' | 'delegate' | 'deny';
   independentEffect?: boolean;
   sourceResultName?: string;
@@ -310,8 +312,8 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   setDefaultCACertificates([...priorCa, ca.toString('utf8')]);
   const hostInput = {directory, accountPath, ca: ca.toString('utf8'), cert: cert.toString('utf8'), key: key.toString('utf8'),
     source: withSource, requestMemory};
-  const open = async (transport: Transport = 'https', input = hostInput) => {
-    const original = await openUpdateClient(input, transport);
+  const open = async (transport: Transport = 'https', input = hostInput, decide?: HostDecider) => {
+    const original = await openUpdateClient(input, transport, decide);
     closeHosts.push(original.close);
     return original;
   };
@@ -327,7 +329,7 @@ async function holdAdoptedSalesforceUpdate(t: TestContext, nonce: string, option
   t.after(observeLegacyModelDatabaseOpens(join(directory, 'state', 'client.sqlite3')));
   const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
   const ids = options.valuesIds ?? ['a00000000000001', 'a00000000000002'];
-  const first = await open(options.initialTransport);
+  const first = await open(options.initialTransport, undefined, options.decide);
   const submissionRef = first.client.newSubmission({nonce});
   const document = withSource
     ? readComputeEffectProgram(mapping.mappingRef, options.sourceProgram)

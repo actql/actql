@@ -11,6 +11,7 @@ import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import type {HostDecider, HostDecisionView} from '@actql/local-node';
 import type {WireRunExecutionAttempt} from '@actql/client-wire';
 import {connect, type RunReference} from '@actql/node';
 import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
@@ -698,6 +699,38 @@ export function registerSalesforceApprovalTests() {
     const traffic = org.seen.length;
     assert.deepEqual(await resume(), completed);
     assert.equal(org.seen.length, traffic);
+  });
+
+  test('an immediate Salesforce target read is authorized again before the approved UPDATE', async t => {
+    const id = 'a00000000000001';
+    const decisions: HostDecisionView[] = [];
+    const decide: HostDecider = view => {
+      decisions.push(view);
+      if (view.boundary === 'effect_commit') return {decision: 'defer', subject: view.subject};
+      return {decision: 'permit', subject: view.subject, authority: principal, claims: view.requiredClaims};
+    };
+    const {open, org, run: {ref}, held, writes} = await holdAdoptedSalesforceUpdate(t,
+      'salesforce-immediate-read', {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
+        effectReviewReaders: [principal], decide});
+    assert.equal(held.checkpoint?.kind, 'effect_set');
+    const reads = () => decisions.filter(view => view.boundary === 'acquisition');
+    const [first] = reads();
+    assert.equal(reads().length, 1);
+    assert.deepEqual(first.tuple, {principal, connection: 'salesforce:' + org.orgId, resource, operation: 'read'});
+    assert.deepEqual(first.requiredClaims, ['invocation_scope_approved']);
+    assert.deepEqual(writes(), []);
+
+    const {client, close} = await open('local', undefined, decide);
+    const run = await client.attach(ref);
+    const response = await client.approve(held.checkpoint.checkpoint_id);
+    assert.deepEqual(response.results.map(item => item.status), ['committed']);
+    const applied = await run.wait({signal: AbortSignal.timeout(15_000)});
+    assert.equal(applied.run_id, held.run_id);
+    assert.equal(applied.status, 'succeeded', JSON.stringify(applied));
+    assert.deepEqual(reads(), [first, first]);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]),
+      [['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})]]);
+    await close();
   });
 
   test('a signed Salesforce target read resumes only its original Run across the CLI and a cold SDK', async t => {
