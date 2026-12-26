@@ -38,10 +38,6 @@ export type InstalledConnectorEntry = Readonly<{
     }>;
   }>;
 }>;
-/** Snapshot explicit trusted bootstrap entries without invoking their loaders.
- * This handle does not identify or retain executable artifact bytes. */
-export declare function createInstalledConnectorTable(
-  entries: readonly InstalledConnectorEntry[]): InstalledConnectorTable;
 
 /** One optional disclosure of an original INFER call set. The callback sees
  * identities and policy only. An attempt is absent before physical dispatch. */
@@ -150,19 +146,3 @@ export type HttpChatProviderOptions = Readonly<{
   transportTimeouts: Readonly<{connectMs: number; headersMs: number; bodyMs: number; callMs: number}>;
   observeEgress(): unknown;
 }>;
-export declare function publishSource(options?: Readonly<{
-  directory?: string;
-  sourceProfilePath?: string;
-  resolveSourceSecret?: HostInstallation['resolveSourceSecret'];
-  connectorTable?: InstalledConnectorTable;
-  signal?: AbortSignal;
-}>): Promise<unknown>;
-export declare function publishEffect(options?: Readonly<{
-  directory?: string;
-  effectProfilePath?: string;
-  resolveEffectSecret?: HostInstallation['resolveEffectSecret'];
-  hostCapacityPolicy?: HostCapacityPolicy;
-  hostLookupExecutionPolicy?: HostLookupExecutionPolicy;
-  connectorTable?: InstalledConnectorTable;
-  signal?: AbortSignal;
-}>): Promise<unknown>;
