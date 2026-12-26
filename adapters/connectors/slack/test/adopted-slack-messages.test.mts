@@ -83,7 +83,7 @@ async function assertAdoptedSlackMessages(t: TestContext, exhaustReplyContinuati
       await assert.rejects(client.startSource(source, original), error => {
         refused = getSubmissionOutcome(error);
         assert.partialDeepStrictEqual(refused, {
-          kind: 'preparation_failed', problem: {code: 'ACTQL_E_ACCOUNT_DENIED'},
+          kind: 'preparation_failed', problem: {code: 'ACTQL_E_ACCOUNT_NO_MATCH'},
           submissionRef: original.submissionRef,
         });
         return true;
