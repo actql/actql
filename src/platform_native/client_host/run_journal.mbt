@@ -1757,27 +1757,6 @@ fn NativeClientRunJournal::reserve_dispatch_with_operations(
           Err(issue) => return Err(issue)
         }
       }
-      if debug_entry is Some(entry) && entry.resume_command is Some(command) {
-        guard action == @host.ReconcileReservedDispatch else {
-          return Err(CustodyLost)
-        }
-        let at = match entry.epoch.debug_observed_at(operations.reads) {
-          Ok(at) => at
-          Err(issue) => return Err(issue)
-        }
-        match
-          self.consume_debug_entry(
-            record,
-            entry.accepted.intent,
-            command,
-            at,
-            entry.current,
-            operations,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(issue)
-        }
-      }
       Ok(action)
     },
     reads~,
@@ -1835,11 +1814,33 @@ fn NativeClientRunJournal::claim_physical_start_action(
       // Another owner can commit cancellation or park after reservation.
       // Read the Run in this Write before evaluating or changing its claim.
       self.invalidate_cached_run_relationship()
-      let record = match
-        self.retained(request, reads~, observe_fresh_run=true) {
+      let retained = match debug_start {
+        Some((entry, _, _)) => self.read_debug_entry_original(entry, operations.reads)
+        None => self.retained(request, reads~, observe_fresh_run=true)
+      }
+      let record = match retained {
         Ok(Some(record)) => record
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)
+      }
+      // Only the exact parked command may release this Run. Its receipt,
+      // both Run revisions and the Sample start share this transaction.
+      let record = if debug_start is Some((entry, expected, _)) {
+        guard entry.resume_command is Some(command) &&
+          record.dispatch_reserved && !record.physical_start_claimed &&
+          record.revision == expected - 2L else { return Err(CustodyLost) }
+        let at = match entry.epoch.debug_observed_at(operations.reads) {
+          Ok(at) => at
+          Err(issue) => return Err(issue)
+        }
+        match self.consume_debug_entry(
+          record, entry.accepted.intent, command, at, entry.current, operations,
+        ) {
+          Ok(released) => released
+          Err(issue) => return Err(issue)
+        }
+      } else {
+        record
       }
       let eligible = match
         @host.prepare_client_run_physical_start(
@@ -1857,6 +1858,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
         Err(issue) => return Err(Start(issue))
       }
       if !eligible {
+        if debug_start is Some(_) { return Err(CustodyLost) }
         if record.cancellation_requested() && !record.physical_start_claimed {
           return Ok(PhysicalStartCancelled)
         }
@@ -1870,6 +1872,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
       match
         self.has_pre_dispatch_source_refusal_locked(record, operations.reads) {
         Ok(false) => ()
+        Ok(true) if debug_start is Some(_) => return Err(CustodyLost)
         Ok(true) => return Ok(PhysicalStartUnavailable)
         Err(issue) => return Err(issue)
       }

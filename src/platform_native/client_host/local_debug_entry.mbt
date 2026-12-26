@@ -106,8 +106,8 @@ fn NativeClientRunJournal::park_reserved_debug_entry(
 
 ///|
 /// The caller owns the same transaction that reselected the Submission and
-/// checked the driver's entry boundary. Neither write authorizes a start
-/// until both have committed and the physical claim succeeds.
+/// checked the driver's boundary. For an unstarted entry the same Write
+/// must also hold the physical claim and Sample start.
 fn NativeClientRunJournal::consume_debug_entry(
   self : Self,
   record : NativeClientRunRecord,
@@ -116,7 +116,7 @@ fn NativeClientRunJournal::consume_debug_entry(
   at : String,
   current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   guard record.debug_park is Some(_) else { return Err(CustodyLost) }
   let observed : @host.ClientJournalDebugObservation = {
     run: record.journal_encoding(None),
@@ -130,9 +130,9 @@ fn NativeClientRunJournal::consume_debug_entry(
     Err(CombinedDebugResumeEncoding(_)) => return Err(CapacityExceeded)
     Err(_) => return Err(CustodyLost)
   }
-  match
+  let released = match
     self.save_with_operations({ ..record, debug_park: None, }, operations~) {
-    Ok(_) => ()
+    Ok(saved) => saved
     Err(issue) => return Err(issue)
   }
   match apply_client_journal_mutation(self.database, receipt, operations) {
@@ -140,7 +140,7 @@ fn NativeClientRunJournal::consume_debug_entry(
     Err(issue) => return Err(Physical(issue))
   }
   guard current() else { return Err(AuthorizationDenied) }
-  Ok(())
+  Ok(released)
 }
 
 ///|

@@ -930,3 +930,85 @@ for (const [name, installation] of debugAccountInstallations) {
     t.diagnostic(JSON.stringify(assertJournalOpens()));
   });
 }
+
+test('an interrupted Debug entry commits its receipt, physical claim and Sample start together', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-debug-claim-'));
+  const directory = join(root, 'host');
+  t.after(() => rm(root, {recursive: true, force: true}));
+  await adoptDebugHost(directory, false, true);
+  const options = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}} as const;
+  const client = await connect(options);
+  const {ref, revision} = await (async () => {
+    try {
+      const run = await client.start(debugProgram, {executionProfile: 'debug'});
+      const entry = await inspectLivePause(run, 1, Date.now() + 15000);
+      assert.equal(entry.run_state.stop_reason, 'entry');
+      return {ref: run.ref, revision: entry.run_state.control_revision};
+    } finally {await client.close();}
+  })();
+  const interrupt = `
+    import {DatabaseSync, StatementSync} from 'node:sqlite';
+    const {connect} = await import(process.argv[1]);
+    const {options, ref, revision, after} = JSON.parse(process.argv[2]);
+    const client = await connect(options);
+    const run = await client.attach(ref);
+    const command = await run.prepareResume({operationId: 'interrupted-step',
+      expectedRevision: revision, until: 'step'});
+    const write = StatementSync.prototype.run, execute = DatabaseSync.prototype.exec;
+    let receipt = false;
+    StatementSync.prototype.run = function(...args) {
+      const result = Reflect.apply(write, this, args);
+      const values = typeof args[0] === 'object' ? Object.values(args[0]) : args;
+      if (values[0] === 'client_run_control_receipts' && /INSERT/iu.test(this.sourceSQL)) receipt = true;
+      return result;
+    };
+    DatabaseSync.prototype.exec = function(sql) {
+      if (receipt && /^COMMIT\\s*;?$/iu.test(sql.trim())) {
+        if (after) execute.call(this, sql);
+        process.exit(after ? 82 : 81);
+      }
+      return execute.call(this, sql);
+    };
+    await run.resume(command);
+    throw new Error('missed original receipt Write');
+  `;
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  for (const after of [false, true]) {
+    const child = spawnSync(process.execPath, ['--input-type=module', '--eval', interrupt,
+      new URL('../../packages/node/index.mjs', import.meta.url).href,
+      JSON.stringify({options, ref, revision, after})], {encoding: 'utf8', timeout: 45000});
+    assert.equal(child.status, after ? 82 : 81, child.error?.message ?? child.stderr);
+    const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const rows = (namespace: string) => db.prepare(
+        'SELECT CAST(body AS TEXT) AS wire, revision FROM actql_records WHERE namespace = ?').all(namespace);
+      const runs = rows('client_runs');
+      assert.equal(runs.length, 1);
+      const body = JSON.parse(String(runs[0].wire));
+      assert.equal(JSON.parse(body.run_definition).run_definition_cid, ref.runDefinitionCid);
+      assert.equal(runs[0].revision, after ? revision + 2 : revision);
+      assert.equal(body.physical_start_claimed, after);
+      assert.equal(Object.hasOwn(body, 'debug_park'), !after);
+      assert.equal(rows('client_run_control_receipts').length, Number(after));
+      assert.equal(debugSampleStarts(directory, ref), Number(after));
+    } finally {db.close();}
+  }
+  let starts = 0;
+  const reopened = await connect({...options, installation: {directory, authorization: {
+    observe(operation) {if (operation === 'physical_start_reserved') starts++;},
+  }}});
+  try {
+    const run = await reopened.attach(ref);
+    assert.deepEqual(run.ref, ref);
+    // Process death after COMMIT provides no physical-stop confirmation.
+    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.control?.physical_stop, 'unknown');
+    assert.equal(state.result_available, false);
+    const inspection = await run.inspect();
+    assert.equal(inspection.run_state.status, 'needs_reconciliation');
+    assert.ok(!inspection.available_operations.includes('resume'));
+    assert.equal(starts, 0);
+    assert.equal(debugSampleStarts(directory, ref), 1);
+  } finally {await reopened.close();}
+});

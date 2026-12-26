@@ -223,18 +223,16 @@ fn claim_native_client_retained_work_first_start_with_operations(
   if current_authorization() is Err(issue) {
     return Err(issue)
   }
-  match
-    journal.reserve_dispatch_with_operations(
-      request,
-      true,
-      operations~,
-      debug_entry=debug_start.map(start => start.0),
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(issue))
-  }
-  if current_authorization() is Err(issue) {
-    return Err(issue)
+  // The Debug entry already reserved this dispatch. Its command belongs
+  // to the physical claim Write, never to a separate reservation Write.
+  if debug_start is None {
+    match journal.reserve_dispatch_with_operations(request, true, operations~) {
+      Ok(_) => ()
+      Err(issue) => return Err(Journal(issue))
+    }
+    if current_authorization() is Err(issue) {
+      return Err(issue)
+    }
   }
   let physical_start_revision = match
     journal.claim_physical_start_action(
