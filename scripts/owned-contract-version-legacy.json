@@ -37,14 +37,6 @@
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "adapters/host-node/client-program-bridge.test.mjs",
-      "token": "actql/9.9",
-      "contextSha256": "78522b4ffef97e436bb8263e22bd24ce09d532003ab9467fc92fd98ea909d587",
-      "line": 1288,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
       "path": "adapters/site-node/sqlite-dispatch-journal.mts",
       "token": "actql-remote-site-journal/0.6",
       "contextSha256": "e9d3c441d74da1f0dcc584772ed50497f5e373230eb59ecfea4fb13485e0ccc6",

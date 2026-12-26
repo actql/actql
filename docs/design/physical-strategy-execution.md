@@ -547,19 +547,13 @@ Each preparation consumes a planning ledger unit and is bounded by its compiler
 and candidate limits. A prepared task is single-use; a replaced unstarted
 revision invalidates it without creating a DB or starting a Local calculation.
 
-The standard Node `adapters/host-node/entry.mjs` entry executes that finite serial
-sequence through configured modules. Its bridge is generated in
-`connectors_builtin_node` from the common bridge template and connector manifests.
-The common template, serial driver and Host contain no implementation-specific
-configuration or dispatch branch. Generated typed entries route to each module's
-own execution channel. The numeric and Local in-process modules complete work in
-their connector-owned entry; external transports retain explicit settlement.
-No fixture,
-source connection, replacement runtime or verifier callback enters the driver.
-It stops on the first failure and preserves that failure, including any live
-cleanup handle, alongside internal completed task records. Its result is labeled
-Host-task completion/failure, never Program success or partial publication.
-Closing the result closes its task ports but not the caller-owned capture.
+The installed CLI and SDK use the common Host to execute the checked sequence
+through configured modules. Each module uses its own execution channel.
+In-process modules settle through their connector-owned entry. External
+transports retain explicit settlement. The Host preserves the first failure and
+any live cleanup handle alongside completed internal tasks. Publication
+verifies the complete Result separately. Closing a task output and returning
+the caller-owned capture are separate custody operations.
 The Local/DuckDB application profile lives under
 `connectors/duckdb/standard_host`; it is not a source-language compatibility
 entry. It constructs the generated standard installation and owns only the

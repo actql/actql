@@ -4271,8 +4271,6 @@ pub fn client_program_local_effect_result_ordering_json(@run_publication_host.Cl
 
 pub fn client_program_local_effect_result_payload_binding(@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.PublicationContract) -> Result[(String, Int32), @run_publication_host.ClientEffectLocalResultArtifactIssue]
 
-pub fn client_program_local_effect_source_count(ClientLocalEffectHost) -> Int32
-
 pub fn client_program_local_effect_source_matches(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, @run_publication_host.ClientEffectLocalManifest, @run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact) -> Bool
 
 pub fn client_program_local_effect_table_definition_cid(@run_publication_host.ClientEffectLocalTableDefinition) -> String
@@ -4565,13 +4563,9 @@ pub fn client_program_open_source_free_family_effect_host_at_query_time__js(@run
 
 pub fn client_program_open_source_free_infer_effect_host(@run_publication_host.PreparedClientEffectRun, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, @local.ManagedProvider) -> ClientLocalEffectHost?
 
-pub fn client_program_open_source_free_local_effect_host(@run_publication_host.PreparedClientEffectRun, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, String?, String?) -> ClientLocalEffectHost?
-
 pub fn client_program_open_source_free_local_effect_host_at_query_time(@run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, String?, String?) -> ClientLocalEffectHost?
 
 pub fn client_program_open_source_free_local_host(@run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, String?, String?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
-
-pub fn client_program_open_source_free_local_retained_host(@run_publication_host.PreparedClientProgram, @client_local_host.ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, String?, String?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
 pub fn client_program_openai_chat_projection_issue_kind(@model_execution.ChatProjectionIssue) -> String
 
@@ -4662,8 +4656,6 @@ pub fn client_program_park_infer_original_model_resources(@client_infer_host.Exe
 pub fn client_program_park_infer_original_model_resources_for_state_write(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope) -> Result[@physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], @client_infer_host.Issue]
 
 pub fn client_program_parse_request_query_syntax(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, String, String) -> ClientNodeReply[@query_syntax.Query, @client_local_host.ClientRequestQuerySyntaxIssue]
-
-pub fn client_program_pin_effect_sources(ClientLocalEffectHost, Int32) -> Result[@physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.RunIssue]
 
 pub fn client_program_pin_installed_effect_model_unit_results(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectLocalUnitInputs, @client_local_host.ClientEffectUnitPreparationIssue]
 

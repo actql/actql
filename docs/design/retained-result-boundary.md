@@ -768,22 +768,11 @@ that material handle; each read verifies its receiving port and availability
 before and after consumption. Physical integrity and the receiving converter's
 logical identity checks remain separate requirements.
 
-The Node `serveManagedStrategy` execution assembly constructs the owning setup
-inside its process and invokes the same `runCapturedStrategy` standard entry.
-An installed application supplies pure preparation and an explicit `open`
-operation; requests cannot choose a JavaScript module, implementation callback,
-runtime or verifier. Preparation does not open the source. One process session
-prepares once, executes once, and can release/retry confirmed cleanup; releasing
-or failing never restores execute permission. Each task continues to use the
-common engine's normal candidate, reservation and completion checks.
-
-The assembly's reply is bounded diagnostic metadata, not a transferable
-`CompletedOutput`, `ProducerRead` or result-publication grant. The caller must
-not admit a retained result from that reply or interpret a successful release
-reply as actual process exit. Surviving physical Store ownership and exact logical
-result re-admission are separate contracts.
-The example assembly uses the existing bounded
-application profile; it does not expand frontend Program coverage.
+The common Host retains the checked Request, exact task outputs and physical
+cleanup until each borrower returns its original. A diagnostic view of a
+completed task does not confer custody or publication authority. The Host
+verifies logical identity and physical Store ownership at their respective
+admission boundaries.
 
 An installed, bounded Host service permits the active execution request to obtain
 Store resources after common task admission. Calls carry the exact process

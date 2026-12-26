@@ -145,7 +145,9 @@ Parameterized names are shown with their original expressions. Their source link
 
 | Previous tests | Disposition | Evidence or retirement reason |
 | --- | --- | --- |
-| durable request deduplication uses checked Program identity | Live coverage | Public Values replay holds the same original Ref and refuses changed input after reopening. |
+| Public submission, checker refusal and delivery | Live coverage | The adopted Values packed consumer checks one durable Run, identical replay and changed-intent refusal after reopening, completed and cancelled delivery attempts, and the same ordered rows. The adopted pre-admission test checks the typed parameter refusals and zero Run records before a valid submission. The existing public input-only Stage test checks the exact named values. |
+| Checked Program, Effect and retained Store | Live coverage | The Common Effect Request tests cover compiler and Plan identity, separately admitted equal Plans, and retained original continuation. Native original-material tests cover independent authorization. The Store's physical append and lost-seal tests and the public partial writer failure cover the retained mutation and return contracts. |
+| Retired Node recovery and private Effect computation | Deferred | The legacy adapter's callback ordering and private producer and pin inventory are retired. The same-generation recovery failure after taking custody and the two-member producer sharing guarantees need direct confirmation on the adopted path. |
 
 ### [client-query-time-journal.test.mts](https://github.com/actql/actql/blob/ae5354a212a0cd8ca6313efff0a5b280d6509cc1/adapters/host-node/client-query-time-journal.test.mts)
 

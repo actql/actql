@@ -3025,35 +3025,6 @@ pub fn client_program_open_source_free_local_host(
 }
 
 ///|
-/// Open the same source-free Compute owner with retained Relation output.
-/// The installed Host still owns Run admission, dispatch and publication.
-#export_name("clientProgramOpenSourceFreeLocalRetainedHost")
-pub fn client_program_open_source_free_local_retained_host(
-  prepared : @publication_host.PreparedClientProgram,
-  installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values_body : String,
-  fixed_ms : Int64,
-  per_row_ms : Int64,
-  per_wire_byte_ms : Int64,
-  per_pair_ms : Int64,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
-  @client_local_host.open_source_free_local_retained_host(
-    prepared,
-    installed_contracts,
-    values_body,
-    fixed_ms,
-    per_row_ms,
-    per_wire_byte_ms,
-    per_pair_ms,
-    fragment_body~,
-    ordered_body~,
-    provider_factory=installed_client_family_providers,
-  )
-}
-
-///|
 /// Observe managed accounting on the same live nominal Run. This does not
 /// admit work, report/stop the child or acknowledge physical cleanup.
 pub fn client_program_installed_managed_run_accounting(
@@ -5181,25 +5152,6 @@ pub fn client_program_local_effect_host_run(
   value : ClientLocalEffectHost,
 ) -> @strategy.CapturedEffectRunDAG {
   value.run
-}
-
-///|
-#export_name("clientProgramLocalEffectSourceCount")
-pub fn client_program_local_effect_source_count(
-  value : ClientLocalEffectHost,
-) -> Int32 {
-  @strategy.captured_effect_run_source_count(value.run)
-}
-
-///|
-/// Capture every checked Effect source as one consumer holding after Compute.
-/// The resulting owner is input custody only, never physical apply authority.
-#export_name("clientProgramPinEffectSources")
-pub fn client_program_pin_effect_sources(
-  value : ClientLocalEffectHost,
-  max_pins : Int32,
-) -> Result[@strategy.CapturedEffectInputs, @strategy.RunIssue] {
-  @strategy.pin_captured_effect_sources(value.run, max_pins)
 }
 
 ///|
@@ -7469,36 +7421,6 @@ pub fn client_program_release_effect_inputs(
   value : @strategy.CapturedEffectInputs,
 ) -> Bool {
   @strategy.release_captured_effect_inputs(value)
-}
-
-///|
-/// Compute-only opening for an admitted source-free Effect Run. It preserves
-/// the captured Effect owner; physical mutation still requires Preview and
-/// apply admission after the checked computation settles.
-#export_name("clientProgramOpenSourceFreeLocalEffectHost")
-pub fn client_program_open_source_free_local_effect_host(
-  prepared : @publication_host.PreparedClientEffectRun,
-  installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
-  values_body : String,
-  fixed_ms : Int64,
-  per_row_ms : Int64,
-  per_wire_byte_ms : Int64,
-  per_pair_ms : Int64,
-  fragment_body : String?,
-  ordered_body : String?,
-) -> ClientLocalEffectHost? {
-  open_client_local_effect_host(
-    prepared,
-    None,
-    installed_contracts,
-    values_body,
-    fixed_ms,
-    per_row_ms,
-    per_wire_byte_ms,
-    per_pair_ms,
-    fragment_body~,
-    ordered_body~,
-  )
 }
 
 ///|

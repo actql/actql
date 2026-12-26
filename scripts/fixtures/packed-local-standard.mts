@@ -1,6 +1,7 @@
 // A fresh external consumer process, with neither source-tree resolution nor
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
@@ -30,7 +31,9 @@ let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
 const {openLocalHost} = await import('@actql/local-node');
+const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
 const mode = process.argv[2];
+const document = await readFile('values.json', 'utf8');
 const options: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
   installation: {directory: resolve('state')}};
 const host = await openLocalHost(options);
@@ -47,9 +50,9 @@ try {
   if (mode !== 'restart') await writeFile('submission.json', JSON.stringify(submissionRef));
   const execution = mode === 'restart'
     ? await client.attach(JSON.parse(await readFile('run.json', 'utf8')) as RunReference)
-    : await client.startSource(await readFile('values.json', 'utf8'),
-      {format: 'json', submissionRef});
+    : await client.startSource(document, {format: 'json', submissionRef});
   ref = execution.ref;
+  assert.equal(execution.profile.durability, 'durable');
   assert.equal((await execution.wait()).status, 'succeeded');
   const result = execution.result('answer');
   assert.deepEqual((await result.describe()).columns,
@@ -57,11 +60,26 @@ try {
   const reader = result.rows();
   assert.deepEqual(await Array.fromAsync(reader), [{id: 1}, {id: 2}]);
   assert.equal(reader.state(), 'complete');
+  const complete = await result.deliveryAttempt(reader.attemptId);
+  assert.equal(complete.kind, 'found');
+  assert.ok(complete.record);
+  assert.equal(complete.record.state, 'succeeded');
   const lookup = await client.lookupSubmission(submissionRef);
   assert.equal(lookup.kind, 'ready');
   assert.deepEqual(lookup.submissionRef, submissionRef);
   assert.deepEqual(lookup.admission.ref, execution.ref);
   if (mode !== 'restart') await writeFile('run.json', JSON.stringify(execution.ref));
+  const prefix = result.rows();
+  for await (const row of prefix) {
+    assert.deepEqual(row, {id: 1});
+    break;
+  }
+  assert.equal(prefix.state(), 'prefix');
+  const cancelled = await result.deliveryAttempt(prefix.attemptId);
+  assert.equal(cancelled.kind, 'found');
+  assert.ok(cancelled.record);
+  assert.equal(cancelled.record.state, 'cancelled');
+  assert.equal((await execution.status()).status, 'succeeded');
   const paused = result.batches({maxBatchRows: 1});
   const iterator = paused[Symbol.asyncIterator]();
   assert.deepEqual((await iterator.next()).value, [{id: 1}]);
@@ -82,9 +100,27 @@ try {
   assert.deepEqual(found.admission.ref, ref);
   assert.deepEqual(await (await reopened.attach(found.admission.ref)).result('answer').all(),
     [{id: 1}, {id: 2}]);
-  const repeated = await reopened.startSource(await readFile('values.json', 'utf8'),
-    {format: 'json', submissionRef});
+  const repeated = await reopened.startSource(document, {format: 'json', submissionRef});
   assert.deepEqual(repeated.ref, ref);
+  // A different input may not replace the original Submission or its Result.
+  const changed = document.replace('"id": 2', '"id": 3');
+  assert.notEqual(changed, document);
+  const attemptRef = {operation: 'submit', attemptId: 'standard-local-changed-intent'};
+  const input = {format: 'json', text: changed};
+  const intent = JSON.stringify({intent: {input, kind: 'aql', parameters: null},
+    version: 'actql-submitted-intent/0.1'});
+  const intentCid = `sha256:${createHash('sha256').update(intent).digest('hex')}`;
+  await assert.rejects(reopened.startSource(changed, {format: 'json', submissionRef,
+    attemptId: attemptRef.attemptId}), (error: unknown) => {
+    assert(error instanceof Error);
+    assert.equal('code' in error && error.code, 'SubmissionConflict');
+    assert.equal(error.cause, undefined);
+    assert.deepEqual(getSubmissionAttempt(error), {kind: 'conflict', reason: 'intent',
+      attemptRef, submissionRef, intentCid});
+    assert.equal(getSubmissionOutcome(error), undefined);
+    return true;
+  });
+  assert.deepEqual(await reopened.lookupSubmission(submissionRef), found);
 } finally { await reopened.close(); }
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');

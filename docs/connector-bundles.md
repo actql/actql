@@ -236,24 +236,11 @@ registrations or resource bindings. Unknown and duplicate keys are rejected.
 A typed Compute declaration does not
 by itself implement Node I/O. `connectors_builtin_node` generates typed bridge
 operations from the same configured modules and their manifest execution entries.
-Use `runCapturedStrategy(setup, moduleOptions, signal)` from
-`adapters/host-node/entry.mjs`. `moduleOptions` is indexed by generated module key;
-its provider-specific value is read only by that installed module. For example,
-DuckDB accepts `{duckdb: prepareDuckDBStrategyConfiguration({transportLimits, importLimits})}`;
-import that pure preparation function from `adapters/connectors/duckdb/node/configuration.mjs`
-without loading the SDK. The standard entry snapshots the outer mapping before
-awaiting, retaining exact immutable Connector-owned handles without copying their
-contents. Accessor properties in that mapping are rejected. In-process Local or
-numeric-only setups require no transport options. The entry fixes its runtime,
-ABI checking and driver; execution options cannot replace them.
-The standard entry includes the checked Program's named Result identity floor.
-Caller policy can strengthen that floor but cannot disable it. Implementations
-which cannot establish a required identity are excluded before task start; this
-does not by itself publish a Result Artifact. The separately named
-`runCapturedInternalStrategy` entry is limited to task-only execution and makes
-no Program Result publication claim. Choosing that entry, rather than passing a
-false policy value, is the explicit distinction between the two execution
-targets.
+The installed SDK and CLI submit through the common Host. The adopted
+installation selects the eligible Compute modules and preserves the checked
+Program's named Result identity. A completed Compute task provides the evidence
+used by publication. The Host publishes a named Result only after it admits the
+evidence against that Run.
 Installation failure or cancellation before execution rejects the call without
 starting a task. Cancellation stops further loads and factories, but an already
 started import is observed until settlement; it is not abandoned in the background.

@@ -411,27 +411,21 @@ include the shared preparation/import lines again. Unknown estimates remain
 unknown. Only the exact run-owned profile and its selected input dependency may
 authorize provision or import.
 
-`runCapturedStrategy` then selects Local, fresh DuckDB or resident DuckDB through
-the same finite comparison. It provisions one source-isolated in-memory DB only
-after reservation, imports a shared input once, and reuses retained result tables
+The common Host selects Local, fresh DuckDB or resident DuckDB through the
+same finite comparison. It provisions one source-isolated in-memory DB after
+reservation, imports a shared input once, and reuses retained result tables
 within that DAG. Each task uses its own transaction. Host receiving, guards,
-demand and independent completed results remain required; this does not eliminate
-result transfer or acquisition's full-scan transfer.
+demand and independent completed results remain required.
 
 The shared DB allowance stays reserved until confirmed destruction. Host output
 copies and task scratch remain separate. Last-use table removal happens in a
-task transaction after its reads and is credited only after commit and native
-settlement. Output capacity is reserved before that removal. Table allowances
-are Host admission policy, not measurements of DuckDB allocator bytes or a claim
-that its configured memory limit bounds total process RSS.
+task transaction after its reads and is credited after commit and native
+settlement. Output capacity is reserved before that removal.
 
-Application users normally call `runCapturedStrategy` or the documented example.
-Its serial loop lives in the connector-independent `adapters/host-node` module.
-Local execution and DuckDB fresh/resident execution are installed contributions,
-selected by exact registration handles rather than a Node backend switch.
-The DuckDB contribution owns resident preparation, imports and session cleanup;
-the common MoonBit start/completion checks still enforce reservations and output
-ownership. A fulfilled implementation Promise alone cannot publish a task result.
+Applications submit through the adopted CLI or SDK Host. The DuckDB
+contribution owns resident preparation, imports and session cleanup.
+The common MoonBit start and completion checks enforce reservations and output
+ownership.
 
 The Node contribution set is assembled at rebuild time from
 `compute.node` in connector-owned `src/connectors/*/connector-bundle.json` files. After changing a manifest, run
@@ -495,32 +489,11 @@ the checked Source task through its consumer. The capture is lent to the exact
 task as an owned input. Closing it ends new reads and preserves independently
 completed descendant results and previously charged transfer.
 
-To drive a selected finite DAG without fixture-specific per-task calls, construct
-an owned `connectors_builtin.ConfiguredComputeHost` using configured modules and
-`open_configured_compute_host`, then call
-`runCapturedStrategy(setup, {duckdb: configuration}, signal)` from
-`../host-node/entry.mjs`. The opaque `configuration` is created before execution with
-`prepareDuckDBStrategyConfiguration({transportLimits, importLimits})` from
-`./configuration.mjs`. Preparation is pure and does not import the DuckDB SDK;
-later mutation of the original limits cannot change the owned configuration.
-Selected module loading or pre-execution cancellation rejects before task start.
-Other configured modules supply their own options; an in-process-only installation
-needs no DuckDB settings. The generated sequences
-must belong to the exact checked
-tasks. The driver reads the current strategy; it does not choose a fallback or
-invent an input before its producer completes. Its returned `status` is
-`host-tasks-completed` or `host-tasks-failed`, not Program/Run success. `completed`
-records which tasks this invocation executed, `failure` preserves the original
-error/cleanup handle, `usage()` reads the same cumulative ledger, and `output(task)`
-is an internal Host handle for a still-retained completed result. Call `close()`
-to close task output ports; close the owned capture separately. A failure never
-authorizes continuing an unstarted branch or publishing partial Program success.
-The standard entry nevertheless includes the checked Program's named Result
-identity requirements before comparing managed candidates. It does not publish
-an Artifact, but a caller setting publication policy to `false` cannot erase
-that prerequisite. Explicit task-only tooling can instead call
-`runCapturedInternalStrategy`; its returned records remain internal and carry no
-Program Result publication claim.
+The installed Host prepares and runs the checked DAG against the selected
+Source and Compute registration. Its task controls consume the selected
+strategy, exact completed input and original reservation. The public Run and
+named Results are available through the installed CLI and SDK. The Host keeps
+the capture and task output custody until their respective borrowers return.
 
 To select the managed-retained profile for supported DuckDB tasks, add the
 explicit Host policy `managedOutput: {parentDirectory, maxFrameBytes, wire}` to

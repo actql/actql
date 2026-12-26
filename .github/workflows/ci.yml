@@ -1939,7 +1939,6 @@ jobs:
           adapters/host-node/embedded-values-cleanup.test.mjs
           adapters/host-node/client-query-time-journal.test.mjs
           adapters/host-node/client-request-record-loss.test.mjs
-          adapters/host-node/client-program-bridge.test.mjs
           adapters/host-node/local-values-plan.test.mjs
           packages/sdk/delivery-observation.test.mjs
           adapters/host-node/client-delivery-observation.test.mjs
@@ -2241,7 +2240,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/installed-infer-compilation-selection.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/installed-infer-compilation-selection.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
