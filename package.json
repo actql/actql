@@ -128,7 +128,7 @@
     "generate:relation-join": "node scripts/check-relation-join.mjs --write",
     "check:remote-site-wire": "node --test scripts/remote-site-wire.test.mjs",
     "build:runtime-packages": "node scripts/build-runtime-packages.mjs",
-    "precheck:salesforce-site": "node scripts/build-runtime-packages.mjs run-host-core sdk && node scripts/build-local-node-adapters.mjs",
+    "precheck:salesforce-site": "node scripts/build-runtime-packages.mjs local-node sdk && node scripts/build-local-node-adapters.mjs",
     "check:historical-json": "node scripts/historical-json-archive.mjs check && node --test scripts/historical-json.test.mjs",
     "precheck:expression-syntax": "npm run check:historical-json",
     "health:quick": "node scripts/health-monitor.mjs quick",

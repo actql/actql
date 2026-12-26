@@ -120,13 +120,16 @@ async function artifact(root: string, output: string) {
   const bytes = await downloadOriginalArtifact(options, producer);
   const archive = join(output, 'original.zip'); await writeFile(archive, bytes, {flag: 'wx'});
   const packages = join(output, 'packages'); await mkdir(packages);
+  const {CLIENT_PACKAGES} = await load(root, 'packed-client-packages.mjs') as
+    Pick<typeof import('./packed-client-packages.mjs'), 'CLIENT_PACKAGES'>;
   execFileSync('python3', ['-c', `import zipfile,pathlib,json,hashlib,sys
 p=pathlib.Path(sys.argv[2])
 with zipfile.ZipFile(sys.argv[1]) as z:
  m=json.loads(z.read('packed-client-packages.json'))
- names=['packed-client-packages.json']+['actql-'+k+'-0.0.0-development.tgz' for k in ['client-wire','sdk','run-host-core','local-node','node']]
+ packages=json.loads(sys.argv[3])
+ names=['packed-client-packages.json']+['actql-'+k+'-0.0.0-development.tgz' for k in packages]
  assert sorted(z.namelist())==sorted(names)
- assert sorted(m['tarballs'])==sorted(['client-wire','sdk','run-host-core','local-node','node'])
+ assert sorted(m['tarballs'])==sorted(packages)
  for n in names:
   assert z.getinfo(n).file_size<=64*1024**2
   data=z.read(n)
@@ -134,7 +137,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    key=n[len('actql-'):-len('-0.0.0-development.tgz')]
    assert hashlib.sha256(data).hexdigest()==m['tarballs'][key]
   (p/n).write_bytes(data)
-`, archive, packages], {timeout: 30000, maxBuffer: 1024 * 1024});
+`, archive, packages, JSON.stringify(CLIENT_PACKAGES)], {timeout: 30000, maxBuffer: 1024 * 1024});
   const binding = await inspectPerformancePackageProducer({...options, packages, adapter: 'node'});
   assert.equal(binding.sourceSha, process.env.PACKAGE_BUILD_SOURCE_SHA);
   await save(join(output, 'source.json'), binding);

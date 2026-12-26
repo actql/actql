@@ -30,7 +30,7 @@ async function toolingOutputs(root: string) {
 
 const areas: readonly [RegExp, readonly string[]][] = [
   [/^scripts\/packed-client-packages/u, ['client-packages', 'client-distribution', 'client-packed', 'client-packed-composition']],
-  [/^scripts\/(build-runtime-packages|test-runtime-package-build|build-local-node|build-run-host-core|build-remote-(coordinator|transfer)-package)|^packages\/(run-host-core|coordinator-core|transfer-core)\//u, ['host']],
+  [/^scripts\/(build-runtime-packages|test-runtime-package-build|build-local-node)/u, ['host']],
   [/^\.github\/|^scripts\/local-checks(?:[-.])/u, ['lint']],
   [/^src\//u, ['lint', 'core']],
   [/^(spec|docs)\/|\.md$/u, ['spec']],
