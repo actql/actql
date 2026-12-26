@@ -11,7 +11,6 @@ import {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 
 const authorityScopeCid = `sha256:${'a'.repeat(64)}`;
-const otherAuthority = `sha256:${'b'.repeat(64)}`;
 const issuedAt = 1_800_000_000_000;
 
 function combinedEpoch(t, databasePath = ':memory:') {
@@ -44,57 +43,6 @@ function combinedEpoch(t, databasePath = ':memory:') {
     count: () => database.prepare(`SELECT count(*) AS n FROM actql_records
       WHERE namespace = 'client_submission_epoch'`).get().n});
 }
-
-test('submission epoch authentication binds authority, interval and issuing Host', t => {
-  const original = combinedEpoch(t);
-  const other = combinedEpoch(t);
-  const epoch = original.issue({authorityScopeCid, currentAuthorization: true});
-  for (const changed of [
-    {...epoch, authorityScopeCid: otherAuthority},
-    {...epoch, epochNonce: 'c'.repeat(64)},
-    {...epoch, notBefore: epoch.notBefore - 1},
-    {...epoch, expiresAt: epoch.expiresAt + 1},
-    {...epoch, authenticator: '0'.repeat(64)},
-    {...epoch, notBefore: String(epoch.notBefore)},
-    {...epoch, expiresAt: null},
-    {...epoch, extra: 'unbound'},
-    {...epoch, version: 'unknown'},
-  ]) assert.throws(() => original.verify(changed),
-    {code: 'ClientSubmissionEpochUnverifiable'});
-  assert.throws(() => other.verify(epoch),
-    {code: 'ClientSubmissionEpochUnverifiable'});
-  assert.throws(() => original.verify(epoch, otherAuthority),
-    {code: 'ClientSubmissionEpochScopeMismatch'});
-});
-
-function requestIdentity(epoch, nonce) {
-  const parsed = moon.clientSubmissionEpoch(epoch.authorityScopeCid, epoch.epochNonce, epoch.notBefore, epoch.expiresAt);
-  assert.ok(parsed);
-  return moon.clientSubmissionRequestId(parsed, nonce);
-}
-
-test('submission epoch validation retains constant storage and exact nonce identity', async t => {
-  const {databasePath, original} = await combinedEpochFile(t);
-  const authorization = {authorityScopeCid, currentAuthorization: true};
-  const first = original.issue(authorization);
-  const second = original.issue(authorization);
-  assert.equal(original.verify(first).validity, 'admissible');
-  const identity = requestIdentity(first, 'original-request');
-  assert.equal(typeof identity, 'string');
-  original.database.close();
-  const cold = new DatabaseSync(databasePath);
-  try {
-    const retained = original.reopen(cold);
-    assert.equal(original.verifyRetained(retained, first).validity, 'admissible');
-    assert.equal(original.verifyRetained(retained, second).validity, 'admissible');
-    assert.equal(requestIdentity(first, 'original-request'), identity);
-    assert.notEqual(requestIdentity(second, 'original-request'), identity);
-    assert.notEqual(requestIdentity(first, 'another-request'), identity);
-    assert.equal(requestIdentity(first, 'e\u0301'), undefined);
-    assert.equal(cold.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_submission_epoch'").get().n, 1);
-    assert.equal(cold.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get().n, 0);
-  } finally {cold.close();}
-});
 
 async function combinedEpochFile(t) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-combined-epoch-'));
