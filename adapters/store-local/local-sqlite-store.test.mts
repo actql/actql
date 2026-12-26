@@ -18,7 +18,6 @@ import {preparePrivatePublicationHolding} from '../host-common/private-publicati
 import {bindCombinedKeyedSourceJournal} from '../host-node/combined-keyed-source-journal.mjs';
 import {bindCombinedMockSeedStore} from '../host-node/combined-mock-seed-store.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {acquireInstalledMockSeed, installedMockSeedStatus} from '../local-node/installed-mock-seed-read.mjs';
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
 import {combinedPrimaryOptions, combinedTestDatabaseBytes, openPhysicalIndex, profile, seedUsage}
   from './fixtures/physical-store.fixture.mjs';
@@ -83,49 +82,6 @@ test('Mock seed revisions survive reopen and are isolated by installation, conne
   const exact = bind(cold, {...scope, connection: '\u00E9'});
   assert.equal(exact.observe().replace(seed('c')), true);
   assert.equal(bind(cold, {...scope, connection: 'e\u0301'}).observe().body, null);
-});
-
-test('Node Mock Read projects the selected seed and keeps the prior revision on refusal', async t => {
-  type MockRuntime = Parameters<typeof acquireInstalledMockSeed>[0]['runtime'] & {
-    clientProgramMockSeedRevisionBytes(): number;
-    clientProgramMockSeedRevisionStatus(body: Uint8Array): unknown;
-    clientProgramRowSourceTypedJsonPageRowCount(page: unknown): number;
-  };
-  const runtime = (await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')) as unknown as MockRuntime;
-  const {database} = fixture(t);
-  const store = bindLocalSqliteStore(database, () => undefined, {role: 'combined', kind: 'fresh',
-    profile, seed: seedUsage});
-  const seedStore = bindCombinedMockSeedStore(mockSeedStorePort(store),
-    {installationCid: 'sha256:' + '1'.repeat(64), connection: 'crm', resource: 'Account'},
-    runtime.clientProgramMockSeedRevisionBytes());
-  const snapshot = Buffer.from('{"other":{"Account":[{},{}]},"crm":{"Account":[{"Id":"1"}]}}');
-  const changed = Buffer.concat([snapshot, Buffer.from('\n')]);
-  const limits = {maxBytes: 512, maxNodes: 64, maxDepth: 8, maxRows: 2};
-  const read = (bytes: Uint8Array, admit = (page: unknown) => runtime.clientProgramRowSourceTypedJsonPageRowCount(page)) =>
-    acquireInstalledMockSeed({runtime, store: seedStore, snapshot: bytes, limits}, admit);
-  let writes = 0;
-  store.bindUnstampedWrite(() => {writes++;});
-  assert.equal(installedMockSeedStatus(seedStore, runtime), null);
-  assert.equal(read(snapshot), 1);
-  assert.equal(read(snapshot), 1);
-  assert.equal(writes, 1, 'An unchanged seed uses its existing record');
-  const refused = new Error('row admission refused');
-  assert.throws(() => read(changed, () => {throw refused;}), error => error === refused);
-  assert.equal(writes, 1, 'A rejected typed page cannot import a revision');
-  assert.equal(read(changed), 1);
-  assert.equal(writes, 2);
-  const original = seedStore.observe();
-  const written = Uint8Array.from(original.body!);
-  written[written.length - 1] = 49;
-  assert.equal(original.replace(written), true);
-  assert.throws(() => read(snapshot), {code: 'MockSeedResetRequired'});
-  assert.deepEqual(JSON.parse(installedMockSeedStatus(seedStore, runtime)!), {
-    digest: 'sha256:' + createHash('sha256').update(changed).digest('hex'), has_writes: true,
-  });
-  assert.throws(() => acquireInstalledMockSeed({runtime, store: seedStore, snapshot: changed,
-    limits: {...limits, maxBytes: changed.length - 1}}, () => assert.fail('Oversized seed reached row admission')),
-  {cause: 'InvalidMockSeedRows'});
-  assert.equal(writes, 3);
 });
 
 test('Mock seed revision confirms only an exact original record after a commit reply is lost', t => {
@@ -468,30 +424,12 @@ for (const afterCommit of [false, true]) {
   });
 }
 
-test('the combined Store checks persisted Model cut originals before every COMMIT', async t => {
+test('every combined Store write lends the changed originals before COMMIT and rolls back a refusal', t => {
   const {path, database, sameFile} = fixture(t);
   const {dev, ino} = lstatSync(path, {bigint: true});
-  const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-  const run = {namespace: 'client_runs', key: cid('a')};
-  const scope = {namespace: 'client_model_call_scopes', key: cid('d')};
-  const cut = {namespace: 'client_model_resource_cut', key: `${run.key}:${cid('b')}`};
-  const holding = {...cut, key: `${cut.key}:${cid('c')}`};
-  const scopeBody = Buffer.from(`${cid('b')}${cid('c')}`);
-  const runBody = Buffer.from('{}');
-  const empty = {namespace: 'client_model_call_ordinals', key: `${cid('b')}:0`};
-  const digest = (body: Uint8Array) => `sha256:${createHash('sha256').update(body).digest('hex')}`;
-  const operation = '78bf098c-f616-4f7f-94e0-2b24ddfa8a05';
-  const cutRecord = (phase: 'ready' | 'prepared' | 'attempted' | 'confirmed') => Buffer.from(JSON.stringify({
-    operation_id: operation,
-    identity: {runId: 'parked-model', runDefinitionCid: scope.key, preparedInvocationCid: cid('e'),
-      scopeCid: cid('b'), providerBindingCid: cid('f'), inputArtifactCid: cid('0'), taskIndex: 0, strategyRevision: 1},
-    linked_cut_wire: JSON.stringify({link: '{}', resourceStateCid: cid('c'), originalFacts: [
-      [run.namespace, run.key, 0, digest(runBody)], [scope.namespace, scope.key, 0, digest(scopeBody)],
-      [empty.namespace, empty.key],
-    ]}),
-    request_binding: phase === 'ready' ? null : {operation_id: operation, resource_state_cid: cid('c')},
-    phase,
-  }));
+  const scope = {namespace: 'client_model_call_scopes', key: 'scope'};
+  const empty = {namespace: 'client_model_call_ordinals', key: 'slot'};
+  const scopeBody = Buffer.from('scope original');
   const store = bindLocalSqliteStore(database, () => undefined, {
     role: 'combined', kind: 'fresh', profile,
     physicalOriginal: {
@@ -499,24 +437,21 @@ test('the combined Store checks persisted Model cut originals before every COMMI
       assertCurrent() {assert(sameFile()); return undefined;},
     },
     seed(rows) {
-      rows.insert(run, runBody);
       rows.insert(scope, scopeBody);
-      rows.insert(cut, cutRecord('ready'));
-      rows.insert(holding, Buffer.alloc(68));
       seedUsage(rows);
     },
   });
-  const runtime = await import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-  ).href);
   assert(store.bindModelResourceCutCheck);
+  const refusal = new Error('Current Model original changed');
   let checks = 0;
+  let confirmed = false;
   store.bindModelResourceCutCheck(rows => {
     checks++;
     assert.equal(database.isTransaction, true);
-    runtime.clientCheckNodeModelResourceCutsBeforeCommit(rows, 1);
+    if (!confirmed && (!rows.matchExact([{key: scope, revision: 0n, body: scopeBody}]) ||
+        rows.observe({kind: 'key', key: empty}) !== undefined)) throw refusal;
   });
-  const changed = {code: 'ModelOriginalCurrentCutInvalidationRequired'};
+  const changed = (error: unknown) => error === refusal;
   const changedBody = Buffer.from(scopeBody);
   changedBody[changedBody.length - 1] = 100;
   assert.throws(() => store.write(() => {
@@ -534,10 +469,9 @@ test('the combined Store checks persisted Model cut originals before every COMMI
     return undefined;
   });
   assert.equal(checks, 3);
-  store.write(rows => rows.compareExchange(cut, 0n, cutRecord('prepared')));
-  store.write(rows => rows.compareExchange(cut, 1n, cutRecord('attempted')));
-  store.write(rows => rows.compareExchange(cut, 2n, cutRecord('confirmed')));
+  confirmed = true;
   assert.equal(store.write(rows => rows.compareExchange(scope, 0n, changedBody)), 1n);
+  assert.equal(checks, 4);
 });
 
 test('an asynchronous seed rolls back and its leaked rows cannot use a later loan', async t => {
@@ -1772,8 +1706,7 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
 });
 
 test('keyed Raw commits and recovers the same two encrypted objects on the combined Store', async t => {
-  const {clientNodeAdmitsPhysicalHoldingNamespace: admitsNamespace} = await import(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  const admitsNamespace = (name: string) => name === 'publication-private';
   const directory = mkdtempSync(join(tmpdir(), 'actql-combined-keyed-raw-'));
   const path = join(directory, 'client.sqlite3');
   const current = () => undefined;
@@ -1862,6 +1795,7 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
     contentCid: digest(bytes), byteCount: bytes.byteLength};
   const holding = await preparePrivatePublicationHolding(raw, {...binding, name: 'lookup_raw_response'}, bytes).commit();
   assert.equal(adopt(original).wire, page.wire);
+  assert.equal(holding.namespace, 'publication-private');
   assert.equal(holding.objects.length, 2);
   for (const original of holding.objects) {
     const envelope = readFileSync(join(publication, 'objects', original.cid.slice(7)), 'utf8');

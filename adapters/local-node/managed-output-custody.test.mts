@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as moon from '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
 import {beginManagedFailureProgress, recordManagedFailureExecutionSettled, settleFailedManagedOperations} from
   '../host-common/managed-failure.mjs';

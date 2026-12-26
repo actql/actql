@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as moon from '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
 import {openPhysicalPublication} from './fixtures/physical-store.fixture.mjs';
 

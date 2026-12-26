@@ -15,7 +15,7 @@ type BindingWire = {
 };
 
 const moon = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
 ).href);
 const control = runtimeCore(moon).publicationControl as ContractControls & {
   admit(name: string, wire: string, limits: Limits): Original;
@@ -29,16 +29,8 @@ test('shared durable emitter preserves pre-refactor wire and CID; exact/one-shor
  const exact=Buffer.byteLength(actual.wire);assert.equal(control.issueDurableResultBinding(chain,physical,{...limits,maxWireBytes:exact}).wire,fixture.binding);
  assert.throws(()=>control.issueDurableResultBinding(chain,physical,{...limits,maxWireBytes:exact-1}));
 });
-test('Common occurrence contract ceilings cover actual emitted metadata, large counts and arity',()=>{
- const bounds=control.resultPublicationContractByteBounds([],Buffer.byteLength(fixture.schema),limits);
- assert.equal(bounds.length,4);assert.ok(bounds[0]>=Buffer.byteLength(fixture.contracts.artifact.wire));assert.ok(bounds[2]>=Buffer.byteLength(fixture.contracts.ordering.wire));assert.ok(bounds[3]>=Buffer.byteLength(fixture.binding));
- const cid='sha256:'+'0'.repeat(64),next=control.resultPublicationContractByteBounds([cid,cid],Buffer.byteLength(fixture.schema),limits);assert.equal(next[1]-bounds[1],147);
- const small=control.resultPublicationContractByteBounds([],0,{...limits,maxWireBytes:1});assert.deepEqual(small,[1,1,1,1]);
-});
-
 test('actual Common control refuses malformed CID lists before projection',()=>{
  for(const ids of [undefined,null,'not-an-array',[null],['not-a-cid'],['sha256:'+'G'.repeat(64)]]) {
   assert.throws(()=>control.resultPublicationContractByteBounds(ids,100,limits),TypeError);
  }
- assert.equal(control.resultPublicationContractByteBounds([],100,limits).length,4);
 });

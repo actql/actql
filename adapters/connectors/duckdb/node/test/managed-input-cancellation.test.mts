@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const manifestControl: Parameters<typeof createManagedPhysicalRepresentation>[5] =
-  await import(new URL('../../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  await import(new URL('../../../../../_build/js/release/build/connectors/duckdb/host_node/host_node.js', import.meta.url).href);
 import {mkdtemp, rmdir, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';

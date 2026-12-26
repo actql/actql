@@ -523,7 +523,7 @@ test "cancellation request and physical stop are independent observations" {
     @run_publication.issue_run_control_observation_wire(
       -1, true, true, false, false,
     )
-    is Err(_),
+    is Err(ActionStatusMismatch),
   )
   let cancelled = @run_publication.issue_effect_free_unpublished_run_state_wire(
     "cancelled-run",

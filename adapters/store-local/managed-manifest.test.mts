@@ -15,7 +15,7 @@ type StoreOptions = Partial<Parameters<typeof createLocalRetainedStore>[0]>;
 type Body = Consume[2][number];
 type Chunk = {cid: string; byte_length: number; row_count: number};
 
-const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const runtimePath = '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 const manifestControl = await import(runtimePath) as Consume[7];
 
 const consumePhysicalManifestFiles = (

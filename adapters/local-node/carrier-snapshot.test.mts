@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {prepareLocalCarrierSnapshot, prepareLocalRelationSnapshot} from './carrier-snapshot.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as moon from '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import type {LeasedOutputBody} from './retained-store.mjs';
 import type {SynchronousResultCheck, SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 

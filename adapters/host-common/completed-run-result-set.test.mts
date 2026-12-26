@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import {releaseCompletedRunPreparedPayloads, storeCompletedRunResultSet} from
   './completed-run-publication.mjs';
 import {runtimeCore} from './runtime-core.mjs';

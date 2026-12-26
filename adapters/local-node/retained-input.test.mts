@@ -7,7 +7,7 @@ type Prepare = Parameters<Read[0]['strategyPrepareDurableResultRowFrames']>;
 type Consume = Parameters<typeof registerRetainedInput>[2]['consume'];
 type Event = string | ['charge', bigint] | ['row', string];
 
-const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const runtimePath = '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 const moon = await import(runtimePath) as Read[0];
 
 const bytes = (text: string) => new TextEncoder().encode(text);

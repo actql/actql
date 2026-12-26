@@ -27,7 +27,7 @@ type CleanupFailure = Omit<ManagedInputFailure, 'primaryFailure' | 'cleanupHandl
 };
 type ProviderFailure = Error & Partial<Pick<ManagedInputFailure, 'code' | 'cleanupPending' | 'cleanupHandle'>>;
 
-const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const runtimePath = '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 const manifestControl = await import(runtimePath) as Physical[5];
 
 const codec = `sha256:${'1'.repeat(64)}`;

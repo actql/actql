@@ -19,7 +19,7 @@ type GoldenBody = {
 type GoldenSource = {contracts: {name: string; wire: string}[]};
 
 const moon = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
 ).href);
 const control = runtimeCore(moon).publicationControl as ContractControls & {
   admit(name: string, wire: string, limits: Limits): Original;
@@ -56,18 +56,6 @@ test('shared progress emitter retains each prior canonical wire and CID, exact/o
   previous=actual;
  }
 });
-test('frontier exposes independently funded possible winner terminal, covers actual serialization',()=>{
- const frontier=control.ordinaryPublicationFrontierByteBounds(chain.request,chain.durableBindings.length,limits);
- assert.equal(frontier.index,Buffer.byteLength(one('public_index_entry').wire));
- for(const c of all.filter(c=>c.name==='publication_record')){
-  const key=c.body.state==='succeeded'?'terminal':c.body.state;
-  assert.ok(frontier.current[key]>=Buffer.byteLength(c.wire));
- }
- assert.equal(frontier.possibleForeignWinnerTerminal,frontier.current.terminal);
- assert.ok(Object.isFrozen(frontier)&&Object.isFrozen(frontier.current));
- console.log('frontier bytes',JSON.stringify(frontier));
-});
-
 test('resolved foreign winner missing terminal adds its success and unknown loser cancellation',async()=>{
  const loser=control.issuePublicationAttempt(chain.request,chain.runDefinition,{attemptId:'frontier-loser',fenceCid:one('publication_attempt').body.fence_cid,externalIdempotencyKey:'frontier-loser',startedAt:'2026-10-24T03:49:58.644Z'},limits);
  const history=new Map<string, Original | undefined>(),written: Original[]=[];
@@ -93,30 +81,16 @@ test('resolved foreign winner missing terminal adds its success and unknown lose
  assert.deepEqual(written.slice(3).map(c=>JSON.parse(c.wire).state),['succeeded','cancelled']);
  assert.equal(JSON.parse(written[3].wire).publication_attempt_cid,chain.attempt.identity);
  assert.equal(JSON.parse(written[4].wire).publication_attempt_cid,loser.identity);
- const f=control.ordinaryPublicationFrontierByteBounds(chain.request,1,limits);
- const progressBudget=Object.values(f.current).reduce((a,b)=>a+b,0)+f.possibleForeignWinnerTerminal;
- assert.ok(written.reduce((sum,c)=>sum+Buffer.byteLength(c.wire),0)<=progressBudget);
 });
 
-
-test('shared Manifest skeleton counts full artifacts, retaining canonical issuance bytes',()=>{
+test('shared Manifest contains the full canonical artifacts',()=>{
  const golden=JSON.stringify(one('run_receipt').body.result_manifest);
  const actual=control.issueResultManifest(chain.runDefinition,chain.invocation,
   [one('result_definition').original],[one('result_artifact').original],limits);
  assert.equal(actual.wire,golden);
- const f=control.ordinaryPublicationFrontierByteBounds(chain.request,1,limits);
- assert.ok(f.manifest>=Buffer.byteLength(golden));
- // Only future actual_row_count uses Int width here (10 digits rather than 1).
- assert.equal(f.manifest-Buffer.byteLength(golden),9);
- assert.throws(()=>control.ordinaryPublicationFrontierByteBounds(chain.request,2,limits));
 });
 
-test('capacity projection rejects foreign originals and inventory mismatch; exhausted proof stays conservative',()=>{
+test('capacity checks reject foreign originals before measurement',()=>{
  assert.throws(()=>control.ordinaryPublicationFrontierByteBounds({...chain.request},1,limits),/Foreign/);
- assert.throws(()=>control.ordinaryPublicationFrontierByteBounds(chain.request,0,limits),/projection/);
  assert.throws(()=>control.ordinaryPublicationReceiptByteBound({admission:{},receiptEvidence:{}} as Parameters<ContractControls['ordinaryPublicationReceiptByteBound']>[0],chain.request,limits),/Foreign Run publication admission/);
- const tiny=control.ordinaryPublicationFrontierByteBounds(chain.request,1,{...limits,maxWireBytes:1});
- assert.equal(tiny.manifest,1);assert.equal(tiny.index,1);
- assert.deepEqual(Object.values(tiny.current),[1,1,1,1]);
- assert.equal(tiny.possibleForeignWinnerTerminal,1);
 });

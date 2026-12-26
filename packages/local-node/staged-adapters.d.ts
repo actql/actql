@@ -47,6 +47,25 @@ declare module '*_build/js/release/build/actql/actql/connectors_builtin_node/con
 }
 
 declare module '*_build/js/release/build/client_values_host_abi/client_values_host_abi.js' {
+  // Checkout tests use the linked module directly before component staging.
+  type Representation = Parameters<typeof import('../../adapters/store-local/managed-physical-representation.mjs').managedPhysicalRepresentation>[5];
+  type SnapshotFrames = Parameters<typeof import('../../adapters/local-node/carrier-snapshot.mjs').prepareLocalRelationSnapshot>[4];
+  type FailureProgress = Parameters<typeof import('../../adapters/host-common/managed-failure.mjs').beginManagedFailureProgress>[0];
+  export const physicalManifestAdmit: Representation['physicalManifestAdmit'];
+  export const strategyPrepareDurableResultRowFrames: SnapshotFrames['strategyPrepareDurableResultRowFrames'];
+  export const strategyFeedDurableResultRowFrames: SnapshotFrames['strategyFeedDurableResultRowFrames'];
+  export const strategyFinishDurableResultRowFrames: SnapshotFrames['strategyFinishDurableResultRowFrames'];
+  export const strategyCancelDurableResultRowFrames: SnapshotFrames['strategyCancelDurableResultRowFrames'];
+  export const physicalRepresentationContracts: Representation['physicalRepresentationContracts'];
+  export const strategyHostBeginManagedFailureProgress: FailureProgress['strategyHostBeginManagedFailureProgress'];
+  export const strategyHostManagedFailureAction: FailureProgress['strategyHostManagedFailureAction'];
+  export const strategyHostRecordManagedFailureAdditionalClosed: FailureProgress['strategyHostRecordManagedFailureAdditionalClosed'];
+  export const strategyHostRecordManagedFailureOperationsCloseAttempted: FailureProgress['strategyHostRecordManagedFailureOperationsCloseAttempted'];
+  export const strategyHostRecordManagedFailureOperationsClosed: FailureProgress['strategyHostRecordManagedFailureOperationsClosed'];
+  export const strategyHostRecordManagedFailureCleanupStopped: FailureProgress['strategyHostRecordManagedFailureCleanupStopped'];
+  export const strategyHostRecordManagedFailureExecutionSettled: FailureProgress['strategyHostRecordManagedFailureExecutionSettled'];
+  export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
+
   export function instantiate(inputs: Readonly<{hashSeed: number}>): Readonly<{
     clientValuesHostRenderStaticExplanation(wire: string, locale: string): unknown;
     clientValuesHostWatchExplorerSignals(register: (signal: 'SIGINT' | 'SIGTERM', received: () => void) => void,
@@ -64,25 +83,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
-  type Representation = Parameters<typeof import('../../adapters/store-local/managed-physical-representation.mjs').managedPhysicalRepresentation>[5];
-  type SnapshotFrames = Parameters<typeof import('../../adapters/local-node/carrier-snapshot.mjs').prepareLocalRelationSnapshot>[4];
-  type FailureProgress = Parameters<typeof import('../../adapters/host-common/managed-failure.mjs').beginManagedFailureProgress>[0];
   type Initialization = Parameters<typeof import('../../adapters/local-node/request-preparation-adapter.mjs').openHostInitializationPreparation>[1];
 
-  export const physicalManifestAdmit: Representation['physicalManifestAdmit'];
-  export const strategyPrepareDurableResultRowFrames: SnapshotFrames['strategyPrepareDurableResultRowFrames'];
-  export const strategyFeedDurableResultRowFrames: SnapshotFrames['strategyFeedDurableResultRowFrames'];
-  export const strategyFinishDurableResultRowFrames: SnapshotFrames['strategyFinishDurableResultRowFrames'];
-  export const strategyCancelDurableResultRowFrames: SnapshotFrames['strategyCancelDurableResultRowFrames'];
-  export const physicalRepresentationContracts: Representation['physicalRepresentationContracts'];
-  export const strategyHostBeginManagedFailureProgress: FailureProgress['strategyHostBeginManagedFailureProgress'];
-  export const strategyHostManagedFailureAction: FailureProgress['strategyHostManagedFailureAction'];
-  export const strategyHostRecordManagedFailureAdditionalClosed: FailureProgress['strategyHostRecordManagedFailureAdditionalClosed'];
-  export const strategyHostRecordManagedFailureOperationsCloseAttempted: FailureProgress['strategyHostRecordManagedFailureOperationsCloseAttempted'];
-  export const strategyHostRecordManagedFailureOperationsClosed: FailureProgress['strategyHostRecordManagedFailureOperationsClosed'];
-  export const strategyHostRecordManagedFailureCleanupStopped: FailureProgress['strategyHostRecordManagedFailureCleanupStopped'];
-  export const strategyHostRecordManagedFailureExecutionSettled: FailureProgress['strategyHostRecordManagedFailureExecutionSettled'];
-  export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
   export function clientNodeAdmitsPhysicalHoldingNamespace(namespace: string): boolean;
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
   export function clientEffectRequestFactsAdmit(kind: string, facts: unknown): boolean;

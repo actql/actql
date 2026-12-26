@@ -1740,7 +1740,7 @@ test('unconfirmed cleanup remains pending without destroying independently compl
 
 async function strategyAuthorization(entries, options) {
   const runtime = await import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+    '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url).href);
   return createAuthorizationGate({runtime,
     configuration: JSON.stringify({version: 'actql-execution-account-config/0.1',
       account_id: 'strategy-test', entries}),

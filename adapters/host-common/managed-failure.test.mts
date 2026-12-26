@@ -31,7 +31,7 @@ type FixtureBindings = Partial<LocalBindings & ReferenceBindings>;
 // The runtime is generated for tests. Type-check against the consuming ports
 // so the tooling cache depends only on tracked TypeScript inputs.
 const manifestControl = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
 ).href) as Parameters<typeof createManagedPhysicalRepresentation>[5] & LocalBindings;
 
 type FixtureProvider = Parameters<typeof registerManagedMemoryInput>[3];

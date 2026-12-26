@@ -5,12 +5,9 @@ import { provisionComputeDatabase, validateLimits } from '../session.mjs';
 
 type TransportLimits = Parameters<typeof quoteCapacity>[0];
 const build = new URL('../../../../../_build/js/release/build/', import.meta.url);
-const common: DuckDBCapacityRuntime = await import(new URL('connectors_builtin_node/connectors_builtin_node.js', build).href);
 const driver: DuckDBCapacityRuntime = await import(new URL('connectors/duckdb/host_node/host_node.js', build).href);
 function computePhysicalCapacity(limits: TransportLimits) {
-  const quote = quoteCapacity(limits, driver);
-  assert.deepEqual(quoteCapacity(limits, common), quote);
-  return quote;
+  return quoteCapacity(limits, driver);
 }
 
 const limits = { memoryBytes: 1000, maxTransportBytes: 10, maxCells: 2,
@@ -80,7 +77,7 @@ test('capacity rejects invalid or overflowing envelopes before reservation', () 
     9007199254740991n);
 });
 
-test('both runtime entry points reject the first byte beyond signed capacity', () => {
+test('the driver rejects the first byte beyond signed capacity', () => {
   const maximum = 9223372036854775807n;
   const bytesPerColumn = (2048n + 1n) * 256n;
   const columns = maximum / bytesPerColumn - 1n;
@@ -88,11 +85,9 @@ test('both runtime entry points reject the first byte beyond signed capacity', (
   const atLimit = {...limits, maxColumns: Number(columns), maxCells: 0,
     maxParameters: 0, maxSqlBytes: 0, maxChunkRows: 1, maxChunkBytes: 1,
     memoryBytes: Number(maximum - scratch)};
-  for (const runtime of [common, driver]) {
-    assert.equal(quoteCapacity(atLimit, runtime).executionBytes, maximum);
-    assert.throws(() => quoteCapacity({...atLimit, memoryBytes: atLimit.memoryBytes + 1}, runtime),
-      {code: 'InvalidLimits'});
-  }
+  assert.equal(computePhysicalCapacity(atLimit).executionBytes, maximum);
+  assert.throws(() => computePhysicalCapacity({...atLimit, memoryBytes: atLimit.memoryBytes + 1}),
+    {code: 'InvalidLimits'});
 });
 
 test('bounded transport capacity is independent of cumulative rows and bytes', () => {

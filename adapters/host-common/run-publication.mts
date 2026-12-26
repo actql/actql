@@ -346,7 +346,11 @@ function commitEvidence(evidence: Evidence) {
   });
 }
 
-async function persistContracts(store: Store, contracts: readonly Contract[], attempt?: Contract, initialRecords?: readonly Contract[]) {
+type PublicationContractStore = Pick<Store, 'putPublicationContract' | 'putPublicationContracts' |
+  'putOriginalPublicationContracts' | 'beginPublicationAttempt' | 'beginPublicationAttemptWithRecords'>;
+
+export async function persistContracts(store: PublicationContractStore, contracts: readonly Contract[],
+  attempt?: Contract, initialRecords?: readonly Contract[]) {
   const persisted = new Set<string>();
   const selected: Contract[] = [];
   for (const contract of contracts) {

@@ -14,7 +14,7 @@ type LocalBindings = Parameters<typeof localStrategyContribution>[0];
 type PauseHandler = Parameters<typeof withLocalExecutionPauseHandler>[1];
 type PreparedResult = Awaited<ReturnType<ReturnType<typeof localStrategyContribution>['runPrepared']>>;
 type Paused = Extract<PreparedResult, {checkpoint: object}> & Pick<ManagedFailure, 'cleanupHandle'>;
-const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const runtimePath = '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 const runtime = await import(runtimePath) as LocalBindings & {
   strategyHostOpenCleanup(): ExecutionSiteHostCleanup;
 };

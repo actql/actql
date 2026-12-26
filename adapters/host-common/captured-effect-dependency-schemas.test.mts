@@ -2,7 +2,7 @@
 // capture/apply/restart counter is exercised by Sheets' existing Host fixture.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as common from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as common from '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import {runtimeCore} from './runtime-core.mjs';
 type Contract = Readonly<{name: string; wire: string}>;
 const cid = `sha256:${'a'.repeat(64)}`;

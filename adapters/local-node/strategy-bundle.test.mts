@@ -44,7 +44,7 @@ type FixtureOptions = Readonly<{
 }>;
 type RowUse = NonNullable<Extract<Parameters<typeof installManagedRepresentation>[1], {rowUse?: unknown}>['rowUse']>;
 
-const runtimePath = '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const runtimePath = '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 const portableRuntime = await import(runtimePath) as LocalBindings;
 
 const completedAdvance = <Result extends Readonly<{$tag: number}>,>(run: () => Result) => () => {
@@ -341,9 +341,8 @@ test('an inapplicable managed connector does not hide a capable alternative', as
       strategyHostReleasableManagedProducers: () => [],
       strategyModule_local_ManagedDuration: () => 1n,
       strategyModule_local_ManagedCapacity: () => [0n, 0n],
-      strategyModule_local_ManagedCarrierDispatch: () => ok(
+      strategyModule_local_ManagedDispatch: () => ok(
         localSupported ? {configuration: true} : undefined),
-      strategyModule_local_RelationOutput: value => value,
     } as FixtureBindings, setup, checked as SynchronousResultCheck);
     let complete = false, selected: object | undefined, ran: 'local' | 'alternate' | undefined;
     const core = {
@@ -451,13 +450,12 @@ test('Local delegates zero-input and identity applicability to MoonBit', async (
       assert.equal(owner, setup);
       return [];
     },
-    strategyModule_local_ManagedCarrierDispatch: (owner, inputs, bytes) => {
+    strategyModule_local_ManagedDispatch: (owner, inputs, bytes) => {
       assert.equal(owner, setup);
       seen.push(inputs);
       assert.equal(bytes, 0n);
       return ok(configuration);
     },
-    strategyModule_local_RelationOutput: value => value,
     strategyModule_local_ManagedDuration: value => {
       assert.equal(value, configuration);
       return 1n;
@@ -585,8 +583,7 @@ test('bounded Local yields so cancellation reaches the active kernel',
       strategyHostManagedInputCount: () => 0,
       strategyHostManagedRequiresLogicalIdentity: () => ok(false),
       strategyHostReleasableManagedProducers: () => [],
-      strategyModule_local_ManagedCarrierDispatch: () => ok(configuration),
-      strategyModule_local_RelationOutput: value => value,
+      strategyModule_local_ManagedDispatch: () => ok(configuration),
       strategyModule_local_ManagedDuration: () => 1n,
       strategyModule_local_ManagedCapacity: () => [0n, 0n],
       strategyModule_local_ManagedStart: () => ok(operations),
@@ -659,8 +656,7 @@ test('bounded Local yields while finalizing a completed kernel', async () => {
     strategyHostManagedInputCount: () => 0,
     strategyHostManagedRequiresLogicalIdentity: () => ok(false),
     strategyHostReleasableManagedProducers: () => [],
-    strategyModule_local_ManagedCarrierDispatch: () => ok(configuration),
-    strategyModule_local_RelationOutput: value => value,
+    strategyModule_local_ManagedDispatch: () => ok(configuration),
     strategyModule_local_ManagedDuration: () => 1n,
     strategyModule_local_ManagedCapacity: () => [0n, 0n],
     strategyModule_local_ManagedStart: () => ok(operations),
@@ -724,8 +720,7 @@ test('bounded Local validates terminal execution and finalization reports',
         strategyHostManagedInputCount: () => 0,
         strategyHostManagedRequiresLogicalIdentity: () => ok(false),
         strategyHostReleasableManagedProducers: () => [],
-        strategyModule_local_ManagedCarrierDispatch: () => ok(configuration),
-        strategyModule_local_RelationOutput: value => value,
+        strategyModule_local_ManagedDispatch: () => ok(configuration),
         strategyModule_local_ManagedDuration: () => 1n,
         strategyModule_local_ManagedCapacity: () => [0n, 0n],
         strategyModule_local_ManagedStart: () => ok(operations),
@@ -871,8 +866,7 @@ test('standard Host runs Local with mixed memory and provider inputs',
         },
         strategyHostManagedRequiresLogicalIdentity: () => ok(false),
         strategyHostReleasableManagedProducers: () => [1, 2],
-        strategyModule_local_ManagedCarrierDispatch: () => ok({}),
-        strategyModule_local_RelationOutput: value => value,
+        strategyModule_local_ManagedDispatch: () => ok({}),
         strategyModule_local_ManagedDuration: () => 0n,
         strategyModule_local_ManagedCapacity: () => [16n, 16n],
         strategyModule_local_ManagedStart: () => ok(operations),
@@ -1021,7 +1015,7 @@ test('configured row Store selects typed Carrier paths',
       strategyHostManagedProducers: () => [],
       strategyHostManagedInputCount: () => 0,
       strategyHostReleasableManagedProducers: () => [],
-      strategyModule_local_ManagedCarrierDispatch: () => ok(configuration),
+      strategyModule_local_ManagedDispatch: () => ok(configuration),
       strategyModule_local_ManagedDuration: () => 0n,
       strategyModule_local_ManagedCapacity: () => [32n, 16n],
       strategyModule_local_ManagedStart: () => ok({
@@ -1180,7 +1174,7 @@ test('configured row Store keeps Relation file output while snapshot-only storag
     strategyHostManagedProducers: () => [],
     strategyHostManagedInputCount: () => 0,
     strategyHostReleasableManagedProducers: () => [],
-    strategyModule_local_ManagedCarrierDispatch: () => ok(configuration),
+    strategyModule_local_ManagedDispatch: () => ok(configuration),
     strategyModule_local_ManagedUsesProvider: () => true,
     strategyModule_local_ManagedDuration: () => 0n,
     strategyModule_local_ManagedCapacity: () => [32n, 16n],

@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openSqliteDispatchJournal} from
   '../site-node/sqlite-dispatch-journal.mjs';

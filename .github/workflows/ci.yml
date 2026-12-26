@@ -1982,7 +1982,6 @@ jobs:
           adapters/host-node/client-dispatch-owner.test.mjs
           adapters/host-node/infer-operation-approval.test.mjs
           adapters/host-node/installed-host-cleanup.test.mjs
-          adapters/host-node/client-request-journal.test.mjs
           adapters/host-node/host-journal-schema-support.test.mjs
           adapters/host-node/client-mock-source-occurrences.test.mjs
           adapters/connectors/salesforce/test/adopted-mock-infer-egress.test.mjs

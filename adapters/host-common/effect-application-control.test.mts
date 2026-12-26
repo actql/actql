@@ -5,7 +5,7 @@ import type {effectApplicationControl} from './effect-application-control.mjs';
 import {canonicalJson} from './publication-contract-control.fixture.mjs';
 
 const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
 ).href);
 const effect = (runtimeCore(moon) as {effectApplicationControl: ReturnType<typeof effectApplicationControl>})
   .effectApplicationControl;

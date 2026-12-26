@@ -39,7 +39,7 @@ const {localStrategyContribution} = await import(source) as FixtureStrategyModul
 // Keep the original URL inputs that Node coerces at this test import boundary.
 const originalCore = await import((process.env.ACTQL_FINALIZATION_CORE_SOFTWARE
   ? pathToFileURL(process.env.ACTQL_FINALIZATION_CORE_SOFTWARE)
-  : new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url)) as unknown as string);
+  : new URL('../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url)) as unknown as string);
 const ok = (value?: unknown) => ({$tag: 1, _0: value});
 
 function fixture(failedStage: Stage | undefined, {classified = true} = {}) {
@@ -84,7 +84,7 @@ function fixture(failedStage: Stage | undefined, {classified = true} = {}) {
     strategyHostManagedProducers: () => [],
     strategyHostManagedInputCount: () => 0,
     strategyHostReleasableManagedProducers: () => [],
-    strategyModule_local_ManagedCarrierDispatch: () => ok(configuration),
+    strategyModule_local_ManagedDispatch: () => ok(configuration),
     strategyModule_local_ManagedDuration: () => 1n,
     strategyModule_local_ManagedCapacity: () => [0n, 0n],
     strategyModule_local_ManagedStart: () => ok(operations),

@@ -15,7 +15,7 @@ import {createInProcessExecutionSite, executionSiteStatus,
   prepareExecutionSitePolicy} from '../host-common/execution-sites.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import * as portableRuntime from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js';
 
 
 type LocalBindings = Parameters<typeof localStrategyContribution>[0];

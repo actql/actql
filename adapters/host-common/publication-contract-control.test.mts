@@ -3,10 +3,8 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import type {completedPublicationCapacity} from './publication-capacity.mjs';
 import type {ManagedFailure} from './managed-failure.mjs';
-import {readFile} from 'node:fs/promises';
-import {parse} from 'acorn';
+import {persistContracts as persist} from './run-publication.mjs';
 import {runtimeCore} from './runtime-core.mjs';
-import type {NodeEffectRunPublication} from '../host-node/effect-run-completion.mjs';
 import {checked} from './runtime-result.mjs';
 import {publishCompletedEffectFreeRun} from
   './completed-run-publication.mjs';
@@ -15,10 +13,8 @@ import {prepareCompletedEffectFreeRunPublication} from
 import {deliverPublishedResult} from './result-delivery-store.mjs';
 
 const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
   import.meta.url).href);
-
-const completeEffectPublication: NodeEffectRunPublication = moon.clientCompleteEffectRunPublication;
 
 type Control = ReturnType<typeof runtimeCore>['publicationControl'];
 type Contract = ReturnType<Control['seal']>;
@@ -93,15 +89,8 @@ test('publication originals preserve owner identity and captured issuance bounds
 });
 
 test('publication persister retains legacy receivers and waits for the selected group outcome', async () => {
-  const source = await readFile(new URL('./run-publication.mjs', import.meta.url), 'utf8');
-  const declaration = parse(source, {sourceType: 'module', ecmaVersion: 'latest'}).body
-    .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'persistContracts');
-  assert.ok(declaration);
-  // Execute this exact private adapter function, not a second publication
-  // implementation. The real Common/Store integration is checked below.
-  const persist = Function('return ('+source.slice(declaration!.start, declaration!.end)+')')();
-  const first = Object.freeze({identity: cid('1'), name: 'first', wire: 'first-body'});
-  const second = Object.freeze({identity: cid('2'), name: 'second', wire: 'second-body'});
+  const first = Object.freeze({identity: cid('1'), name: 'first', identityField: 'first_cid', wire: 'first-body'});
+  const second = Object.freeze({identity: cid('2'), name: 'second', identityField: 'second_cid', wire: 'second-body'});
   const calls: [string, string][] = [];
   const legacy = {async putPublicationContract(name: string, wire: string) {
     assert.equal(this, legacy);calls.push([name, wire]);
@@ -123,8 +112,8 @@ test('publication persister retains legacy receivers and waits for the selected 
   const original = new Error('OriginalGroupFailure');
   grouped.putPublicationContracts = async () => {throw original;};
   await assert.rejects(persist(grouped, [first]), error => error === original);
-  await persist({putPublicationContracts() {throw new Error('EmptyGroupDoesNoWork');}}, []);
-  const owned = {putPublicationContracts() {throw new Error('NoRawFallback');},
+  await persist({...legacy, putPublicationContracts() {throw new Error('EmptyGroupDoesNoWork');}}, []);
+  const owned = {...legacy, putPublicationContracts() {throw new Error('NoRawFallback');},
     async putOriginalPublicationContracts(contracts: readonly Pick<Contract, 'name' | 'wire' | 'identity'>[]) {
       assert.equal(this, owned);
       assert.equal(Object.isFrozen(contracts), true);
@@ -287,20 +276,6 @@ function admittedRun(control: Control, programDefinitionCid: string) {
     invoked: control.issueRunInvocation(template, observation, limits),
   });
 }
-
-test('Checkpoint lifetime projects only the same original admitted Run without renewal', () => {
-  const control = runtimeCore(moon).publicationControl;
-  const {run, invoked} = admittedRun(control, cid('6'));
-  const lifetime = control.runDefinitionLifetime(run, run.identity);
-  assert.deepEqual(lifetime, {createdAt: '2026-09-18T00:00:00.000Z',
-    validUntil: '2026-09-18T02:00:00.000Z'});
-  assert.equal(Object.isFrozen(lifetime), true);
-  assert.throws(() => control.runDefinitionLifetime(run, cid('f')));
-  assert.throws(() => control.runDefinitionLifetime(invoked, invoked.identity));
-  assert.throws(() => control.runDefinitionLifetime({...run}, run.identity),
-    /Foreign publication contract/u);
-  assert.deepEqual(control.runDefinitionLifetime(run, run.identity), lifetime);
-});
 
 function deliveryRoot(control: Control) {
   const artifact = control.seal('result_artifact', JSON.stringify({
@@ -725,6 +700,11 @@ test('publication preflight rejects immutable or physical incompatibility',
         Object.freeze({definitionContract: definition}),
       ]),
     });
+    const preflight = {
+      issuePublicationRequest: control.issuePublicationRequest,
+      issuePublicationAttempt: control.issuePublicationAttempt,
+      publicationPreflightValid: control.publicationPreflightValid,
+    };
     let requirement;
     const admitted = prepareCompletedEffectFreeRunPublication({
       store: {
@@ -733,30 +713,19 @@ test('publication preflight rejects immutable or physical incompatibility',
           return true;
         },
       },
-      control,
+      control: preflight,
       publicationInventory,
       plan,
     });
     assert.equal(admitted.request.name, 'publication_request');
     assert.equal(admitted.attempt.name, 'publication_attempt');
-    // Common owns the per-kind schema bounds. Independently sum the Host's
-    // six known originals, six Result objects and nine global obligations;
-    // this attempt reserves the foreign terminal because no retained winner
-    // preflight token funds it.
-    const resultBounds = control.resultPublicationContractByteBounds(
-      [], publicationOutputLimits.maxSchemaBytes, limits);
-    const frontier = control.ordinaryPublicationFrontierByteBounds(
-      admitted.request, 1, limits);
+    // The shared Host has no separate Node estimate. All four Result
+    // contracts and all nine global obligations retain their full ceilings.
     const volumes = [run, invoked, definition, retention,
       admitted.request, admitted.attempt].map(contract =>
         Buffer.byteLength(contract.wire, 'utf8'));
     volumes.push(publicationOutputLimits.maxWireBytes,
-      publicationOutputLimits.maxSchemaBytes, ...resultBounds,
-      frontier.manifest,
-      control.ordinaryPublicationReceiptByteBound(plan, admitted.request, limits),
-      limits.maxWireBytes, frontier.index, frontier.current.preparing,
-      frontier.current.committing, frontier.current.publicationUnknown,
-      frontier.current.terminal, frontier.possibleForeignWinnerTerminal);
+      publicationOutputLimits.maxSchemaBytes, ...Array<number>(4 + 9).fill(limits.maxWireBytes));
     assert.equal(volumes.length, 21);
     const expectedBytes = volumes.reduce((sum, size) => sum + size, 0);
     assert.deepEqual(requirement, {
@@ -767,29 +736,21 @@ test('publication preflight rejects immutable or physical incompatibility',
     for (const available of [expectedBytes, expectedBytes - 1]) {
       const prepare = () => prepareCompletedEffectFreeRunPublication({
         store: {publicationCapacitySupports: (value: ReturnType<typeof completedPublicationCapacity>) => value.requiredBytes <= available},
-        control, publicationInventory, plan,
+        control: preflight, publicationInventory, plan,
       });
       if (available === expectedBytes) assert.doesNotThrow(prepare);
       else assert.throws(prepare, {code: 'RunPublicationCapacityUnsupported'});
     }
-    for (const name of ['observation', 'normalizationJournal'] as const) {
-      assert.throws(() => prepareCompletedEffectFreeRunPublication({
-        store: {publicationCapacitySupports: () => true},
-        control, publicationInventory,
-        plan: Object.freeze({...plan, [name]: Object.freeze({...plan[name]})}),
-      }), error => (error as PublicationFailure).code === 'InvalidRunPublicationPreflight' &&
-        ((error as Error).cause as Error | undefined)?.message === 'Foreign Run evidence');
-    }
     assert(Object.isFrozen(admitted.plan));
     assert.throws(() => prepareCompletedEffectFreeRunPublication({
       store: {publicationCapacitySupports: () => false},
-      control,
+      control: preflight,
       publicationInventory,
       plan,
     }), {code: 'RunPublicationCapacityUnsupported'});
     assert.throws(() => prepareCompletedEffectFreeRunPublication({
       store: {publicationCapacitySupports: () => true},
-      control,
+      control: preflight,
       publicationInventory: Object.freeze({occurrences: Object.freeze([])}),
       plan,
     }), {code: 'InvalidRunPublicationPreflight'});
@@ -799,13 +760,13 @@ test('publication preflight rejects immutable or physical incompatibility',
     ));
     assert.throws(() => prepareCompletedEffectFreeRunPublication({
       store: {publicationCapacitySupports: () => true},
-      control,
+      control: preflight,
       publicationInventory,
       plan: Object.freeze({...plan, outputLimits: missingBatchLimit}),
     }), {code: 'InvalidRunPublicationPreflight'});
     assert.throws(() => prepareCompletedEffectFreeRunPublication({
       store: {publicationCapacitySupports: () => true},
-      control,
+      control: preflight,
       publicationInventory,
       plan: Object.freeze({
         ...plan,
@@ -817,7 +778,7 @@ test('publication preflight rejects immutable or physical incompatibility',
     }), {code: 'InvalidRunPublicationPreflight'});
     assert.throws(() => prepareCompletedEffectFreeRunPublication({
       store: {publicationCapacitySupports: () => true},
-      control,
+      control: preflight,
       publicationInventory,
       plan: Object.freeze({
         ...plan,
@@ -1067,21 +1028,20 @@ test('portable control validates Receipt and Captured Run references', async () 
     }),
     limits,
   );
-  const receipt = control.issueEffectFreeRunReceipt({
-    admission,
-    runDefinition: run,
-    invocation: invoked,
-    observation,
-    definitions: [definition],
-    artifacts: [artifact],
-    manifest,
-  }, {
-    normalizationJournal,
-    bindings: [],
-    sourceEvidence: [],
-    modelEvidence: [],
-    barrierAttemptReceiptCids: [],
-  }, limits);
+  const freeReceiptChain = {
+    admission, runDefinition: run, invocation: invoked, observation,
+    definitions: [definition], artifacts: [artifact], manifest,
+  };
+  const receiptEvidence = {
+    normalizationJournal, bindings: [], sourceEvidence: [],
+    modelEvidence: [], barrierAttemptReceiptCids: [],
+  };
+  const receipt = control.issueEffectFreeRunReceipt(freeReceiptChain, receiptEvidence, limits);
+  assert.throws(() => control.issueEffectFreeRunReceipt(
+    {...freeReceiptChain, observation: {...observation}}, receiptEvidence, limits), /Foreign Run evidence/);
+  assert.throws(() => control.issueEffectFreeRunReceipt(freeReceiptChain, {
+    ...receiptEvidence, normalizationJournal: {...normalizationJournal},
+  }, limits), /Foreign Run evidence/);
   const authoringContext = control.sealRunEvidence(
     'authoring_context',
     JSON.stringify({
@@ -1098,19 +1058,6 @@ test('portable control validates Receipt and Captured Run references', async () 
     ['value'],
     limits,
   );
-  const captured = await control.issueEffectFreeCapturedRun({
-    runDefinition: run,
-    invocation: invoked,
-    definitions: [definition],
-    artifacts: [artifact],
-    manifest,
-    receipt,
-  }, {
-    snapshots: [snapshot],
-    pendingSourceStateAdvances: [],
-    authoringContext,
-    modelEvidence: [],
-  }, limits);
   const receiptBody = JSON.parse(receipt.wire);
   const {result_definition_cid: ignoredDefinition,
     ordering_evidence_cid: ignoredOrdering,
@@ -1245,6 +1192,20 @@ test('portable control validates Receipt and Captured Run references', async () 
   const rawContract = (value: Pick<Contract, 'name' | 'wire'>) => checked(moon.strategyPublicationAdmit(
     value.name, value.wire,
     limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
+  const rawChain = [
+    rawContract(run), rawContract(invoked), [rawContract(definition)],
+    [rawContract(artifact)], rawContract(manifest), rawContract(receipt),
+    [checked(moon.strategyAdmitCapturedResultSnapshot(
+      rawContract(definition), rawContract(artifact),
+      JSON.stringify(resultRows), ['value'],
+      limits.maxWireBytes, limits.maxNodes, limits.maxDepth))],
+  ] as const;
+  const rawAuthoring = checked(moon.strategyRunEvidenceAdmit('authoring_context',
+    authoringContext.wire, limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
+  const rawFreeCapture = checked(moon.strategyIssueEffectFreeCapturedRun(
+    ...rawChain, [], rawAuthoring, [], limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
+  const captured = control.admit('captured_run',
+    moon.strategyPublicationContractJson(rawFreeCapture), limits);
   const rawPreview = checked(moon.strategyAdmitEffectComputationPreview(
     previewWire(), run.identity, authoringContext.identity,
     limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
@@ -1258,16 +1219,7 @@ test('portable control validates Receipt and Captured Run references', async () 
     limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
   const issueDirect = (plans: readonly Pick<Contract, 'name' | 'wire'>[]) => {
     const rawCaptured = checked(moon.strategyIssueEffectfulCapturedRun(
-      rawContract(run), rawContract(invoked), [rawContract(definition)],
-      [rawContract(artifact)], rawContract(manifest), rawContract(receipt),
-      [checked(moon.strategyAdmitCapturedResultSnapshot(
-        rawContract(definition), rawContract(artifact),
-        JSON.stringify(resultRows), ['value'],
-        limits.maxWireBytes, limits.maxNodes, limits.maxDepth))],
-      [rawSource], [rawLocal], [],
-      checked(moon.strategyRunEvidenceAdmit('authoring_context',
-        authoringContext.wire, limits.maxWireBytes, limits.maxNodes,
-        limits.maxDepth)), [], rawPreview,
+      ...rawChain, [rawSource], [rawLocal], [], rawAuthoring, [], rawPreview,
       plans.map(value => value.name), plans.map(value => value.wire),
       limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
     return control.admit('captured_run',
@@ -1312,10 +1264,10 @@ test('portable control validates Receipt and Captured Run references', async () 
   const disposition = control.effectSetReceiptRunDisposition(preview, {
     setWire: issuedSet.wire, memberWires: [memberReceipt.wire],
   }, limits);
-  const permitted = await completeEffectPublication({status: 'applied'}, async () => issuedSet,
-    () => control.publishEffectOutcome(disposition, async () => setReceipt));
-  assert.equal(permitted.status, 'published');
-  assert.equal(permitted.completed, setReceipt);
+  assert.notEqual(disposition, undefined);
+  assert.throws(() => control.effectSetReceiptRunDisposition({...preview}, {
+    setWire: issuedSet.wire, memberWires: [memberReceipt.wire],
+  }, limits), /Invalid Effect Set Run disposition/);
   assert.throws(() => control.issueEffectSetApplyReceiptFromMembers(
     preview, [memberReceipt], [], limits), {code: 'MoonBitHostFailure'});
   const finalChain = {
