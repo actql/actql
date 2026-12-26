@@ -79,7 +79,9 @@ test "Run append supplier projects fixed issued CAS and initial Run flags only" 
   )
   assert_eq(revision, 17L)
   assert_eq(count, b"1")
-  let (issued, insert) = plan.mutations()
+  let (control, scoped) = plan.admission_writes()
+  let issued = control.physical()
+  let insert = scoped.physical()
   assert_eq(
     (issued.target.namespace_name, issued.target.key),
     ("client_run_custody", "issued"),

@@ -1345,11 +1345,12 @@ fn NativeClientRunJournal::bind_run_locked(
     Err(@host.Encoding) => return Err(Encoding)
     Err(@host.CapacityExceeded) => return Err(CapacityExceeded)
   }
-  let (issued, run) = append.mutations()
+  let (issued, run) = append.admission_writes()
   let revision = match
-    apply_client_journal_mutation(self.database, issued, operations) {
+    apply_client_journal_mutation(self.database, issued.physical(), operations) {
     Ok(_) =>
-      match apply_client_journal_mutation(self.database, run, operations) {
+      match
+        apply_client_journal_mutation(self.database, run.physical(), operations) {
         Ok(value) => value
         Err(@sqlite.Collision) =>
           return Err(

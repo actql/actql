@@ -117,9 +117,12 @@ pub fn ClientEffectRunJournalAppend::write_plan(
     by_definition.body == self.locator.1 else {
     return None
   }
-  let (issued, run) = self.run.mutations()
+  let (issued, run) = self.run.admission_writes()
   let mutations : Array[ClientJournalPhysicalMutation] = [
-    issued, run, by_id, by_definition,
+    issued.physical(),
+    run.physical(),
+    by_id,
+    by_definition,
   ]
   for (key, body) in self.material_chunks {
     mutations.push({

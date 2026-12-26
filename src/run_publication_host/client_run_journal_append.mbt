@@ -59,18 +59,42 @@ fn ClientRunJournalAppend::issued_mutation(
 }
 
 ///|
-/// The original admitted issuance CAS and Run insert. Only the current
-/// physical Write can apply these rows and report the commit outcome.
-pub fn ClientRunJournalAppend::mutations(
+/// The Control half of admission can only advance the existing issuance row.
+pub struct ClientRunAdmissionControlWrite(ClientJournalPhysicalMutation)
+
+///|
+/// The Run half of admission belongs to the scope selected by the request.
+pub struct ClientRunAdmissionScopedWrite(ClientJournalPhysicalMutation)
+
+///|
+pub fn ClientRunAdmissionControlWrite::physical(
+  self : Self,
+) -> ClientJournalPhysicalMutation {
+  let ClientRunAdmissionControlWrite(mutation) = self
+  mutation
+}
+
+///|
+pub fn ClientRunAdmissionScopedWrite::physical(
+  self : Self,
+) -> ClientJournalPhysicalMutation {
+  let ClientRunAdmissionScopedWrite(mutation) = self
+  mutation
+}
+
+///|
+/// Lend the Control and Run writes together. The physical adapter applies
+/// both under one current transaction and owns its COMMIT observation.
+pub fn ClientRunJournalAppend::admission_writes(
   self : ClientRunJournalAppend,
-) -> (ClientJournalPhysicalMutation, ClientJournalPhysicalMutation) {
+) -> (ClientRunAdmissionControlWrite, ClientRunAdmissionScopedWrite) {
   (
-    self.issued_mutation(),
-    {
+    ClientRunAdmissionControlWrite(self.issued_mutation()),
+    ClientRunAdmissionScopedWrite({
       target: { namespace_name: "client_runs", key: self.key, },
       expected_revision: None,
       body: self.body,
-    },
+    }),
   )
 }
 
@@ -266,8 +290,8 @@ pub fn[E] ClientCapturedTaskFirstRunRows::visit_mutations(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let (issued, run) = self.run.mutations()
-  for mutation in [issued, run, self.ready] {
+  let (issued, run) = self.run.admission_writes()
+  for mutation in [issued.physical(), run.physical(), self.ready] {
     match visit(mutation) {
       Ok(_) => ()
       Err(issue) => return Err(issue)

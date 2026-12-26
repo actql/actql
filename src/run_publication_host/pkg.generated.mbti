@@ -9603,6 +9603,12 @@ pub(all) struct ClientRetainedTransferReceipt {
   destination_use_id : String
 }
 
+pub struct ClientRunAdmissionControlWrite(ClientJournalPhysicalMutation)
+pub fn ClientRunAdmissionControlWrite::physical(Self) -> ClientJournalPhysicalMutation
+
+pub struct ClientRunAdmissionScopedWrite(ClientJournalPhysicalMutation)
+pub fn ClientRunAdmissionScopedWrite::physical(Self) -> ClientJournalPhysicalMutation
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientRunBindingIssue {
   ChangedIntent
@@ -9665,7 +9671,7 @@ pub struct ClientRunJournalAppend {
   issued_revision : Int64
   issued_body : Bytes
 }
-pub fn ClientRunJournalAppend::mutations(Self) -> (ClientJournalPhysicalMutation, ClientJournalPhysicalMutation)
+pub fn ClientRunJournalAppend::admission_writes(Self) -> (ClientRunAdmissionControlWrite, ClientRunAdmissionScopedWrite)
 
 pub(all) enum ClientRunJournalAppendIssue[E] {
   Observation(E)
