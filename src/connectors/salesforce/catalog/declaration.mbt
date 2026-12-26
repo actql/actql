@@ -5,7 +5,7 @@
 pub struct SalesforceImplementation {
   connector_revision : String
   scan_read : Bool
-  exact_int_prefilter : Bool
+  comparison_prefilter : Bool
   create : Bool
   update_by_id : Bool
   upsert_by_external_id : Bool
@@ -20,7 +20,7 @@ pub fn salesforce_implementation(
       Some({
         connector_revision,
         scan_read: true,
-        exact_int_prefilter: true,
+        comparison_prefilter: true,
         create: true,
         update_by_id: true,
         upsert_by_external_id: true,
@@ -525,7 +525,7 @@ fn generate_owned_static_declaration(
       // Read side: one SourceView of the exactly typed fields.
       let fields : Array[(String, Json)] = []
       let field_names = []
-      let mut supports_integer_filter = false
+      let mut supports_filter = false
       for field in resource.fields {
         let components = compound_read_components(field, resource.fields).unwrap_or([],
         )
@@ -535,8 +535,8 @@ fn generate_owned_static_declaration(
             field_names.push(field.name)
             if field.nullability_confirmed &&
               !field.nullable &&
-              integer_comparison_capability(field).enabled() {
-              supports_integer_filter = true
+              read_filter_supported(field) {
+              supports_filter = true
             }
           }
           None =>
@@ -587,9 +587,9 @@ fn generate_owned_static_declaration(
           ]),
         )
         // The selected implementation can only filter over a described,
-        // nonnullable, filterable integer field.
-        let operations = if implementation.exact_int_prefilter &&
-          supports_integer_filter {
+        // nonnullable, filterable integer or Boolean field.
+        let operations = if implementation.comparison_prefilter &&
+          supports_filter {
           ["filter", "projection"]
         } else {
           ["projection"]

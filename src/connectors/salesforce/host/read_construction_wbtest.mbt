@@ -153,9 +153,9 @@ test "query decimal precision includes its inclusive upper endpoint" {
 }
 
 ///|
-fn salesforce_checked_integer_fixture(predicate : String) -> @lower.Expression {
+fn salesforce_checked_filter_fixture(predicate : String) -> @lower.Expression {
   let pipeline_source =
-    #|[{"values":{"schema":{"Score__c":{"type":"number","nullable":false},"Gate__c":{"type":"number","nullable":false}},"rows":[]},"as":"accounts"},{"filter":
+    #|[{"values":{"schema":{"Score__c":{"type":"number","nullable":false},"Gate__c":{"type":"number","nullable":false},"Active__c":{"type":"boolean","nullable":false}},"rows":[]},"as":"accounts"},{"filter":
   let pipeline_source = pipeline_source + predicate + "}]"
   let tree = @decode.admit(
     @source.parse_json(pipeline_source, {
@@ -233,7 +233,7 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
   let resource = "Account"
   let describe = @utf8.encode(
     (
-      #|{"name":"Account","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true},{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"id","nillable":false}]}
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true},{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"id","nillable":false},{"name":"Active__c","type":"boolean","nillable":false,"filterable":true}]}
     ),
   )
   let sync = @catalog.begin_named_catalog_sync([resource]).unwrap()
@@ -279,7 +279,7 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
   ).unwrap()
   let live = @utf8.encode(
     (
-      #|{"name":"Account","queryable":true,"fields":[{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"id","nillable":false},{"name":"Score__c","type":"int","nillable":false,"filterable":true}]}
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Gate__c","type":"int","nillable":false,"filterable":false},{"name":"Id","type":"id","nillable":false},{"name":"Active__c","type":"boolean","nillable":false,"filterable":true},{"name":"Score__c","type":"int","nillable":false,"filterable":true}]}
     ),
   )
   let broad = @catalog.prepare_adopted_read_projection(
@@ -290,12 +290,11 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
     describe_limits,
     128,
   ).unwrap()
-  let candidate = salesforce_checked_integer_fixture(
+  let candidate = salesforce_checked_filter_fixture(
     (
       #|{"gt":[{"field":"Score__c"},{"literal":4}]}
     ),
   )
-  assert_true(integer_comparison(candidate) is Some(("Score__c", Greater, 4)))
   assert_true(
     @catalog.with_exact_int_comparison(broad, "Score__c", Greater, 4) is Some(_),
   )
@@ -438,16 +437,35 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
     )
     is Err(ForeignSource),
   )
-  let exact = salesforce_checked_integer_fixture(
+  let exact = salesforce_checked_filter_fixture(
     (
       #|{"and":[{"gte":[{"field":"Score__c"},{"literal":4}]},{"lt":[{"field":"Score__c"},{"literal":8}]}]}
     ),
   )
-  let (sent, decision) = salesforce_integer_prefilter(checked, exact).unwrap()
+  let (sent, decision) = salesforce_prefilter(checked, exact).unwrap()
   assert_eq(decision, @environment.Exact)
   assert_eq(
     @catalog.read_projection_soql(sent),
     "SELECT Score__c,Gate__c FROM Account WHERE Score__c >= 4 AND Score__c < 8",
+  )
+  let with_boolean = @catalog.prepare_adopted_read_projection(
+    declared,
+    resource,
+    ["Score__c", "Active__c"],
+    live,
+    describe_limits,
+    128,
+  ).unwrap()
+  let active = salesforce_checked_filter_fixture(
+    (
+      #|{"and":[{"eq":[{"field":"Active__c"},{"literal":false}]},{"gte":[{"field":"Score__c"},{"literal":4}]}]}
+    ),
+  )
+  let (sent, decision) = salesforce_prefilter(with_boolean, active).unwrap()
+  assert_eq(decision, @environment.Exact)
+  assert_eq(
+    @catalog.read_projection_soql(sent),
+    "SELECT Score__c,Active__c FROM Account WHERE Active__c = false AND Score__c >= 4",
   )
   let changed = @utf8.encode(
     (
@@ -498,25 +516,23 @@ test "one live Salesforce Describe must match the adopted fields before SOQL" {
       binding.dispatch_request_cid,
     ),
   )
-  let partial = salesforce_checked_integer_fixture(
+  let partial = salesforce_checked_filter_fixture(
     (
       #|{"and":[{"gte":[{"field":"Score__c"},{"literal":4}]},{"lt":[{"field":"Gate__c"},{"literal":5}]}]}
     ),
   )
-  let (sent, decision) = salesforce_integer_prefilter(checked, partial).unwrap()
+  let (sent, decision) = salesforce_prefilter(checked, partial).unwrap()
   assert_eq(decision, @environment.Prefilter)
   assert_eq(
     @catalog.read_projection_soql(sent),
     "SELECT Score__c,Gate__c FROM Account WHERE Score__c >= 4",
   )
-  let dangerous = salesforce_checked_integer_fixture(
+  let dangerous = salesforce_checked_filter_fixture(
     (
       #|{"and":[{"gte":[{"field":"Score__c"},{"literal":4}]},{"gt":[{"divide":[{"literal":1},{"field":"Gate__c"}]},{"literal":0}]}]}
     ),
   )
-  assert_true(
-    salesforce_integer_prefilter(checked, dangerous) is Err(SemanticMismatch),
-  )
+  assert_true(salesforce_prefilter(checked, dangerous) is Err(SemanticMismatch))
   assert_eq(
     @catalog.read_projection_soql(checked),
     "SELECT Score__c,Gate__c FROM Account",

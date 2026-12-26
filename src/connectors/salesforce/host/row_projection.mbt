@@ -16,72 +16,42 @@ struct SalesforceReadPreparation {
 }
 
 ///|
-/// An integer comparison over a nonnullable admitted Number has no local
-/// scalar failure. A provider can omit the comparison if its Catalog does
-/// not prove filter support and the original predicate still runs locally.
-fn integer_comparison(
-  expression : @lower.Expression,
-) -> (String, @catalog.ExactIntComparison, Int32)? {
-  guard @lower.expression_body(expression)
-    is @lower.Binary(operator, left, right) &&
-    @lower.expression_body(left)
-    is @lower.Field(_, @relation.InputField(@schema.Unqualified(name))) &&
-    @lower.expression_contract(left).shape is @contract.Number &&
-    !@lower.expression_contract(left).nullable &&
-    @lower.expression_body(right) is @lower.Literal(value) &&
-    value.value is @admitted.Number(number) else {
-    return None
-  }
-  let threshold = number.to_int()
-  if threshold.to_double() != number {
-    return None
-  }
-  let comparison = match operator {
-    @lower.Equal => @catalog.ExactIntComparison::Equal
-    @lower.Less => @catalog.ExactIntComparison::Less
-    @lower.LessEqual => @catalog.ExactIntComparison::LessEqual
-    @lower.Greater => @catalog.ExactIntComparison::Greater
-    @lower.GreaterEqual => @catalog.ExactIntComparison::GreaterEqual
-    _ => return None
-  }
-  Some((name, comparison, threshold))
-}
-
-///|
-fn checked_integer_comparisons(
-  expression : @lower.Expression,
-) -> Result[
-  Array[(String, @catalog.ExactIntComparison, Int32)],
-  @environment.PushdownResidualReason,
-] {
-  let comparisons = []
-  let pending = [expression]
-  while pending.pop() is Some(term) {
-    if @lower.expression_body(term) is @lower.Many(And, terms) {
-      for index = terms.length() - 1; index >= 0; index = index - 1 {
-        pending.push(terms[index])
-      }
-    } else if integer_comparison(term) is Some(comparison) {
-      comparisons.push(comparison)
-    } else {
-      // A false prefilter may otherwise hide an error in a later operand.
-      return Err(SemanticMismatch)
-    }
-  }
-  Ok(comparisons)
-}
-
-///|
-fn salesforce_integer_prefilter(
+fn salesforce_prefilter(
   plan : @catalog.ReadProjection,
   expression : @lower.Expression,
 ) -> Result[
   (@catalog.ReadProjection, @environment.PushdownDecision),
   @environment.PushdownResidualReason,
 ] {
-  checked_integer_comparisons(expression).bind(comparisons => {
-    @catalog.with_int_comparison_prefilter(plan, comparisons[:])
-  })
+  let comparisons : Array[@catalog.ReadComparison] = []
+  @planning.visit_checked_source_filter(
+    expression,
+    @environment.SemanticMismatch,
+    (name, operator, shape, literal) => {
+      let comparison = match (shape, literal, operator) {
+        (@contract.Boolean, @admitted.Boolean(value), @lower.Equal) =>
+          @catalog.BooleanEquals(name, value)
+        (@contract.Number, @admitted.Number(number), _) => {
+          let threshold = number.to_int()
+          guard threshold.to_double() == number else {
+            return Err(SemanticMismatch)
+          }
+          let comparison = match operator {
+            @lower.Equal => @catalog.ExactIntComparison::Equal
+            @lower.Less => @catalog.ExactIntComparison::Less
+            @lower.LessEqual => @catalog.ExactIntComparison::LessEqual
+            @lower.Greater => @catalog.ExactIntComparison::Greater
+            @lower.GreaterEqual => @catalog.ExactIntComparison::GreaterEqual
+            _ => return Err(SemanticMismatch)
+          }
+          @catalog.IntComparison(name, comparison, threshold)
+        }
+        _ => return Err(SemanticMismatch)
+      }
+      comparisons.push(comparison)
+      Ok(())
+    },
+  ).bind(_ => @catalog.with_comparison_prefilter(plan, comparisons[:]))
 }
 
 ///|
@@ -98,8 +68,7 @@ fn salesforce_provider_projection(
     @planning.FilterExpression(expression),
     requirement => {
       match requirement {
-        FilterExpression(original) =>
-          salesforce_integer_prefilter(plan, original)
+        FilterExpression(original) => salesforce_prefilter(plan, original)
         _ => Err(ImplementationUnavailable)
       }
     },

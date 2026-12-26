@@ -41,6 +41,12 @@ pub(all) enum ExactIntComparison {
 }
 
 ///|
+pub(all) enum ReadComparison {
+  IntComparison(String, ExactIntComparison, Int32)
+  BooleanEquals(String, Bool)
+}
+
+///|
 /// Only wire forms with an exact, lossless ActQL value admission are
 /// enabled. A `datetime` is admitted after its one documented UTC spelling
 /// (`+0000`) is written with `Z`, and Number, Currency and Percent as `decimal(P,S)`
@@ -230,28 +236,39 @@ pub fn with_exact_int_comparison(
   threshold : Int32,
 ) -> ReadProjection? {
   match
-    with_int_comparison_prefilter(plan, [(field_name, operator, threshold)][:]) {
+    with_comparison_prefilter(
+      plan,
+      [IntComparison(field_name, operator, threshold)][:],
+    ) {
     Ok((candidate, _)) => Some(candidate)
     Err(_) => None
   }
 }
 
 ///|
-fn integer_comparison_capability(field : FieldMetadata) -> FieldCapability {
-  if field.native_type == "int" {
-    field.filterable
-  } else {
-    Unsupported
-  }
+fn read_filter_supported(field : FieldMetadata) -> Bool {
+  field.filterable.enabled() &&
+  (field.native_type == "int" || field.native_type == "boolean")
 }
 
 ///|
-fn int_comparison_clause(
+fn comparison_clause(
   plan : ReadProjection,
-  field_name : String,
-  operator : ExactIntComparison,
-  threshold : Int32,
+  comparison : ReadComparison,
 ) -> Result[String, @environment.PushdownResidualReason] {
+  let (field_name, native_type, suffix) = match comparison {
+    IntComparison(field, operator, threshold) => {
+      let symbol = match operator {
+        Equal => " = "
+        Less => " < "
+        LessEqual => " <= "
+        Greater => " > "
+        GreaterEqual => " >= "
+      }
+      (field, "int", symbol + threshold.to_string())
+    }
+    BooleanEquals(field, value) => (field, "boolean", " = " + value.to_string())
+  }
   let selected = for field in plan.fields {
     if field.name == field_name {
       break Some(field)
@@ -262,27 +279,22 @@ fn int_comparison_clause(
   guard selected is Some(field) else {
     return Err(ColumnCapabilityUnknown(field_name))
   }
-  match integer_comparison_capability(field) {
-    Unobserved => return Err(ColumnCapabilityUnknown(field_name))
-    Unsupported => return Err(ColumnCapabilityUnsupported(field_name))
-    Supported => ()
+  if field.native_type != native_type {
+    return Err(ColumnCapabilityUnsupported(field_name))
   }
-  let symbol = match operator {
-    Equal => " = "
-    Less => " < "
-    LessEqual => " <= "
-    Greater => " > "
-    GreaterEqual => " >= "
+  match field.filterable {
+    Unobserved => Err(ColumnCapabilityUnknown(field_name))
+    Unsupported => Err(ColumnCapabilityUnsupported(field_name))
+    Supported => Ok(field.name + suffix)
   }
-  Ok(field.name + symbol + threshold.to_string())
 }
 
 ///|
 /// The caller has proved that every comparison can be evaluated on a checked
 /// row without a scalar failure. Unproved provider comparisons stay local.
-pub fn with_int_comparison_prefilter(
+pub fn with_comparison_prefilter(
   plan : ReadProjection,
-  comparisons : ArrayView[(String, ExactIntComparison, Int32)],
+  comparisons : ArrayView[ReadComparison],
 ) -> Result[
   (ReadProjection, @environment.PushdownDecision),
   @environment.PushdownResidualReason,
@@ -296,8 +308,7 @@ pub fn with_int_comparison_prefilter(
   let mut sent = false
   let mut residual = None
   for comparison in comparisons {
-    let (field, operator, threshold) = comparison
-    match int_comparison_clause(plan, field, operator, threshold) {
+    match comparison_clause(plan, comparison) {
       Err(reason) => if residual is None { residual = Some(reason) }
       Ok(clause) => {
         let conjunction = if sent { " AND " } else { " WHERE " }

@@ -14,6 +14,8 @@ import {
   "actql/actql/pipeline_typing",
   "actql/actql/relation_schema",
   "actql/actql/sourceview_resolution",
+  "actql/actql/value_admission",
+  "actql/actql/value_contract",
 }
 
 // Values
@@ -180,6 +182,8 @@ pub fn source_sql_filter_operations() -> Array[@check_environment.PushdownOperat
 pub fn[I, A, R] verify_query_evidence_captured(QueryEvidenceCaptured[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R) -> Result[Unit, QueryEvidenceCustodyIssue]
 
 pub fn[I, A, R] verify_query_evidence_issued(QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R) -> Result[Unit, QueryEvidenceCustodyIssue]
+
+pub fn[E] visit_checked_source_filter(@lowering_relation.Expression, E, (String, @lowering_relation.BinaryOperator, @value_contract.Shape, @value_admission.Value) -> Result[Unit, E]) -> Result[Unit, E]
 
 // Errors
 

@@ -109,7 +109,7 @@ token or JWT configuration works there as on a Local Host.
 | Operation | Installed Source behavior |
 | --- | --- |
 | Projection | The SOQL `SELECT` includes the fields required by the read. |
-| `WHERE` | A leading filter can send `=`, `<`, `<=`, `>` or `>=` comparisons of non-nullable Salesforce `int` fields to 32-bit integer literals, including conjunctions. The Source declaration and Describe metadata must permit the field and operation. The Host evaluates the remaining condition. |
+| `WHERE` | A leading filter can send `=`, `<`, `<=`, `>` or `>=` comparisons of non-nullable Salesforce `int` fields to 32-bit integer literals and equality of non-nullable Boolean fields, including conjunctions. The Source declaration and Describe metadata must permit the field and operation. The Host evaluates the remaining condition. |
 | ○ `ORDER BY`, `LIMIT` pushdown | Program ordering and limits are evaluated on the Host. |
 | Aggregates, joins | Evaluated on the Host. |
 

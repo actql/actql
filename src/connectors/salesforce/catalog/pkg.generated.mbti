@@ -350,11 +350,11 @@ pub fn target_preview_row_target_wire(TargetPreviewRow) -> String
 
 pub fn valid_api_name(String) -> Bool
 
+pub fn with_comparison_prefilter(ReadProjection, ArrayView[ReadComparison]) -> Result[(ReadProjection, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason]
+
 pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32) -> ReadProjection?
 
 pub fn with_id_order(ReadProjection) -> ReadProjection?
-
-pub fn with_int_comparison_prefilter(ReadProjection, ArrayView[(String, ExactIntComparison, Int32)]) -> Result[(ReadProjection, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason]
 
 pub fn with_row_limit(ReadProjection, Int32) -> ReadProjection?
 
@@ -844,6 +844,11 @@ pub(all) struct QueryValueViolation {
   kind : String
 }
 
+pub(all) enum ReadComparison {
+  IntComparison(String, ExactIntComparison, Int32)
+  BooleanEquals(String, Bool)
+}
+
 pub struct ReadProjection {
   observation_cid : String?
   binding : CatalogExecutionBinding
@@ -969,7 +974,7 @@ pub(all) struct SalesforceHttpScope {
 pub struct SalesforceImplementation {
   connector_revision : String
   scan_read : Bool
-  exact_int_prefilter : Bool
+  comparison_prefilter : Bool
   create : Bool
   update_by_id : Bool
   upsert_by_external_id : Bool

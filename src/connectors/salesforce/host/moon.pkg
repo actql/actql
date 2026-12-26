@@ -18,7 +18,6 @@ import {
   "actql/actql/value_contract" @contract,
   "actql/actql/sourceview_resolution" @sourcequery,
   "actql/actql/pipeline_typing" @pipeline,
-  "actql/actql/relation_typing" @relation,
   "actql/actql/value_admission" @admitted,
   "actql/actql/encode_core" @encode,
   "actql/actql/decode_shape" @shape,
