@@ -1,22 +1,21 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import {publishSource} from '@actql/local-node';
 import {open} from '../../../../packages/node/index.mjs';
 import {getSubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {scaffoldProject} from '../../../../packages/native-cli/lib/project-scaffold.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
-import {describeSalesforceGeneration} from '../host/salesforce-publication.mjs';
+import {salesforceReadProfile} from './adopted-salesforce-source-adoption.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 
 const source = 'SELECT Id, Name, External_Key__c FROM crm.records ORDER BY Id';
-type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
 type SeedRecord = {Id: string; Name: string; External_Key__c: string};
 type InitializationRefusal = Error & {code?: string; cause?: {code?: string};
   cleanupHandle?: {retry(): Promise<{pending: boolean}>}};
@@ -40,18 +39,28 @@ function seedStatus(stateDir: string) {
 }
 
 test('public Node Mock reads a published Salesforce Catalog and reopens the seed-backed Result offline', async t => {
-  const provider = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon: salesforceMoon as typeof salesforceMoon & FixtureOptions['salesforceMoon'],
-    runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
-  const {generation} = await describeSalesforceGeneration({site: provider.site,
-    connectorId: 'crm-main', resources: ['Test_Record__c']});
-  const {generation: secondGeneration} = await describeSalesforceGeneration({site: provider.site,
-    connectorId: 'crm-secondary', resources: ['Test_Record__c']});
-  const providerRequests = provider.seen.length;
-  provider.site.close();
-
+  const provider = await openSalesforceEffectSiteFixture(t, {});
   const originalDirectory = process.cwd();
   const root = await mkdtemp(join(tmpdir(), 'actql-salesforce-mock-project-'));
+  const publish = async (connectorId: string) => {
+    const sourceProfilePath = join(root, connectorId + '.json');
+    const publicationPath = join(root, connectorId + '-publication.json');
+    const accountConfigurationWire = JSON.stringify({
+      version: 'actql-execution-account-config/0.1',
+      account_id: 'mock-source-publication',
+      entries: [{entry_id: 'read-catalog', outcome: 'allow', exclusions: [],
+        principal: {any_of: [userInfo().username]}, connection: {any_of: [`salesforce:${provider.orgId}`]},
+        resource: {any_of: ['Test_Record__c']}, operation: {any_of: ['read']}}],
+    });
+    await writeFile(sourceProfilePath, JSON.stringify({
+      version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile, connectorId,
+      siteProfilePath: provider.profilePath, publicationPath, resources: ['Test_Record__c'],
+      accountConfigurationWire,
+    }));
+    await publishSource({directory: join(root, 'publication-state'), sourceProfilePath,
+      resolveSourceSecret: async () => 'test-only-secret'});
+    return JSON.parse(await readFile(publicationPath, 'utf8')) as Record<string, unknown>;
+  };
   const project = join(root, 'project');
   const stateDir = join(project, '.actql');
   const seedFile = join(project, 'seed.json');
@@ -61,6 +70,10 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
   const initial = [{Id: 'a00000000000002', Name: 'From the Mock seed', External_Key__c: 'mock-original'}];
   let client: Awaited<ReturnType<typeof open>> | undefined;
   try {
+    const generation = await publish('crm-main');
+    const secondGeneration = await publish('crm-secondary');
+    const providerRequests = provider.seen.length;
+    assert.equal(await provider.close(), undefined);
     scaffoldProject(project);
     const projectConfig = {version: 'actql-config/0.1', connectors: './connectors.json',
       model_tasks: './model-tasks.json', state_dir: './.actql'};
