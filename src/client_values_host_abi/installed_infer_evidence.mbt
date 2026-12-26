@@ -145,6 +145,11 @@ async fn InstalledEvaluation::record_publication(
 }
 
 ///|
+// Node can identify a Proxy without triggering its prototype or descriptor traps.
+extern "js" fn evaluation_is_proxy(value : InstalledLocalOptions) -> Bool =
+  #| value => process.getBuiltinModule('node:util').types.isProxy(value)
+
+///|
 extern "js" fn evaluation_status(
   value : InstalledLocalOptions,
 ) -> InstalledLocalOptions =
@@ -164,6 +169,7 @@ async fn InstalledEvaluation::capture_item(
   }
   let complete = try {
     let answer = invoke_evaluation(self.capture, binding.stringify()).wait()
+    !evaluation_is_proxy(answer) &&
     installed_local_option_is_record(answer) &&
     installed_local_option_text(evaluation_status(answer)) == "complete"
   } catch {
