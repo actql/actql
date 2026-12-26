@@ -2206,26 +2206,25 @@ async fn run_installed_local_submission(
           physical.site,
         )
         let refusal = match prepared {
-          Err(Preparation(Request(CheckOutcome(_)))) if submission.parent
-            is Some(parent) &&
-            @client.original_source_free_projection_collision(parent) =>
-            Some((@host.client_authored_query_input_problem, "invalid_input"))
-          Err(Preparation(Request(CheckOutcome(_)))) if context.source.bind(source => {
-              source.https_site()
+          Err(Preparation(issue)) =>
+            issue.confirmed_problem(context, checked_input_visible=() => {
+              guard submission.parent is Some(parent) else { return false }
+              let site_visible = if context.source.bind(source => {
+                  source.https_site()
+                })
+                is Some(_) {
+                physical.site.map(site => {
+                  policy.site_diagnostic_visibility(
+                    journal,
+                    publication,
+                    site.describe,
+                  )
+                })
+              } else {
+                None
+              }
+              @client.original_checked_input_visible(parent, site_visible)
             })
-            is Some(_) &&
-            physical.site is Some(site) &&
-            submission.parent is Some(parent) &&
-            @client.original_source_field_refusal_visible(
-              parent,
-              policy.site_diagnostic_visibility(
-                journal,
-                publication,
-                site.describe,
-              ),
-            ) =>
-            Some((@host.client_authored_query_input_problem, "invalid_input"))
-          Err(Preparation(issue)) => issue.confirmed_problem(context)
           _ => None
         }
         // Authored diagnostics use the same visibility as ordinary Check.

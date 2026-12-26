@@ -1262,15 +1262,13 @@ pub fn open_source_free_local_retained_host_on_ledger(@run_publication_host.Prep
 
 pub fn open_source_free_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Int32, Int32, () -> Bool, drive_task? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> Result[Unit, LocalValuesExecutionIssue])?, cleanup_ready? : (() -> Bool)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
+pub fn[I] original_checked_input_visible(ClientRequestPreparation[I], ((String, String, String, String) -> Bool)?) -> Bool
+
 pub fn[I] original_effect_run_explanation_facets(ClientRequestEffectRunExplanation[I], @run_publication.PublicationContract) -> Result[ClientRequestEffectRunExplanationFacets, ClientRequestStaticContextIssue]
 
 pub fn[I] original_failed_query_documents(ClientRequestPreparation[I], I, String) -> LocalBoundQueryDocuments?
 
 pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedResultOccurrence, Int32, Int32, Int32) -> (Int64, Int64)?
-
-pub fn[I] original_source_field_refusal_visible(ClientRequestPreparation[I], (String, String, String, String) -> Bool) -> Bool
-
-pub fn[I] original_source_free_projection_collision(ClientRequestPreparation[I]) -> Bool
 
 pub fn[I] parse_request_query_syntax(ClientRequestPreparation[I], I, String, @source_frontend.Format, source_path? : String, lexical_work? : Int32?) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
 

@@ -69,45 +69,31 @@ pub fn[I] original_failed_query_documents(
 }
 
 ///|
-/// The original structured Check can expose this authored collision without
-/// borrowing a Source audience or reading any of the graph's values.
-pub fn[I] original_source_free_projection_collision(
+/// An original rejected Program can disclose an authored input problem
+/// through its own inputs or the retained audience of its selected views.
+pub fn[I] original_checked_input_visible(
   owner : ClientRequestPreparation[I],
-) -> Bool {
-  owner.phase == ProgramCheck &&
-  owner.query_syntax is None &&
-  owner.program_check is Some(check) &&
-  check.check_outcome is Some(@checked.Rejected(diagnostic)) &&
-  @checked.diagnostic_cause(diagnostic)
-  is Source(
-    SourceView(
-      Program(
-        Program(Pipeline(_, { kind: Projection(OutputCollision(_)), .. })),
-      ),
-    ),
-  ) &&
-  owner.held_program is Some(program) &&
-  @syntax.program_preparation_data(program).external_inputs == 0 &&
-  @syntax.stages(program)
-  .iter()
-  .all(stage => @syntax.stage_table_input_count(stage) == 0)
-}
-
-///|
-/// Disclose the Request's own field refusal through its selected Source views.
-pub fn[I] original_source_field_refusal_visible(
-  owner : ClientRequestPreparation[I],
-  visible : (String, String, String, String) -> Bool,
+  site_visible : ((String, String, String, String) -> Bool)?,
 ) -> Bool {
   guard owner.phase == ProgramCheck &&
     owner.program_check is Some(check) &&
     check.check_outcome is Some(@checked.Rejected(diagnostic)) &&
-    @checked.diagnostic_cause(diagnostic) is Source(issue) &&
-    @checked.source_diagnostic_is_unknown_view_field(issue) &&
     owner.held_program is Some(program) &&
     @syntax.stages(program)
     .iter()
-    .all(stage => @syntax.stage_table_input_count(stage) == 0) &&
+    .all(stage => @syntax.stage_table_input_count(stage) == 0) else {
+    return false
+  }
+  let inputs = @syntax.program_preparation_data(program)
+  if inputs.effect_members != 0 {
+    return false
+  }
+  if inputs.external_inputs == 0 {
+    return true
+  }
+  guard site_visible is Some(visible) &&
+    @checked.diagnostic_cause(diagnostic) is Source(issue) &&
+    @checked.source_diagnostic_is_unknown_view_field(issue) &&
     check.check_registry is Some(registry) &&
     @checked.parsed_check_source_resolution(registry) is Some(resolved) &&
     @sourceviews.count(resolved) > 0 else {

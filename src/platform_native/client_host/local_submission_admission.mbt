@@ -386,6 +386,7 @@ fn native_local_query_input_problem(
 pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
   self : NativeClientSubmittedPreparationIssue,
   environment : NativeLocalAdoptedRequestEnvironment,
+  checked_input_visible~ : () -> Bool = () => false,
 ) -> (String, String)? {
   match self {
     Request(Preparation(ProgramJson(Syntax(issue))))
@@ -442,25 +443,7 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
               InvalidQuery
               | UnknownRelation
               | UnknownColumn
-              | ExpressionTyping({ kind: UnknownField(_), .. })
-              | BindingPreparationSource(
-                SourceProgram(
-                  Program(
-                    Pipeline(
-                      _,
-                      {
-                        kind: GraphMatch(
-                          Structure(InvalidBody | InvalidCount)
-                          | UnknownField(_),
-                        )
-                        | Graph(InvalidWeight),
-                        ..
-                      },
-                    ),
-                  ),
-                ),
-                _,
-              ),
+              | ExpressionTyping({ kind: UnknownField(_), .. }),
             ),
           ),
         ),
@@ -512,80 +495,14 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
       )
     Request(CheckOutcome(Rejected(diagnostic))) =>
       match @checked.diagnostic_cause(diagnostic) {
-        // These SQL regex checks use only literals or bound parameters.
-        Source(
-          Checks(
-            Patterns(
-              Regex(
-                SqlReplacement(_, InvalidReplacement(_) | InvalidUnicode(_))
-                | SqlReplacementCapture(_)
-                | MultipleCaptures(_),
-              ),
-            ),
-          ),
-        ) => Some((@host.client_authored_query_input_problem, "invalid_input"))
-        Closure(Operations(Scalars(InvalidValue(_, _)))) =>
-          Some((@host.client_authored_query_input_problem, "invalid_input"))
-        Source(
-          SourceView(
-            Program(Program(Pipeline(_, { kind: Operation(InvalidFrame), .. }))),
-          ),
-        ) => Some((@host.client_authored_query_input_problem, "invalid_input"))
-        Source(
-          SourceView(Program(Program(Pipeline(_, { kind: Vector(_), .. })))),
-        ) if @checked.diagnostic_category(diagnostic) is InvalidInput =>
-          Some(native_local_query_input_problem(environment))
-        Source(
-          SourceView(
-            Program(
-              Program(
-                Pipeline(
-                  _,
-                  {
-                    kind: Operation(
-                      InvalidAggregateArgument("string pivot column"),
-                    ),
-                    ..
-                  },
-                ),
-              ),
-            ),
-          ),
-        ) => Some(native_local_query_input_problem(environment))
-        Source(
-          SourceView(
-            Program(
-              Program(
-                Pipeline(
-                  _,
-                  { kind: Operation(Expression(TypeMismatch(_))), .. },
-                ),
-              ),
-            ),
-          ),
-        ) =>
-          match environment.source {
-            None =>
-              Some((@host.client_authored_query_input_problem, "invalid_input"))
-            Some(source) if source.declared_file() is Some(_) ||
-              source.resident() is Some(_) =>
-              Some(("ClientProgramInvalidInput", "invalid_input"))
-            _ => None
-          }
         Source(
           SourceView(
             Program(
               Program(Pipeline(_, { kind: Operation(PresenceRequired(_)), .. })),
             ),
           ),
-        ) => {
-          let code = if environment.source is None {
-            @host.client_authored_field_presence_problem
-          } else {
-            "ClientProgramInvalidInput"
-          }
-          Some((code, "invalid_input"))
-        }
+        ) if environment.source is None =>
+          Some((@host.client_authored_field_presence_problem, "invalid_input"))
         // A task outside the admitted Check Environment is a terminal Check
         // refusal. Retain the generic public decision before any Run exists.
         Source(
@@ -597,9 +514,12 @@ pub fn NativeClientSubmittedPreparationIssue::confirmed_problem(
             ),
           ),
         ) => Some(("ClientProgramRejected", "operation_failed"))
-        _ if environment.source is None &&
-          @checked.diagnostic_category(diagnostic) is InvalidInput =>
-          Some((@host.client_authored_query_input_problem, "invalid_input"))
+        _ if @checked.diagnostic_category(diagnostic) is InvalidInput =>
+          if environment.source is None || checked_input_visible() {
+            Some((@host.client_authored_query_input_problem, "invalid_input"))
+          } else {
+            Some(native_local_query_input_problem(environment))
+          }
         _ => None
       }
     Request(QueryLowering(Request(SourceInput(Source(Frontend(issue)))))) if environment.source.bind(source => {
