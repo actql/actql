@@ -625,7 +625,7 @@ pub fn remote_poll_output_intent(
 pub fn remote_poll_not_seen_json(
   request : DispatchRequest,
 ) -> Result[String, DispatchIssue] {
-  let writer = @encode.writer(4096, 8, 1) catch {
+  let writer = @encode.writer(not_seen_max_bytes, 8, 1) catch {
     _ => return Err(InvalidDispatch)
   }
   try {
@@ -642,23 +642,18 @@ pub fn remote_poll_not_seen_json(
 }
 
 ///|
+let not_seen_max_bytes = 4096
+
+///|
 pub fn admit_remote_poll_not_seen_json(
   body : String,
   request : DispatchRequest,
 ) -> Result[Unit, DispatchIssue] {
-  try {
-    let object = evidence_object(evidence_root(body, 4096, 8, 1), [
-      "dispatch_request_cid", "version",
-    ])
-    if evidence_text(object, "version") != "actql-remote-dispatch-not-seen/0.1" ||
-      evidence_text(object, "dispatch_request_cid") !=
-      request.dispatch_request_cid {
-      raise EvidenceJsonStop
-    }
-    Ok(())
-  } catch {
-    EvidenceJsonStop => Err(InvalidDispatch)
+  guard dispatch_reply_envelope(body, not_seen_only=true) is Ok(Absent(cid)) &&
+    cid == request.dispatch_request_cid else {
+    return Err(InvalidDispatch)
   }
+  Ok(())
 }
 
 ///|

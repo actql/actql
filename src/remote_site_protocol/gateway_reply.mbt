@@ -27,59 +27,52 @@ pub fn correlate_gateway_reply(
   body : String,
   candidates : Array[(Int32, GatewayOperation, DispatchRequest)],
 ) -> GatewayReply {
-  let priority : Map[String, Bool] = Map([])
-  for (_, operation, request) in candidates {
-    match operation {
-      QueryDispatch | CancelDispatch =>
-        priority[dispatch_request_identity(request)] = true
-      _ => ()
-    }
+  guard !candidates.is_empty() && dispatch_reply_envelope(body) is Ok(reply) else {
+    return Unmatched
   }
-  let deferred = []
-  for candidate in candidates {
-    let (_, operation, request) = candidate
-    if operation is SendDispatch(_) &&
-      priority.contains(dispatch_request_identity(request)) {
-      deferred.push(candidate)
-      continue
-    }
-    if gateway_response(body, candidate) is Some(reply) {
-      return reply
-    }
-  }
-  for candidate in deferred {
-    if gateway_response(body, candidate) is Some(reply) {
-      return reply
-    }
-  }
-  for (index, operation, request) in candidates {
-    if operation is QueryDispatch &&
-      admit_remote_poll_not_seen_json(body, request) is Ok(_) {
-      return NotSeen(index)
-    }
-  }
-  Unmatched
+  correlate_gateway_envelope(reply, candidates)
 }
 
 ///|
-fn gateway_response(
-  body : String,
-  candidate : (Int32, GatewayOperation, DispatchRequest),
-) -> GatewayReply? {
-  let (index, operation, request) = candidate
-  if !(operation is SendDispatch(false)) {
-    if admit_remote_dispatch_response_json(body, request, StatusReply)
-      is Ok(response) {
-      return Some(Observe(index, operation, response))
+fn correlate_gateway_envelope(
+  reply : DispatchReplyEnvelope,
+  candidates : Array[(Int32, GatewayOperation, DispatchRequest)],
+) -> GatewayReply {
+  let target = match reply {
+    Report(cid, _, _) | Absent(cid) => cid
+  }
+  let prioritize_control = reply is Report(_, StatusReply, _) &&
+    candidates
+    .iter()
+    .any(candidate => {
+      let (_, operation, request) = candidate
+      request.dispatch_request_cid == target &&
+      (operation is QueryDispatch || operation is CancelDispatch)
+    })
+  for (index, operation, request) in candidates {
+    if request.dispatch_request_cid != target {
+      continue
+    }
+    match reply {
+      Absent(_) => if operation is QueryDispatch { return NotSeen(index) }
+      Report(_, kind, object) => {
+        match (kind, operation) {
+          (DispatchReply, SendDispatch(_)) => ()
+          (DispatchReply, _) | (StatusReply, SendDispatch(false)) => continue
+          (StatusReply, SendDispatch(true)) =>
+            if prioritize_control {
+              continue
+            }
+          (StatusReply, _) => ()
+        }
+        return match admit_dispatch_report(object, request, kind) {
+          Ok(response) => Observe(index, operation, response)
+          Err(_) => Unmatched
+        }
+      }
     }
   }
-  // A native Site can repeat a Dispatch reply even after its acceptance.
-  if operation is SendDispatch(_) &&
-    admit_remote_dispatch_response_json(body, request, DispatchReply)
-    is Ok(response) {
-    return Some(Observe(index, operation, response))
-  }
-  None
+  Unmatched
 }
 
 ///|

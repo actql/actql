@@ -244,8 +244,7 @@ fn[T] response_decoded(
 }
 
 ///|
-fn response_root(body : String) -> @decode.Cursor raise ResponseJsonStop {
-  let bytes = @utf8.encode(body)
+fn response_root(bytes : Bytes) -> @decode.Cursor raise ResponseJsonStop {
   if bytes.length() > 524288 {
     raise ResponseJsonStop
   }
@@ -399,39 +398,69 @@ fn response_evidence(
 }
 
 ///|
-/// Re-admit an exact remote response. TLS authentication protects the live
-/// channel but does not replace this dispatch, state, or evidence admission.
-pub fn admit_remote_dispatch_response_json(
+priv enum DispatchReplyEnvelope {
+  Report(String, RemoteDispatchResponseKind, @decode.ObjectView)
+  Absent(String)
+}
+
+///|
+/// Decode the closed outer object once. An Absent reply has exactly two
+/// text fields, so its shape already implies the poll node and depth bounds.
+fn dispatch_reply_envelope(
   body : String,
+  not_seen_only~ : Bool = false,
+) -> Result[DispatchReplyEnvelope, DispatchIssue] {
+  try {
+    let (root, within_poll) = if not_seen_only {
+      (
+        evidence_root(body, not_seen_max_bytes, 8, 1) catch {
+          EvidenceJsonStop => raise ResponseJsonStop
+        },
+        true,
+      )
+    } else {
+      let bytes = @utf8.encode(body)
+      (response_root(bytes), bytes.length() <= not_seen_max_bytes)
+    }
+    let common = ["dispatch_request_cid", "revision", "state", "version"]
+    let object = response_decoded(
+      @decode.closed_object(
+        root,
+        common + ["evidence", "measurement", "source_observation", "subject"],
+      ),
+    )
+    let cid = response_text(object, "dispatch_request_cid")
+    match response_text(object, "version") {
+      "actql-remote-dispatch-response/0.1" =>
+        if @decode.object_has_only_fields(object, common) {
+          Ok(Report(cid, DispatchReply, object))
+        } else {
+          Err(InvalidDispatch)
+        }
+      "actql-remote-dispatch-status/0.1" => Ok(Report(cid, StatusReply, object))
+      "actql-remote-dispatch-not-seen/0.1" =>
+        if within_poll &&
+          @decode.object_has_only_fields(object, [
+            "dispatch_request_cid", "version",
+          ]) {
+          Ok(Absent(cid))
+        } else {
+          Err(InvalidDispatch)
+        }
+      _ => Err(InvalidDispatch)
+    }
+  } catch {
+    ResponseJsonStop => Err(InvalidDispatch)
+  }
+}
+
+///|
+fn admit_dispatch_report(
+  object : @decode.ObjectView,
   request : DispatchRequest,
   expected : RemoteDispatchResponseKind,
 ) -> Result[RemoteDispatchResponse, DispatchIssue] {
   try {
-    let root = response_root(body)
-    let common = ["dispatch_request_cid", "revision", "state", "version"]
-    let names = match expected {
-      DispatchReply => common
-      StatusReply =>
-        common + ["evidence", "measurement", "source_observation", "subject"]
-    }
-    let object = response_decoded(@decode.closed_object(root, names))
-    let expected_version = match expected {
-      DispatchReply => "actql-remote-dispatch-response/0.1"
-      StatusReply => "actql-remote-dispatch-status/0.1"
-    }
-    if response_text(object, "version") != expected_version ||
-      response_text(object, "dispatch_request_cid") !=
-      request.dispatch_request_cid {
-      raise ResponseJsonStop
-    }
-    if expected == DispatchReply &&
-      (
-        @decode.lookup(object, "evidence") is Some(_) ||
-        @decode.lookup(object, "subject") is Some(_) ||
-        @decode.lookup(object, "measurement") is Some(_)
-      ) {
-      raise ResponseJsonStop
-    }
     let (execution, evidence_state, cleanup, material, quarantined) = response_state(
       object,
     )
@@ -473,6 +502,22 @@ pub fn admit_remote_dispatch_response_json(
   } catch {
     ResponseJsonStop => Err(InvalidDispatch)
   }
+}
+
+///|
+/// Re-admit an exact remote response. TLS authentication protects the live
+/// channel but does not replace this dispatch, state, or evidence admission.
+pub fn admit_remote_dispatch_response_json(
+  body : String,
+  request : DispatchRequest,
+  expected : RemoteDispatchResponseKind,
+) -> Result[RemoteDispatchResponse, DispatchIssue] {
+  guard dispatch_reply_envelope(body) is Ok(Report(cid, kind, object)) &&
+    cid == request.dispatch_request_cid &&
+    kind == expected else {
+    return Err(InvalidDispatch)
+  }
+  admit_dispatch_report(object, request, expected)
 }
 
 ///|
