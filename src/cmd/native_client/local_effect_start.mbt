@@ -348,6 +348,7 @@ fn local_command_registered_effect_check(
           }
       },
       observing~,
+      collect_source_bindings=true,
     ),
   )
 }

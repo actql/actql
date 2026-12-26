@@ -526,14 +526,11 @@ fn NativeLocalHttpsSiteSourceOriginal::additional_configuration_names(
 ///|
 /// The same adopted document Read lends the catalog, configuration and
 /// provider limits. The opener may bind trusted physical ports afterwards.
-pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
+fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
   self : Self,
   document : NativeLocalAdoptedHttpsSiteDocuments,
   adopted_environment : @checked.CheckEnvironment,
-  coinstalled? : (
-    Array[NativeLocalAdoptedHttpsEffectDocuments],
-    NativeLocalPackagedRuntime,
-  ),
+  bindings : NativeLocalPublishedEffectSites,
 ) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
   guard physical_equal(self, document.capture) &&
     self.opening is JournalAcquired(host) &&
@@ -709,15 +706,9 @@ pub fn NativeLocalJournalCapture::prepare_http_source_in_original_read(
       }
     },
   })
-  if coinstalled is Some((effects, runtime)) && prepared is Ok(source) {
-    if source.check_published_effect_sites(
-        host, site_fields, effects, runtime, fund,
-      )
-      is Err(issue) {
-      return Err(issue)
-    }
-  }
-  prepared
+  prepared.bind(source => {
+    source.check_published_effect_sites(site_fields, bindings).map(_ => source)
+  })
 }
 
 ///|
@@ -1101,14 +1092,37 @@ pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
     NativeLocalPackagedRuntime,
   ),
 ) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
+  guard context.https_sites is Some(documents) &&
+    documents.any(NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source) else {
+    return Ok([])
+  }
+  let bindings = match coinstalled {
+    Some((effects, runtime)) =>
+      match self.installation_published_effect_sites(effects, runtime) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    None =>
+      match self.read_published_sites {
+        Some(sites) => sites
+        None => return Err(CustodyLost)
+      }
+  }
+  if bindings is PublishedSites(material, _) {
+    guard self.read_operation.may_reuse() &&
+      self.read_material is Some(current) &&
+      physical_equal(material, current) else {
+      return Err(CustodyLost)
+    }
+  }
   let sources = []
-  for document in context.https_sites.unwrap_or([]) {
+  for document in documents {
     if document.uses_shared_http_source() {
       let original = match
         self.prepare_http_source_in_original_read(
           document,
           context.environment,
-          coinstalled?,
+          bindings,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

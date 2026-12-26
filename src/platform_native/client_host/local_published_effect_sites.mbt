@@ -1,0 +1,201 @@
+///|
+/// A Read can admit several Sources for a published connector. Keep only the
+/// already-admitted Site and selector, never a permission or transport.
+priv struct NativeLocalPublishedEffectSite {
+  principal : String
+  registration : String
+  site : NativeLocalRegisteredEffectSite
+  catalog_cid : String
+}
+
+///|
+priv enum NativeLocalPublishedEffectSites {
+  NoPublishedSites
+  PublishedSites(
+    NativeLocalAdoptionMaterial,
+    Map[String, Array[NativeLocalPublishedEffectSite]],
+  )
+}
+
+///|
+fn prepare_published_effect_sites(
+  documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
+  material : NativeLocalAdoptionMaterial,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[NativeLocalPublishedEffectSites, NativeLocalAdoptionIssue] {
+  let count = documents.fold(init=0L, (n, document) => {
+    if document.linked_source is None &&
+      @http_effects.installed_published_effect_mutation(document.registration)
+      is Some(_) {
+      n + 1L
+    } else {
+      n
+    }
+  })
+  if count == 0L {
+    return Ok(NoPublishedSites)
+  }
+  // One index, at most one bucket and one borrowed Site per document.
+  // The registered reader has already charged its parsed strings and fields.
+  guard @execution.preparation_representation_cost(
+      operator_metadata_units(2L + 4L * count, 3L + 12L * count, 4L * count, 0L),
+    )
+    is Some(bytes) &&
+    fund(bytes, bytes) else {
+    return Err(ConfigurationLimit)
+  }
+  Ok(PublishedSites(material, Map([])))
+}
+
+///|
+/// The publication reader verifies its restored Environment even when every
+/// Mapping is invisible. Record the Catalog only after that check succeeds.
+fn NativeLocalPublishedEffectSites::declaration(
+  self : Self,
+  host : NativeLocalHostConnection,
+  document : NativeLocalAdoptedHttpsEffectDocuments,
+  registration : @http_effects.InstalledPublishedMutationRegistration,
+  files : (
+    NativeLocalSelectedFile,
+    NativeLocalSelectedFile,
+    NativeLocalSelectedFile,
+  ),
+  environment : @installed_effect.InstalledHttpEffectPublicationEnvironment,
+  visible : (String, String) -> Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[(@rows.RowDeclaration, Array[String])?, NativeLocalAdoptionIssue] {
+  let mut catalog : (String, String)? = None
+  let original = match
+    adopted_published_effect_original(
+      (declaration, mappings) => {
+        if self is PublishedSites(_, _) {
+          catalog = Some((declaration.connector_id, declaration.catalog_cid))
+        }
+        environment(declaration, mappings)
+      },
+      document,
+      registration,
+      files.0,
+      files.1,
+      files.2,
+      host.session.source_body,
+      host.session.managed_root_path(),
+      fund,
+    ) {
+    Ok(original) => original
+    Err(issue) => return Err(issue)
+  }
+  let result = match
+    (registration.declaration)(original.input, resource => {
+      visible(original.site.connection, resource)
+    }) {
+    Ok(result) => result
+    Err(issue) => return Err(local_effect_declaration_issue(issue))
+  }
+  if self is PublishedSites(_, sites) {
+    guard catalog is Some((connector, catalog_cid)) &&
+      connector == original.input.connector_id else {
+      return Err(CustodyLost)
+    }
+    let entry : NativeLocalPublishedEffectSite = {
+      principal: document.principal,
+      registration: document.registration,
+      site: original.site,
+      catalog_cid,
+    }
+    match sites.get(connector) {
+      Some(group) => group.push(entry)
+      None => sites[connector] = [entry]
+    }
+  }
+  Ok(result)
+}
+
+///|
+/// A Node Site opens before a Request selects its visibility. Use the same
+/// reader once per document while exposing no Mapping and issuing no grant.
+fn NativeLocalJournalCapture::installation_published_effect_sites(
+  self : Self,
+  documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
+  runtime : NativeLocalPackagedRuntime,
+) -> Result[NativeLocalPublishedEffectSites, NativeLocalAdoptionIssue] {
+  if documents.is_empty() {
+    return Ok(NoPublishedSites)
+  }
+  self.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
+    guard operations.reads.http_effect_original_funding() is Some(fund) else {
+      return Err(ConfigurationLimit)
+    }
+    let sites = match
+      prepare_published_effect_sites(documents, material, fund) {
+      Err(issue) => return Err(issue)
+      Ok(NoPublishedSites) => return Ok(NoPublishedSites)
+      Ok(sites) => sites
+    }
+    guard runtime.installed_assets() is Ok((assets, _)) else {
+      return Err(CustodyLost)
+    }
+    let environment = (declaration, mappings) => {
+      native_local_published_effect_environment(
+        assets.environment,
+        fund,
+        declaration,
+        mappings,
+      )
+    }
+    for document in documents {
+      guard document.linked_source is None &&
+        @http_effects.installed_published_effect_mutation(document.registration)
+        is Some(registration) else {
+        continue
+      }
+      guard physical_equal(
+          document.settings_original,
+          host.session.settings.original,
+        ) &&
+        document.selected.select_originals(host.session.settings) is Some(files) else {
+        return Err(CustodyLost)
+      }
+      if sites.declaration(
+          host,
+          document,
+          registration,
+          files,
+          environment,
+          (_, _) => false,
+          fund,
+        )
+        is Err(issue) {
+        return Err(issue)
+      }
+    }
+    Ok(sites)
+  })
+}
+
+///|
+fn NativeLocalHttpSourceOriginal::check_published_effect_sites(
+  self : Self,
+  fields : Map[String, @decode.Cursor],
+  bindings : NativeLocalPublishedEffectSites,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  guard bindings is PublishedSites(_, sites) &&
+    sites.get(self.definition.connector_id) is Some(group) else {
+    return Ok(())
+  }
+  for effect in group {
+    guard self.principal == effect.principal &&
+      self.registration == effect.registration &&
+      effect.site.matches_source(self.site, fields, self.describe.connection) else {
+      return Err(CheckEnvironmentConflict(ConnectorBinding))
+    }
+    guard self.published_catalog_cid == effect.catalog_cid else {
+      return Err(CheckEnvironmentConflict(ConflictingSelector))
+    }
+  }
+  Ok(())
+}

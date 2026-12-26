@@ -279,7 +279,12 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   environment : @checked.CheckEnvironment,
   visible : (String, String) -> Bool,
   observing~ : Bool = false,
+  collect_source_bindings~ : Bool = false,
 ) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue] {
+  let mut selected_sites : NativeLocalPublishedEffectSites = NoPublishedSites
+  if collect_source_bindings {
+    self.read_published_sites = None
+  }
   self
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
@@ -289,9 +294,20 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
     if documents.is_empty() {
       return Ok(NativeLocalRegisteredEffectCheck::without_mappings(environment))
     }
-    self.with_current_adoption_material_in_original_read((host, _, operations) => {
+    self.with_current_adoption_material_in_original_read((
+      host,
+      material,
+      operations,
+    ) => {
       guard operations.reads.http_effect_original_funding() is Some(fund) else {
         return Err(ConfigurationLimit)
+      }
+      if collect_source_bindings {
+        selected_sites = match
+          prepare_published_effect_sites(documents, material, fund) {
+          Ok(sites) => sites
+          Err(issue) => return Err(issue)
+        }
       }
       let declarations = Array(capacity=documents.length())
       let mutation_declarations = Array(capacity=documents.length())
@@ -386,21 +402,15 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
             document.registration,
           )
           is Some(registration) {
-          let declared = adopted_published_effect_original(
-            self.published_effect_environment_in_original_read(fund),
+          let declared = selected_sites.declaration(
+            host,
             document,
             registration,
-            profile,
-            site,
-            publication,
-            host.session.source_body,
-            host.session.managed_root_path(),
+            (profile, site, publication),
+            self.published_effect_environment_in_original_read(fund),
+            visible,
             fund,
-          ).bind(original => {
-            (registration.declaration)(original.input, resource => {
-              visible(original.site.connection, resource)
-            }).map_err(local_effect_declaration_issue)
-          })
+          )
           match declared {
             Ok(Some(declaration)) => mutation_declarations.push(declaration)
             Ok(None) => ()
@@ -547,6 +557,12 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       })
     })
   })
+  .map(check => {
+    if collect_source_bindings {
+      self.read_published_sites = Some(selected_sites)
+    }
+    check
+  })
 }
 
 ///|
@@ -687,79 +703,4 @@ fn NativeLocalRegisteredEffectSite::matches_source(
     }
   }
   true
-}
-
-///|
-/// Compare static originals before lending any physical port. Restore the
-/// publication through its registered reader without exposing any Mapping
-/// or issuing a Run authorization. The reader checks the complete Environment
-/// CID against the same sealed base as a later authorized Request.
-fn NativeLocalHttpSourceOriginal::check_published_effect_sites(
-  self : Self,
-  host : NativeLocalHostConnection,
-  fields : Map[String, @decode.Cursor],
-  documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
-  runtime : NativeLocalPackagedRuntime,
-  fund : (Int64, Int64) -> Bool,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  for document in documents {
-    guard document.linked_source is None &&
-      @http_effects.installed_published_effect_mutation(document.registration)
-      is Some(registration) else {
-      continue
-    }
-    guard physical_equal(
-        document.settings_original,
-        host.session.settings.original,
-      ) &&
-      document.selected.select_originals(host.session.settings)
-      is Some((profile, site, publication)) else {
-      return Err(CustodyLost)
-    }
-    let mut same_catalog = false
-    let original = match
-      adopted_published_effect_original(
-        (declaration, mappings) => {
-          guard runtime.installed_assets() is Ok((assets, _)) else {
-            return Err(InvalidConfiguration)
-          }
-          same_catalog = declaration.connector_id ==
-            self.definition.connector_id &&
-            declaration.catalog_cid == self.published_catalog_cid
-          native_local_published_effect_environment(
-            assets.environment,
-            fund,
-            declaration,
-            mappings,
-          )
-        },
-        document,
-        registration,
-        profile,
-        site,
-        publication,
-        host.session.source_body,
-        host.session.managed_root_path(),
-        fund,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    if original.input.connector_id != self.definition.connector_id {
-      continue
-    }
-    guard self.principal == document.principal &&
-      self.registration == document.registration &&
-      original.site.matches_source(self.site, fields, self.describe.connection) else {
-      return Err(CheckEnvironmentConflict(ConnectorBinding))
-    }
-    match (registration.declaration)(original.input, _ => false) {
-      Err(issue) => return Err(local_effect_declaration_issue(issue))
-      Ok(_) =>
-        if !same_catalog {
-          return Err(CheckEnvironmentConflict(ConflictingSelector))
-        }
-    }
-  }
-  Ok(())
 }

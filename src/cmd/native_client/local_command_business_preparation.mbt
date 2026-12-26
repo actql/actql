@@ -153,39 +153,36 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     scope,
     eligible=configuration.sources.allows_project_directory(),
   )
-  let (http_context, http_ports) = if configuration.sources.https_site()
-    is Some(_) {
-    let context = local_host_result(
+  let http_context = if configuration.sources.https_site() is Some(_) {
+    local_host_result(
       capture.adopted_operator_https_source_in_original_read(
         configuration.sources,
         settings.principal,
         environment,
       ),
     )
-    match context {
-      Some(context) => {
-        let originals = local_host_result(
-          capture.prepare_shared_http_sources_in_original_read(context),
-        )
-        let ports = local_host_result(
-          self.prepare_http_source_ports(capture, runtime, originals),
-        )
-        (Some(context), ports)
-      }
-      None => (None, None)
-    }
   } else {
-    (None, None)
+    None
   }
-  let environment = http_context
-    .map(context => context.environment)
-    .unwrap_or(environment)
+  // Select each Effect publication once, then compare its static Site and
+  // Catalog against every selected Source before constructing physical ports.
   let registered = local_command_registered_effect_check(
     Some(capture),
     settings,
     environment,
     preparing=configuration.adopted_sdk().map(value => value.policy),
   )
+  let http_ports = match http_context {
+    Some(context) => {
+      let originals = local_host_result(
+        capture.prepare_shared_http_sources_in_original_read(context),
+      )
+      local_host_result(
+        self.prepare_http_source_ports(capture, runtime, originals),
+      )
+    }
+    None => None
+  }
   let environment = registered.environment
   let authored_http = local_host_result(
     capture.prepare_project_http_sources_in_original_read(
