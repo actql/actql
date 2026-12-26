@@ -48,3 +48,8 @@ void open({installation: {requestMemory: memory}});
 void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only',
   // @ts-expect-error HTTPS uses the same adopted Run.
   authenticate: () => 'owner', authorization: httpsAuthorization, requestMemory: memory});
+
+declare const approvedModels: readonly import('@actql/node').InstalledModelSdkRegistration[];
+declare const llm: NonNullable<InstalledRemoteHostOptions['llm']>;
+void openInstalledRemoteHttpHost({directory: './state', authenticate: () => 'owner',
+  authorization: httpsAuthorization, hostCapacityPolicy: policy, modelSdkRegistrations: approvedModels, llm});

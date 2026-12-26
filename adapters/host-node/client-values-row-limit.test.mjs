@@ -72,6 +72,16 @@ test('Local and HTTPS reject memory and work overrides before opening', async ()
   }
 });
 
+test('HTTPS passes Host capacity and registered transport to the installed options check', async () => {
+  const options = {directory: '/unused', authenticate: () => 'operator',
+    authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: () => Buffer.from('{}')}};
+  await assert.rejects(openPublicHttpHost({...options, hostCapacityPolicy: null}),
+    {code: 'InvalidInstalledHostCapacityPolicy', cause: 'installation.hostCapacityPolicy'});
+  await assert.rejects(openPublicHttpHost({...options, llm: {transport() {assert.fail('unregistered');}}}),
+    {code: 'ClientExecutionProfileUnsupported', cause: 'installation.llm'});
+});
+
 // This is policy configuration plus a real small Run, not a 100k-row workload.
 for (const valuesMaxRows of [10001, 100000]) {
   test(`Local uses an adopted ${valuesMaxRows}-row Values policy for a single-task Run`, async () => {

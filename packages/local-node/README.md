@@ -55,12 +55,12 @@ these public import changes do not replace current authorization or cleanup.
 compiler and runtime, and the built-in Local Host adapters.
 Connected Remote mode imports only the lightweight SDK path.
 
-An HTTP Host can use `createHttpChatProvider(options)` from
-`@actql/local-node` as `llm.transport` for direct Chat Completions over HTTPS. The options select one original Project Provider and
-model, the HTTPS endpoint, a credential environment variable name, canonical
-policy bodies, and bounded generation, duration, and quantity settings. Use a
-fresh callback for each Host installation. The Host reads the selected
-credential after checking the original Run's authorization and egress.
+For an AI SDK Model, pass the frozen `modelSdkRegistrations` and matching
+`llm.transport` together to `openInstalledRemoteHttpHost`. The Host checks the
+same registered package images and adopted Project routes as embedded Local.
+Pass `hostCapacityPolicy` on the Host when selecting an explicit capacity
+policy. These settings belong to the Host process. Remote callers cannot
+change them on a request.
 
 Use Node.js 22.16 or later in the 22.x line, or Node.js 24.0 or later
 (`^22.16.0 || >=24.0.0`). Local Journals use the native `node:sqlite`

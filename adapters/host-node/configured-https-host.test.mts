@@ -46,7 +46,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   const closeEntered = Promise.withResolvers<void>();
   const closeFinished = Promise.withResolvers<void>();
   let confirm = false;
-  let fileSiteInitializations = 0;
+  let fileSiteInitializations = 0, sdkInstallations = 0;
   const openBundleJournal = () => assert.fail('no File Site was selected');
   const abi = {
     clientOpenInstalledConfiguredHttps: () => ({$tag: 1, _0: original}),
@@ -85,6 +85,11 @@ test('configured HTTPS drains the request and awaits one close before retrying t
   const host = await bindConfiguredHttpsHost({abi, runtime,
     startup: {root: '/configured-runtime', artifact: '{}', state: '/configured-host', operatorHome: '/operator',
       configured: {}, options: {}, filesystem: {}, crypto: {}, openConfiguredHttpsJournal: () => {},
+      async installRegisteredSdk(owner) {
+        assert.strictEqual(owner, original);
+        assert.equal(fileSiteInitializations, 1);
+        sdkInstallations++;
+      },
       fileSite: {componentCid: component, openBundleJournal}},
     ingress: {
       async authenticate() {
@@ -99,6 +104,7 @@ test('configured HTTPS drains the request and awaits one close before retrying t
     async prepareModelHttp() {assert.fail('shutdown cannot prepare Model transport');},
   });
   assert.equal(fileSiteInitializations, 1);
+  assert.equal(sdkInstallations, 1);
   const server = createServer(host.handler).listen(0, '127.0.0.1');
   t.after(() => {
     authFinished.resolve();

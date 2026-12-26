@@ -48,16 +48,19 @@ export function admitInstalledNodeOptions(host: OptionAdmission, options: unknow
   return host.clientAdmitInstalledLocalOptions(options, nodeTypes.isProxy);
 }
 
-type HostPort = OptionAdmission & import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
-  InstalledProjectDirectoryAbi & {
-  clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
-    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
+type RegisteredSdkPort = {
   clientInstalledLocalRegisteredSdkSelected(options: unknown): boolean;
   clientInstalledLocalRegisteredSdkRouteMatches(admission: unknown, selector: string, modelId: string,
     apiMode: string, endpoint: string): boolean;
   clientInstallLocalRegisteredSdk(host: unknown, providerOriginal: (id: string) => string | undefined, prepare: (provider: string, selector: string,
     credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
     limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
+};
+
+type HostPort = RegisteredSdkPort & OptionAdmission & import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
+  InstalledProjectDirectoryAbi & {
+  clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
+    profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
   clientConfigureInstalledProjectRest(host: unknown, projectDirectory: string,
     select: (connection: string, receive: (decoder: InstalledRestPageDecoder) => void) => void):
     Promise<MoonResult<boolean, string>>;
@@ -204,9 +207,35 @@ function selectedRestConnectors(options: RestConnectorOptions | undefined) {
   };
 }
 
+export async function installRegisteredNodeSdk(host: RegisteredSdkPort, original: unknown,
+  selected: unknown, configuration: object | undefined) {
+  const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
+  if (host.clientInstalledLocalRegisteredSdkSelected(selected)) {
+    const loader: RegisteredSdk = await import(registeredSdk.href);
+    const registrations = Object.getOwnPropertyDescriptor(configuration!, 'modelSdkRegistrations')!.value;
+    const llm = Object.getOwnPropertyDescriptor(configuration!, 'llm')!.value as object;
+    const transport = Object.getOwnPropertyDescriptor(llm, 'transport')!.value;
+    const installation = await loader.loadSharedRegisteredSdkInstallation(registrations, transport);
+    const route = Object.freeze({
+      clientProgramAdmittedStructuredSdkRouteMatches: host.clientInstalledLocalRegisteredSdkRouteMatches,
+    });
+    if (!host.clientInstallLocalRegisteredSdk(original, installation.providerOriginal,
+      (provider, selector, credential, admission, projection, generation, limits) => {
+        try {
+          return installation.prepare(provider, selector, credential, {
+            moon: route, admission, instructions: projection._0, inputWire: projection._1,
+            schemaWire: projection._2, generation,
+            request: {maxBytes: limits.request_bytes, maxHeaderBytes: limits.header_bytes, maxHeaders: 64},
+            response: {maxBytes: limits.response_bytes, maxChunkBytes: limits.chunk_bytes, maxChunks: limits.chunks,
+              maxHeaderBytes: limits.header_bytes, observedHeaders: ['content-type', 'x-request-id']},
+          });
+        } catch {return undefined;}
+      })) throw new ClientError('LocalHostOpeningUnavailable');
+  }
+}
+
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean, beforeInstall?: () => void) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
-  const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
   const selected = requireInstalledHostOperation(admitInstalledNodeOptions(host, options), openFailure);
@@ -258,28 +287,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
       observe, prepareInstalledNodeModelHttp,
       {resolveSecret, resolveEffectSecret}, observation,
       {componentCid, openBundleJournal: io.openNodeLocalJournal}));
-    if (host.clientInstalledLocalRegisteredSdkSelected(selected)) {
-      const loader: RegisteredSdk = await import(registeredSdk.href);
-      const registrations = Object.getOwnPropertyDescriptor(options.installation!, 'modelSdkRegistrations')!.value;
-      const llm = Object.getOwnPropertyDescriptor(options.installation!, 'llm')!.value as object;
-      const transport = Object.getOwnPropertyDescriptor(llm, 'transport')!.value;
-      const installation = await loader.loadSharedRegisteredSdkInstallation(registrations, transport);
-      const route = Object.freeze({
-        clientProgramAdmittedStructuredSdkRouteMatches: host.clientInstalledLocalRegisteredSdkRouteMatches,
-      });
-      if (!host.clientInstallLocalRegisteredSdk(original, installation.providerOriginal,
-        (provider, selector, credential, admission, projection, generation, limits) => {
-          try {
-            return installation.prepare(provider, selector, credential, {
-              moon: route, admission, instructions: projection._0, inputWire: projection._1,
-              schemaWire: projection._2, generation,
-              request: {maxBytes: limits.request_bytes, maxHeaderBytes: limits.header_bytes, maxHeaders: 64},
-              response: {maxBytes: limits.response_bytes, maxChunkBytes: limits.chunk_bytes, maxChunks: limits.chunks,
-                maxHeaderBytes: limits.header_bytes, observedHeaders: ['content-type', 'x-request-id']},
-            });
-          } catch {return undefined;}
-        })) throw new ClientError('LocalHostOpeningUnavailable');
-    }
+    await installRegisteredNodeSdk(host, original, selected, options.installation);
   } catch (error) {
     const failure = await retainInstalledHostInitializationFailure(error, {initialControl: {close: closeHost}});
     throw failure.cleanupPending ? failure : error;
