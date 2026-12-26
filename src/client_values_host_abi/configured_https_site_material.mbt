@@ -70,9 +70,14 @@ async fn InstalledLocalRuntime::initialize_site_material(
     if !configured && project_selection is None {
       return Ok(false)
     }
-    guard journal.adopted_sdk_source_in_original_read(site_material=true)
-      is Ok(context) else {
-      return Err("InstalledSourceInitializationUnavailable")
+    let context = match
+      journal.adopted_sdk_source_in_original_read(site_material=true) {
+      Ok(context) => context
+      // Local saved Run reads may retain a missing Source. Do not install
+      // live Site ports or lend an epoch on the strength of that record.
+      Err(SourceOriginalUnavailable) if original.configured_https_scope is None &&
+        project_selection is None => return Ok(false)
+      Err(_) => return Err("InstalledSourceInitializationUnavailable")
     }
     guard journal.adopted_sdk_https_effects_in_original_read() is Ok(effects) else {
       return Err("InstalledEffectInitializationUnavailable")

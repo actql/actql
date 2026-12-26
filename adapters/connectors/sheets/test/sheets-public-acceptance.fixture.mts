@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
-import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
@@ -352,15 +352,11 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
       const {directory} = await adopted(true);
       const selectedDirectory = refusal === 'different-root' ? join(root, 'different-installation') : directory;
       if (refusal === 'different-root') await cp(directory, selectedDirectory, {recursive: true, errorOnExist: true});
-      const changed = refusal === 'changed-profile' ? join(directory, 'source', 'source-installation.json') :
+      const source = join(directory, 'source', 'source-installation.json');
+      const changed = refusal === 'changed-profile' ? source :
         refusal === 'different-account' ? join(directory, 'source', 'account.json') : undefined;
       const original = changed === undefined ? undefined : await readFile(changed);
-      try {
-        if (changed !== undefined && original !== undefined) {
-          await writeFile(changed, refusal === 'different-account'
-            ? canonicalJson({...JSON.parse(original.toString('utf8')), account_id: 'different-sheets-account'})
-            : Buffer.concat([original, Buffer.from(' ')]));
-        }
+      async function replay(observeReadOnly?: true) {
         await writeFile(configPath, JSON.stringify({ref, expectedStatus,
           observeReadOnly,
           ...(refusal === undefined ? {} : {expectedRefusal: 'InstalledHostJournalCleanupPending'}),
@@ -374,6 +370,22 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
             maxBuffer: 1_048_576, env: {...process.env, NODE_PATH: ''}});
         assert.match(stdout, refusal === undefined ? /SHEETS_REPLAY_VERIFIED/u : /SHEETS_REPLAY_REFUSED/u);
         if (before !== undefined) assert.deepEqual(await readFile(database), before);
+      }
+      try {
+        if (changed !== undefined && original !== undefined) {
+          await writeFile(changed, refusal === 'different-account'
+            ? canonicalJson({...JSON.parse(original.toString('utf8')), account_id: 'different-sheets-account'})
+            : Buffer.concat([original, Buffer.from(' ')]));
+        }
+        await replay();
+        if (observeReadOnly) {
+          // The adopted owner normally has Submit. Also exercise the saved
+          // Run reader without its physical Source or a fresh epoch.
+          const withheld = join(root, 'withheld-source.json');
+          await rename(source, withheld);
+          try { await replay(true); }
+          finally { await rename(withheld, source); }
+        }
       } finally {
         if (changed !== undefined && original !== undefined) await writeFile(changed, original);
       }

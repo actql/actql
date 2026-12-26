@@ -55,15 +55,20 @@ export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: 
       assert.throws(() => client.newSubmission({nonce: 'local-replay'}), {code: 'SubmissionEpochUnavailable'});
     }
     const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
     assert.equal((await execution.status()).status, expectedStatus);
     if (expectedStatus === 'succeeded') {
       assert.deepEqual(await execution.result('answer').all(),
         expectedRows ?? [{text: '=literal e\u0301\r\n', number: 0, flag: false}]);
     } else {
       assert.equal((await execution.status()).result_available, false);
-      const reconciled = await execution.reconcile();
-      assert.equal(reconciled.status, 'needs_reconciliation');
-      assert.equal(reconciled.result_available, false);
+      if (observeReadOnly) {
+        await assert.rejects(execution.reconcile(), {code: 'LocalSourceOriginalUnavailable'});
+      } else {
+        const reconciled = await execution.reconcile();
+        assert.equal(reconciled.status, 'needs_reconciliation');
+        assert.equal(reconciled.result_available, false);
+      }
       assert.equal((await execution.status()).status, 'needs_reconciliation');
     }
     if (observeReadOnly) assert.equal(resolvedSecrets, 0);
