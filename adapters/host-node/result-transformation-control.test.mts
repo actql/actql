@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {outputExportControl} from '../host-common/output-export-control.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {localOutputLimits} from './local-publication-limits.mjs';
+import {localOutputLimits} from '../host-common/publication-limits.fixture.mjs';
 
 type FixtureOptions = Readonly<{advance?: (count: number) => unknown; finish?: () => unknown; unselected?: boolean}>;
 

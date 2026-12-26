@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {contentGenerationControl as typedContentGenerationControl} from './content-generation-control.mjs';
 import {contentGenerationControl} from './runtime-core.mjs';
-import {localOutputLimits, localContractLimits} from '../host-node/local-publication-limits.mjs';
+import {localOutputLimits, localContractLimits} from './publication-limits.fixture.mjs';
 
 type Generation = ReturnType<typeof typedContentGenerationControl>;
 type CommonBindings = Parameters<typeof typedContentGenerationControl>[0];

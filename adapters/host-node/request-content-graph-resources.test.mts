@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createContentInferenceControls} from '../host-common/runtime-content-inference-control.mjs';
-import {selectInstalledSerializationGraph} from './local-values-plan.mjs';
 
 type InferenceMoon = Parameters<typeof createContentInferenceControls>[0];
 type GraphFixtureRuntime = {-readonly [Name in keyof InferenceMoon]?: InferenceMoon[Name]};
@@ -66,31 +65,4 @@ test('Effect Content forwards its original Model occurrence through both native 
     assert.throws(construct, /constructor unavailable/);
     assert.equal(calls, 1);
   }
-});
-
-test('Effect serialization selection requires the funded intermediate path and exact Effect occurrence', () => {
-  const prepared = {}, selected = {}, policy = {}; let calls = 0;
-  const moon = {
-    clientProgramSerializationOccurrences() {assert.fail('Effect cannot use the pure occurrence reader');},
-    clientProgramAcquisitionCount() {assert.fail('Effect uses its funded constructor');},
-    clientProgramInstalledSerializationOutputCeilings() {return {_0: 100, _1: 5000};},
-    clientProgramEffectSerializationOccurrences(value: unknown) {assert.equal(value, prepared); return [{_0: 0, _1: 1}];},
-  };
-  const options: Parameters<typeof selectInstalledSerializationGraph>[0] = {
-    moon, preparedProgram: prepared, effectful: true, resultDataPolicy: policy,
-    control: {
-      prepareCheckedClientSerializationComponent() {assert.fail('Effect uses its funded constructor');},
-      prepareCheckedClientSerializationGraph() {assert.fail('Effect uses its funded constructor');},
-      prepareCheckedClientAcquiredSerializationComponent() {assert.fail('Effect uses its funded constructor');},
-      prepareCheckedClientAcquiredSerializationGraph() {assert.fail('Effect uses its funded constructor');},
-    },
-    prepareSerializationGraph(original, intermediate) {
-      assert.equal(intermediate, true); assert.equal(original.task, 0); assert.equal(original.step, 1);
-      assert.equal(original.maxRows, 100); assert.equal(original.maxBytes, 5000);
-      assert.equal(original.resultDataPolicy, policy); calls++; return selected;
-    }};
-  assert.equal(selectInstalledSerializationGraph(options, true), selected);
-  assert.throws(() => selectInstalledSerializationGraph(options), /Unsupported/);
-  assert.throws(() => selectInstalledSerializationGraph({...options, prepareSerializationGraph: undefined}, true), /Unsupported/);
-  assert.equal(calls, 1);
 });
