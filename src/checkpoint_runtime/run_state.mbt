@@ -437,6 +437,53 @@ pub fn admit_run_state_wire(
 }
 
 ///|
+/// The journal stores the wire. An observer can use the status and error from
+/// the same projection without deriving an outcome from the Effect list again.
+pub struct CheckpointExitState {
+  status : @publication.RunOutcomeStatus
+  terminal_error_code : String?
+  wire : String
+}
+
+///|
+pub fn project_checkpoint_exit(
+  run_id : String,
+  updated_at : String,
+  declared_results : Array[String],
+  unknown_effects : Array[String],
+  limits : WireLimits,
+  revalidation_failed~ : Bool,
+) -> Result[CheckpointExitState, RunStateWireIssue] {
+  let (status, terminal_error) = if revalidation_failed {
+    (
+      revalidation_failure_status(unknown_effects),
+      Some(
+        (
+          RESUME_REVALIDATION_FAILED_CODE,
+          "Resume revalidation failed; the continuation was not dispatched.",
+        ),
+      ),
+    )
+  } else {
+    (waiting_exit_status(unknown_effects), None)
+  }
+  lifecycle_run_state_body(
+    run_id,
+    status,
+    updated_at,
+    declared_results,
+    None,
+    limits,
+    terminal_error?,
+    reconcile_effects=unknown_effects,
+  ).map(wire => {
+    status,
+    terminal_error_code: terminal_error.map(error => error.0),
+    wire,
+  })
+}
+
+///|
 /// Run state of a waiting Run whose Checkpoint was rejected or expired, or
 /// whose cancellation was admitted, without dispatch: `cancelled`, or
 /// `needs_reconciliation` with a `reconcile` action over `unknown_effects`,
@@ -448,15 +495,14 @@ pub fn issue_waiting_exit_run_state(
   unknown_effects : Array[String],
   limits : WireLimits,
 ) -> Result[String, RunStateWireIssue] {
-  lifecycle_run_state_body(
+  project_checkpoint_exit(
     run_id,
-    waiting_exit_status(unknown_effects),
     updated_at,
     declared_results,
-    None,
+    unknown_effects,
     limits,
-    reconcile_effects=unknown_effects,
-  )
+    revalidation_failed=false,
+  ).map(state => state.wire)
 }
 
 ///|
@@ -471,17 +517,12 @@ pub fn issue_revalidation_failed_run_state(
   unknown_effects : Array[String],
   limits : WireLimits,
 ) -> Result[String, RunStateWireIssue] {
-  lifecycle_run_state_body(
+  project_checkpoint_exit(
     run_id,
-    revalidation_failure_status(unknown_effects),
     updated_at,
     declared_results,
-    None,
+    unknown_effects,
     limits,
-    terminal_error=(
-      RESUME_REVALIDATION_FAILED_CODE,
-      "Resume revalidation failed; the continuation was not dispatched.",
-    ),
-    reconcile_effects=unknown_effects,
-  )
+    revalidation_failed=true,
+  ).map(state => state.wire)
 }

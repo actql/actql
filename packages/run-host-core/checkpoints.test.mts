@@ -5,10 +5,9 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import './checkpoint-resolution.test.mjs';
 import {buildSync} from 'esbuild';
-import {checkpointAdmit, checkpointWaitingState, prepareRunStateObservation,
+import {checkpointAdmit, checkpointSealBody, checkpointWaitingState, prepareRunStateObservation,
   runStateObservationKey, nextRunStateRevision, runStateObservationWire, runWaitDecision} from
   '@actql/run-host-core/checkpoints';
-import {checkpointSealBody} from './dist/checkpoint_runtime_node.js';
 import type {RunStateObservation, RunStateObservationLimits} from './checkpoints.d.ts';
 
 // Independent request facts, not a physical Effect or approval receipt.

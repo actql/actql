@@ -3,12 +3,9 @@ package "actql/actql/checkpoint_runtime_node"
 
 import {
   "actql/actql/run_publication",
-  "moonbitlang/core/async/js_async",
 }
 
 // Values
-pub fn approval_verification_input(String) -> String
-
 pub fn checkpoint_admit(String) -> String
 
 pub fn checkpoint_expired_at(String, String) -> String
@@ -23,63 +20,19 @@ pub fn effect_resume_claim_decide(String, String, Double, Double, String, String
 
 pub fn effect_settlement_completion_allowed(String) -> Bool
 
-pub fn model_call_attempt_admit(String, Int32, String, String, Double) -> String
-
-pub fn model_call_set_admit(String) -> String
-
-pub fn model_immediate_call_attempt_admit(String, Int32, String, String, Double) -> String
-
-pub fn model_immediate_call_set_admit(String) -> String
-
-pub fn model_immediate_invocation_grant_at(String, String, String, String) -> String
-
-pub fn model_invocation_grant_at(String, String, String, String) -> String
-
-pub fn model_original_journal_cut_data(String) -> String
-
-pub fn model_original_journal_identity(String, String) -> String
-
-pub fn model_original_run_admit(String) -> String
-
-pub fn model_resolution_admit(String, String, String, String, String, String, String) -> String
-
-pub fn model_resolution_admit_immediate(String, String, String, String, String, String, String) -> String
-
-pub fn model_resolution_decide(String, String, String, String, String, String, String, String, String, String, String, String) -> String
-
-pub fn model_resolution_seal_immediate(String, String, String, String, String, String, String, String, String) -> String
-
-pub fn model_saved_call_admit(String, Int32, String, String, String, String, String, String?, String?) -> String
-
-pub fn model_stopped_call_admit(String, Int32, String, String, String, String) -> String
-
-pub fn open_acquired_source_read_continuation(TargetReadHostValue, SourceReadHostPorts) -> TargetReadHostValue
-
-pub fn open_effect_read_authorization(Bool, TargetReadHostValue, TargetReadHostValue, EffectReadAuthorizationPorts) -> @js_async.Promise[TargetReadHostValue]
-
 pub fn resolution_admit(String, String, String, String, String, String) -> String
-
-pub fn resolution_admit_immediate(String, String, String, String, String, String) -> String
 
 pub fn resolution_decide(String, String, String, String, String, String, String, String, String, String, String) -> String
 
 pub fn resolution_proof_preimage(String) -> String
 
-pub fn resolution_seal_immediate(String, String, String, String, String, String, String, String) -> String
-
-pub fn resume_claim_decide(String, String, Double, Double, String, String) -> String
-
 pub fn resume_completion_allowed(String) -> Bool
 
 pub fn resume_fence_decide(String, String, Double, Double) -> String
 
-pub fn resume_revalidation_failed_code() -> String
-
 pub fn resumed_approval_at(String, String) -> String
 
 pub fn revalidation_failed_state(String, String, String, String) -> String
-
-pub fn run_outcome_terminal(String) -> Bool
 
 pub fn run_state_admit(String) -> String
 
@@ -102,27 +55,6 @@ pub fn waiting_exit_state(String, String, String, String) -> String
 // Errors
 
 // Types and methods
-pub(all) struct EffectReadAuthorizationPorts {
-  refusal : (String) -> TargetReadHostValue
-  create_gate : (TargetReadHostValue) -> TargetReadHostValue
-  source_scope_cid : (TargetReadHostValue) -> String
-  target_scope_cid : (TargetReadHostValue) -> String
-  target_wire : (TargetReadHostValue) -> String
-}
-
-pub(all) struct SourceReadHostPorts {
-  encode : (TargetReadHostValue) -> String
-  refusal : (String) -> TargetReadHostValue
-  selection_changed : () -> TargetReadHostValue
-  denied : (TargetReadHostValue) -> TargetReadHostValue
-  approval_facts : (TargetReadHostValue) -> TargetReadHostValue
-  record_approval : (TargetReadHostValue, TargetReadHostValue) -> TargetReadHostValue
-  installation_binding_valid : (TargetReadHostValue) -> Bool
-  checked : (TargetReadHostValue) -> TargetReadHostValue
-}
-
-#external
-pub type TargetReadHostValue
 
 // Type aliases
 

@@ -1541,6 +1541,12 @@ test "terminal outcome classification covers every Run state independently of cu
   assert_eq(run_outcome_terminal(Succeeded), true)
   assert_eq(run_outcome_terminal(Failed), true)
   assert_eq(run_outcome_terminal(Cancelled), true)
+  for
+    token in [
+      "unknown", "Succeeded", "succeeded ", "", "{\"status\":\"succeeded\"}",
+    ] {
+    assert_true(parse_run_status(token) is None)
+  }
 }
 
 ///|

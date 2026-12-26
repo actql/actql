@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import {createHash, generateKeyPairSync, sign, verify} from 'node:crypto';
+import {createHash, createPublicKey, generateKeyPairSync, sign, verify} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import type {KeyObject} from 'node:crypto';
 import {checkpointSealBody, checkpointExpiredAt, resolutionProofPreimage,
   resolutionAdmit, resolutionDecide, verifiedAttestationPreimage,
   resumedApprovalAt, effectResumeClaimDecide, resumeFenceDecide,
+  waitingExitState, revalidationFailedState, runStateAdmit,
   runTransitionAllowed, resumeCompletionAllowed, effectSettlementCompletionAllowed}
   from '@actql/run-host-core/checkpoints';
 
@@ -81,9 +83,51 @@ function decide(answer: ReturnType<typeof resolution>, closure = 'open', savedCi
     closure, savedCid, JSON.stringify(unknown)));
   const preimage = core(verifiedAttestationPreimage(decided.verified_resolution_wire)).preimage;
   assert.equal(preimage, admission.attestation_preimage);
-  assert.equal(verify(null, Buffer.from(preimage), host.publicKey, Buffer.from(proof, 'base64')), true);
+  const attestationSignature = Buffer.from(proof, 'base64');
+  assert.equal(verify(null, Buffer.from(preimage), host.publicKey, attestationSignature), true);
+  attestationSignature[0] ^= 1;
+  assert.equal(verify(null, Buffer.from(preimage), host.publicKey, attestationSignature), false);
   return decided;
 }
+
+test('the sealed checkpoint matches the independent canonical identity', () => {
+  assert.equal(sealed.checkpoint_cid, cid(body));
+  assert.equal(sealed.checkpoint_wire, canonical({...body, checkpoint_cid: cid(body)}));
+});
+
+// Fixed vectors computed independently of product code
+// (portability/corpus/checkpoint-resolution-signatures.json).
+test('core signature preimages match the pinned Resolution vectors', () => {
+  const corpus = JSON.parse(readFileSync(new URL(
+    '../../portability/corpus/checkpoint-resolution-signatures.json',
+    import.meta.url), 'utf8'));
+  const spki = (raw: string) => createPublicKey({
+    key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'),
+      Buffer.from(raw, 'base64')]),
+    format: 'der', type: 'spki',
+  });
+  assert.equal(corpus.cases.length, 3);
+  for (const c of corpus.cases) {
+    const wire = JSON.stringify(c.artifact);
+    const {preimage} = core(c.kind === 'checkpoint_resolution' ?
+      resolutionProofPreimage(wire) :
+      verifiedAttestationPreimage(wire));
+    assert.equal(preimage, c.expected_unsigned_cid, c.id);
+    // The Host port verifies Ed25519 over exactly that text.
+    const signature = Buffer.from(c.artifact[c.signature_field].signature,
+      'base64');
+    const key = spki(corpus.public_keys[c.key]);
+    assert.equal(verify(null, Buffer.from(preimage, 'utf8'), key, signature),
+      true, c.id);
+    assert.equal(verify(null, Buffer.from(c.expected_self_cid, 'utf8'), key,
+      signature), false, c.id);
+    // A Resolution preimage is not accepted as a wrapper preimage.
+    const other = JSON.parse(c.kind === 'checkpoint_resolution' ?
+      verifiedAttestationPreimage(wire) :
+      resolutionProofPreimage(wire));
+    assert.equal(other.ok, false, c.id);
+  }
+});
 
 test('formal Resolution APIs retain the original Run and signed approval', () => {
   assert.equal(sealed.checkpoint_cid, cid(body));
@@ -123,6 +167,28 @@ test('foreign authority and changed evidence are refused; expiry prevents commit
   const late = '2026-09-26T10:00:01.000Z';
   assert.equal(decide(answer, 'open', '', [], late).action, 'expired');
   assert.equal(decide(answer, 'expired').action, 'expired');
+});
+
+test('Run exit metadata agrees with the persisted wire and keeps unknown Effects', () => {
+  for (const [issue, terminal, failure] of [
+    [waitingExitState, 'cancelled', undefined],
+    [revalidationFailedState, 'failed', 'ACTQL_E_RESUME_REVALIDATION_FAILED'],
+  ] as const) {
+    for (const effects of [[], ['pending-effect']]) {
+      const exit = core(issue(body.run_id, at, '["Result"]', JSON.stringify(effects)));
+      const expected = effects.length ? 'needs_reconciliation' : terminal;
+      assert.equal(exit.run_status, expected);
+      assert.equal(exit.terminal_error_code, failure);
+      const state = JSON.parse(exit.run_state_wire);
+      assert.equal(state.status, expected);
+      assert.equal(state.terminal_error?.code, failure);
+      assert.equal(state.result_available, false);
+      assert.deepEqual(state.next_action, effects.length ? {kind: 'reconcile', effects} : {kind: 'none'});
+      assert.equal(core(runStateAdmit(exit.run_state_wire)).status, expected);
+    }
+    assert.equal(JSON.parse(issue(body.run_id, at, '[]', '[1]')).issue, 'InvalidUnknownEffects');
+    assert.equal(JSON.parse(issue(body.run_id, at, '[null]', '[]')).issue, 'InvalidDeclaredResults');
+  }
 });
 
 test('Effect continuation preserves claim generation, stale fences and settlement', () => {

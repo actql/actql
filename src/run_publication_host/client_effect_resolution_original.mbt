@@ -1453,10 +1453,7 @@ pub fn ClientEffectResolutionJournalDecision::committed_coordinates(
   if !self.confirmed(actual) {
     return None
   }
-  let decision = match self.verified.decision {
-    @checkpoint.Approved => "approved"
-    @checkpoint.Rejected => "rejected"
-  }
+  let decision = self.verified.decision.token()
   Some((self.verified.checkpoint_cid, self.verified.resolution_cid, decision))
 }
 

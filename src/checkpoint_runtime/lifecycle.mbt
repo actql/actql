@@ -89,6 +89,14 @@ pub fn decide_resolution_commit(
 }
 
 ///|
+pub fn ResolutionDecision::token(self : ResolutionDecision) -> String {
+  match self {
+    Approved => "approved"
+    Rejected => "rejected"
+  }
+}
+
+///|
 /// Run status entered by committing a verified Resolution.
 pub fn resolution_run_status(
   decision : ResolutionDecision,

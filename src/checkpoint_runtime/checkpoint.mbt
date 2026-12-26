@@ -164,17 +164,25 @@ fn validate_request(request : CheckpointRequest) -> CheckpointIssue? {
 }
 
 ///|
+pub fn CheckpointSubject::kind_token(self : CheckpointSubject) -> String {
+  match self {
+    PrepareAttempt(..) => "prepare_attempt"
+    RunUnit(..) => "run_unit"
+  }
+}
+
+///|
 fn subject_json(subject : CheckpointSubject) -> Json {
   match subject {
     PrepareAttempt(prepare_attempt_id~) =>
       Json::object({
-        "kind": Json::string("prepare_attempt"),
+        "kind": Json::string(subject.kind_token()),
         "prepare_attempt_id": Json::string(prepare_attempt_id),
         "continuation": Json::string("start_run"),
       })
     RunUnit(run_id~, unit_id~, ..) =>
       Json::object({
-        "kind": Json::string("run_unit"),
+        "kind": Json::string(subject.kind_token()),
         "run_id": Json::string(run_id),
         "unit_id": Json::string(unit_id),
         "continuation": Json::string("resume_unit"),

@@ -223,6 +223,115 @@
       },
       "expected_canonical_bytes": "{\"durable\":true,\"entry_identity_cid\":\"sha256:6204930f459447020ba5f0cbcbddf79bb55a4a1615da2787b3f357786c99a6e9\",\"evidence\":{\"model_attempt_accounting\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000d\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002b\"},\"model_attempt_outcome\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000e\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002c\"},\"model_call_attempt\":{\"cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000007\",\"holding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000025\"},\"model_capture_bundle\":null,\"model_dispatch_authority\":{\"cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000008\",\"holding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000026\"},\"model_slot_capture\":null,\"terminal_failure\":false},\"retry_allowed\":true,\"settled_at\":\"2026-10-12T00:00:00.000Z\",\"state\":\"SavedFailure\",\"version\":\"actql-model-journal-settlement/0.1\"}",
       "expected_cid": "sha256:55b6b1dfdd5c2c5e8fdfe8fe96f5080274aa3e2ead59d7922dadc7a27e688e30"
+    },
+    {
+      "kind": "model_journal_entry",
+      "body": {
+        "version": "actql-model-journal-entry/0.1",
+        "run_id": "original-é\r\n",
+        "run_definition_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+        "prepared_invocation_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "scope_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+        "provider_binding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
+        "input_artifact_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000005",
+        "task_index": 0,
+        "strategy_revision": 2,
+        "ordinal": 0,
+        "slot_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000006",
+        "attempt_index": 1,
+        "attempt_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000007",
+        "dispatch_authority_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000008",
+        "admitted_at": "2026-10-12T00:00:00.000Z",
+        "model_grant_expires_at": "2026-10-12T01:00:00.000Z",
+        "provenance": "immediate",
+        "immediate": {
+          "run_valid_until": "2026-10-12T01:00:00.000Z",
+          "dispatch_valid_until": "2026-10-12T01:00:00.000Z",
+          "parent_resume_fence": {
+            "checkpoint_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000009",
+            "intent_id": "é\r\n",
+            "claimant": "original-é",
+            "generation": 2
+          }
+        },
+        "deferred": null
+      },
+      "expected_canonical_bytes": "{\"admitted_at\":\"2026-10-12T00:00:00.000Z\",\"attempt_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000007\",\"attempt_index\":1,\"deferred\":null,\"dispatch_authority_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000008\",\"immediate\":{\"dispatch_valid_until\":\"2026-10-12T01:00:00.000Z\",\"parent_resume_fence\":{\"checkpoint_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000009\",\"claimant\":\"original-é\",\"generation\":2,\"intent_id\":\"é\\r\\n\"},\"run_valid_until\":\"2026-10-12T01:00:00.000Z\"},\"input_artifact_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000005\",\"model_grant_expires_at\":\"2026-10-12T01:00:00.000Z\",\"ordinal\":0,\"prepared_invocation_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000002\",\"provenance\":\"immediate\",\"provider_binding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000004\",\"run_definition_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000001\",\"run_id\":\"original-é\\r\\n\",\"scope_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000003\",\"slot_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000006\",\"strategy_revision\":2,\"task_index\":0,\"version\":\"actql-model-journal-entry/0.1\"}",
+      "expected_cid": "sha256:a8cecd0a1ca6aecfcd356fe2356e2c2742673bee44e791d37332486d6d87f102"
+    },
+    {
+      "kind": "model_journal_settlement",
+      "body": {
+        "version": "actql-model-journal-settlement/0.1",
+        "entry_identity_cid": "sha256:6204930f459447020ba5f0cbcbddf79bb55a4a1615da2787b3f357786c99a6e9",
+        "state": "SavedFailure",
+        "durable": true,
+        "retry_allowed": false,
+        "settled_at": "2026-10-12T00:00:00.000Z",
+        "evidence": {
+          "model_call_attempt": {
+            "cid": "sha256:0000000000000000000000000000000000000000000000000000000000000007",
+            "holding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000025"
+          },
+          "model_dispatch_authority": {
+            "cid": "sha256:0000000000000000000000000000000000000000000000000000000000000008",
+            "holding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000026"
+          },
+          "model_attempt_accounting": {
+            "cid": "sha256:000000000000000000000000000000000000000000000000000000000000000d",
+            "holding_cid": "sha256:000000000000000000000000000000000000000000000000000000000000002b"
+          },
+          "model_attempt_outcome": {
+            "cid": "sha256:000000000000000000000000000000000000000000000000000000000000000e",
+            "holding_cid": "sha256:000000000000000000000000000000000000000000000000000000000000002c"
+          },
+          "model_slot_capture": {
+            "cid": "sha256:000000000000000000000000000000000000000000000000000000000000000f",
+            "holding_cid": "sha256:000000000000000000000000000000000000000000000000000000000000002d"
+          },
+          "model_capture_bundle": null,
+          "terminal_failure": false
+        }
+      },
+      "expected_canonical_bytes": "{\"durable\":true,\"entry_identity_cid\":\"sha256:6204930f459447020ba5f0cbcbddf79bb55a4a1615da2787b3f357786c99a6e9\",\"evidence\":{\"model_attempt_accounting\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000d\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002b\"},\"model_attempt_outcome\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000e\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002c\"},\"model_call_attempt\":{\"cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000007\",\"holding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000025\"},\"model_capture_bundle\":null,\"model_dispatch_authority\":{\"cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000008\",\"holding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000026\"},\"model_slot_capture\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000f\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002d\"},\"terminal_failure\":false},\"retry_allowed\":false,\"settled_at\":\"2026-10-12T00:00:00.000Z\",\"state\":\"SavedFailure\",\"version\":\"actql-model-journal-settlement/0.1\"}",
+      "expected_cid": "sha256:3b8db5866de443f1da5a7e6017cc6531d050e8a5cdf63d749b70c04587b18d6c"
+    },
+    {
+      "kind": "model_journal_settlement",
+      "body": {
+        "version": "actql-model-journal-settlement/0.1",
+        "entry_identity_cid": "sha256:6204930f459447020ba5f0cbcbddf79bb55a4a1615da2787b3f357786c99a6e9",
+        "state": "SavedFailure",
+        "durable": true,
+        "retry_allowed": false,
+        "settled_at": "2026-10-12T00:00:00.000Z",
+        "evidence": {
+          "model_call_attempt": {
+            "cid": "sha256:0000000000000000000000000000000000000000000000000000000000000007",
+            "holding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000025"
+          },
+          "model_dispatch_authority": {
+            "cid": "sha256:0000000000000000000000000000000000000000000000000000000000000008",
+            "holding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000026"
+          },
+          "model_attempt_accounting": {
+            "cid": "sha256:000000000000000000000000000000000000000000000000000000000000000d",
+            "holding_cid": "sha256:000000000000000000000000000000000000000000000000000000000000002b"
+          },
+          "model_attempt_outcome": {
+            "cid": "sha256:000000000000000000000000000000000000000000000000000000000000000e",
+            "holding_cid": "sha256:000000000000000000000000000000000000000000000000000000000000002c"
+          },
+          "model_slot_capture": {
+            "cid": "sha256:000000000000000000000000000000000000000000000000000000000000000f",
+            "holding_cid": "sha256:000000000000000000000000000000000000000000000000000000000000002d"
+          },
+          "model_capture_bundle": null,
+          "terminal_failure": null
+        }
+      },
+      "expected_canonical_bytes": "{\"durable\":true,\"entry_identity_cid\":\"sha256:6204930f459447020ba5f0cbcbddf79bb55a4a1615da2787b3f357786c99a6e9\",\"evidence\":{\"model_attempt_accounting\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000d\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002b\"},\"model_attempt_outcome\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000e\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002c\"},\"model_call_attempt\":{\"cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000007\",\"holding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000025\"},\"model_capture_bundle\":null,\"model_dispatch_authority\":{\"cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000008\",\"holding_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000026\"},\"model_slot_capture\":{\"cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000000f\",\"holding_cid\":\"sha256:000000000000000000000000000000000000000000000000000000000000002d\"},\"terminal_failure\":null},\"retry_allowed\":false,\"settled_at\":\"2026-10-12T00:00:00.000Z\",\"state\":\"SavedFailure\",\"version\":\"actql-model-journal-settlement/0.1\"}",
+      "expected_cid": "sha256:0bf9e4c7b76d3537c5986579f23d4298aac87eedc75f32603e46ca468e2c7a43"
     }
   ],
   "invalid": [
@@ -635,6 +744,67 @@
           },
           "terminal_failure": null
         }
+      }
+    },
+    {
+      "kind": "model_journal_entry",
+      "body": {
+        "version": "actql-model-journal-entry/0.1",
+        "run_id": "original-é\r\n",
+        "run_definition_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+        "prepared_invocation_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "scope_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+        "provider_binding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
+        "input_artifact_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000005",
+        "task_index": 0,
+        "strategy_revision": 2,
+        "ordinal": 0,
+        "slot_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000006",
+        "attempt_index": 1,
+        "attempt_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000007",
+        "dispatch_authority_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000008",
+        "admitted_at": "2026-10-12T00:00:00.000Z",
+        "model_grant_expires_at": "2026-10-12T01:00:00.000Z",
+        "immediate": {
+          "run_valid_until": "2026-10-12T01:00:00.000Z",
+          "dispatch_valid_until": "2026-10-12T01:00:00.000Z",
+          "parent_resume_fence": null
+        },
+        "deferred": null
+      }
+    },
+    {
+      "kind": "model_journal_entry",
+      "body": {
+        "version": "actql-model-journal-entry/0.1",
+        "run_id": "original-é\r\n",
+        "run_definition_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+        "prepared_invocation_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "scope_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+        "provider_binding_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
+        "input_artifact_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000005",
+        "task_index": 0,
+        "strategy_revision": 2,
+        "ordinal": 0,
+        "slot_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000006",
+        "attempt_index": 1,
+        "attempt_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000007",
+        "dispatch_authority_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000008",
+        "admitted_at": "2026-10-12T00:00:00.000Z",
+        "model_grant_expires_at": "2026-10-12T01:00:00.000Z",
+        "provenance": "immediate",
+        "immediate": {
+          "run_valid_until": "2026-10-12T01:00:00.000Z",
+          "dispatch_valid_until": "2026-10-12T01:00:00.000Z",
+          "parent_resume_fence": {
+            "checkpoint_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000009",
+            "intent_id": "parent",
+            "claimant": "claimant",
+            "generation": 2,
+            "resolution_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000063"
+          }
+        },
+        "deferred": null
       }
     }
   ]

@@ -683,3 +683,204 @@ test "Model input and call originals cannot be replaced by a self-consistent sco
     is Err(_),
   )
 }
+
+///|
+test "immediate and persisted Model approvals expire at the earliest original deadline" {
+  let at = "2026-09-25T12:00:01.000Z"
+  let first = Ref(None)
+  for prefix in ["", "review_early_", "run_early_"] {
+    let original = parse_model_original(
+      model_fixture_wire(prefix + "call_set_request"),
+    )
+    let scope = read_model_scope_originals(original)
+    let review = admit_model_original_evidence(
+      "run_review_projection",
+      model_original_text(original, "reviewWire"),
+    )
+    let checkpoint = admit_checkpoint_wire(
+      model_fixture_wire(prefix + "checkpoint"),
+      limits(),
+    ).unwrap()
+    let persisted = confirm_checkpoint_persisted(
+      checkpoint,
+      model_original_text(original, "checkpointWire"),
+    ).unwrap()
+    let binding = bind_model_checkpoint(checkpoint, scope, review).unwrap()
+    let resolution = model_fixture_wire(prefix + "resolution")
+    let approval = Some(model_fixture_wire(prefix + "approval_evidence"))
+    let auth = authentication(resolution)
+    let admitted = admit_checkpoint_resolution(
+      checkpoint,
+      resolution,
+      approval,
+      auth,
+      authorities(),
+      at,
+      limits(),
+      model_binding=binding,
+    ).unwrap()
+    let immediate = admit_immediate_resolution(
+      checkpoint.checkpoint,
+      resolution,
+      approval,
+      auth,
+      authorities(),
+      at,
+      limits(),
+      model_binding=binding,
+    ).unwrap()
+    assert_eq(admitted.attestation_preimage, immediate.attestation_preimage())
+    let verified = seal_verified_resolution(
+      admitted,
+      "host-key",
+      "aG9zdA==",
+      limits(),
+    ).unwrap()
+    let now = seal_immediate_resolution(
+      immediate,
+      "host-key",
+      "aG9zdA==",
+      limits(),
+    ).unwrap()
+    assert_eq(verified.wire, now.wire)
+    let expires = if prefix == "" {
+      "2026-09-26T12:00:00.000Z"
+    } else {
+      "2026-09-26T11:30:00.000Z"
+    }
+    let before = if prefix == "" {
+      "2026-09-26T11:59:59.999Z"
+    } else {
+      "2026-09-26T11:29:59.999Z"
+    }
+    for direct in [true, false] {
+      let read = fn(wire, clock) {
+        if direct {
+          confirm_immediate_model_invocation_grant_wire(
+            binding,
+            wire,
+            clock,
+            limits(),
+          )
+        } else {
+          confirm_model_invocation_grant_wire(
+            binding,
+            persisted,
+            wire,
+            clock,
+            limits(),
+          )
+        }
+      }
+      let grant = read(verified.wire, before).unwrap()
+      assert_eq(model_invocation_grant_expires_at(grant), expires)
+      assert_eq(
+        model_invocation_grant_checkpoint_cid(grant),
+        checkpoint.checkpoint_cid,
+      )
+      assert_eq(
+        model_invocation_grant_resolution_cid(grant),
+        verified.resolution_cid,
+      )
+      assert_eq(
+        model_invocation_grant_verified_resolution_cid(grant),
+        verified.verified_resolution_cid,
+      )
+      assert_eq(
+        @publication.model_invocation_scope_prepared_cid(
+          model_invocation_grant_scope(grant),
+        ),
+        @publication.model_invocation_scope_prepared_cid(scope),
+      )
+      for
+        clock in [
+          expires, "2026-09-26T12:00:00.001Z", "2026-09-25T12:00:00.999Z", "invalid",
+        ] {
+        assert_true(read(verified.wire, clock) is Err(DecisionOutsideWindow))
+      }
+      for
+        wire in [
+          verified.wire + " ",
+          verified.wire.replace(old="alice", new="mallory"),
+          "{}",
+        ] {
+        assert_true(read(wire, before) is Err(_))
+      }
+      if first.val is Some(foreign) {
+        assert_true(read(foreign, before) is Err(_))
+      }
+    }
+    if prefix == "" {
+      first.val = Some(verified.wire)
+    } else {
+      let approval = resumed_approval(verified.wire, limits()).unwrap()
+      assert_true(resumed_approval_current(approval, expires))
+    }
+  }
+}
+
+///|
+test "a stopped Model contract violation requires the exact attempt and both original proofs" {
+  let scope = model_bind_fixture().unwrap()
+  let attempt = model_evidence_of("model_call_attempt")
+  let authority = model_evidence_of("model_dispatch_authority")
+  let attempt_cid = @publication.run_evidence_value_identity(attempt)
+  let (slot_cid, _, _) = @publication.model_invocation_scope_slot(scope, 0).unwrap()
+  let accounting = @publication.seal_run_evidence_value(
+    "model_attempt_accounting",
+    Json::object({
+      "version": "actql-model-attempt-accounting/0.1",
+      "attempt_cid": Json::string(attempt_cid),
+      "slot_cid": Json::string(slot_cid),
+      "cumulative_work": 23,
+      "uncertain_wire_bytes": 66536,
+      "input_tokens": 1,
+      "output_tokens": 1000,
+      "cost_units": Json::null(),
+      "duration_ms": Json::null(),
+    }).stringify(),
+    16384,
+    512,
+    12,
+  ).unwrap()
+  let outcome = @publication.seal_run_evidence_value(
+    "model_attempt_outcome",
+    Json::object({
+      "version": "actql-model-attempt-outcome/0.1",
+      "attempt_cid": Json::string(attempt_cid),
+      "slot_cid": Json::string(slot_cid),
+      "category": "contract_violation",
+      "failure": "budget_exceeded",
+    }).stringify(),
+    16384,
+    512,
+    12,
+  ).unwrap()
+  let check = fn(cost, result) {
+    @publication.check_stopped_model_attempt(
+      scope, 0, attempt, cost, result, authority,
+    )
+  }
+  assert_true(check(accounting, outcome) is Ok(_))
+  assert_true(check(outcome, outcome) is Err(InvalidProof))
+  assert_true(check(accounting, accounting) is Err(InvalidProof))
+  let foreign = Some(Json::string(cid("f")))
+  assert_true(
+    check(model_changed(accounting, "slot_cid", foreign).unwrap(), outcome)
+    is Err(InvalidProof),
+  )
+  assert_true(
+    check(accounting, model_changed(outcome, "attempt_cid", foreign).unwrap())
+    is Err(InvalidProof),
+  )
+  for category in ["cancelled", "result_unknown", "provider_failure", "ok"] {
+    let other = model_changed(outcome, "category", Some(Json::string(category))).unwrap()
+    assert_true(check(accounting, other) is Err(StillUnknown))
+  }
+  let unknown = model_changed(
+    outcome,
+    "failure",
+    Some(Json::string("result_unknown")),
+  ).unwrap()
+  assert_true(check(accounting, unknown) is Err(StillUnknown))
+}

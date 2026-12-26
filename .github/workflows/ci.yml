@@ -932,7 +932,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package checkpoint_runtime_node process_host_bridge
+          node scripts/stage-node-runtime.mjs --local-package process_host_bridge
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -1062,9 +1062,6 @@ jobs:
           adapters/host-node/client-request-journal-execution-bounds.test.mjs
           adapters/host-node/client-request-journal-wal-bounds.test.mjs
           adapters/host-node/combined-journal-database-bounds.test.mjs
-      - name: Test durable Checkpoint journal and resumed dispatch admission
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: npm run check:checkpoint-runtime
       - name: Test adopted Local Run observations
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         env:
@@ -1088,7 +1085,7 @@ jobs:
         run: npm run check:run-host-types
       - name: Test portable Run Host compilation package
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
-        run: node --test packages/run-host-core/index.test.mjs packages/run-host-core/schema-field-order.test.mjs packages/run-host-core/checkpoints.test.mjs adapters/host-common/publication-action.test.mjs adapters/host-common/result-access-clock.test.mjs adapters/host-common/result-delivery.test.mjs packages/run-host-core/effect-checkpoint-retention.test.mjs packages/run-host-core/effect-checkpoint-binding.test.mjs packages/run-host-core/effect-publication.test.mjs packages/run-host-core/effect-publication.runtime.test.mjs packages/run-host-core/review-binding-facts.test.mjs packages/run-host-core/source-preparation.test.mjs
+        run: npm run test:run-host-core
       - name: Test packed Run Host compilation package
         if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
         env:
@@ -1129,7 +1126,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package checkpoint_runtime_node
+          node scripts/stage-node-runtime.mjs --local-package
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Stage the original Native Local runtime for the packed connector tests

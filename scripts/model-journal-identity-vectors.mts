@@ -41,19 +41,26 @@ export const originalSettlement = {
 };
 
 export function journalIdentityVectors() {
-  const entries = [originalEntry, deferred, {...originalEntry,
-    immediate: {...originalEntry.immediate, parent_resume_fence: {
-      checkpoint_cid: pin(9), intent_id: 'parent', claimant: 'claimant', generation: 2}}}];
+  const parent = {checkpoint_cid: pin(9), intent_id: 'parent', claimant: 'claimant', generation: 2};
+  const withParent = (fence: typeof parent) => ({...originalEntry,
+    immediate: {...originalEntry.immediate, parent_resume_fence: fence}});
+  const entries = [originalEntry, deferred, withParent(parent)];
   const settlements = [originalSettlement, {...originalSettlement, state: 'SavedFailure',
     evidence: {...originalSettlement.evidence, model_capture_bundle: null,
       terminal_failure: true}}, {...originalSettlement, state: 'SavedFailure',
     retry_allowed: true, evidence: {...originalSettlement.evidence,
       model_slot_capture: null, model_capture_bundle: null, terminal_failure: false}}];
   const cases = [...entries.map(body => ['model_journal_entry', body] as const),
-    ...settlements.map(body => ['model_journal_settlement', body] as const)]
+    ...settlements.map(body => ['model_journal_settlement', body] as const),
+    ['model_journal_entry', withParent({...parent, intent_id: 'e\u0301\r\n', claimant: 'original-e\u0301'})] as const,
+    ...[false, null].map(terminal_failure => ['model_journal_settlement', {
+      ...originalSettlement, state: 'SavedFailure', evidence: {...originalSettlement.evidence,
+        model_capture_bundle: null, terminal_failure}}] as const)]
     .map(([kind, body]) => ({kind, body,
       expected_canonical_bytes: canonicalText(body), expected_cid: hash(body)}));
   const {scope_cid: _scope, ...missing} = originalEntry;
+  const {provenance: _provenance, ...missingProvenance} = originalEntry;
+  const foreignFence = {...parent, resolution_cid: pin(99)};
   const invalid = [
     ['model_journal_entry', missing],
     ['model_journal_entry', {...originalEntry, unexpected: 0}],
@@ -69,6 +76,8 @@ export function journalIdentityVectors() {
     ['model_journal_settlement', {...originalSettlement, retry_allowed: true}],
     ['model_journal_settlement', {...originalSettlement,
       evidence: {...originalSettlement.evidence, model_call_attempt: null}}],
+    ['model_journal_entry', missingProvenance],
+    ['model_journal_entry', withParent(foreignFence)],
   ];
   const corpus = {version: 'actql-model-journal-identity-vectors/0.1', cases,
     invalid: invalid.map(([kind, body]) => ({kind, body}))};

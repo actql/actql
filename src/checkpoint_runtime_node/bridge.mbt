@@ -27,17 +27,6 @@ fn fail_detail(issue : String, detail : String) -> String {
 }
 
 ///|
-priv struct BridgeFailure {
-  code : String
-  detail : String
-}
-
-///|
-fn bridge_failure(code : String, detail : String) -> BridgeFailure {
-  { code, detail, }
-}
-
-///|
 fn checkpoint_issue_code(issue : @checkpoint.CheckpointIssue) -> String {
   match issue {
     InvalidLimits => "InvalidLimits"
@@ -193,9 +182,9 @@ fn checkpoint_fields(
   checkpoint : @checkpoint.SealedCheckpoint,
 ) -> Map[String, Json] {
   let request = checkpoint.checkpoint
-  let (subject_kind, unit) = match request.subject {
-    PrepareAttempt(..) => ("prepare_attempt", None)
-    RunUnit(unit_id~, ..) => ("run_unit", Some(unit_id))
+  let unit = match request.subject {
+    PrepareAttempt(..) => None
+    RunUnit(unit_id~, ..) => Some(unit_id)
   }
   {
     "checkpoint_cid": Json::string(checkpoint.checkpoint_cid),
@@ -203,7 +192,7 @@ fn checkpoint_fields(
     "checkpoint_id": Json::string(request.checkpoint_id),
     "run_id": optional_text(request.run_id()),
     "kind": Json::string(@checkpoint.checkpoint_kind_token(request.kind)),
-    "subject_kind": Json::string(subject_kind),
+    "subject_kind": Json::string(request.subject.kind_token()),
     "prepare_attempt_id": optional_text(request.prepare_attempt_id()),
     "unit_id": optional_text(unit),
     "created_at": Json::string(request.created_at),
@@ -309,15 +298,6 @@ pub fn run_state_admit(wire : String) -> String {
 }
 
 ///|
-#export_name("runOutcomeTerminal")
-pub fn run_outcome_terminal(status : String) -> Bool {
-  match @checkpoint.parse_run_status(status) {
-    Some(outcome) => @checkpoint.run_outcome_terminal(outcome)
-    None => false
-  }
-}
-
-///|
 #export_name("runTransitionAllowed")
 pub fn run_transition_allowed(from : String, to : String) -> Bool {
   match (@checkpoint.parse_run_status(from), @checkpoint.parse_run_status(to)) {
@@ -419,30 +399,23 @@ fn admit_resolution(
   authentication_json : String,
   authorities_json : String,
   verified_at : String,
-  model_binding? : @checkpoint.ModelCheckpointBinding,
 ) -> Result[
   (@checkpoint.SealedCheckpoint, @checkpoint.AdmittedResolution),
-  BridgeFailure,
+  String,
 ] {
   let checkpoint = match
     @checkpoint.admit_checkpoint_wire(checkpoint_wire, limits()) {
     Ok(value) => value
-    Err(issue) =>
-      return Err(
-        bridge_failure(checkpoint_issue_code(issue), @debug.to_string(issue)),
-      )
+    Err(issue) => return Err(fail_checkpoint(issue))
   }
   let auth = match authentication(authentication_json) {
     Some(value) => value
     None =>
-      return Err(
-        bridge_failure("InvalidAuthentication", "InvalidAuthentication"),
-      )
+      return Err(fail_detail("InvalidAuthentication", "InvalidAuthentication"))
   }
   let allowed = match authorities(authorities_json) {
     Some(value) => value
-    None =>
-      return Err(bridge_failure("InvalidAuthorities", "InvalidAuthorities"))
+    None => return Err(fail_detail("InvalidAuthorities", "InvalidAuthorities"))
   }
   let evidence = if evidence_wire == "" { None } else { Some(evidence_wire) }
   match
@@ -454,19 +427,9 @@ fn admit_resolution(
       allowed,
       verified_at,
       limits(),
-      model_binding?,
     ) {
     Ok(admitted) => Ok((checkpoint, admitted))
-    Err(issue) =>
-      Err(bridge_failure(resolution_issue_code(issue), @debug.to_string(issue)))
-  }
-}
-
-///|
-fn decision_token(decision : @checkpoint.ResolutionDecision) -> String {
-  match decision {
-    Approved => "approved"
-    Rejected => "rejected"
+    Err(issue) => Err(fail_resolution(issue))
   }
 }
 
@@ -491,10 +454,10 @@ pub fn resolution_admit(
       ok({
         "resolution_id": Json::string(admitted.resolution_id),
         "resolution_cid": Json::string(admitted.resolution_cid),
-        "decision": Json::string(decision_token(admitted.decision)),
+        "decision": Json::string(admitted.decision.token()),
         "attestation_preimage": Json::string(admitted.attestation_preimage),
       })
-    Err(issue) => fail_detail(issue.code, issue.detail)
+    Err(issue) => issue
   }
 }
 
@@ -548,7 +511,7 @@ pub fn resolution_decide(
       verified_at,
     ) {
     Ok(value) => value
-    Err(issue) => return fail_detail(issue.code, issue.detail)
+    Err(issue) => return issue
   }
   let verified = match
     @checkpoint.seal_verified_resolution(
@@ -580,7 +543,7 @@ pub fn resolution_decide(
   }
   ok({
     "action": Json::string(commit_action(action)),
-    "decision": Json::string(decision_token(verified.decision)),
+    "decision": Json::string(verified.decision.token()),
     "effect": Json::string(effect),
     "run_status": run_status,
     "resolution_id": Json::string(verified.resolution_id),
@@ -637,14 +600,14 @@ fn binding(text : String) -> @checkpoint.ResumeBinding? {
 }
 
 ///|
-fn resume_claim_decide_impl(
+#export_name("effectResumeClaimDecide")
+pub fn effect_resume_claim_decide(
   intent_json : String,
   claimant : String,
   now_ms : Double,
   lease_ms : Double,
   bound_json : String,
   current_json : String,
-  effect_settlement : Bool,
   settlement_only : Bool,
 ) -> String {
   let intent = match intent_view(intent_json) {
@@ -659,16 +622,10 @@ fn resume_claim_decide_impl(
     (Some(bound), Some(current)) => (bound, current)
     _ => return fail("InvalidBinding")
   }
-  let decision = if effect_settlement {
+  match
     @checkpoint.decide_effect_resume_claim(
       intent, claimant, now, lease, bound, current, settlement_only,
-    )
-  } else {
-    @checkpoint.decide_resume_claim(
-      intent, claimant, now, lease, bound, current,
-    )
-  }
-  match decision {
+    ) {
     Ok(ClaimIntent(generation, expires)) =>
       ok({
         "action": Json::string("claim"),
@@ -681,7 +638,11 @@ fn resume_claim_decide_impl(
       ok({
         "action": Json::string("invalidated"),
         "generation": Json::number(generation.to_double()),
-        "run_status": Json::string("failed"),
+        "run_status": Json::string(
+          @checkpoint.run_status_token(
+            @checkpoint.revalidation_failure_status([]),
+          ),
+        ),
       })
     Ok(ClaimSettlement(generation, expires)) =>
       ok({
@@ -691,37 +652,6 @@ fn resume_claim_decide_impl(
       })
     Err(issue) => fail_resume(issue)
   }
-}
-
-///|
-#export_name("resumeClaimDecide")
-pub fn resume_claim_decide(
-  intent_json : String,
-  claimant : String,
-  now_ms : Double,
-  lease_ms : Double,
-  bound_json : String,
-  current_json : String,
-) -> String {
-  resume_claim_decide_impl(
-    intent_json, claimant, now_ms, lease_ms, bound_json, current_json, false, false,
-  )
-}
-
-///|
-#export_name("effectResumeClaimDecide")
-pub fn effect_resume_claim_decide(
-  intent_json : String,
-  claimant : String,
-  now_ms : Double,
-  lease_ms : Double,
-  bound_json : String,
-  current_json : String,
-  settlement_only : Bool,
-) -> String {
-  resume_claim_decide_impl(
-    intent_json, claimant, now_ms, lease_ms, bound_json, current_json, true, settlement_only,
-  )
 }
 
 ///|
@@ -789,26 +719,6 @@ pub fn resolution_proof_preimage(resolution_wire : String) -> String {
 }
 
 ///|
-/// The original approval proof and the unsigned CID text for Host verification.
-#export_name("approvalVerificationInput")
-pub fn approval_verification_input(evidence_wire : String) -> String {
-  match @checkpoint.approval_verification_input(evidence_wire, limits()) {
-    Ok(input) =>
-      ok({
-        "key_id": Json::string(input.key_id),
-        "approver": Json::string(input.approver),
-        "authority_scope_cid": match input.authority_scope_cid {
-          Some(cid) => Json::string(cid)
-          None => Json::null()
-        },
-        "preimage": Json::string(input.preimage),
-        "signature": Json::string(input.signature),
-      })
-    Err(issue) => fail_resolution(issue)
-  }
-}
-
-///|
 /// Unsigned verified-wrapper CID text: the exact UTF-8 text whose Ed25519
 /// `host_attestation.signature` the Host produces and verifiers check.
 #export_name("verifiedAttestationPreimage")
@@ -824,127 +734,45 @@ pub fn verified_attestation_preimage(verified_wire : String) -> String {
 }
 
 ///|
-fn admit_immediate(
-  body_wire : String,
-  resolution_wire : String,
-  evidence_wire : String,
-  authentication_json : String,
-  authorities_json : String,
-  verified_at : String,
-  model_binding? : @checkpoint.ModelCheckpointBinding,
-) -> Result[@checkpoint.ImmediateAdmittedResolution, BridgeFailure] {
-  let subject = match @checkpoint.seal_checkpoint_body(body_wire, limits()) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(
-        bridge_failure(checkpoint_issue_code(issue), @debug.to_string(issue)),
-      )
-  }
-  let auth = match authentication(authentication_json) {
-    Some(value) => value
-    None =>
-      return Err(
-        bridge_failure("InvalidAuthentication", "InvalidAuthentication"),
-      )
-  }
-  let allowed = match authorities(authorities_json) {
-    Some(value) => value
-    None =>
-      return Err(bridge_failure("InvalidAuthorities", "InvalidAuthorities"))
-  }
-  let evidence = if evidence_wire == "" { None } else { Some(evidence_wire) }
-  match
-    @checkpoint.admit_immediate_resolution(
-      subject.checkpoint,
-      resolution_wire,
-      evidence,
-      auth,
-      allowed,
-      verified_at,
-      limits(),
-      model_binding?,
-    ) {
-    Ok(admitted) => Ok(admitted)
-    Err(issue) =>
-      Err(bridge_failure(resolution_issue_code(issue), @debug.to_string(issue)))
-  }
-}
-
-///|
-/// Admit an immediate delegated answer against the Checkpoint body the Host
-/// would persist if it deferred. Nothing is persisted.
-#export_name("resolutionAdmitImmediate")
-pub fn resolution_admit_immediate(
-  body_wire : String,
-  resolution_wire : String,
-  evidence_wire : String,
-  authentication_json : String,
-  authorities_json : String,
-  verified_at : String,
+fn checkpoint_exit_state(
+  run_id : String,
+  updated_at : String,
+  declared_results_json : String,
+  unknown_effects_json : String,
+  revalidation_failed~ : Bool,
 ) -> String {
-  match
-    admit_immediate(
-      body_wire, resolution_wire, evidence_wire, authentication_json, authorities_json,
-      verified_at,
-    ) {
-    Ok(admitted) =>
-      ok({
-        "checkpoint_cid": Json::string(admitted.checkpoint_cid()),
-        "resolution_cid": Json::string(admitted.resolution_cid()),
-        "decision": Json::string(decision_token(admitted.decision())),
-        "attestation_preimage": Json::string(admitted.attestation_preimage()),
-      })
-    Err(issue) => fail_detail(issue.code, issue.detail)
+  let declared = match text_list(declared_results_json) {
+    Some(values) => values
+    None => return fail("InvalidDeclaredResults")
   }
-}
-
-///|
-/// Re-admit deterministically and attach the Host attestation. The result is
-/// the retained decision evidence; it has no resume intent.
-#export_name("resolutionSealImmediate")
-pub fn resolution_seal_immediate(
-  body_wire : String,
-  resolution_wire : String,
-  evidence_wire : String,
-  authentication_json : String,
-  authorities_json : String,
-  verified_at : String,
-  host_key_id : String,
-  signature : String,
-) -> String {
-  let admitted = match
-    admit_immediate(
-      body_wire, resolution_wire, evidence_wire, authentication_json, authorities_json,
-      verified_at,
-    ) {
-    Ok(value) => value
-    Err(issue) => return fail_detail(issue.code, issue.detail)
+  let unknown = match text_list(unknown_effects_json) {
+    Some(values) => values
+    None => return fail("InvalidUnknownEffects")
   }
   match
-    @checkpoint.seal_immediate_resolution(
-      admitted,
-      host_key_id,
-      signature,
+    @checkpoint.project_checkpoint_exit(
+      run_id,
+      updated_at,
+      declared,
+      unknown,
       limits(),
+      revalidation_failed~,
     ) {
-    Ok(immediate) =>
-      ok({
-        "checkpoint_cid": Json::string(immediate.checkpoint_cid),
-        "decision": Json::string(decision_token(immediate.decision)),
-        "resolution_cid": Json::string(immediate.resolution_cid),
-        "verified_resolution_cid": Json::string(
-          immediate.verified_resolution_cid,
-        ),
-        "verified_resolution_wire": Json::string(immediate.wire),
-      })
-    Err(issue) => fail_resolution(issue)
+    Err(issue) => fail_run_state(issue)
+    Ok(state) => {
+      let fields = {
+        "run_status": Json::string(@checkpoint.run_status_token(state.status)),
+      }
+      if state.terminal_error_code is Some(code) {
+        fields["terminal_error_code"] = Json::string(code)
+      }
+      fields["run_state_wire"] = Json::string(state.wire)
+      ok(fields)
+    }
   }
 }
 
 ///|
-/// Run state of a Run-unit continuation that failed resume revalidation:
-/// `failed`, or `needs_reconciliation` over the unknown Effects, with
-/// `terminal_error.code` `ACTQL_E_RESUME_REVALIDATION_FAILED`.
 #export_name("revalidationFailedState")
 pub fn revalidation_failed_state(
   run_id : String,
@@ -952,42 +780,16 @@ pub fn revalidation_failed_state(
   declared_results_json : String,
   unknown_effects_json : String,
 ) -> String {
-  let declared = match text_list(declared_results_json) {
-    Some(values) => values
-    None => return fail("InvalidDeclaredResults")
-  }
-  let unknown = match text_list(unknown_effects_json) {
-    Some(values) => values
-    None => return fail("InvalidUnknownEffects")
-  }
-  match
-    @checkpoint.issue_revalidation_failed_run_state(
-      run_id,
-      updated_at,
-      declared,
-      unknown,
-      limits(),
-    ) {
-    Ok(wire) =>
-      ok({
-        "run_status": Json::string(
-          @checkpoint.run_status_token(
-            @checkpoint.revalidation_failure_status(unknown),
-          ),
-        ),
-        "terminal_error_code": Json::string(
-          @checkpoint.RESUME_REVALIDATION_FAILED_CODE,
-        ),
-        "run_state_wire": Json::string(wire),
-      })
-    Err(issue) => fail_run_state(issue)
-  }
+  checkpoint_exit_state(
+    run_id,
+    updated_at,
+    declared_results_json,
+    unknown_effects_json,
+    revalidation_failed=true,
+  )
 }
 
 ///|
-/// Run state of a waiting Run whose Checkpoint was rejected, expired or
-/// cancelled without dispatch: `cancelled`, or `needs_reconciliation` over
-/// the unknown Effects.
 #export_name("waitingExitState")
 pub fn waiting_exit_state(
   run_id : String,
@@ -995,35 +797,11 @@ pub fn waiting_exit_state(
   declared_results_json : String,
   unknown_effects_json : String,
 ) -> String {
-  let declared = match text_list(declared_results_json) {
-    Some(values) => values
-    None => return fail("InvalidDeclaredResults")
-  }
-  let unknown = match text_list(unknown_effects_json) {
-    Some(values) => values
-    None => return fail("InvalidUnknownEffects")
-  }
-  match
-    @checkpoint.issue_waiting_exit_run_state(
-      run_id,
-      updated_at,
-      declared,
-      unknown,
-      limits(),
-    ) {
-    Ok(wire) =>
-      ok({
-        "run_status": Json::string(
-          @checkpoint.run_status_token(@checkpoint.waiting_exit_status(unknown)),
-        ),
-        "run_state_wire": Json::string(wire),
-      })
-    Err(issue) => fail_run_state(issue)
-  }
-}
-
-///|
-#export_name("resumeRevalidationFailedCode")
-pub fn resume_revalidation_failed_code() -> String {
-  @checkpoint.RESUME_REVALIDATION_FAILED_CODE
+  checkpoint_exit_state(
+    run_id,
+    updated_at,
+    declared_results_json,
+    unknown_effects_json,
+    revalidation_failed=false,
+  )
 }

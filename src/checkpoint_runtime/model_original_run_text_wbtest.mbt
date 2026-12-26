@@ -22,7 +22,7 @@ fn model_original_text_scope(
 
 ///|
 test "Model original Run preserves nested text and line endings through admission and readback" {
-  // Node JSON.stringify and SHA-256 over the independent model-resolution-crypto
+  // Node JSON.stringify and SHA-256 over the independent Model original
   // fixture pin the definition CIDs and the five-wire envelope sizes. The run
   // ID carries the plain scalar and the namespace carries its nested JSON.
   let original_run = model_fixture_wire("original_run")

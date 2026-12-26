@@ -96,8 +96,6 @@ pub fn model_original_integer(@json.Json, String) -> Int64 raise ModelOriginalFa
 
 pub fn model_original_text(@json.Json, String) -> String raise ModelOriginalFailure
 
-pub fn model_scope_fields(@run_publication.BoundModelInvocationScope) -> Map[String, @json.Json]
-
 pub fn parse_checkpoint_kind(String) -> CheckpointKind?
 
 pub fn parse_checkpoint_requirement(String) -> CheckpointRequirement?
@@ -115,6 +113,8 @@ pub fn prepare_preflight_approval_proof(SealedCheckpoint, String, String, WireLi
 pub fn prepare_resolution_proof(SealedCheckpoint, String, WireLimits) -> Result[PreparedResolutionProof, ResolutionIssue]
 
 pub fn prepare_waiting_run_state_body(SealedCheckpoint, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
+
+pub fn project_checkpoint_exit(String, String, Array[String], Array[String], WireLimits, revalidation_failed~ : Bool) -> Result[CheckpointExitState, RunStateWireIssue]
 
 pub fn read_captured_model_scope(@json.Json, String) -> @run_publication.BoundModelInvocationScope raise ModelOriginalFailure
 
@@ -211,6 +211,12 @@ pub(all) enum CheckpointClosure {
   Expired
 }
 
+pub struct CheckpointExitState {
+  status : @run_publication.RunOutcomeStatus
+  terminal_error_code : String?
+  wire : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum CheckpointIssue {
   InvalidLimits
@@ -286,6 +292,7 @@ pub(all) enum CheckpointSubject {
   PrepareAttempt(prepare_attempt_id~ : String)
   RunUnit(run_id~ : String, unit_id~ : String, run_definition_cid~ : String)
 }
+pub fn CheckpointSubject::kind_token(Self) -> String
 
 pub struct ClosedModelAnswerProof {
   decision : ResolutionDecision
@@ -386,6 +393,7 @@ pub(all) enum ResolutionDecision {
   Approved
   Rejected
 }
+pub fn ResolutionDecision::token(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResolutionEffect {
