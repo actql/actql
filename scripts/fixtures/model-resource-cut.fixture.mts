@@ -87,39 +87,19 @@ export function readConfirmedModelResourceCut() {
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
 
-export function readCombinedModelRefusal(ref: RunReference) {
+// Only the first (supported) task can own a Run or reserve dispatch.
+export function assertSingleModelAdmission(ref: RunReference) {
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
   try {
-    const runRows = journal.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'client_runs'")
-      .all();
-    const runs = runRows.map(({record_key, revision, body}) => {
-      const run = parse(body);
-      return {key: record_key, revision, run, definition: JSON.parse(run.run_definition)};
-    }).filter(({run, definition}) => definition.run_definition_cid === ref.runDefinitionCid &&
-      definition.scope_id === ref.namespaceId && JSON.parse(run.request).authority_scope_cid === ref.authorityScopeCid);
+    const rows = journal.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+    const runs = rows.all('client_runs');
     assert.equal(runs.length, 1);
-    const [{key, revision, run, definition}] = runs;
+    const run = parse(runs[0].body);
+    assert.equal(JSON.parse(run.run_definition).run_definition_cid, ref.runDefinitionCid);
     assert.equal(run.dispatch_reserved, true);
-    assert.equal(run.physical_start_claimed, false);
-    const exists = journal.prepare('SELECT 1 FROM actql_records WHERE namespace = ? AND record_key = ?');
-    assert.equal(exists.get('client_local_execution_owners', key), undefined);
-    assert.equal(exists.get('client_model_call_scopes', ref.runDefinitionCid), undefined);
-    const submissions = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'")
-      .all().map(({body}) => parse(body)).filter(record => record.run_admission !== null &&
-        JSON.parse(record.run_admission).run_definition_cid === ref.runDefinitionCid);
-    assert.equal(submissions.length, 1);
-    const [{run_admission: admission, run_state_original: original}] = submissions;
-    assert.equal(JSON.parse(admission).request, run.request);
-    const observed = JSON.parse(original);
-    assert.equal(observed.manifest, null);
-    const state = JSON.parse(observed.state);
-    assert.equal(state.run_id, definition.run_id);
-    assert.equal(state.status, 'failed');
-    assert.deepEqual(state.control, {revision, cancellation_requested: false, physical_stop: 'confirmed'});
-    return {preDispatchRefusal: true, scopes: 0};
-  } finally {
-    journal.close();
-  }
+    for (const namespace of ['client_checkpoint_id_index', 'client_model_call_scopes', 'client_model_call_ordinals',
+      'client_model_call_originals', 'client_model_call_settlements']) assert.equal(rows.all(namespace).length, 1, namespace);
+  } finally {journal.close();}
 }
 
 const modelScopeInputReference = (journal: DatabaseSync, ref: RunReference) => {
@@ -188,18 +168,19 @@ export function readCombinedModelJournal(
   ref: RunReference,
   expectedState: 'EnteredUnknown' | 'SavedSuccess' | 'SavedFailure',
   requireStoppedEvidence = false,
+  registeredBinding?: (scope: Uint8Array, slotCid: string) => string,
 ) {
-  const cut = readConfirmedModelResourceCut();
-  assert.equal(cut.runDefinitionCid, ref.runDefinitionCid);
+  const cut = registeredBinding ? undefined : readConfirmedModelResourceCut();
+  if (cut) assert.equal(cut.runDefinitionCid, ref.runDefinitionCid);
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
   try {
     const points = journal.prepare('SELECT revision, body FROM actql_records WHERE namespace = ? AND record_key = ?');
-    const {scopeCid, runId} = cut;
     const scope = points.get('client_model_call_scopes', ref.runDefinitionCid);
     assert(scope && scope.body instanceof Uint8Array);
     assert.equal(scope.revision, 0);
     assert.equal(scope.body.byteLength, 142);
-    assert.equal(Buffer.from(scope.body).toString('utf8', 0, 71), scopeCid);
+    const scopeCid = Buffer.from(scope.body).toString('utf8', 0, 71);
+    if (cut) assert.equal(scopeCid, cut.scopeCid);
     const ordinal = points.get('client_model_call_ordinals', scopeCid + ':0');
     assert(ordinal && ordinal.body instanceof Uint8Array);
     assert.equal(ordinal.revision, 0);
@@ -216,8 +197,9 @@ export function readCombinedModelJournal(
     const run = parse(points.get('client_runs', entry.request_scope_cid)?.body);
     assert.deepEqual([run.dispatch_reserved, run.physical_start_claimed], [true, true]);
     const definition = JSON.parse(run.run_definition);
-    assert.deepEqual([definition.run_id, definition.run_definition_cid, definition.scope_id],
-      [runId, ref.runDefinitionCid, ref.namespaceId]);
+    const runId = definition.run_id;
+    if (cut) assert.equal(runId, cut.runId);
+    assert.deepEqual([definition.run_definition_cid, definition.scope_id], [ref.runDefinitionCid, ref.namespaceId]);
     assert.equal(JSON.parse(run.request).authority_scope_cid, ref.authorityScopeCid);
     const [namespace, storeAuthorityCid] = JSON.parse(run.publication_binding);
     assert.equal(namespace, ref.namespaceId);
@@ -260,7 +242,7 @@ export function readCombinedModelJournal(
       settledAt = body.settled_at as string;
     }
     return {storeAuthorityCid, journal: {runId, scopeCid, slotCid, attemptCid, state: expectedState},
-      providerBindingCid: cut.providerBindingCid as string, settledAt, settlementEvidence, stoppedEvidence,
+      providerBindingCid: registeredBinding ? registeredBinding(scope.body, slotCid) : cut.providerBindingCid as string, settledAt, settlementEvidence, stoppedEvidence,
       entrySha256: digest(original.body), settlementSha256};
   } finally {
     journal.close();

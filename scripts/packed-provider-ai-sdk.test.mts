@@ -935,6 +935,29 @@ test('approval commits with an intact original before an unavailable registered 
   }
 });
 
+test('unsupported registered model has one saved refusal and no second admission', () => {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  const caseId = 'registered-capabilities';
+  const deniedSubmission = {kind: 'preparation_failed', intentCid: cid('4'), submissionRef: {nonce: 'installed-1'},
+    problem: {code: 'InstalledModelStructuredModelUnsupported'}};
+  const common = {firstCloseReturned: true, aliveScopedFD0: true, registeredSdk: true, projectCredential: true,
+    capabilityRoutes: ['fixture-chat', 'fixture-unsupported'], originalRunDefinitionCid: cid('1'),
+    capabilityJournal: {supported: {providerBindingCid: cid('2'), savedAttempts: 1, attemptCid: cid('3')}},
+    registeredEvidence: [{attemptCid: cid('3'), tokens: [2, 3]}], deniedCredentialReads: 0, deniedSubmission};
+  for (const phase of [caseId, 'cold']) {
+    const count = phase === caseId ? 1 : 0;
+    const check = (change: Observation) => checkPackedProviderObservation({caseId, phase, pid: phase === caseId ? 21 : 22,
+      originalPid: 21, observation: {...common, phase, calls: count, projectTlsConnects: count, originalModelStarts: count,
+        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, egressChecks: 0, ...change}});
+    check({});
+    for (const change of [{calls: count + 1}, {deniedCredentialReads: 1}, {originalModelStarts: count + 1},
+      {deniedSubmission: {...deniedSubmission, admission: {}}}, {deniedSubmission: {...deniedSubmission, kind: 'preparing'}},
+      {deniedSubmission: {...deniedSubmission, problem: {code: 'InvalidProvider'}}}]) {
+      assert.throws(() => check(change), {code: 'ERR_ASSERTION'});
+    }
+  }
+});
+
 test('retained original without a selected binding remains readable and refuses execution replay', () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const observation = {phase: 'retained-unbound', firstCloseReturned: true, aliveScopedFD0: true,

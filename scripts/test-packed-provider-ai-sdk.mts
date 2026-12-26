@@ -400,16 +400,18 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.deepEqual(value.capabilityRoutes, ['fixture-chat', 'fixture-unsupported']);
     assert.match(value.originalRunDefinitionCid as string, /^sha256:[0-9a-f]{64}$/u);
     const journal = value.capabilityJournal as Readonly<{supported: {providerBindingCid: string; savedAttempts: number;
-      attemptCid?: string; entrySha256?: string; settlementSha256?: string};
-      refused?: {preDispatchRefusal: boolean; scopes: number}}>;
+      attemptCid?: string; entrySha256?: string; settlementSha256?: string}}>;
     assert.match(journal.supported.providerBindingCid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(journal.supported.savedAttempts, 1);
     if (phase === registeredCapabilityCase) {
       assert.equal(value.tasks, 2);
-      for (const field of ['calls', 'requests', 'projectTlsConnects', 'originalModelStarts', 'usageCaptures']) {
+      for (const field of ['calls', 'requests', 'projectTlsConnects', 'originalModelStarts']) {
         assert.equal(value[field], 1);
       }
-      assert.equal(value.capabilityIssue, 'InstalledModelStructuredModelUnsupported');
+      const evidence = value.registeredEvidence as {attemptCid: string; tokens: number[]}[];
+      assert.equal(evidence.length, 1);
+      assert.equal(evidence[0].attemptCid, journal.supported.attemptCid);
+      assert.deepEqual(evidence[0].tokens, [2, 3]);
       assert(Number.isSafeInteger(value.capabilityCredentialReads) && (value.capabilityCredentialReads as number) > 0);
     } else {
       assert.notEqual(pid, originalPid);
@@ -434,10 +436,12 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
         assert.equal(value.savedEgressChecks, 0);
       }
     } else {
-      assert.deepEqual(journal.refused, {preDispatchRefusal: true, scopes: 0});
-      assert.match(value.deniedRunDefinitionCid as string, /^sha256:[0-9a-f]{64}$/u);
-      assert.notEqual(value.deniedRunDefinitionCid, value.originalRunDefinitionCid);
-      assert.equal(value.deniedModelStarts, 0);
+      const refusal = value.deniedSubmission as {kind: string; intentCid: string; submissionRef: object; problem: {code: string}};
+      assert.equal(refusal.kind, 'preparation_failed');
+      assert.equal(refusal.problem.code, 'InstalledModelStructuredModelUnsupported');
+      assert.match(refusal.intentCid, /^sha256:[0-9a-f]{64}$/u);
+      assert(refusal.submissionRef);
+      assert(!Object.hasOwn(refusal, 'admission'));
       if (phase === 'cold') assert.equal(value.originalSavedFirst, true);
     }
     return;
@@ -757,7 +761,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         join(prepared.consumer, 'model-resource-cut.fixture.mjs'));
       await copyFile(join(repository, 'adapters/host-node/fixtures/work-observation.fixture.mjs'),
         join(prepared.consumer, 'work-observation.fixture.mjs'));
-      let originalPid: number | undefined, originalRunDefinitionCid: unknown, deniedRunDefinitionCid: unknown;
+      let originalPid: number | undefined, originalRunDefinitionCid: unknown, deniedSubmission: unknown;
       let originalAuthorityScopeCid: unknown, originalDirectJournal: unknown, originalDirectDependencyClosure: unknown;
       let originalDirectRaw: unknown, originalDirectResult: unknown;
       let interruptionOriginal: Observation | undefined;
@@ -849,8 +853,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
           if (phase === id) originalRunDefinitionCid = value.originalRunDefinitionCid;
           else assert.equal(value.originalRunDefinitionCid, originalRunDefinitionCid);
           if (id === registeredCapabilityCase) {
-            if (phase === id) deniedRunDefinitionCid = value.deniedRunDefinitionCid;
-            if (phase === 'cold') assert.equal(value.deniedRunDefinitionCid, deniedRunDefinitionCid);
+            if (phase === id) deniedSubmission = value.deniedSubmission;
+            if (phase === 'cold') assert.deepEqual(value.deniedSubmission, deniedSubmission);
           }
           if (phase === id) originalPid = actual.pid;
           record.status = 'passed';

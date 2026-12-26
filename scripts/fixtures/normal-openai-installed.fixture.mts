@@ -17,7 +17,7 @@ import {fileURLToPath} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 import {installedDirectDependencyClosure, directProviderRefusalBody} from './direct-model-physical.fixture.mjs';
 import {closedModelRawEvidence, normalProviderDiagnostics, observeEnteredCancellation} from './normal-provider-diagnostics.fixture.mjs';
-import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal, readCombinedModelRefusal, readConfirmedModelResourceCut,
+import {assertNoLegacyModelDatabases, modelJournalPath, observeLegacyModelDatabaseOpens, readCombinedModelJournal, assertSingleModelAdmission, readConfirmedModelResourceCut,
   omitFixtureCombinedModelInput, verifyFixtureCombinedModelInputStillAbsent}
   from './model-resource-cut.fixture.mjs';
 
@@ -99,7 +99,7 @@ for (const [name, url] of publicModules) {
 }
 // Resolve and validate all public entrances before any package can execute.
 const {open}: Pick<NodeEntry,'open'> = await import(publicModules.get('@actql/node')!);
-const {getSubmissionAttempt}: Pick<SdkEntry,'getSubmissionAttempt'> = await import(publicModules.get('@actql/sdk')!);
+const {getSubmissionAttempt, getSubmissionOutcome}: Pick<SdkEntry,'getSubmissionAttempt' | 'getSubmissionOutcome'> = await import(publicModules.get('@actql/sdk')!);
 const providerModule = publicModules.get(providerPackage);
 const {createHostObservationConnection} = await import(publicModules.get('@actql/local-node/observation')!);
 const {workflowWorkObservation} = await import('./work-observation.fixture.mjs' as string) as typeof import('../../adapters/host-node/fixtures/work-observation.fixture.mjs');
@@ -896,18 +896,21 @@ let client: Client | undefined, primary, failed = false;
 const originalEnv = process.env;
 let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservation, externalTerminal;
 let cancellation, unknownControl;
-let deniedRef, capabilityIssue, changedIssue, changedReason, historicalSavedAfterChange;
-let missingBinding, savedAdmissionBefore, savedEgressChecks;
-function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'refused' | 'unknown') {
+let deniedSubmission, changedIssue, changedReason, historicalSavedAfterChange;
+let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined, savedEgressChecks;
+const registeredBinding = adoptedRegistered && capabilities
+  ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
+function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
   if (expected === 'unknown') {
     const {journal: {scopeCid, slotCid, attemptCid, state}, providerBindingCid, stoppedEvidence} =
       readCombinedModelJournal(ref, 'EnteredUnknown', true);
     for (const cid of [scopeCid, slotCid, attemptCid, providerBindingCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     return {scopeCid, slotCid, attemptCid, providerBindingCid, state, settled: false, evidence: stoppedEvidence};
   }
-  if (expected === 'refused') return readCombinedModelRefusal(ref);
   const {providerBindingCid, journal: {attemptCid}, entrySha256, settlementSha256}
-    = readCombinedModelJournal(ref, 'SavedSuccess');
+    = readCombinedModelJournal(ref, 'SavedSuccess', false, registeredBinding === undefined ? undefined
+      : (scope, slot) => savedAdmissionBefore?.providerBindingCid ??
+        registeredBinding(resolve('.state'), ref.runDefinitionCid, scope, slot));
   return {providerBindingCid, savedAttempts: 1, attemptCid, entrySha256, settlementSha256};
 }
 let deniedModel = false, capabilityCredentialReads = 0, deniedCredentialReads = 0;
@@ -1043,10 +1046,24 @@ try {
       await writeFile('submission-' + index + '.json', JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
       const denied = capabilities && index === 1;
       deniedModel = denied;
+      if (denied) {
+        await assert.rejects(client.start(selectedProgram, {submissionRef}), error => {
+          assert.equal((error as ModelIssue).code, 'SubmissionPreparationFailed');
+          const outcome = getSubmissionOutcome(error);
+          assert.equal(outcome?.kind, 'preparation_failed');
+          assert.deepEqual(outcome.submissionRef, submissionRef);
+          assert.equal(outcome.problem.code, 'InstalledModelStructuredModelUnsupported');
+          assert(!Object.hasOwn(outcome, 'admission'));
+          deniedSubmission = outcome;
+          return true;
+        });
+        assert(deniedSubmission);
+        await writeFile('unsupported.json', JSON.stringify(deniedSubmission), {flag: 'wx', mode: 0o600});
+        continue;
+      }
       const run: Run = await client.start(selectedProgram, {submissionRef});
       await writeFile('run-' + index + '.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
-      if (denied) deniedRef = run.ref;
-      else originalRef = run.ref;
+      originalRef = run.ref;
       // A second provider request is refused during preparation, before a review can exist.
       const waited: Awaited<ReturnType<Run['wait']>> = externalDuplicate
         ? await run.wait({signal: AbortSignal.timeout(15000)})
@@ -1072,18 +1089,10 @@ try {
       }) : undefined);
       await diagnostic.terminal(index, waited);
       originalTerminalStatus = waited.status;
-      assert.equal(waited.status, missingKey || externalDuplicate || denied ? 'failed'
+      assert.equal(waited.status, missingKey || externalDuplicate ? 'failed'
         : unknown ? 'needs_reconciliation' : 'succeeded');
       if (externalDuplicate) await checkExternalRejectedRun(run, waited);
-      else if (denied) {
-        const recorded = JSON.parse(await readFile('normal-diagnostic-before-assert.json', 'utf8'));
-        assert.equal(recorded.dispatchFailures.length, 1);
-        capabilityIssue = recorded.dispatchFailures[0].capabilityRefusal;
-        assert.equal(capabilityIssue, 'InstalledModelStructuredModelUnsupported');
-        assert.equal(work.forOriginal(deniedRef!).modelCallStarts, 0);
-        assert.equal(deniedCredentialReads, 0);
-        await assert.rejects(async () => (await run.result('answer')).all(), {code: 'ResultAccessDenied'});
-      } else if (missingKey) {
+      else if (missingKey) {
         credentialTerminal = checkMissingKeyTerminal(waited);
       } else if (!unknown) {
         const observed = await checkResult(run, expected, index);
@@ -1170,14 +1179,21 @@ try {
       const secondLookup = await client.lookupSubmission(secondSubmission);
       assert.equal(secondLookup.kind, 'ready'); assert.deepEqual(secondLookup.admission.ref, secondRef);
     }
-    if (capabilities) {
-      deniedRef = JSON.parse(await readFile('run-1.json', 'utf8'));
-      const denied = await client.attach(deniedRef);
-      assert.equal((await denied.status()).status, 'failed');
-      await assert.rejects(async () => (await denied.result('answer')).all(), {code: 'ResultAccessDenied'});
-    }
     assert.equal(calls, 0); assert.equal(egressChecks, 0);
     assert.equal(usageCaptures, 0); assert.equal(usageAuthorizations, 0);
+  }
+  if (capabilities && (fresh || phase === 'cold')) {
+    const ref = JSON.parse(await readFile('submission-1.json', 'utf8'));
+    const expected = deniedSubmission ?? JSON.parse(await readFile('unsupported.json', 'utf8'));
+    const found = await client.lookupSubmission(ref);
+    assert.equal(found.kind, 'preparation_failed');
+    assert.deepEqual(found.submissionRef, ref);
+    assert.deepEqual(found.submissionRef, expected.submissionRef);
+    assert.equal(found.intentCid, expected.intentCid);
+    assert.deepEqual(found.problem, expected.problem);
+    assert(!Object.hasOwn(found, 'admission'));
+    deniedSubmission = found;
+    assert.equal(deniedCredentialReads, 0);
   }
 } catch (cause) {failed = true;primary = cause;}
 finally {
@@ -1273,8 +1289,8 @@ if (directJournal !== undefined) {
   }
 }
 if (directJournal !== undefined) assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved'),
-  ...(deniedRef === undefined ? {} : {refused: readSelectedModelJournal(deniedRef, 'refused')})} : undefined;
+if (deniedSubmission) assertSingleModelAdmission(originalRef!);
+const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved')} : undefined;
 if (retainedUnbound) {
   assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
   verifyFixtureCombinedModelInputStillAbsent(originalRef!, missingBinding!);
@@ -1340,9 +1356,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(missingKey ? {credentialRefused: true, credentialTerminal, originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
-    ...(capabilityIssue === undefined ? {} : {capabilityIssue}),
-    ...(deniedRef === undefined ? {} : {deniedRunDefinitionCid: deniedRef.runDefinitionCid,
-      deniedModelStarts: work.forOriginal(deniedRef).modelCallStarts}),
+    ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),
   ...(retainedUnbound ? {missingBindingEvidence: missingBinding!, savedEgressChecks} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),

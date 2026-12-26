@@ -55,6 +55,18 @@ function retainedRegisteredProvider(project: string, definition: string, scope: 
   });
 }
 
+export function adoptedProviderBinding(project: string, definition: string, scope: Uint8Array, slotCid: string) {
+  const key = readFileSync(project + '/state/private-evidence.key');
+  const journal = new DatabaseSync(project + '/state/client.sqlite3', {readOnly: true});
+  try {
+    const inputCid = Buffer.from(scope).toString('utf8', 71);
+    const input = journal.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
+      .get('captured-input:' + definition + ':' + inputCid);
+    assert(input?.revision === 0 && input.body instanceof Uint8Array);
+    return retainedRegisteredProvider(project, definition, scope, input.body, slotCid, key);
+  } finally {key.fill(0); journal.close();}
+}
+
 export function adoptedRegisteredEvidence(project: string, definition: string, terminal: boolean | HttpFailure = false,
   usage: UsageFixture = 'reported') {
   const expectedTokens = usage === 'zero' ? [0, 0] : usage === 'absent' ? [null, null] : [2, 3];
