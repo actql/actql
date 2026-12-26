@@ -13,12 +13,14 @@ type SiteSelection = Readonly<{
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
   sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [],
   siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false, prepareOperator,
+  initializeSigning = false,
   selectedConfiguration = {},
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number; cancellation?: boolean;
   siteFile?: string; additionalSources?: readonly SiteSelection[]; sourceInOperatorConfig?: boolean;
   principal?: string; prepareOperator?: (configurationDirectory: string) => Promise<void>;
+  initializeSigning?: boolean;
   selectedConfiguration?: Readonly<Record<string, string>>;
   artifactDirectory?: string;
 }) {
@@ -82,7 +84,7 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
     writeFile(join(source, 'environment.json'), environment),
   ]);
   await prepareOperator?.(source);
-  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source});
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source, initializeSigning});
   return readFile(join(source, 'account.json'));
 }
 

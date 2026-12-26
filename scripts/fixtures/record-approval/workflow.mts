@@ -253,7 +253,7 @@ function binding(value: AuthoredRecordApprovalCase) {
     ...(value.collection === undefined ? {} : {collection: value.collection})};
 }
 
-function checkReview(review: UncheckedReview, summary: CheckpointSummary, ref: RunReference, expected: ReviewOracle | ReviewCollection) {
+export function checkReview(review: UncheckedReview, summary: CheckpointSummary, ref: RunReference, expected: ReviewOracle | ReviewCollection) {
   assert.equal(review.version, 'actql-review-projection/0.1');
   assert.equal(review.review_projection_cid, summary.reviewProjectionCid);
   assert.equal(review.effect_preview_cid, summary.requiredArtifact!.cid);

@@ -126,6 +126,9 @@ async function installation(t: TestContext, {withSource = false} = {}) {
   const packageRoot = new URL('./', import.meta.resolve('@actql/local-node'));
   const runtime = fileURLToPath(new URL('./_build/local-runtime', packageRoot));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+  assert(binary);
+  assert.equal(createHash('sha256').update(await readFile(binary)).digest('hex'), artifact.binarySha256);
   const source = await writeFiniteValuesOperatorFixture({directory, artifactDirectory: runtime, artifact,
     resultName: 'answer', configuredHttps: true});
   const accountPath = join(source, 'account.json');
@@ -213,20 +216,20 @@ async function installation(t: TestContext, {withSource = false} = {}) {
     }};
   };
   const readNative = async (ref: Execution['ref'], submissionRef: ReturnType<Client['newSubmission']>) => {
-    const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
-    assert(binary);
-    assert.equal(createHash('sha256').update(await readFile(binary)).digest('hex'), artifact.binarySha256);
     await Promise.all([
       writeFile(join(root, 'original-run.json'), canonicalJson(ref), {mode: 0o600, flag: 'wx'}),
       writeFile(join(root, 'original-submission.json'), canonicalJson(submissionRef), {mode: 0o600, flag: 'wx'}),
     ]);
-    const {stdout} = await promisify(execFile)(binary, [
+    const read = promisify(execFile)(binary, [
       '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
       'read', '--ref-file', 'original-run.json', '--submission-ref-file', 'original-submission.json',
       '--result-name', 'answer', '--purpose', 'inspection', '--format', 'jsonl',
       '--attempt-id', 'gcs-delete-native-cold-read', '--max-output-bytes', '65536',
     ], {cwd: root, timeout: 15_000,
       env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)}});
+    assert.ok(read.child.pid);
+    assert.notEqual(read.child.pid, process.pid);
+    const {stdout} = await read;
     return stdout.trimEnd().split('\n').map(line => JSON.parse(line));
   };
   return {directory, hostInput, mappingRef, openLocal, openHttps, readNative, secretUses: () => secretUses};

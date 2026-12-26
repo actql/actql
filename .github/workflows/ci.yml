@@ -1378,7 +1378,7 @@ jobs:
           node --test --test-concurrency=1 \
             adapters/connectors/hubspot/test/adopted-hubspot-source.fixture.mjs \
             adapters/connectors/hubspot/test/adopted-hubspot-update.fixture.mjs
-      - name: Exercise installed Kintone Source Runs through the CLI and SDK
+      - name: Exercise installed Kintone Source and Effect Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           export ACTQL_TEST_KINTONE_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"

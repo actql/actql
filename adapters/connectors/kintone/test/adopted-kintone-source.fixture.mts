@@ -4,11 +4,11 @@ import {execFile} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
-import {readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {promisify} from 'node:util';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
@@ -16,6 +16,9 @@ import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/
 import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
+import {readAuthoredCase} from '../../../../scripts/fixtures/record-approval/command.mjs';
+import {checkReview} from '../../../../scripts/fixtures/record-approval/workflow.mjs';
+import {kintoneApprovalInstallation} from '../../../../scripts/fixtures/kintone-approval/installed.fixture.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
 import {originalForm, record} from './kintone-records.fixture.mjs';
@@ -46,7 +49,6 @@ const contracts = {
   Tags: {type: 'array', nullable: false, items: {type: 'string', nullable: false}},
   RecordNumber: {type: 'string', nullable: false},
 };
-const schema = canonicalJson(contracts);
 const columns = fields.map(name => ({name, contract: contracts[name]}));
 const ids = ['9007199254740992', '9007199254740993', '9007199254740994'];
 const expected = ids.map((id, index) => ({
@@ -54,7 +56,7 @@ const expected = ids.map((id, index) => ({
 }));
 const extra = record('9007199254740995', 'APP-10');
 
-async function environment() {
+async function environment(schemaContracts: Record<string, object> = contracts) {
   const [moon, runtimeResult, base]: [
     typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
     typeof import('../../../host-common/runtime-result.mjs'), string,
@@ -63,6 +65,7 @@ async function environment() {
     import(new URL('adapters/host-common/runtime-result.mjs', local).href),
     readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
   ]);
+  const schema = canonicalJson(schemaContracts);
   const declaration = runtimeResult.checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
     'kintone', 'kintone', 'kintone/0.1', JSON.stringify({views: [{
       resource: 'inquiries', resource_kind: 'relation', schema_wire: schema,
@@ -537,4 +540,144 @@ test('Adopted Kintone Native Whole source publishes the same rows for cold SDK r
     await client.close();
   }
   fixture.scratch.passed();
+});
+
+test('an adopted Kintone UPDATE uses the original approval and reads the saved Result in a separate CLI process', async t => {
+  const authored = await readAuthoredCase(fileURLToPath(new URL(
+    '../../../../scripts/fixtures/kintone-approval/case.json', import.meta.url)));
+  assert(authored.fixture);
+  const {provider, source: authoredSource, write, metadata} = kintoneApprovalInstallation(authored.fixture.seed);
+  const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
+    prefix: 'adopted-kintone-effect-', label: 'Adopted Kintone UPDATE'});
+  t.after(() => { scratch.close(); });
+  const home = join(scratch.path, 'operator');
+  const homeConfiguration = join(home, '.config', 'actql');
+  await mkdir(homeConfiguration, {recursive: true, mode: 0o700});
+  await writeFile(join(homeConfiguration, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
+  const previousHome = process.env.HOME;
+  process.env.HOME = home;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
+  });
+  const api = await openHttpsExchangeFixture(t, {credential: {name: 'x-cybozu-api-token', value: token},
+    routes: provider.routes});
+  const directory = join(scratch.path, 'host');
+  const configuration = join(directory, 'source');
+  const name = (file: string) => 'kintone-' + file + '.json';
+  const file = (kind: string) => join(configuration, name(kind));
+  const env = await environment({$id: contracts.$id, Computed: contracts.Subject,
+    Subject: contracts.Subject, Tags: contracts.Tags});
+  const view = JSON.parse(env).schema_snapshots.find((entry: {source_ref: string}) =>
+    entry.source_ref === 'connector://kintone/inquiries#records');
+  assert(view);
+  const issuer = 'kintone-update-fixture-key';
+  const attestation = 'key/initial-host-attestation';
+  const key = join(scratch.path, 'credential.key');
+  await writeFile(key, generateKeyPairSync('ed25519').privateKey.export({format: 'pem', type: 'pkcs8'}),
+    {mode: 0o600, flag: 'wx'});
+  const {appId, resource, fieldCodes} = authoredSource;
+  const profile = {
+    version: 'actql-installed-kintone-source/0.1', connectorId: 'kintone', appId, resource, fieldCodes,
+    siteProfilePath: file('site'), metadataPath: file('form'),
+    metadataResources: {'kintone:form:read': 'form'}, accountConfigurationWire: '{}',
+    queryAliases: [{name: 'kintone.inquiries', sourceRef: view.source_ref,
+      sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}],
+    limits: {...authoredSource.limits, maxTotalResponseBytes: 98304, maxCursorBytes: 4096,
+      maxIdentityBytes: 8192, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
+      maxRowsWireBytes: 65536, maxRowsWireNodes: 2048, maxRowsWireDepth: 32},
+  };
+  await adoptHttpsSiteForTest({
+    directory, artifactDirectory: runtime, environment: env, profile, siteFile: name('site'),
+    sourceConnection: connection, sourceInOperatorConfig: true, initializeSigning: true,
+    realization: 'row-source-acquired', resources: ['form', resource], results: [authored.effect.resultName],
+    site: {version: 'actql-installed-kintone-site/0.1', apiOrigin: api.origin, caPath: api.caPath,
+      credentialAuthorityId: issuer, credentialKeyId: 'kintone-key', credentialPrivateKeyPath: key,
+      namespaceId: 'kintone-approval', environment: 'test', siteGeneration: 1, siteKey: 'kintone-update',
+      tokenEnvironment, journalRoot: join(scratch.path, 'credential-journal')},
+    async prepareOperator(source) {
+      const configPath = join(source, 'config.json'), accountPath = join(source, 'account.json');
+      const [config, account] = await Promise.all([configPath, accountPath].map(path => readFile(path, 'utf8').then(JSON.parse)));
+      const permission = residentSourceFixturePermission;
+      account.entries = [...account.entries,
+        {...permission('kintone-update', resource, 'effect'), connection: {any_of: [connection]}, outcome: 'delegate'},
+        permission('effect-issuer', 'credential/' + issuer, 'issue'), permission('approve', 'run', 'resolve'),
+        permission('host-attestation', attestation, 'sign')].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+      const accountWire = canonicalJson(account);
+      const profileWire = JSON.stringify({...profile, accountConfigurationWire: accountWire});
+      config.native.source.profile_wire = profileWire;
+      const selection = config.native.local;
+      selection.effect_http_installation = {profile_file: name('effect'), site_file: name('site'),
+        publication_file: name('form'), issuer_file: name('issuer')};
+      selection.initial_host_signing = {principal: 'operator', connection: 'cli', resource: attestation};
+      selection.installation_files.push(name('effect'), name('form'), name('source'), name('issuer'), 'host.json');
+      selection.installation_files.sort();
+      const effect = {version: 'actql-installed-kintone-effect/0.1', connectorId: 'kintone',
+        sourceProfilePath: file('source'), writes: [write]};
+      const issue = {version: 'actql-config/0.1', native: {credential_issuer: {
+        enabled: true, issuer_authority: issuer, principal: 'operator', connection: 'cli',
+        max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z',
+      }}};
+      await Promise.all([
+        writeFile(accountPath, accountWire), writeFile(configPath, canonicalJson(config)),
+        writeFile(file('source'), profileWire), writeFile(file('effect'), canonicalJson(effect)),
+        writeFile(file('form'), canonicalJson({...metadata, connectorId: 'kintone', apiOrigin: api.origin})),
+        writeFile(file('issuer'), canonicalJson(issue)),
+      ]);
+    },
+  });
+  assert.deepEqual(api.seen(), []);
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
+    directory, resolveSourceSecret: async () => token, resolveEffectSecret: async () => token,
+  }});
+  const submissionRef = client.newSubmission({nonce: 'adopted-kintone-update'});
+  const {held, ref} = await (async () => {
+    try {
+      const {document, format, parameters, parameterDeclarations} = authored.effect;
+      const execution = await client.startSource(document, {format, parameters, parameterDeclarations, submissionRef,
+        stopBefore: 'commit'});
+      const held = await execution.wait({until: 'checkpoint', signal: AbortSignal.timeout(15000)});
+      assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
+      assert.equal(held.checkpoint?.kind, 'effect_set');
+      const {items} = await client.checkpoints({checkpointId: held.checkpoint!.checkpoint_id});
+      assert.equal(items.length, 1);
+      const review = await client.reviewCheckpoint(items[0]);
+      checkReview(JSON.parse(Buffer.from(review.bytes).toString('utf8')), items[0], execution.ref, authored.review);
+      return {held, ref: execution.ref};
+    } finally { await client.close(); }
+  })();
+  const before = provider.snapshot();
+  assert.equal(before.writes, 0);
+  assert.deepEqual({id: before.target?.id, name: before.target?.name}, authored.fixture.expected.before.target);
+  const approval = native(configuration, 'approve', held.checkpoint!.checkpoint_id, '--wait', '--json');
+  assert.ok(approval.child.pid);
+  assert.notEqual(approval.child.pid, process.pid);
+  const approved = JSON.parse((await approval).stdout);
+  assert.equal(approved.run_id, held.run_id);
+  assert.equal(approved.status, 'succeeded', JSON.stringify(approved));
+  const sent = api.seen();
+  assert.equal(sent.filter(request => request.method === 'PUT' && request.pathname === '/k/v1/records.json').length, 1);
+  for (const request of sent) {
+    assert.equal(request.authorized, true);
+    assert.deepEqual(request.credentialHeaderNames, ['x-cybozu-api-token']);
+  }
+  const actual = provider.snapshot();
+  assert.equal(actual.writes, 1);
+  const expected = authored.fixture.expected.after;
+  assert.deepEqual({id: actual.target?.id, name: actual.target?.name}, expected.target);
+  assert.deepEqual({id: actual.control.id, name: actual.control.name}, expected.control);
+
+  await Promise.all([
+    writeFile(join(configuration, 'original-run.json'), canonicalJson(ref), {flag: 'wx'}),
+    writeFile(join(configuration, 'original-submission.json'), canonicalJson(submissionRef), {flag: 'wx'}),
+  ]);
+  const cold = native(configuration, 'read', '--ref-file', 'original-run.json',
+    '--submission-ref-file', 'original-submission.json', '--result-name', authored.effect.resultName,
+    '--purpose', 'inspection', '--format', 'jsonl', '--attempt-id', 'kintone-update-cold-read', '--max-output-bytes', '65536');
+  assert.ok(cold.child.pid);
+  assert.notEqual(cold.child.pid, approval.child.pid);
+  assert.notEqual(cold.child.pid, process.pid);
+  assert.deepEqual((await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), authored.effect.expectedRows);
+  assert.equal(api.seen().length, sent.length);
+  scratch.passed();
 });
