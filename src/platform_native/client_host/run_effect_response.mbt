@@ -225,7 +225,21 @@ fn NativeClientRunJournal::record_effect_row_response_with_operations(
           response.status_code,
           response.body,
           read,
-          fund.unwrap_or((_, _, _) => Ok(())),
+          (bytes, nodes, depth) => {
+            guard prepare_native_effect_ledger_progress(
+                run_metadata_construction(self.database, reads),
+                write.count,
+                0,
+                1,
+              )
+              is Ok(_) else {
+              return Err(@host.CapacityExceeded)
+            }
+            match fund {
+              Some(before) => before(bytes, nodes, depth)
+              None => Ok(())
+            }
+          },
           progress=Some(progress),
         ) {
         Ok(Some(value)) => value

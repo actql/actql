@@ -1378,3 +1378,71 @@ test "approved row appends recheck both heads and reject damaged middle history"
     database.close_checked().unwrap()
   }
 }
+
+///|
+#cfg(target="native")
+test "Native late Unknown checks both heads and completes once without advancing custody twice" {
+  let database = epoch_test_database("client-row-late-unknown-heads")
+  defer database.close_checked().unwrap()
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let access = standalone_journal_access(database)
+  let pairs = ["first", "second"].map(row => {
+    let (locator, key, basis) = effect_row_test_binding(request, row~)
+    guard journal.record_effect_row_dispatch_with_operations(
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        access,
+      )
+      is Ok(DispatchRecorded(dispatch)) else {
+      fail("original dispatch missing")
+    }
+    (locator, dispatch)
+  })
+  let scope = @host.client_request_scope_cid(request)
+  let (locator, first) = pairs[0]
+  let calls = []
+  let operations = journal_test_operation_access(database, calls)
+  let unknown = journal
+    .record_effect_row_unknown_with_operations(first, operations)
+    .unwrap()
+  assert_true(unknown.state is @effect.Unknown)
+  let expected = [pairs[1].1, first].map(original => {
+    let slot = @host.client_effect_ledger_entry_key(
+      scope,
+      claim.checkpoint_cid,
+      original.dispatching.prior_entry_cid.unwrap(),
+    )
+    "read:" + effect_ledger_entry_table + ":" + slot
+  })
+  assert_eq(effect_ledger_test_reads(calls), expected)
+  let prior = database.read("client_effect_custody", scope).unwrap()
+  let abandoned = (
+    claim.intent_id,
+    claim.claim,
+    locator,
+    "2026-10-10T00:03:01.000Z",
+  )
+  assert_eq(
+    journal
+    .record_effect_row_unknown_with_operations(first, operations, abandoned~)
+    .unwrap().cid,
+    unknown.cid,
+  )
+  let retained = database.read("client_effect_custody", scope).unwrap()
+  assert_eq(retained.body, prior.body)
+  assert_eq(retained.revision, prior.revision)
+  let cold = open_native_client_run_journal(database, 8).unwrap()
+  guard cold.lookup(request, true) is Ok(Retained(record)) &&
+    record.checkpoint is Some(checkpoint) else {
+    fail("original Run missing")
+  }
+  assert_true(checkpoint.state.status == @publication.NeedsReconciliation)
+  assert_eq(checkpoint.effect_ledger.length(), 5)
+  assert_eq(checkpoint.effect_ledger.last().unwrap().cid, unknown.cid)
+  assert_eq(checkpoint.unknown_effects, ["WriteOne"])
+}

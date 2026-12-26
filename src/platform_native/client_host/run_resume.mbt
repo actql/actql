@@ -202,25 +202,34 @@ fn NativeClientRunJournal::observe_effect_resume_locked(
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
+  Ok(observe_current_effect_resume(record, claim, now_ms))
+}
+
+///|
+// The caller owns this exact Run in the active Journal transaction.
+// A recovered dispatch checks its new lease against the same observation.
+fn observe_current_effect_resume(
+  record : NativeClientRunRecord,
+  claim : NativeClientEffectResumeClaim,
+  now_ms : Int64,
+) -> NativeClientEffectResumeObservation {
   guard record.checkpoint is Some(checkpoint) &&
     checkpoint.resume_intent is Some(intent) &&
     checkpoint.artifact.checkpoint_cid == claim.checkpoint_cid &&
     checkpoint.resolution_cid == Some(claim.resolution_cid) &&
     checkpoint.resume_intent_id == Some(claim.intent_id) &&
     checkpoint.state.status == @publication.Resuming else {
-    return Ok(ResumeStale)
+    return ResumeStale
   }
   if @checkpoint.decide_resume_fence(intent, claim.claim, now_ms) !=
     @checkpoint.FenceCurrent {
-    return Ok(ResumeStale)
+    return ResumeStale
   }
-  Ok(
-    if checkpoint.settlement_only || record.cancellation_requested() {
-      ResumeSettlementOnly
-    } else {
-      ResumeCurrent(record)
-    },
-  )
+  if checkpoint.settlement_only || record.cancellation_requested() {
+    ResumeSettlementOnly
+  } else {
+    ResumeCurrent(record)
+  }
 }
 
 ///|

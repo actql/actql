@@ -132,6 +132,25 @@ fn confirm_effect_ledger_custody(
     }
     (expected.body, expected.revision)
   } else {
+    if ledger_write is Some(_) {
+      let mut dispatches = 0
+      for entry in checkpoint.effect_ledger {
+        if entry.state is @effect.Dispatching {
+          dispatches += 1
+        }
+      }
+      match
+        prepare_native_effect_ledger_progress(
+          run_metadata_construction(database, reads),
+          0,
+          checkpoint.effect_ledger.length(),
+          dispatches,
+          opening=true,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
     let retain = ledger_write.map(write => {
       progress => write.progress = Some(progress)
     })
@@ -298,6 +317,15 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
           @checkpoint.resumed_approval_current(claim.approval, timestamp)
         },
         progress=write.progress,
+        before_append=count => {
+          prepare_native_effect_ledger_progress(
+            run_metadata_construction(self.database, reads),
+            write.count,
+            count,
+            0,
+          )
+          is Ok(_)
+        },
       ) {
       Ok(AppendEffectDispatch(entries, dispatching)) => (entries, dispatching)
       Ok(RetainEffectDispatch(original)) =>
@@ -387,8 +415,10 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
     return Err(CustodyLost)
   }
   let reads = Some(operations.reads)
-  fn write() -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
-    let record = match self.retained(dispatch.request, reads~) {
+  let locator = dispatch.dispatching.logical_item_locator_cid
+  self.with_effect_ledger_write(dispatch.ledger_tip, locator, operations, write => {
+    let ledger_write = Some(write)
+    let record = match self.retained(dispatch.request, reads~, ledger_write~) {
       Ok(Some(value)) => value
       Ok(None) => return Err(CustodyLost)
       Err(issue) => return Err(issue)
@@ -398,25 +428,21 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
       checkpoint.resolution_cid == Some(dispatch.resolution_cid) else {
       return Err(Checkpoint(InvalidMaterial))
     }
-    let entries = checkpoint.effect_ledger
-    if !entries.any(entry => {
-        @effect.effect_ledger_entry_cid(entry) ==
-        @effect.effect_ledger_entry_cid(dispatch.dispatching) &&
-        @effect.effect_ledger_entry_wire(entry) ==
-        @effect.effect_ledger_entry_wire(dispatch.dispatching)
-      }) {
+    guard write.progress is Some(progress) &&
+      progress.contains_dispatch(dispatch.dispatching) &&
+      progress.head(locator) is Some(head) else {
       return Err(CustodyLost)
     }
-    let head = effect_ledger_head(
-      entries,
-      @effect.effect_ledger_entry_locator_cid(dispatch.dispatching),
-    ).unwrap()
     if recovered is Some((claim, clock)) {
       // A previous generation can still deliver its saved response. Choose
       // Unknown only while this claim is current and the response is absent
       // in the same Journal transaction.
+      let now = clock()
       guard claim.request == dispatch.request &&
-        self.effect_resume_fence_locked(claim, clock(), reads~) is Ok(Current) else {
+        physical_equal(claim.journal, self) &&
+        now >= 0L &&
+        now <= 9007199254740991L &&
+        observe_current_effect_resume(record, claim, now) is ResumeCurrent(_) else {
         return Err(AuthorizationDenied)
       }
       match
@@ -426,7 +452,8 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
           dispatch.dispatching.cid,
           reads~,
         ) {
-        Ok(None) => ()
+        Ok(None) if progress.response_pending(dispatch.dispatching) => ()
+        Ok(None) => return Err(CustodyLost)
         Ok(Some(_)) => return Err(Checkpoint(NeedsOriginalContinuation))
         Err(issue) => return Err(issue)
       }
@@ -472,22 +499,49 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
     }
     if unknown.cid != head.cid {
       if !@host.client_effect_history_work_fits(
-          entries.length().to_int64() + 1L,
+          checkpoint.effect_ledger.length().to_int64() + 1L,
         ) {
         return Err(CapacityExceeded)
       }
-      let retained = entries.copy()
-      retained.push(unknown)
+      match
+        prepare_native_effect_ledger_progress(
+          run_metadata_construction(self.database, reads),
+          write.count,
+          1,
+          0,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      guard progress.append_unknown(dispatch.dispatching, unknown)
+        is Some(retained) else {
+        return Err(CustodyLost)
+      }
       next = { ..next, effect_ledger: retained, }
-    } else if next.state.status == checkpoint.state.status {
-      return Ok(head)
+    } else {
+      if next.state.status == checkpoint.state.status {
+        return Ok(head)
+      }
+      // Cancellation can conclude a previously observed Unknown. Its
+      // lifecycle CAS must not advance a byte-identical Ledger witness.
+      let before = match
+        self.read_run_before_save(record, reads, ledger_write~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      return self
+        .save_observed_run(
+          { ..record, checkpoint: Some(next), },
+          before,
+          operations,
+          ledger_write~,
+        )
+        .map(_ => head)
     }
-    match self.save_effect_ledger(record, next, operations~) {
-      Ok(_) => Ok(unknown)
-      Err(issue) => Err(issue)
-    }
-  }
-  self.transaction_with_reads(write, reads~)
+    self
+    .save_effect_ledger(record, next, operations~, ledger_write~)
+    .map(_ => unknown)
+  })
 }
 
 ///|

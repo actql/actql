@@ -144,7 +144,7 @@ pub fn ClientEffectLedgerProgress::witness(
 }
 
 ///|
-fn ClientEffectLedgerProgress::head(
+pub fn ClientEffectLedgerProgress::head(
   self : Self,
   locator : String,
 ) -> @effect.EffectLedgerEntry? {
@@ -313,4 +313,21 @@ pub fn ClientEffectLedgerProgress::append_receipt(
     client_effect_receipt_witness_fragment(terminal.cid, cid),
   )
   Some(entries)
+}
+
+///|
+/// Only an original, possibly sent attempt can advance to Unknown.
+/// A repeated observation leaves both the row and its witness unchanged.
+pub fn ClientEffectLedgerProgress::append_unknown(
+  self : Self,
+  dispatch : @effect.EffectLedgerEntry,
+  unknown : @effect.EffectLedgerEntry,
+) -> Array[@effect.EffectLedgerEntry]? {
+  guard unknown.state is @effect.Unknown &&
+    self.contains_dispatch(dispatch) &&
+    unknown.logical_item_locator_cid == dispatch.logical_item_locator_cid &&
+    unknown.attempt_sequence == dispatch.attempt_sequence else {
+    return None
+  }
+  self.append([unknown])
 }

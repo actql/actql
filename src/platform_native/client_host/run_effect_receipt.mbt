@@ -257,6 +257,16 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
         // No unattached original is adopted into a new terminal transition.
         Ok(_) => return Err(CustodyLost)
       }
+      match
+        prepare_native_effect_ledger_progress(
+          run_metadata_construction(self.database, reads),
+          write.count,
+          1,
+          0,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
       guard progress.append_receipt(
           dispatch.dispatching,
           terminal,

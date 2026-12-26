@@ -415,6 +415,28 @@ test "incremental Effect dispatch retains row history and matches one complete r
   let mut first = ""
   for index in 0..<7 {
     let claim = checkpoint_journal_dispatch_claim(request, empty, index, "f")
+    let old_witness = progress.witness(request, definition, current).unwrap()
+    let mut charged = 0
+    assert_true(
+      client_plan_effect_row_dispatch(
+        request,
+        current,
+        claim.locator,
+        claim.key,
+        claim.basis,
+        () => true,
+        progress=Some(progress),
+        before_append=count => {
+          charged += count
+          false
+        },
+      )
+      is Err(EffectDispatchCapacity),
+    )
+    assert_eq(charged, 2)
+    let unchanged = progress.witness(request, definition, current).unwrap()
+    assert_eq(unchanged.body, old_witness.body)
+    assert_eq(unchanged.revision, old_witness.revision)
     let old = previous
     guard client_plan_effect_row_dispatch(
         request,
@@ -491,6 +513,31 @@ test "incremental Effect dispatch retains row history and matches one complete r
     is Ok(RetainEffectDispatch(entry)) &&
     entry.cid == first,
   )
+  let first_dispatch = current.effect_ledger[1]
+  let unknown = client_effect_unknown_successor(first_dispatch).unwrap()
+  assert_true(
+    progress.append_unknown(current.effect_ledger[3], unknown) is None,
+  )
+  let entries = progress.append_unknown(first_dispatch, unknown).unwrap()
+  assert_true(progress.response_pending(first_dispatch))
+  assert_eq(progress.head(claim.locator.cid).unwrap().cid, unknown.cid)
+  assert_eq(progress.history(claim.locator.cid).map(entry => entry.cid), [
+    entries[0].cid,
+    first_dispatch.cid,
+    unknown.cid,
+  ])
+  current = { ..current, effect_ledger: entries, }
+  let replay = client_effect_ledger_witness(
+    request,
+    definition,
+    current,
+    _ => Ok(None),
+    _ => Err(invalid),
+    invalid,
+  ).unwrap()
+  let actual = progress.witness(request, definition, current).unwrap()
+  assert_eq(actual.body, replay.0)
+  assert_eq(actual.revision, replay.1)
 }
 
 ///|

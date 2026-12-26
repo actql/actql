@@ -126,3 +126,51 @@ fn NativeEffectLedgerWrite::reuse_prefix(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+// Fund a new index at cold admission and only its newly retained slots
+// on an append. Parsed entry wires and the original Run are funded by
+// their own readers. The detached array borrows those entry objects.
+// Map/array growth includes the overlap between the old and new backing.
+fn prepare_native_effect_ledger_progress(
+  reserve : ((Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue])?,
+  prior : Int32,
+  entries : Int32,
+  responses : Int32,
+  opening~ : Bool = false,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard reserve is Some(before) else { return Ok(()) }
+  let slots = entries.to_int64()
+  let replies = responses.to_int64()
+  let total = prior.to_int64() + slots
+  let create = if opening { 1L } else { 0L }
+  guard prior >= 0 &&
+    entries >= 0 &&
+    responses >= 0 &&
+    @host.client_effect_history_work_fits(total) &&
+    replies <= total &&
+    @execution.preparation_layout_units(
+      [
+        // Progress, tip and their optional version and bundle fields.
+        Records(create, headers=6L, references=18L, words=8L),
+        ReferenceArrays(1L, arrays=create, items=slots),
+        ScalarArrays(1L, arrays=create, items=slots),
+        Maps(1L, maps=2L * create, entries=slots + replies),
+        // The immutable metadata digest and its borrowed dispatch.
+        Records(replies, headers=2L, references=2L, words=0L),
+      ],
+      [OwnedText(64L, copies=replies)],
+    )
+    is Some(layout) &&
+    @execution.preparation_representation_cost(layout) is Some(retained) &&
+    // A growth can move the complete existing backing in one allocation,
+    // even when the retained increment is just a single item.
+    @resources.managed_text_reference_placement(
+      71L,
+      reference_slots=Int64::max(18L, 4L * total),
+    )
+    is Some(raw) else {
+    return Err(CapacityExceeded)
+  }
+  before(retained, retained, raw)
+}

@@ -525,3 +525,36 @@ test "fresh File Work observation reads the physical Run without readmitting unc
   assert_true(journal.admitted_record is None)
   database.close_checked().unwrap()
 }
+
+///|
+test "Effect progress funds the live index once and each append before retention" {
+  let charges = []
+  let observe = Some((retained : Int64, execution : Int64, raw : Int64) => {
+    charges.push((retained, execution, raw))
+    Ok(())
+  })
+  prepare_native_effect_ledger_progress(observe, 0, 1000, 500, opening=true).unwrap()
+  prepare_native_effect_ledger_progress(observe, 1000, 2, 0).unwrap()
+  prepare_native_effect_ledger_progress(observe, 5000, 2, 0).unwrap()
+  prepare_native_effect_ledger_progress(observe, 5002, 0, 1).unwrap()
+  assert_eq(charges.length(), 4)
+  assert_true(charges[0].0 > charges[1].0 && charges[3].0 > 0L)
+  assert_true(charges[1].0 > 0L && charges[1].0 == charges[2].0)
+  assert_true(charges.all(q => q.1 >= q.0 && q.2 >= 0L))
+  let one_short = charges[2].1 - 1L
+  assert_true(
+    prepare_native_effect_ledger_progress(
+      Some((_, peak, _) => {
+        if peak > one_short {
+          Err(CapacityExceeded)
+        } else {
+          Ok(())
+        }
+      }),
+      5000,
+      2,
+      0,
+    )
+    is Err(CapacityExceeded),
+  )
+}

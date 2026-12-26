@@ -66,6 +66,7 @@ pub fn client_plan_effect_row_dispatch(
   basis : @effect.EffectLedgerBasis,
   admit_new : () -> Bool,
   progress~ : ClientEffectLedgerProgress? = None,
+  before_append~ : (Int32) -> Bool = _ => true,
 ) -> Result[
   ClientEffectRowDispatch[Array[@effect.EffectLedgerEntry]],
   ClientEffectRowDispatchIssue,
@@ -93,6 +94,9 @@ pub fn client_plan_effect_row_dispatch(
       if !client_effect_history_work_fits(
           checkpoint.effect_ledger.length().to_int64() + count.to_int64() + 2L,
         ) {
+        return Err(EffectDispatchCapacity)
+      }
+      if !before_append(count) {
         return Err(EffectDispatchCapacity)
       }
       let delta = if persist_prepared {
