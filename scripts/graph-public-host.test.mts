@@ -1250,9 +1250,9 @@ async function assertAdoptedGraphOperationCancellation(t: TestContext, mode: 'lo
   const signal = AbortSignal.timeout(15_000);
   const started = nextPhysicalStart(signal);
 
-  // Keep the clock stopped until public cancellation is recorded. The start
-  // notification selects the Run independently of when Compute first yields.
-  t.mock.timers.enable({apis: ['setTimeout']});
+  // Hold the submitting Host's cooperative turn until public cancellation
+  // commits. Keep the physical start as the independent Run observation.
+  t.mock.timers.enable({apis: [mode === 'local' ? 'setImmediate' : 'setTimeout']});
   syncBuiltinESMExports();
   let paused = true;
   const resume = () => {

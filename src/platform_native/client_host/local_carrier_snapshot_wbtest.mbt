@@ -336,9 +336,8 @@ async fn check_graph_snapshot_cancellation(operation : String) -> Unit {
     selected.push(task)
     Ok(())
   }
-  let outcome = @local.drive_scheduled_local_task_execution(
+  let outcome = @local.drive_scheduled_local_tasks(
     tasks,
-    1024,
     authorize,
     () => 0.0,
     () => {

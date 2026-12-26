@@ -1103,6 +1103,7 @@ fn[Output] prepare_local_tasks_guarded(
     }
     let producers = @strategy.captured_next_managed_producers(run)
     let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
+    let mut first_carrier_advance = false
     for input_index, producer in producers {
       if supplied_whole &&
         prepares_whole_inputs &&
@@ -1146,6 +1147,7 @@ fn[Output] prepare_local_tasks_guarded(
         inputs.push(@local_driver.local_managed_relation_output(output))
       } else if (task.operations.completed_carrier_input)() is Some(output) {
         inputs.push(output)
+        first_carrier_advance = true
       } else {
         return Err(reject(MissingOutput))
       }
@@ -1340,7 +1342,16 @@ fn[Output] prepare_local_tasks_guarded(
     let advance_task = quantum => {
       match drive_task {
         None => {
-          let progress = (operations.advance)(quantum)
+          // Give control a turn after the verified carrier handoff and the
+          // first bounded slice of its consumer. Later slices use the full
+          // scheduler quantum, as do tasks with only Relation inputs.
+          let slice = if first_carrier_advance {
+            first_carrier_advance = false
+            Int32::min(quantum, 1024)
+          } else {
+            quantum
+          }
+          let progress = (operations.advance)(slice)
             .map_err(issue => Driver(issue))
             .bind(local_values_compute_observation)
           if progress is Ok(ComputeNextTurn) && observe is Some(call) {
