@@ -58,10 +58,10 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     async observeOperation<Result>(operation: 'submit' | 'read' | 'resolve', headers: Readonly<{traceparent?: unknown}> | undefined,
       work: () => Promise<Result>): Promise<Result> {
       if (projection === undefined || (operation === 'read' && !projection.canMeasureRows())) return work();
-      // Preserve the admitted caller for these original facts. Check and the
-      // physical task already own their spans.
+      // Preserve the admitted caller for these original facts. The measured work
+      // already owns its span.
       const trace = headers === undefined ? undefined : observationTraceParent(headers) ?? null;
-      return await projection.run(operation, trace, work, {segments: operation === 'resolve'});
+      return await projection.run(operation, trace, work, {segments: false});
     },
     bindObservation(emit: () => void) { return projection?.bindCurrentObservation(emit) ?? emit; },
     emitRunFact(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,

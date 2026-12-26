@@ -66,6 +66,12 @@ function custody<Value>(root: string, action: (database: DatabaseSync) => Value)
   const database = new DatabaseSync(join(root, 'host/state/client.sqlite3'));
   try { return action(database); } finally { database.close(); }
 }
+function settledAttempts(root: string) {
+  return custody(root, db => db.prepare(`SELECT entry.record_key AS attempt FROM actql_records ordinal
+    JOIN actql_records entry ON entry.namespace = 'client_model_call_originals' AND entry.record_key = CAST(ordinal.body AS TEXT)
+    JOIN actql_records settlement ON settlement.namespace = 'client_model_call_settlements' AND settlement.record_key = entry.record_key
+    WHERE ordinal.namespace = 'client_model_call_ordinals'`).all().map(row => row.attempt));
+}
 const transportRecords = (packets: readonly CollectorPacket[]) => records(packets, 'logs').filter(record =>
   attributes(record, 6)['actql.event'] === 'transport_completed');
 function assertNoInventedModelInterval(packets: readonly CollectorPacket[]) {
@@ -112,6 +118,8 @@ test('public https: sampled approval restart retains capture and consumption', a
     assert.equal(attributes(calls[0], 6)['actql.outcome'], 'confirmed',
       'returned is a physical observation, not Run or capture success');
     assert.match(attributes(calls[0], 6)['actql.model.attempt_cid'] as string, /^sha256:[a-f0-9]{64}$/u);
+    const originalAttempts = settledAttempts(root);
+    assert.deepEqual(originalAttempts, [attributes(calls[0], 6)['actql.model.attempt_cid']]);
     assert.equal(attributes(calls[0], 6)['actql.run.definition_cid'], approved.ref.runDefinitionCid);
     assertNoInventedModelInterval(packets);
     const approvedBudget = custody(root, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
@@ -122,7 +130,9 @@ test('public https: sampled approval restart retains capture and consumption', a
       packet.body.includes(Buffer.from(parent.traceId, 'hex')) &&
       packet.body.includes(Buffer.from(recoveredParent.traceId, 'hex'))), 'recovery links the saved caller');
     const replayed = await phase(root, endpoint, 'resume-again', observation);
+    assert.deepEqual(replayed.ref, approved.ref);
     assert.deepEqual(replayed.rows, expectedRows);
+    assert.deepEqual(settledAttempts(root), originalAttempts);
     assert.equal(replayed.calls, 1, 'observation/recovery never resends the Model call');
     assert.equal(transportRecords(packets).length, 1,
       'a saved response replay cannot manufacture another physical invocation fact');
@@ -142,9 +152,11 @@ test('public https: sampled approval restart retains capture and consumption', a
 
 test('public https: cancellation while waiting preserves Owner-confirmed outcome without dispatch', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-otel-cancel-'));
-  const packets: Buffer[] = [];
+  const packets: CollectorPacket[] = [];
   const server = createServer(async (request, response) => {
-    for await (const chunk of request) packets.push(Buffer.from(chunk));
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    packets.push({path: request.url, body: Buffer.concat(chunks)});
     response.end();
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -155,12 +167,20 @@ test('public https: cancellation while waiting preserves Owner-confirmed outcome
     {cwd: root, stdio: 'ignore'});
     const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const authorization = {permitCancellation: true};
-    await phase(root, endpoint, 'wait', authorization);
+    const waiting = await phase(root, endpoint, 'wait', authorization);
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    packets.length = 0;
     const cancelled = await phase(root, endpoint, 'cancel', authorization);
     assert.equal(cancelled.status, 'cancelled');
     assert.equal(cancelled.calls, 0);
     assert.equal(cancelled.rows, undefined);
-    assert.ok(Buffer.concat(packets).includes(Buffer.from('cancellation_requested')));
+    assert.deepEqual(cancelled.ref, waiting.ref);
+    const cancellations = records(packets, 'logs').map(record => attributes(record, 6))
+      .filter(fields => fields['actql.event'] === 'cancellation_requested');
+    assert.deepEqual(cancellations.map(fields => fields['actql.run.definition_cid']), [waiting.ref.runDefinitionCid]);
+    assert.equal(transportRecords(packets).length, 0);
+    assert.equal(custody(root, db => db.prepare(
+      "SELECT record_key FROM actql_records WHERE namespace = 'client_model_call_originals'").all()).length, 0);
   } finally {
     await new Promise<Error | undefined>(resolve => server.close(resolve));
     await rm(root, {recursive: true, force: true});

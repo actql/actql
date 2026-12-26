@@ -1147,6 +1147,10 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
         value, authorization, principal, connection, input, at, fund,
       )
   }
+  // Measure this answer only. A replay has already returned above.
+  let observation = self
+    .installed_run_observation()
+    .map(observer => (observer, (observer.now)()))
   let answer = match input {
     SignRegisteredModelAnswer(signer, approved) =>
       review.sign_registered_model_reviewer_answer(
@@ -1170,7 +1174,7 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
         .commit_registered_model_answer(store, signed.1, fund, fund_task_read)
         .map(reply => {
           if reply is @host.CommittedCheckpointAnswer(decision) &&
-            self.installed_run_observation() is Some(observer) {
+            observation is Some((observer, started)) {
             (observer.emit)(
               {
                 namespace_id,
@@ -1181,7 +1185,7 @@ fn NativeLocalJournalCapture::apply_registered_model_answer(
                   decision.definition,
                 ),
               },
-              ObservedCheckpointResolved,
+              ObservedCheckpointResolved((observer.now)() - started),
             )
           }
           reply

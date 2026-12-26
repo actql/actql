@@ -412,9 +412,14 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
         }
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now,
-            () => yieldImmediate(true), requestPorts());
-          return JSON.parse(requireHostOperationReply(reply));
+          const answer = async () => {
+            const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now,
+              () => yieldImmediate(true), requestPorts());
+            return JSON.parse(requireHostOperationReply(reply));
+          };
+          return Array.isArray(request.items) && request.items.length === 1 && observeOperation !== undefined
+            ? observeOperation('resolve', undefined, answer)
+            : answer();
         }
         if (operation === 'reconcile') {
           signal?.throwIfAborted();

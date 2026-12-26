@@ -546,8 +546,7 @@ export function createClientHttpHandler({
         } finally { observer.release(); }
       } else if (operation === 'resolve') {
         const answer = () => invoke(resolve);
-        // A batch can span Runs. Only a single answer can charge its measured
-        // interval to the Run identified by the committed checkpoint fact.
+        // Link the caller directly only when the request answers one Checkpoint.
         sendJson(await (body.items.length === 1 && observeOperation !== undefined
           ? observeOperation('resolve', {traceparent: request.headers.traceparent}, answer)
           : answer()));
