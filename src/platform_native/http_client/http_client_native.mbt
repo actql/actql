@@ -1156,12 +1156,13 @@ extern "C" fn clear_http_credential_ffi(bytes : Bytes, length : Int32) -> Unit =
 extern "C" fn credential_file_returned_ffi(client : Client) -> Bool = "actql_native_http_credential_file_returned"
 
 ///|
+/// Read a private credential file within the caller’s funded bound.
 pub fn Client::read_http_credential_file(
   self : Self,
   path : String,
   maximum_bytes : Int32,
 ) -> Result[Bytes, NativeHttpIssue] {
-  guard valid_path(path) && maximum_bytes > 0 && maximum_bytes <= 8192 else {
+  guard valid_path(path) && maximum_bytes > 0 else {
     return Err(CredentialUnavailable)
   }
   let path = @utf8.encode(path)

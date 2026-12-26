@@ -278,8 +278,14 @@ test "native HTTPS client sends a per-request bearer credential file" {
     fail("a client with no authentication was accepted")
   }
   let rotating = bearer("rotating")
+  let credential_file = root + "/rotating"
+  assert_true(
+    rotating.read_http_credential_file(credential_file, 1)
+    is Err(CredentialUnavailable),
+  )
+  // The adopted Source policy can lend a larger bound for reading this file.
   let original = rotating
-    .read_http_credential_file(root + "/rotating", 4096)
+    .read_http_credential_file(credential_file, 65536)
     .unwrap()
   let request_original = () => {
     rotating.request_with_bearer(
