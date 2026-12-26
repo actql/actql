@@ -238,7 +238,8 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   if context.source is None &&
     journal.original_resources is Some(resources) &&
     resources.mock_project is Some(mock) {
-    guard journal.configuration_in_original_read() is Ok(account) &&
+    guard !mock.saved_only &&
+      journal.configuration_in_original_read() is Ok(account) &&
       account.bootstrap_profile() ==
       Some(@authorization.local_mock_profile_identity()) else {
       return Err(OriginalUnavailable)

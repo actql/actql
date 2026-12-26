@@ -81,6 +81,35 @@ pub fn read_native_local_mock_project_declarations(
   fund : (Int64, Int64) -> Bool,
   include_models~ : Bool = true,
 ) -> Result[NativeLocalMockProjectDeclarations, NativeLocalMockProjectReadIssue] raise? {
+  match
+    read_mock_project_inputs(project, root, limits, read, fund, include_models~) {
+    Ok(Complete(declarations)) => Ok(declarations)
+    Ok(MissingAnswer(_, failure)) => Err(Document(failure))
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+priv enum MockProjectInputs {
+  Complete(NativeLocalMockProjectDeclarations)
+  MissingAnswer(
+    NativeLocalMockProjectDeclarations,
+    @bounded_files.NativeBoundedTextFailure,
+  )
+}
+
+///|
+fn read_mock_project_inputs(
+  project : @host.ClientProjectConfiguration,
+  root : String,
+  limits : @environment.ModelTaskLimits,
+  read : (String, String) -> Result[
+    String,
+    @bounded_files.NativeBoundedTextFailure,
+  ] raise?,
+  fund : (Int64, Int64) -> Bool,
+  include_models~ : Bool = true,
+) -> Result[MockProjectInputs, NativeLocalMockProjectReadIssue] raise? {
   guard project.lock_file() is None &&
     project.connectors_file() is Some(connectors_name) &&
     project.mock_catalog_file() is Some(catalog_name) &&
@@ -128,11 +157,11 @@ pub fn read_native_local_mock_project_declarations(
     tasks: [],
   }
   if !include_models {
-    return Ok(declarations)
+    return Ok(Complete(declarations))
   }
   guard project.model_tasks_file() is Some(registry_name) else {
     return if project.mock_answer_count() == 0 {
-      Ok(declarations)
+      Ok(Complete(declarations))
     } else {
       Err(ProjectRejected(InvalidBindings))
     }
@@ -220,6 +249,9 @@ pub fn read_native_local_mock_project_declarations(
     let answers = match
       read_native_local_mock_project_document(root, answer_path, read) {
       Ok(value) => value
+      Err(Document(failure)) if failure.issue() is @bounded_files.Missing =>
+        // Never install a prefix of a multi-Task registry.
+        return Ok(MissingAnswer({ ..declarations, tasks: [], }, failure))
       Err(issue) => return Err(issue)
     }
     declarations.tasks.push((task, selection, answers, answer_path))
@@ -227,7 +259,7 @@ pub fn read_native_local_mock_project_declarations(
   guard declarations.tasks.length() == project.mock_answer_count() else {
     return Err(ProjectRejected(InvalidBindings))
   }
-  Ok({ ..declarations, registry: Some(registry), })
+  Ok(Complete({ ..declarations, registry: Some(registry), }))
 }
 
 ///|

@@ -9,6 +9,7 @@ priv struct NativeLocalSdkMockModel {
 ///|
 priv struct NativeLocalSdkMockProject {
   explicit_output_policy : Bool
+  saved_only : Bool
   subjects : @authorization.LocalMockAccountSubjects
   targets : Array[(String, String)]
   sources : Array[LocalProjectMockSourceDeclaration]
@@ -123,8 +124,8 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       }
       self.parent_path = state
     }
-    let selected_declarations = retained_product_value(
-      read_native_local_mock_project_declarations(
+    let inputs = retained_product_value(
+      read_mock_project_inputs(
         project,
         root,
         limits,
@@ -139,6 +140,16 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
         }
       }),
     )
+    let selected_declarations = match inputs {
+      Complete(declarations) => declarations
+      MissingAnswer(declarations, failure) => {
+        // Only a retained Mock Host may reopen a captured Effect without the
+        // author's answers. A missing body never supplies a Model installation.
+        guard failure.retry_cleanup() is Ok(_) else { return Err(CustodyLost) }
+        self.project_read_failure = None
+        declarations
+      }
+    }
     let { connections, catalog, data_file: data, .. } = selected_declarations
     let declarations = Array(capacity=catalog.count())
     retained_product_value(
@@ -202,6 +213,7 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       None
     }
     let selected : NativeLocalSdkMockProject = {
+      saved_only: inputs is MissingAnswer(_, _),
       explicit_output_policy: project.mock_upstream_model_outputs_file()
       is Some(_),
       subjects: {
