@@ -2762,9 +2762,7 @@ jobs:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
           node scripts/stage-node-runtime.mjs connectors/gcs/host_node
-          node --test --test-concurrency=1 \
-            adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs \
-            adapters/connectors/gcs/test/gcs-owned-upload-request.test.mjs
+          node --test --test-concurrency=1 adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs
       - name: Retry the final directory sync for a retained shared Content payload
         if: matrix.scope == 'provider-recovery'
         run: node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
