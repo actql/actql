@@ -38,7 +38,9 @@ async fn InstalledLocalSdkLease::publish_original_model_work(
   guard self.original.journal is Some(journal) &&
     self.original.submission_slot(submission) is Some(_) &&
     physical_equal(submission.connection, self.connection) &&
-    submission.model.publication is Some(publication) else {
+    submission.model.publication is Some(publication) &&
+    submission.model.resume_reference is Some(reference) &&
+    submission.publication_store.operation is Some(operation) else {
     return Err(Submission(Configuration))
   }
   if work is @installed_host.WaitingOriginalModel(_) {
@@ -54,7 +56,16 @@ async fn InstalledLocalSdkLease::publish_original_model_work(
     )
     if result is Ok(state) && state.has_published_manifest() {
       submission.model.evaluation_published = true
-      submission.model.publish_evaluation()
+      // Capture and record can yield after commit. Keep the publication's
+      // original Read available to the same authenticated control path.
+      ignore(
+        operation.with_original_run_control(
+          reference.namespace_id,
+          reference.scope,
+          reference.definition_cid,
+          () => submission.model.publish_evaluation(),
+        ),
+      )
     }
     result
   })

@@ -444,7 +444,7 @@ fn begin_saved_run_observation(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease?,
   owner : InstalledPublicationStatusOwner,
-  published~ : Bool = false,
+  published~ : InstalledLocalRunRef? = None,
 ) -> Result[
   (
     @installed_host.NativeLocalPackagedRuntime,
@@ -461,14 +461,15 @@ fn begin_saved_run_observation(
   // cannot perform a Write or return the delivery's retained Store.
   original
   .acquire_saved_read(connection, read => {
-    published && !read.running && read.terminal is Some(_)
+    published is Some(_) && !read.running && read.terminal is Some(_)
   })
   .map(selection => {
     let (read, owned) = selection
     let store = if owned {
-      let live = match owner {
-        ConfiguredHttpsStatus(_, _, _, _) if original.foreground_submission()
-          is Some(active) => Some(active.publication_store)
+      let live = match original.foreground_submission() {
+        Some(active) if owner is ConfiguredHttpsStatus(_, _, _, _) ||
+          (published is Some(_) && active.model.resume_reference == published) =>
+          Some(active.publication_store)
         _ => original.retained_carrier_bound_store()
       }
       live.unwrap_or(read.publication_store)
@@ -521,7 +522,12 @@ async fn refresh_original_publication_status(
   observe_owner~ : (@publication.RunOwnerObservation) -> Unit,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let (runtime, read, store, owned) = match
-    begin_saved_run_observation(original, connection, owner, published~) {
+    begin_saved_run_observation(
+      original,
+      connection,
+      owner,
+      published=if published { Some(reference) } else { None },
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

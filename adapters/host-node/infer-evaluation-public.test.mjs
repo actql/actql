@@ -137,6 +137,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
     });
     const contexts = new Map(), runs = new Map(), pids = [];
     let physicalCalls = 0;
+    let observeCapture, captureStatus, captureFailure;
     const callCount = deferred === 'multi' ? 2 : 1;
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
       '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
@@ -200,10 +201,18 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
             return readAllowed && scope.policy.kind === 'data_policy' &&
               JSON.parse(scope.policy.wire).unknown_provenance === true;
           }, sink: {
-            capture: sink.capture,
+            async capture(item) {
+              if (observeCapture) {
+                const observe = observeCapture;
+                observeCapture = undefined;
+                try {captureStatus = await observe();}
+                catch (error) {captureFailure = error;}
+              }
+              return sink.capture(item);
+            },
             async record(receipt) {
+              await sink.record(receipt);
               reports.push(receipt.subject);
-              return sink.record(receipt);
             },
           }},
       };
@@ -234,7 +243,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         denySend() {sendAllowed = false;}, allowSend() {sendAllowed = true;}, expire() {at += 300000;}});
     }
     if (deferred) {
-      const {openCandidate} = contexts.values().next().value;
+      const {openCandidate, reports} = contexts.values().next().value;
       let resource = resources.values().next().value;
       const {client, installation} = resource;
       async function reopen() {
@@ -382,6 +391,8 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
           await new Promise(resolve => setTimeout(resolve, Math.max(0, Number(intent.lease_expires_ms) - Date.now())));
         }
       } else {
+        // Force a status Read inside the first capture even on a fast filesystem.
+        observeCapture = () => observeStatus(attached, 'during-capture');
         const {result: receipt, writes: acceptedWrites} = await countAnswerWrites(() =>
           reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}));
         assert.equal(receipt.results[0].status, 'committed');
@@ -396,9 +407,19 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         assert.equal(recovered.run_id, waiting.run_id);
       }
       let terminal = await observeStatus(attached, 'after-approval');
-      while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {
+      const liveApproval = deferred === 'resume' || deferred === 'multi';
+      while (Date.now() < deadline && (['resuming', 'running'].includes(terminal.status) ||
+          (liveApproval && terminal.status === 'succeeded' && reports.length === 0))) {
         await new Promise(resolve => setTimeout(resolve, 20));
         terminal = await observeStatus(attached, 'in-progress');
+      }
+      if (captureFailure) throw captureFailure;
+      if (liveApproval) {
+        assert.equal(captureStatus?.run_id, waiting.run_id);
+        assert.equal(captureStatus.status, 'succeeded');
+        assert.equal(captureStatus.revision, terminal.revision);
+        assert.equal(reports.length, 1);
+        assert.equal(reports[0].runDefinitionCid, run.ref.runDefinitionCid);
       }
       assert.equal(terminal.status, 'succeeded');
       assert.ok(terminal.revision > waiting.revision);
@@ -430,6 +451,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       assert.equal(physicalCalls, callCount);
       assert.deepEqual(restored.ref, run.ref);
       assert.deepEqual(originalCalls(), saved);
+      if (liveApproval) assert.equal(reports.length, 1);
       assertCombinedStoreOpens(t, firstOpen);
       complete = true;
       return;

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv struct InstalledLocalRunRef {
   namespace_id : String
   scope : String

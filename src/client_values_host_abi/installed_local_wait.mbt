@@ -162,10 +162,7 @@ async fn wait_original_installed_run(
             // A scheduled Model on this connection can still own the original Read.
             if original.foreground_submission() is Some(submission) &&
               physical_equal(submission.connection, connection) &&
-              submission.model.resume_reference is Some(active) &&
-              active.namespace_id == reference.namespace_id &&
-              active.scope == reference.scope &&
-              active.definition_cid == reference.definition_cid {
+              submission.model.resume_reference == Some(reference) {
               return Ok(None)
             }
             let state = observe_installed_original_status(
