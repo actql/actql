@@ -421,7 +421,11 @@ pub fn native_local_http_source_command_credential(@client_local_host.InstalledH
 
 pub fn native_local_input_file_location(String, String, ordinary_file? : Bool) -> (String, String)?
 
+pub fn native_local_inspect_http_resource(ArrayView[NativeLocalHttpDiscoverySite], String, String, String, Int32, (String, String) -> Result[Bool, String], () -> Bool) -> Result[NativeLocalResourceInspection, String]
+
 pub fn native_local_journal_roots_registrar() -> (() -> Unit)?
+
+pub fn native_local_list_http_resources(ArrayView[NativeLocalHttpDiscoverySite], String, String, String, Int32, (String, String) -> Result[Bool, String], () -> Bool) -> Result[NativeLocalResourceListing, String]
 
 pub fn native_local_measured_effect_preview_recipe(Array[@execution_relation.ExecutionCapacity], Array[@execution_relation.ExecutionCapacity], @execution_relation.ExecutionCapacity) -> Array[@execution_relation.ExecutionCapacity]?
 
@@ -2061,6 +2065,11 @@ pub(all) struct NativeLocalDirectEffectReviewOwner {
   retain : (NativeMockEffectReview) -> Unit
 }
 
+pub struct NativeLocalDiscoveryCatalogSite {
+  catalog : @client_local_host.InstalledDiscoveryCatalog
+  disclose : (String, () -> Result[Bool, String]) -> Result[Bool, String]
+}
+
 pub struct NativeLocalEffectCaptureConstruction {
   funding : NativeLocalEffectCaptureFunding
   mut recipe : Array[@execution_relation.ExecutionCapacity]
@@ -2914,6 +2923,7 @@ pub(all) enum NativeLocalHttpDiscoveryIssue {
 pub struct NativeLocalHttpDiscoverySite {
   connection : String
   principal : String
+  catalog : NativeLocalDiscoveryCatalogSite
   read : async (@client_local_host.InstalledDiscoveryQueryRequest, @client_local_host.InstalledDiscoveryQuerySubject, () -> Bool, () -> Bool, (() -> Unit) -> () -> Unit) -> Result[@client_local_host.InstalledDiscoveryQueryDisplay, NativeLocalHttpDiscoveryIssue] noraise
 }
 
@@ -3988,6 +3998,19 @@ pub(all) struct NativeLocalResidentWorkInputs[Failure] {
   installations : Array[NativeLocalCooperativeResidentSourceInstallation]
   compute : (async (Int64, @adapter.TransportColumnLimits, @host.CooperativePhysicalBounds, (Int64) -> Bool, async (async () -> Bool noraise, async (String, Array[@adapter.PhysicalParameter], Bool, (String) -> Bool, (Int32, String) -> Bool) -> Bool noraise, async () -> Bool noraise) -> Bool noraise, () -> Bool, () -> Bool) -> @host.CooperativeComputeObservation noraise)?
   original : NativeLocalResidentSourceRun
+}
+
+pub struct NativeLocalResourceInspection {
+  observation_cid : String
+  inspection : @client_local_host.InstalledDiscoveryInspection
+}
+
+pub struct NativeLocalResourceListing {
+  observation_cid : String
+  resources : Array[(String, String)]
+  snapshot_truncated : Bool
+  snapshot_complete : Bool
+  result_truncated : Bool
 }
 
 pub struct NativeLocalResourcePeekRefusal {

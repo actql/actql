@@ -89,6 +89,7 @@ pub(all) enum NativeLocalHttpDiscoveryIssue {
 pub struct NativeLocalHttpDiscoverySite {
   connection : String
   principal : String
+  catalog : NativeLocalDiscoveryCatalogSite
   read : async (
     @local.InstalledDiscoveryQueryRequest,
     @local.InstalledDiscoveryQuerySubject,
@@ -124,12 +125,10 @@ pub async fn native_local_peek_http_resource(
   NativeLocalResourcePeekRefusal,
 ] noraise {
   let refuse = code => Err({ code, violation: None, })
-  let candidates = sites.iter().filter(site => site.connection == connection)
-  guard candidates.next() is Some(site) && candidates.next() is None else {
-    return refuse("ResourceConnectionNotFound")
-  }
-  guard site.principal == principal else {
-    return refuse("ResourceDiscoveryDenied")
+  let site = match
+    select_native_local_http_discovery_site(sites, principal, connection) {
+    Ok(site) => site
+    Err(code) => return refuse(code)
   }
   guard random(32) is Some(nonce) else { return refuse("MoonBitHostFailure") }
   let subject = @local.installed_discovery_query_subject_cid(
@@ -168,6 +167,18 @@ pub async fn native_local_peek_http_resource(
 }
 
 ///|
+fn NativeLocalHttpSourceOriginal::discovery_visible(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  resource : String,
+) -> Bool {
+  original_read_resource_visibility(
+    self.describe.account.map(account => journal.read_account_memo(account)),
+    self.principal,
+  )(self.describe.connection, resource)
+}
+
+///|
 fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -181,16 +192,24 @@ fn[Issue] NativeLocalHttpSourceOriginal::discovery_site(
   {
     connection: self.describe.connection,
     principal: self.principal,
+    catalog: {
+      catalog: definition.catalog,
+      disclose: (resource, current_account) => {
+        journal
+        .with_original_read(_ => {
+          current_account().map(allowed => {
+            allowed && self.discovery_visible(journal, resource)
+          })
+        })
+        .map_err(_ => "ResourceDiscoveryDenied")
+        .bind(value => value)
+      },
+    },
     read: async fn(input, subject, current_account, live, on_stop) noraise {
       let authorize = () => {
         live() &&
         current_account() &&
-        original_read_resource_visibility(
-          self.describe.account.map(account => {
-            journal.read_account_memo(account)
-          }),
-          self.principal,
-        )(self.describe.connection, input.resource)
+        self.discovery_visible(journal, input.resource)
       }
       let entered = Ref(false)
       let current = () => {

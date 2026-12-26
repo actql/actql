@@ -92,6 +92,7 @@ async test "Peek selects one adopted Site before allocating a request and preser
   let selected : NativeLocalHttpDiscoverySite = {
     connection: "crm",
     principal: "reader",
+    catalog: test_http_discovery_catalog(),
     read: fn(_, subject, authorize, _, _) {
       requests.push(subject)
       if authorize() {
@@ -166,4 +167,129 @@ async test "Peek selects one adopted Site before allocating a request and preser
     requests[0].dispatch_cid,
     "sha256:f18a59b01cc5e63897190d557f80ff96611e16c882fe5ec91208dfee959e8ccd",
   )
+}
+
+///|
+fn test_http_discovery_catalog() -> NativeLocalDiscoveryCatalogSite {
+  let entries = [
+    ("Account", "described"),
+    ("Contact", "not_found"),
+    ("Lead", "described"),
+  ]
+  {
+    catalog: {
+      observation_cid: "observation",
+      snapshot_complete: false,
+      snapshot_truncated: true,
+      size: entries.length(),
+      entry: index => entries[index],
+      valid_inspection: (resource, bytes) => !resource.is_empty() && bytes > 0,
+      inspect: (resource, _) => {
+        if resource == "Contact" {
+          Some(CatalogRequired("not_found"))
+        } else {
+          Some(CatalogRequired("not_observed"))
+        }
+      },
+    },
+    disclose: (resource, current_account) => {
+      current_account().map(allowed => allowed && resource != "Lead")
+    },
+  }
+}
+
+///|
+test "static Discovery uses both Accounts without opening a physical read" {
+  let disclosed = []
+  let site : NativeLocalHttpDiscoverySite = {
+    connection: "crm",
+    principal: "reader",
+    catalog: test_http_discovery_catalog(),
+    read: fn(_, _, _, _, _) { abort("unexpected physical read") },
+  }
+  let sites = [site]
+  let live = () => true
+  let authorize = (connection, resource) => {
+    disclosed.push((connection, resource))
+    Ok(connection == "crm" && resource != "Account")
+  }
+  assert_eq(
+    native_local_list_http_resources(
+      sites[:],
+      "foreign",
+      "crm",
+      "",
+      1,
+      authorize,
+      live,
+    ).unwrap_err(),
+    "ResourceDiscoveryDenied",
+  )
+  assert_true(disclosed.is_empty())
+  let listing = native_local_list_http_resources(
+    sites[:],
+    "reader",
+    "crm",
+    "",
+    1,
+    authorize,
+    live,
+  ).unwrap()
+  assert_eq(listing.observation_cid, "observation")
+  assert_eq(listing.resources, [("Contact", "not_found")])
+  assert_true(listing.snapshot_truncated)
+  assert_false(listing.snapshot_complete)
+  assert_false(listing.result_truncated)
+  assert_eq(disclosed, [("crm", "Account"), ("crm", "Contact"), ("crm", "Lead")])
+  disclosed.clear()
+  let filtered = native_local_list_http_resources(
+    sites[:],
+    "reader",
+    "crm",
+    "TACT",
+    1,
+    authorize,
+    live,
+  ).unwrap()
+  assert_eq(filtered.resources, [("Contact", "not_found")])
+  assert_eq(disclosed, [("crm", "Contact")])
+  let bounded = native_local_list_http_resources(
+    sites[:],
+    "reader",
+    "crm",
+    "",
+    1,
+    (_, _) => Ok(true),
+    live,
+  ).unwrap()
+  assert_eq(bounded.resources, [("Account", "described")])
+  assert_true(bounded.result_truncated)
+  for (name, expected) in [("Contact", "not_found"), ("Other", "not_observed")] {
+    let observed = native_local_inspect_http_resource(
+      sites[:],
+      "reader",
+      "crm",
+      name,
+      4096,
+      authorize,
+      live,
+    ).unwrap()
+    assert_true(
+      observed.inspection is CatalogRequired(reason) && reason == expected,
+    )
+  }
+  for denied in ["Account", "Lead"] {
+    assert_eq(
+      native_local_inspect_http_resource(
+        sites[:],
+        "reader",
+        "crm",
+        denied,
+        4096,
+        authorize,
+        live,
+      ).unwrap_err(),
+      "ResourceDiscoveryDenied",
+    )
+  }
 }

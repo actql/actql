@@ -10,8 +10,10 @@ extern "js" fn installed_resource_discovery_authority(
   peek : (InstalledResourcePeekRequest) -> @js_async.Promise[
     InstalledResourcePeekReply,
   ],
+  list : (InstalledResourceMetadataRequest) -> InstalledResourceMetadataReply,
+  inspect : (InstalledResourceMetadataRequest) -> InstalledResourceMetadataReply,
 ) -> InstalledResourceDiscoveryAuthority =
-  #|(principal, visible, select, peek) => ({principal, visible, select, peek})
+  #|(principal, visible, select, peek, list, inspect) => ({principal, visible, select, peek, list, inspect})
 
 ///|
 priv enum InstalledResourceDiscoveryCaller {
@@ -82,8 +84,157 @@ fn InstalledLocalRuntime::resource_discovery_authority(
           self.peek_resource(principal, authorize, request)
         })
       },
+      request => self.list_resources(principal, authorize, request),
+      request => self.inspect_resource(principal, authorize, request),
     ),
   )
+}
+
+///|
+#external
+priv type InstalledResourceMetadataRequest
+
+///|
+#external
+priv type InstalledResourceMetadataReply
+
+///|
+extern "js" fn InstalledResourceMetadataRequest::list(
+  self : Self,
+  project : (String, String, Double) -> InstalledResourceMetadataReply,
+) -> InstalledResourceMetadataReply =
+  #|(input, project) => project(input.resourceConnection, input.query, input.limit)
+
+///|
+extern "js" fn InstalledResourceMetadataRequest::inspect(
+  self : Self,
+  project : (String, String, Double) -> InstalledResourceMetadataReply,
+) -> InstalledResourceMetadataReply =
+  #|(input, project) => project(input.resourceConnection, input.resource, input.maxBytes)
+
+///|
+extern "js" fn InstalledResourceMetadataRequest::live(self : Self) -> Bool =
+  #|input => !input.signal?.aborted
+
+///|
+extern "js" fn installed_resource_metadata_refused(
+  code : String,
+) -> InstalledResourceMetadataReply =
+  #|code => ({ok: false, code})
+
+///|
+extern "js" fn installed_resource_list_ok(
+  connection : String,
+  observation : String,
+  names : FixedArray[String],
+  outcomes : FixedArray[String],
+  snapshot_truncated : Bool,
+  snapshot_complete : Bool,
+  result_truncated : Bool,
+) -> InstalledResourceMetadataReply =
+  #|(resourceConnection, observationCid, names, outcomes, snapshotTruncated, snapshotComplete, resultTruncated) =>
+  #|  ({ok: true, value: Object.freeze({resourceConnection, observationCid,
+  #|    resources: Object.freeze(names.map((name, index) => Object.freeze({name, outcome: outcomes[index]}))),
+  #|    snapshotTruncated, snapshotComplete, resultTruncated})})
+
+///|
+extern "js" fn installed_resource_inspect_ok(
+  connection : String,
+  resource : String,
+  observation : String,
+  summary : String?,
+  reason : String,
+) -> InstalledResourceMetadataReply =
+  #|(resourceConnection, resource, observationCid, summaryJson, reason) => ({ok: true,
+  #|  value: Object.freeze(summaryJson === undefined
+  #|    ? {resourceConnection, resource, observationCid, status: 'catalog_required', reason}
+  #|    : {resourceConnection, resource, observationCid, status: 'ready', summaryJson})})
+
+///|
+fn InstalledLocalRuntime::list_resources(
+  self : Self,
+  principal : String,
+  authorize : (String, String) -> Result[Bool, String],
+  request : InstalledResourceMetadataRequest,
+) -> InstalledResourceMetadataReply {
+  request.list((connection, query, limit) => {
+    let rows = limit.to_int()
+    guard rows.to_double() == limit else {
+      return installed_resource_metadata_refused("InvalidClientRequest")
+    }
+    match
+      @installed_host.native_local_list_http_resources(
+        self.http_discoveries[:],
+        principal,
+        connection,
+        query,
+        rows,
+        authorize,
+        () => request.live(),
+      ) {
+      Ok(value) =>
+        installed_resource_list_ok(
+          connection,
+          value.observation_cid,
+          FixedArray::makei(value.resources.length(), index => {
+            value.resources[index].0
+          }),
+          FixedArray::makei(value.resources.length(), index => {
+            value.resources[index].1
+          }),
+          value.snapshot_truncated,
+          value.snapshot_complete,
+          value.result_truncated,
+        )
+      Err(code) => installed_resource_metadata_refused(code)
+    }
+  })
+}
+
+///|
+fn InstalledLocalRuntime::inspect_resource(
+  self : Self,
+  principal : String,
+  authorize : (String, String) -> Result[Bool, String],
+  request : InstalledResourceMetadataRequest,
+) -> InstalledResourceMetadataReply {
+  request.inspect((connection, resource, max_bytes) => {
+    let bytes = max_bytes.to_int()
+    guard bytes.to_double() == max_bytes else {
+      return installed_resource_metadata_refused("InvalidClientRequest")
+    }
+    match
+      @installed_host.native_local_inspect_http_resource(
+        self.http_discoveries[:],
+        principal,
+        connection,
+        resource,
+        bytes,
+        authorize,
+        () => request.live(),
+      ) {
+      Ok(value) =>
+        match value.inspection {
+          Ready(body) =>
+            installed_resource_inspect_ok(
+              connection,
+              resource,
+              value.observation_cid,
+              Some(body),
+              "",
+            )
+          CatalogRequired(reason) =>
+            installed_resource_inspect_ok(
+              connection,
+              resource,
+              value.observation_cid,
+              None,
+              reason,
+            )
+        }
+      Err(code) => installed_resource_metadata_refused(code)
+    }
+  })
 }
 
 ///|
