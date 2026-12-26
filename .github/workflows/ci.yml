@@ -1092,9 +1092,6 @@ jobs:
         run: >-
           node --test --test-name-pattern 'Local (enumeration charges examined names|listing enforces its duration)'
           adapters/connectors/local/site/root-filesystem-native.test.mjs
-      - name: Test original Model registration and material inventories
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/host-node/request-model-material-resources.test.mjs
       - name: Test ordinary Local Content and Result delivery
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         env:

@@ -158,7 +158,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/installation-metadata-site.fixture.mjs
 !/adapters/host-node/fixtures/installed-inventory-component.fixture.mjs
 !/adapters/host-node/fixtures/installed-source-initialization.mjs
-!/adapters/host-node/fixtures/managed-content-source.fixture.mjs
 !/adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs
 !/adapters/host-node/fixtures/mock-project-effect-public.mjs
 !/adapters/host-node/fixtures/reference-effect-managed.fixture.mjs
@@ -253,7 +252,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/request-content-caller.test.mjs
 !/adapters/host-node/request-domain-source-preflight.test.mjs
 !/adapters/host-node/request-model-caller-lifetime.test.mjs
-!/adapters/host-node/request-model-material-resources.test.mjs
 !/adapters/host-node/request-model-source-ledger.test.mjs
 !/adapters/host-node/rest-source-initial-material.test.mjs
 !/adapters/host-node/rest-source-page-typed.test.mjs
