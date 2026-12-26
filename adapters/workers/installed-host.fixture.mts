@@ -1,7 +1,7 @@
 import {getSubmissionOutcome, type Client, type Execution} from '@actql/sdk';
 import {installWorkersHost, type WorkerdHostInstallation} from './installed-host.mjs';
 
-const options = {mode: 'local', owner: 'local', durability: 'volatile'} as const;
+export const options = {mode: 'local', owner: 'local', durability: 'volatile'} as const;
 
 async function refusal(operation: () => Promise<unknown>) {
   try { await operation(); }
@@ -24,9 +24,9 @@ async function read(run: Execution) {
   return {ref: run.ref, status: status.status, sample, rows: await run.result('main').all()};
 }
 
-export async function exercise(originals: WorkerdHostInstallation['originals']) {
-  let starts = 0;
-  const installation: WorkerdHostInstallation = {
+export function testInstallation(originals: WorkerdHostInstallation['originals'],
+  observe: (name: unknown, detail: unknown) => void): WorkerdHostInstallation {
+  return {
     hashSeed: 1, originals, now: Date.now, isProxy: () => true,
     storage: {
       stateParent: '/home/state', operatorHome: '/home', projectDirectory: '/home', effectiveUser: 42,
@@ -37,19 +37,29 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
         return name.length;
       },
     },
-    observe(name: unknown) { if (name === 'physical_start_reserved') starts++; },
+    observe,
     resolveSourceSecret: async () => ({kind: 'refused', issue: new Error('SourceCredentialUnavailable'), close: async () => true}),
     decodeSourceBody: () => ({kind: 'invalid'}),
   };
+}
+
+type InstalledHost = Awaited<ReturnType<ReturnType<typeof installWorkersHost>>>;
+
+export async function session<T>(host: InstalledHost, execute: (client: Client) => Promise<T>) {
+  try {
+    const client = await host.connect();
+    try {return await execute(client);}
+    finally {await client.close();}
+  } finally {await host.close();}
+}
+
+export async function exercise(originals: WorkerdHostInstallation['originals']) {
+  let starts = 0;
+  const installation = testInstallation(originals, name => {
+    if (name === 'physical_start_reserved') starts++;
+  });
   const install = () => installWorkersHost(installation);
   const open = install();
-  async function session<T>(host: Awaited<ReturnType<typeof open>>, execute: (client: Client) => Promise<T>) {
-    try {
-      const client = await host.connect();
-      try {return await execute(client);}
-      finally {await client.close();}
-    } finally {await host.close();}
-  }
   const owner = await open(options);
   const original = await session(owner, async client => {
     const run = await client.startSource('SELECT 7 AS n', {format: 'sql', requestId: 'workerd-original'});

@@ -1,0 +1,83 @@
+import {instantiate as instantiateOriginal} from '../../_build/workers/modules/bridge.mjs';
+import type {Execution} from '@actql/sdk';
+
+type Result<T> = {$tag: 0} | {$tag: 1; _0: T};
+type JournalConnection = {
+  read_exact_body(...parameters: unknown[]): Result<{body: Uint8Array}>;
+  mutate_record(mutation: unknown, key: unknown, body: Uint8Array, ...rest: unknown[]): Result<unknown>;
+};
+type Journal = {connect(...parameters: unknown[]): Result<{_0: JournalConnection}>};
+
+type PublicIndex = {
+  version: 'actql-public-index-entry/0.1';
+  namespace_id: string;
+  authority_scope_cid: string;
+  run_definition_cid: string;
+  result_manifest_cid: string;
+};
+type Artifact = {logical_result_cid: string; result_artifact_cid: string};
+type Manifest = {
+  version: 'actql-result-manifest/0.1';
+  result_manifest_cid: string;
+  results: Record<string, Artifact>;
+};
+
+const decoder = new TextDecoder('utf-8', {fatal: true});
+const indices = new Map<string, PublicIndex>();
+const manifests = new Map<string, Manifest>();
+
+function recordKey(namespace: string, scope: string, definition: string) {
+  return JSON.stringify([namespace, scope, definition]);
+}
+
+function remember(body: Uint8Array) {
+  if (body[0] !== 123) return;
+  let record: PublicIndex | Manifest | null;
+  try {record = JSON.parse(decoder.decode(body));}
+  catch {return;}
+  if (record?.version === 'actql-public-index-entry/0.1') {
+    indices.set(recordKey(record.namespace_id, record.authority_scope_cid, record.run_definition_cid), record);
+  } else if (record?.version === 'actql-result-manifest/0.1') {
+    manifests.set(record.result_manifest_cid, record);
+  }
+}
+
+export function observedPublication(ref: Execution['ref']) {
+  const index = indices.get(recordKey(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid));
+  if (!index) return undefined;
+  return {index, artifact: manifests.get(index.result_manifest_cid)?.results.answer};
+}
+
+// The installed Workerd bridge supplies the actual Journal and owns every
+// operation. Observe successful reads and writes of the original wire only.
+export function instantiate(
+  options: Parameters<typeof instantiateOriginal>[0],
+): ReturnType<typeof instantiateOriginal> {
+  const original = instantiateOriginal(options);
+  return {
+    ...original,
+    clientWorkerdJournal() {
+      const journal = original.clientWorkerdJournal() as Journal | undefined;
+      if (!journal) return journal;
+      const connect = journal.connect;
+      journal.connect = function (...parameters) {
+        const opened = connect.apply(this, parameters);
+        if (opened.$tag === 0) return opened;
+        const connection = opened._0._0;
+        const {read_exact_body, mutate_record} = connection;
+        connection.read_exact_body = function (...parameters) {
+          const reply = read_exact_body.apply(this, parameters);
+          if (reply.$tag === 1) remember(reply._0.body);
+          return reply;
+        };
+        connection.mutate_record = function (mutation, key, body, ...rest) {
+          const reply = mutate_record.call(this, mutation, key, body, ...rest);
+          if (reply.$tag === 1) remember(body);
+          return reply;
+        };
+        return opened;
+      };
+      return journal;
+    },
+  };
+}

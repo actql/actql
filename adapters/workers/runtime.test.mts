@@ -195,6 +195,76 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
   } finally { await runtime.dispose(); }
 });
 
+test('installed Workerd preserves Native relation Results and isolates refused reads', async () => {
+  const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
+  const {
+    crossJoinRows, crossJoinLogicalResultCid, groupedJoinRows, groupedJoinLogicalResultCid,
+    valuesDeriveRows, valuesDeriveLogicalResultCid,
+  } = await import('../../scripts/fixtures/native-workerd-relations.mjs');
+  const {outputFiles} = await build({
+    entryPoints: [fileURLToPath(new URL('./installed-result-parity.fixture.mjs', import.meta.url))],
+    bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
+    plugins: [{
+      name: 'observe-workerd-journal',
+      setup(build) {
+        const installedHost = fileURLToPath(new URL('./installed-host.mjs', import.meta.url));
+        const observer = fileURLToPath(new URL('./installed-journal-observer.fixture.mjs', import.meta.url));
+        build.onResolve({filter: /\/_build\/workers\/modules\/bridge\.mjs$/}, args =>
+          args.importer === installedHost ? {path: observer} : undefined);
+      },
+    }],
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/', {
+      method: 'POST', body: JSON.stringify(workerdRuntimeOriginals('a'.repeat(40))),
+    });
+    if (!response.ok) assert.fail(await response.text());
+    const observed = await response.json() as
+      Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').exerciseParity>>;
+    const {valuesResult, crossResult, groupedResult, retry, refs, capacity} = observed;
+    for (const [actual, rows, logicalCid, tasks] of [
+      [valuesResult, valuesDeriveRows, valuesDeriveLogicalResultCid, [0]],
+      [crossResult, crossJoinRows, crossJoinLogicalResultCid, [0, 1, 2, 3]],
+      [groupedResult, groupedJoinRows, groupedJoinLogicalResultCid, [0, 1, 2, 3, 4, 5]],
+    ] as const) {
+      assert.equal(actual.status.control?.physical_stop, 'confirmed');
+      assert.deepEqual(actual.rows, rows);
+      assert.deepEqual(actual.tasks, tasks);
+      assert.ok(actual.publication?.artifact);
+      assert.equal(actual.publication.artifact.result_artifact_cid, actual.artifactCid);
+      assert.equal(actual.publication.artifact.logical_result_cid, logicalCid);
+    }
+
+    assert.notDeepEqual(refs.cross, refs.values);
+    assert.deepEqual(retry.bounded, {code: 'ResultRetainedLimit', rowsYielded: 0});
+    assert.deepEqual(retry.first, {done: false, value: crossJoinRows[0]});
+    assert.deepEqual(retry.refused, {code: 'ResultReadUnknown', rowsYielded: 1});
+    assert.equal(retry.delivery.kind, 'found');
+    assert.equal(retry.delivery.record?.state, 'cancelled');
+    assert.deepEqual(retry.originalDelivery, retry.delivery);
+    assert.deepEqual(retry.siblingRows, valuesDeriveRows);
+    assert.deepEqual(retry.rows, crossJoinRows);
+    for (const [state, original] of [[retry.statuses[0], crossResult.status], [retry.statuses[1], valuesResult.status]]) {
+      assert.equal(state.run_id, original.run_id);
+      assert.equal(state.revision, original.revision);
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.control?.physical_stop, 'confirmed');
+    }
+    assert.deepEqual(observed.startsBeforeRetry, [refs.values, refs.cross, refs.grouped]);
+    assert.deepEqual(observed.startsAfterRetry, observed.startsBeforeRetry);
+
+    assert.equal(capacity.status.status, 'failed');
+    assert.equal(capacity.status.control?.physical_stop, 'confirmed');
+    assert.equal(capacity.status.result_available, false);
+    assert.equal(capacity.status.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+    assert.match(capacity.status.terminal_error?.message ?? '', /cause=rows\.row_limit\./);
+    assert.deepEqual(capacity.refused, {code: 'ResultUnavailable', rowsYielded: 0});
+    assert.equal(capacity.publication, null);
+    assert.deepEqual(observed.starts, [...observed.startsBeforeRetry, refs.bounded]);
+  } finally {await runtime.dispose();}
+});
+
 test('Workerd cancellation during a BYOB pull never publishes a partial response as EOF', async () => {
   const {outputFiles} = await build({
     stdin: {resolveDir: import.meta.dirname, contents: `
