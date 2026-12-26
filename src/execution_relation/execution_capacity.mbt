@@ -318,6 +318,7 @@ pub fn bounded_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
       }
       match contract.shape {
         @contract.Number | @contract.Boolean => ()
+        @contract.Signed64 if kind == @join.Inner => ()
         @contract.Text(_) =>
           if immediate_keys_only || contract.nullable {
             return false

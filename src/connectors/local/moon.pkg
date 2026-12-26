@@ -9,7 +9,6 @@ import {
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/lowering_relation" @lower,
   "actql/actql/relation_typing" @relation,
-  "actql/actql/relation_join_shape" @join,
   "actql/actql/relation_schema" @schema,
   "actql/actql/value_contract" @contract,
   "actql/actql/pipeline_typing" @pipeline,

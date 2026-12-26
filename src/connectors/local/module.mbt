@@ -580,7 +580,7 @@ fn selected_metered_join_chain_prefix(
   guard @execution.generated_sequence_step_count(sequence) == 3 &&
     @execution.generated_sequence_step_at(sequence, 0)
     is Some(@lower.JoinStep(join)) &&
-    local_default_join_borrows_input(join) &&
+    @execution.bounded_join_borrows_input(join) &&
     @execution.generated_sequence_step_at(sequence, 1)
     is Some(@lower.RowStep(bindings)) &&
     @lower.kernel_bindings(bindings) is Some(_) &&
@@ -662,15 +662,6 @@ fn local_module_borrowed_text_singleton_group(
 }
 
 ///|
-fn local_default_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool {
-  if @lower.inner_join_kind(@lower.join_kernel_profile(kernel)) == @join.Semi {
-    @execution.bounded_join_borrows_input(kernel)
-  } else {
-    selected_join_borrows_carried_values(kernel)
-  }
-}
-
-///|
 fn local_module_default_output_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
@@ -730,7 +721,8 @@ fn local_module_default_output_start_capacity(
   }
   let borrowed_join = count == 1 &&
     (match @execution.generated_sequence_step_at(sequence, 0) {
-      Some(@lower.JoinStep(kernel)) => local_default_join_borrows_input(kernel)
+      Some(@lower.JoinStep(kernel)) =>
+        @execution.bounded_join_borrows_input(kernel)
       _ => false
     })
   if count == 1 &&
@@ -854,7 +846,7 @@ fn local_module_default_output_start_capacity(
   for index in 0..<count {
     if @execution.generated_sequence_step_at(sequence, index)
       is Some(@lower.JoinStep(kernel)) {
-      if !local_default_join_borrows_input(kernel) {
+      if !@execution.bounded_join_borrows_input(kernel) {
         append_chain = false
       }
     }
