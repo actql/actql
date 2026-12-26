@@ -309,10 +309,10 @@
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "packages/coordinator-core/payload.test.mts",
+      "path": "adapters/host-common/remote-payload.test.mts",
       "token": "actql-publication-payload-record/0.3",
       "contextSha256": "161306380d814d1d79bd81b2869c7311ce9f4e00a55333d8a98f2149e7702f1f",
-      "line": 65,
+      "line": 81,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
