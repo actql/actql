@@ -594,15 +594,12 @@ pub fn client_infer_composed_sources_matches(
 }
 
 ///|
-/// Bind the same admitted Whole or Catalog Query observations at the sibling's
-/// checked receiving ports. Only the port links change.
+/// Bind the same admitted observations at the sibling's checked receiving
+/// ports. An inherited keyed observation stays with its original lookup.
 pub fn bind_client_infer_composed_sibling(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
-  if original.keyed is Some(_) {
-    return Err(UnsupportedBindings)
-  }
   guard !original.inputs.is_empty() &&
     physical_equal(original.occurrence.owner, occurrence.owner) &&
     client_infer_occurrence_matches(original.occurrence, occurrence.owner) &&
@@ -610,6 +607,17 @@ pub fn bind_client_infer_composed_sibling(
     client_infer_occurrence_coordinates(original.occurrence) !=
     client_infer_occurrence_coordinates(occurrence) else {
     return Err(ForeignInput)
+  }
+  if original.keyed is Some((_, observed, _)) {
+    return if model_effect_keyed_sibling_import_matches(
+        original.occurrence,
+        occurrence,
+        observed.lookup.left.acquisition,
+      ) {
+      Ok(original)
+    } else {
+      Err(UnsupportedBindings)
+    }
   }
   let program = @strategy.graph_program(occurrence.owner.graph)
   let inputs : Array[ClientInferSourceInput] = Array(

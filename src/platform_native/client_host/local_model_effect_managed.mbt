@@ -42,7 +42,12 @@ fn NativeLocalFileEffectWork::open_effect_model_task_input(
     ),
   )
   self.bind_original_effect_model_source_units(
-    run, held, work, retention, report,
+    run,
+    held,
+    work,
+    retention,
+    report,
+    sources~,
   )
   Ok(require_model_effect_step(work.borrow_opened_original_model()))
 }
@@ -73,10 +78,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   guard models.get(0) is Some(first) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
-  // A keyed scope can lend its original lookup to the first Model. Until
-  // the dependent Result can carry that lookup's proof, refuse before opening
-  // any scheduled Model; a later missing binding cannot justify the first send.
-  if capture_keyed is Some(_) && models.get(1) is Some(_) {
+  // Establish the checked Result links before the first paid Model call.
+  if capture_keyed is Some(_) &&
+    models.get(1) is Some(_) &&
+    !@host.client_effect_keyed_model_sibling_imports_supported(
+      self._retained_prepared,
+      first.graph,
+      models.iter().drop(1).map(work => work.graph),
+    ) {
     require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
   }
   let captured = ports.with_request(journal, () => {
@@ -180,9 +189,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
             raise NativeLocalFileEffectModelIssue::PlanUnavailable
           }
           if index == 0 {
-            if capture_keyed is Some(capture) {
-              capture(captured)
-            }
             ports.with_request(journal, () => {
               let occurrence = work.graph.occurrence
               for
@@ -202,6 +208,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
                 |> ignore
               }
             })
+            // A managed producer's completed bridge is staged by the same
+            // import pin. The keyed prefix can now read that original input.
+            if capture_keyed is Some(capture) {
+              capture(captured)
+            }
           } else {
             let input = first_input.require_original_effect_model_source_input()
             self.retain_completed_effect_model_unit(

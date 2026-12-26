@@ -17,10 +17,21 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
   work : NativeClientMockModelWork,
   retention : @publication.PublicationContract,
   report : (NativeLocalEffectProposalIssue) -> Unit,
+  sources~ : @host.ClientInferComposedSources?,
 ) -> Unit raise Error {
   let occurrence = work.graph.occurrence
   let imports = @host.client_infer_occurrence_result_import_count(occurrence)
+  let mut needs_keyed_result = sources
+    .map(original => {
+      @host.client_infer_composed_sources_needs_keyed_result(
+        original, occurrence,
+      )
+    })
+    .unwrap_or(false)
   if imports == 0 {
+    if needs_keyed_result {
+      require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
+    }
     return
   }
   guard self.effect_capture is Some(captured) else {
@@ -42,14 +53,25 @@ fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
       }
     }
     let result = retained_effect_model_unit_result(captured, selected, name).require_original_effect_model_source_input()
+    let artifact = result.artifact.require_original_effect_model_source_input()
+    if needs_keyed_result &&
+      sources is Some(original) &&
+      @host.client_effect_keyed_model_result_lends_original(
+        original, occurrence, index, artifact,
+      ) {
+      needs_keyed_result = false
+    }
     require_model_effect_step(
       @infer.bind_result_artifact_input(
         active,
         index,
-        result.artifact.require_original_effect_model_source_input(),
+        artifact,
         selected.manifest.require_original_effect_model_source_input(),
       ).map_err(issue => NativeClientMockModelIssue::Model(issue)),
     )
+  }
+  if needs_keyed_result {
+    require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
   }
 }
 

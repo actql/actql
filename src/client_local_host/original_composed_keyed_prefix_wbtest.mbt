@@ -1614,6 +1614,11 @@ fn original_composed_keyed_consumer(
         )
         is None,
       )
+      assert_false(
+        @publication_host.client_effect_keyed_model_result_lends_original(
+          source_closure, second, 0, result_artifact,
+        ),
+      )
     }
     let model_wire = {
       ..wire,
@@ -3524,12 +3529,27 @@ fn original_composed_keyed_consumer(
   if following {
     assert_eq(graphs.length(), 2)
     let second = graphs[1].occurrence
-    assert_true(
-      @publication_host.bind_client_infer_composed_sibling(
-        source_closure, second,
-      )
-      is Err(@publication_host.UnsupportedBindings),
+    assert_eq(
+      @publication_host.client_effect_keyed_model_sibling_imports_supported(
+        prepared,
+        graphs[0],
+        graphs.iter().drop(1),
+      ),
+      !parallel,
     )
+    if parallel {
+      assert_true(
+        @publication_host.bind_client_infer_composed_sibling(
+          source_closure, second,
+        )
+        is Err(@publication_host.UnsupportedBindings),
+      )
+    } else {
+      let inherited = @publication_host.bind_client_infer_composed_sibling(
+        source_closure, second,
+      ).unwrap()
+      assert_true(physical_equal(inherited, source_closure))
+    }
     assert_true(
       @publication_host.select_client_effect_composed_model_keyed_acquisition(
         prepared,

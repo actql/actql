@@ -118,6 +118,7 @@ pub fn issue_single_model_client_effect_acquired_evidence(
       return Err(Invocation(ForeignSourceObservation))
     }
   }
+  let mut keyed_from_scope = false
   let retained_keyed = match sources.keyed {
     None => {
       if call_scope.plan.keyed is Some(_) {
@@ -156,9 +157,25 @@ pub fn issue_single_model_client_effect_acquired_evidence(
       } else {
         // The prior Model's complete lookup is transitive provenance of the
         // actual imported Result, not this Model's own lookup, root or scope.
+        keyed_from_scope = imports is None &&
+          call_scope.original_result_inputs.any(input => {
+            match input.original {
+              Effect(artifact, _) =>
+                model_effect_keyed_artifact_lends_original(
+                  sources,
+                  call_scope.plan.occurrence,
+                  input.interface,
+                  artifact,
+                )
+              Whole(_, _, _) => false
+            }
+          })
         guard call_scope.plan.keyed is None &&
-          imports.map(value => model_effect_imported_keyed(value, sources)) ==
-          Some(true) else {
+          (
+            keyed_from_scope ||
+            imports.map(value => model_effect_imported_keyed(value, sources)) ==
+            Some(true)
+          ) else {
           return Err(Invocation(ForeignResultImport))
         }
       }
@@ -202,6 +219,7 @@ pub fn issue_single_model_client_effect_acquired_evidence(
       imports=imports.map(value => (value, sources)),
       scope_imports~,
       scope_sources=Some(sources),
+      keyed_from_scope~,
       before_body~,
     ) {
     Ok(value) => value

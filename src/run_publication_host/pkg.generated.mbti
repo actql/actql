@@ -995,6 +995,10 @@ pub fn client_effect_keyed_lookup_matches_parent(ClientKeyedLookupInput, ClientE
 
 pub fn client_effect_keyed_lookup_sources_match(ClientKeyedLookupInput, ClientEffectKeyedOriginal, Array[@execution_query.CapturedInputSource]) -> Bool
 
+pub fn client_effect_keyed_model_result_lends_original(ClientInferComposedSources, ClientInferOccurrence, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]) -> Bool
+
+pub fn client_effect_keyed_model_sibling_imports_supported(PreparedClientEffectComputation, ClientInferPlanGraph, Iter[ClientInferPlanGraph]) -> Bool
+
 pub fn client_effect_keyed_native_activation_matches(ClientKeyedNativeActivation, ClientRequestIdentity, ClientEffectKeyedOriginal) -> Bool
 
 pub fn client_effect_keyed_native_captured_page_matches(ClientKeyedNativeCapturedPage, ClientKeyedRequest, ClientRequestIdentity, ClientEffectKeyedOriginal) -> Bool
@@ -1328,6 +1332,8 @@ pub fn client_infer_composed_keyed_lookup(ClientInferComposedSources, ClientInfe
 pub fn client_infer_composed_source_observations(ClientInferComposedSources) -> Array[@run_publication.ModelSourceObservation]
 
 pub fn client_infer_composed_sources_matches(ClientInferComposedSources, ClientInferOccurrence) -> Bool
+
+pub fn client_infer_composed_sources_needs_keyed_result(ClientInferComposedSources, ClientInferOccurrence) -> Bool
 
 pub fn client_infer_composed_whole_sources_match_run(ClientInferComposedSources, @physical_strategy_host.CapturedDAG, after_completion? : Bool) -> Bool
 

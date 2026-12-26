@@ -36,6 +36,7 @@ fn issue_model_effect_local_invocation(
   imports~ : (ClientEffectImportedEvidence, ClientInferComposedSources)? = None,
   scope_imports~ : Array[ClientScopeResultImportObservation] = [],
   scope_sources~ : ClientInferComposedSources? = None,
+  keyed_from_scope~ : Bool = false,
   before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   guard compiled.compilation is Effects(allowed) &&
@@ -97,6 +98,13 @@ fn issue_model_effect_local_invocation(
         physical_equal(input.observation, source) &&
         model_effect_scope_imported_source(scope_imports, input)
       }) {
+      continue
+    }
+    if keyed_from_scope &&
+      scope_sources
+      .bind(sources => sources.keyed)
+      .map(entry => physical_equal(entry.2, source)) ==
+      Some(true) {
       continue
     }
     if imports is Some((original, sources)) &&

@@ -233,6 +233,141 @@ fn model_effect_keyed_policy_matches(
 }
 
 ///|
+fn model_effect_keyed_result_port_matches(
+  program : @checked.CheckedProgram,
+  interface : @checked.BuiltResultInterface,
+  source : ClientInferOccurrence,
+  check : @checked.SourceExecution,
+) -> Bool {
+  @checked.unit_definition_cid(program, source.stage) ==
+  Some(interface.producer_unit_definition_cid) &&
+  model_effect_result_port_policy(program, interface)
+  .map(policy => model_effect_keyed_policy_matches(policy, check))
+  .unwrap_or(false)
+}
+
+///|
+fn model_effect_keyed_sibling_import_matches(
+  original : ClientInferOccurrence,
+  sibling : ClientInferOccurrence,
+  keyed : ClientKeyedAcquisition,
+) -> Bool {
+  guard original.stage < sibling.stage &&
+    client_infer_composed_source_origin_matches(original, sibling) else {
+    return false
+  }
+  let program = @strategy.graph_program(original.owner.graph)
+  for
+    index in 0..<@checked.unit_result_import_count(program, sibling.stage).unwrap_or(
+      0,
+    ) {
+    guard @checked.unit_result_import_at(program, sibling.stage, index)
+      is Some(interface) else {
+      return false
+    }
+    if model_effect_keyed_result_port_matches(
+        program,
+        interface,
+        original,
+        keyed.check,
+      ) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// While the first Model still owns its lookup, each dependent Model must
+/// have a checked Result port that can borrow that same completed Unit.
+pub fn client_effect_keyed_model_sibling_imports_supported(
+  prepared : PreparedClientEffectComputation,
+  first : ClientInferPlanGraph,
+  following : Iter[ClientInferPlanGraph],
+) -> Bool {
+  guard select_client_effect_composed_model_keyed_acquisition(prepared, first)
+    is Ok(Some(keyed)) else {
+    return false
+  }
+  following.all(sibling => {
+    sibling.keyed is None &&
+    model_effect_keyed_sibling_import_matches(
+      first.occurrence,
+      sibling.occurrence,
+      keyed,
+    )
+  })
+}
+
+///|
+pub fn client_infer_composed_sources_needs_keyed_result(
+  sources : ClientInferComposedSources,
+  occurrence : ClientInferOccurrence,
+) -> Bool {
+  sources.keyed is Some(_) &&
+  client_infer_occurrence_coordinates(sources.occurrence) !=
+  client_infer_occurrence_coordinates(occurrence)
+}
+
+///|
+/// Confirm the actual imported Artifact pins the completed lookup's DAG. The
+/// descendant retains the proof as Result provenance and borrows no keyed read.
+pub fn client_effect_keyed_model_result_lends_original(
+  sources : ClientInferComposedSources,
+  occurrence : ClientInferOccurrence,
+  index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+) -> Bool {
+  let program = @strategy.graph_program(occurrence.owner.graph)
+  guard @checked.unit_result_import_at(program, occurrence.stage, index)
+    is Some(interface) else {
+    return false
+  }
+  model_effect_keyed_artifact_lends_original(
+    sources, occurrence, interface, artifact,
+  )
+}
+
+///|
+fn model_effect_keyed_artifact_lends_original(
+  sources : ClientInferComposedSources,
+  occurrence : ClientInferOccurrence,
+  interface : @checked.BuiltResultInterface,
+  artifact : ClientEffectLocalResultArtifact,
+) -> Bool {
+  let program = @strategy.graph_program(occurrence.owner.graph)
+  guard client_infer_composed_sources_needs_keyed_result(sources, occurrence) &&
+    client_infer_composed_source_origin_matches(sources.occurrence, occurrence) &&
+    sources.keyed is Some((_, observed, _)) &&
+    observed.lookup.left.composed is Some(original) &&
+    original.host is Some(host) &&
+    observed.lookup.read is Some(read) &&
+    client_keyed_lookup_native_completion(observed.lookup) is Some(_) &&
+    client_keyed_acquisition_coordinates(observed.lookup.left.acquisition)
+    is Some((_, task, _)) &&
+    artifact.source is ResultSource(_, definition) &&
+    definition.unit_definition_cid == interface.producer_unit_definition_cid &&
+    definition.result_name == interface.result_name &&
+    artifact.custody is AcquiredUnit(pin) &&
+    artifact.invocation.unit == sources.occurrence.stage &&
+    @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
+    model_effect_keyed_result_port_matches(
+      program,
+      interface,
+      sources.occurrence,
+      observed.lookup.left.acquisition.check,
+    ) else {
+    return false
+  }
+  @strategy.captured_effect_keyed_completed_input_matches(
+    host,
+    task,
+    @acquisition.keyed_join_input(observed.lookup.left.acquisition.binding.join),
+    read,
+  )
+}
+
+///|
 // Distinct original Source ancestors may feed ONE checked Result port. This
 // is ancestry membership, never a second completed input or a read grant.
 fn model_effect_checks_share_result_port(
