@@ -1,13 +1,10 @@
 import {connectSharedLocal, openSharedLocalHost, openSharedProjectPublication} from './shared-local-host.mjs';
 import {ClientError} from '@actql/sdk';
-import {createRequire} from 'node:module';
 
 type ConnectOptions = Parameters<typeof import('./index.d.ts').connect>[0];
 type SourcePublicationOptions = import('./index.d.ts').SourcePublicationOptions;
 type EffectPublicationOptions = import('./index.d.ts').EffectPublicationOptions;
 type ProfilePublicationIo = typeof import('../../adapters/host-node/connector-profile-publication-io.mjs');
-type HttpChatFactory = typeof import('./adapters/host-node/model-http/normal-http-chat.mjs').createHttpChatProvider;
-const requireOriginal = createRequire(import.meta.url);
 
 async function loadProfilePublication(): Promise<ProfilePublicationIo> {
   return import(new URL('./adapters/host-node/connector-profile-publication-io.mjs', import.meta.url).href);
@@ -34,20 +31,6 @@ export async function publishEffect(options: EffectPublicationOptions = {}) {
   const {effectProfilePath = process.env.ACTQL_LOCAL_EFFECT_PROFILE, resolveEffectSecret, ...scope} = options;
   return publishConnectorProfile(true, effectProfilePath, {...scope, resolveSecret: resolveEffectSecret});
 }
-
-// The protected Host calls this only after the original package image has
-// been acquired. Importing the public facade does not preload the adapter.
-export const createHttpChatProvider: HttpChatFactory = options => {
-  let configure: ReturnType<HttpChatFactory> | undefined;
-  return (moon, context) => {
-    if (configure === undefined) {
-      const original = requireOriginal('./adapters/host-node/model-http/normal-http-chat.mjs') as
-        Readonly<{createHttpChatProvider: HttpChatFactory}>;
-      configure = original.createHttpChatProvider(options);
-    }
-    return configure(moon, context);
-  };
-};
 
 function selectLocalMode(options: ConnectOptions): ConnectOptions {
   const mode = options?.mode, owner = options?.owner;

@@ -535,39 +535,3 @@ test('an ordinary released package alias retains both manifest variants and the 
     assert.doesNotMatch(refused.stderr, /UnreachableConsumer/u);
   }
 });
-
-test('the public Local factory enters the selected direct Chat module after the package seal', t => {
-  const f = fixture(t);
-  const original = admitFixtureUndici(f);
-  const index = readFileSync(new URL('../../packages/local-node/index.mjs', import.meta.url));
-  const sharedHost = 'shared-local-host.mjs';
-  const sharedHostSource = Buffer.from('export function connectSharedLocal(){throw Error("UnexpectedSharedLocalConnect");}' +
-    'export function openSharedLocalHost(){throw Error("UnexpectedSharedLocalOpen");}' +
-    'export function openSharedProjectPublication(){throw Error("UnexpectedProjectPublication");}');
-  writeFileSync(join(f.root, sharedHost), sharedHostSource);
-  writeFileSync(join(f.root, 'index.mjs'), index);
-  const sdk = join(f.directory, 'node_modules/@actql/sdk');
-  mkdirSync(sdk, {recursive:true});
-  const sdkManifest = Buffer.from(JSON.stringify({name:'@actql/sdk',version:'1.0.0',type:'module',main:'./index.mjs'}));
-  const sdkIndex = Buffer.from('export class ClientError extends Error {}');
-  writeFileSync(join(sdk, 'package.json'), sdkManifest);
-  writeFileSync(join(sdk, 'index.mjs'), sdkIndex);
-  const result = f.run([
-    'import assert from "node:assert/strict";',
-    'import {createHttpChatProvider} from "@actql/local-node";',
-    'const configure=createHttpChatProvider({});',
-    'const cause=Error("SelectedOriginalHostContext");let calls=0;',
-    'const context={prepareConfiguration(){calls++;throw cause;}};',
-    'await assert.rejects(configure({},context), actual=>actual===cause);',
-    'await assert.rejects(configure({},context), {code:"InstalledHttpChatProviderConfigurationReused"});',
-    'assert.equal(calls,1);packageImageCustody.assertCurrent();',
-  ].join('\n'), '', '', inventory => {
-    original.include(inventory);
-    inventory.images = inventory.images.map(image => image.path === 'index.mjs' ? fact('index.mjs', index) :
-      image.path === sharedHost ? fact(sharedHost, sharedHostSource) : image);
-    const binding = inventory.packages.push({name:'@actql/sdk',version:'1.0.0',dependencies:[],
-      images:[fact('package.json', sdkManifest),fact('index.mjs', sdkIndex)]}) - 1;
-    inventory.dependencies.push({name:'@actql/sdk',package:binding});
-  }, true);
-  assert.equal(result.status, 0, result.stderr);
-});

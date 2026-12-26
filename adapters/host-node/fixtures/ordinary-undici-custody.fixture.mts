@@ -33,13 +33,8 @@ export function admitFixtureUndici({directory, root}: Readonly<{directory: strin
   mkdirSync(join(directory, 'node_modules/@actql'), {recursive: true});
   const local = join(directory, 'node_modules/@actql/local-node');
   if (root !== local) symlinkSync(root, local);
-  const transportImages = [transportPath, 'adapters/host-common/model-response-reader.mjs',
-    ...['normal-http-chat','installed-http-chat','model-port','original-chat-request','original-materials',
-      'bounded-response','compiler-binding.generated'].map(name => 'adapters/host-node/model-http/' + name + '.mjs'),
-  ].map(path => {
-    const prefix = 'adapters/host-node/model-http/';
-    const relative = path.startsWith(prefix) ? 'packages/provider-http/_internal/' + path.slice(prefix.length) : path;
-    const source = readFileSync(new URL('../../../' + relative, import.meta.url));
+  const transportImages = [transportPath, 'adapters/host-common/model-response-reader.mjs'].map(path => {
+    const source = readFileSync(new URL('../../../' + path, import.meta.url));
     mkdirSync(dirname(join(root, path)), {recursive: true});
     writeFileSync(join(root, path), source);
     return fact(path, source);

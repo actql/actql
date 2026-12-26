@@ -12,7 +12,6 @@ import {checkHostBundle, readHostBundles} from './connector-node-bundles.mjs';
 import {localNodeAdapterSourceInputs} from './build-local-node-adapters.mjs';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {typescriptInterfaceInputs} from './typescript-interface-inventory.mjs';
 
 import type {TestContext} from 'node:test';
 
@@ -173,6 +172,8 @@ test('published adapter closure retains the shared Host physical adapters', asyn
   const inputs = localNodePackageInputs(repository);
   const graph = adapterModuleGraph(repository, inputs.adapterEntries);
   const copyInputs = await localNodeAdapterSourceInputs({root: repository, inputs});
+  assert.ok(!copyInputs.some(entry => entry.path.startsWith('adapters/host-node/model-http/')));
+  assert.ok(copyInputs.some(entry => entry.path === 'adapters/host-node/original-model-http-transport.mjs'));
   for (const path of ['adapters/host-node/compile-cache.mjs', 'adapters/host-node/configured-https-host.mjs',
     'adapters/host-node/installed-site-initialization.mjs',
     'adapters/host-node/client-http.mjs',
@@ -245,19 +246,4 @@ test('Host component observation hashes the module source returned by the actual
   const cached = await installed.loadInstalledHostComponent<{value: string}>();
   assert.equal(cached.module.value, 'actually loaded');
   assert.equal(cached.componentCid, undefined);
-});
-
-test('copied Local model HTTP declarations resolve their original limits in an isolated package', async t => {
-  const installed = mkdtempSync(join(tmpdir(), 'local-model-http-declarations-'));
-  t.after(() => rmSync(installed, {recursive: true, force: true}));
-  const directory = 'adapters/host-node/model-http/';
-  const selected = (await localNodeAdapterSourceInputs({root: repository}))
-    .filter(entry => entry.path.startsWith(directory) && /\.d\.m?ts$/u.test(entry.path));
-  for (const {path, source} of selected) put(installed, path, readFileSync(source, 'utf8'));
-  const declarations = selected.filter(entry => entry.path.endsWith('.d.mts')).map(entry => entry.path);
-  const limits = directory + 'limits.d.ts';
-  const inspect = () => typescriptInterfaceInputs(installed, declarations);
-  assert.ok(inspect().modules.some(module => module.module === limits));
-  rmSync(join(installed, limits));
-  assert.throws(inspect, /Unresolved TypeScript interface dependency: .*:\.\/limits\.d\.ts/u);
 });

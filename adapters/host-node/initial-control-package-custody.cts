@@ -495,7 +495,6 @@ function captureOrdinaryInitialControlPackageCustody(inventory: unknown, localRo
       if (realpathSync(originalRequire.resolve('undici')) !== entry) fail(unavailableLocalTransport);
       originalRequire('undici');
       loadCapturedLocalModule('adapters/host-node/original-model-http-transport.mjs', unavailableLocalTransport);
-      loadCapturedLocalModule('adapters/host-node/model-http/normal-http-chat.mjs', unavailableLocalTransport);
     }
     // Actual Source delivery precedes this compilation. Do not capture a
     // mutable pathname later or initialize a replacement caller namespace.

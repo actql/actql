@@ -40,17 +40,6 @@ const hostAdapters = [
   'adapters/host-common/runtime-result.mjs',
   'adapters/host-common/credential-scope-fields.generated.mjs',
 ];
-// The same source emits the explicit low-level HTTP package and the
-// SDK-free ordinary Host adapter. Local has no Provider package dependency.
-export const localNodeModelHttpCopySources = Object.freeze([
-  ...['normal-http-chat', 'installed-http-chat', 'model-port', 'original-chat-request',
-    'original-materials', 'bounded-response', 'compiler-binding.generated']
-    .flatMap(name => [name + '.mjs', name + '.d.mts']),
-  'limits.d.ts',
-].map(file => Object.freeze({
-  path: 'adapters/host-node/model-http/' + file,
-  source: 'packages/provider-http/_internal/' + file,
-})));
 const hostContracts = [
   'adapters/host-node/original-model-http-transport.d.mts',
   'adapters/host-node/verified-model-sdk.d.mts',

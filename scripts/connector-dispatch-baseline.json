@@ -311,7 +311,6 @@
   "packages/provider-ai-sdk/selected-service-generation.test.mts": 2,
   "packages/provider-ai-sdk/selected-service-retention.test.mts": 1,
   "packages/provider-http/entry.typecheck.mts": 2,
-  "packages/provider-http/normal-http-chat.test.mts": 1,
   "packages/provider-http/original-materials.test.mts": 1,
   "packages/python-local-runtime/native/crypto-component/source.json": 1,
   "packages/run-host-core/fixtures/completion-free-effect.environment.json": 1,

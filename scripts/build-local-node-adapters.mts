@@ -5,7 +5,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
-import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {assembleNodeDirectoryNative, buildNodeDirectoryNative, directoryNativeDescriptor, observeOrdinaryCompatibilityEngine}
   from './build-node-directory-native.mjs';
 import {initialControlBuiltPolicy, initialControlPackage, initialControlPolicyModules, linkInitialControlReceiver}
@@ -142,15 +142,6 @@ export async function localNodeAdapterSourceInputs({root = repository, inputs = 
   if (sourcePaths.length < entries.length ||
       entries.some(path => !sourcePaths.some(entry => entry.path === path))) {
     throw new Error('IncompleteLocalNodeAdapterGraph');
-  }
-  // The private HTTP package and Local share the exact emitted implementation.
-  // Copy this closed cohort into the existing Local image. The consumer has no
-  // private provider package dependency or source-tree path.
-  const core = external?.modules.find(module => module.root === inputs.coreRoot);
-  if (external !== undefined && core === undefined) throw new Error('MissingLocalNodeModelHttpSourceOwner');
-  for (const {path,source} of localNodeModelHttpCopySources) {
-    sourcePaths.push({path,
-      source: core === undefined ? join(root, source) : external!.resolveFile(core.namespace, source)});
   }
   sourcePaths.push(...(external === undefined
     ? inputs.dataFiles.filter(path => path.startsWith('adapters/'))

@@ -195,19 +195,3 @@ export interface LocalHost {
 }
 /** Open one process-local Host and explicitly share it with multiple Clients. */
 export declare function openLocalHost(options: LocalConnectionOptions): Promise<LocalHost>;
-/** Configure SDK-free generation for one protected Local Host deployment. Supply the
- * returned callback as llm.transport on the HTTP Host. */
-export declare function createHttpChatProvider(options: HttpChatProviderOptions):
-  NonNullable<HostInstallation['llm']>['transport'];
-export type HttpChatProviderOptions = Readonly<{
-  providerId: string; modelSelector: string; modelId: string; endpoint: string;
-  /** A generation mode registered in the installed runtime. */
-  apiMode?: string;
-  credentialEnvironment: string;
-  dataHandlingContractWire: string;
-  rawPolicies: Readonly<Record<'retention' | 'metadata' | 'clock' | 'data', Readonly<{wire: string; cid: string}>>>;
-  generation: Readonly<{temperature: number; topP: number; maxOutputTokens: number; seed?: number}>;
-  budget: Readonly<{maxCalls: bigint; maxRows: number; maxTokens: bigint; maxCostUnits: bigint; maxDurationMs: bigint}>;
-  transportTimeouts: Readonly<{connectMs: number; headersMs: number; bodyMs: number; callMs: number}>;
-  observeEgress(): unknown;
-}>;
