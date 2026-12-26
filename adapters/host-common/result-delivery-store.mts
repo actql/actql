@@ -192,7 +192,7 @@ type ResultDeliveryRuntime = Readonly<{
 export function loadResultDeliveryRuntime(): Promise<ResultDeliveryRuntime> {
   // The type assertion erases during emit, leaving a literal for the bundler
   // without making the generated ABI a TypeScript input.
-  return import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' as string) as Promise<ResultDeliveryRuntime>;
+  return import('../../_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js' as string) as Promise<ResultDeliveryRuntime>;
 }
 
 type DeliveryReply = Readonly<{attempt: PublicationContract; record: PublicationContract;

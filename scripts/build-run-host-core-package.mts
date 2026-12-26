@@ -42,9 +42,13 @@ if (access === accessSource) {
 const delivery = readFileSync(join(root, 'adapters/host-common', 'result-delivery.mjs'));
 const deliveryStoreSource = readFileSync(join(root, 'adapters/host-common',
   'result-delivery-store.mjs'), 'utf8');
-const deliveryStore = Buffer.from(deliveryStoreSource.replace(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-  './dist/client_values_host_abi.js'));
+const packagedDeliveryStore = deliveryStoreSource.replace(
+  '../../_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js',
+  './dist/client_values_host_abi.js');
+if (packagedDeliveryStore === deliveryStoreSource) {
+  throw new Error('RunHostResultDeliveryImportChanged');
+}
+const deliveryStore = Buffer.from(packagedDeliveryStore);
 const action = readFileSync(join(root, 'adapters/host-common',
   'publication-action.mjs'));
 const failure = readFileSync(join(root, 'adapters/host-common',

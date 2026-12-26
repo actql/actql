@@ -281,7 +281,10 @@ export {payload};\n`);
     'result-access.mjs': ["export {value} from '../../packages/client-wire/index.mjs';\n",
       "export {value} from '@actql/client-wire';\n"],
     'result-delivery.mjs': ['export const delivery = 1;\n', 'export const delivery = 1;\n'],
-    'result-delivery-store.mjs': ['export const port = 1;\n', 'export const port = 1;\n'],
+    'result-delivery-store.mjs': [
+      "export const load = () => import('../../_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js');\n",
+      "export const load = () => import('./dist/client_values_host_abi.js');\n",
+    ],
     'managed-failure.mjs': [readFileSync(join(root, 'adapters/host-common/managed-failure.mjs'), 'utf8'),
       readFileSync(join(root, 'adapters/host-common/managed-failure.mjs'), 'utf8')],
     'publication-action.mjs': [
