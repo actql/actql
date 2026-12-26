@@ -111,6 +111,18 @@ function httpFailureObservation(status: number, pid: number, sends: number) {
     }};
 }
 
+function enteredObservation(pid: number, starts: number, cancelled = false) {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  const originalRunDefinitionCid = cid('1');
+  const evidence = {model_attempt_accounting: cid('6'), model_attempt_outcome: cid('7'),
+    model_call_attempt: cid('8'), model_dispatch_authority: cid('9')};
+  const unknownJournal = {scopeCid: cid('2'), slotCid: cid('3'), attemptCid: cid('4'),
+    providerBindingCid: cid('5'), state: 'EnteredUnknown', settled: false, evidence};
+  const unknownControl = {revision: 4, cancellation_requested: cancelled, physical_stop: 'confirmed'};
+  return {pid, originalRunDefinitionCid, unknownJournal, unknownControl, originalModelStarts: starts,
+    interruptionCredentialReads: starts};
+}
+
 function savedUsageObservation(mode: string, starts: number) {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   return {originalRunDefinitionCid: cid('a'), originalModelStarts: starts, registeredEvidence: [{
@@ -221,7 +233,7 @@ async function fixture(t: TestContext) {
         ? {egressChecks: 0, ...(profile.missingKey ? {}
           : profile.timeout === null ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
         : {tasks: 1, requests: 1, ...(profile.usage === null ? {} : {usageMode: profile.usage})}),
-      ...(profile.timeout === null ? {} : {timeoutMode: profile.timeout, preserveOriginalState: true}),
+      ...(profile.timeout === null ? {} : {...enteredObservation(pid, sends), timeoutMode: profile.timeout, preserveOriginalState: true}),
       ...(phase === 'timeout-call' ? {continuousWrites: 3, responseClosedBeforeFirstClose: true} : {})})};
   }) as ProviderCommand;
   return {root, repository, retained, optional, source, command, phases, installs, preparations, phaseCalls};
@@ -475,7 +487,7 @@ test('optional timeout originals retain independent installations and same-profi
 
 test('whole-call timeout observation requires continuous body writes and peer close before public close', () => {
   const originalPid = 70001, pid = 70002;
-  const observation = {phase:'timeout-call', calls:1, tasks:1, requests:1,
+  const observation = {...enteredObservation(originalPid, 1), phase:'timeout-call', calls:1, tasks:1, requests:1,
     registeredSdk:true, projectCredential:true, projectTlsConnects:1,
     firstCloseReturned:true, aliveScopedFD0:true, timeoutMode:'call', preserveOriginalState:true,
     continuousWrites:3, responseClosedBeforeFirstClose:true};
@@ -486,7 +498,7 @@ test('whole-call timeout observation requires continuous body writes and peer cl
     {responseClosedBeforeFirstClose:false}, {responseClosedBeforeFirstClose:undefined},
   ]) assert.throws(() => checkPackedProviderObservation({caseId:'timeout-call', phase:'timeout-call',
     pid:originalPid, observation:{...observation, ...change}}));
-  const cold = {phase:'cold', calls:0, egressChecks:0, firstCloseReturned:true, aliveScopedFD0:true,
+  const cold = {...enteredObservation(pid, 0), phase:'cold', calls:0, egressChecks:0, firstCloseReturned:true, aliveScopedFD0:true,
     registeredSdk:true, projectCredential:true, projectTlsConnects:0,
     timeoutMode:'call', preserveOriginalState:true, originalUnknown:true, zeroResend:true};
   checkPackedProviderObservation({caseId:'timeout-call', phase:'cold', pid, originalPid, observation:cold});
@@ -499,7 +511,7 @@ test('whole-call timeout observation requires continuous body writes and peer cl
 
 test('optional timeout cold completion refuses mismatched Unknown, resend, profile, process and close evidence', async t => {
   const originalPid = 70001, pid = 70002;
-  const observation = (mode: string) => ({phase: 'cold', calls: 0, egressChecks: 0, firstCloseReturned: true,
+  const observation = (mode: string) => ({...enteredObservation(pid, 0), phase: 'cold', calls: 0, egressChecks: 0, firstCloseReturned: true,
     aliveScopedFD0: true, registeredSdk: true, projectCredential: true, projectTlsConnects: 0,
     timeoutMode: mode, preserveOriginalState: true, originalUnknown: true, zeroResend: true});
   for (const mode of ['headers', 'body', 'call'])
@@ -808,16 +820,11 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
 });
 
 test('registered interruptions distinguish response loss from accepted cancellation and require the original cold Unknown', () => {
-  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   for (const [caseId, interruption] of [['registered-response-loss', 'response-loss'],
     ['registered-entered-cancel', 'entered-cancel']]) {
     const cancelled = interruption === 'entered-cancel';
-    const originalRunDefinitionCid = cid('1');
-    const evidence = {model_attempt_accounting: cid('6'), model_attempt_outcome: cid('7'),
-      model_call_attempt: cid('8'), model_dispatch_authority: cid('9')};
-    const unknownJournal = {scopeCid: cid('2'), slotCid: cid('3'), attemptCid: cid('4'),
-      providerBindingCid: cid('5'), state: 'EnteredUnknown', settled: false, evidence};
-    const unknownControl = {revision: 4, cancellation_requested: cancelled, physical_stop: 'confirmed'};
+    const {originalRunDefinitionCid, unknownJournal, unknownControl} = enteredObservation(15, 1, cancelled);
+    const {evidence} = unknownJournal;
     const cancellation = cancelled ? {kind: 'accepted', revision: 3,
       cancelRef: {runDefinitionCid: originalRunDefinitionCid, expectedRevision: 2}} : undefined;
     const warm = {phase: caseId, pid: 15, interruption, originalRunDefinitionCid, unknownJournal, unknownControl, cancellation,

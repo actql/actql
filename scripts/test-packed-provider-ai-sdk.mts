@@ -220,13 +220,17 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     }
     return;
   }
-  if (registeredInterruptionCases.includes(caseId)) {
+  const timeout = caseId.startsWith('timeout-');
+  if (registeredInterruptionCases.includes(caseId) || timeout) {
     const cold = phase === 'cold';
     const cancelled = caseId === 'registered-entered-cancel';
     assert(cold || phase === caseId);
     const start = cold ? 0 : 1;
     const cid = /^sha256:[0-9a-f]{64}$/u;
-    assert.equal(value.interruption, cancelled ? 'entered-cancel' : 'response-loss');
+    if (timeout) {
+      assert.equal(value.timeoutMode, caseId.slice('timeout-'.length));
+      assert.equal(value.preserveOriginalState, true);
+    } else assert.equal(value.interruption, cancelled ? 'entered-cancel' : 'response-loss');
     assert.equal(value.pid, pid);
     assert.equal(value.firstCloseReturned, true);
     assert.equal(value.aliveScopedFD0, true);
@@ -271,7 +275,10 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     } else {
       assert.equal(value.tasks, 1);
       assert.equal(value.requests, 1);
-      assert.equal(value.responseClosedBeforeFirstClose, true);
+      if (!timeout || phase === 'timeout-call') assert.equal(value.responseClosedBeforeFirstClose, true);
+      if (phase === 'timeout-call') {
+        assert(typeof value.continuousWrites === 'number' && Number.isSafeInteger(value.continuousWrites) && value.continuousWrites >= 2 && value.continuousWrites < 128);
+      }
     }
     return;
   }
@@ -629,20 +636,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   } else if (phase === 'cold') {
     assert.notEqual(pid, originalPid, 'Cold observation requires a distinct original process');
     assert.equal(value.calls, 0); assert.equal(value.egressChecks, 0);
-    if (caseId.startsWith('timeout-')) {
-      assert.equal(value.timeoutMode, caseId.slice('timeout-'.length));
-      assert.equal(value.preserveOriginalState, true);
-      assert.equal(value.originalUnknown, true); assert.equal(value.zeroResend, true);
-      assert.equal(value.originalSavedFirst, undefined);
-    } else assert.equal(value.originalSavedFirst, true);
-  } else if (phase.startsWith('timeout-')) {
-    assert.equal(value.timeoutMode, phase.slice('timeout-'.length));
-    assert.equal(value.preserveOriginalState, true);
-    for (const field of ['tasks', 'requests', 'calls']) assert.equal(value[field], 1);
-    if (phase === 'timeout-call') {
-      assert(typeof value.continuousWrites === 'number' && Number.isSafeInteger(value.continuousWrites) && value.continuousWrites >= 2 && value.continuousWrites < 128);
-      assert.equal(value.responseClosedBeforeFirstClose, true);
-    }
+    assert.equal(value.originalSavedFirst, true);
   } else {
     assert.equal(value.usageMode, usage);
     for (const field of ['tasks', 'requests', 'calls']) assert.equal(value[field], 1);
@@ -812,7 +806,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
               }
             }
           }
-          if (registeredInterruptionCases.includes(id)) {
+          if (registeredInterruptionCases.includes(id) || id.startsWith('timeout-')) {
             if (phase === id) interruptionOriginal = value;
             else {
               assert(interruptionOriginal);

@@ -189,7 +189,8 @@ assert([null, 'reported', 'zero', 'absent'].includes(selection.usage));
 assert([null, 'headers', 'body', 'call'].includes(selection.timeout));
 assert(selection.usage === null || selection.timeout === null);
 const usageMode = selection.usage ?? undefined, timeoutMode = selection.timeout ?? undefined;
-const unknown = directUnknown || timeoutMode !== undefined || interruption !== undefined;
+const registeredUnknown = timeoutMode !== undefined || interruption !== undefined;
+const unknown = directUnknown || registeredUnknown;
 if (interruption !== undefined) assert.equal(usageMode, undefined);
 const enteredCancel = interruption === 'entered-cancel';
 if (failedAnswer !== undefined) assert(selectedSafetyFinish !== undefined || selection.provider === undefined);
@@ -898,8 +899,8 @@ let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservatio
 let cancellation, unknownControl;
 let deniedSubmission, changedIssue, changedReason, historicalSavedAfterChange;
 let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined, savedEgressChecks;
-const enteredBefore = interruption === undefined ? undefined : await startupModelJournalCounts();
-const registeredBinding = capabilities || interruption !== undefined
+const enteredBefore = registeredUnknown ? await startupModelJournalCounts() : undefined;
+const registeredBinding = capabilities || registeredUnknown
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
 function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
   assert(registeredBinding);
@@ -938,11 +939,11 @@ let close;
 const connectTls = tls.connect;
 const expectedSends = fresh && !missingKey && !externalDuplicate ? capabilities ? 1 : taskCount : 0;
 try {
-  if (externalDuplicate || capabilities || interruption !== undefined || httpFailure !== undefined) process.env = new Proxy(originalEnv, {get(target, name, receiver) {
+  if (externalDuplicate || capabilities || registeredUnknown || httpFailure !== undefined) process.env = new Proxy(originalEnv, {get(target, name, receiver) {
     if (name === credentialReference) {
       if (externalDuplicate) externalCredentialReads++;
       if (capabilities) capabilityCredentialReads++;
-      if (interruption !== undefined || httpFailure !== undefined) trackedCredentialReads++;
+      if (registeredUnknown || httpFailure !== undefined) trackedCredentialReads++;
       if (deniedModel) deniedCredentialReads++;
     }
     return Reflect.get(target, name, receiver);
@@ -1112,6 +1113,8 @@ try {
         if (interruption !== undefined) {
           await awaitPeer(interruptedResponse.promise, 'OriginalInterruptedPeerCloseNotObserved');
           responseClosedBeforeFirstClose = true;
+        }
+        if (registeredUnknown) {
           unknownControl = current.control;
           assert(Object.values(current.result_availability).every((result: {state: string}) => result.state !== 'available'));
         }
@@ -1159,7 +1162,7 @@ try {
       assert.equal(current.status, 'needs_reconciliation');
       assert.equal(current.control!.cancellation_requested, enteredCancel);
       if (directUnknown) await checkUnpublishedDirectResult(run, current);
-      if (interruption !== undefined) {
+      if (registeredUnknown) {
         unknownControl = current.control;
         assert(Object.values(current.result_availability).every((result: {state: string}) => result.state !== 'available'));
         if (enteredCancel) {
@@ -1212,7 +1215,7 @@ finally {
       if (!failed) {failed = true;primary = cause;}
     }
   }
-  if (directHttp || externalDuplicate || capabilities || interruption !== undefined || httpFailure !== undefined) process.env = originalEnv;
+  if (directHttp || externalDuplicate || capabilities || registeredUnknown || httpFailure !== undefined) process.env = originalEnv;
   for (const original of routes) delete process.env[original.credentialReference];
   tls.connect = connectTls;
   if (directHttp && fresh && firstClose.returned && !failed) {
@@ -1297,9 +1300,9 @@ if (retainedUnbound) {
   assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
   verifyFixtureCombinedModelInputStillAbsent(originalRef!, missingBinding!);
 }
-const enteredAfter = interruption === undefined ? undefined : assertSingleModelAdmission(originalRef!, 'EnteredUnknown');
-const unknownJournal = interruption === undefined ? undefined : readSelectedModelJournal(originalRef!, 'unknown');
-if (interruption !== undefined) {
+const enteredAfter = registeredUnknown ? assertSingleModelAdmission(originalRef!, 'EnteredUnknown') : undefined;
+const unknownJournal = registeredUnknown ? readSelectedModelJournal(originalRef!, 'unknown') : undefined;
+if (registeredUnknown) {
   assert.deepEqual(enteredBefore, {modelScopes: fresh ? 0 : 1, modelAttempts: fresh ? 0 : 1});
   assert.equal(trackedCredentialReads, fresh ? 1 : 0);
   assert.equal(usageAuthorizations, 0);
@@ -1315,7 +1318,7 @@ if (directCompleteRefusal) {
   await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
 }
 // An entered call has no settled response. Its original and four holdings are checked above.
-const evidenceObserver = adoptedRegistered && !missingKey && interruption === undefined
+const evidenceObserver = adoptedRegistered && !missingKey && !registeredUnknown
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence
   : undefined;
 const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 1].map(async index => {
@@ -1397,10 +1400,10 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
       : !unknown ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
     : {tasks: taskCount, requests: externalDuplicate ? 0 : capabilities ? 1 : taskCount,
       ...(usageMode === undefined ? {} : {usageMode, usageCaptures})}),
-  ...(interruption === undefined ? {} : {pid: process.pid, interruption, interruptionCredentialReads: trackedCredentialReads,
+  ...(registeredUnknown ? {pid: process.pid, interruption, interruptionCredentialReads: trackedCredentialReads,
     originalRunDefinitionCid: originalRef!.runDefinitionCid, originalModelStarts: enteredAfter! - enteredBefore!.modelAttempts,
     unknownJournal, unknownControl,
-    ...(fresh ? {responseClosedBeforeFirstClose} : {}), ...(cancellation === undefined ? {} : {cancellation})}),
+    ...(fresh ? {responseClosedBeforeFirstClose} : {}), ...(cancellation === undefined ? {} : {cancellation})} : {}),
   ...(timeoutMode === undefined ? {} : {timeoutMode, preserveOriginalState: true}),
-  ...(timeoutMode === 'call' && fresh ? {continuousWrites, responseClosedBeforeFirstClose} : {}),
+  ...(timeoutMode === 'call' && fresh ? {continuousWrites} : {}),
   node: process.versions.node, platform: process.platform, arch: process.arch}));
