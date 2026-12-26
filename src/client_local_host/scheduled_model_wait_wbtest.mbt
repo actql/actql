@@ -33,6 +33,10 @@ async test "a selected Model wait resumes the same admitted task and currentness
     let selected = Ref(0)
     let physical_waits = Ref(0)
     let resumed = Ref(0)
+    let inside_start = Ref(false)
+    let selected_in_start = Ref(false)
+    let advanced_in_start = Ref(false)
+    let starts : Array[Int32] = []
     let scope = open_source_free_local_tasks_guarded(
       setup,
       64,
@@ -44,7 +48,9 @@ async test "a selected Model wait resumes the same admitted task and currentness
           return None
         }
         selected.val += 1
+        selected_in_start.val = inside_start.val
         Some(quantum => {
+          advanced_in_start.val = advanced_in_start.val || inside_start.val
           if physical_waits.val == 0 {
             if mode == "physical" || mode == "physical-lost" {
               return Ok(
@@ -110,9 +116,22 @@ async test "a selected Model wait resumes the same admitted task and currentness
       assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
       continue
     }
-    let outcome = drive_scheduled_local_tasks(scope, authorize, () => 0.0, () => {
-      true
-    })
+    let outcome = drive_scheduled_local_tasks(
+      scope,
+      authorize,
+      () => 0.0,
+      () => true,
+      with_task_start_turn=Some((task, start) => {
+        starts.push(task)
+        inside_start.val = true
+        start()
+        inside_start.val = false
+        true
+      }),
+    )
+    assert_eq(starts, authorized)
+    assert_true(selected_in_start.val)
+    assert_false(advanced_in_start.val)
     assert_eq(selected.val, 1)
     assert_eq(physical_waits.val, 1)
     match (mode, outcome) {

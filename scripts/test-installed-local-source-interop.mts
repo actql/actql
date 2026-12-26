@@ -1866,7 +1866,7 @@ async function checkOrderedMockFileEffect() {
   const fixture = nativeOrderedMockModelDeleteFixture();
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
   assert(runtime);
-  for (const entry of ['cli', 'sdk'] as const) {
+  for (const entry of ['cli', 'sdk', 'sdk-return-refused'] as const) {
     const project = join(scratch.path, 'ordered-mock-effect-' + entry);
     const home = join(project, 'home');
     await mkdir(home, {recursive: true, mode: 0o700});
@@ -1885,9 +1885,9 @@ async function checkOrderedMockFileEffect() {
     const native = (label: string, args: string[]): ReturnType<typeof child> =>
       child([cli, '--mode', 'local', '--config', configuration, '--state-dir', state, ...args],
         project, environment, 'ordered-mock-native-' + label);
-    const sdk = (phase: 'submit' | 'approve' | 'cold') => child(
+    const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse-source-return') => child(
       ['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
-        JSON.stringify({mockModelProject: true, countDelegateReplacements: true,
+        JSON.stringify({mockModelProject: true, countDelegateReplacements: entry !== 'sdk-return-refused',
           modelDocumentPath: fixture.programFile, format: 'json',
           resultName: fixture.resultName, expectedRows: fixture.rows}), 'local'],
       consumer, environment, 'ordered-mock-sdk-' + entry + '-' + phase);
@@ -1916,6 +1916,24 @@ async function checkOrderedMockFileEffect() {
     };
     child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: state})],
       project, environment, 'ordered-mock-adopt-' + entry);
+    if (entry === 'sdk-return-refused') {
+      const result = sdk('refuse-source-return');
+      assert.deepEqual(JSON.parse(result.stdout), {refusedReturns: 1});
+      assert.equal(await readFile(target, 'utf8'), fixture.before);
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const runs = database.prepare(
+          "SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_runs'",
+        ).get()!.rows;
+        assert.equal(runs, 1);
+        const modelOrEffect = database.prepare(`SELECT count(*) AS rows FROM actql_records
+          WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements',
+            'client_effect_row_receipt')`).get()!.rows;
+        assert.equal(modelOrEffect, 0);
+      } finally { database.close(); }
+      report.push({case: 'ordered-mock-query-return-refused', sourceReturns: 1, modelAttempts: 0, writes: 0});
+      continue;
+    }
     let started, ref, runId: string, checkpoint: string;
     if (entry === 'cli') {
       const referenceFile = join(project, 'submission.json');

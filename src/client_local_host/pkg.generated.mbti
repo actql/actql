@@ -642,9 +642,9 @@ pub fn[I] discard_original_effect_run_explanation(ClientRequestEffectRunExplanat
 
 pub fn[Output] drive_local_task_execution_scope(LocalValuesTaskExecutionScope[Output]) -> Result[Output, LocalValuesExecutionFailure]
 
-pub async fn[Output, Cause] drive_scheduled_local_task_execution(LocalValuesTaskExecutionScope[Output], Int32, async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
+pub async fn[Output, Cause] drive_scheduled_local_task_execution(LocalValuesTaskExecutionScope[Output], Int32, async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?, with_task_start_turn? : ((Int32, () -> Unit) -> Bool)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
 
-pub async fn[Output, Cause] drive_scheduled_local_tasks(LocalValuesTaskExecutionScope[Output], async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
+pub async fn[Output, Cause] drive_scheduled_local_tasks(LocalValuesTaskExecutionScope[Output], async (Int32) -> Result[Unit, Cause] noraise, () -> Double, async () -> Bool noraise, observe_task? : ((Int32, Double?) -> Unit)?, with_task_turn? : ((Int32, () -> Unit) -> Bool)?, with_task_start_turn? : ((Int32, () -> Unit) -> Bool)?) -> Result[(Output, Array[(Int32, Double)]), (LocalValuesExecutionFailure, Cause?)] noraise
 
 pub fn execute_captured_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @client_row_source_host.RowSourceCapture, ClientLocalRequirements, Int32, Int32, () -> Bool, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesExecution, LocalValuesExecutionFailure]
 

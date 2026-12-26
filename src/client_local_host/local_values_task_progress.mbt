@@ -84,6 +84,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
   initial : LocalValuesTaskContinuation,
   started : (Int32) -> Unit,
   completed : (Int32) -> Unit,
+  with_task_start_turn? : (Int32, () -> Unit) -> Bool,
 ) -> Result[LocalValuesTaskTurn[Output], LocalValuesExecutionFailure] {
   for step = initial {
     match step {
@@ -111,8 +112,20 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         // The installed Source may have completed this exact task while
         // supplying the input. Its output already belongs to the DAG.
         continue NextTask
-      StartAfterInputs(plan) =>
-        match (plan.start_original)() {
+      StartAfterInputs(plan) => {
+        let start = plan.start_original
+        let outcome = match with_task_start_turn {
+          None => start()
+          Some(with_turn) => {
+            let mut result = None
+            if !with_turn(plan.index, () => result = Some(start())) ||
+              result is None {
+              return Err((self.refuse_original)(Fenced))
+            }
+            result.unwrap()
+          }
+        }
+        match outcome {
           Ok(Some(task)) => {
             started(plan.index)
             continue ComputeTask(plan.index, task)
@@ -120,6 +133,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Ok(None) => break
           Err(issue) => return Err(issue)
         }
+      }
       ComputeTask(index, task) =>
         match task.advance_compute(quantum) {
           Ok(ComputePhysical(wait)) => {
@@ -178,6 +192,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
   yield_turn : async () -> Bool noraise,
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
   with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
+  with_task_start_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -190,6 +205,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
     yield_turn,
     observe_task~,
     with_task_turn~,
+    with_task_start_turn~,
   )
 }
 
@@ -205,6 +221,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   yield_turn : async () -> Bool noraise,
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
   with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
+  with_task_start_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -233,7 +250,14 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
       ComputeTask(index, _) => Some(index)
     }
     let advance = () => {
-      scope.drive_until_wait(slots, quantum, step, started, record)
+      scope.drive_until_wait(
+        slots,
+        quantum,
+        step,
+        started,
+        record,
+        with_task_start_turn?,
+      )
     }
     let progress = match (task, with_task_turn) {
       (Some(index), Some(with_turn)) => {

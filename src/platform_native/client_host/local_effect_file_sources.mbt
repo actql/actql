@@ -466,8 +466,7 @@ pub fn NativeLocalFileEffectSources::open(
       }
     }
     Ok("query") => {
-      guard @host.prepared_client_effect_infer_count(prepared) == Some(0) &&
-        selected._retained_reader is Rows(binding) else {
+      guard selected._retained_reader is Rows(binding) else {
         return Err(Route)
       }
       let (read, _, acquisition, _) = match

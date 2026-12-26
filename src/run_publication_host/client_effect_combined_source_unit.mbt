@@ -637,21 +637,26 @@ fn build_combined_source_client_effect_result_artifact(
     }) {
     return Err(ForeignExport)
   }
-  let captured_query_result = match custody {
-    EffectInputs(inputs) if combined.final_context is Some(_) &&
-      combined.contributions.length() == 1 => {
-      let slot = combined.contributions[0].slot
-      @strategy.captured_effect_local_result_stage(result) ==
-      combined.invocation.unit &&
-      source.originals[slot] is QuerySourceOriginal(_) &&
-      @strategy.captured_effect_local_result_matches_source(
-        inputs,
-        result,
-        source.identities[slot],
-      )
-    }
-    _ => false
-  }
+  let captured_query_result = combined.contributions is [part] &&
+    @strategy.captured_effect_local_result_stage(result) ==
+    combined.invocation.unit &&
+    source.originals[part.slot] is QuerySourceOriginal(_) &&
+    (match custody {
+      EffectInputs(inputs) if combined.final_context is Some(_) =>
+        @strategy.captured_effect_local_result_matches_source(
+          inputs,
+          result,
+          source.identities[part.slot],
+        )
+      AcquiredUnit(inputs) if combined.final_context is None &&
+        final_context is None =>
+        @strategy.captured_effect_local_unit_result_matches_source(
+          inputs,
+          result,
+          source.identities[part.slot],
+        )
+      _ => false
+    })
   if !captured_query_result &&
     !@strategy.captured_effect_local_result_export_matches_computed_unit(
       exported,

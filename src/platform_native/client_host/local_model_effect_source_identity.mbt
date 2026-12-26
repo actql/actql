@@ -259,64 +259,75 @@ fn NativeLocalFileEffectWork::identify_model_effect_capture(
 }
 
 ///|
-// Only the exact no-keyed checked graph enters this branch. The existing
-// Source/Row issuers admit the original whole-input tuples; no request,
-// synthetic ContentRef, provider observation or received rows are invented.
-fn NativeLocalFileEffectWork::prepare_model_effect_whole_source(
+// Retain the same checked acquisition and completed reader receipt in the
+// Model's original Read. Whole and Query differ only in their evidence codec.
+fn NativeLocalFileEffectWork::prepare_model_effect_row_source(
   self : Self,
   held : NativeLocalEffectModelRead,
+  graph : @strategy.CheckedDAG,
+  source : @execution_query.CapturedInputSource,
+  captured : @rows.RowSourceCapture,
+  original : NativeLocalFileEffectSourceOriginal,
   index : Int32,
+  task : Int32,
+  authority : String,
   observed_at : String,
 ) -> Unit raise NativeLocalFileEffectModelIssue {
-  let limits = self.first._retained_models[0]._retained_limits
-  guard self.acquisition.sources.get(index) is Some(capture) &&
-    self.acquisition.captured_inputs.get(index) is Some(input) &&
-    @rows.row_captured_input_source(input) is Some(source) &&
-    self.acquisition.input_originals.get(index)
-    is Some(WholeEffectInput(original, acquisition)) else {
-    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-  }
   let identity = self.identify_model_effect_capture(held, source, index)
   held.identities.push(identity)
-  let graph = @strategy.checked_effect_computation_graph(
-    @host.prepared_client_effect_computation_graph(self._retained_prepared),
-  )
-  let direct = @host.select_client_effect_direct_acquisition_occurrences(
-    self._retained_prepared,
-    limits.output_work,
-  ).unwrap_or_else(() => {
-    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-  })
-  let (_, _, task) = @host.client_direct_acquisition_occurrence_at(
-    direct, index,
-  ).unwrap_or_else(() => {
-    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-  })
-  let logical = @host.issue_captured_whole_source_input_logical(
-      graph,
-      source,
-      identity,
-      original,
-      task~,
-    )
+  let logical = (match original {
+      WholeEffectInput(acquisition, _) =>
+        @host.issue_captured_whole_source_input_logical(
+          graph,
+          source,
+          identity,
+          acquisition,
+          task~,
+        )
+      QueryEffectInput(acquisition, _) =>
+        @host.issue_captured_source_input_logical(
+          graph,
+          source,
+          identity,
+          @rows.row_acquisition_requirement(acquisition),
+          task~,
+        )
+    })
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Logical(issue))
     .require_model_effect_source_identity()
   held.logicals.push(logical)
-  let captured = capture
-    .capture()
-    .unwrap_or_else(() => {
-      refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+  let observation = (match original {
+      WholeEffectInput(_, acquisition) => {
+        let facts = @rows.row_input_acquisition_facts(acquisition)
+        @rows.issue_row_input_source_evidence(
+          acquisition,
+          captured,
+          identity,
+          logical,
+          authority,
+          facts.source_data_policy_cid,
+          observed_at,
+        )
+      }
+      QueryEffectInput(acquisition, _) => {
+        let requirement = @rows.row_acquisition_requirement(acquisition)
+        guard @planning.query_requirement_source_evidence_facts(requirement)
+          is Some(facts) else {
+          refuse_model_effect_input(
+            "LocalOriginalModelSourceEvidenceUnavailable",
+          )
+        }
+        @rows.issue_row_source_evidence(
+          acquisition,
+          captured,
+          identity,
+          logical,
+          authority,
+          facts.source_data_policy_cid,
+          observed_at,
+        )
+      }
     })
-  let facts = @rows.row_input_acquisition_facts(acquisition)
-  let observation = @rows.issue_row_input_source_evidence(
-      acquisition,
-      captured,
-      identity,
-      logical,
-      @host.client_request_authority_scope_cid(self.first.request),
-      facts.source_data_policy_cid,
-      observed_at,
-    )
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Observation(issue))
     .require_model_effect_source_identity()
   held.observations.push(observation)

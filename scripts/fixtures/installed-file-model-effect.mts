@@ -34,6 +34,7 @@ import {readFile, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {join} from 'node:path';
+import {syncBuiltinESMExports} from 'node:module';
 import {connect} from '@actql/node';
 import {getSubmissionOutcome, signCheckpointAnswer} from '@actql/sdk';
 
@@ -41,6 +42,7 @@ const [project, phase, handoff, fixture, mode, requestId] = process.argv.slice(1
 const crashAfterReceipt = phase === 'approve-crash';
 const crashAfterPreparing = phase === 'prepare-crash';
 const failSource = phase === 'fail-source';
+const refuseSourceReturn = phase === 'refuse-source-return';
 if (crashAfterReceipt || crashAfterPreparing || failSource) {
   const {renameSync} = await import('node:fs');
   const {DatabaseSync} = await import('node:sqlite');
@@ -87,7 +89,10 @@ if (crashAfterReceipt || crashAfterPreparing || failSource) {
 const input = JSON.parse(fixture);
 const modeled = input.modelDocumentPath !== undefined;
 const fs = process.getBuiltinModule('node:fs');
-const {renameSync} = fs;
+const {renameSync, openSync, readSync, closeSync} = fs;
+let refusedReturns = 0;
+const readersAtEof = new Set();
+const sourceReaders = new Set();
 let replacements = 0;
 const countReplacements = input.accountAllow || input.ordered || input.countDelegateReplacements;
 if (countReplacements) {
@@ -129,7 +134,7 @@ let host, server, client, currentAccount, deniedAccount;
 try {
   if (mode === 'local') {
     client = await connect({mode,
-      ...(input.mockModelProject && phase === 'submit' ? {profile: 'mock'} : {}),
+      ...(input.mockModelProject && (phase === 'submit' || refuseSourceReturn) ? {profile: 'mock'} : {}),
       installation: {directory, authorization}});
   } else {
     assert.equal(mode, 'remote');
@@ -199,17 +204,46 @@ try {
     });
     assert.deepEqual(starts, []);
     console.log(JSON.stringify(cancelled));
-  } else if (phase === 'submit' || failSource) {
+  } else if (phase === 'submit' || failSource || refuseSourceReturn) {
     const identity = input.cancelRequestName === undefined
       ? {submissionRef: client.newSubmission({nonce: 'direct-file-effect'})}
       : {requestId: input.cancelRequestName};
     const source = await readFile(join(project, document), 'utf8');
+    if (refuseSourceReturn) {
+      assert(modeled && input.mockModelProject && mode === 'local');
+      const target = fs.realpathSync(join(project, 'mock/data.json'));
+      fs.openSync = (path, flags, ...args) => {
+        const fd = openSync(path, flags, ...args);
+        if (path === target && (flags & fs.constants.O_NONBLOCK) !== 0) sourceReaders.add(fd);
+        return fd;
+      };
+      fs.readSync = (fd, ...args) => {
+        const read = readSync(fd, ...args);
+        if (read === 0 && sourceReaders.has(fd)) readersAtEof.add(fd);
+        return read;
+      };
+      fs.closeSync = fd => {
+        if (readersAtEof.has(fd)) {
+          refusedReturns++;
+          throw Object.assign(new Error('Original Query reader return refused'), {code: 'EIO'});
+        }
+        closeSync(fd);
+        sourceReaders.delete(fd);
+      };
+      syncBuiltinESMExports();
+    }
     const submit = input.ordered ? client.start(JSON.parse(source), identity) :
       client.startSource(source, {
         format: input.format, ...(modeled || input.decision !== undefined ? {} : {stopBefore: 'commit'}), ...identity,
         parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
       });
-    if (input.decision === 'reject') {
+    if (refuseSourceReturn) {
+      await assert.rejects(submit, {code: 'SubmissionUnknown'});
+      assert.equal(refusedReturns, 1);
+      assert.equal(readersAtEof.size, 1);
+      assert.equal(starts.length, 1);
+      console.log(JSON.stringify({refusedReturns}));
+    } else if (input.decision === 'reject') {
       const run = await submit;
       const state = await run.status();
       assert.equal(state.status, 'failed');
@@ -414,8 +448,17 @@ try {
     console.log(JSON.stringify(modeled ? {ref: run.ref, state, rows, resolution, replacements} : run.ref));
   }
 } finally {
-  try { await client?.close(); }
-  finally {
+  try {
+    if (refuseSourceReturn && client) await assert.rejects(client.close(), {code: 'ClientCleanupPending'});
+    else await client?.close();
+  } finally {
+    if (refuseSourceReturn) {
+      fs.openSync = openSync;
+      fs.readSync = readSync;
+      fs.closeSync = closeSync;
+      syncBuiltinESMExports();
+      for (const fd of sourceReaders) closeSync(fd);
+    }
     if (server) {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));

@@ -174,6 +174,25 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     }
   })
   let mut next_model = 0
+  let is_model_task = task => {
+    models.any(work => {
+      let (selected, _, _) = @host.client_infer_occurrence_coordinates(
+        work.graph.occurrence,
+      )
+      selected == task
+    })
+  }
+  let request_turn = advance => {
+    try {
+      ports.with_request(journal, () => advance())
+      true
+    } catch {
+      issue => {
+        report(issue)
+        false
+      }
+    }
+  }
   let outcome = @local.drive_scheduled_local_tasks(
     tasks,
     next => {
@@ -243,24 +262,22 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     () => 0.0,
     () => current(),
     with_task_turn=Some((task, advance) => {
-      // Model polling already enters the original Request in its scheduler.
-      for work in models {
-        let (selected, _, _) = @host.client_infer_occurrence_coordinates(
-          work.graph.occurrence,
-        )
-        if selected == task {
-          advance()
-          return true
-        }
-      }
-      try {
-        ports.with_request(journal, () => advance())
+      if is_model_task(task) {
+        // Scheduled Model polling owns its own Request/Read exchange.
+        advance()
         true
-      } catch {
-        issue => {
-          report(issue)
-          false
-        }
+      } else {
+        request_turn(advance)
+      }
+    }),
+    with_task_start_turn=Some((task, start) => {
+      if is_model_task(task) {
+        // Binding the original producer happens before its Model driver can
+        // enter the Request. Query receipt currentness requires this turn.
+        request_turn(start)
+      } else {
+        start()
+        true
       }
     }),
   )

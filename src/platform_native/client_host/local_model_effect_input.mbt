@@ -89,7 +89,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   let occurrence = graph.occurrence
   let sources = if self.acquisition.catalog_captures.is_empty() {
     self.prepare_model_effect_row_sources(
-      held, authority, occurrence, started_at, completed_at,
+      held, plan, authority, occurrence, started_at, completed_at,
     )
   } else {
     let requirements = self.prepare_model_effect_catalog_sources(
@@ -124,69 +124,132 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
 fn NativeLocalFileEffectWork::prepare_model_effect_row_sources(
   self : Self,
   held : NativeLocalEffectModelRead,
+  plan : @local.ClientInstalledEffectManagedPlan,
   authority : String,
   occurrence : @host.ClientInferOccurrence,
   started_at : String,
   completed_at : String,
 ) -> @host.ClientInferComposedSources? raise NativeLocalFileEffectModelIssue {
-  for index, input in self.acquisition.captured_inputs {
-    let source = @rows.row_captured_input_source(input).unwrap_or_else(() => {
+  let captures = self.acquisition.captured_inputs
+  if captures.is_empty() &&
+    !@host.client_infer_occurrence_has_captured_sources(occurrence) {
+    return None
+  }
+  let prepared = self._retained_prepared
+  guard captures.length() == self.acquisition.input_originals.length() &&
+    @local.prepared_installed_effect_source_occurrences(
+      plan,
+      prepared,
+      self.first.request,
+    )
+    is Ok(Some(direct)) &&
+    @host.client_direct_acquisition_occurrence_count(direct) ==
+    captures.length() else {
+    refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+  }
+  let graph = @strategy.checked_effect_computation_graph(
+    @host.prepared_client_effect_computation_graph(prepared),
+  )
+  for index, input in captures {
+    guard @rows.row_captured_input_source(input) is Some(source) &&
+      @host.client_direct_acquisition_occurrence_at(direct, index)
+      is Some((_, _, task)) else {
       refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
-    })
+    }
+    let original = self.acquisition.input_originals[index]
     match self.lookup {
       Some(lookup) => {
-        // The keyed path retains its existing identities and backing; do
-        // not rescan, reissue or charge those originals to Model startup.
-        let original = @host.client_keyed_native_source_evidence(lookup, index).unwrap_or_else(() => {
+        guard original is WholeEffectInput(_, _) else {
+          refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+        }
+        // The keyed path retains its existing identities and backing.
+        let evidence = @host.client_keyed_native_source_evidence(lookup, index).unwrap_or_else(() => {
             refuse_model_effect_input(
               "LocalOriginalModelSourceEvidenceUnavailable",
             )
           },
         )
-        held.identities.push(original.identity)
-        held.logicals.push(original.logical)
-        held.observations.push(original.observation)
+        held.identities.push(evidence.identity)
+        held.logicals.push(evidence.logical)
+        held.observations.push(evidence.observation)
       }
-      None => self.prepare_model_effect_whole_source(held, index, completed_at)
+      None => {
+        let physical = @rows.row_captured_input_live_capture(input).unwrap_or_else(() => {
+            refuse_model_effect_input(
+              "LocalOriginalModelSourceIdentityUnavailable",
+            )
+          },
+        )
+        self.prepare_model_effect_row_source(
+          held, graph, source, physical, original, index, task, authority, completed_at,
+        )
+      }
     }
     held.captures.push(source)
   }
-  let keyed = self.lookup.map(lookup => {
-    @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
+  let originals = self.acquisition.input_originals
+  let admitted = if originals.get(0) is Some(QueryEffectInput(_, _)) {
+    let requirements = []
+    for index, original in originals {
+      guard original is QueryEffectInput(acquisition, _) else {
+        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+      }
+      let requirement = @rows.row_acquisition_requirement(acquisition)
+      guard @local.prepared_installed_effect_managed_query_requirement(
+          plan, index,
+        )
+        is Ok(selected) &&
+        physical_equal(selected, requirement) else {
+        refuse_model_effect_input("LocalOriginalModelSourceEvidenceUnavailable")
+      }
+      requirements.push(requirement)
+    }
+    @host.admit_client_infer_composed_sources(
+      occurrence,
+      held.captures,
+      held.identities,
+      requirements,
+      held.logicals,
+      held.observations,
+      authority,
+      started_at,
+      completed_at,
+    )
+  } else {
+    let whole_inputs = []
+    for original in originals {
+      guard original is WholeEffectInput(acquisition, _) else {
+        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+      }
+      whole_inputs.push(acquisition)
+    }
+    let keyed = self.lookup.map(lookup => {
+      @host.issue_client_keyed_lookup_observation(
+        lookup, authority, completed_at,
+      ).unwrap_or_else(() => {
         refuse_model_effect_input(
           "LocalOriginalModelKeyedObservationUnavailable",
         )
-      },
+      })
+    })
+    @host.admit_client_infer_composed_whole_sources(
+      occurrence,
+      held.captures,
+      held.identities,
+      whole_inputs,
+      held.logicals,
+      held.observations,
+      authority,
+      started_at,
+      completed_at,
+      keyed~,
     )
-  })
-  let input_originals = []
-  for input in self.acquisition.input_originals {
-    guard input is WholeEffectInput(original, _) else {
+  }
+  Some(
+    admitted.unwrap_or_else(() => {
       refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-    }
-    input_originals.push(original)
-  }
-  if held.captures.is_empty() &&
-    !@host.client_infer_occurrence_has_captured_sources(occurrence) {
-    None
-  } else {
-    Some(
-      @host.admit_client_infer_composed_whole_sources(
-        occurrence,
-        held.captures,
-        held.identities,
-        input_originals,
-        held.logicals,
-        held.observations,
-        authority,
-        started_at,
-        completed_at,
-        keyed~,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-      }),
-    )
-  }
+    }),
+  )
 }
 
 ///|
