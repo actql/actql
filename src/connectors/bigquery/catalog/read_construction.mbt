@@ -101,7 +101,14 @@ pub fn read_declaration_construction_capacity(
     )
     is Some(metadata) &&
     @rows.single_relation_declaration_construction_inventory(
-      schema_bytes, schema_nodes, f, 2, 1, resource_units, connector_units, revision_units,
+      schema_bytes,
+      schema_nodes,
+      f,
+      2,
+      1,
+      resource_units,
+      connector_units,
+      revision_units,
       declaration,
       pushdown=Some(@planning.source_sql_filter_operations()[:]),
     )

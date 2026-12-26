@@ -91,7 +91,8 @@ pub fn prefilter_read_projection(
 ] {
   guard @planning.render_source_sql_filter(
       expression, quoted_query_identifier, max_bytes,
-    ) is Some(filter) else {
+    )
+    is Some(filter) else {
     return Err(SemanticMismatch)
   }
   Ok(({ ..projection, filter: Some(filter), }, Prefilter))

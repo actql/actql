@@ -167,11 +167,17 @@ pub fn prefilter_read_projection(
   @environment.PushdownResidualReason,
 ] {
   guard @planning.render_source_sql_filter(
-    expression, quote_identifier, max_bytes,
-  ) is Some(filter) else {
+      expression, quote_identifier, max_bytes,
+    )
+    is Some(filter) else {
     return Err(SemanticMismatch)
   }
-  Ok(({ ..projection, statement: projection.statement + " WHERE " + filter, }, Prefilter))
+  Ok(
+    (
+      { ..projection, statement: projection.statement + " WHERE " + filter, },
+      Prefilter,
+    ),
+  )
 }
 
 ///|
