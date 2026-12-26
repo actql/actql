@@ -4641,8 +4641,6 @@ pub fn client_program_original_model_observation_input_bodies(@client_infer_host
 
 pub fn client_program_original_model_observation_input_bodies__js(@client_infer_host.LocalModelObservation) -> FixedArray[(String, String, String)]?
 
-pub fn client_program_own_node_model_raw_response(Bool, Bool, () -> Unit) -> NodeModelRawResponsePort
-
 pub fn client_program_park_infer_original_model_resources(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope) -> Result[@physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], @client_infer_host.Issue]
 
 pub fn client_program_park_infer_original_model_resources_for_state_write(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope) -> Result[@physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], @client_infer_host.Issue]
@@ -10665,9 +10663,6 @@ pub(all) struct NodeModelCaptureModulePorts {
 }
 
 type NodeModelPreparationValue
-
-#external
-pub type NodeModelRawResponsePort
 
 pub(all) struct NodeModelRecoveryMaterialFence {
   host_current : () -> Unit

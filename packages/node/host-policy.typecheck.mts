@@ -31,6 +31,8 @@ const lookup: HostLookupExecutionPolicy = {
   max_total_response_bytes: 32768, max_total_decoded_response_bytes: 32768,
   max_total_duration_ms: 30000,
 };
+void publishEffect({effectProfilePath: './effect.json'});
+// @ts-expect-error Lookup limits come from the adopted Host policy.
 void publishEffect({hostLookupExecutionPolicy: lookup});
 
 void open({installation: {authorization: {observe() {}}}});

@@ -4,6 +4,7 @@ import {createRequire, registerHooks} from 'node:module';
 import {basename, dirname, join, resolve, sep} from 'node:path';
 import {DatabaseSync as NativeDatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {localSqliteCombinedFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
 
 export * from 'node:sqlite';
 const legacyJournals = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
@@ -16,8 +17,6 @@ export const DatabaseSync = new Proxy(NativeDatabaseSync, {
   },
 });
 
-const {localSqliteCombinedFormat} = await import(new URL('./adapters/store-local/local-sqlite-format.generated.mjs',
-  import.meta.resolve('@actql/local-node')).href) as typeof import('../../adapters/store-local/local-sqlite-format.generated.mjs');
 const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
 const prepareHost = NativeDatabaseSync.prototype.prepare;
 const execHost = NativeDatabaseSync.prototype.exec;

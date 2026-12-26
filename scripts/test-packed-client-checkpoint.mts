@@ -5,6 +5,7 @@ import {mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:f
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
+import {stagePackedQueryJournal} from './packed-fixture-support.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
@@ -67,9 +68,9 @@ environment.NODE_EXTRA_CA_CERTS = clientCa;
 const document = await readFile(join(repository,
   'packages/sdk/fixtures/values.json'), 'utf8');
 await writeFile(join(root, 'values.json'), document);
-for (const name of ['packed-account-host-boundary.mjs', 'packed-query-journal.mjs']) {
-  await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
-}
+const accountFixture = 'packed-account-host-boundary.mjs';
+await writeFile(join(root, accountFixture), await readFile(join(repository, 'scripts/fixtures', accountFixture)));
+await stagePackedQueryJournal({repository, destination: root});
 const runtime = await realpath(join(root, 'node_modules', '@actql', 'local-node', '_build', 'local-runtime'));
 const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
 for (const transport of ['local', 'https']) {

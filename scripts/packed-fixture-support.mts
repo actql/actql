@@ -4,6 +4,7 @@ import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {realpathSync} from 'node:fs';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {build} from 'esbuild';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 
@@ -38,6 +39,18 @@ export function packedFixtureSupport(root: string, entries: readonly string[],
 export async function stagePackedModelDiagnostic({repository, destination}: FixturePaths) {
   const name = 'packed-infer-preparation-diagnostic.mjs';
   await copyFile(join(repository, 'scripts', 'fixtures', name), join(destination, name));
+}
+
+export async function stagePackedQueryJournal({repository, destination}: FixturePaths) {
+  const name = 'packed-query-journal.mjs';
+  // Keep the generated Journal format with the fixture that observes it.
+  await build({
+    entryPoints: [join(repository, 'scripts', 'fixtures', name)],
+    outfile: join(destination, name),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+  });
 }
 
 export async function stagePackedSingleInferFixtures({repository, destination}: FixturePaths) {

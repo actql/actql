@@ -7,7 +7,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packClientPackages, packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {stagePackedQueryJournal, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -110,13 +110,15 @@ async ({root, directory, run, recordTarball}) => {
       ...(!approvalOnly && !cancellationOnly ? [
         'scripts/fixtures/public-query-input.mjs',
         'scripts/fixtures/two-source-public-query.mjs',
-        'scripts/fixtures/packed-query-journal.mjs',
         'adapters/host-node/fixtures/query-amount-environment.json',
       ] : []),
     ];
     for (const name of files) {
       await mkdir(dirname(join(root, name)), {recursive: true});
       await writeFile(join(root, name), await readFile(join(repository, name)));
+    }
+    if (!approvalOnly && !cancellationOnly) {
+      await stagePackedQueryJournal({repository, destination: join(root, 'scripts', 'fixtures')});
     }
     const inputs = join(root, 'packed-model-recovery-inputs.json');
     await writeFile(inputs, JSON.stringify({scratch: root, preserveArtifacts: true,

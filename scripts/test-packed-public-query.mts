@@ -11,7 +11,7 @@ import {admitInstalledNativeArtifact} from './native-cli-artifact-reader.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
 import {withPackedQueryEvidence} from './packed-query-evidence.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
+import {stagePackedQueryJournal, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {exercisePackedInferSource} from './packed-infer-source-acceptance.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {graphPublicHostCases, graphPublicHostPattern} from './fixtures/graph-host-cases.mjs';
@@ -273,7 +273,6 @@ for (const [source, destination] of [
   ['scripts/fixtures/packed-infer-source.mjs', 'packed-infer-source.mjs'],
   ['scripts/fixtures/committed-model-settlement.fixture.mjs', 'committed-model-settlement.fixture.mjs'],
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],
-  ['scripts/fixtures/packed-query-journal.mjs', 'packed-query-journal.mjs'],
   ['scripts/fixtures/packed-query-transports.mjs', 'packed-query-transports.mjs'],
   ['scripts/fixtures/packed-query-worker.mjs', 'packed-query-worker.mjs'],
   ['scripts/fixtures/packed-query-restart-transports.mjs', 'packed-query-restart-transports.mjs'],
@@ -301,6 +300,7 @@ for (const [source, destination] of [
   await writeFile(join(root, destination), await readFile(join(repository, source)));
 }
 const nearestFixtures = join(root, 'nearest-keep');
+await stagePackedQueryJournal({repository, destination: root});
 await mkdir(nearestFixtures);
 for (const name of ['common-minimal.program.json', 'expected-rows.json', 'expected-schema.json', 'kept.ordered.aql']) {
   await writeFile(join(nearestFixtures, name),

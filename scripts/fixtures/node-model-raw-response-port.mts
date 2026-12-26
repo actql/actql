@@ -6,5 +6,5 @@ type HttpOwner = Parameters<typeof createHttpChatPreflight>[0]['moon']['clientPr
 
 // Keep the Model plan and transport doubles while running the actual raw response owner.
 const moon = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url).href);
 export const clientProgramOwnNodeModelRawResponse: SdkOwner & HttpOwner = moon.clientProgramOwnNodeModelRawResponse;

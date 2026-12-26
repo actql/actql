@@ -14,7 +14,7 @@ import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {prepareShortQueryInstallations, stageShortQueryFixtures} from './packed-fixture-support.mjs';
+import {prepareShortQueryInstallations, stagePackedQueryJournal, stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
 import {writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 import {observeNpmPackageRelease} from './release-registry-observation.mjs';
@@ -151,7 +151,7 @@ async function installNodeAndSdk() {
   const document = JSON.parse(await readFile(join(approval, 'values.json'), 'utf8'));
   await writeFile(join(approval, 'expected.json'), JSON.stringify(document.stages[0].steps[0].values.rows));
   await copyFile(join(repository, 'scripts/fixtures/release-pre-run-refusal.mjs'), join(approval, 'client.mjs'));
-  await copyFile(join(repository, 'scripts/fixtures/packed-query-journal.mjs'), join(approval, 'packed-query-journal.mjs'));
+  await stagePackedQueryJournal({repository, destination: approval});
   const runtime = await realpath(join(local, 'node_modules/@actql/local-node/_build/local-runtime'));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   for (const [name, computeOutcome] of [['state', 'delegate'], ['allow-state', 'allow']] as const) {

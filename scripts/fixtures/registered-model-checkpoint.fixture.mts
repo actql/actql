@@ -465,16 +465,15 @@ try {
   // synthetic provider key or inflate the selected transport's acquisition count.
   delete process.env.OPENAI_API_KEY;
   process.env = originalEnv;
-  const {openStoreOwnerLease} = await import(new URL('./adapters/store-local/publication-store-ownership.mjs',
-    import.meta.resolve('@actql/local-node')).href);
-  const openStoreLock = () => openStoreOwnerLease(resolve('.state/publication'));
   if (approve && (leaseExpired || lostCut !== undefined)) {
     assert.equal(firstClose, 'ClientCleanupPending');
-    assert.throws(() => openStoreLock().close(), {code: 'PublicationStoreBusy'});
+    await assert.rejects(async () => {
+      const competing = await openClient();
+      await competing.close();
+    }, {code: 'LocalHostOpeningUnavailable'});
   } else {
     scopedStateFd0 = observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0;
     assert.equal(scopedStateFd0, true);
-    if (!adopted) assert.equal(openStoreLock().close(), true);
   }
   await assertNoLegacyModelDatabases();
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});

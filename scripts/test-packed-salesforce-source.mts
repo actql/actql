@@ -30,7 +30,7 @@ import {optionalEffectCases, optionalEffectFixtureFiles, optionalEffectExpectati
   './fixtures/two-source-optional-effect.mjs';
 import {admitCompositionRelease, compositionReleaseDirectory} from './composition-release-input.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {stagePackedModelDiagnostic} from './packed-fixture-support.mjs';
+import {stagePackedModelDiagnostic, stagePackedQueryJournal} from './packed-fixture-support.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
@@ -749,8 +749,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     }
   }
 
-  await writeFile(join(root, 'packed-query-journal.mjs'), await readFile(join(repository,
-    'scripts/fixtures/packed-query-journal.mjs')));
+  await stagePackedQueryJournal({repository, destination: root});
   await writeFile(join(root, 'signed-source-journal.mjs'), `
 import {observePackedQueryJournal} from './packed-query-journal.mjs';
 export const journal = observePackedQueryJournal();
@@ -3019,9 +3018,8 @@ try {
   }
   console.log('packed public Client Read→Compute→Effect passed');
   if (!admissionOnly && compositionCases.includes('source')) {
-    for (const name of ['packed-source-authorization.mjs', 'packed-query-journal.mjs']) {
-      await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
-    }
+    const name = 'packed-source-authorization.mjs';
+    await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
     for (const transport of ['local', 'https']) {
       await adoptSalesforceReadSiteForTest({...sourceAdoption, directory: join(root, 'source-authorization-' + transport),
         cancellation: true});
