@@ -98,6 +98,28 @@ test('every builder and consumer checks out exact H with read-only credentials',
   }
 });
 
+test('Linux Native RC selects archive identities from the current source manifests', t => {
+  const root = mkdtempSync(join(tmpdir(), 'actql-release-archive-selection-'));
+  t.after(() => rmSync(root, {recursive: true}));
+  const step = jobs['native-production'].steps.find(value =>
+    value.name === 'Retain the original official archives with exact byte and SHA256 pins');
+  assert.ok(step?.run);
+  const [selection, observation] = step.run.split('observed = []');
+  assert.ok(observation?.includes("hashlib.sha256(data).hexdigest() == original['sha256']"));
+  const result = run({...step, run: selection + "print(json.dumps(selected))\nPY\n"}, {}, {
+    RUNNER_TEMP: root, SELECTED_PLATFORM: 'linux-x64-gnu',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const readSource = (component: string) => JSON.parse(readFileSync(new URL(
+    '../packages/python-local-runtime/native/' + component + '/source.json', import.meta.url), 'utf8'));
+  const crypto = readSource('crypto-component').source_targets['x86_64-unknown-linux-gnu'];
+  assert.deepEqual(JSON.parse(result.stdout), [
+    ['sqlite.zip', readSource('sqlite-component').upstream],
+    ['libssl-dev.deb', crypto.package],
+    ['libssl3t64.deb', crypto.license.package],
+  ]);
+});
+
 test('both Native RC producers consume the verified Model role from the selected source', t => {
   const job = jobs['native-production'];
   const preparation = calls(job, 'prepare-native-resident-http-component.py');
