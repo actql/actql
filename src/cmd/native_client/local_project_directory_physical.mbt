@@ -79,6 +79,7 @@ fn open_native_project_directory(
             examined_bytes: limits.examined_bytes.to_int64(),
           },
           () => (),
+          select_file=Some(limits.select_file),
         )
         check() && check_project()
       } catch {

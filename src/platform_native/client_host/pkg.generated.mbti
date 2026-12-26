@@ -3851,6 +3851,7 @@ pub(all) struct NativeLocalProjectDirectoryLimits {
   path_bytes : Int32
   entries : Int32
   files : Int32
+  select_file : (String) -> Result[Bool, Unit]
   file_bytes : Int32
   read_bytes : Int32
   examined_bytes : Int32

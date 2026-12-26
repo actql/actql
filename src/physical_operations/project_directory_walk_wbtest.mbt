@@ -106,3 +106,61 @@ async test "project directory walk accounts for excluded names and returns curso
     }
   }
 }
+
+///|
+async test "directory walk charges every name but opens only selected files" {
+  let limits : ProjectDirectoryWalkLimits = {
+    depth: 0,
+    path_bytes: 5,
+    entries: 3L,
+    examined_bytes: 15L,
+    files: 1L,
+  }
+  for
+    (expected, policy) in [
+      ("filtered", limits),
+      ("all", limits),
+      ("denied", limits),
+      ("bytes", { ..limits, examined_bytes: 14L, }),
+      ("entries", { ..limits, entries: 2L, }),
+    ] {
+    let events = []
+    let root : ProjectDirectoryCursor = {
+      next: project_directory_test_names([b"a.txt", b"b.csv", b"c.txt"]),
+      kind: _ => File,
+      child: _ => abort("no child"),
+      file: (_, path) => events.push(path),
+      close: () => events.push("close"),
+      abort: () => events.push("abort"),
+    }
+    let outcome = try {
+      walk_project_directory(
+        root,
+        policy,
+        () => events.push("yield"),
+        select_file=Some(path => {
+          if expected == "denied" {
+            Err(())
+          } else {
+            Ok(expected == "all" || path == "b.csv")
+          }
+        }),
+      )
+      "filtered"
+    } catch {
+      ProjectDirectoryFileLimit => "all"
+      ProjectDirectorySelectionFailed => "denied"
+      ProjectDirectoryScanBytesLimit => "bytes"
+      ProjectDirectoryEntryLimit => "entries"
+      _ => fail("unexpected directory failure")
+    }
+    assert_eq(outcome, expected)
+    match expected {
+      "filtered" =>
+        assert_eq(events, ["yield", "b.csv", "yield", "yield", "close"])
+      "denied" => assert_eq(events, ["abort"])
+      "all" => assert_eq(events, ["a.txt", "yield", "abort"])
+      _ => assert_eq(events, ["yield", "b.csv", "yield", "abort"])
+    }
+  }
+}

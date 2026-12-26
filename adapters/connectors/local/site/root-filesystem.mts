@@ -33,6 +33,7 @@ type RootInput = Readonly<{moon: RootFileReaderRuntime; native: unknown; path: s
 type ReaderInput = Readonly<{limits: unknown; assertCurrent(): undefined; signal?: AbortSignal}>;
 type FileObservation = Readonly<{path: string; metadata: Metadata; version: string}>;
 type ListingInput = Readonly<{beforeEnumeration?: () => void; contentVersion?: boolean; maxExaminedBytes: number; maxDurationMs: number;
+  selectFile?: Parameters<typeof clientWalkNodeProjectDirectory>[1]['select_file'];
   onFile(file: FileObservation): unknown}>;
 type ReadInput = Readonly<{expectedVersion?: string; contentVersion?: boolean}>;
 type ContentOriginal = Readonly<{device: bigint; inode: bigint; size: bigint; digest: string}>;
@@ -252,7 +253,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
             }), rootLoan);
           });
         },
-        list({beforeEnumeration, contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
+        list({beforeEnumeration, contentVersion = false, maxExaminedBytes, maxDurationMs, selectFile, onFile}: ListingInput) {
           if (typeof onFile !== 'function' || typeof contentVersion !== 'boolean' ||
               !positive(maxExaminedBytes) || !positive(maxDurationMs)) fail('InvalidLocalFileListing');
           return execute(async () => {
@@ -292,7 +293,7 @@ export function openLocalFileRoot({moon, native, path, assertCurrent}: RootInput
             beforeEnumeration?.();
             const observed = await moon.clientWalkNodeProjectDirectory(cursor(root, ''), {
               depth: bounds.maxDepth, path_bytes: bounds.maxPathBytes, entries: bounds.maxEntries,
-              files: bounds.maxFiles, examined_bytes: maxExaminedBytes,
+              files: bounds.maxFiles, examined_bytes: maxExaminedBytes, select_file: selectFile,
             }, () => yieldTurn(undefined, {signal}));
             if (observed.$tag === 0) throw observed._0;
           });

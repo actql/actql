@@ -6,6 +6,7 @@ type ListingItem = (path: string, version: string, size: bigint, seconds: bigint
   nanos: number) => boolean;
 type ListingLimits = Readonly<{
   depth: number; path_bytes: number; entries: number; files: number;
+  select_file: NonNullable<Parameters<RootFileReaderRuntime['clientWalkNodeProjectDirectory']>[1]['select_file']>;
   file_bytes: number; read_bytes: number; examined_bytes: number; duration_ms: number;
 }>;
 type OpenDirectory = (path: string, contentVersion: boolean, current: () => boolean,
@@ -48,7 +49,7 @@ export function installProjectDirectory(abi: InstalledProjectDirectoryAbi, origi
             maxFileBytes: limits.file_bytes, maxReadBytes: limits.read_bytes,
           }});
           await reader.list({contentVersion, maxExaminedBytes: limits.examined_bytes,
-            maxDurationMs: limits.duration_ms,
+            maxDurationMs: limits.duration_ms, selectFile: limits.select_file,
             beforeEnumeration() {
               if (!checkProject()) fail('LocalProjectBindingUnavailable');
             },

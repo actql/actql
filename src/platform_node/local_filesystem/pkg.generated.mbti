@@ -79,6 +79,7 @@ pub(all) struct NodeProjectDirectoryWalkLimits {
   path_bytes : Int32
   entries : Double
   files : Double
+  select_file : ((String) -> Result[Bool, Unit])?
   examined_bytes : Double
 }
 

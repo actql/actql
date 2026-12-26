@@ -231,5 +231,6 @@ declare module '*_build/js/release/build/platform_node/local_filesystem/local_fi
   }
   export function clientWalkNodeProjectDirectory(cursor: NodeProjectDirectoryCursor, limits: {
     depth: number; path_bytes: number; entries: number; files: number; examined_bytes: number;
+    select_file?: (path: string) => {$tag: 1; _0: boolean} | {$tag: 0};
   }, yieldEntry: () => Promise<void>): Promise<{$tag: 1} | {$tag: 0; _0: unknown}>;
 }

@@ -537,61 +537,10 @@ fn advance_row_source_listing_page(
     }
     if page.selected is None {
       // The outer unit is the single inner transition, not a second charge.
-      match page.selector.unwrap() {
-        Ready(value) => page.selected = Some(value)
-        Glob(cursor) =>
-          match step_listing_glob(cursor, 1) {
-            Ok(Continue(spent)) =>
-              if spent != 1 {
-                return fail_read(read, ListingProtocol)
-              }
-            Ok(Complete(matched, spent)) => {
-              if spent != 1 {
-                return fail_read(read, ListingProtocol)
-              }
-              page.selected = Some(matched)
-            }
-            Err(issue) => return fail_read(read, issue)
-          }
-        Exact(cursor) => {
-          guard progress.selection is Some(ExactPaths(paths)) else {
-            return fail_read(read, ListingProtocol)
-          }
-          if cursor.index == paths.length() {
-            page.selected = Some(cursor.matched)
-            continue
-          }
-          if cursor.comparison is None {
-            cursor.comparison = Some(
-              @admitted.start_bounded_token_comparison(
-                cursor.path,
-                paths[cursor.index],
-              ),
-            )
-          }
-          match
-            @admitted.advance_bounded_key_comparison(
-              cursor.comparison.unwrap(),
-              1,
-            ) {
-            Ok(KeyComparisonContinue(work=spent)) =>
-              if spent != 1 {
-                return fail_read(read, ListingProtocol)
-              }
-            Ok(KeyComparisonComplete(order~, work=spent)) => {
-              if spent != 1 {
-                return fail_read(read, ListingProtocol)
-              }
-              if order == 0 {
-                cursor.matched = true
-                progress.found_paths[cursor.index] = true
-              }
-              cursor.index += 1
-              cursor.comparison = None
-            }
-            Err(_) => return fail_read(read, ListingProtocol)
-          }
-        }
+      match
+        step_listing_selection(progress, page.selector.unwrap(), record=true) {
+        Ok(selected) => page.selected = selected
+        Err(issue) => return fail_read(read, issue)
       }
       continue
     }

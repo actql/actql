@@ -22,7 +22,7 @@ pub fn[Issue] unlink_observed_file(() -> Result[Bool, Issue], () -> Result[Unit,
 
 pub fn[Failure] wait_with_remaining(PhysicalTime, (PhysicalTime) -> WaitObservation[Failure], (Failure) -> Bool, () -> Bool) -> WaitObservation[Failure]
 
-pub async fn walk_project_directory(ProjectDirectoryCursor, ProjectDirectoryWalkLimits, async () -> Unit) -> Unit
+pub async fn walk_project_directory(ProjectDirectoryCursor, ProjectDirectoryWalkLimits, async () -> Unit, select_file? : ((String) -> Result[Bool, Unit])?) -> Unit
 
 pub fn[File, Failure] write_all(File, BytesView, (File, Bytes, Int32, Int32) -> Result[Int32, Failure]) -> Result[Unit, FileWriteFailure[Failure]]
 
@@ -34,6 +34,7 @@ pub(all) suberror ProjectDirectoryWalkIssue {
   ProjectDirectoryEntryLimit
   ProjectDirectoryScanBytesLimit
   ProjectDirectoryFileLimit
+  ProjectDirectorySelectionFailed
   InvalidProjectDirectoryPath
 }
 

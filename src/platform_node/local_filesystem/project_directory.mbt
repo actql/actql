@@ -13,6 +13,7 @@ pub(all) struct NodeProjectDirectoryWalkLimits {
   path_bytes : Int32
   entries : Double
   files : Double
+  select_file : ((String) -> Result[Bool, Unit])?
   examined_bytes : Double
 }
 
@@ -99,6 +100,7 @@ pub fn client_walk_node_project_directory(
           examined_bytes: limits.examined_bytes.to_int64(),
         },
         () => node_project_directory_wait(yield_entry),
+        select_file=limits.select_file,
       )
       Ok(())
     } catch {
@@ -113,6 +115,8 @@ pub fn client_walk_node_project_directory(
               @physical.ProjectDirectoryScanBytesLimit =>
                 "LocalFileListingScanBytesLimit"
               @physical.ProjectDirectoryFileLimit => "LocalFileCountLimit"
+              @physical.ProjectDirectorySelectionFailed =>
+                "LocalFileListingRefused"
               _ => "InvalidLocalFilePath"
             },
           ),

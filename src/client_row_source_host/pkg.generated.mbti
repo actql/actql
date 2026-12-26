@@ -671,6 +671,8 @@ pub fn seal_row_run_streamed_transfer(RowRunResponseBorrow, Int64) -> Result[Row
 
 pub fn select_mock_seed_revision(Bytes, MockSeedRevision?) -> MockSeedSelection
 
+pub fn select_row_run_listing_path(RowRun, String) -> Result[Bool, RowHostIssue]
+
 pub fn single_relation_declaration_construction_inventory(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, RowDeclarationLimits, pushdown? : ArrayView[@check_environment.PushdownOperation]?) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn start_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]

@@ -421,3 +421,36 @@ test "listing page fixed matcher and admission work has an exact one short bound
     assert_true(@execution.finish_admitted_input(short.input) is Err(_))
   }
 }
+
+///|
+test "directory selection spends the pending Request work without proving returned paths" {
+  let glob = GlobFiles(compile_listing_glob("*.csv", 32).unwrap())
+  let read = selection_read_fixture(glob, max_work=1000000)
+  assert_true(select_listing_path(read, "small.csv") is Err(ListingProtocol))
+  begin_row_listing_request(read, None, 0L).unwrap()
+  for i in 0..<1000 {
+    assert_false(select_listing_path(read, "bulk/\{i}.txt").unwrap())
+  }
+  assert_false(select_listing_path(read, "bulk/other.csv").unwrap())
+  assert_true(select_listing_path(read, "small.csv").unwrap())
+  assert_eq(read.rows, 0L)
+  let short = selection_read_fixture(glob, max_work=1)
+  begin_row_listing_request(short, None, 0L).unwrap()
+  assert_true(
+    select_listing_path(short, "small.csv") is Err(ListingLimit(ListingWork)),
+  )
+  let exact = selection_read_fixture(ExactPaths(["small.csv", "absent"]))
+  begin_row_listing_request(exact, None, 0L).unwrap()
+  assert_false(select_listing_path(exact, "other.csv").unwrap())
+  assert_true(select_listing_path(exact, "small.csv").unwrap())
+  assert_true(select_listing_path(exact, "absent").unwrap())
+  begin_row_source_listing_page(
+    exact,
+    listing_page("[" + selection_row("d", "small.csv") + "]", None, None),
+    0L,
+  ).unwrap()
+  assert_true(
+    advance_row_source_listing_page(exact, 100000, 0L)
+    is Err(ListingMissingPath("absent")),
+  )
+}

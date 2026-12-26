@@ -13,6 +13,7 @@ pub(all) struct NativeLocalProjectDirectoryLimits {
   path_bytes : Int32
   entries : Int32
   files : Int32
+  select_file : (String) -> Result[Bool, Unit]
   file_bytes : Int32
   read_bytes : Int32
   examined_bytes : Int32
@@ -721,6 +722,10 @@ async fn receive_project_directory(
       path_bytes: limits.max_path_bytes,
       entries: limits.max_entries,
       files: limits.max_files,
+      select_file: path => {
+        guard allowed() else { return Err(()) }
+        @rows.select_row_run_listing_path(run, path).map_err(_ => ())
+      },
       file_bytes: project_file_max_body_bytes,
       read_bytes: 67108864,
       examined_bytes: limits.max_listing_bytes,

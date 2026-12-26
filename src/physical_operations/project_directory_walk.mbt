@@ -34,6 +34,7 @@ pub(all) suberror ProjectDirectoryWalkIssue {
   ProjectDirectoryEntryLimit
   ProjectDirectoryScanBytesLimit
   ProjectDirectoryFileLimit
+  ProjectDirectorySelectionFailed
   InvalidProjectDirectoryPath
 }
 
@@ -55,6 +56,7 @@ pub async fn walk_project_directory(
   root : ProjectDirectoryCursor,
   limits : ProjectDirectoryWalkLimits,
   yield_entry : async () -> Unit,
+  select_file~ : ((String) -> Result[Bool, Unit])? = None,
 ) -> Unit {
   guard limits.depth >= 0 else {
     (root.abort)()
@@ -105,9 +107,21 @@ pub async fn walk_project_directory(
           visit((cursor.child)(name), relative + "/", depth + 1)
         }
         File => {
-          guard files.val > 0L else { raise ProjectDirectoryFileLimit }
-          files.val -= 1L
-          (cursor.file)(name, relative)
+          // Every name consumes the scan budget. Only selected files
+          // consume the response inventory and acquire an open descriptor.
+          let selected = match select_file {
+            None => true
+            Some(select) =>
+              match select(relative) {
+                Ok(value) => value
+                Err(_) => raise ProjectDirectorySelectionFailed
+              }
+          }
+          if selected {
+            guard files.val > 0L else { raise ProjectDirectoryFileLimit }
+            files.val -= 1L
+            (cursor.file)(name, relative)
+          }
         }
         Other => ()
       }
