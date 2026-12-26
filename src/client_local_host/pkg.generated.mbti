@@ -764,6 +764,8 @@ pub fn installed_effect_capture_publication_input_limit(ClientInstalledEffectCap
 
 pub fn installed_effect_capture_row_decode_workspace(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_captured_result_limits(ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedAnyResultBorrow, @run_publication_host.PublicationOutputExportLimits) -> @run_publication_host.PublicationOutputExportLimits?
+
 pub fn installed_effect_content_provider(ClientInstalledEffectContentPreparation) -> @local.ManagedProvider
 
 pub fn installed_effect_contract_response_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -789,8 +791,6 @@ pub fn installed_effect_http_response_construction_capacity(Int32, Int32, respon
 pub fn installed_effect_imported_model_evidence_body_capacity(String, @encode_core.EncodingConstructionGeometry, String, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_imported_model_evidence_frame_capacity(Int64, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn installed_effect_intermediate_result_limits(ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedAnyResultBorrow, @run_publication_host.PublicationOutputExportLimits) -> @run_publication_host.PublicationOutputExportLimits?
 
 pub fn installed_effect_keyed_input_work_limit(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Int32, ClientInstalledManagedRunIssue]
 

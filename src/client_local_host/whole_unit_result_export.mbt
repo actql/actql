@@ -199,7 +199,7 @@ fn local_whole_producer_result_limits(
     },
     max_result_workspace_entries: workspace.to_int(),
     max_rows: rows,
-    // The Named Result envelope covers a different port. Intermediate
+    // The public envelope may describe another port. The producer's
     // rows and schema retain the installed codec ceilings.
     payload_wire: {
       ..limits.payload_wire,
@@ -220,9 +220,9 @@ fn local_whole_producer_result_limits(
 }
 
 ///|
-/// An Effect import uses its producer's checked view. The final Named Result
-/// envelope sizes a different port and may contain fewer rows or columns.
-pub fn installed_effect_intermediate_result_limits(
+/// Use the producer's checked view for each private Effect capture. The
+/// public Result envelope is still used for publication and may be narrower.
+pub fn installed_effect_captured_result_limits(
   plan : ClientInstalledEffectManagedPlan,
   borrow : @strategy.CapturedAnyResultBorrow,
   limits : @publication_host.PublicationOutputExportLimits,

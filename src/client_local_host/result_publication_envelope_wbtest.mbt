@@ -375,3 +375,51 @@ test "Node publication keeps an already tighter original codec depth and finite 
   assert_eq(limits.logical_wire.max_depth, 10)
   assert_eq(limits.max_batch_bytes, 1024)
 }
+
+///|
+test "a private two-field Result uses its own projection work beside a narrower public Result" {
+  let prepared = result_envelope_fixture()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let original = publication_plan_fixture(prepared)
+  let plan = original.capacity_plan
+  let published = prepared_installed_managed_publication_limits(
+    original, prepared, 4096,
+  ).unwrap()
+  let mut wide = None
+  let mut narrow = None
+  for i in 0..<@strategy.graph_result_count(graph) {
+    let port = @execution.managed_result_occurrence_port(
+      @strategy.graph_result_occurrence(graph, i).unwrap(),
+    )
+    match @strategy.graph_result_name(graph, i) {
+      Some("first") => wide = Some(port)
+      Some("small") => narrow = Some(port)
+      _ => ()
+    }
+  }
+  let one = local_whole_producer_result_limits(
+    plan,
+    published,
+    narrow.unwrap(),
+    2,
+    1,
+  ).unwrap()
+  let both = local_whole_producer_result_limits(plan, one, wide.unwrap(), 2, 1).unwrap()
+  // Two original order terms cost 2 * (1 + 2) in both projections.
+  assert_eq(one.max_result_fields, 1)
+  assert_eq(one.max_result_mapping_work, 10)
+  assert_eq(both.max_result_fields, 2)
+  assert_eq(both.max_result_mapping_work, 16)
+  assert_eq(both.max_result_workspace_entries, 3)
+  assert_eq(published.payload_wire.max_bytes, 4096)
+  assert_true(
+    local_whole_producer_result_limits(
+      { ..plan, execution: { ..plan.execution, max_work: 15, }, },
+      one,
+      wide.unwrap(),
+      2,
+      1,
+    )
+    is None,
+  )
+}

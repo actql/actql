@@ -673,8 +673,10 @@ pub fn prepare_native_local_direct_effect_proposals(
         continue
       }
       let borrow = @strategy.captured_effect_local_result_borrow(result)
-      let limits = if registered && stage != unit {
-        guard @local.installed_effect_intermediate_result_limits(
+      // A member can use a different port from the public Result even
+      // on the same Stage. Size this capture from its exact borrowed view.
+      let limits = if registered {
+        guard @local.installed_effect_captured_result_limits(
             plan, borrow, limits,
           )
           is Some(original_limits) else {
