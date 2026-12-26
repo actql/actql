@@ -53,54 +53,51 @@ pub fn source_facts_construction_capacity(
   // co-counts both ordered comparison directions, including comparator's
   // destructuring iterator/frame alternatives. No whole input wire is nodes.
   let comparisons = 238L
-  guard @shape.collection_construction_extent({
+  guard @shape.collection_layout_extent([
       // Seven fact objects, selectable array, and one7-property shallow copy
       // per view. Original schema/request/acquisition Strings remain borrowed.
-      records: objects + views,
-      record_references: fields + 7L * views,
-      record_words: 13L,
-      reference_arrays: 3L,
-      reference_items: 2L + 2L * views,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: objects + views,
-      map_entries: fields + 7L * views,
-    })
+      Records(1L, headers=0L, references=0L, words=13L),
+      Records(objects, headers=1L, references=0L, words=0L),
+      Records(views, headers=1L, references=7L, words=0L),
+      Records(fields, headers=0L, references=1L, words=0L),
+      ReferenceArrays(1L, arrays=3L, items=2L),
+      ReferenceArrays(views, arrays=0L, items=2L),
+      Maps(objects, maps=1L, entries=0L),
+      Maps(views, maps=1L, entries=7L),
+      Maps(fields, maps=0L, entries=1L),
+    ])
     is Some(raw) &&
-    @shape.collection_construction_extent({
-      // canonicalJson(dataKeys=true): Object.entries/filter/map pairs,
-      // key-set/map/sort scratch, encoded-member map/join, recursive options
-      // objects, scalar callbacks and two view-map callback/control families.
-      records: 4L * fields + 4L * nodes + 4L * comparisons + 4L * views + 16L,
-      record_references: 8L * fields +
-      8L * nodes +
-      8L * comparisons +
-      8L * views +
-      32L,
-      record_words: 4L * fields +
-      6L * nodes +
-      4L * comparisons +
-      4L * views +
-      16L,
-      reference_arrays: 6L * objects + 2L * fields + 2L,
-      reference_items: 10L * fields + 4L + nodes,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: objects,
-      map_entries: fields,
-    })
+    @execution.preparation_layout_units(
+      [
+        // canonicalJson(dataKeys=true): Object.entries/filter/map pairs,
+        // key-set/map/sort scratch, encoded-member map/join, recursive options
+        // objects, scalar callbacks and two view-map callback/control families.
+        Records(1L, headers=16L, references=32L, words=16L),
+        Records(fields, headers=4L, references=8L, words=4L),
+        Records(nodes, headers=4L, references=8L, words=6L),
+        Records(comparisons, headers=4L, references=8L, words=4L),
+        Records(views, headers=4L, references=8L, words=4L),
+        ReferenceArrays(1L, arrays=2L, items=4L),
+        ReferenceArrays(objects, arrays=6L, items=0L),
+        ReferenceArrays(fields, arrays=2L, items=10L),
+        ReferenceArrays(nodes, arrays=0L, items=1L),
+        Maps(objects, maps=1L, entries=0L),
+        Maps(fields, maps=0L, entries=1L),
+      ],
+      [
+        // Member fragments, comma joins, quoting and containers overlap at
+        // four levels with four complete families each. The 32 fixed keys
+        // contain 523 ASCII units.
+        OwnedText(wire_units, copies=16L),
+        OwnedText(523L, copies=2L),
+        OwnedText(fields, copies=2L),
+      ],
+    )
     is Some(canonical) else {
     return None
   }
-  // Scalar quoted text, key/member fragments, comma joins and container
-  // wrapping overlap through at most4 structural levels. Four complete text
-  // families per level cover the entire synchronous canonical prefix, not
-  // merely the two final Strings. The fixed32keys contain523 ASCII units.
-  upload_peak_capacity({
-    record_headers: raw.record_headers + canonical.record_headers,
-    reference_slots: raw.reference_slots + canonical.reference_slots,
-    scalar_words: raw.scalar_words + canonical.scalar_words,
-    owned_utf16_units: 16L * wire_units + 2L * 523L + 2L * fields,
-    owned_wire_bytes: 0L,
-  })
+  @execution.preparation_retained_capacity([
+    @execution.preparation_collection_units(raw),
+    canonical,
+  ])
 }

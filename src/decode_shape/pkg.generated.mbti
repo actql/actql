@@ -18,6 +18,8 @@ pub fn collection_construction_extent(CollectionConstructionInventory) -> Collec
 
 pub fn collection_construction_quotation_extent() -> CollectionConstructionExtent
 
+pub fn collection_layout_extent(Array[CollectionLayoutItem]) -> CollectionConstructionExtent?
+
 pub fn compose_collection_construction_extents(Array[CollectionConstructionExtent]) -> CollectionConstructionExtent?
 
 pub fn compose_collection_construction_inventories(Array[CollectionConstructionInventory]) -> CollectionConstructionInventory?
@@ -80,6 +82,14 @@ pub(all) struct CollectionConstructionInventory {
   scalar_items : Int64
   maps : Int64
   map_entries : Int64
+}
+
+pub(all) enum CollectionLayoutItem {
+  Records(Int64, headers~ : Int64, references~ : Int64, words~ : Int64)
+  Instances(Int64, CollectionConstructionExtent, copies~ : Int64)
+  ReferenceArrays(Int64, arrays~ : Int64, items~ : Int64)
+  ScalarArrays(Int64, arrays~ : Int64, items~ : Int64)
+  Maps(Int64, maps~ : Int64, entries~ : Int64)
 }
 
 type KeyAdmission

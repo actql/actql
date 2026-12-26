@@ -56,7 +56,7 @@ test "Effect shared Catalog text retains full output and real same-token one-sho
       9,
       limits,
       object_bound=geometry.objects,
-    ),
+    ).unwrap(),
   ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(quote)
   let execution = @execution.execution_capacity_execution_bytes(quote)

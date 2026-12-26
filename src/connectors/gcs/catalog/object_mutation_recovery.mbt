@@ -129,9 +129,11 @@ pub fn restore_object_delete_recovery_wire(
     return Err(InvalidChanges)
   }
   // Refuse before decoding a string larger than the original response cap.
-  let max_encoded = 4L *
-    ((binding.limits.metadata.max_bytes.to_int64() + 2L) / 3L)
-  if encoded.length().to_int64() > max_encoded {
+  guard @admitted.canonical_base64_wire_length(
+      binding.limits.metadata.max_bytes,
+    )
+    is Some(max_encoded) &&
+    encoded.length().to_int64() <= max_encoded else {
     return Err(CapacityExceeded)
   }
   let response = @base64.decode(encoded[:]) catch {

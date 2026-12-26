@@ -364,27 +364,25 @@ test "capture phase maximum retains whole original phases without combining unre
   let headers = { ..retained, record_headers: 100L, owned_wire_bytes: 0L, }
   let wire = { ..retained, owned_wire_bytes: 1601L, }
   for phases in [[headers, wire], [wire, headers], [headers, wire, headers]] {
-    let quote = @sheets_host.sheets_range_capture_phase_capacity(
-      retained, phases,
+    let quote = @execution.preparation_phase_capacity(
+      retained,
+      phases.map(owner => [owner]),
     ).unwrap()
     assert_eq(@execution.execution_capacity_retained_bytes(quote), 5L)
     // Existing16-byte header and1-byte wire prices. Neither complete phase
     // coexists with the other: max(1600,1601)+5, never1600+1601+5.
     assert_eq(@execution.execution_capacity_execution_bytes(quote), 1606L)
   }
-  let empty = @sheets_host.sheets_range_capture_phase_capacity(retained, []).unwrap()
+  let empty = @execution.preparation_phase_capacity(retained, []).unwrap()
   assert_eq(@execution.execution_capacity_execution_bytes(empty), 5L)
   let invalid = { ..retained, reference_slots: -1L, }
   assert_true(
-    @sheets_host.sheets_range_capture_phase_capacity(retained, [
-      headers, invalid,
-    ])
+    @execution.preparation_phase_capacity(retained, [[headers], [invalid]])
     is None,
   )
   let overflow = { ..retained, record_headers: 9223372036854775807L, }
   assert_true(
-    @sheets_host.sheets_range_capture_phase_capacity(retained, [overflow])
-    is None,
+    @execution.preparation_phase_capacity(retained, [[overflow]]) is None,
   )
 }
 
@@ -394,7 +392,11 @@ test "completed native Json envelope dominates current pinned maps arrays and sc
   // every node. Objects/arrays and total fields/items share the actual tree
   // census; the pinned current-map/array capacities are supplied separately.
   for n in [1, 2, 3, 16, 33] {
-    let envelope = @sheets_host.sheets_range_json_retained_inventory(256, n).unwrap()
+    let envelope = @execution.preparation_native_json_units(
+      256,
+      n,
+      RetainedJson,
+    ).unwrap()
     let count = n.to_int64()
     for objects in 0..<=n {
       for arrays in 0..<=(n - objects) {

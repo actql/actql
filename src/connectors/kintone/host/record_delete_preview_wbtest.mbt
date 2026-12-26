@@ -148,7 +148,7 @@ test "kintone DELETE construction charges the original target once and keeps for
     values,
     limits,
   ).unwrap()
-  let baseline = update_construction_capacity(
+  let baseline = @execution.preparation_storage_capacity(
     record_target_before_construction_inventory(
       mapping.original,
       mapping.before_fields,

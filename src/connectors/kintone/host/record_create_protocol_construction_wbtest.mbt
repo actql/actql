@@ -30,9 +30,30 @@ test "original CREATE Form recheck inventory covers nested observed refusal and 
   let q = record_create_mapped_form_recheck_construction_inventory(
     mapping, limits,
   ).unwrap()
-  assert_true(q.representation.record_headers > 0L)
-  assert_true(q.representation.reference_slots > 0L)
+  assert_true(q.record_headers > 0L)
+  assert_true(q.reference_slots > 0L)
   assert_true(q.owned_wire_bytes > 0L)
+  assert_true(
+    q == record_form_construction_units(limits.max_bytes, limits).unwrap(),
+  )
+  let narrow_form = record_form_construction_units(2, limits).unwrap()
+  let same = record_create_mapped_form_recheck_construction_inventory(mapping, {
+    ..limits,
+    max_nodes: 2,
+  }).unwrap()
+  assert_true(same == narrow_form)
+  // Two fields and two nodes need 32 child accesses, two field accesses,
+  // and three issue paths. Each issue still admits 16 path segments.
+  let hash = @encode.hash_writer_live_key_inventory(0, 0).unwrap()
+  assert_eq(narrow_form.record_headers - hash.record_headers, 378L)
+  assert_eq(narrow_form.reference_slots - hash.reference_slots, 781L)
+  assert_eq(narrow_form.scalar_words - hash.scalar_words, 496L)
+  assert_eq(narrow_form.owned_utf16_units, hash.owned_utf16_units)
+  assert_eq(narrow_form.owned_wire_bytes, hash.owned_wire_bytes)
+  let shallow = record_form_construction_units(2, { ..limits, max_depth: 2, }).unwrap()
+  assert_eq(narrow_form.record_headers - shallow.record_headers, 42L)
+  assert_eq(narrow_form.reference_slots - shallow.reference_slots, 168L)
+  assert_eq(narrow_form.scalar_words - shallow.scalar_words, 84L)
   assert_true(
     record_create_mapped_form_recheck_construction_capacity(mapping, limits)
     is Some(_),
@@ -91,9 +112,7 @@ test "original one-row CREATE response inventory keeps wide refusal prefix and e
     ..limits,
     max_output_nodes: 2,
   }).unwrap()
-  assert_true(
-    q.representation.reference_slots > small.representation.reference_slots,
-  )
+  assert_true(q.reference_slots > small.reference_slots)
   assert_true(q.owned_utf16_units > 0L)
   assert_true(
     record_create_mapped_response_construction_capacity(mapping, limits)

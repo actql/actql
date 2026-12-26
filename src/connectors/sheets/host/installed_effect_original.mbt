@@ -20,9 +20,14 @@ fn read_installed_sheets_effect_publication(
     max_depth: 32,
     max_cells: 6400,
   }
-  guard sheets_decoded_construction(bytes, bytes, limits.max_depth)
+  guard @installed_effect.preparation_json_input_units(
+      bytes,
+      bytes,
+      limits.max_depth,
+      PreservingAdmission,
+    )
     is Some(parsed) &&
-    sheets_constructor_capacity([
+    @installed_effect.preparation_retained_capacity([
       { ..parsed, owned_wire_bytes: bytes.to_int64(), },
     ])
     is Some(capacity) &&

@@ -1,130 +1,4 @@
 ///|
-// These inventories describe the existing pure GCS declaration producers.
-// They issue no collection binding, original, permission or Resource. The
-// same-runtime caller must reserve their full peak BEFORE invoking a producer.
-fn upload_construction_inventory(
-  parser_bytes : Int32,
-  parser_nodes : Int32,
-  raw_nodes : Int64,
-  writer_bytes : Int32,
-  writer_nodes : Int32,
-  retained_text : Int64,
-  retained_wire : Int64,
-  limits : ObjectUploadDeclarationLimits,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(
-      parser_bytes,
-      parser_nodes,
-      limits.max_depth,
-      normalize_keys=false,
-    )
-    is Some(parser) &&
-    upload_emission_inventory(
-      raw_nodes,
-      writer_bytes,
-      writer_nodes,
-      retained_text,
-      retained_wire,
-      limits.max_depth,
-    )
-    is Some(emit) else {
-    return None
-  }
-  Some({
-    ..emit,
-    record_headers: parser.record_headers + emit.record_headers,
-    reference_slots: parser.reference_slots + emit.reference_slots,
-    scalar_words: parser.scalar_words + emit.scalar_words,
-    owned_utf16_units: parser.owned_utf16_units + emit.owned_utf16_units,
-  })
-}
-
-///|
-fn upload_emission_inventory(
-  raw_nodes : Int64,
-  writer_bytes : Int32,
-  writer_nodes : Int32,
-  retained_text : Int64,
-  retained_wire : Int64,
-  max_depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(
-      writer_bytes, writer_nodes, max_depth,
-    )
-    is Some(writer) else {
-    return None
-  }
-  let n = writer_nodes.to_int64()
-  guard @shape.collection_construction_extent({
-      // Raw Json tag/number spelling/field pair; Map, original+sorted+copied
-      // field arrays. Parsed outer declaration, Catalog and detached registry
-      // are distinct originals, whereas inserted command members are borrowed.
-      records: 3L * raw_nodes,
-      record_references: 4L * raw_nodes,
-      record_words: 2L * raw_nodes,
-      reference_arrays: 3L * raw_nodes,
-      reference_items: 4L * raw_nodes,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: raw_nodes,
-      map_entries: raw_nodes,
-    })
-    is Some(raw) &&
-    @shape.collection_construction_extent({
-      // canonical_json.from_json: CanonicalValue, field pair, BuildFrame;
-      // canonical emission: EmitFrame and borrowed-array/object cursor.
-      // The pinned field/key sorting scratch is6H/4R/10W per member.
-      records: (3L + 2L + 6L) * n,
-      record_references: (5L + 4L + 4L) * n,
-      record_words: (2L + 2L + 10L) * n,
-      reference_arrays: 4L * n,
-      reference_items: 6L * n,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: n,
-      map_entries: n,
-    })
-    is Some(canonical) else {
-    return None
-  }
-  Some({
-    record_headers: raw.record_headers +
-    canonical.record_headers +
-    writer.record_headers,
-    reference_slots: raw.reference_slots +
-    canonical.reference_slots +
-    writer.reference_slots,
-    scalar_words: raw.scalar_words +
-    canonical.scalar_words +
-    writer.scalar_words,
-    // collection_json uses data_keys=true: scalar text is validated and
-    // borrowed, NOT NFC-normalized. Count actual retained wire/text domains.
-    owned_utf16_units: writer.owned_utf16_units + retained_text,
-    owned_wire_bytes: retained_wire,
-  })
-}
-
-///|
-fn upload_peak_capacity(
-  peak : @execution.PreparationRepresentationUnits,
-) -> @execution.ExecutionCapacity? {
-  @execution.preparation_execution_capacity({
-    retained: peak,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
 // upload_command_bundle's complete tree has83 value occurrences. Its fixed
 // JSON vocabulary/punctuation is1508 bytes when connector/CID slots are empty:
 // input body18; sealed input24; sealed output11; Command46; bundle+array2.
@@ -183,17 +57,26 @@ fn upload_catalog_bounds(
   // The new fixed bundle contributes its own complete original syntax.
   // Detached contract/command bodies are an AGGREGATE, not one writer.
   // Their sum must not be clamped to an individual document's byte limit.
-  let bodies = 6L * u + 25L * all_nodes + bundle
-  // Outer declaration retains Catalog, contracts and command_bodies before
-  // serializing. Existing other keys/values are bounded by original U.
-  let output_nodes = Int64::min(limits.max_nodes.to_int64(), 2L * n + 83L)
-  let output = Int64::min(
-    limits.max_bytes.to_int64(),
-    6L * (u + 3L * bodies) +
-    3L * output_nodes +
-    "command_bodies".length().to_int64() +
-    4L,
-  )
+  guard @execution.preparation_count([(all_nodes, 25L), (bundle, 1L)], escaped_utf16=[
+      (u, 1L),
+    ])
+    is Some(bodies) &&
+    // Outer declaration retains the original catalog and all detached
+    // command bodies before emitting the bounded output.
+    @execution.preparation_writer_bound(limits.max_nodes, [(n, 2L), (83L, 1L)])
+    is Some(output_nodes) &&
+    @execution.preparation_writer_bound(
+      limits.max_bytes,
+      [
+        (output_nodes.to_int64(), 3L),
+        ("command_bodies".length().to_int64(), 1L),
+        (4L, 1L),
+      ],
+      escaped_utf16=[(u, 1L), (bodies, 3L)],
+    )
+    is Some(output) else {
+    return None
+  }
   if bundle > 2147483647L {
     return None
   }
@@ -201,8 +84,8 @@ fn upload_catalog_bounds(
     (
       bytes.to_int(),
       n.to_int(),
-      output.to_int(),
-      output_nodes.to_int(),
+      output,
+      output_nodes,
       bodies,
       bundle,
       all_nodes,
@@ -223,40 +106,39 @@ fn upload_catalog_peak_inventory(
     return None
   }
   let u = declared_wire.length().to_int64()
-  guard upload_construction_inventory(
-      bytes,
-      nodes,
+  guard @execution.preparation_data_json_emission_units(
       // Outer declaration, parsed Catalog and detached contract registry.
       // Each individual parser is capped; the detached registry aggregate
       // is bounded by the original structural scan, not one parser's max_nodes.
-      2L * nodes.to_int64() + all_nodes + 83L + output_nodes.to_int64(),
+      [
+        (nodes.to_int64(), 2L),
+        (all_nodes, 1L),
+        (83L, 1L),
+        (output_nodes.to_int64(), 1L),
+      ],
       output,
       output_nodes,
-      // Source projection also JSON.parses the original returned wire.
-      3L * u + 3L * bodies + 2L * output.to_int64() + bundle,
-      // Sequential parse UTF8 conversion and hash conversion can overlap
-      // the retained declaration strings; neither is a second parse grant.
-      bytes.to_int64() + bodies,
-      limits,
+      [
+        // Projection parses the original returned wire. Conversion and hash
+        // buffers can overlap the retained strings without a new parser.
+        OwnedText(u, copies=3L),
+        OwnedText(bodies, copies=3L),
+        OwnedText(output.to_int64(), copies=2L),
+        OwnedText(bundle, copies=1L),
+        OwnedWire(bytes.to_int64(), copies=1L),
+        OwnedWire(bodies, copies=1L),
+      ],
+      limits.max_depth,
+      parser=Some({
+        max_input_bytes: bytes,
+        max_nodes: nodes,
+        max_depth: limits.max_depth,
+      }),
     )
     is Some(peak) else {
     return None
   }
   Some(peak)
-}
-
-///|
-fn upload_collection_units(
-  value : @shape.CollectionConstructionExtent,
-  text : Int64,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: text,
-    owned_wire_bytes: 0L,
-  }
 }
 
 ///|
@@ -269,36 +151,16 @@ fn upload_collection_units(
 fn upload_freeze_workspace(
   nodes : Int64,
 ) -> @execution.PreparationRepresentationUnits? {
-  guard @shape.collection_construction_extent({
-      records: 4L * nodes + 8L,
-      record_references: 8L * nodes + 16L,
-      record_words: 4L * nodes + 8L,
-      reference_arrays: 2L * nodes + 2L,
-      reference_items: 4L * nodes,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+  guard @shape.collection_layout_extent([
+      Records(1L, headers=8L, references=16L, words=8L),
+      Records(nodes, headers=4L, references=8L, words=4L),
+      ReferenceArrays(1L, arrays=2L, items=0L),
+      ReferenceArrays(nodes, arrays=2L, items=4L),
+    ])
     is Some(value) else {
     return None
   }
-  Some(upload_collection_units(value, 0L))
-}
-
-///|
-fn upload_output_capacity(
-  retained : @execution.PreparationRepresentationUnits,
-  workspace : @execution.PreparationRepresentationUnits,
-) -> @execution.ExecutionCapacity? {
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  Some(@execution.preparation_collection_units(value))
 }
 
 ///|
@@ -319,33 +181,30 @@ pub fn object_upload_catalog_construction_capacity(
     return None
   }
   let n = output_nodes.to_int64()
-  guard @shape.collection_construction_extent({
-      // Co-count plain object/array/scalar node alternatives and their edges;
-      // no parser/index/canonical/writer frames survive this returned JSON tree.
-      // One project wrapper retains declared, commands(alias) and wire.
-      // Value records plus at most n key String headers; key backing below.
-      records: 2L * n + 2L,
-      record_references: 3L * n + 4L,
-      record_words: n,
-      reference_arrays: n,
-      reference_items: Int64::max(0L, n - 1L),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: n,
-      map_entries: Int64::max(0L, n - 1L),
-    })
+  guard @execution.preparation_layout_units(
+      [
+        // Co-count plain object/array/scalar node alternatives and their edges;
+        // no parser/index/canonical/writer frames survive this returned JSON tree.
+        // One project wrapper retains declared, commands(alias) and wire.
+        // Value records plus at most n key String headers; key backing below.
+        Records(1L, headers=2L, references=4L, words=0L),
+        Records(n, headers=2L, references=3L, words=1L),
+        ReferenceArrays(n, arrays=1L, items=0L),
+        ReferenceArrays(Int64::max(0L, n - 1L), arrays=0L, items=1L),
+        Maps(n, maps=1L, entries=0L),
+        Maps(Int64::max(0L, n - 1L), maps=0L, entries=1L),
+      ],
+      [
+        // Wire and decoded key/value text have separate backing. The command
+        // projection references the same graph.
+        OwnedText(output.to_int64(), copies=2L),
+      ],
+    )
     is Some(graph) &&
-    upload_freeze_workspace(2L * n) is Some(freeze) &&
-    @execution.compose_preparation_representation([peak, freeze])
-    is Some(workspace) else {
+    upload_freeze_workspace(2L * n) is Some(freeze) else {
     return None
   }
-  // JSON.parse key/value text totals <=wire bytes. Wire backing and decoded
-  // String backing are distinct; all other references are aliases.
-  upload_output_capacity(
-    upload_collection_units(graph, 2L * output.to_int64()),
-    workspace,
-  )
+  @execution.preparation_workspace_capacity(graph, [peak, freeze])
 }
 
 ///|
@@ -389,44 +248,42 @@ pub fn object_collection_mapping_construction_capacity(
   )
   let parser_nodes = Int32::min(limits.max_nodes, Int32::max(output_nodes, 13))
   let writer_nodes = Int32::min(limits.max_nodes, upload_mapping_nodes)
-  guard upload_construction_inventory(
-      parser_bytes.to_int(),
-      parser_nodes,
+  guard @execution.preparation_data_json_emission_units(
       // Complete declared output + manifest4/resource9 parsed originals;
       // four binding bodies 4+5+10+9, new bundle 83, and the Mapping.
-      output_nodes.to_int64() +
-      4L +
-      9L +
-      4L +
-      5L +
-      10L +
-      9L +
-      83L +
-      upload_mapping_nodes.to_int64(),
+      [
+        (output_nodes.to_int64(), 1L),
+        (4L + 9L, 1L),
+        (4L + 5L + 10L + 9L, 1L),
+        (83L, 1L),
+        (upload_mapping_nodes.to_int64(), 1L),
+      ],
       writer_bytes.to_int(),
       writer_nodes,
-      output.to_int64() +
-      declared_wire.length().to_int64() +
-      binding_text +
-      mapping +
-      bundle,
-      parser_bytes + writer_bytes,
-      limits,
+      [
+        OwnedText(output.to_int64(), copies=1L),
+        OwnedText(declared_wire.length().to_int64(), copies=1L),
+        OwnedText(binding_text, copies=1L),
+        OwnedText(mapping, copies=1L),
+        OwnedText(bundle, copies=1L),
+        OwnedWire(parser_bytes, copies=1L),
+        OwnedWire(writer_bytes, copies=1L),
+      ],
+      limits.max_depth,
+      parser=Some({
+        max_input_bytes: parser_bytes.to_int(),
+        max_nodes: parser_nodes,
+        max_depth: limits.max_depth,
+      }),
     )
     is Some(pipeline) &&
     // Cover the authored collection, its adopted binding, and the Mapping
     // projection while their original Catalog data is still retained.
-    @shape.collection_construction_extent({
-      records: 4L,
-      record_references: 12L,
-      record_words: 0L,
-      reference_arrays: 1L,
-      reference_items: 1L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 4L,
-      map_entries: 8L,
-    })
+    @shape.collection_layout_extent([
+      Records(1L, headers=4L, references=12L, words=0L),
+      ReferenceArrays(1L, arrays=1L, items=1L),
+      Maps(1L, maps=4L, entries=8L),
+    ])
     is Some(escaped) &&
     upload_freeze_workspace(7L) is Some(freeze) &&
     @execution.compose_preparation_representation([
@@ -441,11 +298,21 @@ pub fn object_collection_mapping_construction_capacity(
   // Conservatively co-count native/export String backings even though the
   // current getters borrow them. Installation/target originals remain live
   // through the binding; count their exact copied bounds as well.
-  let text = 2L * (retained_identity + retained_resource + 71L) +
-    retained_mapping +
-    target_ref_units.to_int64() +
-    71L
-  upload_output_capacity(upload_collection_units(escaped, text), workspace)
+  guard @execution.preparation_layout_units(
+      [],
+      [
+        OwnedText(retained_identity, copies=2L),
+        OwnedText(retained_resource, copies=2L),
+        OwnedText(71L, copies=3L),
+        OwnedText(retained_mapping, copies=1L),
+        OwnedText(target_ref_units.to_int64(), copies=1L),
+      ],
+      base=@execution.preparation_collection_units(escaped),
+    )
+    is Some(retained) else {
+    return None
+  }
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -533,60 +400,51 @@ fn gcs_adopted_upload_projection_capacity(
   let command_nodes = 83L
   let mapping_nodes = upload_mapping_nodes.to_int64()
   let binding_nodes = 4L + 5L + 10L + 9L
-  guard upload_emission_inventory(
-      command_nodes,
+  guard @execution.preparation_data_json_emission_units(
+      [(command_nodes, 1L)],
       writer_bytes,
       Int32::min(limits.max_nodes, command_nodes.to_int()),
-      bundle,
-      bundle,
+      [OwnedText(bundle, copies=1L), OwnedWire(bundle, copies=1L)],
       limits.max_depth,
     )
     is Some(command) &&
-    upload_emission_inventory(
-      mapping_nodes + binding_nodes,
+    @execution.preparation_data_json_emission_units(
+      [(mapping_nodes, 1L), (binding_nodes, 1L)],
       writer_bytes,
       writer_nodes,
-      binding_text + mapping,
-      binding_text + mapping,
+      [
+        OwnedText(binding_text, copies=1L),
+        OwnedText(mapping, copies=1L),
+        OwnedWire(binding_text, copies=1L),
+        OwnedWire(mapping, copies=1L),
+      ],
       limits.max_depth,
     )
     is Some(project) &&
-    @shape.collection_construction_extent({
-      records: member_count,
-      record_references: member_count,
-      record_words: member_count,
-      reference_arrays: 0L,
-      reference_items: 0L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 3L,
-      map_entries: member_count,
-    })
+    @execution.preparation_layout_units(
+      [
+        Records(member_count, headers=1L, references=1L, words=1L),
+        Maps(1L, maps=3L, entries=0L),
+        Maps(member_count, maps=0L, entries=1L),
+      ],
+      [OwnedText(71L, copies=member_count), OwnedWire(member_text, copies=3L)],
+    )
     is Some(member_sets) &&
-    @execution.compose_preparation_representation([
-      command,
-      project,
-      {
-        ..upload_collection_units(member_sets, 71L * member_count),
-        owned_wire_bytes: 3L * member_text,
-      },
-    ])
-    is Some(workspace) else {
+    // Keep only the selected resource, declaration metadata and Mapping
+    // digest. The checked Catalog remains borrowed.
+    @execution.preparation_layout_units(
+      [Records(1L, headers=12L, references=12L, words=4L)],
+      [
+        OwnedText(identity, copies=1L),
+        OwnedText(resource, copies=1L),
+        OwnedText(target_ref.length().to_int64(), copies=6L),
+        OwnedText(bundle, copies=6L),
+      ],
+    )
+    is Some(retained) else {
     return None
   }
-  // Only the selected resource, declaration metadata and Mapping digest
-  // escape into the common binding; the checked Catalog is borrowed.
-  upload_output_capacity(
-    {
-      record_headers: 12L,
-      reference_slots: 12L,
-      scalar_words: 4L,
-      owned_utf16_units: identity +
-      resource +
-      6L * target_ref.length().to_int64() +
-      6L * bundle,
-      owned_wire_bytes: 0L,
-    },
-    workspace,
-  )
+  @execution.preparation_workspace_capacity(retained, [
+    command, project, member_sets,
+  ])
 }

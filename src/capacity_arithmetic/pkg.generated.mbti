@@ -14,6 +14,8 @@ pub fn checked_nonnegative_add_product(Int64, Int64, Int64) -> Int64?
 
 pub fn checked_nonnegative_add_product_value(Int64, Int64, Int64) -> Int64
 
+pub fn checked_nonnegative_add_scaled_value(Int64, Int64, Int64) -> Int64
+
 pub fn clamp(Value?, Value) -> Value
 
 pub fn[E] finish_journal_key_capacity_growth((Int64, Int64), (JournalKeyCapacityWrite) -> Result[Bool, E], E) -> Result[Unit, E]

@@ -44,13 +44,24 @@ pub fn record_key_upsert_proposal_construction_capacity(
   // one place; JSON escapes take at most six bytes per original UTF16 unit.
   // The provider's query escapes the input first, using at most two units per
   // original unit. The fixed envelope and query grammar fit 128 bytes.
-  let mut query_bound = 128L +
-    6L * (key + 2L * input) +
-    6L * mapping.original.catalog.app_id.length().to_int64()
+  let mut name_units = 0L
+  // The checked selection above contains at most 998 names.
   for name in names {
-    query_bound += 3L + 6L * name.length().to_int64()
+    name_units += name.length().to_int64()
   }
-  let wire = Int64::min(lookup.max_request_bytes.to_int64(), query_bound).to_int()
+  guard @execution.preparation_writer_bound(
+      lookup.max_request_bytes,
+      [(128L, 1L), (n, 3L)],
+      escaped_utf16=[
+        (key, 1L),
+        (input, 2L),
+        (mapping.original.catalog.app_id.length().to_int64(), 1L),
+        (name_units, 1L),
+      ],
+    )
+    is Some(wire) else {
+    return None
+  }
   // LookupRequest, encoded body and selected field array survive. The App,
   // key, input identity and field-code backing remain with their original owner.
   // Derive the backing bound from the actual selected count and the pinned
@@ -62,58 +73,55 @@ pub fn record_key_upsert_proposal_construction_capacity(
     is Some(growth) &&
     @shape.reference_array_retained_extent(1L, growth.reference_slots)
     is Some(retained_array) &&
-    @shape.collection_construction_extent({
-      // Selected-name checks own per-field singleton paths and metadata Options.
-      // Checked-cell field iteration owns one Option and pair per visited cell.
-      // Include the typed failure and all intermediate query/String controls.
-      records: 24L + 5L * n + 4L * f + 6L * escape_segments,
-      record_references: 30L + 8L * n + 5L * f + 6L * escape_segments,
-      record_words: 22L + 4L * n + 4L * f + 12L * escape_segments,
-      reference_arrays: n + 3L,
-      reference_items: 2L * n + 4L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 1L,
-      map_entries: n,
-    })
-    is Some(controls) &&
-    @encode.text_writer_live_key_inventory(
-      wire,
-      4,
-      Int32::min(lookup.max_request_depth, 2),
+    @execution.preparation_layout_units(
+      [
+        // Selected-name checks own per-field singleton paths and metadata Options.
+        // Checked-cell field iteration owns one Option and pair per visited cell.
+        // Include the typed failure and all intermediate query/String controls.
+        Records(1L, headers=24L, references=30L, words=22L),
+        Records(n, headers=5L, references=8L, words=4L),
+        Records(f, headers=4L, references=5L, words=4L),
+        Records(escape_segments, headers=6L, references=6L, words=12L),
+        ReferenceArrays(1L, arrays=3L, items=4L),
+        ReferenceArrays(n, arrays=1L, items=2L),
+        Maps(1L, maps=1L, entries=0L),
+        Maps(n, maps=0L, entries=1L),
+      ],
+      [
+        // Two replacement passes and query concatenation can overlap the
+        // writer. UTF-8 validation can precede the positive byte-limit check.
+        OwnedText(key, copies=24L),
+        OwnedText(input, copies=24L),
+        OwnedText(12L, copies=24L),
+        OwnedWire(input, copies=3L),
+      ],
     )
-    is Some(writer) else {
-    return None
-  }
-  guard @execution.compose_preparation_representation([
-      values.retained,
-      {
-        record_headers: retained_array.record_headers + 6L,
-        reference_slots: retained_array.reference_slots + 9L,
-        scalar_words: retained_array.scalar_words + 6L,
-        owned_utf16_units: wire.to_int64(),
-        owned_wire_bytes: 0L,
-      },
-    ])
+    is Some(controls) &&
+    @execution.preparation_json_writer_units(
+      wire,
+      lookup.max_request_nodes,
+      Int32::min(lookup.max_request_depth, 2),
+      live_keys=4,
+    )
+    is Some(writer) &&
+    @execution.preparation_layout_units(
+      [
+        Instances(1L, retained_array, copies=1L),
+        Records(1L, headers=6L, references=9L, words=6L),
+      ],
+      [OwnedText(wire.to_int64(), copies=1L)],
+      base=values.retained,
+    )
     is Some(retained) &&
     @execution.compose_preparation_representation([
       values.workspace,
-      @execution.preparation_collection_units(controls),
-      {
-        record_headers: writer.record_headers,
-        reference_slots: writer.reference_slots,
-        scalar_words: writer.scalar_words,
-        // Two replacement passes plus the bounded concatenations of the query
-        // can overlap the writer. The separate UTF8 validation may use 3 bytes
-        // per input UTF16 unit before its positive byte-bound check returns.
-        owned_utf16_units: writer.owned_utf16_units + 24L * (key + input + 12L),
-        owned_wire_bytes: 3L * input,
-      },
+      controls,
+      writer,
     ])
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({ retained, workspace, })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -128,8 +136,8 @@ pub fn record_key_upsert_form_construction_capacity(
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({
-    retained: update_construction_empty(),
+  @execution.preparation_storage_capacity({
+    retained: @execution.empty_preparation_units(),
     workspace,
   })
 }
@@ -151,7 +159,7 @@ pub fn record_key_upsert_response_construction_capacity(
     is Some(inventory) else {
     return None
   }
-  update_construction_capacity(inventory)
+  @execution.preparation_storage_capacity(inventory)
 }
 
 ///|
@@ -184,41 +192,28 @@ pub fn record_key_upsert_before_construction_capacity(
       limits,
     )
     is Some(base) &&
-    @shape.collection_construction_extent({
-      // Lookup/Before hosts two original-page array copies and the three
-      // validation identity strings. Their cells are all borrowed.
-      records: 18L,
-      record_references: 28L,
-      record_words: 22L,
-      reference_arrays: 4L,
-      reference_items: fields.length().to_int64() + 6L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Lookup/Before hosts two original-page array copies and the three
+        // validation identity strings. Their cells are all borrowed.
+        Records(1L, headers=18L, references=28L, words=22L),
+        ReferenceArrays(1L, arrays=4L, items=6L),
+        ReferenceArrays(fields.length().to_int64(), arrays=0L, items=1L),
+      ],
+      [OwnedWire(limits.max_identity_bytes.to_int64(), copies=3L)],
+    )
     is Some(ctrl) &&
-    @execution.compose_preparation_representation([
-      base.retained,
-      {
-        ..update_construction_empty(),
-        record_headers: 4L,
-        reference_slots: 9L,
-        scalar_words: 5L,
-      },
-    ])
+    @execution.preparation_layout_units(
+      [Records(1L, headers=4L, references=9L, words=5L)],
+      [],
+      base=base.retained,
+    )
     is Some(retained) &&
-    @execution.compose_preparation_representation([
-      base.workspace,
-      {
-        ..@execution.preparation_collection_units(ctrl),
-        owned_wire_bytes: 3L * limits.max_identity_bytes.to_int64(),
-      },
-    ])
+    @execution.compose_preparation_representation([base.workspace, ctrl])
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({ retained, workspace, })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -226,20 +221,15 @@ fn record_key_upsert_request_checks(
   count : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   let fields = count.to_int64()
-  let utf8 = @scalar.utf8_length_admission_construction_units()
-  @shape.collection_construction_extent({
+  @shape.collection_layout_extent([
     // The Form/key validation and the comparisons borrow all original text.
     // The UTF8 passes are synchronous and use the same scalar admission owner.
-    records: 16L + utf8.0 + 4L * fields,
-    record_references: 20L + utf8.1 + 6L * fields,
-    record_words: 20L + utf8.2 + 6L * fields,
-    reference_arrays: 3L + 2L * fields,
-    reference_items: 3L + 4L * fields,
-    scalar_arrays: 0L,
-    scalar_items: 0L,
-    maps: 0L,
-    map_entries: 0L,
-  })
+    @execution.preparation_utf8_length_layout(1L),
+    Records(1L, headers=16L, references=20L, words=20L),
+    Records(fields, headers=4L, references=6L, words=6L),
+    ReferenceArrays(1L, arrays=3L, items=3L),
+    ReferenceArrays(fields, arrays=2L, items=4L),
+  ])
 }
 
 ///|
@@ -273,7 +263,7 @@ fn record_key_upsert_update_request_capacity(
     @execution.compose_preparation_representation([
       update.retained,
       {
-        ..update_construction_empty(),
+        ..@execution.empty_preparation_units(),
         record_headers: 3L,
         reference_slots: 6L,
         scalar_words: 2L,
@@ -287,7 +277,7 @@ fn record_key_upsert_update_request_capacity(
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({ retained, workspace, })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -345,19 +335,21 @@ fn record_key_upsert_create_request_capacity(
     @shape.reference_array_retained_extent(2L, growth.reference_slots + 1L)
     is Some(arrays) &&
     record_key_upsert_request_checks(selected) is Some(checks) &&
-    @shape.collection_construction_extent({
+    @shape.collection_layout_extent([
       // Cell copy and growth, required-code projection, checked tuples and
       // per-field Contract/recheck controls. Original cell bodies are borrowed.
-      records: 22L + 10L * fields + 6L * required,
-      record_references: 26L + 18L * fields + 10L * required,
-      record_words: 23L + 14L * fields + 5L * required,
-      reference_arrays: 5L + 2L * fields,
-      reference_items: cells + 4L * fields + required + 2L,
-      scalar_arrays: 3L,
-      scalar_items: 28L,
-      maps: 2L,
-      map_entries: copied + fields,
-    })
+      Records(1L, headers=22L, references=26L, words=23L),
+      Records(fields, headers=10L, references=18L, words=14L),
+      Records(required, headers=6L, references=10L, words=5L),
+      ReferenceArrays(1L, arrays=5L, items=2L),
+      ReferenceArrays(fields, arrays=2L, items=4L),
+      ReferenceArrays(cells, arrays=0L, items=1L),
+      ReferenceArrays(required, arrays=0L, items=1L),
+      ScalarArrays(1L, arrays=3L, items=28L),
+      Maps(1L, maps=2L, entries=0L),
+      Maps(copied, maps=0L, entries=1L),
+      Maps(fields, maps=0L, entries=1L),
+    ])
     is Some(controls) &&
     record_write_value_construction_extents(mapping.original, write)
     is Some((_, traversal)) &&
@@ -380,7 +372,7 @@ fn record_key_upsert_create_request_capacity(
       value_writer,
       request_writer,
       {
-        ..update_construction_empty(),
+        ..@execution.empty_preparation_units(),
         // Native Timestamp emission temporarily holds its substring and UTC spelling.
         owned_utf16_units: 39L,
       },
@@ -388,15 +380,21 @@ fn record_key_upsert_create_request_capacity(
     is Some(workspace) else {
     return None
   }
-  let retained : @execution.PreparationRepresentationUnits = {
-    record_headers: arrays.record_headers + fields + 14L,
-    reference_slots: arrays.reference_slots + 2L * fields + 21L,
-    scalar_words: arrays.scalar_words + 10L,
-    owned_utf16_units: write.max_output_bytes.to_int64() +
-    limits.max_output_bytes.to_int64(),
-    owned_wire_bytes: 0L,
+  guard @execution.preparation_layout_units(
+      [
+        Instances(1L, arrays, copies=1L),
+        Records(fields, headers=1L, references=2L, words=0L),
+        Records(1L, headers=14L, references=21L, words=10L),
+      ],
+      [
+        OwnedText(write.max_output_bytes.to_int64(), copies=1L),
+        OwnedText(limits.max_output_bytes.to_int64(), copies=1L),
+      ],
+    )
+    is Some(retained) else {
+    return None
   }
-  update_construction_capacity({ retained, workspace, })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -414,16 +412,7 @@ pub fn record_key_upsert_finalization_construction_capacity(
     record_key_upsert_update_request_capacity(mapping, limits) is Some(update) else {
     return None
   }
-  @execution.execution_capacity(
-    Int64::max(
-      @execution.execution_capacity_retained_bytes(insert),
-      @execution.execution_capacity_retained_bytes(update),
-    ),
-    Int64::max(
-      @execution.execution_capacity_execution_bytes(insert),
-      @execution.execution_capacity_execution_bytes(update),
-    ),
-  )
+  @execution.preparation_branch_capacity([insert, update])
 }
 
 ///|
@@ -443,22 +432,24 @@ pub fn record_key_upsert_recovery_construction_capacity(
   request_limits : @catalog.RecordMutationLimits,
   before_limits : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
-  let utf8 = @scalar.utf8_length_admission_construction_units()
   // Tuple and Result retain the three native outputs. The original outer
   // guard and branch/body comparison borrow text and keep no new byte array.
-  guard update_construction_capacity({
+  guard @execution.preparation_layout_units(
+      [
+        @execution.preparation_utf8_length_layout(1L),
+        Records(1L, headers=14L, references=14L, words=10L),
+      ],
+      [],
+    )
+    is Some(workspace) &&
+    @execution.preparation_storage_capacity({
       retained: {
-        ..update_construction_empty(),
+        ..@execution.empty_preparation_units(),
         record_headers: 2L,
         reference_slots: 4L,
         scalar_words: 1L,
       },
-      workspace: {
-        ..update_construction_empty(),
-        record_headers: 14L + utf8.0,
-        reference_slots: 14L + utf8.1,
-        scalar_words: 10L + utf8.2,
-      },
+      workspace,
     })
     is Some(controls) &&
     record_key_upsert_proposal_construction_capacity(
@@ -475,28 +466,7 @@ pub fn record_key_upsert_recovery_construction_capacity(
     is Some(request) else {
     return None
   }
-  let proposal_bytes = @execution.execution_capacity_retained_bytes(proposal)
-  let before_bytes = @execution.execution_capacity_retained_bytes(before)
-  guard @execution.execution_capacity(proposal_bytes, proposal_bytes)
-    is Some(held_proposal) &&
-    @execution.execution_capacity(before_bytes, before_bytes)
-    is Some(held_before) &&
-    @execution.add_execution_capacity(held_proposal, before)
-    is Some(before_peak) &&
-    @execution.add_execution_capacity(held_proposal, held_before)
-    is Some(held_inputs) &&
-    @execution.add_execution_capacity(held_inputs, request)
-    is Some(request_peak) &&
-    @execution.execution_capacity(
-      @execution.execution_capacity_retained_bytes(request_peak),
-      Int64::max(
-        @execution.execution_capacity_execution_bytes(proposal),
-        Int64::max(
-          @execution.execution_capacity_execution_bytes(before_peak),
-          @execution.execution_capacity_execution_bytes(request_peak),
-        ),
-      ),
-    )
+  guard @execution.preparation_sequence_capacity([proposal, before, request])
     is Some(native) else {
     return None
   }

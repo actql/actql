@@ -1,26 +1,4 @@
 ///|
-// Implementation quantities only. Catalog/Mapping, physical buffers and all
-// authority stay with their original owners. Shared parser/index, writer and
-// collection inventories supply their own representation prices.
-fn hubspot_effect_capacity(
-  retained : @execution.PreparationRepresentationUnits,
-  workspace : Array[@execution.PreparationRepresentationUnits],
-) -> @execution.ExecutionCapacity? {
-  guard @execution.compose_preparation_representation(workspace)
-    is Some(workspace) else {
-    return None
-  }
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
 /// The existing full Catalog recheck builds one name Map, then compares the
 /// complete metadata values. Catalogs, keys, text and options remain borrowed;
 /// derived equality creates no replacement values. Each Unit call returns
@@ -37,24 +15,15 @@ pub fn effect_catalog_recheck_construction_capacity(
     is Some(workspace) else {
     return None
   }
-  hubspot_effect_capacity(
-    {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
+  @execution.preparation_storage_capacity({
+    retained: @execution.empty_preparation_units(),
+    workspace: {
+      ..@execution.empty_preparation_units(),
+      record_headers: workspace.record_headers,
+      reference_slots: workspace.reference_slots,
+      scalar_words: workspace.scalar_words,
     },
-    [
-      {
-        record_headers: workspace.record_headers,
-        reference_slots: workspace.reference_slots,
-        scalar_words: workspace.scalar_words,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-    ],
-  )
+  })
 }
 
 ///|
@@ -81,62 +50,59 @@ pub fn effect_installation_construction_capacity(
   // returned records are distinct from those closure views. The fixed
   // footprint method capture/capacity/extent/operation/descriptor add8H24R10W
   // and one shared operation-name String; no original binding is copied.
-  guard @shape.collection_construction_extent({
-      // One extra same-Common recheck quote has two scalar fields; the
-      // existing driver closure retains its reference, not another Catalog.
-      // Three schema-after slots retain a fixed capacity carrier, initial/max
-      // Some wrappers and borrowed extent/closure references for the original
-      // Unit-projection remainder. Include their full logical representation
-      // even on a backend that unboxes reference Options; no body copy.
-      // Eighteen reads bind initial/max empty-header policy on36 extents:
-      // each new extent/tuple/Some is3H9R5W; two new method captures4H14R.
-      records: 2L * (96L + 96L + 16L) + 72L + 5L * m + 1L + 9L + 108L + 4L,
-      record_references: 14L * (96L + 96L + 16L) +
-      536L +
-      24L * m +
-      2L * f +
-      1L +
-      15L +
-      324L +
-      14L,
-      record_words: 138L + 12L * m + 2L + 12L + 180L,
-      reference_arrays: 48L + 2L * m,
-      reference_items: 512L + 9L + 15L + 19L + 2L * f,
-      scalar_arrays: 12L,
-      scalar_items: 256L,
-      maps: 8L,
-      map_entries: m,
-    })
-    is Some(owned) else {
+  guard @execution.preparation_layout_units(
+      [
+        // One extra same-Common recheck quote has two scalar fields; the
+        // existing driver closure retains its reference, not another Catalog.
+        // Three schema-after slots retain a fixed capacity carrier, initial/max
+        // Some wrappers and borrowed extent/closure references for the original
+        // Unit-projection remainder. Include their full logical representation
+        // even on a backend that unboxes reference Options; no body copy.
+        // Eighteen reads bind initial/max empty-header policy on36 extents:
+        // each new extent/tuple/Some is3H9R5W; two new method captures4H14R.
+        Records(
+          1L,
+          headers=2L * (96L + 96L + 16L) + 72L + 1L + 9L + 108L + 4L,
+          references=14L * (96L + 96L + 16L) + 536L + 1L + 15L + 324L + 14L,
+          words=138L + 2L + 12L + 180L,
+        ),
+        Records(m, headers=5L, references=24L, words=12L),
+        Records(f, headers=0L, references=2L, words=0L),
+        ReferenceArrays(1L, arrays=48L, items=512L + 9L + 15L + 19L),
+        ReferenceArrays(m, arrays=2L, items=0L),
+        ReferenceArrays(f, arrays=0L, items=2L),
+        ScalarArrays(1L, arrays=12L, items=256L),
+        Maps(1L, maps=8L, entries=0L),
+        Maps(m, maps=0L, entries=1L),
+      ],
+      [
+        // Only binding and installation-generation digests escape with
+        // the footprint operation name. Their preimages are temporary.
+        OwnedText(71L, copies=2L),
+        OwnedText(
+          "hubspot:objects:batch-update.footprint".length().to_int64(),
+          copies=1L,
+        ),
+      ],
+    )
+    is Some(retained) &&
+    @execution.preparation_layout_units(
+      [
+        // Canonical metadata traverses all declared resources, including those
+        // not selected for this write. No second decoded Catalog is made.
+        Records(1L, headers=32L, references=128L, words=32L),
+        Records(r, headers=6L, references=24L, words=4L),
+        Records(m, headers=6L, references=24L, words=4L),
+      ],
+      [
+        OwnedText(text_units.to_int64(), copies=6L),
+        OwnedWire(text_units.to_int64(), copies=6L),
+      ],
+    )
+    is Some(workspace) else {
     return None
   }
-  guard @execution.compose_preparation_representation([
-      @execution.preparation_collection_units(owned),
-      {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        // The Site binding and installation-generation digest escape. Their
-        // canonical preimages below are private construction workspace.
-        owned_utf16_units: 2L * 71L +
-        "hubspot:objects:batch-update.footprint".length().to_int64(),
-        owned_wire_bytes: 0L,
-      },
-    ])
-    is Some(retained) else {
-    return None
-  }
-  hubspot_effect_capacity(retained, [
-    {
-      // Canonical metadata traverses every declared resource, including
-      // those not selected for a write. No second decoded Catalog is made.
-      record_headers: 32L + 6L * r + 6L * m,
-      reference_slots: 128L + 24L * r + 24L * m,
-      scalar_words: 32L + 4L * r + 4L * m,
-      owned_utf16_units: text_units.to_int64() * 6L,
-      owned_wire_bytes: text_units.to_int64() * 6L,
-    },
-  ])
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -193,7 +159,6 @@ pub fn effect_request_construction_capacity(
   let output = body.max_output_bytes.to_int64()
   let batch = request.max_body_bytes.to_int64()
   let read_bytes = read.max_request_bytes.to_int64()
-  let units = binding_units.to_int64() + field_units.to_int64()
   // Original value, selector and marked string-property decoders execute
   // sequentially. A complete maximum decoder covers their failure prefixes;
   // the retained body documents above coexist with that private decoder.
@@ -212,6 +177,7 @@ pub fn effect_request_construction_capacity(
       body.max_output_bytes,
       body.max_output_nodes,
       body.max_output_depth,
+      copies=2,
     )
     is Some(body_writer) &&
     @execution.preparation_json_writer_units(
@@ -224,6 +190,7 @@ pub fn effect_request_construction_capacity(
       request.max_body_bytes,
       request.max_body_nodes,
       request.max_body_depth,
+      copies=2,
     )
     is Some(batch_writer) &&
     @execution.preparation_json_writer_units(
@@ -235,66 +202,71 @@ pub fn effect_request_construction_capacity(
     @contract.object_construction_inventory(fields, body.max_name_bytes)
     is Some(object) &&
     @contract.checked_emission_construction_extent(fields) is Some(emission) &&
-    @shape.collection_construction_extent({
-      // Object/field/target lookup Results, cursor alternatives, sorted names,
-      // request/marker argument vectors and the active typed-cell comparison.
-      // The two checked cell forests have at most V nodes each; their source
-      // input and output text are disjoint fields, never F full input copies.
-      records: 48L + 20L * f + 4L * values,
-      record_references: 96L + 32L * f + 8L * values,
-      record_words: 64L + 20L * f + 4L * values,
-      reference_arrays: 16L,
-      reference_items: 64L + 12L * f + 4L * values,
-      scalar_arrays: 4L,
-      scalar_items: 4L * b + 4L * values,
-      maps: 8L,
-      map_entries: 4L * f + values,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Object/field/target lookup Results, cursor alternatives, sorted names,
+        // request/marker argument vectors and the active typed-cell comparison.
+        // The two checked cell forests have at most V nodes each; their source
+        // input and output text are disjoint fields, never F full input copies.
+        Records(1L, headers=48L, references=96L, words=64L),
+        Records(f, headers=20L, references=32L, words=20L),
+        Records(values, headers=4L, references=8L, words=4L),
+        ReferenceArrays(1L, arrays=16L, items=64L),
+        ReferenceArrays(f, arrays=0L, items=12L),
+        ReferenceArrays(values, arrays=0L, items=4L),
+        ScalarArrays(1L, arrays=4L, items=0L),
+        ScalarArrays(b, arrays=0L, items=4L),
+        ScalarArrays(values, arrays=0L, items=4L),
+        Maps(1L, maps=8L, entries=0L),
+        Maps(f, maps=0L, entries=4L),
+        Maps(values, maps=0L, entries=1L),
+      ],
+      [
+        // Logical and physical preimages can precede the final output check.
+        // Charge the full nested escaping prefix even on a failed request.
+        OwnedText(object.scratch_utf16_units, copies=1L),
+        OwnedText(b, copies=12L),
+        OwnedText(batch, copies=12L),
+        OwnedText(binding_units.to_int64(), copies=12L),
+        OwnedText(field_units.to_int64(), copies=12L),
+        OwnedText(body.max_value_text_bytes.to_int64(), copies=4L),
+        OwnedText(4096L, copies=1L),
+        OwnedWire(b, copies=2L),
+        OwnedWire(batch, copies=2L),
+      ],
+    )
     is Some(controls) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
+    @execution.preparation_layout_units(
+      [
+        // Body, selector, batches, marker, read request and finalization envelopes.
+        Records(1L, headers=48L, references=192L, words=32L),
+        Records(f, headers=0L, references=8L, words=0L),
+      ],
+      [
+        // The marked body is a new document. Installed names remain borrowed.
+        OwnedText(output, copies=3L),
+        OwnedText(batch, copies=1L),
+        OwnedText(b, copies=3L),
+        OwnedText(read_bytes, copies=1L),
+        OwnedText(71L, copies=1L),
+      ],
+    )
+    is Some(retained) else {
     return None
   }
-  hubspot_effect_capacity(
-    {
-      // WriteBody, selector, input, logical/marked batches, marker, read request,
-      // original Host envelopes, finalization states and method-return records.
-      record_headers: 48L,
-      reference_slots: 192L + 8L * f,
-      scalar_words: 32L,
-      // Two body spellings, selector wire/provider value, original batch,
-      // logical value/selector wires, read document and logical CID. Installed
-      // binding/names are borrowed; finalization owns its new marked document.
-      owned_utf16_units: 3L * output + batch + 3L * b + read_bytes + 71L,
-      owned_wire_bytes: 0L,
-    },
-    [
-      parsed,
-      body_writer,
-      body_writer,
-      marker_writer,
-      batch_writer,
-      batch_writer,
-      read_writer,
-      @execution.preparation_collection_units(object.retained),
-      @execution.preparation_collection_units(object.scratch),
-      @execution.preparation_collection_units(emission),
-      @execution.preparation_collection_units(controls),
-      {
-        record_headers: hash.record_headers,
-        reference_slots: hash.reference_slots,
-        scalar_words: hash.scalar_words,
-        // Full Host canonical logical/physical preimages can be constructed
-        // before their later output-bound refusal. Nested strings escape;
-        // do not clamp those prefixes to the final recovery wire limit.
-        owned_utf16_units: hash.owned_utf16_units +
-        object.scratch_utf16_units +
-        12L * (b + batch + units) +
-        4L * body.max_value_text_bytes.to_int64() +
-        4096L,
-        owned_wire_bytes: hash.owned_wire_bytes + 2L * b + 2L * batch,
-      },
-    ],
-  )
+  @execution.preparation_workspace_capacity(retained, [
+    parsed,
+    body_writer,
+    marker_writer,
+    batch_writer,
+    read_writer,
+    @execution.preparation_collection_units(object.retained),
+    @execution.preparation_collection_units(object.scratch),
+    @execution.preparation_collection_units(emission),
+    controls,
+    hash,
+  ])
 }
 
 ///|
@@ -316,24 +288,18 @@ pub fn effect_finalization_construction_capacity(
     is Some(original) else {
     return None
   }
-  guard hubspot_effect_capacity(
-      {
-        record_headers: 8L,
-        reference_slots: 48L,
-        scalar_words: 8L,
-        owned_utf16_units: request.max_body_bytes.to_int64() + 71L,
-        owned_wire_bytes: 0L,
-      },
-      [],
+  guard @execution.preparation_layout_units(
+      [Records(1L, headers=8L, references=48L, words=8L)],
+      [
+        OwnedText(request.max_body_bytes.to_int64(), copies=1L),
+        OwnedText(71L, copies=1L),
+      ],
     )
-    is Some(retained) &&
+    is Some(marked) &&
+    @execution.preparation_retained_capacity([marked]) is Some(retained) &&
     @execution.add_execution_capacity(
       retained,
-      @execution.execution_capacity(
-        0L,
-        @execution.execution_capacity_execution_bytes(original) -
-        @execution.execution_capacity_retained_bytes(original),
-      ).unwrap(),
+      @execution.project_preparation_capacity(original, WorkspaceOnly),
     )
     is Some(result) else {
     return None
@@ -368,14 +334,26 @@ pub fn effect_target_construction_capacity(
   let nodes = Int32::min(bytes, limits.max_nodes)
   let values = Int32::min(bytes, limits.max_value_nodes).to_int64()
   let f = fields.to_int64()
-  let output_bytes = Int64::min(
-    output.max_input_bytes.to_int64(),
-    6L * bytes.to_int64() + 6L * field_units.to_int64() + 64L * f + 1024L,
-  )
-  let output_nodes = Int64::min(
-    output.max_nodes.to_int64(),
-    2L * bytes.to_int64() + 4L * f + 16L,
-  )
+  guard @execution.preparation_writer_bound(
+      output.max_input_bytes,
+      [(f, 64L), (1024L, 1L)],
+      escaped_utf16=[(bytes.to_int64(), 1L), (field_units.to_int64(), 1L)],
+    )
+    is Some(output_bytes) &&
+    @execution.preparation_writer_bound(output.max_nodes, [
+      (bytes.to_int64(), 2L),
+      (f, 4L),
+      (16L, 1L),
+    ])
+    is Some(output_nodes) &&
+    @execution.preparation_writer_bound(
+      limits.max_value_text_bytes,
+      [(f, 64L)],
+      escaped_utf16=[(bytes.to_int64(), 1L)],
+    )
+    is Some(value_text) else {
+    return None
+  }
   guard @execution.preparation_indexed_json_parse_units(
       bytes,
       nodes,
@@ -384,61 +362,56 @@ pub fn effect_target_construction_capacity(
     )
     is Some(parsed) &&
     @execution.preparation_json_writer_units(
-      output_bytes.to_int(),
-      output_nodes.to_int(),
+      output_bytes,
+      output_nodes,
       Int32::min(output.max_depth, 6),
     )
     is Some(writer) &&
-    @shape.collection_construction_extent({
-      // Page/record/cell views, checked values and recheck/selector maps. One
-      // row per physical child; malformed wider responses stop before admission.
-      records: 64L + 24L * f + 4L * values,
-      record_references: 96L + 40L * f + 8L * values,
-      record_words: 48L + 24L * f + 4L * values,
-      reference_arrays: 12L,
-      reference_items: 48L + 8L * f + 4L * values,
-      scalar_arrays: 4L,
-      scalar_items: 4L * bytes.to_int64(),
-      maps: 8L,
-      map_entries: 2L * nodes.to_int64() + 4L * f,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Page/record/cell views, checked values and recheck/selector maps. One
+        // row per physical child; malformed wider responses stop before admission.
+        Records(1L, headers=64L, references=96L, words=48L),
+        Records(f, headers=24L, references=40L, words=24L),
+        Records(values, headers=4L, references=8L, words=4L),
+        ReferenceArrays(1L, arrays=12L, items=48L),
+        ReferenceArrays(f, arrays=0L, items=8L),
+        ReferenceArrays(values, arrays=0L, items=4L),
+        ScalarArrays(1L, arrays=4L, items=0L),
+        ScalarArrays(bytes.to_int64(), arrays=0L, items=4L),
+        Maps(1L, maps=8L, entries=0L),
+        Maps(nodes.to_int64(), maps=0L, entries=2L),
+        Maps(f, maps=0L, entries=4L),
+      ],
+      [
+        // Split arrays, normalized Decimal and UTC text, the canonical row
+        // and the exact guard preimage end before the target escapes.
+        OwnedText(value_text.to_int64(), copies=4L),
+        OwnedText(output_bytes.to_int64(), copies=8L),
+        OwnedText(binding_units.to_int64(), copies=6L),
+        OwnedText(1024L, copies=1L),
+        OwnedWire(output.max_input_bytes.to_int64(), copies=1L),
+      ],
+    )
     is Some(controls) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=8L, references=16L, words=8L),
+        Records(output_nodes.to_int64(), headers=1L, references=2L, words=1L),
+      ],
+      [
+        OwnedText(output_bytes.to_int64(), copies=1L),
+        OwnedText(field_units.to_int64(), copies=1L),
+        OwnedText(71L, copies=1L),
+      ],
+    )
+    is Some(retained) else {
     return None
   }
-  hubspot_effect_capacity(
-    {
-      record_headers: 8L + output_nodes,
-      reference_slots: 16L + 2L * output_nodes,
-      scalar_words: 8L + output_nodes,
-      owned_utf16_units: output_bytes + field_units.to_int64() + 71L,
-      owned_wire_bytes: 0L,
-    },
-    [
-      parsed,
-      parsed,
-      writer,
-      @execution.preparation_collection_units(controls),
-      {
-        record_headers: hash.record_headers,
-        reference_slots: hash.reference_slots,
-        scalar_words: hash.scalar_words,
-        // Page String-array splitting, Decimal/UTC normalized spellings, full
-        // canonical row and exact bound guard preimage are not retained JSON ASTs.
-        owned_utf16_units: hash.owned_utf16_units +
-        4L *
-        Int64::min(
-          limits.max_value_text_bytes.to_int64(),
-          6L * bytes.to_int64() + 64L * f,
-        ) +
-        8L * output_bytes +
-        6L * binding_units.to_int64() +
-        1024L,
-        owned_wire_bytes: hash.owned_wire_bytes +
-        output.max_input_bytes.to_int64(),
-      },
-    ],
-  )
+  @execution.preparation_workspace_capacity(retained, [
+    parsed, parsed, writer, controls, hash,
+  ])
 }
 
 ///|
@@ -456,22 +429,22 @@ pub fn effect_response_construction_capacity(
   let n = Int32::min(bytes, nodes)
   guard @execution.preparation_indexed_json_parse_units(bytes, n, depth, false)
     is Some(parsed) &&
-    @shape.collection_construction_extent({
-      records: 48L + 8L * n.to_int64(),
-      record_references: 64L + 12L * n.to_int64(),
-      record_words: 32L + 8L * n.to_int64(),
-      reference_arrays: 8L,
-      reference_items: 24L + 4L * n.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 4L,
-      map_entries: 2L * n.to_int64(),
-    })
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=48L, references=64L, words=32L),
+        Records(n.to_int64(), headers=8L, references=12L, words=8L),
+        ReferenceArrays(1L, arrays=8L, items=24L),
+        ReferenceArrays(n.to_int64(), arrays=0L, items=4L),
+        Maps(1L, maps=4L, entries=0L),
+        Maps(n.to_int64(), maps=0L, entries=2L),
+      ],
+      [OwnedText(bytes.to_int64(), copies=1L)],
+    )
     is Some(controls) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) else {
     return None
   }
-  hubspot_effect_capacity(
+  @execution.preparation_workspace_capacity(
     {
       record_headers: 8L,
       reference_slots: 16L,
@@ -479,17 +452,7 @@ pub fn effect_response_construction_capacity(
       owned_utf16_units: bytes.to_int64(),
       owned_wire_bytes: 0L,
     },
-    [
-      parsed,
-      @execution.preparation_collection_units(controls),
-      {
-        record_headers: hash.record_headers,
-        reference_slots: hash.reference_slots,
-        scalar_words: hash.scalar_words,
-        owned_utf16_units: hash.owned_utf16_units + bytes.to_int64(),
-        owned_wire_bytes: hash.owned_wire_bytes,
-      },
-    ],
+    [parsed, controls, hash],
   )
 }
 
@@ -507,23 +470,15 @@ pub fn effect_account_construction_capacity(
       body_bytes, 0, portal_units, max_bytes, max_nodes, max_depth,
     )
     is Some(peak) &&
-    hubspot_effect_capacity(
-      {
-        record_headers: 4L,
-        reference_slots: 8L,
-        scalar_words: 2L,
-        owned_utf16_units: portal_units.to_int64() + 64L,
-        owned_wire_bytes: 0L,
-      },
-      [],
+    @execution.preparation_layout_units(
+      [Records(1L, headers=4L, references=8L, words=2L)],
+      [OwnedText(portal_units.to_int64(), copies=1L), OwnedText(64L, copies=1L)],
     )
-    is Some(retained) &&
+    is Some(account) &&
+    @execution.preparation_retained_capacity([account]) is Some(retained) &&
     @execution.add_execution_capacity(
       retained,
-      @execution.execution_capacity(
-        0L,
-        @execution.execution_capacity_execution_bytes(peak),
-      ).unwrap(),
+      @execution.project_preparation_capacity(peak, PeakAsWorkspace),
     )
     is Some(result) else {
     return None
@@ -572,16 +527,14 @@ fn effect_metadata_capacity_with_geometry(
       body_bytes, object_units, limits, geometry,
     )
     is Some(peak) &&
-    hubspot_effect_capacity(
-      property_catalog_retained_units(
-        body_bytes,
-        object_units,
-        limits,
-        object_bound?=geometry.map(g => g.objects),
-      ),
-      [],
+    property_catalog_retained_units(
+      body_bytes,
+      object_units,
+      limits,
+      object_bound?=geometry.map(g => g.objects),
     )
-    is Some(catalog) &&
+    is Some(output) &&
+    @execution.preparation_retained_capacity([output]) is Some(catalog) &&
     property_response_staging_capacity() is Some(staging) &&
     @execution.json_source_preflight_capacity(limits.max_bytes)
     is Some(preflight) &&
@@ -589,7 +542,6 @@ fn effect_metadata_capacity_with_geometry(
     @execution.add_execution_capacity(staging, host) is Some(staging) else {
     return None
   }
-  let retained = @execution.execution_capacity_retained_bytes(catalog)
   // The initial byte-zero extent prepays the bounded text/preflight before
   // actual response sizing. That SAME cursor's grammar/projection follows;
   // the two workspace alternatives do not overlap. All failed prefixes stay
@@ -602,22 +554,11 @@ fn effect_metadata_capacity_with_geometry(
   // Keep the complete eventual Catalog retention above and Source Reader's
   // independent failed-prefix envelope unchanged; refine only this Effect
   // constructor's simultaneous execution peak, using the shared unit owner.
-  guard @execution.preparation_representation_cost({
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: body_bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    })
-    is Some(shared_text) &&
-    @execution.execution_capacity_execution_bytes(peak) >= shared_text &&
-    @execution.add_execution_capacity(catalog, preflight) is Some(prelude) &&
-    @execution.execution_capacity(
-      retained,
-      Int64::max(
-        @execution.execution_capacity_execution_bytes(peak) - shared_text,
-        @execution.execution_capacity_execution_bytes(prelude),
-      ),
+  guard @execution.preparation_borrowed_text_capacity(
+      catalog,
+      preflight,
+      peak,
+      body_bytes.to_int64(),
     )
     is Some(complete) else {
     return None
@@ -630,7 +571,7 @@ fn effect_metadata_capacity_with_geometry(
 /// still borrow the small project/prepare/retire closures until they return.
 /// Preserve those carriers; only Catalog/parser/staging material is disposed.
 pub fn effect_metadata_disposed_construction_capacity() -> @execution.ExecutionCapacity? {
-  hubspot_effect_capacity(
+  @execution.preparation_workspace_capacity(
     {
       record_headers: 8L,
       reference_slots: 32L,

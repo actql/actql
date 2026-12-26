@@ -108,6 +108,7 @@ test "canonical BYTES construction preserves padded content and exact wire bound
     let input = backing[1:size + 1]
     let expected = @base64.encode(input)
     let size_limit = expected.length()
+    assert_eq(canonical_base64_wire_length(size), Some(size_limit.to_int64()))
     let limits = { max_nodes: 1, max_depth: 1, max_text_bytes: size_limit, }
     assert_eq(encode_canonical_base64(input), expected)
     assert_eq(
@@ -146,4 +147,16 @@ test "constructed BYTES keep the canonical wire CIDs of fixed vectors" {
     let canonical = @identity.from_json(wire, 4, 4, 1024)
     assert_eq(@identity.cid_value(canonical, 1024, 4, 4), expected)
   }
+}
+
+///|
+test "padded wire sizing stays wide through the last bounded octet" {
+  assert_true(canonical_base64_wire_length(-1) is None)
+  assert_eq(canonical_base64_wire_length(1610612733), Some(2147483644L))
+  assert_eq(canonical_base64_wire_length(1610612734), Some(2147483648L))
+  assert_eq(canonical_base64_wire_length(2147483647), Some(2863311532L))
+  // These have the same padded width but their decoded lengths differ.
+  assert_eq(decode_canonical_base64("Zg=="[:], 1), Some(b"f"))
+  assert_true(decode_canonical_base64("Zm8="[:], 1) is None)
+  assert_true(decode_canonical_base64("Zm9v"[:], 2) is None)
 }

@@ -780,7 +780,7 @@ test "UPSERT lookup proposal quote adds retained body and bounded writer work on
     mutation,
     short,
   ).unwrap()
-  let base = update_construction_capacity(
+  let base = @execution.preparation_storage_capacity(
     record_mutation_proposal_values_inventory(
       original,
       1,

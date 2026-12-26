@@ -1,79 +1,4 @@
 ///|
-fn sf_initialization_capacity(
-  parts : Array[@execution.PreparationRepresentationUnits],
-) -> @execution.ExecutionCapacity? {
-  guard @execution.compose_preparation_representation(parts) is Some(peak) else {
-    return None
-  }
-  @execution.preparation_execution_capacity({
-    retained: peak,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
-// declaration.mbt::object owns its Map, sorted input/copy arrays and tuples.
-// Count raw Json before writer ceilings: an emitter refusal does not undo it.
-fn sf_initialization_forest(
-  nodes : Int64,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @shape.collection_construction_extent({
-      records: 3L * nodes,
-      record_references: 4L * nodes,
-      record_words: 2L * nodes,
-      reference_arrays: 3L * nodes,
-      reference_items: 4L * nodes,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: nodes,
-      map_entries: nodes,
-    })
-    is Some(value) else {
-    return None
-  }
-  Some(@execution.preparation_collection_units(value))
-}
-
-///|
-fn sf_initialization_emit(
-  bytes : Int64,
-  nodes : Int64,
-  limits : @catalog.DeclarationLimits,
-) -> @execution.PreparationRepresentationUnits? {
-  if bytes < 1L || bytes > 2147483647L || nodes < 1L || nodes > 2147483647L {
-    return None
-  }
-  let b = Int64::min(bytes, limits.max_bytes.to_int64()).to_int()
-  let n = Int64::min(nodes, limits.max_nodes.to_int64()).to_int()
-  guard @execution.preparation_json_writer_units(b, n, limits.max_depth)
-    is Some(text) &&
-    @encode.hash_writer_construction_inventory(n, limits.max_depth)
-    is Some(hash) else {
-    return None
-  }
-  @execution.compose_preparation_representation([
-    text,
-    {
-      record_headers: hash.record_headers,
-      reference_slots: hash.reference_slots,
-      scalar_words: hash.scalar_words,
-      owned_utf16_units: hash.owned_utf16_units,
-      owned_wire_bytes: hash.owned_wire_bytes,
-    },
-  ])
-}
-
-///|
 /// ONE genuine Describe recovery/static-declaration pass, with native export,
 /// Source evidence and row projection. Call independently for provider and
 /// Common restores; the capacity is always issued by the Common runtime.
@@ -187,7 +112,6 @@ fn sf_initialization_construction_capacity(
     total_bytes += original_bytes.to_int64()
     total_names += name
     if fields is None {
-      let lookups = 24L * f + 16L + n.to_int64()
       guard @execution.preparation_indexed_json_parse_units(
           b,
           n,
@@ -195,53 +119,36 @@ fn sf_initialization_construction_capacity(
           true,
         )
         is Some(parsed) &&
-        @shape.collection_construction_extent({
-          // project_field: required/optional lookup+scalar Results, precision,
-          // scale, referenceTo and compound presence. Original plus TWO genuine
-          // copy_resource passes each retain the 18-member metadata record.
-          records: 32L +
-          96L * f +
-          4L * n.to_int64() +
-          lookups * child.record_headers,
-          record_references: 64L +
-          160L * f +
-          6L * n.to_int64() +
-          lookups * child.reference_slots,
-          record_words: 32L +
-          96L * f +
-          4L * n.to_int64() +
-          lookups * child.scalar_words,
-          reference_arrays: 24L + 8L * f,
-          reference_items: 48L + 24L * f + 4L * n.to_int64(),
-          scalar_arrays: 2L,
-          scalar_items: 3L * b.to_int64(),
-          maps: 4L + 2L * f,
-          map_entries: 3L * n.to_int64() + 2L * f,
-        })
+        sf_initialization_metadata_retained(f, n.to_int64(), 0L)
         is Some(metadata) &&
-        @encode.hash_writer_live_key_inventory(0, 0) is Some(digest) else {
+        @execution.preparation_layout_units(
+          [
+            // project_field additionally owns lookup results, object views and
+            // temporary referenceTo, decimal and compound-field controls.
+            Records(n.to_int64(), headers=2L, references=4L, words=2L),
+            Instances(f, child, copies=24L),
+            Instances(1L, child, copies=16L),
+            Instances(n.to_int64(), child, copies=1L),
+            ScalarArrays(b.to_int64(), arrays=0L, items=3L),
+            Maps(n.to_int64(), maps=0L, entries=3L),
+          ],
+          [
+            OwnedText(b.to_int64(), copies=4L),
+            OwnedText(71L, copies=2L),
+            OwnedWire(original_bytes.to_int64(), copies=1L),
+          ],
+          base=metadata,
+        )
+        is Some(projection) &&
+        @execution.preparation_hash_writer_units(0, 0) is Some(digest) &&
+        // Recovery verifies the digest and project_describe hashes the same
+        // original. Both workspaces coexist with the projection prefix.
+        @execution.scale_preparation_units(digest, 2L) is Some(digests) else {
         return None
       }
       parts.push(parsed)
-      parts.push(@execution.preparation_collection_units(metadata))
-      // Recovery verifies an optional digest and project_describe hashes the
-      // same original. Both SHA workspaces and UTF-8/decimal prefixes coexist.
-      for _ in 0..<2 {
-        parts.push({
-          record_headers: digest.record_headers,
-          reference_slots: digest.reference_slots,
-          scalar_words: digest.scalar_words,
-          owned_utf16_units: digest.owned_utf16_units + 71L,
-          owned_wire_bytes: digest.owned_wire_bytes,
-        })
-      }
-      parts.push({
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 4L * b.to_int64(),
-        owned_wire_bytes: original_bytes.to_int64(),
-      })
+      parts.push(projection)
+      parts.push(digests)
       if observation_only {
         guard sf_initialization_metadata_retained(
             f,
@@ -279,18 +186,20 @@ fn sf_initialization_construction_capacity(
     member_bytes += envelopes_bytes + view_bytes
     // Failed write-side contract attempts, exclusions, association maps and
     // retained read/writable arrays are independent of writer success.
-    guard sf_initialization_forest(row_nodes + 6L * f + 160L) is Some(raw) &&
-      @shape.collection_construction_extent({
-        records: 48L + 24L * f,
-        record_references: 96L + 48L * f,
-        record_words: 32L + 24L * f,
-        reference_arrays: 48L + 4L * f,
-        reference_items: 128L + 40L * f,
-        scalar_arrays: 0L,
-        scalar_items: 0L,
-        maps: 4L + f,
-        map_entries: 4L * f,
-      })
+    guard @execution.preparation_json_forest_units([
+        (row_nodes, 1L),
+        (f, 6L),
+        (160L, 1L),
+      ])
+      is Some(raw) &&
+      @shape.collection_layout_extent([
+        Records(1L, headers=48L, references=96L, words=32L),
+        Records(f, headers=24L, references=48L, words=24L),
+        ReferenceArrays(1L, arrays=48L, items=128L),
+        ReferenceArrays(f, arrays=4L, items=40L),
+        Maps(1L, maps=4L, entries=0L),
+        Maps(f, maps=1L, entries=4L),
+      ])
       is Some(declared) else {
       return None
     }
@@ -308,7 +217,14 @@ fn sf_initialization_construction_capacity(
         (envelope + 180L, 13L),
         (view_bytes, 60L),
       ] {
-      guard sf_initialization_emit(bytes, nodes, limits) is Some(emission) else {
+      guard @execution.preparation_json_write_and_hash_units(
+          bytes,
+          nodes,
+          limits.max_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        )
+        is Some(emission) else {
         return None
       }
       parts.push(emission)
@@ -325,34 +241,33 @@ fn sf_initialization_construction_capacity(
       }
     }
   }
-  if observation_only {
-    return sf_initialization_observation_capacity(
-      parts,
-      retained_parts,
-      encoded_units,
-      observation_units,
-      binding_units,
-      total_names,
-      total_fields,
-      body_lengths.length(),
-      max_observation_bytes,
-    )
-  }
   let resources = body_lengths.length().to_int64()
+  guard sf_initialization_observation_storage(
+      encoded_units, observation_units, binding_units, total_names, total_fields,
+      resources, max_observation_bytes,
+    )
+    is Some(observation) else {
+    return None
+  }
+  parts.push(observation.projection)
+  parts.push(observation.emission)
+  parts.push(observation.scratch)
+  if observation_only {
+    retained_parts.push(observation.projection)
+    retained_parts.push(observation.emission)
+    return @execution.preparation_closed_capacity(parts, retained_parts)
+  }
   if resource_catalog {
     // One outer Map and one column Map per described Resource. The maps
     // borrow the original names and retain the capability records.
-    guard @shape.collection_construction_extent({
-        records: 6L + 4L * resources + 3L * total_fields,
-        record_references: 16L + 6L * resources + 2L * total_fields,
-        record_words: 4L + 4L * resources + 6L * total_fields,
-        reference_arrays: 0L,
-        reference_items: 0L,
-        scalar_arrays: 0L,
-        scalar_items: 0L,
-        maps: 1L + resources,
-        map_entries: resources + total_fields,
-      })
+    guard @shape.collection_layout_extent([
+        Records(1L, headers=6L, references=16L, words=4L),
+        Records(resources, headers=4L, references=6L, words=4L),
+        Records(total_fields, headers=3L, references=2L, words=6L),
+        Maps(1L, maps=1L, entries=0L),
+        Maps(resources, maps=1L, entries=1L),
+        Maps(total_fields, maps=0L, entries=1L),
+      ])
       is Some(snapshot) else {
       return None
     }
@@ -381,34 +296,35 @@ fn sf_initialization_construction_capacity(
       512L * resources
     ) +
     64L * total_fields
-  let observation_bytes = 512L +
-    6L * binding_units.to_int64() +
-    256L * resources +
-    6L * total_names
-  if export_bytes > 2147483647L ||
-    export_nodes > 2147483647L ||
-    observation_bytes > 2147483647L {
+  if export_bytes > 2147483647L || export_nodes > 2147483647L {
     return None
   }
-  guard sf_initialization_forest(16L + export_nodes) is Some(export_raw) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(observation_digest) &&
-    sf_initialization_emit(catalog_bytes, catalog_nodes, limits)
+  guard @execution.preparation_json_forest_units([(16L, 1L), (export_nodes, 1L)])
+    is Some(export_raw) &&
+    @execution.preparation_json_write_and_hash_units(
+      catalog_bytes,
+      catalog_nodes,
+      limits.max_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    )
     is Some(catalog) &&
-    sf_initialization_emit(manifest_bytes, 4L, limits) is Some(manifest) &&
-    sf_initialization_emit(export_bytes, export_nodes, limits) is Some(exported) &&
-    @execution.preparation_json_writer_units(
-      Int64::min(observation_bytes, max_observation_bytes.to_int64()).to_int(),
-      (24L + 5L * resources).to_int(),
-      4,
+    @execution.preparation_json_write_and_hash_units(
+      manifest_bytes,
+      4L,
+      limits.max_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     )
-    is Some(observation_writer) &&
-    @execution.preparation_indexed_json_parse_units(
-      Int32::max(1, observation_units * 3),
-      Int32::max(1, observation_units),
-      Int32::max(1, observation_units),
-      false,
+    is Some(manifest) &&
+    @execution.preparation_json_write_and_hash_units(
+      export_bytes,
+      export_nodes,
+      limits.max_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     )
-    is Some(observation_parse) &&
+    is Some(exported) &&
     @execution.preparation_indexed_json_parse_units(
       Int64::min(export_bytes, limits.max_bytes.to_int64()).to_int(),
       Int64::min(export_nodes, limits.max_nodes.to_int64()).to_int(),
@@ -416,73 +332,33 @@ fn sf_initialization_construction_capacity(
       false,
     )
     is Some(export_parse) &&
-    @shape.collection_construction_extent({
-      // Recovery input arrays, observation outcomes, sorting, two genuine row
-      // projections (one for evidence), duplicate maps and installed wrappers.
-      records: 64L + 24L * resources,
-      record_references: 128L + 64L * resources,
-      record_words: 64L + 24L * resources,
-      reference_arrays: 32L + 8L * resources,
-      reference_items: 64L + 32L * resources + 4L * total_fields,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 8L,
-      map_entries: 8L * resources,
-    })
-    is Some(projections) else {
+    @execution.preparation_layout_units([], [
+      OwnedText(catalog_bytes, copies=2L),
+      OwnedText(member_bytes, copies=2L),
+      OwnedText(manifest_bytes, copies=2L),
+      OwnedText(
+        Int64::min(export_bytes, limits.max_bytes.to_int64()),
+        copies=1L,
+      ),
+    ])
+    is Some(native_text) else {
     return None
   }
-  parts.push(export_raw)
-  parts.push(catalog)
-  parts.push(manifest)
-  parts.push(exported)
-  parts.push(observation_writer)
-  // prepare_owned_catalog_observation hashes the final UTF-8 observation,
-  // independently of both per-Describe digest passes and declaration seals.
-  parts.push({
-    record_headers: observation_digest.record_headers,
-    reference_slots: observation_digest.reference_slots,
-    scalar_words: observation_digest.scalar_words,
-    owned_utf16_units: observation_digest.owned_utf16_units + 71L,
-    owned_wire_bytes: observation_digest.owned_wire_bytes,
-  })
-  // restoreDeclaration, recoverNamedSalesforceObservation and generate each
-  // JSON.parse the original observation binding in the provider pass.
-  parts.push(observation_parse)
-  parts.push(observation_parse)
-  parts.push(observation_parse)
-  parts.push(export_parse)
-  parts.push(@execution.preparation_collection_units(projections))
-  let native_text : @execution.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: encoded_units.to_int64() +
-    observation_units.to_int64() +
-    binding_units.to_int64() +
-    total_names +
-    2L * (catalog_bytes + member_bytes + manifest_bytes) +
-    Int64::min(export_bytes, limits.max_bytes.to_int64()),
-    owned_wire_bytes: observation_bytes,
+  for
+    part in [export_raw, catalog, manifest, exported, export_parse, native_text] {
+    parts.push(part)
   }
-  parts.push(native_text)
   if fields is Some(_) {
     // StaticDeclaration/RowDeclaration retain strings, metadata and arrays;
     // raw Json forests and writer/hash cursors do not escape the completed
     // callback. The whole export parser remains a conservative upper bound
     // for the returned native JSON graph, including borrowed text backing.
-    for
-      part in [
-        export_parse,
-        observation_parse,
-        @execution.preparation_collection_units(projections),
-        native_text,
-      ] {
+    for part in [export_parse, observation.projection, native_text] {
       retained_parts.push(part)
     }
-    return sf_initialization_closed_capacity(parts, retained_parts)
+    return @execution.preparation_closed_capacity(parts, retained_parts)
   }
-  sf_initialization_capacity(parts)
+  @execution.preparation_retained_capacity(parts)
 }
 
 ///|
@@ -537,24 +413,26 @@ pub fn execution_mapping_construction_capacity(
       6L * 71L
     ) +
     64L * f
-  guard sf_initialization_forest(4L * mapping_nodes) is Some(raw) &&
-    @shape.collection_construction_extent({
-      // RowSource/ExecutionWrite tuples, unique/sort/filter arrays, optional
-      // key/required/omittable paths and exact selected contract attempts.
-      records: 32L + 24L * f,
-      record_references: 64L + 40L * f,
-      record_words: 32L + 24L * f,
-      reference_arrays: 24L,
-      reference_items: 64L + 16L * f + 4L * required,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 2L,
-      map_entries: 2L * f,
-    })
+  guard @execution.preparation_json_forest_units([(mapping_nodes, 4L)])
+    is Some(raw) &&
+    @execution.preparation_layout_units(
+      [
+        // RowSource/ExecutionWrite tuples, unique/sort/filter arrays, optional
+        // key/required/omittable paths and exact selected contract attempts.
+        Records(1L, headers=32L, references=64L, words=32L),
+        Records(f, headers=24L, references=40L, words=24L),
+        ReferenceArrays(1L, arrays=24L, items=64L),
+        ReferenceArrays(f, arrays=0L, items=16L),
+        ReferenceArrays(required, arrays=0L, items=4L),
+        Maps(1L, maps=2L, entries=0L),
+        Maps(f, maps=0L, entries=2L),
+      ],
+      [OwnedText(names, copies=1L), OwnedText(mapping_bytes, copies=2L)],
+    )
     is Some(controls) else {
     return None
   }
-  let parts = [raw, @execution.preparation_collection_units(controls)]
+  let parts = [raw, controls]
   // request identity, ResourceIdentity, target-schema identity, Mapping seal.
   // Text for the three hash-only families is conservative co-retention.
   for
@@ -564,17 +442,17 @@ pub fn execution_mapping_construction_capacity(
       (schema_bytes, schema_nodes),
       (mapping_bytes, mapping_nodes),
     ] {
-    guard sf_initialization_emit(bytes, nodes, limits) is Some(emitted) else {
+    guard @execution.preparation_json_write_and_hash_units(
+        bytes,
+        nodes,
+        limits.max_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Some(emitted) else {
       return None
     }
     parts.push(emitted)
   }
-  parts.push({
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: names + 2L * mapping_bytes,
-    owned_wire_bytes: 0L,
-  })
-  sf_initialization_capacity(parts)
+  @execution.preparation_retained_capacity(parts)
 }

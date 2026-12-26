@@ -6,8 +6,10 @@ const CANONICAL_BASE64_ALPHABET : Bytes = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij
 /// one string without retaining a chain of concatenated strings.
 fn encode_canonical_base64_ascii(bytes : BytesView) -> Bytes? {
   let length = bytes.length()
-  let wire_length = (length.to_int64() + 2L) / 3L * 4L
-  guard wire_length <= 2147483647L else { return None }
+  guard canonical_base64_wire_length(length) is Some(wire_length) &&
+    wire_length <= 2147483647L else {
+    return None
+  }
   let wire = Bytes::makei(wire_length.to_int(), index => {
     let first = index / 4 * 3
     let digit = match index % 4 {

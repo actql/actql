@@ -1,39 +1,4 @@
 ///|
-/// Native UPDATE constructor DATA. Original Mapping/Catalog/input backing,
-/// Host JSON envelopes, physical buffers and permissions remain separate.
-/// Returned immutable material and ended construction scratch have distinct
-/// lifetimes; these quantities neither reserve nor retire either lifetime.
-pub(all) struct RecordUpdateConstructionInventory {
-  retained : @execution.PreparationRepresentationUnits
-  workspace : @execution.PreparationRepresentationUnits
-}
-
-///|
-fn update_construction_empty() -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-fn update_construction_capacity(
-  inventory : RecordUpdateConstructionInventory,
-) -> @execution.ExecutionCapacity? {
-  @execution.preparation_execution_capacity({
-    retained: inventory.retained,
-    workspace: inventory.workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
 /// SAME mapped Value admission as CREATE, followed by the UPDATE proposal.
 /// The shared native admission envelope co-counts CREATE's unused request
 /// writer as workspace only. No synthetic CREATE Mapping is constructed.
@@ -42,7 +7,7 @@ pub fn record_update_proposal_construction_inventory(
   max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if !record_update_mapping_is_original(mapping) {
     return None
   }
@@ -64,7 +29,7 @@ fn record_mutation_proposal_values_inventory(
   max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   guard record_write_admission_construction_inventory(
       original, field_count, max_input_bytes, write, request,
     )
@@ -86,37 +51,26 @@ fn record_mutation_proposal_values_inventory(
   // fit the SAME6H10R5W family. The checked original Value body is held once.
   // Input-decoded String backing, native value document and bare value wire
   // may overlap. Timestamp normalization adds at most39 units per field.
-  guard @shape.collection_construction_extent({
-      records: 8L + 16L * f,
-      record_references: 14L + 26L * f,
-      record_words: 6L + 10L * f,
-      reference_arrays: 4L,
-      reference_items: 4L + 3L * f,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+  guard @execution.preparation_layout_units(
+      [
+        Records(1L, headers=8L, references=14L, words=6L),
+        Records(f, headers=16L, references=26L, words=10L),
+        ReferenceArrays(1L, arrays=4L, items=4L),
+        ReferenceArrays(f, arrays=0L, items=3L),
+      ],
+      [
+        OwnedText(max_input_bytes.to_int64(), copies=1L),
+        OwnedText(write.max_output_bytes.to_int64(), copies=2L),
+        OwnedText(39L, copies=f),
+      ],
+    )
     is Some(output) &&
     @execution.compose_preparation_representation([
       @execution.preparation_collection_units(values),
-      @execution.preparation_collection_units(output),
-      {
-        ..update_construction_empty(),
-        owned_utf16_units: max_input_bytes.to_int64() +
-        2L * write.max_output_bytes.to_int64() +
-        39L * f,
-      },
+      output,
     ])
     is Some(retained) &&
-    @execution.compose_preparation_representation([
-      parser,
-      @execution.preparation_collection_units(native.representation),
-      {
-        ..update_construction_empty(),
-        owned_utf16_units: native.owned_utf16_units,
-      },
-    ])
+    @execution.compose_preparation_representation([parser, native])
     is Some(workspace) else {
     return None
   }
@@ -130,7 +84,7 @@ pub fn record_update_form_construction_inventory(
   mapping : RecordUpdateMapping,
   body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if !record_update_mapping_is_original(mapping) {
     return None
   }
@@ -138,7 +92,7 @@ pub fn record_update_form_construction_inventory(
     is Some(workspace) else {
     return None
   }
-  Some({ retained: update_construction_empty(), workspace, })
+  Some({ retained: @execution.empty_preparation_units(), workspace, })
 }
 
 ///|
@@ -153,7 +107,7 @@ pub fn record_update_target_construction_inventory(
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if !record_update_mapping_is_original(mapping) || pages.max_rows != 1 {
     return None
   }
@@ -175,7 +129,7 @@ fn record_target_before_construction_inventory(
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if !record_target_before_limits_valid(limits) ||
     before_fields.length() == 2147483647 {
     return None
@@ -209,55 +163,58 @@ fn record_target_before_construction_inventory(
   // reader. JSON String escaping costs at most6 units per source unit;
   // timestamp spelling adds at most43 units per value. Names are the original
   // selected metadata. Clamp constructor demand, not its semantic limits.
-  let before_bytes = Int64::min(
-    limits.max_output_bytes.to_int64(),
-    6L * b.to_int64() + 43L * typed + 6L * g.code_units + 128L,
-  ).to_int()
-  guard @decode.admission_construction_inventory(
-      nodes,
-      nodes - 1,
-      nodes,
+  guard @execution.preparation_writer_bound(
+      limits.max_output_bytes,
+      [(typed, 43L), (128L, 1L)],
+      escaped_utf16=[(b.to_int64(), 1L), (g.code_units, 1L)],
+    )
+    is Some(before_bytes) else {
+    return None
+  }
+  guard @execution.preparation_borrowed_json_index_units(
       nodes,
       Int32::min(nodes, pages.max_depth),
+      b.to_int64(),
     )
     is Some(index) &&
-    @source.json_index_borrowed_construction_extent(
-      nodes,
-      nodes - 1,
-      b.to_int64(),
-      keep_spans=true,
-    )
-    is Some(strings) &&
     @contract.object_retained_construction_extent(
       entries.to_int(),
       g.tables + 1,
     )
     is Some(objects) &&
-    @shape.collection_construction_extent({
-      // Page/checked/target/Preview/self and fixed projection records. Raw
-      // records/fields/table rows and their retained child Cursors fit5N
-      // records/12N refs/3N words. Type alternatives below co-count the actual
-      // original contract forest, immutable Value/FrozenArray/field-pair body,
-      // checked cells and their complete row/column arrays.
-      records: 20L + 5L * n + 16L * (3L * f + 1L) + 20L * t + 5L * typed,
-      record_references: 40L +
-      12L * n +
-      24L * (3L * f + 1L) +
-      16L * t +
-      8L * typed,
-      record_words: 20L + 3L * n + 16L * (3L * f + 1L) + 14L * t + 2L * typed,
-      reference_arrays: 8L + 2L * n + typed + 3L * f,
-      reference_items: 8L +
-      4L * n +
-      3L * typed +
-      6L * f +
-      columns.to_int64() +
-      Int32::min(nodes, pages.max_cells).to_int64() * g.max_children.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Page/checked/target/Preview/self and fixed projection records. Raw
+        // records/fields/table rows and their retained child Cursors fit5N
+        // records/12N refs/3N words. Type alternatives below co-count the actual
+        // original contract forest, immutable Value/FrozenArray/field-pair body,
+        // checked cells and their complete row/column arrays.
+        Records(1L, headers=20L + 16L, references=40L + 24L, words=20L + 16L),
+        Records(n, headers=5L, references=12L, words=3L),
+        Records(f, headers=16L * 3L, references=24L * 3L, words=16L * 3L),
+        Records(t, headers=20L, references=16L, words=14L),
+        Records(typed, headers=5L, references=8L, words=2L),
+        ReferenceArrays(1L, arrays=8L, items=8L),
+        ReferenceArrays(n, arrays=2L, items=4L),
+        ReferenceArrays(typed, arrays=1L, items=3L),
+        ReferenceArrays(f, arrays=3L, items=6L),
+        ReferenceArrays(columns.to_int64(), arrays=0L, items=1L),
+        ReferenceArrays(
+          Int32::min(nodes, pages.max_cells).to_int64(),
+          arrays=0L,
+          items=g.max_children.to_int64(),
+        ),
+      ],
+      [
+        // Decimal normalization may own the full source text. Keep timestamp
+        // spelling, the response digest and version CID with the before value.
+        OwnedText(b.to_int64(), copies=1L),
+        OwnedText(43L, copies=typed),
+        OwnedText(before_bytes.to_int64(), copies=1L),
+        OwnedText(64L, copies=1L),
+        OwnedText(71L, copies=1L),
+      ],
+    )
     is Some(output) &&
     @execution.preparation_json_writer_units(
       before_bytes,
@@ -265,38 +222,23 @@ fn record_target_before_construction_inventory(
       limits.max_output_depth,
     )
     is Some(writer) &&
-    @encode.hash_writer_live_key_inventory(0, 1) is Some(hash) else {
-    return None
-  }
-  guard @execution.compose_preparation_representation([
+    @execution.preparation_hash_writer_units(0, 1) is Some(hash) &&
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=24L, references=48L, words=24L),
+        Records(columns.to_int64(), headers=0L, references=4L, words=0L),
+      ],
+      [],
+      base=hash,
+    )
+    is Some(checks) &&
+    @execution.compose_preparation_representation([
       @execution.preparation_collection_units(objects),
-      @execution.preparation_collection_units(output),
-      {
-        record_headers: index.indexed.record_headers + strings.record_headers,
-        reference_slots: index.indexed.reference_slots + strings.reference_slots,
-        scalar_words: index.indexed.scalar_words + strings.scalar_words,
-        // Decimal coefficient normalization can own one additional complete
-        // source-text bound. Native response SHA64 and version CID71 remain.
-        owned_utf16_units: strings.owned_utf16_units +
-        b.to_int64() +
-        43L * typed +
-        before_bytes.to_int64() +
-        135L,
-        owned_wire_bytes: 0L,
-      },
+      output,
+      index,
     ])
     is Some(retained) &&
-    @execution.compose_preparation_representation([
-      page,
-      writer,
-      {
-        record_headers: hash.record_headers + 24L,
-        reference_slots: hash.reference_slots + 48L + 4L * columns.to_int64(),
-        scalar_words: hash.scalar_words + 24L,
-        owned_utf16_units: hash.owned_utf16_units,
-        owned_wire_bytes: hash.owned_wire_bytes,
-      },
-    ])
+    @execution.compose_preparation_representation([page, writer, checks])
     is Some(workspace) else {
     return None
   }
@@ -310,7 +252,7 @@ fn record_target_before_construction_inventory(
 pub fn record_update_finalization_construction_inventory(
   mapping : RecordUpdateMapping,
   limits : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if !record_update_mapping_is_original(mapping) ||
     !record_target_before_limits_valid(limits) ||
     limits.max_records != 1 {
@@ -326,7 +268,7 @@ pub fn record_update_finalization_construction_inventory(
 fn record_update_request_construction_inventory(
   field_count : Int32,
   limits : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   let f = field_count.to_int64()
   guard @execution.preparation_json_writer_units(
       limits.max_output_bytes,
@@ -334,17 +276,12 @@ fn record_update_request_construction_inventory(
       limits.max_output_depth,
     )
     is Some(writer) &&
-    @shape.collection_construction_extent({
-      records: 32L + 6L * f,
-      record_references: 64L + 12L * f,
-      record_words: 32L + 4L * f,
-      reference_arrays: 12L,
-      reference_items: 12L + 4L * f,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @shape.collection_layout_extent([
+      Records(1L, headers=32L, references=64L, words=32L),
+      Records(f, headers=6L, references=12L, words=4L),
+      ReferenceArrays(1L, arrays=12L, items=12L),
+      ReferenceArrays(f, arrays=0L, items=4L),
+    ])
     is Some(checks) &&
     @execution.compose_preparation_representation([
       writer,
@@ -378,7 +315,7 @@ pub fn record_update_proposal_construction_capacity(
     is Some(inventory) else {
     return None
   }
-  update_construction_capacity(inventory)
+  @execution.preparation_storage_capacity(inventory)
 }
 
 ///|
@@ -391,7 +328,7 @@ pub fn record_update_form_construction_capacity(
     is Some(inventory) else {
     return None
   }
-  update_construction_capacity(inventory)
+  @execution.preparation_storage_capacity(inventory)
 }
 
 ///|
@@ -408,7 +345,7 @@ pub fn record_update_target_construction_capacity(
     is Some(inventory) else {
     return None
   }
-  update_construction_capacity(inventory)
+  @execution.preparation_storage_capacity(inventory)
 }
 
 ///|
@@ -420,7 +357,7 @@ pub fn record_update_finalization_construction_capacity(
     is Some(inventory) else {
     return None
   }
-  update_construction_capacity(inventory)
+  @execution.preparation_storage_capacity(inventory)
 }
 
 ///|
@@ -432,7 +369,7 @@ pub fn record_update_response_construction_inventory(
   mapping : RecordUpdateMapping,
   body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if !record_update_mapping_is_original(mapping) {
     return None
   }
@@ -450,7 +387,7 @@ fn record_mutation_response_construction_inventory(
   body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
   keyed : Bool,
-) -> RecordUpdateConstructionInventory? {
+) -> @execution.PreparationStorage? {
   if body_bytes < 0 ||
     !record_target_before_limits_valid(limits) ||
     limits.max_records != 1 ||
@@ -461,37 +398,33 @@ fn record_mutation_response_construction_inventory(
   let nodes = Int32::min(b, limits.max_output_nodes)
   let depth = Int32::min(nodes, limits.max_output_depth)
   let extra = if keyed { 1L } else { 0L }
-  let outcome_bytes = Int64::min(
-    limits.max_output_bytes.to_int64(),
-    6L * Int32::min(b, limits.max_identity_bytes).to_int64() +
-    128L +
-    32L * extra,
-  ).to_int()
+  guard @execution.preparation_writer_bound(
+      limits.max_output_bytes,
+      [(128L, 1L), (extra, 32L)],
+      escaped_utf16=[(Int32::min(b, limits.max_identity_bytes).to_int64(), 1L)],
+    )
+    is Some(outcome_bytes) else {
+    return None
+  }
+  let child = @decode.indexed_child_construction_extent()
   guard @execution.preparation_indexed_json_parse_units(b, nodes, depth, false)
     is Some(parser) &&
     @decode.closed_object_field_construction_extent(Some(nodes), 2, 0L)
     is Some(closed) &&
     @decode.issue_construction_extent(depth) is Some(issue) &&
-    @shape.scale_collection_construction_extent(
-      @decode.indexed_child_construction_extent(),
-      6L + 4L * extra,
-    )
-    is Some(children) &&
-    @shape.collection_construction_extent({
+    @shape.collection_layout_extent([
+      Instances(1L, child, copies=6L),
+      Instances(extra, child, copies=4L),
       // Root and row closed views, exact scalar/identity comparison Results,
       // one-record acknowledgement, SHA/output wrappers and DATA predicates.
       // Keyed upsert adds its response/branch/outcome wrappers, and the
       // create codec can hold the separate singleton ID and revision arrays.
-      records: 48L + 16L * extra,
-      record_references: 80L + 28L * extra,
-      record_words: 48L + 12L * extra,
-      reference_arrays: 12L + 2L * extra,
-      reference_items: 12L + 4L * field_count.to_int64() + 2L * extra,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+      Records(1L, headers=48L, references=80L, words=48L),
+      Records(extra, headers=16L, references=28L, words=12L),
+      ReferenceArrays(1L, arrays=12L, items=12L),
+      ReferenceArrays(extra, arrays=2L, items=2L),
+      ReferenceArrays(field_count.to_int64(), arrays=0L, items=4L),
+    ])
     is Some(controls) &&
     @execution.preparation_json_writer_units(
       outcome_bytes,
@@ -499,36 +432,32 @@ fn record_mutation_response_construction_inventory(
       limits.max_output_depth,
     )
     is Some(writer) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
     @execution.compose_preparation_representation([
       parser,
       writer,
       @execution.preparation_collection_units(closed),
       @execution.preparation_collection_units(closed),
-      @execution.preparation_collection_units(children),
       @execution.preparation_collection_units(issue),
       @execution.preparation_collection_units(controls),
-      {
-        record_headers: hash.record_headers,
-        reference_slots: hash.reference_slots,
-        scalar_words: hash.scalar_words,
-        owned_utf16_units: hash.owned_utf16_units,
-        owned_wire_bytes: hash.owned_wire_bytes,
-      },
+      hash,
     ])
-    is Some(workspace) else {
+    is Some(workspace) &&
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=16L, references=24L, words=16L),
+        Records(extra, headers=6L, references=12L, words=4L),
+      ],
+      [
+        OwnedText(b.to_int64(), copies=1L),
+        OwnedText(outcome_bytes.to_int64(), copies=1L),
+        OwnedText(64L, copies=1L),
+      ],
+    )
+    is Some(retained) else {
     return None
   }
-  Some({
-    retained: {
-      record_headers: 16L + 6L * extra,
-      reference_slots: 24L + 12L * extra,
-      scalar_words: 16L + 4L * extra,
-      owned_utf16_units: b.to_int64() + outcome_bytes.to_int64() + 64L,
-      owned_wire_bytes: 0L,
-    },
-    workspace,
-  })
+  Some({ retained, workspace, })
 }
 
 ///|
@@ -543,5 +472,5 @@ pub fn record_update_response_construction_capacity(
     is Some(inventory) else {
     return None
   }
-  update_construction_capacity(inventory)
+  @execution.preparation_storage_capacity(inventory)
 }

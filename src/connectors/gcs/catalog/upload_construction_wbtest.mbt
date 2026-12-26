@@ -9,9 +9,10 @@ test "GCS declaration construction quote funds actual extension and original col
   let retained = @execution.execution_capacity_retained_bytes(capacity)
   assert_true(retained < peak)
   // Preserve the prior complete prefix; the escaped graph is additional.
-  let old_peak = upload_peak_capacity(
-    upload_catalog_peak_inventory(original, 7, limits).unwrap(),
-  ).unwrap()
+  let old_peak = @execution.preparation_storage_capacity({
+    retained: upload_catalog_peak_inventory(original, 7, limits).unwrap(),
+    workspace: @execution.empty_preparation_units(),
+  }).unwrap()
   assert_true(peak >= @execution.execution_capacity_execution_bytes(old_peak))
   assert_true(peak >= 2107777L)
   let ledger = @resources.create_ledger({
@@ -43,9 +44,10 @@ test "GCS declaration construction quote funds actual extension and original col
   // Mapping must retain the complete extension prefix for THIS declared input.
   // Its parser uses the shared active-map owner, so a historical all-object
   // byte floor is not an independent bound on the current constructor.
-  let mapping_prefix = upload_peak_capacity(
-    upload_catalog_peak_inventory(declared_wire, 7, limits).unwrap(),
-  ).unwrap()
+  let mapping_prefix = @execution.preparation_storage_capacity({
+    retained: upload_catalog_peak_inventory(declared_wire, 7, limits).unwrap(),
+    workspace: @execution.empty_preparation_units(),
+  }).unwrap()
   assert_true(
     mapping_peak >=
     @execution.execution_capacity_execution_bytes(mapping_prefix),

@@ -48,7 +48,7 @@ test "Observed property projection counts objects while full JSON admission coun
   assert_true(
     execution < @execution.execution_capacity_execution_bytes(previous_bound),
   )
-  let parsed = property_response_observed_construction(
+  let parsed = @execution.preparation_observed_json_units(
     geometry,
     Int32::min(geometry.node_upper, limits.max_nodes),
     Int32::min(geometry.depth_upper, limits.max_depth),
@@ -170,13 +170,13 @@ test "Observed Catalog retention bounds returned objects and keeps complete sour
   }
   // Current diagnostic exposes only sizing scalars; no retained provider body
   // or business state is used. Full text and all other quantities are unchanged.
-  let full = property_catalog_retained_units(361489, 9, limits)
+  let full = property_catalog_retained_units(361489, 9, limits).unwrap()
   let selected = property_catalog_retained_units(
     361489,
     9,
     limits,
     object_bound=3031,
-  )
+  ).unwrap()
   assert_eq(selected.owned_utf16_units, full.owned_utf16_units)
   assert_eq(selected.owned_wire_bytes, full.owned_wire_bytes)
   assert_eq(
@@ -194,7 +194,7 @@ test "Observed Catalog retention bounds returned objects and keeps complete sour
     9,
     limits,
     object_bound=geometry.objects,
-  )
+  ).unwrap()
   let output = consume_property_response_source(source, "/properties", body).unwrap()
   assert_eq(output.properties.length(), 1)
   assert_eq(output.properties[0].options, ["one", "two"])

@@ -77,31 +77,51 @@ fn KintoneInstalledMutationOriginal::mutation_capacity(
         ),
       )
   }
+  guard @admitted.canonical_base64_wire_length(bytes) is Some(encoded_units) else {
+    return None
+  }
   let recovery_units = Int64::min(
     kintone_mutation_recovery_bytes.to_int64(),
-    4L * ((bytes.to_int64() + 2L) / 3L),
+    encoded_units,
   )
   // The borrowed provider bytes are already charged to the Host. This quote
   // covers the Base64 representation, copies during restore, and row CIDs.
-  guard @execution.preparation_representation_cost({
-      record_headers: 24L,
-      reference_slots: 80L,
-      scalar_words: 16L,
-      owned_utf16_units: 2L * recovery_units + 8L * input.to_int64() + 512L,
-      owned_wire_bytes: bytes.to_int64() + input.to_int64(),
-    })
-    is Some(workspace) &&
-    @execution.execution_capacity(2L * recovery_units + 512L, workspace)
+  guard @execution.preparation_layout_units(
+      [Records(1L, headers=24L, references=80L, words=16L)],
+      [
+        OwnedText(recovery_units, copies=2L),
+        OwnedText(input.to_int64(), copies=8L),
+        OwnedText(512L, copies=1L),
+        OwnedWire(bytes.to_int64(), copies=1L),
+        OwnedWire(input.to_int64(), copies=1L),
+      ],
+    )
+    is Some(recovery) &&
+    @execution.preparation_closed_capacity(
+      [recovery],
+      [
+        {
+          ..@execution.empty_preparation_units(),
+          owned_utf16_units: recovery_units,
+        },
+      ],
+      retained_bytes=512L,
+    )
     is Some(wire) &&
-    @execution.preparation_representation_cost({
-      record_headers: 16L,
-      reference_slots: 48L,
-      scalar_words: 16L,
-      owned_utf16_units: 6L * input.to_int64() + 512L,
-      owned_wire_bytes: input.to_int64(),
-    })
-    is Some(correlation_workspace) &&
-    @execution.execution_capacity(512L, correlation_workspace)
+    @execution.preparation_layout_units(
+      [Records(1L, headers=16L, references=48L, words=16L)],
+      [
+        OwnedText(input.to_int64(), copies=6L),
+        OwnedText(512L, copies=1L),
+        OwnedWire(input.to_int64(), copies=1L),
+      ],
+    )
+    is Some(request_ids) &&
+    @execution.preparation_closed_capacity(
+      [request_ids],
+      [],
+      retained_bytes=512L,
+    )
     is Some(correlation) &&
     form is Some(form) &&
     propose is Some(propose) &&

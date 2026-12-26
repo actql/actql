@@ -301,3 +301,24 @@ test "unboxed preparation arithmetic preserves the exact refusal boundary" {
     )
   }
 }
+
+///|
+test "an absent layout dimension cannot clear a failed count" {
+  let limit = 9223372036854775807L
+  for
+    (total, n, copies, expected) in [
+      (limit, limit, 0L, limit),
+      (limit - 6L, 3L, 2L, limit),
+      (limit - 5L, 3L, 2L, -1L),
+      (-1L, 0L, 0L, -1L),
+      (0L, -1L, 0L, -1L),
+      (0L, 0L, -1L, -1L),
+    ] {
+    assert_eq(
+      @capacity_arithmetic.checked_nonnegative_add_scaled_value(
+        total, n, copies,
+      ),
+      expected,
+    )
+  }
+}

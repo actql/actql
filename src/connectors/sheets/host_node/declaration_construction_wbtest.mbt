@@ -384,7 +384,7 @@ test "range recovery does not normalize the whole encoded Preview forest" {
   // The original recovery entry is bounded before configuration NFC; only
   // that material enters normalization. Keep every other forest inventory.
   let forest = @canonical.nfc_lf_construction_extent(7004171).unwrap()
-  let unrelated = @sheets_host.sheets_constructor_capacity([
+  let unrelated = @execution.preparation_retained_capacity([
     {
       record_headers: forest.record_headers,
       reference_slots: forest.reference_slots,
@@ -432,7 +432,7 @@ fn recovery_guard_test_metadata(
 ///|
 fn recovery_guard_test_nfc(bytes : Int32) -> @execution.ExecutionCapacity {
   let original = @canonical.nfc_lf_construction_extent(bytes).unwrap()
-  @sheets_host.sheets_constructor_capacity([
+  @execution.preparation_retained_capacity([
     {
       record_headers: original.record_headers,
       reference_slots: original.reference_slots,
@@ -485,9 +485,14 @@ test "clear recovery keeps its distinct original normalization envelope" {
 test "range native input decoders do not retain impossible container populations" {
   // Necessary lower slice of the actual range fixed quote: binding300000,
   // at least100000 nodes and depth32. No policy ceiling is changed here.
-  let one = @sheets_host.sheets_range_parsed_construction(300000, 100000, 32).unwrap()
+  let one = @execution.preparation_json_input_units(
+    300000,
+    100000,
+    32,
+    SourceLiteral,
+  ).unwrap()
   let normalized = recovery_guard_test_nfc(300000)
-  let inputs = @sheets_host.sheets_constructor_capacity([one, one]).unwrap()
+  let inputs = @execution.preparation_retained_capacity([one, one]).unwrap()
   let slice = @execution.add_execution_capacity(inputs, normalized).unwrap()
   let original = @client_host.client_local_preparation_initial_limits(
     @client_host.client_local_resource_policy(),
@@ -537,10 +542,15 @@ test "range capture quotes the actual incoming recovery limits independently fro
 ///|
 test "range acknowledgement does not construct a target metadata map for every response node" {
   let actual = @sheets_host.sheets_range_response_capacity(2000000, 200000, 32).unwrap()
-  let input = @sheets_host.sheets_decoded_construction(2000000, 200000, 32).unwrap()
+  let input = @execution.preparation_json_input_units(
+    2000000,
+    200000,
+    32,
+    PreservingAdmission,
+  ).unwrap()
   let target = @sheets_host.sheets_target_projection_construction(200000, 32).unwrap()
-  let writer = @sheets_host.sheets_writer_units(64, 3, 1).unwrap()
-  let distinct_target = @sheets_host.sheets_constructor_capacity([
+  let writer = @execution.preparation_json_writer_units(64, 3, 1).unwrap()
+  let distinct_target = @execution.preparation_retained_capacity([
     input, target, writer,
   ]).unwrap()
   assert_true(
@@ -806,79 +816,99 @@ fn previous_clear_capture_profile(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
-  guard @sheets_host.sheets_range_parsed_construction(b, n, recovery_depth)
+  guard @execution.preparation_json_input_units(
+      b,
+      n,
+      recovery_depth,
+      SourceLiteral,
+    )
     is Some(input) &&
-    @sheets_host.sheets_range_json_inventory(b, n) is Some(native_build) &&
-    @sheets_host.sheets_range_json_retained_inventory(b, n) is Some(native) &&
-    @sheets_host.sheets_range_native_parse_text(b, n, recovery_depth)
+    @execution.preparation_native_json_units(b, n, GrowingJson)
+    is Some(native_build) &&
+    @execution.preparation_native_json_units(b, n, RetainedJson) is Some(native) &&
+    @execution.preparation_json_input_units(
+      b,
+      n,
+      recovery_depth,
+      NativeParseText,
+    )
     is Some(native_text) &&
     (if clear {
-      @sheets_host.sheets_range_parsed_construction(
-        entry_bytes, entry_nodes, recovery_depth,
+      @execution.preparation_json_input_units(
+        entry_bytes,
+        entry_nodes,
+        recovery_depth,
+        SourceLiteral,
       )
     } else {
       Some(zero)
     })
     is Some(entry_input) &&
     (if clear {
-      @sheets_host.sheets_range_json_inventory(entry_bytes, entry_nodes)
+      @execution.preparation_native_json_units(
+        entry_bytes,
+        entry_nodes,
+        GrowingJson,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_build) &&
     (if clear {
-      @sheets_host.sheets_range_json_retained_inventory(
-        entry_bytes, entry_nodes,
+      @execution.preparation_native_json_units(
+        entry_bytes,
+        entry_nodes,
+        RetainedJson,
       )
     } else {
       Some(zero)
     })
     is Some(entry) &&
     (if clear {
-      @sheets_host.sheets_range_native_parse_text(
-        entry_bytes, entry_nodes, recovery_depth,
+      @execution.preparation_json_input_units(
+        entry_bytes,
+        entry_nodes,
+        recovery_depth,
+        NativeParseText,
       )
     } else {
       Some(zero)
     })
     is Some(entry_text) &&
-    @sheets_host.sheets_writer_units(
+    @execution.preparation_json_writer_units(
       recovery_bytes,
       metadata_nodes + 4,
       recovery_depth,
     )
     is Some(writer) &&
-    @sheets_host.sheets_range_normalization_construction(
-      cold_normalization_bytes,
-    )
-    is Some(normalization) &&
-    @canonical.nfc_lf_construction_extent(cold_normalization_bytes)
-    is Some(normalized_text) &&
-    @sheets_host.sheets_range_parsed_construction(
+    @execution.preparation_normalization_units(cold_normalization_bytes)
+    is Some((normalization, normalized_text_units)) &&
+    @execution.preparation_json_input_units(
       binding_bytes,
       metadata_nodes,
       metadata.limits.max_depth,
+      SourceLiteral,
     )
     is Some(metadata_input) &&
-    @sheets_host.sheets_range_json_inventory(binding_bytes, metadata_nodes)
+    @execution.preparation_native_json_units(
+      binding_bytes,
+      metadata_nodes,
+      GrowingJson,
+    )
     is Some(metadata_native) &&
-    @sheets_host.sheets_range_canonical_construction(
+    @execution.preparation_canonical_json_units(
       metadata_nodes,
       metadata.limits.max_depth,
     )
     is Some(metadata_canonical) &&
-    @sheets_host.sheets_writer_units(
+    @execution.preparation_json_writer_units(
       binding_bytes,
       metadata_nodes + 4,
       metadata.limits.max_depth,
     )
     is Some(metadata_writer) &&
-    @sheets_host.sheets_range_normalization_construction(
-      fresh_normalization_bytes,
-    )
-    is Some(metadata_normalization) &&
-    @canonical.nfc_lf_construction_extent(fresh_normalization_bytes)
-    is Some(metadata_text) &&
+    @execution.preparation_normalization_units(fresh_normalization_bytes)
+    is Some((metadata_normalization, metadata_text_units)) &&
     @shape.collection_construction_extent({
       // Entry object/Strings and return holder; Native+Host outer/inner
       // request arrays and currents survive only through actual retirement.
@@ -894,7 +924,7 @@ fn previous_clear_capture_profile(
     })
     is Some(output) &&
     @execution.compose_preparation_representation([
-      @sheets_host.sheets_collection_units(output),
+      @execution.preparation_collection_units(output),
       { ..zero, owned_utf16_units: binding_bytes.to_int64() + 128L, },
     ])
     is Some(retained) else {
@@ -945,7 +975,7 @@ fn previous_clear_capture_profile(
       normalized,
       metadata_canonical,
       writer,
-      { ..zero, owned_utf16_units: normalized_text.max_output_utf16_units, },
+      { ..zero, owned_utf16_units: normalized_text_units, },
     ])
     is Some(canonical_peak) &&
     @execution.compose_preparation_representation([
@@ -966,13 +996,20 @@ fn previous_clear_capture_profile(
       metadata_normalized,
       metadata_canonical,
       metadata_writer,
-      { ..zero, owned_utf16_units: metadata_text.max_output_utf16_units, },
+      { ..zero, owned_utf16_units: metadata_text_units, },
     ])
     is Some(metadata_canonical_peak) &&
-    @sheets_host.sheets_range_capture_phase_capacity(retained, [
-      parse_peak, native_parse_peak, entry_peak, entry_native_peak, normalize_peak,
-      canonical_peak, expected_peak, metadata_parse_peak, metadata_normalize_peak,
-      metadata_canonical_peak,
+    @execution.preparation_phase_capacity(retained, [
+      [parse_peak],
+      [native_parse_peak],
+      [entry_peak],
+      [entry_native_peak],
+      [normalize_peak],
+      [canonical_peak],
+      [expected_peak],
+      [metadata_parse_peak],
+      [metadata_normalize_peak],
+      [metadata_canonical_peak],
     ])
     is Some(fixed) &&
     @sheets_host.sheets_range_request_capacity(
@@ -991,8 +1028,8 @@ fn previous_clear_capture_profile(
       map_entries: 0L,
     })
     is Some(row_slots) &&
-    @sheets_host.sheets_constructor_capacity([
-      @sheets_host.sheets_collection_units(row_slots),
+    @execution.preparation_retained_capacity([
+      @execution.preparation_collection_units(row_slots),
     ])
     is Some(row_slots) &&
     @execution.add_execution_capacity(row, row_slots) is Some(row) else {
@@ -1012,9 +1049,10 @@ fn previous_clear_capture_profile(
   let row = if clear {
     row
   } else {
-    @sheets_host.sheets_range_cofund_recovery_row(fixed, canonical_peak, row)
+    @execution.preparation_cofunded_capacity(fixed, canonical_peak, row)
   }
-  guard @sheets_host.sheets_range_effect_id_capacity() is Some(effect_id) else {
+  guard @execution.preparation_normalization_growth_capacity()
+    is Some(effect_id) else {
     return None
   }
   Some([fixed, row, effect_id])

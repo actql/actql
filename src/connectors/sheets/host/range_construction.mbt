@@ -1,117 +1,4 @@
 ///|
-// range_parse retains no decoder Cursor. Its original Source parser supplies
-// the bounded grammar/key/text proof before the native Json constructor.
-pub fn sheets_range_parsed_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @installed_effect.json_literal_construction_extent(bytes, nodes, depth)
-    is Some(original) else {
-    return None
-  }
-  Some({
-    record_headers: original.record_headers,
-    reference_slots: original.reference_slots,
-    scalar_words: original.scalar_words,
-    owned_utf16_units: original.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-// Native Json trees, their canonical projection and the original indexed
-// Source are distinct constructors. Reuse the shared representation units;
-// no byte tariff, Resource, admission or physical authority is defined here.
-pub fn sheets_range_json_inventory(
-  bytes : Int32,
-  nodes : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  if bytes < 0 || nodes < 0 {
-    return None
-  }
-  let n = nodes.to_int64()
-  guard @shape.collection_construction_extent({
-      records: n,
-      record_references: n,
-      record_words: n,
-      reference_arrays: n,
-      reference_items: n,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: n,
-      map_entries: n,
-    })
-    is Some(shape) else {
-    return None
-  }
-  Some({
-    record_headers: shape.record_headers,
-    reference_slots: shape.reference_slots,
-    scalar_words: shape.scalar_words,
-    owned_utf16_units: bytes.to_int64(),
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-// A completed native Json owns current Array/Map storage, not every retired
-// growth buffer. The existing richer Source-tree envelope also includes key
-// Strings, Spans, field/value records and container construction slack. Under
-// the pinned builtin Array/linked-Map rules it dominates the native returned
-// tree component by component (including Number repr/Some and key headers).
-// Use that SAME owned bound; this is not a native parser/engine heap estimate.
-pub fn sheets_range_json_retained_inventory(
-  bytes : Int32,
-  nodes : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  if bytes < 0 || nodes < 1 {
-    return None
-  }
-  guard @installed_effect.json_tree_retained_construction_extent(
-      nodes,
-      nodes - 1,
-      nodes,
-      0,
-      bytes.to_int64(),
-    )
-    is Some(tree) else {
-    return None
-  }
-  Some({
-    record_headers: tree.record_headers,
-    reference_slots: tree.reference_slots,
-    scalar_words: tree.scalar_words,
-    owned_utf16_units: tree.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-// The pinned core/json parser uses the SAME builtin String builder and
-// retains numeric repr text. Keep the Source literal owner's complete text
-// envelope additionally to the original native tree constructor. Its other
-// allocated context/token controls fit that constructor's all-node envelope;
-// recursive engine stack is the existing backend baseline, not a new grant.
-pub fn sheets_range_native_parse_text(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @installed_effect.json_literal_construction_extent(bytes, nodes, depth)
-    is Some(literal) else {
-    return None
-  }
-  Some({
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: literal.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 // The Source keeps this original binding beyond every individual Run. Back
 // the reference, configuration String/bytes, native parse/canonical copies,
 // checked Column vector and the actual retained binding before construction.
@@ -132,50 +19,58 @@ pub fn sheets_range_installation_construction_capacity(
       origin_bytes, spreadsheet_bytes,
     )
     is Some(target) &&
-    sheets_range_parsed_construction(configuration_bytes, 10 + 4 * columns, 32)
+    @installed_effect.preparation_json_input_units(
+      configuration_bytes,
+      10 + 4 * columns,
+      32,
+      SourceLiteral,
+    )
     is Some(configuration) &&
-    sheets_range_parsed_construction(
+    @installed_effect.preparation_json_input_units(
+      target.reference_bytes,
+      target.reference_nodes,
+      32,
+      SourceLiteral,
+    )
+    is Some(target_input) &&
+    @installed_effect.preparation_native_json_units(
+      configuration_bytes,
+      10 + 4 * columns,
+      GrowingJson,
+    )
+    is Some(configuration_json) &&
+    @installed_effect.preparation_native_json_units(
+      target.reference_bytes,
+      target.reference_nodes,
+      GrowingJson,
+    )
+    is Some(target_json) &&
+    @installed_effect.preparation_json_writer_units(
       target.reference_bytes,
       target.reference_nodes,
       32,
     )
-    is Some(target_input) &&
-    sheets_range_json_inventory(configuration_bytes, 10 + 4 * columns)
-    is Some(configuration_json) &&
-    sheets_range_json_inventory(target.reference_bytes, target.reference_nodes)
-    is Some(target_json) &&
-    sheets_writer_units(target.reference_bytes, target.reference_nodes, 32)
     is Some(writer) &&
-    @shape.collection_construction_extent({
-      records: columns.to_int64() + 2L,
-      // The same admitted binding now retains its original native target.
-      record_references: columns.to_int64() + 11L,
-      record_words: 2L * columns.to_int64() + 4L,
-      reference_arrays: 1L,
-      reference_items: columns.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @installed_effect.preparation_layout_units(
+      [
+        // The admitted binding retains its original native target.
+        Records(1L, headers=4L, references=6L, words=0L),
+        Records(1L, headers=2L, references=11L, words=4L),
+        Records(columns.to_int64(), headers=1L, references=1L, words=2L),
+        ReferenceArrays(1L, arrays=1L, items=0L),
+        ReferenceArrays(columns.to_int64(), arrays=0L, items=1L),
+      ],
+      [
+        OwnedText(configuration_bytes.to_int64(), copies=1L),
+        OwnedText(target.reference_bytes.to_int64(), copies=2L),
+        OwnedWire(configuration_bytes.to_int64(), copies=1L),
+        OwnedWire(target.reference_bytes.to_int64(), copies=1L),
+      ],
+    )
     is Some(binding) &&
-    sheets_constructor_capacity([
-      configuration,
-      configuration_json,
-      target_input,
-      target_json,
-      target_json,
-      writer,
-      sheets_collection_units(binding),
-      {
-        record_headers: 4L,
-        reference_slots: 6L,
-        scalar_words: 0L,
-        owned_utf16_units: configuration_bytes.to_int64() +
-        2L * target.reference_bytes.to_int64(),
-        owned_wire_bytes: configuration_bytes.to_int64() +
-        target.reference_bytes.to_int64(),
-      },
+    @installed_effect.preparation_retained_capacity([
+      configuration, configuration_json, target_input, target_json, target_json,
+      writer, binding,
     ])
     is Some(bound) else {
     return None
@@ -213,18 +108,16 @@ fn sheets_range_request_profile(
   // Fixed request/failure envelope syntax, two decimal coordinates and the
   // request CID fit within1024 ASCII units; original variable text remains
   // separate below. This is a constructor bound, not a new input limit.
-  let facts_bytes = 6L *
-    (
-      b.to_int64() +
-      metadata.target_units.to_int64() +
-      metadata.origin_units.to_int64() +
-      metadata.spreadsheet_units.to_int64()
-    ) +
-    1024L
-  let facts_nodes = n.to_int64() + metadata.target_units.to_int64() + 16L
-  if target_bytes > 2147483647L ||
-    facts_bytes > 2147483647L ||
-    facts_nodes > 2147483647L {
+  guard sheets_range_facts_bytes(metadata, b) is Some(facts_bytes) &&
+    @installed_effect.preparation_count([
+      (n.to_int64(), 1L),
+      (metadata.target_units.to_int64(), 1L),
+      (16L, 1L),
+    ])
+    is Some(facts_nodes) &&
+    target_bytes <= 2147483647L &&
+    facts_bytes <= 2147483647L &&
+    facts_nodes <= 2147483647L else {
     return None
   }
   // A successful update has exactly the declared rectangle and scalar cells.
@@ -234,42 +127,56 @@ fn sheets_range_request_profile(
   let returned_nodes = Int64::min(n.to_int64(), output.body_nodes.to_int64()) +
     metadata.target_units.to_int64() +
     16L
-  let request_controls : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: 3L,
-    reference_slots: if clear {
-      14L
-    } else {
-      15L
-    },
-    scalar_words: 4L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  guard sheets_range_parsed_construction(b, n, d) is Some(input) &&
-    sheets_range_parsed_construction(
+  guard @installed_effect.preparation_json_input_units(b, n, d, SourceLiteral)
+    is Some(input) &&
+    @installed_effect.preparation_json_input_units(
       Int32::min(target_bytes.to_int(), metadata.limits.max_bytes),
       Int32::min(n, metadata.limits.max_nodes),
       metadata.limits.max_depth,
+      SourceLiteral,
     )
     is Some(target) &&
-    sheets_decoded_construction(
+    @installed_effect.preparation_json_input_units(
       Int32::min(output.body_bytes, metadata.limits.max_bytes),
       Int32::min(output.body_nodes, metadata.limits.max_nodes),
       output.body_depth,
+      PreservingAdmission,
     )
     is Some(validation) &&
-    sheets_range_json_inventory(b, n) is Some(native_input) &&
-    sheets_range_json_inventory(facts_bytes.to_int(), returned_nodes.to_int())
+    @installed_effect.preparation_native_json_units(b, n, GrowingJson)
+    is Some(native_input) &&
+    @installed_effect.preparation_native_json_units(
+      facts_bytes.to_int(),
+      returned_nodes.to_int(),
+      GrowingJson,
+    )
     is Some(native_output) &&
-    sheets_range_json_inventory(target_bytes.to_int(), n) is Some(native_target) &&
-    sheets_range_canonical_construction(n, metadata.limits.max_depth)
+    @installed_effect.preparation_native_json_units(
+      target_bytes.to_int(),
+      n,
+      GrowingJson,
+    )
+    is Some(native_target) &&
+    @installed_effect.preparation_canonical_json_units(
+      n,
+      metadata.limits.max_depth,
+    )
     is Some(target_canonical) &&
-    sheets_writer_units(target_bytes.to_int(), n, metadata.limits.max_depth)
+    @installed_effect.preparation_json_writer_units(
+      target_bytes.to_int(),
+      n,
+      metadata.limits.max_depth,
+    )
     is Some(target_writer) &&
-    sheets_range_canonical_construction(n, d) is Some(value_canonical) &&
-    sheets_writer_units(output.body_bytes, output.body_nodes, output.body_depth)
+    @installed_effect.preparation_canonical_json_units(n, d)
+    is Some(value_canonical) &&
+    @installed_effect.preparation_json_writer_units(
+      output.body_bytes,
+      output.body_nodes,
+      output.body_depth,
+    )
     is Some(body_writer) &&
-    sheets_writer_units(
+    @installed_effect.preparation_json_writer_units(
       facts_bytes.to_int(),
       facts_nodes.to_int(),
       metadata.limits.max_depth,
@@ -281,14 +188,11 @@ fn sheets_range_request_profile(
   // the original binding and one validated UUID. The full arbitrary input
   // bound above still backs every pre-refusal parser and failed constructor.
   let output_bytes = if clear {
-    6L *
-    (
-      metadata.target_units.to_int64() +
-      metadata.origin_units.to_int64() +
-      metadata.spreadsheet_units.to_int64() +
-      @catalog.clear_marker_text_units().to_int64()
-    ) +
-    1024L
+    guard sheets_range_facts_bytes(metadata, @catalog.clear_marker_text_units())
+      is Some(bytes) else {
+      return None
+    }
+    bytes
   } else {
     facts_bytes
   }
@@ -300,86 +204,97 @@ fn sheets_range_request_profile(
     max_nodes: Int64::min(returned_nodes, metadata.limits.max_nodes.to_int64()).to_int(),
     max_depth: metadata.limits.max_depth,
   }
-  let zero : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
+  let zero : @installed_effect.PreparationRepresentationUnits = @installed_effect.empty_preparation_units()
   guard (if clear {
       Some(zero)
     } else {
       // Only a successful rectangle escapes into the original request. The
       // original outgoing body contains at least all those scalar value nodes.
       // Invalid wider/deeper input still uses the full parser phases below.
-      sheets_range_json_inventory(b, Int32::min(n, output.body_nodes))
+      @installed_effect.preparation_native_json_units(
+        b,
+        Int32::min(n, output.body_nodes),
+        GrowingJson,
+      )
     })
     is Some(retained_value) &&
-    @installed_effect.compose_preparation_representation([
-      retained_value,
-      {
-        ..request_controls,
-        owned_utf16_units: Int64::min(
-          output.body_bytes.to_int64(),
-          metadata.limits.max_bytes.to_int64(),
-        ) +
-        (if clear {
-          @catalog.clear_marker_text_units().to_int64()
-        } else {
-          Int64::min(facts_bytes, metadata.limits.max_bytes.to_int64())
-        }) +
-        metadata.spreadsheet_units.to_int64() +
-        128L +
-        output_limits.max_input_bytes.to_int64(),
-        owned_wire_bytes: 0L,
-      },
+    @installed_effect.preparation_layout_units(
+      [
+        Records(
+          1L,
+          headers=3L,
+          references=if clear { 14L } else { 15L },
+          words=4L,
+        ),
+      ],
+      [
+        OwnedText(
+          Int32::min(output.body_bytes, metadata.limits.max_bytes).to_int64(),
+          copies=1L,
+        ),
+        OwnedText(
+          if clear {
+            @catalog.clear_marker_text_units().to_int64()
+          } else {
+            Int64::min(facts_bytes, metadata.limits.max_bytes.to_int64())
+          },
+          copies=1L,
+        ),
+        OwnedText(metadata.spreadsheet_units.to_int64(), copies=1L),
+        OwnedText(128L, copies=1L),
+        OwnedText(output_limits.max_input_bytes.to_int64(), copies=1L),
+      ],
+      base=retained_value,
+    )
+    is Some(returned) &&
+    @installed_effect.preparation_layout_units([], [
+      OwnedText(input_bytes.to_int64(), copies=2L),
+      OwnedText(target_bytes, copies=1L),
+      OwnedText(facts_bytes, copies=1L),
+      OwnedText(output.body_bytes.to_int64(), copies=1L),
+      OwnedWire(input_bytes.to_int64(), copies=2L),
+      OwnedWire(target_bytes, copies=1L),
+      OwnedWire(output.body_bytes.to_int64(), copies=3L),
+      OwnedWire(metadata.origin_units.to_int64(), copies=3L),
+      OwnedWire(128L, copies=1L),
     ])
-    is Some(returned) else {
+    is Some(original_text) else {
     return None
   }
-  let original_text = {
-    ..zero,
-    // Original UTF8 encodings remain coheld with the parser/native result.
-    // These rejection envelopes are unchanged by retaining successful JSON.
-    owned_utf16_units: 2L * input_bytes.to_int64() +
-    target_bytes +
-    facts_bytes +
-    output.body_bytes.to_int64(),
-    owned_wire_bytes: 2L * input_bytes.to_int64() +
-    target_bytes +
-    3L * output.body_bytes.to_int64() +
-    metadata.origin_units.to_int64() * 3L +
-    128L,
-  }
-  guard @installed_effect.compose_preparation_representation([
-      original_text, target,
-    ])
-    is Some(target_source) &&
-    @installed_effect.compose_preparation_representation([
-      original_text, native_target, target_canonical, target_writer,
-    ])
-    is Some(target_value) &&
-    @installed_effect.compose_preparation_representation([original_text, input])
-    is Some(value_source) &&
-    @installed_effect.compose_preparation_representation([
-      original_text, native_input, native_input, validation, value_canonical, body_writer,
-      facts_writer,
-    ])
-    is Some(value_request) &&
-    @installed_effect.compose_preparation_representation([
-      // Facts use the SAME original value/target. Their trees are retained
-      // above or by the binding; no second Source parser or input Json tree.
-      original_text, native_output, facts_writer,
-    ])
-    is Some(facts) &&
-    sheets_range_capture_phase_capacity(returned, [
-      target_source, target_value, value_source, value_request, facts,
-    ])
+  guard @installed_effect.preparation_phase_capacity(
+      returned,
+      [
+        [target],
+        [native_target, target_canonical, target_writer],
+        [input],
+        [
+          native_input, native_input, validation, value_canonical, body_writer, facts_writer,
+        ],
+        // Facts reuse the original value and target. The binding or retained
+        // output already owns their trees.
+        [native_output, facts_writer],
+      ],
+      shared=original_text,
+    )
     is Some(native) else {
     return None
   }
   Some((native, output_limits))
+}
+
+///|
+/// The metadata fields have the same quoting in both documents. The
+/// current value or clear marker supplies the remaining text.
+fn sheets_range_facts_bytes(
+  metadata : @catalog.RangeConstructionMetadata,
+  text : Int32,
+) -> Int64? {
+  @installed_effect.preparation_count([(1024L, 1L)], escaped_utf16=[
+    (text.to_int64(), 1L),
+    (metadata.target_units.to_int64(), 1L),
+    (metadata.origin_units.to_int64(), 1L),
+    (metadata.spreadsheet_units.to_int64(), 1L),
+  ])
 }
 
 ///|
@@ -394,22 +309,14 @@ pub fn sheets_range_request_capacity(
       metadata, input_bytes, input_nodes, input_depth, clear,
     )
     is Some((native, output)) &&
-    @installed_effect.json_literal_construction_extent(
+    @installed_effect.preparation_json_input_units(
       output.max_input_bytes,
       output.max_nodes,
       output.max_depth,
+      SourceLiteral,
     )
     is Some(literal) &&
-    sheets_constructor_capacity([
-      {
-        record_headers: literal.record_headers,
-        reference_slots: literal.reference_slots,
-        scalar_words: literal.scalar_words,
-        owned_utf16_units: literal.owned_utf16_units,
-        owned_wire_bytes: 0L,
-      },
-    ])
-    is Some(host) else {
+    @installed_effect.preparation_retained_capacity([literal]) is Some(host) else {
     return None
   }
   // Fresh rows get this Host constructor from the existing Core composer.
@@ -426,23 +333,18 @@ pub fn sheets_range_request_capacity(
 fn sheets_range_ack_projection_construction(
   nodes : Int32,
 ) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @shape.collection_construction_extent({
+  guard @shape.collection_layout_extent([
       // Original map/field/Node/scalar lookup argument and Option carriers.
       // Include both finite-number/Int32 reader calls and all clear branches.
-      records: 32L,
-      record_references: 64L,
-      record_words: 24L,
-      reference_arrays: 5L,
-      reference_items: 0L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 5L,
-      map_entries: nodes.to_int64(),
-    })
+      Records(1L, headers=32L, references=64L, words=24L),
+      ReferenceArrays(1L, arrays=5L, items=0L),
+      Maps(1L, maps=5L, entries=0L),
+      Maps(nodes.to_int64(), maps=0L, entries=1L),
+    ])
     is Some(collections) else {
     return None
   }
-  Some(sheets_collection_units(collections))
+  Some(@installed_effect.preparation_collection_units(collections))
 }
 
 ///|
@@ -452,33 +354,21 @@ fn sheets_range_ack_projection_construction(
 // Back its live depth-two BuildFrames, seen-key Maps and current sort scratch
 // through the SAME collection/iterator owners, not another parser/index.
 fn sheets_clear_ack_marker_construction() -> @installed_effect.PreparationRepresentationUnits? {
-  guard @shape.collection_construction_extent({
-      records: 17L + 5L + 1L + 6L,
-      record_references: 24L + 15L + 8L,
-      record_words: 16L + 10L + 3L + 6L,
+  guard @shape.collection_layout_extent([
       // Two output field arrays, one pending-frame array, one sort scratch.
-      reference_arrays: 4L,
-      reference_items: 7L + 5L + 7L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 2L,
-      map_entries: 7L,
-    })
+      Records(
+        1L,
+        headers=17L + 5L + 1L + 6L,
+        references=24L + 15L + 8L,
+        words=16L + 10L + 3L + 6L,
+      ),
+      ReferenceArrays(1L, arrays=4L, items=7L + 5L + 7L),
+      Maps(1L, maps=2L, entries=7L),
+    ])
     is Some(body) else {
     return None
   }
-  let iter = @shape.reference_map_iterator_construction_extent()
-  let next = @shape.reference_map_iterator_next_construction_extent()
-  @installed_effect.compose_preparation_representation([
-    sheets_collection_units(body),
-    {
-      record_headers: 2L * iter.record_headers + next.record_headers,
-      reference_slots: 2L * iter.reference_slots + next.reference_slots,
-      scalar_words: 2L * iter.scalar_words + next.scalar_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-  ])
+  @installed_effect.preparation_json_traversal_units(body, 2L)
 }
 
 ///|
@@ -490,15 +380,23 @@ pub fn sheets_range_response_capacity(
   if bytes < 1 || nodes < 1 || depth < 1 || depth == 2147483647 {
     return None
   }
-  guard sheets_range_parsed_construction(bytes, nodes, depth) is Some(input) &&
+  guard @installed_effect.preparation_json_input_units(
+      bytes,
+      nodes,
+      depth,
+      SourceLiteral,
+    )
+    is Some(input) &&
     sheets_range_ack_projection_construction(nodes) is Some(projection) &&
-    sheets_writer_units(64, 3, 1) is Some(writer) &&
+    @installed_effect.preparation_json_writer_units(64, 3, 1) is Some(writer) &&
     // Clear additionally canonicalizes the fixed marker+five-coordinate
     // object. A36-ASCII marker, Int coordinates and original field syntax
     // fit256 bytes/eight nodes/depth2. Range safely shares this closed bound.
-    sheets_range_json_inventory(256, 8) is Some(marker) &&
+    @installed_effect.preparation_native_json_units(256, 8, GrowingJson)
+    is Some(marker) &&
     sheets_clear_ack_marker_construction() is Some(marker_projection) &&
-    sheets_writer_units(256, 8, 2) is Some(marker_writer) &&
+    @installed_effect.preparation_json_writer_units(256, 8, 2)
+    is Some(marker_writer) &&
     @installed_effect.compose_preparation_representation([
       input, projection, marker, marker_projection, marker_writer, writer,
     ])
@@ -509,116 +407,9 @@ pub fn sheets_range_response_capacity(
   // The original Source/maps and failure path do not escape. No second full
   // index or reply-Cursor forest is constructed by either classifier.
   // Common separately backs its declared64-byte Host output JSON projection.
-  @installed_effect.preparation_execution_capacity({
-    retained: {
-      record_headers: 1L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 64L,
-      owned_wire_bytes: 0L,
-    },
+  @installed_effect.preparation_storage_capacity({
+    retained: @installed_effect.preparation_string_units(64L),
     workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
-// CanonicalValue/FrozenArray/field pairs, the active BuildFrame stack, seen
-// keys and sort scratch in canonical_json.from_json(data_keys=true). Text is
-// borrowed from the preceding native/normalization owner. This is the actual
-// range_canonical constructor, not another parse or normalization quote.
-pub fn sheets_range_canonical_construction(
-  nodes : Int32,
-  depth : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  let n = nodes.to_int64()
-  let d = Int32::min(nodes, depth).to_int64()
-  let frames = 2L * d + 4L
-  guard @shape.collection_construction_extent({
-      records: 3L * n + frames + 1L + 6L,
-      record_references: 4L * n + 3L * frames + 8L,
-      record_words: 2L * n + 2L * frames + 3L + 6L,
-      // Owned output vectors, one pending stack and current sort scratch.
-      reference_arrays: n + 2L,
-      reference_items: 2L * n + frames,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: d,
-      map_entries: n,
-    })
-    is Some(body) else {
-    return None
-  }
-  let iter = @shape.reference_map_iterator_construction_extent()
-  let next = @shape.reference_map_iterator_next_construction_extent()
-  @installed_effect.compose_preparation_representation([
-    sheets_collection_units(body),
-    {
-      record_headers: d * iter.record_headers + next.record_headers,
-      reference_slots: d * iter.reference_slots + next.reference_slots,
-      scalar_words: d * iter.scalar_words + next.scalar_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-  ])
-}
-
-///|
-pub fn sheets_range_normalization_construction(
-  bytes : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @canonical.nfc_lf_construction_extent(bytes) is Some(value) else {
-    return None
-  }
-  Some({
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: value.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-// Declared synchronous alternatives of this SAME capture/recovery callback.
-// Their peak uses the common representation and tariff exactly once. Returned
-// material remains separate; no Resource, current observation or release ACK.
-pub fn sheets_range_capture_phase_capacity(
-  retained : @installed_effect.PreparationRepresentationUnits,
-  phases : Array[@installed_effect.PreparationRepresentationUnits],
-) -> @installed_effect.ExecutionCapacity? {
-  let mut peak : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  let mut peak_bytes = 0L
-  for phase in phases {
-    // These are complete sequential phases under the SAME original owner.
-    // Compare their full shared-tariff costs, preserving every phase's input,
-    // output, builder and refusal inventory. Component-wise maxima would
-    // combine unrelated lifetimes into a fictitious simultaneous phase.
-    guard @installed_effect.preparation_representation_cost(phase)
-      is Some(bytes) else {
-      return None
-    }
-    if bytes > peak_bytes {
-      peak = phase
-      peak_bytes = bytes
-    }
-  }
-  @installed_effect.preparation_execution_capacity({
-    retained,
-    workspace: peak,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
   })
 }
 
@@ -653,74 +444,14 @@ pub fn sheets_range_capture_normalization_inputs(
 pub fn sheets_range_recovery_metadata_text_units(
   metadata : @catalog.RangeConstructionMetadata,
 ) -> Int64? {
-  guard @installed_effect.checked_preparation_add_product(
-      1024L,
-      metadata.schema_bytes,
-      1L,
-    )
-    is Some(total) &&
-    @installed_effect.checked_preparation_add_product(
-      total,
-      metadata.identity_units,
-      1L,
-    )
-    is Some(total) &&
-    @installed_effect.checked_preparation_add_product(
-      total,
-      metadata.target_units.to_int64(),
-      3L,
-    )
-    is Some(total) &&
-    @installed_effect.checked_preparation_add_product(
-      total,
-      metadata.origin_units.to_int64(),
-      1L,
-    )
-    is Some(total) &&
-    @installed_effect.checked_preparation_add_product(
-      total,
-      metadata.spreadsheet_units.to_int64(),
-      1L,
-    )
-    is Some(total) else {
-    return None
-  }
-  Some(total)
-}
-
-///|
-// Affine growth from the SAME Unicode Owner, not another byte tariff or cap.
-// Header/ref/fixed controls cancel; the maximum per-unit coordinate bounds
-// both normalization scratch and the separately retained normalized text.
-pub fn sheets_range_effect_id_capacity() -> @installed_effect.ExecutionCapacity? {
-  guard @canonical.nfc_lf_construction_extent(0) is Some(zero) &&
-    @canonical.nfc_lf_construction_extent(1) is Some(one) else {
-    return None
-  }
-  let none : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  @installed_effect.preparation_execution_capacity({
-    retained: none,
-    workspace: {
-      record_headers: one.record_headers - zero.record_headers,
-      reference_slots: one.reference_slots - zero.reference_slots,
-      scalar_words: one.scalar_words - zero.scalar_words,
-      owned_utf16_units: Int64::max(
-        one.owned_utf16_units - zero.owned_utf16_units,
-        one.max_output_utf16_units - zero.max_output_utf16_units,
-      ),
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @installed_effect.preparation_count([
+    (1024L, 1L),
+    (metadata.schema_bytes, 1L),
+    (metadata.identity_units, 1L),
+    (metadata.target_units.to_int64(), 3L),
+    (metadata.origin_units.to_int64(), 1L),
+    (metadata.spreadsheet_units.to_int64(), 1L),
+  ])
 }
 
 ///|
@@ -733,27 +464,41 @@ pub fn sheets_clear_recovery_marker_capacity(
 ) -> @installed_effect.ExecutionCapacity? {
   let units = @catalog.clear_marker_text_units()
   // The marker is ASCII, but preserve the general JSON escaping envelope.
-  let bytes = 6 * units + 3
-  guard sheets_range_parsed_construction(bytes, 1, depth) is Some(parsed) &&
-    sheets_range_json_inventory(bytes, 1) is Some(native) &&
-    sheets_range_canonical_construction(1, depth) is Some(canonical) &&
-    sheets_writer_units(bytes, 1, depth) is Some(writer) &&
-    sheets_range_normalization_construction(units) is Some(normalization) &&
-    @canonical.nfc_lf_construction_extent(units) is Some(text) &&
-    @shape.collection_construction_extent({
+  guard @installed_effect.preparation_count([(3L, 1L)], escaped_utf16=[
+      (units.to_int64(), 1L),
+    ])
+    is Some(marker) &&
+    marker <= 2147483647L else {
+    return None
+  }
+  let bytes = marker.to_int()
+  guard @installed_effect.preparation_json_input_units(
+      bytes,
+      1,
+      depth,
+      SourceLiteral,
+    )
+    is Some(parsed) &&
+    @installed_effect.preparation_native_json_units(bytes, 1, GrowingJson)
+    is Some(native) &&
+    @installed_effect.preparation_canonical_json_units(1, depth)
+    is Some(canonical) &&
+    @installed_effect.preparation_json_writer_units(bytes, 1, depth)
+    is Some(writer) &&
+    @installed_effect.preparation_normalization_units(units)
+    is Some((normalization, text_units)) &&
+    @shape.collection_layout_extent([
       // Marker selection, seen-map admission and original ordered vectors.
-      records: 2L,
-      record_references: 4L,
-      record_words: 2L,
-      reference_arrays: 3L,
-      reference_items: 3L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 1L,
-      map_entries: 1L,
-    })
-    is Some(slots) &&
-    @installed_effect.compose_preparation_representation([
+      Records(1L, headers=2L, references=4L, words=2L),
+      ReferenceArrays(1L, arrays=3L, items=3L),
+      Maps(1L, maps=1L, entries=1L),
+    ])
+    is Some(slots) else {
+    return None
+  }
+  @installed_effect.preparation_workspace_capacity(
+    @installed_effect.empty_preparation_units(),
+    [
       parsed,
       native,
       native,
@@ -761,72 +506,10 @@ pub fn sheets_clear_recovery_marker_capacity(
       writer,
       writer,
       normalization,
-      sheets_collection_units(slots),
-      {
-        record_headers: 1L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: text.max_output_utf16_units,
-        owned_wire_bytes: 0L,
-      },
-    ])
-    is Some(workspace) else {
-    return None
-  }
-  @installed_effect.preparation_execution_capacity({
-    retained: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
-// Conditional same-owner phase proof, not a resource admission or allowance.
-// Failed arithmetic or an uncovered phase preserves the SAME old row rate.
-pub fn sheets_range_cofund_recovery_row(
-  fixed : @installed_effect.ExecutionCapacity,
-  prefix : @installed_effect.PreparationRepresentationUnits,
-  row : @installed_effect.ExecutionCapacity,
-) -> @installed_effect.ExecutionCapacity {
-  let workspace = @installed_effect.execution_capacity_execution_bytes(row) -
-    @installed_effect.execution_capacity_retained_bytes(row)
-  let peak = match @installed_effect.preparation_representation_cost(prefix) {
-    Some(prefix) =>
-      match
-        @installed_effect.execution_capacity_inventory_add(
-          prefix,
-          QuotedBytes,
-          @installed_effect.execution_capacity_retained_bytes(fixed),
-          1,
-        ) {
-        Some(held) =>
-          @installed_effect.execution_capacity_inventory_add(
-            held,
-            QuotedBytes,
-            workspace,
-            1,
-          )
-        None => None
-      }
-    None => None
-  }
-  match peak {
-    Some(peak) if peak <=
-      @installed_effect.execution_capacity_execution_bytes(fixed) => {
-      let retained = @installed_effect.execution_capacity_retained_bytes(row)
-      @installed_effect.execution_capacity(retained, retained).unwrap()
-    }
-    _ => row
-  }
+      @installed_effect.preparation_collection_units(slots),
+      @installed_effect.preparation_string_units(text_units),
+    ],
+  )
 }
 
 ///|
@@ -854,12 +537,22 @@ pub fn sheets_range_capture_profile(
   // Saved recovery serializes complete original Preview/description input,
   // with an additional JSON String layer around native recovery wires. It
   // remains constructor material, separate from C's plaintext/Store custody.
-  let wire = 7L * capture_bytes.to_int64() +
-    metadata.schema_bytes +
-    6L * metadata.target_units.to_int64() +
-    1024L
-  let nodes = capture_nodes.to_int64() + 4L * metadata.columns.to_int64() + 32L
-  if wire > 2147483647L || nodes > 2147483647L {
+  guard @installed_effect.preparation_count(
+      [(capture_bytes.to_int64(), 1L), (metadata.schema_bytes, 1L), (1024L, 1L)],
+      escaped_utf16=[
+        (capture_bytes.to_int64(), 1L),
+        (metadata.target_units.to_int64(), 1L),
+      ],
+    )
+    is Some(wire) &&
+    @installed_effect.preparation_count([
+      (capture_nodes.to_int64(), 1L),
+      (metadata.columns.to_int64(), 4L),
+      (32L, 1L),
+    ])
+    is Some(nodes) &&
+    wire <= 2147483647L &&
+    nodes <= 2147483647L else {
     return None
   }
   // These are the SAME explicit limits supplied to recover_*_range_requests.
@@ -888,138 +581,142 @@ pub fn sheets_range_capture_profile(
   // immutable target and (clear only) the already bounded marker vector.
   // A target JSON node consumes at least one original encoded byte. Its
   // UTF8 input is <=3*the retained original UTF16 units. No new input cap.
-  let metadata_nodes = 4L * metadata.columns.to_int64() +
-    3L * metadata.target_units.to_int64() +
-    64L
-  if metadata_nodes > 2147483643L {
+  guard @installed_effect.preparation_count([
+      (metadata.columns.to_int64(), 4L),
+      (metadata.target_units.to_int64(), 3L),
+      (64L, 1L),
+    ])
+    is Some(metadata_nodes) &&
+    metadata_nodes <= 2147483643L else {
     return None
   }
   let metadata_nodes = metadata_nodes.to_int()
-  let zero : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-  guard sheets_range_parsed_construction(b, n, recovery_depth) is Some(input) &&
-    sheets_range_json_inventory(b, n) is Some(native_build) &&
-    sheets_range_json_retained_inventory(b, n) is Some(native) &&
-    sheets_range_native_parse_text(b, n, recovery_depth) is Some(native_text) &&
+  let zero : @installed_effect.PreparationRepresentationUnits = @installed_effect.empty_preparation_units()
+  guard @installed_effect.preparation_json_input_units(
+      b,
+      n,
+      recovery_depth,
+      SourceLiteral,
+    )
+    is Some(input) &&
+    @installed_effect.preparation_native_json_units(b, n, GrowingJson)
+    is Some(native_build) &&
+    @installed_effect.preparation_native_json_units(b, n, RetainedJson)
+    is Some(native) &&
+    @installed_effect.preparation_json_input_units(
+      b,
+      n,
+      recovery_depth,
+      NativeParseText,
+    )
+    is Some(native_text) &&
     (if clear {
-      sheets_range_parsed_construction(entry_bytes, entry_nodes, recovery_depth)
+      @installed_effect.preparation_json_input_units(
+        entry_bytes,
+        entry_nodes,
+        recovery_depth,
+        SourceLiteral,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_input) &&
     (if clear {
-      sheets_range_json_inventory(entry_bytes, entry_nodes)
+      @installed_effect.preparation_native_json_units(
+        entry_bytes,
+        entry_nodes,
+        GrowingJson,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_build) &&
     (if clear {
-      sheets_range_json_retained_inventory(entry_bytes, entry_nodes)
+      @installed_effect.preparation_native_json_units(
+        entry_bytes,
+        entry_nodes,
+        RetainedJson,
+      )
     } else {
       Some(zero)
     })
     is Some(entry) &&
     (if clear {
-      sheets_range_native_parse_text(entry_bytes, entry_nodes, recovery_depth)
+      @installed_effect.preparation_json_input_units(
+        entry_bytes,
+        entry_nodes,
+        recovery_depth,
+        NativeParseText,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_text) &&
-    sheets_writer_units(recovery_bytes, metadata_nodes + 4, recovery_depth)
+    @installed_effect.preparation_json_writer_units(
+      recovery_bytes,
+      metadata_nodes + 4,
+      recovery_depth,
+    )
     is Some(writer) &&
-    sheets_range_normalization_construction(cold_normalization_bytes)
-    is Some(normalization) &&
-    @canonical.nfc_lf_construction_extent(cold_normalization_bytes)
-    is Some(normalized_text) &&
-    sheets_range_parsed_construction(
+    @installed_effect.preparation_normalization_units(cold_normalization_bytes)
+    is Some((normalization, normalized_text_units)) &&
+    @installed_effect.preparation_json_input_units(
       binding_bytes,
       metadata_nodes,
       metadata.limits.max_depth,
+      SourceLiteral,
     )
     is Some(metadata_input) &&
-    sheets_range_json_inventory(binding_bytes, metadata_nodes)
+    @installed_effect.preparation_native_json_units(
+      binding_bytes,
+      metadata_nodes,
+      GrowingJson,
+    )
     is Some(metadata_native) &&
-    sheets_range_canonical_construction(
+    @installed_effect.preparation_canonical_json_units(
       metadata_nodes,
       metadata.limits.max_depth,
     )
     is Some(metadata_canonical) &&
-    sheets_writer_units(
+    @installed_effect.preparation_json_writer_units(
       binding_bytes,
       metadata_nodes + 4,
       metadata.limits.max_depth,
     )
     is Some(metadata_writer) &&
-    sheets_range_normalization_construction(fresh_normalization_bytes)
-    is Some(metadata_normalization) &&
-    @canonical.nfc_lf_construction_extent(fresh_normalization_bytes)
-    is Some(metadata_text) &&
-    @shape.collection_construction_extent({
-      // Entry object/Strings and return holder; Native+Host outer/inner
-      // request arrays and currents survive only through actual retirement.
-      records: 5L,
-      record_references: 5L,
-      record_words: 0L,
-      reference_arrays: 5L,
-      reference_items: 5L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
-    is Some(output) &&
-    @installed_effect.compose_preparation_representation([
-      sheets_collection_units(output),
-      { ..zero, owned_utf16_units: binding_bytes.to_int64() + 128L, },
-    ])
-    is Some(retained) else {
+    @installed_effect.preparation_normalization_units(fresh_normalization_bytes)
+    is Some((metadata_normalization, metadata_text_units)) &&
+    @installed_effect.preparation_layout_units(
+      [
+        // Entry text and return holder. Outer and inner request arrays and
+        // current values survive until retirement.
+        Records(1L, headers=5L, references=5L, words=0L),
+        ReferenceArrays(1L, arrays=5L, items=5L),
+      ],
+      [
+        OwnedText(binding_bytes.to_int64(), copies=1L),
+        OwnedText(128L, copies=1L),
+      ],
+    )
+    is Some(retained) &&
+    // Both original serialized inputs and encodings coexist before the
+    // byte-limit check. They do not escape with the native result.
+    @installed_effect.preparation_layout_units(
+      [Records(1L, headers=6L, references=0L, words=0L)],
+      [OwnedText(wire, copies=2L), OwnedWire(wire, copies=2L)],
+    )
+    is Some(inputs) else {
     return None
-  }
-  // JSON.stringify's two original input Strings/encodings are caller-owned
-  // construction, including the pre-byte-refusal path. They are not retained
-  // Native output. Keep the original complete escaped-wire bound here.
-  let inputs = {
-    ..zero,
-    record_headers: 6L,
-    owned_utf16_units: 2L * wire,
-    owned_wire_bytes: 2L * wire,
   }
   // Both paths normalize only reconstructed original-binding metadata after
   // canonical equality. Clear alone parses the supplied marker document first;
   // range compares its entire wire directly without another supplied tree.
   let normalized = { ..metadata_native, owned_utf16_units: 0L, }
-  let metadata_normalized = { ..metadata_native, owned_utf16_units: 0L, }
   // The first range_parse has returned before the second starts. The
   // completed first native tree survives; the second Source check and native
   // constructor are sequential. Both input Strings/encodings and every
   // complete failed-prefix constructor keep their original bounds.
   guard @installed_effect.compose_preparation_representation([
-      inputs, input, native,
-    ])
-    is Some(parse_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, native, native_build, native_text,
-    ])
-    is Some(native_parse_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, native, native, entry_input,
-    ])
-    is Some(entry_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, native, native, entry_build, entry_text,
-    ])
-    is Some(entry_native_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, native, native, entry, metadata_native, normalized, normalization,
-    ])
-    is Some(normalize_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs,
       native,
       native,
       entry,
@@ -1027,53 +724,43 @@ pub fn sheets_range_capture_profile(
       normalized,
       metadata_canonical,
       writer,
-      { ..zero, owned_utf16_units: normalized_text.max_output_utf16_units, },
+      { ..zero, owned_utf16_units: normalized_text_units, },
     ])
+    is Some(canonical) &&
+    @installed_effect.compose_preparation_representation([inputs, canonical])
     is Some(canonical_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, native, native, entry, metadata_input, metadata_native,
-    ])
-    is Some(expected_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, metadata_input, metadata_native,
-    ])
-    is Some(metadata_parse_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs, metadata_native, metadata_normalized, metadata_normalization,
-    ])
-    is Some(metadata_normalize_peak) &&
-    @installed_effect.compose_preparation_representation([
-      inputs,
-      metadata_native,
-      metadata_normalized,
-      metadata_canonical,
-      metadata_writer,
-      { ..zero, owned_utf16_units: metadata_text.max_output_utf16_units, },
-    ])
-    is Some(metadata_canonical_peak) &&
-    sheets_range_capture_phase_capacity(retained, [
-      parse_peak, native_parse_peak, entry_peak, entry_native_peak, normalize_peak,
-      canonical_peak, expected_peak, metadata_parse_peak, metadata_normalize_peak,
-      metadata_canonical_peak,
-    ])
+    @installed_effect.preparation_phase_capacity(
+      retained,
+      [
+        [input, native],
+        [native, native_build, native_text],
+        [native, native, entry_input],
+        [native, native, entry_build, entry_text],
+        [native, native, entry, metadata_native, normalized, normalization],
+        [canonical],
+        [native, native, entry, metadata_input, metadata_native],
+        [metadata_input, metadata_native],
+        [metadata_native, normalized, metadata_normalization],
+        [
+          metadata_native,
+          normalized,
+          metadata_canonical,
+          metadata_writer,
+          { ..zero, owned_utf16_units: metadata_text_units, },
+        ],
+      ],
+      shared=inputs,
+    )
     is Some(fixed) &&
     sheets_range_request_capacity(
       metadata, input_bytes, input_nodes, input_depth, clear,
     )
     is Some(row) &&
-    @shape.collection_construction_extent({
-      records: 0L,
-      record_references: 0L,
-      record_words: 0L,
-      reference_arrays: 0L,
-      reference_items: 4L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @shape.collection_layout_extent([ReferenceArrays(1L, arrays=0L, items=4L)])
     is Some(row_slots) &&
-    sheets_constructor_capacity([sheets_collection_units(row_slots)])
+    @installed_effect.preparation_retained_capacity([
+      @installed_effect.preparation_collection_units(row_slots),
+    ])
     is Some(row_slots) &&
     @installed_effect.add_execution_capacity(row, row_slots) is Some(row) else {
     return None
@@ -1085,12 +772,10 @@ pub fn sheets_range_capture_profile(
       // expected recovery material while constructing every row. Keep the
       // entire old per-marker envelope as retained, including conservative
       // parser/writer scratch; no part of that history is reused or retired.
-      @installed_effect.execution_capacity(
-        @installed_effect.execution_capacity_execution_bytes(marker),
-        @installed_effect.execution_capacity_execution_bytes(marker),
+      @installed_effect.add_execution_capacity(
+        row,
+        @installed_effect.project_preparation_capacity(marker, PeakAsRetained),
       )
-      is Some(marker_history) &&
-      @installed_effect.add_execution_capacity(row, marker_history)
       is Some(combined) else {
       return None
     }
@@ -1110,8 +795,11 @@ pub fn sheets_range_capture_profile(
   // peak. Otherwise keep the original row quotation unchanged. Clear's
   // complete marker history is now separately retained above for every row;
   // it cannot disappear into this synchronous constructor-workspace fold.
-  let row = sheets_range_cofund_recovery_row(fixed, canonical_peak, row)
-  guard sheets_range_effect_id_capacity() is Some(effect_id) else {
+  let row = @installed_effect.preparation_cofunded_capacity(
+    fixed, canonical_peak, row,
+  )
+  guard @installed_effect.preparation_normalization_growth_capacity()
+    is Some(effect_id) else {
     return None
   }
   Some([fixed, row, effect_id])

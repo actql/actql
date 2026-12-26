@@ -57,3 +57,19 @@ pub fn preparation_array_slots(
   guard w >= 0L else { return None }
   Some((h, r, w))
 }
+
+///|
+/// An optional layout dimension may be absent. A zero multiplicity still
+/// requires a valid count and must preserve any earlier error. Prices use
+/// the stricter positive coefficient operation above.
+pub fn checked_nonnegative_add_scaled_value(
+  total : Int64,
+  count : Int64,
+  copies : Int64,
+) -> Int64 {
+  if copies == 0L && total >= 0L && count >= 0L {
+    total
+  } else {
+    checked_nonnegative_add_product_value(total, count, copies)
+  }
+}

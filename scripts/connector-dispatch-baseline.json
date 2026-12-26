@@ -127,8 +127,7 @@
       "imports": {
         "client_row_source_host": 1,
         "execution_relation": 1,
-        "query_planning": 1,
-        "source_value": 1
+        "query_planning": 1
       }
     },
     "src/connectors/local/driver/moon.pkg": {

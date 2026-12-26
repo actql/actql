@@ -2,19 +2,6 @@
 type GcsEffectOriginalFunding = (Int64, Int64) -> Bool
 
 ///|
-fn gcs_effect_construction_units(
-  extent : @environment.RegistryConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: extent.record_headers,
-    reference_slots: extent.reference_slots,
-    scalar_words: extent.scalar_words,
-    owned_utf16_units: extent.owned_utf16_units,
-    owned_wire_bytes: extent.owned_wire_bytes,
-  }
-}
-
-///|
 fn gcs_effect_fund_environment_phase(
   fund : GcsEffectOriginalFunding?,
   retained : @environment.RegistryConstructionExtent?,
@@ -23,17 +10,25 @@ fn gcs_effect_fund_environment_phase(
   guard fund is Some(reserve) else { return true }
   guard retained is Some(kept) &&
     peak is Some(work) &&
-    @execution.preparation_representation_cost(
-      gcs_effect_construction_units(kept),
+    @execution.preparation_retained_capacity([
+      @execution.preparation_registry_units(kept),
+    ])
+    is Some(output) &&
+    @execution.preparation_retained_capacity([
+      @execution.preparation_registry_units(work),
+    ])
+    is Some(construction) &&
+    @execution.preparation_branch_capacity(
+      [output, construction],
+      outputs=Some([output]),
     )
-    is Some(r) &&
-    @execution.preparation_representation_cost(
-      gcs_effect_construction_units(work),
-    )
-    is Some(e) else {
+    is Some(quote) else {
     return false
   }
-  reserve(r, Int64::max(r, e))
+  reserve(
+    @execution.execution_capacity_retained_bytes(quote),
+    @execution.execution_capacity_execution_bytes(quote),
+  )
 }
 
 ///|
@@ -49,19 +44,22 @@ fn gcs_effect_fund_catalog_selection(
   // Fixed lookup controls plus the two DATA policy/Catalog lookups and
   // the field access chain of each original member. Their locator Strings
   // borrow original fields, except the constructed target and facts IDs.
-  guard @execution.preparation_representation_cost({
-      record_headers: 32L +
-      n * (18L * field.record_headers + 6L * child.record_headers + 24L),
-      reference_slots: 48L +
-      n * (18L * field.reference_slots + 6L * child.reference_slots + 32L),
-      scalar_words: 24L +
-      n * (18L * field.scalar_words + 6L * child.scalar_words + 24L),
-      owned_utf16_units: connector_units.to_int64() +
-      12L +
-      n * (6L * connector_units.to_int64() + 104L),
-      owned_wire_bytes: 0L,
-    })
-    is Some(peak) else {
+  guard @execution.preparation_layout_units(
+      [
+        Records(1L, headers=32L, references=48L, words=24L),
+        Instances(n, field, copies=18L),
+        Instances(n, child, copies=6L),
+        Records(n, headers=24L, references=32L, words=24L),
+      ],
+      [
+        OwnedText(connector_units.to_int64(), copies=1L),
+        OwnedText(12L, copies=1L),
+        OwnedText(connector_units.to_int64(), copies=6L * n),
+        OwnedText(104L, copies=n),
+      ],
+    )
+    is Some(lookups) &&
+    @execution.preparation_representation_cost(lookups) is Some(peak) else {
     return false
   }
   reserve(0L, peak)
@@ -153,31 +151,36 @@ fn gcs_effect_fund_emission(
   guard fund is Some(reserve) else { return true }
   // The existing GCS writer's same data-key conversion and emission. Each
   // completed String can overlap its UTF8 hash input. Scratch is per writer.
-  guard upload_emission_inventory(
-      copies * nodes.to_int64(),
+  guard @execution.preparation_data_json_emission_units(
+      [(nodes.to_int64(), copies)],
       bytes,
       nodes,
-      copies * bytes.to_int64() + retained_units,
-      bytes.to_int64(),
+      [
+        OwnedText(bytes.to_int64(), copies~),
+        OwnedText(retained_units, copies=1L),
+        OwnedWire(bytes.to_int64(), copies=1L),
+      ],
       depth,
     )
     is Some(working) &&
     @environment.wire_hash_construction_extent(1) is Some(hash) &&
-    @execution.compose_preparation_representation([
-      working,
-      gcs_effect_construction_units(hash),
-    ])
-    is Some(peak) &&
-    @execution.preparation_representation_cost(peak) is Some(e) &&
-    @execution.preparation_representation_cost({
-      record_headers: 12L,
-      reference_slots: 24L,
-      scalar_words: 12L,
-      owned_utf16_units: retained_units,
-      owned_wire_bytes: 0L,
-    })
-    is Some(r) else {
+    @execution.preparation_closed_capacity(
+      [working, @execution.preparation_registry_units(hash)],
+      [
+        {
+          record_headers: 12L,
+          reference_slots: 24L,
+          scalar_words: 12L,
+          owned_utf16_units: retained_units,
+          owned_wire_bytes: 0L,
+        },
+      ],
+    )
+    is Some(quote) else {
     return false
   }
-  reserve(r, e)
+  reserve(
+    @execution.execution_capacity_retained_bytes(quote),
+    @execution.execution_capacity_execution_bytes(quote),
+  )
 }

@@ -1,16 +1,16 @@
 ///|
-// Same Form projection family inventoried by mapped-form recheck; no Mapping
-// correspondence is executed here. Its extra comparison carriers co-count.
-fn record_read_form_inventory(
+/// Project a Form and include the comparison carriers for the same fields.
+/// A read can use the received length to tighten its geometry. A complete
+/// recheck uses the whole configured node envelope. The issue path keeps
+/// its own depth bound even when the field count is smaller.
+fn record_form_construction_units(
   body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
-) -> RecordCreateProtocolConstructionInventory? {
-  let n = Int32::min(body_bytes, limits.max_nodes).to_int64()
-  let f = Int32::min(
-    body_bytes,
-    Int32::min(limits.max_fields, limits.max_nodes),
-  ).to_int64()
-  let d = Int32::min(body_bytes, Int32::min(limits.max_depth, limits.max_nodes)).to_int64()
+) -> @execution.PreparationRepresentationUnits? {
+  let nodes = Int32::min(body_bytes, limits.max_nodes)
+  let n = nodes.to_int64()
+  let f = Int32::min(nodes, limits.max_fields).to_int64()
+  let d = Int32::min(nodes, limits.max_depth).to_int64()
   // Shared JSON nodes bound ALL options and lookup entries together. Every
   // Object cursor is opened at most twice: properties in guard+loop, or a
   // SUBTABLE field in metadata+children selection. Hence <=2N maps and <=2N
@@ -24,58 +24,36 @@ fn record_read_form_inventory(
   // two original-metadata Some wrappers2H2R2W plus match tuple1H2R.
   // Initial pending/root and final Catalog/Ok/Form+Err/InvalidField+Err
   // controls add12H14R12W. Input names/text and original paths are borrowed.
-  guard @shape.collection_construction_extent({
-      records: 12L + 37L * f + 10L * n,
-      record_references: 14L + 46L * f + 12L * n,
-      record_words: 12L + 36L * f + 8L * n,
-      // fields/pending/initial-prefix; each field's path, options names and
-      // lookup target arrays. Arrays of empty lookup targets still count.
-      reference_arrays: 3L + 3L * f,
-      reference_items: 2L * f + f * d + 2L * n,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 2L * n,
-      map_entries: 2L * n,
-    })
-    is Some(body) &&
-    @shape.scale_collection_construction_extent(
-      @decode.indexed_child_construction_extent(),
-      2L + 11L * f + 4L * n,
-    )
-    is Some(children) &&
-    @shape.scale_collection_construction_extent(
-      @decode.indexed_field_construction_extent(),
-      f,
-    )
-    is Some(fields) &&
-    @decode.issue_construction_extent(limits.max_depth) is Some(issue) &&
-    @shape.scale_collection_construction_extent(issue, f + 1L) is Some(issues) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
-    return None
-  }
-  // Each lookup field deliberately tries decode.text before array_length;
-  // its normal array alternative owns an Issue/path. Co-count every such
-  // prefix plus one terminal wrong-kind refusal. SHA is the SAME source
-  // digest sink/finish family; its unused fixed writer controls are co-counted.
-  guard @shape.compose_collection_construction_extents([
-      body,
-      children,
-      fields,
-      issues,
-      {
-        record_headers: hash.record_headers,
-        reference_slots: hash.reference_slots,
-        scalar_words: hash.scalar_words,
-      },
+  let child = @decode.indexed_child_construction_extent()
+  guard @decode.issue_construction_extent(limits.max_depth) is Some(issue) &&
+    @shape.collection_layout_extent([
+      Records(1L, headers=12L, references=14L, words=12L),
+      Records(f, headers=37L, references=46L, words=36L),
+      Records(n, headers=10L, references=12L, words=8L),
+      // Fields, pending and initial prefix, then each path, option list
+      // and lookup target array, including empty lookup targets.
+      ReferenceArrays(1L, arrays=3L, items=0L),
+      ReferenceArrays(f, arrays=3L, items=2L),
+      ReferenceArrays(f, arrays=0L, items=d),
+      ReferenceArrays(n, arrays=0L, items=2L),
+      Maps(n, maps=2L, entries=2L),
+      Instances(1L, child, copies=2L),
+      Instances(f, child, copies=11L),
+      Instances(n, child, copies=4L),
+      Instances(f, @decode.indexed_field_construction_extent(), copies=1L),
+      // Each lookup first attempts text before array length. Its ordinary
+      // alternative owns an issue, in addition to one terminal refusal.
+      Instances(f, issue, copies=1L),
+      Instances(1L, issue, copies=1L),
     ])
-    is Some(representation) else {
+    is Some(body) &&
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) else {
     return None
   }
-  Some({
-    representation,
-    owned_utf16_units: hash.owned_utf16_units,
-    owned_wire_bytes: hash.owned_wire_bytes,
-  })
+  @execution.sum_preparation_units([
+    @execution.preparation_collection_units(body),
+    hash,
+  ])
 }
 
 ///|
@@ -139,14 +117,21 @@ pub fn record_read_declaration_construction_capacity(
     .length()
     .to_int64() -
     2L
-  let schema_bound = 2L +
-    6L * body_bytes.to_int64() +
-    string_contract +
-    7L +
-    f * (object_contract + array_contract + string_contract + 11L)
-  let sb = Int64::min(declaration.max_bytes.to_int64(), schema_bound).to_int()
-  let sn = Int64::min(values.max_nodes.to_int64(), 4L + 12L * f).to_int()
-  guard record_read_form_inventory(b, form) is Some(metadata) &&
+  guard @execution.preparation_writer_bound(
+      declaration.max_bytes,
+      [
+        (2L + 7L, 1L),
+        (string_contract, 1L),
+        (object_contract + array_contract + string_contract + 11L, f),
+      ],
+      escaped_utf16=[(body_bytes.to_int64(), 1L)],
+    )
+    is Some(sb) &&
+    @execution.preparation_writer_bound(values.max_nodes, [(4L, 1L), (f, 12L)])
+    is Some(sn) else {
+    return None
+  }
+  guard record_form_construction_units(b, form) is Some(metadata) &&
     @execution.preparation_indexed_json_parse_units(
       b,
       Int32::min(b, form.max_nodes),
@@ -179,62 +164,52 @@ pub fn record_read_declaration_construction_capacity(
       declaration,
     )
     is Some(common) &&
-    @shape.collection_construction_extent({
-      // Per field: primitive/Text/TextLimits, alternate nullable Contract,
-      // array+Option+Result, recursive result/lookup/path selection, input tuple.
-      // RecordDeclaration/self Result + original names copy are fixed below.
-      records: 16L + 16L * c,
-      record_references: 24L + 24L * c,
-      record_words: 16L + 16L * c,
-      reference_arrays: 8L + 3L * f,
-      reference_items: 8L + 6L * f + selected_count.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 1L + f,
-      map_entries: 2L * f,
-    })
+    @execution.preparation_layout_units(
+      record_contract_layout(f, c, selected_count.to_int64(), 0L),
+      [
+        OwnedText(object_work.scratch_utf16_units, copies=1L),
+        OwnedText(encoded_units.to_int64(), copies=1L),
+        OwnedText(selected_units.to_int64(), copies=1L),
+        OwnedText(app_units.to_int64(), copies=1L),
+        OwnedText(sb.to_int64(), copies=1L),
+        OwnedWire(body_bytes.to_int64(), copies=1L),
+        OwnedWire(sb.to_int64(), copies=1L),
+      ],
+    )
     is Some(schema) else {
     return None
   }
-  guard @execution.compose_preparation_representation([
-      parsed,
-      @execution.preparation_collection_units(metadata.representation),
-      @execution.preparation_collection_units(objects),
-      @execution.preparation_collection_units(object_work.scratch),
-      @execution.preparation_collection_units(emission),
-      @execution.preparation_collection_units(schema),
-      writer,
-      common,
-      {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: metadata.owned_utf16_units +
-        object_work.scratch_utf16_units +
-        encoded_units.to_int64() +
-        selected_units.to_int64() +
-        app_units.to_int64() +
-        sb.to_int64(),
-        owned_wire_bytes: metadata.owned_wire_bytes +
-        body_bytes.to_int64() +
-        sb.to_int64(),
-      },
-    ])
-    is Some(peak) else {
-    return None
-  }
-  @execution.preparation_execution_capacity({
-    retained: peak,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @execution.preparation_retained_capacity([
+    parsed,
+    metadata,
+    @execution.preparation_collection_units(objects),
+    @execution.preparation_collection_units(object_work.scratch),
+    @execution.preparation_collection_units(emission),
+    schema,
+    writer,
+    common,
+  ])
+}
+
+///|
+/// The Form declaration and managed recheck both construct field contracts,
+/// recursive lookup results and selected name vectors. A managed SUBTABLE
+/// also keeps its object controls. The caller supplies the applicable node
+/// bound and counts its sorting workspace separately.
+fn record_contract_layout(
+  fields : Int64,
+  contracts : Int64,
+  selected : Int64,
+  tables : Int64,
+) -> Array[@shape.CollectionLayoutItem] {
+  [
+    Records(1L, headers=16L, references=24L, words=16L),
+    Records(contracts, headers=16L, references=24L, words=16L),
+    Records(tables, headers=20L, references=16L, words=14L),
+    ReferenceArrays(1L, arrays=8L, items=8L),
+    ReferenceArrays(fields, arrays=3L, items=6L),
+    ReferenceArrays(selected, arrays=0L, items=1L),
+    Maps(1L, maps=1L, entries=0L),
+    Maps(fields, maps=1L, entries=2L),
+  ]
 }

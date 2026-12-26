@@ -20,27 +20,22 @@ pub fn record_delete_target_read_construction_capacity(
     is Some(writer) else {
     return None
   }
-  let query_units = Int64::min(
-    limits.max_output_bytes.to_int64(),
-    limits.max_identity_bytes.to_int64() +
-    "$id in () order by $id asc limit 1".length().to_int64(),
-  )
-  guard @execution.compose_preparation_representation([
-      writer,
-      {
-        ..update_construction_empty(),
-        record_headers: 6L,
-        reference_slots: 8L,
-        scalar_words: 4L,
-        owned_utf16_units: 2L * query_units,
-      },
+  guard @execution.preparation_writer_bound(limits.max_output_bytes, [
+      (limits.max_identity_bytes.to_int64(), 1L),
+      ("$id in () order by $id asc limit 1".length().to_int64(), 1L),
     ])
+    is Some(query_units) &&
+    @execution.preparation_layout_units(
+      [Records(1L, headers=6L, references=8L, words=4L)],
+      [OwnedText(query_units.to_int64(), copies=2L)],
+      base=writer,
+    )
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({
+  @execution.preparation_storage_capacity({
     retained: {
-      ..update_construction_empty(),
+      ..@execution.empty_preparation_units(),
       record_headers: 2L,
       reference_slots: 2L,
       owned_utf16_units: limits.max_output_bytes.to_int64(),
@@ -63,8 +58,8 @@ pub fn record_delete_form_construction_capacity(
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({
-    retained: update_construction_empty(),
+  @execution.preparation_storage_capacity({
+    retained: @execution.empty_preparation_units(),
     workspace,
   })
 }
@@ -99,10 +94,13 @@ pub fn record_delete_target_construction_capacity(
   // The immutable App, ID and revision are digit Strings. Their combined
   // length is admitted by the original request constructor before encoding.
   let envelope = "{\"app\":\"\",\"ids\":[\"\"],\"revisions\":[\"\"]}"
-  let request_bytes = Int64::min(
-    limits.max_output_bytes.to_int64(),
-    limits.max_identity_bytes.to_int64() + envelope.length().to_int64(),
-  ).to_int()
+  guard @execution.preparation_writer_bound(limits.max_output_bytes, [
+      (limits.max_identity_bytes.to_int64(), 1L),
+      (envelope.length().to_int64(), 1L),
+    ])
+    is Some(request_bytes) else {
+    return None
+  }
   guard @execution.preparation_json_writer_units(
       request_bytes,
       limits.max_output_nodes,
@@ -124,7 +122,7 @@ pub fn record_delete_target_construction_capacity(
       before.workspace,
       writer,
       {
-        ..update_construction_empty(),
+        ..@execution.empty_preparation_units(),
         record_headers: 8L,
         reference_slots: 12L,
         scalar_words: 4L,
@@ -133,7 +131,7 @@ pub fn record_delete_target_construction_capacity(
     is Some(workspace) else {
     return None
   }
-  update_construction_capacity({ retained, workspace, })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }
 
 ///|
@@ -155,10 +153,13 @@ pub fn record_delete_response_construction_capacity(
   let bytes = Int32::max(1, body_bytes)
   let nodes = Int32::min(bytes, limits.max_output_nodes)
   let depth = Int32::min(nodes, limits.max_output_depth)
-  let target_bytes = Int64::min(
-    limits.max_output_bytes.to_int64(),
-    limits.max_identity_bytes.to_int64() + 2L,
-  ).to_int()
+  guard @execution.preparation_writer_bound(limits.max_output_bytes, [
+      (limits.max_identity_bytes.to_int64(), 1L),
+      (2L, 1L),
+    ])
+    is Some(target_bytes) else {
+    return None
+  }
   let outcome_bytes = Int32::min(
     limits.max_output_bytes,
     "{\"result\":{},\"state\":\"applied\"}".length(),
@@ -175,21 +176,19 @@ pub fn record_delete_response_construction_capacity(
       Int32::min(2, limits.max_output_depth),
     )
     is Some(outcome_writer) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
     @decode.issue_construction_extent(depth) is Some(issue) &&
-    @shape.collection_construction_extent({
+    @shape.collection_layout_extent([
       // Root view, copied selected-column/target arrays and the fixed
       // response, ordered-row, identity and encoding Result/Option controls.
-      records: 48L,
-      record_references: 80L,
-      record_words: 48L,
-      reference_arrays: 12L,
-      reference_items: 16L + 4L * mapping.before_fields.length().to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+      Records(1L, headers=48L, references=80L, words=48L),
+      ReferenceArrays(1L, arrays=12L, items=16L),
+      ReferenceArrays(
+        mapping.before_fields.length().to_int64(),
+        arrays=0L,
+        items=4L,
+      ),
+    ])
     is Some(controls) &&
     @execution.compose_preparation_representation([
       parser,
@@ -197,25 +196,18 @@ pub fn record_delete_response_construction_capacity(
       outcome_writer,
       @execution.preparation_collection_units(issue),
       @execution.preparation_collection_units(controls),
-      {
-        record_headers: hash.record_headers,
-        reference_slots: hash.reference_slots,
-        scalar_words: hash.scalar_words,
-        owned_utf16_units: hash.owned_utf16_units,
-        owned_wire_bytes: hash.owned_wire_bytes,
-      },
+      hash,
     ])
-    is Some(workspace) else {
+    is Some(workspace) &&
+    @execution.preparation_layout_units(
+      [Records(1L, headers=8L, references=16L, words=8L)],
+      [
+        OwnedText(64L, copies=1L),
+        OwnedText(outcome_bytes.to_int64(), copies=1L),
+      ],
+    )
+    is Some(retained) else {
     return None
   }
-  update_construction_capacity({
-    retained: {
-      record_headers: 8L,
-      reference_slots: 16L,
-      scalar_words: 8L,
-      owned_utf16_units: 64L + outcome_bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    },
-    workspace,
-  })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }

@@ -4,8 +4,10 @@ package "actql/actql/execution_relation"
 import {
   "actql/actql/bounded_execution",
   "actql/actql/canonical_json",
+  "actql/actql/canonical_value",
   "actql/actql/capacity_arithmetic",
   "actql/actql/carrier_contract",
+  "actql/actql/check_environment",
   "actql/actql/decode_core",
   "actql/actql/decode_shape",
   "actql/actql/encode_core",
@@ -779,6 +781,8 @@ pub fn emit_ordered_params(OrderedParams, @encode_core.Writer) -> Unit raise @en
 
 pub fn emit_relation_row(AdmittedRelationRow, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
+pub fn empty_preparation_units() -> PreparationRepresentationUnits
+
 pub fn enable_managed_row_measurements(ManagedOutputValues, Int32) -> Result[Unit, ManagedOutputValueIssue]
 
 pub fn encode_completed_relation_sample_prefix(CompletedOutput, Int32, RelationSchemaIdentityLimits, Int32, Int32, Int32, (Int32) -> Bool, original_current? : () -> Bool) -> Result[(@encode_core.EncodedDocument, Int32, Int32), RelationSamplePrefixIssue]
@@ -1283,17 +1287,85 @@ pub fn pivot_execution_supported_with_numeric(@lowering_relation.PreparedPivot) 
 
 pub fn predicate_expression_remaining(PredicateExpressionExecution) -> Int32
 
+pub fn preparation_admission_units(Int32, Int32, Int32, Int32, Int32, index_only? : Bool) -> PreparationRepresentationUnits?
+
 pub fn preparation_array_representation(Int64, Int64, Bool) -> PreparationRepresentationUnits?
+
+pub fn preparation_borrowed_json_index_units(Int32, Int32, Int64) -> PreparationRepresentationUnits?
+
+pub fn preparation_borrowed_text_capacity(ExecutionCapacity, ExecutionCapacity, ExecutionCapacity, Int64) -> ExecutionCapacity?
+
+pub fn preparation_branch_capacity(Array[ExecutionCapacity], outputs? : Array[ExecutionCapacity]?) -> ExecutionCapacity?
+
+pub fn preparation_canonical_json_units(Int32, Int32) -> PreparationRepresentationUnits?
+
+pub fn preparation_closed_capacity(Array[PreparationRepresentationUnits], Array[PreparationRepresentationUnits], retained_bytes? : Int64) -> ExecutionCapacity?
+
+pub fn preparation_cofunded_capacity(ExecutionCapacity, PreparationRepresentationUnits, ExecutionCapacity) -> ExecutionCapacity
 
 pub fn preparation_collection_units(@decode_shape.CollectionConstructionExtent) -> PreparationRepresentationUnits
 
+pub fn preparation_count(Array[(Int64, Int64)], escaped_utf16? : Array[(Int64, Int64)]) -> Int64?
+
+pub fn preparation_data_json_emission_units(Array[(Int64, Int64)], Int32, Int32, Array[PreparationBacking], Int32, parser? : @source_value.ParseLimits?) -> PreparationRepresentationUnits?
+
 pub fn preparation_execution_capacity(PreparationExecutionInventory) -> ExecutionCapacity?
+
+pub fn preparation_hash_units(@encode_core.HashWriterConstructionInventory) -> PreparationRepresentationUnits
+
+pub fn preparation_hash_writer_units(Int32, Int32) -> PreparationRepresentationUnits?
+
+pub fn preparation_indexed_json_bytes_units(Int32, Int32, Int32, source_nodes? : Int32?) -> PreparationRepresentationUnits?
 
 pub fn preparation_indexed_json_parse_units(Int32, Int32, Int32, Bool) -> PreparationRepresentationUnits?
 
-pub fn preparation_json_writer_units(Int32, Int32, Int32) -> PreparationRepresentationUnits?
+pub fn preparation_json_forest_units(Array[(Int64, Int64)]) -> PreparationRepresentationUnits?
+
+pub fn preparation_json_input_units(Int32, Int32, Int32, PreparationJsonInput) -> PreparationRepresentationUnits?
+
+pub fn preparation_json_traversal_units(@decode_shape.CollectionConstructionExtent, Int64) -> PreparationRepresentationUnits?
+
+pub fn preparation_json_tree_units(Int32, Int32, Int32, Int32, Int64) -> PreparationRepresentationUnits?
+
+pub fn preparation_json_write_and_hash_units(Int64, Int64, Int32, Int32, Int32) -> PreparationRepresentationUnits?
+
+pub fn preparation_json_writer_units(Int32, Int32, Int32, copies? : Int32, retained_outputs? : Int32, live_keys? : Int32) -> PreparationRepresentationUnits?
+
+pub fn preparation_layout_units(Array[@decode_shape.CollectionLayoutItem], Array[PreparationBacking], base? : PreparationRepresentationUnits) -> PreparationRepresentationUnits?
+
+pub fn preparation_native_json_units(Int32, Int32, PreparationJsonTree) -> PreparationRepresentationUnits?
+
+pub fn preparation_normalization_growth_capacity() -> ExecutionCapacity?
+
+pub fn preparation_normalization_units(Int32, scratch_only? : Bool) -> (PreparationRepresentationUnits, Int64)?
+
+pub fn preparation_normalized_projection_capacity(PreparationRepresentationUnits, Int32, PreparationRepresentationUnits, Array[PreparationRepresentationUnits]) -> ExecutionCapacity?
+
+pub fn preparation_observed_json_units(@source_value.JsonSourceGeometry, Int32, Int32) -> PreparationRepresentationUnits?
+
+pub fn preparation_phase_capacity(PreparationRepresentationUnits, Array[Array[PreparationRepresentationUnits]], shared? : PreparationRepresentationUnits, completed? : Int32) -> ExecutionCapacity?
+
+pub fn preparation_registry_units(@check_environment.RegistryConstructionExtent) -> PreparationRepresentationUnits
 
 pub fn preparation_representation_cost(PreparationRepresentationUnits) -> Int64?
+
+pub fn preparation_retained_capacity(Array[PreparationRepresentationUnits]) -> ExecutionCapacity?
+
+pub fn preparation_sequence_capacity(Array[ExecutionCapacity]) -> ExecutionCapacity?
+
+pub fn preparation_shared_output_capacity(ExecutionCapacity, ExecutionCapacity) -> ExecutionCapacity?
+
+pub fn preparation_storage_capacity(PreparationStorage) -> ExecutionCapacity?
+
+pub fn preparation_string_units(Int64) -> PreparationRepresentationUnits
+
+pub fn preparation_utf8_length_layout(Int64) -> @decode_shape.CollectionLayoutItem
+
+pub fn preparation_value_storage(Array[@value_admission.ParameterValuePhaseConstructionInventory], Array[@value_admission.ParameterValuePhaseConstructionInventory], normalization~ : @canonical_value.NormalizationConstructionExtent?) -> PreparationStorage?
+
+pub fn preparation_workspace_capacity(PreparationRepresentationUnits, Array[PreparationRepresentationUnits]) -> ExecutionCapacity?
+
+pub fn preparation_writer_bound(Int32, Array[(Int64, Int64)], escaped_utf16? : Array[(Int64, Int64)]) -> Int32?
 
 pub fn prepare_admitted_input(@lowering_relation.BoundPrepared, Int32, Int32, ValueLimits) -> Result[AdmittedInput, CaptureIssue]
 
@@ -1501,6 +1573,8 @@ pub fn producer_storage_row_count(ProducerStorage) -> Int32
 
 pub fn producer_storage_schema(ProducerStorage) -> @relation_schema.Schema
 
+pub fn project_preparation_capacity(ExecutionCapacity, PreparationCapacityProjection) -> ExecutionCapacity
+
 pub fn read_completed_relation_export_canonical_row(CompletedOutputExport, CompletedRelationExportReceipt, Int32, Int32, Int32, Int32, (Int32, Int32, Int32) -> Bool) -> Result[@canonical_json.CanonicalValue, CompletedExportIssue]
 
 pub fn read_retained_logical_relation(@lowering_relation.BoundPrepared, @pipeline_typing.Target, @decode_core.Cursor, Int32, RetainedRowDecodeLimits, ValueLimits, () -> Bool) -> Result[AdmittedOutputRows, AdmittedOutputWireIssue]
@@ -1653,6 +1727,8 @@ pub fn runtime_fragment_failure_stage(RuntimeFragmentIssue) -> RuntimeFragmentFa
 
 pub fn same_output_workspace_original(OutputWorkspaceOriginal, OutputWorkspaceOriginal) -> Bool
 
+pub fn scale_preparation_units(PreparationRepresentationUnits, Int64) -> PreparationRepresentationUnits?
+
 pub fn seal_admitted_input_wire_fold(AdmittedInput) -> Unit
 
 pub fn select_generated_sequence_prefix(GeneratedSequence, Int32) -> GeneratedSequence?
@@ -1768,6 +1844,8 @@ pub fn start_supplied_record_guard(@bounded_execution.Control, SuppliedRelationR
 pub fn start_supplied_score_validation(@bounded_execution.Control, SuppliedRelationRead, Int32, Int32, Int32) -> Result[SuppliedScoreValidation?, InputScoreIssue]
 
 pub fn string_bytes_output_unit() -> AggregateOutputUnit
+
+pub fn sum_preparation_units(Array[PreparationRepresentationUnits]) -> PreparationRepresentationUnits?
 
 pub fn supplied_key_validation_peak_entries(SuppliedKeyValidation) -> Int32
 
@@ -2930,6 +3008,18 @@ pub(all) enum PredicateExpressionPoll {
   PredicateExpressionComplete(Bool)
 }
 
+pub(all) enum PreparationBacking {
+  OwnedText(Int64, copies~ : Int64)
+  OwnedWire(Int64, copies~ : Int64)
+}
+
+pub(all) enum PreparationCapacityProjection {
+  RetainedOnly
+  WorkspaceOnly
+  PeakAsRetained
+  PeakAsWorkspace
+}
+
 pub(all) struct PreparationExecutionInventory {
   retained : PreparationRepresentationUnits
   workspace : PreparationRepresentationUnits
@@ -2939,6 +3029,18 @@ pub(all) struct PreparationExecutionInventory {
   workspace_bytes : Int64
 }
 
+pub(all) enum PreparationJsonInput {
+  SourceLiteral
+  PreservingAdmission
+  NativeParseText
+}
+
+pub(all) enum PreparationJsonTree {
+  GrowingJson
+  GrowingJsonWithPayload
+  RetainedJson
+}
+
 #derive(Eq)
 pub(all) struct PreparationRepresentationUnits {
   record_headers : Int64
@@ -2946,6 +3048,11 @@ pub(all) struct PreparationRepresentationUnits {
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
+}
+
+pub(all) struct PreparationStorage {
+  retained : PreparationRepresentationUnits
+  workspace : PreparationRepresentationUnits
 }
 
 type PreparedInferRows

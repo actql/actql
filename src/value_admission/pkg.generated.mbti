@@ -102,6 +102,8 @@ pub fn cancel_vector_value(VectorBuilder) -> Bool
 
 pub fn cancel_wire_emit(WireEmitCursor) -> Unit
 
+pub fn canonical_base64_wire_length(Int32) -> Int64?
+
 pub fn canonical_scalar_text(CheckedValue, Int32) -> String?
 
 pub fn checked_boolean_value(Bool, @value_contract.Contract) -> CheckedValue?

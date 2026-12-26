@@ -1,29 +1,10 @@
 ///|
-// Original Salesforce body/request constructors. Shared Owners supply parser,
-// decoder, writer, collection, normalization and representation quantities;
-// this module describes only the closed calls and returned material above
-// those Owners. It does not select policy, admit a Run or issue a grant.
-fn sf_effect_capacity(
-  retained : @execution.PreparationRepresentationUnits,
-  workspace : @execution.PreparationRepresentationUnits,
-) -> @execution.ExecutionCapacity? {
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
 /// The installing salesforceWriteDriver closure, its returned original method
 /// view and the initializer's one result holder. Installed Mapping/Catalog,
 /// Site, namespace functions and limits are borrowed from this SAME parent.
 /// This does not fund later per-Run callbacks or infer a managed recipe.
 pub fn effect_driver_construction_capacity() -> @execution.ExecutionCapacity? {
-  guard @shape.collection_construction_extent({
+  guard @shape.collection_layout_extent([
       // Six private helpers, twelve original method closures, plus installing
       // mapping/occurrence callbacks. Include each closure's captured view;
       // shared engine environment representation is conservatively co-held.
@@ -38,25 +19,29 @@ pub fn effect_driver_construction_capacity() -> @execution.ExecutionCapacity? {
       // closure context (2H14R); request selection adds one recipe reference.
       // Its equal-bound request stage adds the real extent (1H8R2W),
       // maximum Some (1H1R) and constructor Result (1H1R) before selection.
-      records: 2L * 26L +
-      3L +
-      3L * (24L + 17L + 7L + 9L + 3L + 16L + 4L + 8L + 4L + 3L),
-      record_references: 26L * 14L +
-      19L +
-      3L * (17L * 8L + 7L * 3L + 9L * 2L + 48L + 4L + 4L * 14L + 29L + 10L),
-      record_words: 1L + 3L * (24L * 2L + 17L * 4L + 7L * 3L + 32L + 4L + 2L),
       // The three original immutable kind labels borrow module Strings.
-      reference_arrays: 4L + 3L * 9L,
-      reference_items: 3L + 22L + 8L + 6L + 3L * (24L + 4L + 5L + 7L + 4L + 24L),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+      Records(
+        1L,
+        headers=2L * 26L +
+          3L +
+          3L * (24L + 17L + 7L + 9L + 3L + 16L + 4L + 8L + 4L + 3L),
+        references=26L * 14L +
+          19L +
+          3L * (17L * 8L + 7L * 3L + 9L * 2L + 48L + 4L + 4L * 14L + 29L + 10L),
+        words=1L + 3L * (24L * 2L + 17L * 4L + 7L * 3L + 32L + 4L + 2L),
+      ),
+      ReferenceArrays(
+        1L,
+        arrays=4L + 3L * 9L,
+        items=3L + 22L + 8L + 6L + 3L * (24L + 4L + 5L + 7L + 4L + 24L),
+      ),
+    ])
     is Some(owned) else {
     return None
   }
-  sf_initialization_capacity([@execution.preparation_collection_units(owned)])
+  @execution.preparation_retained_capacity([
+    @execution.preparation_collection_units(owned),
+  ])
 }
 
 ///|
@@ -75,22 +60,16 @@ pub fn effect_recovery_preview_construction_capacity(
     is Some(peak) else {
     return None
   }
-  sf_effect_capacity(
-    {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    {
+  @execution.preparation_storage_capacity({
+    retained: @execution.empty_preparation_units(),
+    workspace: {
       record_headers: peak.record_headers,
       reference_slots: peak.reference_slots,
       scalar_words: peak.scalar_words,
       owned_utf16_units: peak.owned_utf16_units,
       owned_wire_bytes: peak.owned_wire_bytes,
     },
-  )
+  })
 }
 
 ///|
@@ -130,17 +109,20 @@ pub fn effect_request_construction_capacity(
       false,
     )
     is Some(parsed) &&
-    @encode.text_writer_construction_inventory(
+    @execution.preparation_json_writer_units(
       body.max_bytes,
       n,
       body.max_depth,
+      copies=2,
+      retained_outputs=2,
     )
     is Some(writer) &&
-    @encode.hash_writer_construction_inventory(16, 2) is Some(hash) &&
+    @execution.preparation_hash_writer_units(16, 2) is Some(hash) &&
     // The existing NFC+LF inventory contains every original NFC URI phase.
     // LF is unused here; this is an upper constructor envelope, not another
     // transformation of the target or of any body DATA.
-    @canonical.nfc_lf_construction_extent(request.max_target_bytes) is Some(uri) else {
+    @execution.preparation_normalization_units(request.max_target_bytes)
+    is Some((uri, _)) else {
     return None
   }
   // The prefix is constructed BEFORE the final path-byte refusal. Do not
@@ -150,82 +132,60 @@ pub fn effect_request_construction_capacity(
     resource_units.to_int64()
   let suffix = field_name_units.to_int64() + 1L + t
   let path = prefix + suffix
-  let target_json = 6L * t + 2L
+  guard @execution.preparation_count([(2L, 1L)], escaped_utf16=[(t, 1L)])
+    is Some(target_json) else {
+    return None
+  }
   let child = @decode.indexed_child_construction_extent()
-  guard @shape.collection_construction_extent({
-      // Binding, WriteProjection, external Some, WriteBody, request, target
-      // alternative, and the bounded request-CID/target export carriers.
-      records: 8L,
-      record_references: 32L,
-      record_words: 16L,
-      // fieldsOf input, Native field names/selection, and returned copy.
-      // Their field metadata and String payloads borrow the original Catalog.
-      reference_arrays: 4L,
-      reference_items: 4L * f,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+  guard @execution.preparation_layout_units(
+      [
+        // Binding, WriteProjection, external Some, WriteBody, request, target
+        // alternative, and the bounded request-CID/target export carriers.
+        // fieldsOf input, Native field names/selection, and returned copy.
+        // Their field metadata and String payloads borrow the original Catalog.
+        // Five distinct returned Strings include the two body spellings.
+        Records(1L, headers=8L + 5L, references=32L, words=16L),
+        ReferenceArrays(1L, arrays=4L, items=0L),
+        ReferenceArrays(f, arrays=0L, items=4L),
+      ],
+      [
+        OwnedText(b, copies=2L),
+        OwnedText(path, copies=1L),
+        OwnedText(target_json, copies=1L),
+        OwnedText(71L, copies=1L),
+      ],
+    )
     is Some(output) &&
-    @shape.collection_construction_extent({
-      // Current lookup/cell/array item, Date/Decimal conversion, and typed
-      // refusal alternatives. These close before the next field is emitted.
-      records: 16L + 8L * child.record_headers,
-      record_references: 24L + 8L * child.reference_slots,
-      record_words: 32L + 8L * child.scalar_words,
-      // Object-name vector, sorted field copy, active writer pair, and
-      // multipicklist scalar traversal. No F independent full input copies.
-      reference_arrays: 4L,
-      reference_items: n.to_int64() + f + 4L,
-      scalar_arrays: 1L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Current lookup/cell/array item, Date/Decimal conversion, and typed
+        // refusal alternatives. These close before the next field is emitted.
+        // Object-name vector, sorted field copy, active writer pair, and
+        // multipicklist scalar traversal. No F independent full input copies.
+        Records(1L, headers=16L, references=24L, words=32L),
+        Instances(1L, child, copies=8L),
+        ReferenceArrays(1L, arrays=4L, items=4L),
+        ReferenceArrays(n.to_int64(), arrays=0L, items=1L),
+        ReferenceArrays(f, arrays=0L, items=1L),
+        ScalarArrays(1L, arrays=1L, items=0L),
+      ],
+      [
+        // Temporary path construction and decoded input coexist with the
+        // returned body even when the final HTTP path check fails.
+        OwnedText(b, copies=1L),
+        OwnedText(prefix, copies=2L),
+        OwnedText(suffix, copies=2L),
+        OwnedText(target_json, copies=2L),
+        OwnedText(128L, copies=1L),
+        OwnedWire(t, copies=1L),
+      ],
+    )
     is Some(controls) else {
     return None
   }
-  sf_effect_capacity(
-    {
-      record_headers: output.record_headers + 5L,
-      reference_slots: output.reference_slots,
-      scalar_words: output.scalar_words,
-      // Both original body spellings, final path, target JSON and request CID.
-      owned_utf16_units: 2L * b + path + target_json + 71L,
-      owned_wire_bytes: 0L,
-    },
-    {
-      record_headers: parsed.record_headers +
-      2L * writer.record_headers +
-      hash.record_headers +
-      uri.record_headers +
-      controls.record_headers,
-      reference_slots: parsed.reference_slots +
-      2L * writer.reference_slots +
-      hash.reference_slots +
-      uri.reference_slots +
-      controls.reference_slots,
-      scalar_words: parsed.scalar_words +
-      2L * writer.scalar_words +
-      hash.scalar_words +
-      uri.scalar_words +
-      controls.scalar_words,
-      // Writers include their returned B units; those SAME two results are
-      // retained above. Preserve old/new concat and encoded URI/target export
-      // alternatives, decoded input and the closed numeric/date spellings.
-      owned_utf16_units: parsed.owned_utf16_units +
-      b +
-      2L * (writer.owned_utf16_units - b) +
-      hash.owned_utf16_units +
-      uri.owned_utf16_units +
-      2L * prefix +
-      2L * suffix +
-      2L * target_json +
-      128L,
-      owned_wire_bytes: hash.owned_wire_bytes + t,
-    },
-  )
+  @execution.preparation_workspace_capacity(output, [
+    parsed, writer, hash, uri, controls,
+  ])
 }
 
 ///|
@@ -255,100 +215,69 @@ pub fn effect_target_construction_capacity(
       false,
     )
     is Some(parsed) &&
-    @encode.text_writer_construction_inventory(
+    @execution.preparation_json_writer_units(
       limits.max_bytes,
       nodes,
       limits.max_depth,
+      retained_outputs=1,
     )
     is Some(before) &&
-    @encode.text_writer_construction_inventory(limits.max_identity_bytes, 2, 1)
+    @execution.preparation_json_writer_units(
+      limits.max_identity_bytes,
+      2,
+      1,
+      retained_outputs=1,
+    )
     is Some(target) &&
-    @encode.hash_writer_construction_inventory(64, 2) is Some(digest) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(physical_digest) else {
+    @execution.preparation_hash_writer_units(64, 2) is Some(digest) &&
+    @execution.preparation_hash_writer_units(0, 0) is Some(physical_digest) else {
     return None
   }
   let child = @decode.indexed_child_construction_extent()
-  guard @shape.collection_construction_extent({
-      // TargetObservation(9R), TargetPreviewRow(5R), expected/observed and
-      // later Preview target identities(3R each), plus the original returned
-      // bridge field vector and observed-target/Result alternatives.
-      records: 10L,
-      record_references: 32L,
-      record_words: 8L,
-      reference_arrays: 1L,
-      reference_items: 5L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+  guard @execution.preparation_layout_units(
+      [
+        // TargetObservation(9R), TargetPreviewRow(5R), expected/observed and
+        // later Preview target identities(3R each), plus the original returned
+        // bridge field vector and observed-target/Result alternatives.
+        Records(1L, headers=10L + 13L, references=32L, words=8L),
+        ReferenceArrays(1L, arrays=1L, items=5L),
+      ],
+      [
+        // Expected and observed triples, version digest and preview target.
+        OwnedText(b, copies=1L),
+        OwnedText(identity, copies=1L),
+        OwnedText(71L, copies=10L),
+        OwnedText(64L, copies=1L),
+      ],
+    )
     is Some(output) &&
-    @shape.collection_construction_extent({
-      // Current field/Id/external target lookups, emit_write_cell conversion
-      // and typed refusal carriers. Ordered fields borrow Catalog metadata;
-      // current decoded array traversal cannot exceed original JSON nodes.
-      // Two borrowed metadata lookups (cursor/Some), two byte-span tuples,
-      // returned digest Result and loop/error carriers. Hash scratch is
-      // sequential with the raw digest; its original block is already below.
-      records: 23L + 10L * child.record_headers,
-      record_references: 27L + 10L * child.reference_slots,
-      record_words: 36L + 10L * child.scalar_words,
-      reference_arrays: 5L,
-      reference_items: nodes.to_int64() + fields.to_int64() + 16L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Current field/Id/external target lookups, emit_write_cell conversion
+        // and typed refusal carriers. Ordered fields borrow Catalog metadata;
+        // current decoded array traversal cannot exceed original JSON nodes.
+        // Two borrowed metadata lookups (cursor/Some), two byte-span tuples,
+        // returned digest Result and loop/error carriers. Hash scratch is
+        // sequential with the raw digest; its original block is already below.
+        Records(1L, headers=23L, references=27L, words=36L),
+        Instances(1L, child, copies=10L),
+        ReferenceArrays(1L, arrays=5L, items=16L),
+        ReferenceArrays(nodes.to_int64(), arrays=0L, items=1L),
+        ReferenceArrays(fields.to_int64(), arrays=0L, items=1L),
+      ],
+      [
+        // Scalar spellings and the record-state digest coexist until the
+        // version writer returns.
+        OwnedText(b, copies=1L),
+        OwnedText(192L, copies=1L),
+      ],
+    )
     is Some(controls) else {
     return None
   }
-  sf_effect_capacity(
-    {
-      record_headers: output.record_headers + 13L,
-      reference_slots: output.reference_slots,
-      scalar_words: output.scalar_words,
-      // Two expected/observed triples, one version digest and the later
-      // Preview target triple. Source path/body/Catalog and after/changes
-      // borrow the SAME request; do not charge independent copies of them.
-      owned_utf16_units: b + identity + 10L * 71L + 64L,
-      owned_wire_bytes: 0L,
-    },
-    {
-      record_headers: parsed.record_headers +
-      before.record_headers +
-      target.record_headers +
-      digest.record_headers +
-      physical_digest.record_headers +
-      controls.record_headers,
-      reference_slots: parsed.reference_slots +
-      before.reference_slots +
-      target.reference_slots +
-      digest.reference_slots +
-      physical_digest.reference_slots +
-      controls.reference_slots,
-      scalar_words: parsed.scalar_words +
-      before.scalar_words +
-      target.scalar_words +
-      digest.scalar_words +
-      physical_digest.scalar_words +
-      controls.scalar_words,
-      // Include decoded input, both writers' scratch and scalar conversion.
-      // Each writer's SAME returned wire is already retained above. Digest
-      // writers run serially; one complete hash scratch bounds every call.
-      // The record-state digest String coexists with the raw digest until the
-      // version preimage writer returns; it is not retained in the observation.
-      owned_utf16_units: parsed.owned_utf16_units +
-      b +
-      (before.owned_utf16_units - b) +
-      (target.owned_utf16_units - identity) +
-      digest.owned_utf16_units +
-      physical_digest.owned_utf16_units +
-      192L,
-      owned_wire_bytes: digest.owned_wire_bytes +
-      physical_digest.owned_wire_bytes,
-    },
-  )
+  @execution.preparation_workspace_capacity(output, [
+    parsed, before, target, digest, physical_digest, controls,
+  ])
 }
 
 ///|
@@ -382,91 +311,64 @@ pub fn effect_response_construction_capacity(
     // data_keys=true, converts it to CanonicalValue and re-emits it before
     // validating the existing closed shape. Preserve both original forests
     // and the complete failed prefix; this is not a normalizing DATA parser.
-    sf_initialization_forest(n) is Some(canonical) &&
+    @execution.preparation_json_forest_units([(n, 1L)]) is Some(canonical) &&
     @execution.preparation_indexed_json_parse_units(
       identity_bytes, 64, 8, false,
     )
     is Some(target) &&
-    @encode.text_writer_construction_inventory(
+    @execution.preparation_json_writer_units(
       limits.max_bytes,
       nodes,
       limits.max_depth,
+      copies=2,
+      retained_outputs=1,
     )
     is Some(writer) &&
-    @encode.hash_writer_construction_inventory(64, 2) is Some(digest) &&
-    @shape.collection_construction_extent({
-      // WriteSingleResponse, row/rejection/Some alternatives, returned
-      // projection and error records. Each error/field consumed distinct
-      // response nodes; never errors*independently-full max_nodes vectors.
-      records: 8L + n,
-      record_references: 16L + 3L * n,
-      record_words: 8L + n,
-      reference_arrays: 2L + n,
-      reference_items: 2L * n,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @execution.preparation_hash_writer_units(64, 2) is Some(digest) &&
+    @execution.preparation_layout_units(
+      [
+        // WriteSingleResponse, row/rejection/Some alternatives, returned
+        // projection and error records. Each error/field consumed distinct
+        // response nodes; never errors*independently-full max_nodes vectors.
+        Records(1L, headers=8L + 12L, references=16L, words=8L),
+        Records(n, headers=2L, references=3L, words=1L),
+        ReferenceArrays(1L, arrays=2L, items=0L),
+        ReferenceArrays(n, arrays=1L, items=2L),
+      ],
+      [
+        // Only the outcome wire and digests survive. Published codes and
+        // fields borrow the decoded response.
+        OwnedText(b, copies=2L),
+        OwnedText(64L, copies=1L),
+        OwnedText(71L, copies=8L),
+      ],
+    )
     is Some(output) &&
-    @shape.collection_construction_extent({
-      // Current error and published-field selection; validation cursors,
-      // sorted canonical field tuples and failed typed alternatives. The
-      // declared-field vector borrows the original immutable projection.
-      records: 32L + 8L * n,
-      record_references: 48L + 8L * n,
-      record_words: 48L + 8L * n,
-      reference_arrays: 6L,
-      reference_items: 3L * n + 2L * fields.to_int64() + 1L,
-      scalar_arrays: 1L,
-      scalar_items: limits.max_depth.to_int64() + 1L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @execution.preparation_layout_units(
+      [
+        // Current error and published-field selection; validation cursors,
+        // sorted canonical field tuples and failed typed alternatives. The
+        // declared-field vector borrows the original immutable projection.
+        Records(1L, headers=32L, references=48L, words=48L),
+        Records(n, headers=8L, references=8L, words=8L),
+        ReferenceArrays(1L, arrays=6L, items=1L),
+        ReferenceArrays(n, arrays=0L, items=3L),
+        ReferenceArrays(fields.to_int64(), arrays=0L, items=2L),
+        ScalarArrays(1L, arrays=1L, items=1L),
+        ScalarArrays(limits.max_depth.to_int64(), arrays=0L, items=1L),
+      ],
+      [
+        OwnedText(b, copies=2L),
+        OwnedText(identity_bytes.to_int64(), copies=1L),
+        OwnedWire(b, copies=1L),
+        OwnedWire(identity_bytes.to_int64(), copies=1L),
+      ],
+    )
     is Some(controls) else {
     return None
   }
-  sf_effect_capacity(
-    {
-      record_headers: output.record_headers + n + 12L,
-      reference_slots: output.reference_slots,
-      scalar_words: output.scalar_words,
-      // Actual published error code/field Strings borrow the decoded
-      // response's cumulative B units. Private messages are not published.
-      // Outcome wire, response SHA, request/row target digests remain owned.
-      owned_utf16_units: 2L * b + 64L + 8L * 71L,
-      owned_wire_bytes: 0L,
-    },
-    {
-      record_headers: 2L * response.record_headers +
-      canonical.record_headers +
-      target.record_headers +
-      2L * writer.record_headers +
-      digest.record_headers +
-      controls.record_headers,
-      reference_slots: 2L * response.reference_slots +
-      canonical.reference_slots +
-      target.reference_slots +
-      2L * writer.reference_slots +
-      digest.reference_slots +
-      controls.reference_slots,
-      scalar_words: 2L * response.scalar_words +
-      canonical.scalar_words +
-      target.scalar_words +
-      2L * writer.scalar_words +
-      digest.scalar_words +
-      controls.scalar_words,
-      // Response decode, emitted-outcome decode and its canonical re-encode
-      // are distinct. Keep all returned intermediate text through refusal;
-      // only the first writer's retained outcome is subtracted here.
-      owned_utf16_units: 2L * response.owned_utf16_units +
-      2L * b +
-      target.owned_utf16_units +
-      identity_bytes.to_int64() +
-      2L * writer.owned_utf16_units -
-      b +
-      digest.owned_utf16_units,
-      owned_wire_bytes: b + identity_bytes.to_int64() + digest.owned_wire_bytes,
-    },
-  )
+  @execution.preparation_workspace_capacity(output, [
+    // The response and emitted outcome have separate decoders.
+    response, response, canonical, target, writer, digest, controls,
+  ])
 }

@@ -8,7 +8,6 @@ import {
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/kintone/catalog",
   "actql/actql/decode_core",
-  "actql/actql/decode_shape",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
   "actql/actql/query_planning",
@@ -95,19 +94,19 @@ pub fn recheck_record_read_form(RecordRead, Bytes, @catalog.FormFieldLimits) -> 
 
 pub fn record_create_mapped_form_recheck_construction_capacity(RecordCreateMapping, @catalog.FormFieldLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_create_mapped_form_recheck_construction_inventory(RecordCreateMapping, @catalog.FormFieldLimits) -> RecordCreateProtocolConstructionInventory?
+pub fn record_create_mapped_form_recheck_construction_inventory(RecordCreateMapping, @catalog.FormFieldLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn record_create_mapped_proposal_construction_capacity(RecordCreateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_create_mapped_proposal_construction_inventory(RecordCreateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> RecordCreateRequestConstructionInventory?
+pub fn record_create_mapped_proposal_construction_inventory(RecordCreateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn record_create_mapped_request_construction_capacity(RecordCreateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_create_mapped_request_construction_inventory(RecordCreateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> RecordCreateRequestConstructionInventory?
+pub fn record_create_mapped_request_construction_inventory(RecordCreateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn record_create_mapped_response_construction_capacity(RecordCreateMapping, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_create_mapped_response_construction_inventory(RecordCreateMapping, @catalog.RecordMutationLimits) -> RecordCreateProtocolConstructionInventory?
+pub fn record_create_mapped_response_construction_inventory(RecordCreateMapping, @catalog.RecordMutationLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn record_create_mapping(RecordCreateMapping) -> @client_row_source_host.RowMapping
 
@@ -237,11 +236,11 @@ pub fn record_update_execution_matches(RecordUpdateProposal, RecordUpdatePreview
 
 pub fn record_update_finalization_construction_capacity(RecordUpdateMapping, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_update_finalization_construction_inventory(RecordUpdateMapping, @catalog.RecordMutationLimits) -> RecordUpdateConstructionInventory?
+pub fn record_update_finalization_construction_inventory(RecordUpdateMapping, @catalog.RecordMutationLimits) -> @execution_relation.PreparationStorage?
 
 pub fn record_update_form_construction_capacity(RecordUpdateMapping, Int32, @catalog.FormFieldLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_update_form_construction_inventory(RecordUpdateMapping, Int32, @catalog.FormFieldLimits) -> RecordUpdateConstructionInventory?
+pub fn record_update_form_construction_inventory(RecordUpdateMapping, Int32, @catalog.FormFieldLimits) -> @execution_relation.PreparationStorage?
 
 pub fn record_update_installation_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -271,7 +270,7 @@ pub fn record_update_proposal_app_id(RecordUpdateProposal) -> String
 
 pub fn record_update_proposal_construction_capacity(RecordUpdateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_update_proposal_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> RecordUpdateConstructionInventory?
+pub fn record_update_proposal_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.PreparationStorage?
 
 pub fn record_update_proposal_identity(RecordUpdateProposal) -> String
 
@@ -281,11 +280,11 @@ pub fn record_update_proposal_value_wire(RecordUpdateProposal) -> String
 
 pub fn record_update_response_construction_capacity(RecordUpdateMapping, Int32, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_update_response_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordMutationLimits) -> RecordUpdateConstructionInventory?
+pub fn record_update_response_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordMutationLimits) -> @execution_relation.PreparationStorage?
 
 pub fn record_update_target_construction_capacity(RecordUpdateMapping, Int32, @catalog.RecordPageLimits, @catalog.RecordValueLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
-pub fn record_update_target_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordPageLimits, @catalog.RecordValueLimits, @catalog.RecordMutationLimits) -> RecordUpdateConstructionInventory?
+pub fn record_update_target_construction_inventory(RecordUpdateMapping, Int32, @catalog.RecordPageLimits, @catalog.RecordValueLimits, @catalog.RecordMutationLimits) -> @execution_relation.PreparationStorage?
 
 pub fn record_update_target_read_body(RecordUpdateProposal, Int32, Int32, Int32, Int32) -> Result[String, RecordUpdateExecutionIssue]
 
@@ -376,17 +375,6 @@ pub struct RecordCreatePreviewOutcome {
   // private fields
 }
 
-pub(all) struct RecordCreateProtocolConstructionInventory {
-  representation : @decode_shape.CollectionConstructionExtent
-  owned_utf16_units : Int64
-  owned_wire_bytes : Int64
-}
-
-pub(all) struct RecordCreateRequestConstructionInventory {
-  representation : @decode_shape.CollectionConstructionExtent
-  owned_utf16_units : Int64
-}
-
 pub struct RecordDeclaration {
   // private fields
 }
@@ -456,11 +444,6 @@ pub enum RecordReadIssue {
   Catalog(@catalog.RecordValueIssue)
   Page(@catalog.RecordPageIssue)
   Host(@client_row_source_host.RowHostIssue)
-}
-
-pub(all) struct RecordUpdateConstructionInventory {
-  retained : @execution_relation.PreparationRepresentationUnits
-  workspace : @execution_relation.PreparationRepresentationUnits
 }
 
 pub(all) enum RecordUpdateExecutionIssue {

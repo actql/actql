@@ -12,34 +12,29 @@ fn property_projection_construction_extent(
     return None
   }
   let child = @decode.indexed_child_construction_extent()
-  @shape.collection_construction_extent({
+  @shape.collection_layout_extent([
     // PropertyMetadata1H6R; scalar text/flag/Presence/Some/Result families
     // <=32H40R32W per property. Each option owns view/lookup/text outcomes
     // <=8H10R8W. Counts co-cover malformed prefixes and modificationMetadata.
-    records: 16L +
-    33L * f.to_int64() +
-    8L * n.to_int64() +
-    child.record_headers * (10L * f.to_int64() + 3L * n.to_int64() + 4L),
-    record_references: 24L +
-    46L * f.to_int64() +
-    10L * n.to_int64() +
-    child.reference_slots * (10L * f.to_int64() + 3L * n.to_int64() + 4L),
-    record_words: 16L +
-    32L * f.to_int64() +
-    8L * n.to_int64() +
-    child.scalar_words * (10L * f.to_int64() + 3L * n.to_int64() + 4L),
-    reference_arrays: 3L + f.to_int64(),
-    reference_items: 3L * f.to_int64() + n.to_int64(),
-    scalar_arrays: 0L,
-    scalar_items: 0L,
-    maps: 2L + 3L * f.to_int64() + n.to_int64(),
     // open_object copies every field into its view Map, including unknown
     // scalar fields. Object count bounds wrapper occurrences, not Map width.
     // All opened-object fields plus per-option seen entries (each option is
     // an object) and the property-name inventories. With byte-only n this is
     // exactly the existing 2*n+2*f envelope.
-    map_entries: object_fields.to_int64() + n.to_int64() + 2L * f.to_int64(),
-  })
+    Records(1L, headers=16L, references=24L, words=16L),
+    Records(f.to_int64(), headers=33L, references=46L, words=32L),
+    Records(n.to_int64(), headers=8L, references=10L, words=8L),
+    Instances(f.to_int64(), child, copies=10L),
+    Instances(n.to_int64(), child, copies=3L),
+    Instances(1L, child, copies=4L),
+    ReferenceArrays(1L, arrays=3L, items=0L),
+    ReferenceArrays(f.to_int64(), arrays=1L, items=3L),
+    ReferenceArrays(n.to_int64(), arrays=0L, items=1L),
+    Maps(1L, maps=2L, entries=0L),
+    Maps(f.to_int64(), maps=3L, entries=2L),
+    Maps(n.to_int64(), maps=1L, entries=1L),
+    Maps(object_fields.to_int64(), maps=0L, entries=1L),
+  ])
 }
 
 ///|
@@ -50,7 +45,7 @@ fn property_catalog_retained_units(
   object_units : Int32,
   limits : PropertyLimits,
   object_bound? : Int32,
-) -> @execution.PreparationRepresentationUnits {
+) -> @execution.PreparationRepresentationUnits? {
   let full = Int32::min(Int32::max(1, body_bytes), limits.max_nodes)
   // The returned Catalog keeps property records and option String arrays,
   // not arbitrary parsed JSON nodes. Every option/property is an object;
@@ -61,36 +56,18 @@ fn property_catalog_retained_units(
     .unwrap_or(full)
     .to_int64()
   let f = Int64::min(n, limits.max_properties.to_int64())
-  {
-    record_headers: 8L + 4L * f + n,
-    reference_slots: 16L + 8L * f + 2L * n,
-    scalar_words: 8L + 4L * f,
-    owned_utf16_units: body_bytes.to_int64() + object_units.to_int64() + 64L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-fn initialization_capacity(
-  parts : Array[@execution.PreparationRepresentationUnits],
-) -> @execution.ExecutionCapacity? {
-  guard @execution.compose_preparation_representation(parts) is Some(peak) else {
-    return None
-  }
-  @execution.preparation_execution_capacity({
-    retained: peak,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @execution.preparation_layout_units(
+    [
+      Records(1L, headers=8L, references=16L, words=8L),
+      Records(f, headers=4L, references=8L, words=4L),
+      Records(n, headers=1L, references=2L, words=0L),
+    ],
+    [
+      OwnedText(body_bytes.to_int64(), copies=1L),
+      OwnedText(object_units.to_int64(), copies=1L),
+      OwnedText(64L, copies=1L),
+    ],
+  )
 }
 
 ///|
@@ -117,42 +94,33 @@ pub fn account_initialization_construction_capacity(
   let n = Int32::min(b, max_nodes)
   guard @execution.preparation_indexed_json_parse_units(b, n, max_depth, false)
     is Some(parsed) &&
-    @shape.collection_construction_extent({
-      // One account ObjectView/Map, lookup cursor/Options and integer/decimal
-      // Results; identity/recheck outcomes, fixed account-or-refusal export.
-      records: 48L,
-      record_references: 64L,
-      record_words: 48L,
-      reference_arrays: 8L,
-      reference_items: 32L,
-      // Decimal normalization digit builder and old/new backing; lexeme copy
-      // and final canonical coefficient remain separate text units below.
-      scalar_arrays: 2L,
-      scalar_items: 3L * b.to_int64() + 32L,
-      maps: 4L,
-      map_entries: n.to_int64() + 8L,
-    })
+    @execution.preparation_layout_units(
+      [
+        // One account ObjectView/Map, lookup cursor/Options and integer/decimal
+        // Results; identity/recheck outcomes, fixed account-or-refusal export.
+        // Decimal normalization digit builder and old/new backing; lexeme copy
+        // and final canonical coefficient remain separate text units below.
+        Records(1L, headers=48L, references=64L, words=48L),
+        ReferenceArrays(1L, arrays=8L, items=32L),
+        ScalarArrays(1L, arrays=2L, items=32L),
+        ScalarArrays(b.to_int64(), arrays=0L, items=3L),
+        Maps(1L, maps=4L, entries=8L),
+        Maps(n.to_int64(), maps=0L, entries=1L),
+      ],
+      [
+        OwnedText(b.to_int64(), copies=4L),
+        OwnedText(encoded_units.to_int64(), copies=1L),
+        OwnedText(portal_units.to_int64(), copies=1L),
+        OwnedText(256L, copies=1L),
+        OwnedWire(body_bytes.to_int64(), copies=1L),
+      ],
+    )
     is Some(account) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
     @execution.preparation_json_writer_units(256, 8, 3) is Some(exported) else {
     return None
   }
-  initialization_capacity([
-    parsed,
-    @execution.preparation_collection_units(account),
-    exported,
-    {
-      record_headers: hash.record_headers,
-      reference_slots: hash.reference_slots,
-      scalar_words: hash.scalar_words,
-      owned_utf16_units: hash.owned_utf16_units +
-      4L * b.to_int64() +
-      encoded_units.to_int64() +
-      portal_units.to_int64() +
-      256L,
-      owned_wire_bytes: hash.owned_wire_bytes + body_bytes.to_int64(),
-    },
-  ])
+  @execution.preparation_retained_capacity([parsed, account, exported, hash])
 }
 
 ///|
@@ -180,26 +148,27 @@ pub fn object_initialization_construction_capacity(
   }
   let n = Int32::min(Int32::max(1, body_bytes), limits.max_nodes).to_int64()
   let f = Int64::min(n, limits.max_properties.to_int64())
-  guard @execution.compose_preparation_representation([
-      property_catalog_retained_units(body_bytes, object_units, limits),
-      {
-        // Host result/view/Buffer records and the copied names Array escape.
-        // The Array and view borrow the Catalog names and schema String.
-        record_headers: 8L,
-        reference_slots: 24L + f,
-        scalar_words: 8L,
-        owned_utf16_units: schema_bytes.to_int64() + 71L,
-        owned_wire_bytes: body_bytes.to_int64(),
-      },
-    ])
+  guard property_catalog_retained_units(body_bytes, object_units, limits)
+    is Some(catalog) &&
+    @execution.preparation_layout_units(
+      [
+        // Host result/view/Buffer records and copied names escape. The view and
+        // array borrow the Catalog names and schema String.
+        Records(1L, headers=8L, references=24L, words=8L),
+        Records(f, headers=0L, references=1L, words=0L),
+      ],
+      [
+        OwnedText(schema_bytes.to_int64(), copies=1L),
+        OwnedText(71L, copies=1L),
+        OwnedWire(body_bytes.to_int64(), copies=1L),
+      ],
+      base=catalog,
+    )
     is Some(output) &&
-    hubspot_effect_capacity(output, []) is Some(retained) &&
+    @execution.preparation_workspace_capacity(output, []) is Some(retained) &&
     @execution.add_execution_capacity(
       retained,
-      @execution.execution_capacity(
-        0L,
-        @execution.execution_capacity_execution_bytes(peak),
-      ).unwrap(),
+      @execution.project_preparation_capacity(peak, PeakAsWorkspace),
     )
     is Some(result) else {
     return None
@@ -259,15 +228,23 @@ fn object_initialization_peak_capacity(
     .to_int64() -
     2L +
     primitive
-  let sb = Int64::min(
-    max_schema_bytes.to_int64(),
-    2L +
-    primitive +
-    5L +
-    6L * body_bytes.to_int64() +
-    f.to_int64() * (Int64::max(decimal, array) + 4L),
-  ).to_int()
-  let sn = Int64::min(max_schema_nodes.to_int64(), 4L + 6L * f.to_int64()).to_int()
+  guard @execution.preparation_writer_bound(
+      max_schema_bytes,
+      [
+        (2L + 5L, 1L),
+        (primitive, 1L),
+        (Int64::max(decimal, array) + 4L, f.to_int64()),
+      ],
+      escaped_utf16=[(body_bytes.to_int64(), 1L)],
+    )
+    is Some(sb) &&
+    @execution.preparation_writer_bound(max_schema_nodes, [
+      (4L, 1L),
+      (f.to_int64(), 6L),
+    ])
+    is Some(sn) else {
+    return None
+  }
   guard @execution.preparation_indexed_json_parse_units(
       b,
       n,
@@ -284,41 +261,37 @@ fn object_initialization_peak_capacity(
     @contract.checked_emission_construction_extent(2 * f + 1) is Some(emission) &&
     @execution.preparation_json_writer_units(sb, sn, max_schema_depth)
     is Some(writer) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
-    @shape.collection_construction_extent({
-      // Per selected property: primitive/TextLimits, Decimal or Array+item,
-      // property lookup Some/Result and input tuple; alternatives co-counted.
-      records: 8L + 12L * f.to_int64(),
-      record_references: 12L + 20L * f.to_int64(),
-      record_words: 8L + 12L * f.to_int64(),
-      reference_arrays: 2L,
-      reference_items: 2L * f.to_int64() + 1L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 1L,
-      map_entries: f.to_int64(),
-    })
+    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
+    @execution.preparation_layout_units(
+      [
+        // Per selected property: primitive/TextLimits, Decimal or Array+item,
+        // property lookup Some/Result and input tuple; alternatives co-counted.
+        Records(1L, headers=8L, references=12L, words=8L),
+        Records(f.to_int64(), headers=12L, references=20L, words=12L),
+        ReferenceArrays(1L, arrays=2L, items=1L),
+        ReferenceArrays(f.to_int64(), arrays=0L, items=2L),
+        Maps(1L, maps=1L, entries=0L),
+        Maps(f.to_int64(), maps=0L, entries=1L),
+      ],
+      [
+        OwnedText(object.scratch_utf16_units, copies=1L),
+        OwnedText(encoded_units.to_int64(), copies=1L),
+        OwnedText(object_units.to_int64(), copies=1L),
+        OwnedText(sb.to_int64(), copies=1L),
+        OwnedWire(body_bytes.to_int64(), copies=1L),
+      ],
+    )
     is Some(contracts) else {
     return None
   }
-  initialization_capacity([
+  @execution.preparation_retained_capacity([
     parsed,
     @execution.preparation_collection_units(metadata),
     @execution.preparation_collection_units(object.retained),
     @execution.preparation_collection_units(object.scratch),
     @execution.preparation_collection_units(emission),
-    @execution.preparation_collection_units(contracts),
+    contracts,
     writer,
-    {
-      record_headers: hash.record_headers,
-      reference_slots: hash.reference_slots,
-      scalar_words: hash.scalar_words,
-      owned_utf16_units: hash.owned_utf16_units +
-      object.scratch_utf16_units +
-      encoded_units.to_int64() +
-      object_units.to_int64() +
-      sb.to_int64(),
-      owned_wire_bytes: hash.owned_wire_bytes + body_bytes.to_int64(),
-    },
+    hash,
   ]).map(capacity => (capacity, sb))
 }

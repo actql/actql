@@ -1,105 +1,4 @@
 ///|
-// Existing native parser/index families. The schema and outgoing validation
-// and all actual byte inputs stay with this preserving codec owner. The
-// generic normalizing-input addition is deliberately NOT composed again.
-// All alternatives coexist conservatively; this issues no capacity.
-pub fn sheets_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @decode.preserving_json_admission_construction_inventory(
-      bytes, nodes, depth,
-    )
-    is Some(original) else {
-    return None
-  }
-  Some({
-    record_headers: original.record_headers,
-    reference_slots: original.reference_slots,
-    scalar_words: original.scalar_words,
-    owned_utf16_units: original.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-pub fn sheets_collection_units(
-  original : @shape.CollectionConstructionExtent,
-) -> @installed_effect.PreparationRepresentationUnits {
-  {
-    record_headers: original.record_headers,
-    reference_slots: original.reference_slots,
-    scalar_words: original.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-pub fn sheets_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  @installed_effect.preparation_json_writer_units(bytes, nodes, depth)
-}
-
-///|
-pub fn sheets_constructor_capacity(
-  parts : Array[@installed_effect.PreparationRepresentationUnits],
-) -> @installed_effect.ExecutionCapacity? {
-  guard @installed_effect.compose_preparation_representation(parts)
-    is Some(retained) else {
-    return None
-  }
-  @installed_effect.preparation_execution_capacity({
-    retained,
-    workspace: {
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
-// These synchronous String exports leave no native parser, schema, tree or
-// writer reachable by the caller. Keep their complete simultaneous inventory
-// until return, with only the bounded result String retained afterwards.
-// Other Source constructors use sheets_constructor_capacity because their
-// native material can escape; this distinction does not change their limits.
-fn sheets_string_constructor_capacity(
-  parts : Array[@installed_effect.PreparationRepresentationUnits],
-  output_units : Int32,
-) -> @installed_effect.ExecutionCapacity? {
-  guard @installed_effect.compose_preparation_representation(parts)
-    is Some(workspace) else {
-    return None
-  }
-  @installed_effect.preparation_execution_capacity({
-    retained: {
-      record_headers: 1L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: output_units.to_int64(),
-      owned_wire_bytes: 0L,
-    },
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
-}
-
-///|
 // columns_of owns the parsed schema, all element Cursors, Column/name arrays,
 // and each three-field closed view. The immutable schema has already passed
 // the SAME original configuration codec; its actual byte/count metadata is
@@ -112,41 +11,32 @@ fn sheets_column_construction(
   let nodes = 1 + 4 * columns
   let cursor = @decode.cursor_construction_extent()
   let child = @decode.indexed_child_construction_extent()
-  guard sheets_decoded_construction(schema_bytes, nodes, depth) is Some(parsed) &&
-    @shape.collection_construction_extent({
-      records: columns.to_int64() *
-      (cursor.record_headers + 1L + 3L * child.record_headers),
-      record_references: columns.to_int64() *
-      (cursor.reference_slots + 1L + 3L * child.reference_slots),
-      record_words: columns.to_int64() *
-      (cursor.scalar_words + 2L + 3L * child.scalar_words),
-      reference_arrays: 3L,
-      reference_items: 3L * columns.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
-    is Some(collections) &&
+  guard @installed_effect.preparation_json_input_units(
+      schema_bytes,
+      nodes,
+      depth,
+      PreservingAdmission,
+    )
+    is Some(parsed) &&
     @decode.closed_object_field_construction_extent(Some(3), 3, 1L)
     is Some(view) &&
-    @shape.scale_collection_construction_extent(view, columns.to_int64())
-    is Some(views) else {
+    @installed_effect.preparation_layout_units(
+      [
+        // Column decoding encodes the original String before the byte check.
+        Records(1L, headers=1L, references=0L, words=0L),
+        Records(columns.to_int64(), headers=1L, references=1L, words=2L),
+        Instances(columns.to_int64(), cursor, copies=1L),
+        Instances(columns.to_int64(), child, copies=3L),
+        Instances(columns.to_int64(), view, copies=1L),
+        ReferenceArrays(1L, arrays=3L, items=0L),
+        ReferenceArrays(columns.to_int64(), arrays=0L, items=3L),
+      ],
+      [OwnedWire(schema_bytes.to_int64(), copies=1L)],
+    )
+    is Some(layout) else {
     return None
   }
-  @installed_effect.compose_preparation_representation([
-    parsed,
-    sheets_collection_units(collections),
-    sheets_collection_units(views),
-    // columns_of encodes the original JSON String before checking byte limits.
-    {
-      record_headers: 1L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: schema_bytes.to_int64(),
-    },
-  ])
+  @installed_effect.compose_preparation_representation([parsed, layout])
 }
 
 ///|
@@ -161,33 +51,18 @@ pub fn sheets_target_projection_construction(
   _depth : Int32,
 ) -> @installed_effect.PreparationRepresentationUnits? {
   let n = nodes.to_int64()
-  guard @shape.collection_construction_extent({
-      records: 0L,
-      record_references: 0L,
-      record_words: 0L,
-      reference_arrays: 0L,
-      reference_items: 0L,
-      scalar_arrays: 1L,
-      scalar_items: n,
-      maps: 4L,
-      map_entries: n,
-    })
-    is Some(collections) else {
-    return None
-  }
-  @installed_effect.compose_preparation_representation([
-    sheets_collection_units(collections),
-    // Root/sheets/sheet/properties/grid views and scalar lookups keep at most
-    // sixteen Option/result/control carriers. Parser error paths are already
-    // in the complete parsing inventory; no second Cursor/path forest exists.
-    {
-      record_headers: 16L,
-      reference_slots: 16L,
-      scalar_words: 16L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-  ])
+  @installed_effect.preparation_layout_units(
+    [
+      // Root, sheet and grid views share at most sixteen lookup controls.
+      // Parser failure paths already belong to the input inventory.
+      Records(1L, headers=16L, references=16L, words=16L),
+      ScalarArrays(1L, arrays=1L, items=0L),
+      ScalarArrays(n, arrays=0L, items=1L),
+      Maps(1L, maps=4L, entries=0L),
+      Maps(n, maps=0L, entries=1L),
+    ],
+    [],
+  )
 }
 
 ///|
@@ -263,17 +138,27 @@ pub fn sheets_append_request_construction_profile(
     .unwrap()
     .stringify()
     .length()
-  let fixed_units = fixed.to_int64() + c * (cell.to_int64() + 26L)
-  // The input allowance is already UTF8 bytes. Six output bytes per input
-  // byte cover any inner JSON escape; the outer String adds only one more
-  // slash to a control escape (7), not 6*6. Unescaped UTF8 is at most its
-  // original byte count, so neither bound needs another UTF16-to-UTF8 factor.
-  // The extra26 per scalar covers a comma and full native number spelling.
-  let inner = fixed_units + 6L * input_wire_bytes.to_int64()
-  let outer = "{\"body\":\"\"}".length().to_int64() +
-    2L * fixed_units +
-    7L * input_wire_bytes.to_int64()
-  if outer > 2147483647L || inner > 2147483647L {
+  let input = input_wire_bytes.to_int64()
+  guard @installed_effect.preparation_count([
+      (fixed.to_int64(), 1L),
+      (cell.to_int64() + 26L, c),
+    ])
+    is Some(fixed_units) &&
+    @installed_effect.preparation_count([(fixed_units, 1L)], escaped_utf16=[
+      (input, 1L),
+    ])
+    is Some(inner) &&
+    @installed_effect.preparation_count(
+      [
+        ("{\"body\":\"\"}".length().to_int64(), 1L),
+        (fixed_units, 2L),
+        (input, 1L),
+      ],
+      escaped_utf16=[(input, 1L)],
+    )
+    is Some(outer) &&
+    outer <= 2147483647L &&
+    inner <= 2147483647L else {
     return None
   }
   let body_nodes = 9 + 3 * columns
@@ -282,33 +167,26 @@ pub fn sheets_append_request_construction_profile(
   // Outgoing validation instead consumes the SAME closed literal forest:
   // exactly9+3C nodes, depth<=9, and only after its byte check succeeded.
   guard sheets_column_construction(schema_bytes, columns, depth) is Some(schema) &&
-    @shape.collection_construction_extent({
-      records: 0L,
-      record_references: 0L,
-      record_words: 0L,
-      reference_arrays: 0L,
-      reference_items: 0L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 1L,
-      map_entries: c,
-    })
+    @shape.collection_layout_extent([
+      Maps(1L, maps=1L, entries=0L),
+      Maps(c, maps=0L, entries=1L),
+    ])
     is Some(row_view) &&
-    @shape.collection_construction_extent({
-      // Native Json scalar variants and lookup/branch result carriers.
-      // The values Array owns references; no decoded Cursor is copied here.
-      records: 2L * c,
-      record_references: 2L * c,
-      record_words: 2L * c,
-      reference_arrays: 1L,
-      reference_items: c,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
+    @installed_effect.preparation_layout_units(
+      [
+        // Original row and both body encodings coexist before outgoing
+        // admission, including a prefix that exceeds the later HTTP limit.
+        Records(1L, headers=3L, references=0L, words=0L),
+        // Native Json scalar variants and lookup/branch result carriers.
+        // The values Array owns references; no decoded Cursor is copied here.
+        Records(c, headers=2L, references=2L, words=2L),
+        ReferenceArrays(1L, arrays=1L, items=0L),
+        ReferenceArrays(c, arrays=0L, items=1L),
+      ],
+      [OwnedWire(input, copies=3L), OwnedWire(inner, copies=6L)],
+    )
     is Some(values) &&
-    @installed_effect.json_tree_retained_construction_extent(
+    @installed_effect.preparation_json_tree_units(
       body_nodes,
       6 + 2 * columns,
       4 + 2 * columns,
@@ -316,45 +194,49 @@ pub fn sheets_append_request_construction_profile(
       0L,
     )
     is Some(forest) &&
-    sheets_writer_units(inner.to_int(), body_nodes, 9) is Some(inner_writer) &&
-    sheets_writer_units(outer.to_int(), 4, 2) is Some(outer_writer) &&
-    sheets_decoded_construction(
-      Int32::min(request_bytes, inner.to_int()),
+    @installed_effect.preparation_json_writer_units(
+      inner.to_int(),
       body_nodes,
       9,
     )
+    is Some(inner_writer) &&
+    @installed_effect.preparation_json_writer_units(outer.to_int(), 4, 2)
+    is Some(outer_writer) &&
+    @installed_effect.preparation_json_input_units(
+      Int32::min(request_bytes, inner.to_int()),
+      body_nodes,
+      9,
+      PreservingAdmission,
+    )
     is Some(outgoing) &&
-    sheets_range_parsed_construction(request_bytes, nodes, depth)
+    @installed_effect.preparation_json_input_units(
+      request_bytes,
+      nodes,
+      depth,
+      SourceLiteral,
+    )
     is Some(row_input) &&
-    sheets_range_parsed_construction(response_bytes, nodes, depth)
+    @installed_effect.preparation_json_input_units(
+      response_bytes,
+      nodes,
+      depth,
+      SourceLiteral,
+    )
     is Some(response_input) &&
-    sheets_string_constructor_capacity(
+    // Only the result String survives each synchronous export. The schema,
+    // parser, native tree and writer coexist until that export returns.
+    @installed_effect.preparation_workspace_capacity(
+      @installed_effect.preparation_string_units(outer),
       [
         schema,
-        sheets_collection_units(row_view),
-        sheets_collection_units(values),
-        {
-          record_headers: forest.record_headers,
-          reference_slots: forest.reference_slots,
-          scalar_words: forest.scalar_words,
-          owned_utf16_units: 0L,
-          owned_wire_bytes: 0L,
-        },
+        @installed_effect.preparation_collection_units(row_view),
+        values,
+        forest,
         inner_writer,
         outer_writer,
         outgoing,
         row_input,
-        // Original row encode and BOTH body encodes precede complete outgoing
-        // admission. A body exceeding the later HTTP quota is still funded.
-        {
-          record_headers: 3L,
-          reference_slots: 0L,
-          scalar_words: 0L,
-          owned_utf16_units: 0L,
-          owned_wire_bytes: 3L * input_wire_bytes.to_int64() + 6L * inner,
-        },
       ],
-      outer.to_int(),
     )
     is Some(write) &&
     sheets_target_projection_construction(nodes, depth) is Some(target) else {
@@ -375,13 +257,14 @@ pub fn sheets_append_request_construction_profile(
     max_nodes: 5,
     max_depth: 2,
   }
-  guard sheets_writer_units(refusal, 5, 2) is Some(reply_writer) &&
+  guard @installed_effect.preparation_json_writer_units(refusal, 5, 2)
+    is Some(reply_writer) &&
     // Append shares the same private fresh-Source acknowledgement classifier.
     // Metadata borrows its same complete private parse below.
     sheets_range_response_capacity(response_bytes, nodes, depth) is Some(reply) &&
-    sheets_string_constructor_capacity(
+    @installed_effect.preparation_workspace_capacity(
+      @installed_effect.preparation_string_units(refusal.to_int64()),
       [schema, response_input, target, reply_writer],
-      refusal,
     )
     is Some(metadata) else {
     return None
@@ -431,44 +314,44 @@ pub fn sheets_grid_read_construction_capacity(
   let refused = ({ "refused": sheets_issue_json(BudgetExceeded) } : Json).stringify()
   let o = Int32::max(output.length(), refused.length())
   guard sheets_column_construction(schema_bytes, columns, 2) is Some(schema) &&
-    sheets_decoded_construction(b, 10, 4) is Some(validation) &&
-    sheets_writer_units(b, 10, 4) is Some(body_writer) &&
-    sheets_writer_units(o, 5, 2) is Some(output_writer) &&
-    @installed_effect.json_literal_construction_extent(o, 5, 2) is Some(host) else {
-    return None
-  }
-  let envelope : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: host.record_headers + 2L,
-    reference_slots: host.reference_slots,
-    scalar_words: host.scalar_words,
-    owned_utf16_units: host.owned_utf16_units + schema_bytes.to_int64(),
-    owned_wire_bytes: 0L,
-  }
-  guard sheets_constructor_capacity([
-      schema,
-      schema,
-      validation,
-      body_writer,
-      output_writer,
-      { ..envelope, owned_wire_bytes: 2L * b.to_int64(), },
-    ])
-    is Some(peak) &&
-    sheets_constructor_capacity([
-      {
-        ..envelope,
-        // The page reader captures its schema wire and retains the request
-        // body/projection. Native columns/parser/Writer locals do not escape.
-        owned_utf16_units: envelope.owned_utf16_units +
-        b.to_int64() +
-        o.to_int64(),
-      },
-    ])
+    @installed_effect.preparation_json_input_units(
+      b,
+      10,
+      4,
+      PreservingAdmission,
+    )
+    is Some(validation) &&
+    @installed_effect.preparation_json_writer_units(b, 10, 4)
+    is Some(body_writer) &&
+    @installed_effect.preparation_json_writer_units(o, 5, 2)
+    is Some(output_writer) &&
+    @installed_effect.preparation_json_input_units(o, 5, 2, SourceLiteral)
+    is Some(host) &&
+    @installed_effect.preparation_layout_units(
+      [Records(1L, headers=2L, references=0L, words=0L)],
+      [OwnedText(schema_bytes.to_int64(), copies=1L)],
+      base=host,
+    )
+    is Some(envelope) &&
+    @installed_effect.preparation_layout_units(
+      [],
+      [OwnedWire(b.to_int64(), copies=2L)],
+      base=envelope,
+    )
+    is Some(encoding) &&
+    // The page reader keeps the schema, request and projection after
+    // columns, parser and writer workspaces have ended.
+    @installed_effect.preparation_layout_units(
+      [],
+      [OwnedText(b.to_int64(), copies=1L), OwnedText(o.to_int64(), copies=1L)],
+      base=envelope,
+    )
     is Some(output) else {
     return None
   }
-  @installed_effect.execution_capacity(
-    @installed_effect.execution_capacity_retained_bytes(output),
-    @installed_effect.execution_capacity_execution_bytes(peak),
+  @installed_effect.preparation_closed_capacity(
+    [schema, schema, validation, body_writer, output_writer, encoding],
+    [output],
   )
 }
 
@@ -503,12 +386,25 @@ pub fn sheets_range_declaration_construction_capacity(
   // contracts. Two complete input forests cover that duplication. New
   // Catalog/contract/Command strings add one JSON quoting layer: <=7 units
   // per original UTF16 unit, including escaped control characters.
-  let result = 2L * 7L * (d + c) +
-    "{\"command_bodies\":[\"\"]}".length().to_int64()
-  let native_nodes = d + command.bundle_nodes.to_int64()
-  if result > 2147483647L ||
-    native_nodes > 2147483647L ||
-    8L * (d + c) > 2147483647L {
+  guard @installed_effect.preparation_count(
+      [
+        ("{\"command_bodies\":[\"\"]}".length().to_int64(), 1L),
+        (d, 2L),
+        (c, 2L),
+      ],
+      escaped_utf16=[(d, 2L), (c, 2L)],
+    )
+    is Some(result) &&
+    @installed_effect.preparation_count([
+      (d, 1L),
+      (command.bundle_nodes.to_int64(), 1L),
+    ])
+    is Some(native_nodes) &&
+    @installed_effect.preparation_count([(d, 8L), (c, 8L)])
+    is Some(normalized_units) &&
+    result <= 2147483647L &&
+    native_nodes <= 2147483647L &&
+    normalized_units <= 2147483647L else {
     return None
   }
   let n = native_nodes.to_int()
@@ -516,86 +412,78 @@ pub fn sheets_range_declaration_construction_capacity(
   // view adds no more than its own bounded envelope beside the inner forest.
   let depth = 32
   guard sheets_column_construction(schema_bytes, columns, depth) is Some(schema) &&
-    sheets_decoded_construction(range_bytes, 6, 1) is Some(range_input) &&
-    sheets_decoded_construction(declared_bytes, declared_bytes, depth)
+    @installed_effect.preparation_json_input_units(
+      range_bytes,
+      6,
+      1,
+      PreservingAdmission,
+    )
+    is Some(range_input) &&
+    @installed_effect.preparation_json_input_units(
+      declared_bytes,
+      declared_bytes,
+      depth,
+      PreservingAdmission,
+    )
     is Some(declared) &&
-    sheets_decoded_construction(
+    @installed_effect.preparation_json_input_units(
       command.bundle_bytes,
       command.bundle_nodes,
       command.bundle_depth,
+      PreservingAdmission,
     )
     is Some(bundle) &&
     // range_configuration_value normalizes the ORIGINAL decoded key/value
     // strings, bounded by the two input wires. Returned NFC text is retained
     // separately below; it is not another expanded normalization input.
-    @canonical.nfc_lf_construction_scratch_extent((d + c).to_int())
-    is Some(normalization) &&
-    sheets_writer_units(result.to_int(), n, depth) is Some(writer) &&
-    @installed_effect.json_literal_construction_extent(
+    @installed_effect.preparation_normalization_units(
+      (d + c).to_int(),
+      scratch_only=true,
+    )
+    is Some((normalization, _)) &&
+    @installed_effect.preparation_json_writer_units(result.to_int(), n, depth)
+    is Some(writer) &&
+    @installed_effect.preparation_json_input_units(
       result.to_int(),
       n,
       depth,
+      SourceLiteral,
     )
     is Some(host) &&
-    @shape.collection_construction_extent({
-      records: native_nodes,
-      record_references: 2L * native_nodes,
-      record_words: 2L * native_nodes,
-      reference_arrays: native_nodes,
-      reference_items: native_nodes,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: native_nodes,
-      map_entries: native_nodes,
-    })
-    is Some(native_json) else {
-    return None
-  }
-  guard sheets_constructor_capacity([
-      schema,
-      range_input,
-      // Outer declaration, embedded Catalog/contracts and parsed native bundle.
-      declared,
-      declared,
-      bundle,
-      sheets_collection_units(native_json),
-      // Original Json, its NFC identity Json and canonical-value projection
-      // overlap. One normalization cursor is enough; retain cumulative output
-      // text separately, never normalize schema/Command meaning here.
-      sheets_collection_units(native_json),
-      sheets_collection_units(native_json),
-      {
-        record_headers: normalization.record_headers,
-        reference_slots: normalization.reference_slots,
-        scalar_words: normalization.scalar_words,
-        owned_utf16_units: normalization.owned_utf16_units + 8L * (d + c),
-        owned_wire_bytes: 0L,
-      },
-      // The six output families stay co-held, but these closed synchronous
-      // calls do not nest or return a Writer/cursor. Only one original writer
-      // workspace is live. Its quantity includes the current output; the other
-      // five complete output families retain their own String backing below.
-      // The per-contract loop contributes multiple Strings whose aggregate is
-      // bounded by the SAME complete declared wire, not one whole wire per
-      // contract. Keep their wrappers/references beside the fixed outputs.
-      writer,
-      {
-        record_headers: native_nodes + 6L,
-        reference_slots: native_nodes + 6L,
-        scalar_words: 0L,
-        owned_utf16_units: 5L * result,
-        owned_wire_bytes: 0L,
-      },
-      {
-        record_headers: host.record_headers,
-        reference_slots: host.reference_slots,
-        scalar_words: host.scalar_words,
-        owned_utf16_units: host.owned_utf16_units + result,
-        owned_wire_bytes: d +
-        c +
-        schema_bytes.to_int64() +
-        range_bytes.to_int64(),
-      },
+    @installed_effect.preparation_native_json_units(
+      0,
+      n,
+      GrowingJsonWithPayload,
+    )
+    is Some(native_json) &&
+    @installed_effect.preparation_layout_units(
+      [
+        // One of six output families uses the active writer. Earlier strings
+        // and per-contract wrappers survive with the complete declaration.
+        Records(native_nodes, headers=1L, references=1L, words=0L),
+        Records(1L, headers=6L, references=6L, words=0L),
+      ],
+      [OwnedText(result, copies=5L), OwnedText(normalized_units, copies=1L)],
+      base=normalization,
+    )
+    is Some(outputs) &&
+    @installed_effect.preparation_layout_units(
+      [],
+      [
+        OwnedText(result, copies=1L),
+        OwnedWire(d, copies=1L),
+        OwnedWire(c, copies=1L),
+        OwnedWire(schema_bytes.to_int64(), copies=1L),
+        OwnedWire(range_bytes.to_int64(), copies=1L),
+      ],
+      base=host,
+    )
+    is Some(envelope) &&
+    @installed_effect.preparation_retained_capacity([
+      // Outer declaration, embedded catalog and parsed native bundle.
+      schema, range_input, declared, declared, bundle,
+      // Original JSON, normalized identity and canonical projection coexist.
+       native_json, native_json, native_json, outputs, writer, envelope,
     ])
     is Some(peak) &&
     @installed_effect.execution_capacity_inventory(
@@ -604,17 +492,14 @@ pub fn sheets_range_declaration_construction_capacity(
         // Replacing catalog/CID Strings adds no node; two new contract
         // Strings and command_bodies key/Array/String add five. The shared
         // commands Array, projected record and prepared record add three.
-        { unit: ValueNodeSlots, count: native_nodes + 8L, copies: 1, },
+        { unit: ValueNodeSlots, count: native_nodes, copies: 1, },
+        { unit: ValueNodeSlots, count: 8L, copies: 1, },
         // Final wire, its parsed declaration text, parsed definition text,
         // and the original captured columns/range wires remain co-held.
-        {
-          unit: DecodedTextBytes,
-          count: 2L * result +
-          c +
-          schema_bytes.to_int64() +
-          range_bytes.to_int64(),
-          copies: 1,
-        },
+        { unit: DecodedTextBytes, count: result, copies: 2, },
+        { unit: DecodedTextBytes, count: c, copies: 1, },
+        { unit: DecodedTextBytes, count: schema_bytes.to_int64(), copies: 1, },
+        { unit: DecodedTextBytes, count: range_bytes.to_int64(), copies: 1, },
       ],
       [],
       RetainedAlongsideExecution,
@@ -622,13 +507,9 @@ pub fn sheets_range_declaration_construction_capacity(
     is Some(output) else {
     return None
   }
-  let retained = @installed_effect.execution_capacity_retained_bytes(output)
-  @installed_effect.execution_capacity(
-    retained,
-    Int64::max(
-      retained,
-      @installed_effect.execution_capacity_execution_bytes(peak),
-    ),
+  @installed_effect.preparation_branch_capacity(
+    [peak, output],
+    outputs=Some([output]),
   )
 }
 
@@ -649,58 +530,61 @@ pub fn sheets_range_reference_construction_capacity(
   let bytes = bounds.identity_bytes
   let nodes = bounds.identity_nodes
   let depth = bounds.identity_depth
-  guard @canonical.nfc_lf_construction_extent(bytes) is Some(normalization) &&
-    sheets_writer_units(bytes, nodes, depth) is Some(identity_writer) &&
-    sheets_writer_units(bounds.reference_bytes, bounds.reference_nodes, 1)
-    is Some(reference_writer) &&
-    @installed_effect.json_literal_construction_extent(
+  guard @installed_effect.preparation_normalization_units(bytes)
+    is Some((normalization, _)) &&
+    @installed_effect.preparation_json_writer_units(bytes, nodes, depth)
+    is Some(identity_writer) &&
+    @installed_effect.preparation_json_writer_units(
       bounds.reference_bytes,
       bounds.reference_nodes,
       1,
     )
+    is Some(reference_writer) &&
+    @installed_effect.preparation_json_input_units(
+      bounds.reference_bytes,
+      bounds.reference_nodes,
+      1,
+      SourceLiteral,
+    )
     is Some(host) &&
-    @shape.collection_construction_extent({
-      records: nodes.to_int64(),
-      record_references: nodes.to_int64(),
-      record_words: nodes.to_int64(),
-      reference_arrays: nodes.to_int64(),
-      reference_items: nodes.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: nodes.to_int64(),
-      map_entries: nodes.to_int64(),
-    })
-    is Some(identity_json) else {
+    @installed_effect.preparation_native_json_units(0, nodes, GrowingJson)
+    is Some(identity_json) &&
+    @installed_effect.preparation_layout_units(
+      [],
+      [
+        OwnedText(bytes.to_int64(), copies=1L),
+        OwnedWire(bytes.to_int64(), copies=2L),
+        OwnedWire(32L, copies=2L),
+        OwnedWire(71L, copies=4L),
+      ],
+      base=normalization,
+    )
+    is Some(identity) &&
+    @installed_effect.preparation_layout_units(
+      [
+        Records(1L, headers=4L, references=0L, words=0L),
+        Records(
+          bounds.reference_nodes.to_int64(),
+          headers=0L,
+          references=1L,
+          words=0L,
+        ),
+      ],
+      [
+        OwnedText(bounds.reference_bytes.to_int64(), copies=1L),
+        OwnedText(bytes.to_int64(), copies=1L),
+        OwnedText(71L, copies=4L),
+        OwnedWire(bounds.reference_bytes.to_int64(), copies=1L),
+        OwnedWire(bytes.to_int64(), copies=1L),
+      ],
+      base=host,
+    )
+    is Some(reference) else {
     return None
   }
-  sheets_constructor_capacity([
-    // Original identity Json, NFC copy and canonical-value projection coexist.
-    sheets_collection_units(identity_json),
-    sheets_collection_units(identity_json),
-    sheets_collection_units(identity_json),
-    {
-      record_headers: normalization.record_headers,
-      reference_slots: normalization.reference_slots,
-      scalar_words: normalization.scalar_words,
-      owned_utf16_units: normalization.owned_utf16_units + bytes.to_int64(),
-      // Both original identity hash inputs, digest buffers and prefixed CIDs
-      // coexist conservatively with the complete bounded identity spelling.
-      owned_wire_bytes: 2L * bytes.to_int64() + 2L * 32L + 4L * 71L,
-    },
-    sheets_collection_units(identity_json),
-    identity_writer,
-    identity_writer,
-    reference_writer,
-    {
-      record_headers: host.record_headers + 4L,
-      reference_slots: host.reference_slots + bounds.reference_nodes.to_int64(),
-      scalar_words: host.scalar_words,
-      owned_utf16_units: host.owned_utf16_units +
-      bounds.reference_bytes.to_int64() +
-      bytes.to_int64() +
-      4L * 71L,
-      owned_wire_bytes: bounds.reference_bytes.to_int64() + bytes.to_int64(),
-    },
+  @installed_effect.preparation_retained_capacity([
+    identity_json, identity_json, identity_json, identity_json, identity, identity_writer,
+    identity_writer, reference_writer, reference,
   ])
 }
 
@@ -733,44 +617,44 @@ pub fn sheets_range_read_construction_capacity(
     is Some(grid) &&
     sheets_column_construction(schema_bytes, columns, depth) is Some(schema) &&
     sheets_target_projection_construction(nodes, depth) is Some(target) &&
-    sheets_writer_units(reply_bytes, 5, 2) is Some(writer) &&
-    @installed_effect.json_literal_construction_extent(reply_bytes, 5, 2)
+    @installed_effect.preparation_json_writer_units(reply_bytes, 5, 2)
+    is Some(writer) &&
+    @installed_effect.preparation_json_input_units(
+      reply_bytes,
+      5,
+      2,
+      SourceLiteral,
+    )
     is Some(host) else {
     return None
   }
-  let envelope : @installed_effect.PreparationRepresentationUnits = {
-    record_headers: host.record_headers + 2L,
-    reference_slots: host.reference_slots + 3L,
-    scalar_words: host.scalar_words,
-    owned_utf16_units: host.owned_utf16_units + schema_bytes.to_int64(),
-    owned_wire_bytes: 0L,
-  }
-  guard sheets_constructor_capacity([
+  guard @installed_effect.preparation_layout_units(
+      [Records(1L, headers=2L, references=3L, words=0L)],
+      [OwnedText(schema_bytes.to_int64(), copies=1L)],
+      base=host,
+    )
+    is Some(envelope) &&
+    @installed_effect.preparation_retained_capacity([
       schema,
       target,
       writer,
       { ..envelope, owned_wire_bytes: schema_bytes.to_int64(), },
     ])
     is Some(metadata) &&
-    sheets_constructor_capacity([
+    // The Source initializer retains the target. Metadata returns no maps
+    // or ID vector alongside the response.
+    @installed_effect.preparation_retained_capacity([
+      envelope,
       {
-        // Metadata returns no parsed sheet/maps/ID vector or new ResourceRef.
-        // The existing Source initializer already retains the original target.
-        ..envelope,
-        owned_utf16_units: envelope.owned_utf16_units + reply_bytes.to_int64(),
+        ..@installed_effect.empty_preparation_units(),
+        owned_utf16_units: reply_bytes.to_int64(),
       },
     ])
     is Some(output) else {
     return None
   }
-  @installed_effect.execution_capacity(
-    Int64::max(
-      @installed_effect.execution_capacity_retained_bytes(grid),
-      @installed_effect.execution_capacity_retained_bytes(output),
-    ),
-    Int64::max(
-      @installed_effect.execution_capacity_execution_bytes(grid),
-      @installed_effect.execution_capacity_execution_bytes(metadata),
-    ),
+  @installed_effect.preparation_branch_capacity(
+    [grid, metadata],
+    outputs=Some([grid, output]),
   )
 }

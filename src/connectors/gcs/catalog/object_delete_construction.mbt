@@ -24,17 +24,18 @@ pub fn object_delete_construction_capacity(
   let length = bytes.to_int64()
   let n = Int32::max(1, Int32::min(bytes, nodes))
   let d = Int32::min(n, depth)
-  let zero : @execution.PreparationRepresentationUnits = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
+  let zero : @execution.PreparationRepresentationUnits = @execution.empty_preparation_units()
   let (retained, workspace) = match phase {
-    "request" =>
-      // Borrow the logical selector. The request, WeakMap record, fence,
-      // and CID remain live; the path and identity writer do not.
+    "request" => {
+      // Borrow the logical selector. The request, fence and CID remain
+      // live. Path and identity encoding finish inside this phase.
+      guard @execution.preparation_layout_units(
+          [Records(1L, headers=32L, references=48L, words=0L)],
+          [OwnedText(path, copies=12L), OwnedWire(path, copies=6L)],
+        )
+        is Some(work) else {
+        return None
+      }
       (
         {
           ..zero,
@@ -42,50 +43,49 @@ pub fn object_delete_construction_capacity(
           reference_slots: 16L,
           owned_utf16_units: 71L,
         },
-        {
-          ..zero,
-          record_headers: 32L,
-          reference_slots: 48L,
-          owned_utf16_units: 12L * path,
-          owned_wire_bytes: 6L * path,
-        },
+        work,
       )
+    }
     "target" | "restore" => {
-      guard @decode.preserving_json_admission_construction_inventory(
+      guard @execution.preparation_json_input_units(
           Int32::max(1, bytes),
           n,
           d,
+          PreservingAdmission,
         )
         is Some(parse) &&
-        upload_emission_inventory(
-          3L * (n.to_int64() + 36L),
+        @execution.preparation_data_json_emission_units(
+          [(n.to_int64(), 3L), (36L, 3L)],
           projection_bytes,
           n + 36,
-          4L * output + 8L * path,
-          2L * output + length,
+          [
+            OwnedText(output, copies=4L),
+            OwnedText(path, copies=8L),
+            OwnedWire(output, copies=2L),
+            OwnedWire(length, copies=1L),
+          ],
           Int32::max(4, d),
         )
-        is Some(emit) else {
+        is Some(emit) &&
+        @execution.compose_preparation_representation([parse, emit])
+        is Some(work) &&
+        // Common keeps the target bytes. Only the conditional request,
+        // metadata fields, before projection and their tags escape.
+        @execution.preparation_layout_units(
+          [
+            Records(1L, headers=48L, references=96L, words=48L),
+            Records(entries.to_int64(), headers=8L, references=16L, words=0L),
+          ],
+          [
+            OwnedText(path, copies=4L),
+            OwnedText(length, copies=1L),
+            OwnedText(output, copies=2L),
+          ],
+        )
+        is Some(kept) else {
         return None
       }
-      (
-        // Conditional request, metadata fields, typed before projection
-        // and their tags. The raw target bytes remain owned by Common.
-        {
-          record_headers: 48L + 8L * entries.to_int64(),
-          reference_slots: 96L + 16L * entries.to_int64(),
-          scalar_words: 48L,
-          owned_utf16_units: 4L * path + length + 2L * output,
-          owned_wire_bytes: 0L,
-        },
-        {
-          record_headers: parse.record_headers + emit.record_headers,
-          reference_slots: parse.reference_slots + emit.reference_slots,
-          scalar_words: parse.scalar_words + emit.scalar_words,
-          owned_utf16_units: parse.owned_utf16_units + emit.owned_utf16_units,
-          owned_wire_bytes: emit.owned_wire_bytes,
-        },
-      )
+      (kept, work)
     }
     "reply" =>
       // The opaque body remains on the receive side. Only the status and
@@ -107,12 +107,5 @@ pub fn object_delete_construction_capacity(
       )
     _ => return None
   }
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }

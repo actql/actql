@@ -5,7 +5,6 @@ import {
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connector_sdk/read_sequence/declared_list" @list,
   "actql/actql/client_local_host" @local,
-  "actql/actql/source_value" @source,
   "actql/actql/connectors/kintone/catalog",
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/query_planning" @planning,
@@ -24,6 +23,7 @@ import {
 }
 
 import {
+  "actql/actql/source_value" @source,
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
 } for "wbtest"

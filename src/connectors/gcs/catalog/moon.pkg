@@ -8,7 +8,6 @@ import {
   "actql/actql/check_environment" @environment,
   "actql/actql/execution_relation" @execution,
   "actql/actql/decode_shape" @shape,
-  "actql/actql/encode_core" @encode,
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
   "actql/actql/remote_credential" @credential,
@@ -25,6 +24,7 @@ import {
 }
 
 import {
+  "actql/actql/encode_core" @encode,
   "moonbitlang/core/async",
   "actql/actql/physical_resources" @resources,
 } for "wbtest"

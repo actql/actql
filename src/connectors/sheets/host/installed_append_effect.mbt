@@ -355,13 +355,9 @@ fn sheets_effect_publication_wire(
 ) -> Result[String, @installed_effect.InstalledHttpEffectDeclarationIssue] {
   let bytes = input.publication_bytes.length()
   guard bytes > 0 && bytes <= 1048576 else { return Err(InvalidConfiguration) }
-  guard @installed_effect.preparation_representation_cost({
-      record_headers: 1L,
-      reference_slots: 0L,
-      scalar_words: 0L,
-      owned_utf16_units: bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    })
+  guard @installed_effect.preparation_representation_cost(
+      @installed_effect.preparation_string_units(bytes.to_int64()),
+    )
     is Some(decode_bytes) &&
     (input.fund)(0L, decode_bytes) else {
     return Err(ConfigurationCapacity)

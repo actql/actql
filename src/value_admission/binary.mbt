@@ -47,11 +47,21 @@ fn binary_quad_valid(wire : String, offset : Int32) -> Bool {
 }
 
 ///|
+/// Exact padded Base64 characters and UTF-8 wire bytes. Keep the result
+/// wide so a caller can reject before allocating a string or buffer.
+pub fn canonical_base64_wire_length(bytes : Int32) -> Int64? {
+  guard bytes >= 0 else { return None }
+  Some((bytes.to_int64() + 2L) / 3L * 4L)
+}
+
+///|
 /// Construct BYTES from an original immutable byte sequence. Fund the whole
 /// canonical representation before the encoder allocates it.
 pub fn bytes_value(bytes : Bytes, max_wire_bytes : Int32) -> Value? {
-  let size = (bytes.length().to_int64() + 2L) / 3L * 4L
-  guard size <= max_wire_bytes.to_int64() else { return None }
+  guard canonical_base64_wire_length(bytes.length()) is Some(size) &&
+    size <= max_wire_bytes.to_int64() else {
+    return None
+  }
   Some(Binary({ wire: encode_canonical_base64(bytes), }))
 }
 
@@ -69,9 +79,9 @@ pub fn encode_canonical_base64(bytes : BytesView) -> String {
 /// Decode canonical padded Base64 within the caller's checked byte limit.
 pub fn decode_canonical_base64(wire : StringView, max_bytes : Int32) -> Bytes? {
   let size = wire.length()
-  guard max_bytes >= 0 &&
+  guard canonical_base64_wire_length(max_bytes) is Some(max_wire) &&
     size % 4 == 0 &&
-    size.to_int64() <= (max_bytes.to_int64() + 2L) / 3L * 4L else {
+    size.to_int64() <= max_wire else {
     return None
   }
   let bytes = @base64.decode(wire) catch { _ => return None }

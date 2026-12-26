@@ -7,6 +7,7 @@ import {
   "actql/actql/checkpoint_runtime",
   "actql/actql/connector_io",
   "actql/actql/decode_core",
+  "actql/actql/decode_shape",
   "actql/actql/execution_relation",
   "actql/actql/run_publication",
   "actql/actql/source_value",
@@ -16,21 +17,15 @@ import {
 // Values
 pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
-pub fn checked_preparation_add_product(Int64, Int64, Int64) -> Int64?
-
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]
 
+pub fn empty_preparation_units() -> @execution_relation.PreparationRepresentationUnits
+
 pub fn execution_capacity(Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
-pub fn execution_capacity_execution_bytes(@execution_relation.ExecutionCapacity) -> Int64
-
 pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityItem], Array[@execution_relation.ExecutionCapacityItem], @execution_relation.ExecutionCapacityOverlap) -> @execution_relation.ExecutionCapacity?
-
-pub fn execution_capacity_inventory_add(Int64, @execution_relation.ExecutionCapacityUnit, Int64, Int32) -> Int64?
-
-pub fn execution_capacity_retained_bytes(@execution_relation.ExecutionCapacity) -> Int64
 
 pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
 
@@ -42,15 +37,47 @@ pub fn installed_opaque_row_effect_footprint(String, String, String, String, Str
 
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
 
-pub fn json_literal_construction_extent(Int32, Int32, Int32) -> @source_value.JsonLiteralConstructionExtent?
+pub fn preparation_branch_capacity(Array[@execution_relation.ExecutionCapacity], outputs? : Array[@execution_relation.ExecutionCapacity]?) -> @execution_relation.ExecutionCapacity?
 
-pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64, keep_spans? : Bool) -> @source_value.JsonLiteralConstructionExtent?
+pub fn preparation_canonical_json_units(Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn preparation_execution_capacity(@execution_relation.PreparationExecutionInventory) -> @execution_relation.ExecutionCapacity?
+pub fn preparation_closed_capacity(Array[@execution_relation.PreparationRepresentationUnits], Array[@execution_relation.PreparationRepresentationUnits], retained_bytes? : Int64) -> @execution_relation.ExecutionCapacity?
 
-pub fn preparation_json_writer_units(Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
+pub fn preparation_cofunded_capacity(@execution_relation.ExecutionCapacity, @execution_relation.PreparationRepresentationUnits, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity
+
+pub fn preparation_collection_units(@decode_shape.CollectionConstructionExtent) -> @execution_relation.PreparationRepresentationUnits
+
+pub fn preparation_count(Array[(Int64, Int64)], escaped_utf16? : Array[(Int64, Int64)]) -> Int64?
+
+pub fn preparation_json_input_units(Int32, Int32, Int32, @execution_relation.PreparationJsonInput) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn preparation_json_traversal_units(@decode_shape.CollectionConstructionExtent, Int64) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn preparation_json_tree_units(Int32, Int32, Int32, Int32, Int64) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn preparation_json_writer_units(Int32, Int32, Int32, copies? : Int32, retained_outputs? : Int32, live_keys? : Int32) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn preparation_layout_units(Array[@decode_shape.CollectionLayoutItem], Array[@execution_relation.PreparationBacking], base? : @execution_relation.PreparationRepresentationUnits) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn preparation_native_json_units(Int32, Int32, @execution_relation.PreparationJsonTree) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn preparation_normalization_growth_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn preparation_normalization_units(Int32, scratch_only? : Bool) -> (@execution_relation.PreparationRepresentationUnits, Int64)?
+
+pub fn preparation_phase_capacity(@execution_relation.PreparationRepresentationUnits, Array[Array[@execution_relation.PreparationRepresentationUnits]], shared? : @execution_relation.PreparationRepresentationUnits, completed? : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn preparation_representation_cost(@execution_relation.PreparationRepresentationUnits) -> Int64?
+
+pub fn preparation_retained_capacity(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.ExecutionCapacity?
+
+pub fn preparation_storage_capacity(@execution_relation.PreparationStorage) -> @execution_relation.ExecutionCapacity?
+
+pub fn preparation_string_units(Int64) -> @execution_relation.PreparationRepresentationUnits
+
+pub fn preparation_workspace_capacity(@execution_relation.PreparationRepresentationUnits, Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.ExecutionCapacity?
+
+pub fn project_preparation_capacity(@execution_relation.ExecutionCapacity, @execution_relation.PreparationCapacityProjection) -> @execution_relation.ExecutionCapacity
 
 // Errors
 
@@ -401,7 +428,13 @@ pub type InstalledHttpEffectTargetAdmitter = (InstalledHttpEffectTargetInput) ->
 
 pub using @source_value {type ParseLimits}
 
-pub using @execution_relation {type PreparationExecutionInventory}
+pub using @execution_relation {type PreparationBacking}
+
+pub using @execution_relation {type PreparationCapacityProjection}
+
+pub using @execution_relation {type PreparationJsonInput}
+
+pub using @execution_relation {type PreparationJsonTree}
 
 pub using @execution_relation {type PreparationRepresentationUnits}
 

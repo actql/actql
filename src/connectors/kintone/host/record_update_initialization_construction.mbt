@@ -102,14 +102,20 @@ fn record_mutation_mapping_construction_capacity(
   // UTF8 costs at most3 bytes per UTF16 unit. Original schema text plus
   // repeated fixed envelopes/sources bound the emitted prefixes. The native
   // constructor still keeps ALL selected semantic byte/node/depth limits.
-  let bytes = Int64::min(
-    limits.max_bytes.to_int64(),
-    4096L + 6L * units + 1024L * source_count.to_int64(),
-  ).to_int()
-  let nodes = Int64::min(
-    limits.max_nodes.to_int64(),
-    256L + units + 64L * source_count.to_int64(),
-  ).to_int()
+  guard @execution.preparation_writer_bound(
+      limits.max_bytes,
+      [(4096L, 1L), (source_count.to_int64(), 1024L)],
+      escaped_utf16=[(units, 1L)],
+    )
+    is Some(bytes) &&
+    @execution.preparation_writer_bound(limits.max_nodes, [
+      (256L, 1L),
+      (units, 1L),
+      (source_count.to_int64(), 64L),
+    ])
+    is Some(nodes) else {
+    return None
+  }
   guard @rows.relation_document_mapping_construction_inventory({
       max_bytes: bytes,
       max_nodes: nodes,
@@ -127,12 +133,20 @@ fn record_mutation_mapping_construction_capacity(
   let extra_key_refs = if key_units is Some(_) { 1L } else { 0L }
   // Original native Mapping/self, RowMapping, retained name vectors and
   // decoded name backing. The original Catalog/declaration remain borrowed.
-  let retained : @execution.PreparationRepresentationUnits = {
-    record_headers: 24L + 4L * fields,
-    reference_slots: 48L + 12L * fields + extra_key_refs,
-    scalar_words: 16L + 4L * fields,
-    owned_utf16_units: 2L * bytes.to_int64() + 4L * input_units + 512L,
-    owned_wire_bytes: 0L,
+  guard @execution.preparation_layout_units(
+      [
+        Records(1L, headers=24L, references=48L, words=16L),
+        Records(fields, headers=4L, references=12L, words=4L),
+        Records(extra_key_refs, headers=0L, references=1L, words=0L),
+      ],
+      [
+        OwnedText(bytes.to_int64(), copies=2L),
+        OwnedText(input_units, copies=4L),
+        OwnedText(512L, copies=1L),
+      ],
+    )
+    is Some(retained) else {
+    return None
   }
   let selection_workspace = match key_units {
     None => stage
@@ -144,20 +158,19 @@ fn record_mutation_mapping_construction_capacity(
         limits.max_fields,
         limits.max_nodes,
       ).to_int64()
-      guard @shape.collection_construction_extent({
+      guard @shape.collection_layout_extent([
           // Key/field contract admission, copied-target Map with its growth,
           // required field scan, filtering and the sorted required prefix.
           // These arrays borrow field codes from the original Form.
-          records: 24L + 8L * required + 4L * source,
-          record_references: 36L + 12L * required + 6L * source,
-          record_words: 24L + 6L * required + 4L * source,
-          reference_arrays: 6L + source,
-          reference_items: 8L + 4L * required + 2L * source,
-          scalar_arrays: 0L,
-          scalar_items: 0L,
-          maps: 1L,
-          map_entries: copied,
-        })
+          Records(1L, headers=24L, references=36L, words=24L),
+          Records(required, headers=8L, references=12L, words=6L),
+          Records(source, headers=4L, references=6L, words=4L),
+          ReferenceArrays(1L, arrays=6L, items=8L),
+          ReferenceArrays(source, arrays=1L, items=2L),
+          ReferenceArrays(required, arrays=0L, items=4L),
+          Maps(1L, maps=1L, entries=0L),
+          Maps(copied, maps=0L, entries=1L),
+        ])
         is Some(work) else {
         return None
       }
@@ -171,57 +184,43 @@ fn record_mutation_mapping_construction_capacity(
       false,
     )
     is Some(schema_json) &&
-    @execution.preparation_json_writer_units(bytes, nodes, limits.max_depth)
+    @execution.preparation_json_writer_units(
+      bytes,
+      nodes,
+      limits.max_depth,
+      copies=6,
+    )
     is Some(writer) &&
-    @encode.hash_writer_construction_inventory(nodes, limits.max_depth)
+    @execution.preparation_hash_writer_units(nodes, limits.max_depth)
     is Some(hash) &&
-    @shape.collection_construction_extent({
-      records: 96L + 24L * fields + 12L * source_count.to_int64(),
-      record_references: 192L + 48L * fields + 24L * source_count.to_int64(),
-      record_words: 96L + 24L * fields,
-      reference_arrays: 24L,
-      reference_items: 128L + 16L * fields + 12L * source_count.to_int64(),
-      scalar_arrays: 2L,
-      scalar_items: 16L,
-      maps: 8L,
-      map_entries: 96L + 12L * fields + 8L * source_count.to_int64(),
-    })
+    @execution.scale_preparation_units(hash, 5L) is Some(hashes) &&
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=96L, references=192L, words=96L),
+        Records(fields, headers=24L, references=48L, words=24L),
+        Records(source_count.to_int64(), headers=12L, references=24L, words=0L),
+        ReferenceArrays(1L, arrays=24L, items=128L),
+        ReferenceArrays(fields, arrays=0L, items=16L),
+        ReferenceArrays(source_count.to_int64(), arrays=0L, items=12L),
+        ScalarArrays(1L, arrays=2L, items=16L),
+        Maps(1L, maps=8L, entries=96L),
+        Maps(fields, maps=0L, entries=12L),
+        Maps(source_count.to_int64(), maps=0L, entries=8L),
+      ],
+      [
+        OwnedText(bytes.to_int64(), copies=8L),
+        OwnedWire(bytes.to_int64(), copies=8L),
+      ],
+    )
     is Some(envelopes) else {
     return None
   }
   // UPDATE also extracts fields from its completed Mapping. UPSERT retains
   // the selected sources directly and uses the Form selection workspace.
   // The separate schema, identity and Mapping writers share the checked input.
-  guard @execution.compose_preparation_representation([
-      stage,
-      selection_workspace,
-      schema_json,
-      writer,
-      writer,
-      writer,
-      writer,
-      writer,
-      writer,
-      @execution.preparation_collection_units(envelopes),
-      {
-        record_headers: 5L * hash.record_headers,
-        reference_slots: 5L * hash.reference_slots,
-        scalar_words: 5L * hash.scalar_words,
-        owned_utf16_units: 5L * hash.owned_utf16_units + 8L * bytes.to_int64(),
-        owned_wire_bytes: 5L * hash.owned_wire_bytes + 8L * bytes.to_int64(),
-      },
-    ])
-    is Some(workspace) else {
-    return None
-  }
-  @execution.preparation_execution_capacity({
-    retained,
-    workspace,
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @execution.preparation_workspace_capacity(retained, [
+    stage, selection_workspace, schema_json, writer, envelopes, hashes,
+  ])
 }
 
 ///|
@@ -264,42 +263,44 @@ fn record_mutation_installation_construction_capacity(
   let f = fields.to_int64()
   let extra = if keyed { 1L } else { 0L }
   let slots = if keyed { 2L + 13L + 11L } else { 5L + 12L + 13L }
-  guard @shape.collection_construction_extent({
-      // The keyed adapter captures additional lookup, branch and saved
-      // codec method closures, and keeps its two write slots distinct.
-      records: 2L * 192L + 96L + 24L * extra,
-      record_references: 14L * 192L + 768L + 8L * f + 96L * extra,
-      record_words: 256L + 8L * f + 16L * extra,
-      reference_arrays: 64L + 8L * extra,
-      reference_items: 1024L + slots + 8L * f + 32L * extra,
-      scalar_arrays: 16L,
-      scalar_items: 512L,
-      maps: 8L,
-      map_entries: 2L,
-    })
-    is Some(owned) else {
+  guard @execution.preparation_layout_units(
+      [
+        // The keyed adapter captures additional lookup, branch and saved
+        // codec method closures, and keeps its two write slots distinct.
+        Records(
+          1L,
+          headers=2L * 192L + 96L,
+          references=14L * 192L + 768L,
+          words=256L,
+        ),
+        Records(extra, headers=24L, references=96L, words=16L),
+        Records(f, headers=0L, references=8L, words=8L),
+        ReferenceArrays(1L, arrays=64L, items=1024L),
+        ReferenceArrays(extra, arrays=8L, items=32L),
+        ReferenceArrays(slots, arrays=0L, items=1L),
+        ReferenceArrays(f, arrays=0L, items=8L),
+        ScalarArrays(1L, arrays=16L, items=512L),
+        Maps(1L, maps=8L, entries=2L),
+      ],
+      [
+        // Borrow the configuration and metadata. Count only new connection,
+        // path and CID spellings here.
+        OwnedText(retained_text_units.to_int64(), copies=1L),
+      ],
+    )
+    is Some(retained) &&
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=256L, references=2048L, words=256L),
+        Records(f, headers=0L, references=16L, words=0L),
+      ],
+      [
+        OwnedText(text_units.to_int64(), copies=24L),
+        OwnedWire(text_units.to_int64(), copies=12L),
+      ],
+    )
+    is Some(workspace) else {
     return None
   }
-  @execution.preparation_execution_capacity({
-    retained: {
-      record_headers: owned.record_headers,
-      reference_slots: owned.reference_slots,
-      scalar_words: owned.scalar_words,
-      // Borrowed configuration/metadata Strings are not copied output.
-      // The caller counts only new connection/path/CID spellings here.
-      owned_utf16_units: retained_text_units.to_int64(),
-      owned_wire_bytes: 0L,
-    },
-    workspace: {
-      record_headers: 256L,
-      reference_slots: 2048L + 16L * f,
-      scalar_words: 256L,
-      owned_utf16_units: 24L * text_units.to_int64(),
-      owned_wire_bytes: 12L * text_units.to_int64(),
-    },
-    retained_nodes: 0L,
-    workspace_nodes: 0L,
-    retained_bytes: 0L,
-    workspace_bytes: 0L,
-  })
+  @execution.preparation_storage_capacity({ retained, workspace, })
 }

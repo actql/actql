@@ -8,7 +8,6 @@ import {
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/sheets/catalog",
   "actql/actql/decode_core",
-  "actql/actql/decode_shape",
   "actql/actql/execution_relation",
   "actql/actql/source_value",
   "moonbitlang/core/json",
@@ -55,12 +54,6 @@ pub fn sheets_clear_construction_profile(@catalog.ClearRangeBinding, Int32, Int3
 
 pub fn sheets_clear_recovery_marker_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn sheets_collection_units(@decode_shape.CollectionConstructionExtent) -> @execution_relation.PreparationRepresentationUnits
-
-pub fn sheets_constructor_capacity(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.ExecutionCapacity?
-
-pub fn sheets_decoded_construction(Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
-
 pub fn sheets_grid_read_codec(String, @catalog.GridRange, Array[@catalog.Column], @client_local_host.InstalledProjectedHttpRead) -> Result[@client_local_host.InstalledHttpSourceCodec[@client_local_host.InstalledHttpSourceCodecIssue], @client_local_host.InstalledHttpSourceCodecIssue]
 
 pub fn sheets_grid_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
@@ -69,35 +62,17 @@ pub fn sheets_grid_read_operation(String) -> @client_local_host.InstalledHttpSou
 
 pub fn sheets_issue_json(@catalog.Issue) -> @json.Json
 
-pub fn sheets_range_canonical_construction(Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
-
 pub fn sheets_range_capture_construction_profile(@catalog.RangeBinding, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
 
 pub fn sheets_range_capture_normalization_inputs(Int32, Int32, Bool) -> (Int32, Int32)
 
-pub fn sheets_range_capture_phase_capacity(@execution_relation.PreparationRepresentationUnits, Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.ExecutionCapacity?
-
 pub fn sheets_range_capture_profile(@catalog.RangeConstructionMetadata, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> Array[@execution_relation.ExecutionCapacity]?
-
-pub fn sheets_range_cofund_recovery_row(@execution_relation.ExecutionCapacity, @execution_relation.PreparationRepresentationUnits, @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity
 
 pub fn sheets_range_construction_profile(@catalog.RangeBinding, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
 pub fn sheets_range_declaration_construction_capacity(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn sheets_range_effect_id_capacity() -> @execution_relation.ExecutionCapacity?
-
 pub fn sheets_range_installation_construction_capacity(Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn sheets_range_json_inventory(Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn sheets_range_json_retained_inventory(Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn sheets_range_native_parse_text(Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn sheets_range_normalization_construction(Int32) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn sheets_range_parsed_construction(Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn sheets_range_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -116,8 +91,6 @@ pub fn sheets_source_grid_limits(@decode_core.Cursor, String) -> (Int32, @catalo
 pub fn sheets_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn sheets_target_projection_construction(Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn sheets_writer_units(Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
 
 // Errors
 

@@ -263,9 +263,10 @@ fn KintoneInstalledMutationOriginal::observe_target(
   response : @io.Response,
   limits : KintoneInstalledMutationLimits,
 ) -> KintoneInstalledMutationTarget? {
-  let encoded_bytes = 4L * ((response.body.length().to_int64() + 2L) / 3L)
   guard response.accepted &&
     response.status == 200 &&
+    @admitted.canonical_base64_wire_length(response.body.length())
+    is Some(encoded_bytes) &&
     encoded_bytes <= kintone_mutation_recovery_bytes.to_int64() &&
     self.mutation_from_target(proposal, response.body, limits)
     is Some((before_wire, version_cid, _)) else {
@@ -285,8 +286,9 @@ fn KintoneInstalledMutationOriginal::restore_target(
   recovery : String,
   limits : KintoneInstalledMutationLimits,
 ) -> KintoneInstalledMutationWrite? {
-  let body_limit = 4L * ((limits.pages.max_bytes.to_int64() + 2L) / 3L)
   guard recovery.length() <= kintone_mutation_recovery_bytes &&
+    @admitted.canonical_base64_wire_length(limits.pages.max_bytes)
+    is Some(body_limit) &&
     recovery.length().to_int64() <= body_limit else {
     return None
   }

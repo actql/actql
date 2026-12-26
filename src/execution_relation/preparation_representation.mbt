@@ -102,6 +102,20 @@ pub fn checked_preparation_add_product(
 pub fn compose_preparation_representation(
   values : Array[PreparationRepresentationUnits],
 ) -> PreparationRepresentationUnits? {
+  guard sum_preparation_units(values) is Some(result) &&
+    preparation_representation_cost(result) is Some(_) else {
+    return None
+  }
+  Some(result)
+}
+
+///|
+/// Combine construction counts before applying any tariff. Callers that
+/// return an unpriced inventory preserve its independent field bounds.
+/// A capacity or priced peak still requires the full cost check.
+pub fn sum_preparation_units(
+  values : Array[PreparationRepresentationUnits],
+) -> PreparationRepresentationUnits? {
   let mut h = 0L
   let mut r = 0L
   let mut w = 0L
@@ -140,7 +154,6 @@ pub fn compose_preparation_representation(
     owned_utf16_units: t,
     owned_wire_bytes: b,
   }
-  guard preparation_representation_cost(result) is Some(_) else { return None }
   Some(result)
 }
 
@@ -284,47 +297,53 @@ pub fn preparation_indexed_json_parse_units(
 ) -> PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
     is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
+    preparation_admission_units(nodes, nodes, nodes, nodes, depth)
     is Some(index) else {
     return None
   }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
+  sum_preparation_units([preparation_source_units(parsed), index])
 }
 
 ///|
-/// Project the existing bounded UTF-8 JSON writer inventory into preparation units.
+/// Charge all writer controls and growth buffers. Subtract only the text
+/// already accounted as separately retained outputs of these same writers.
+/// The default unordered-key envelope is the node limit. A known object
+/// layout may also bound key controls before the later node check.
 pub fn preparation_json_writer_units(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
+  copies~ : Int32 = 1,
+  retained_outputs~ : Int32 = 0,
+  live_keys? : Int32,
 ) -> PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
+  guard copies >= 1 &&
+    retained_outputs >= 0 &&
+    retained_outputs <= copies &&
+    nodes >= 1 &&
+    @encode.text_writer_live_key_inventory(
+      bytes,
+      live_keys.unwrap_or(nodes),
+      depth,
+    )
     is Some(writer) else {
     return None
   }
-  Some({
+  let owner : PreparationRepresentationUnits = {
     record_headers: writer.record_headers,
     reference_slots: writer.reference_slots,
     scalar_words: writer.scalar_words,
     owned_utf16_units: writer.owned_utf16_units,
     owned_wire_bytes: 0L,
-  })
+  }
+  if copies == 1 && retained_outputs == 0 {
+    return Some(owner)
+  }
+  guard writer.owned_utf16_units >= bytes.to_int64() &&
+    scale_preparation_units(owner, copies.to_int64()) is Some(total) else {
+    return None
+  }
+  // Both factors are nonnegative Int32 bounds.
+  let escaped = retained_outputs.to_int64() * bytes.to_int64()
+  Some({ ..total, owned_utf16_units: total.owned_utf16_units - escaped, })
 }

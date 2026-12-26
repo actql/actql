@@ -45,17 +45,9 @@ test "mapped CREATE inventory covers real native constructor and unmapped-field 
   // Identical Mapping; the native constructor may reach additional admitted
   // fields before its final Mapping comparison refuses. Never price just the
   // Mapping's two intended fields as the whole constructor's field ceiling.
-  assert_true(
-    inventory.representation.record_headers >
-    smaller.representation.record_headers,
-  )
-  assert_true(
-    inventory.representation.reference_slots >
-    smaller.representation.reference_slots,
-  )
-  assert_true(
-    inventory.representation.scalar_words > smaller.representation.scalar_words,
-  )
+  assert_true(inventory.record_headers > smaller.record_headers)
+  assert_true(inventory.reference_slots > smaller.reference_slots)
+  assert_true(inventory.scalar_words > smaller.scalar_words)
   assert_true(inventory.owned_utf16_units > 0L)
   let request = prepare_record_create_execution_request(
     mapping, b"[{\"Subject\":\"requested 東京\",\"Tags\":[\"red\",\"red\"]}]",
@@ -152,17 +144,9 @@ test "proposal constructor envelope accompanies native fresh and exact cold body
   let array = record_create_mapped_request_construction_inventory(
     mapping, 8192, write, limits,
   ).unwrap()
-  assert_true(
-    inventory.representation.record_headers >
-    array.representation.record_headers,
-  )
-  assert_true(
-    inventory.representation.reference_slots >
-    array.representation.reference_slots,
-  )
-  assert_true(
-    inventory.representation.scalar_words > array.representation.scalar_words,
-  )
+  assert_true(inventory.record_headers > array.record_headers)
+  assert_true(inventory.reference_slots > array.reference_slots)
+  assert_true(inventory.scalar_words > array.scalar_words)
   assert_true(
     record_create_mapped_proposal_construction_capacity(
       mapping, 8192, write, limits,
@@ -235,10 +219,7 @@ test "proposal constructor envelope refuses invalid selection and covers supplie
     { ..write, max_nodes: 100, },
     limits,
   ).unwrap()
-  assert_true(
-    wider.representation.reference_slots >
-    narrower.representation.reference_slots,
-  )
+  assert_true(wider.reference_slots > narrower.reference_slots)
   assert_true(
     prepare_record_create_execution_proposal(
       mapping, b"{\"state\":\"present\",\"value\":{\"Subject\":\"x\",\"Tags\":[]},\"foreign1\":0,\"foreign2\":0,\"foreign3\":0}",

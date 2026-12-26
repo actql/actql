@@ -1,101 +1,42 @@
 ///|
-fn sf_read_collection_units(
-  original : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: original.record_headers,
-    reference_slots: original.reference_slots,
-    scalar_words: original.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-// ONE real normalizing Describe parser/index. Provider projection returns
-// before Common recovery begins; those complete parser workspaces are not
-// simultaneous. Their shared Source/decoder owners retain every refusal path.
-fn sf_read_describe_parse_inventory(
-  limits : @catalog.DescribeLimits,
-  source_nodes~ : Int32? = None,
-) -> @execution.PreparationRepresentationUnits? {
-  let nodes = Int32::min(
-    Int32::min(limits.max_bytes, limits.max_nodes),
-    source_nodes.unwrap_or(limits.max_nodes),
-  )
-  if nodes < 1 {
-    return None
-  }
-  guard @source.json_construction_extent(
-      limits.max_bytes,
-      nodes,
-      limits.max_depth,
-      normalize_keys=true,
-    )
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(
-      nodes,
-      nodes,
-      nodes,
-      nodes,
-      Int32::min(nodes, limits.max_depth),
-    )
-    is Some(index) else {
-    return None
-  }
-  @execution.compose_preparation_representation([
-    {
-      record_headers: parsed.record_headers,
-      reference_slots: parsed.reference_slots,
-      scalar_words: parsed.scalar_words,
-      // parse_json_bytes owns its decoded input String independently of
-      // the Source parser's tree and normalized-key/output text.
-      owned_utf16_units: parsed.owned_utf16_units + limits.max_bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    },
-    {
-      record_headers: index.indexed.record_headers +
-      index.keys.record_headers +
-      index.ancestry.record_headers +
-      index.controls.record_headers,
-      reference_slots: index.indexed.reference_slots +
-      index.keys.reference_slots +
-      index.ancestry.reference_slots +
-      index.controls.reference_slots,
-      scalar_words: index.indexed.scalar_words +
-      index.keys.scalar_words +
-      index.ancestry.scalar_words +
-      index.controls.scalar_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-  ])
-}
-
-///|
-// Exact named-Describe protocol: one Resource, one original response and an
-// incomplete Catalog observation. No listing/static declaration is generated.
-// The live caller drops the first full observation after extracting its plan,
-// before the independent recheck; selected metadata remains in that plan.
-// The SAME three original metadata families are used by named Describe and
-// by historical whole-Catalog restoration. Aggregate callers supply total
-// fields/references, not one full byte budget for every selected Resource.
+// Named Describe and Catalog recovery retain three metadata families
+// (original sync, observation and resource projection). Two independent
+// sets of decoded strings can overlap, one for the prior plan and one for
+// the current observation. Each family internally borrows its own strings.
+// The caller adds the separate listing, binding or raw response it keeps.
 fn sf_read_metadata_construction_inventory(
   fields : Int64,
   references : Int64,
-) -> @shape.CollectionConstructionExtent? {
-  @shape.collection_construction_extent({
-    records: 3L * (2L + 5L * fields),
-    record_references: 3L * (4L + 8L * fields),
-    record_words: 3L * (5L + 17L * fields),
-    reference_arrays: 3L * (1L + fields),
-    reference_items: 3L * (fields + references),
-    scalar_arrays: 0L,
-    scalar_items: 0L,
-    maps: 1L,
-    map_entries: fields,
-  })
+  bytes : Int64,
+  observation : Int32,
+  encoded_units : Int64,
+) -> @execution.PreparationRepresentationUnits? {
+  @execution.preparation_layout_units(
+    [
+      // ResourceMetadata and FieldMetadata with optional controls.
+      Records(3L, headers=2L, references=4L, words=5L),
+      Records(fields, headers=3L * 5L, references=3L * 8L, words=3L * 17L),
+      ReferenceArrays(1L, arrays=3L, items=0L),
+      ReferenceArrays(fields, arrays=3L, items=3L),
+      ReferenceArrays(references, arrays=0L, items=3L),
+      Maps(1L, maps=1L, entries=0L),
+      Maps(fields, maps=0L, entries=1L),
+      // JSON key, digest and binding headers plus referenceTo item strings.
+      Records(1L, headers=64L, references=0L, words=0L),
+      Records(fields, headers=6L, references=0L, words=0L),
+      Records(references, headers=2L, references=0L, words=0L),
+    ],
+    [
+      OwnedText(bytes, copies=2L),
+      OwnedText(observation.to_int64(), copies=3L),
+      OwnedText(encoded_units, copies=1L),
+      // Observation, resource, response and run identifiers.
+      OwnedText(71L, copies=8L),
+    ],
+  )
 }
+
+///|
 
 ///|
 fn sf_read_observation_construction_inventory(
@@ -115,6 +56,10 @@ fn sf_read_observation_construction_inventory(
     resource_units < 1 {
     return None
   }
+  guard @admitted.canonical_base64_wire_length(limits.max_bytes)
+    is Some(encoded_units) else {
+    return None
+  }
   let bytes = limits.max_bytes.to_int64()
   let nodes = Int32::min(limits.max_bytes, limits.max_nodes).to_int64()
   // A completed field includes at least {"name":"a","type":"x"}; one
@@ -131,102 +76,74 @@ fn sf_read_observation_construction_inventory(
     return None
   }
   let references = Int64::min(nodes, reference_bound)
-  // FieldMetadata is 1H/7R/10W, plus its four possible Some carriers
-  // 4H/1R/7W. Its reference_to array is expanded by the collection owner.
-  // ResourceMetadata is 1H/4R/3W plus optional deletable 1H/0R/2W.
-  // Three simultaneous families bound original sync, observation copy and
-  // resource/projection copy, including a failed prefix and recheck overlap.
-  guard sf_read_metadata_construction_inventory(fields, references)
-    is Some(metadata) else {
-    return None
-  }
   // Binding(13), SiteCatalog(1), CatalogSync(5), Listing(4), selected entry(4),
   // two Described alternatives(1 each), CatalogObservation(6), result/evidence
   // (7+9), JS recovered binding/entry/root objects(13+4+6), and ten original
   // vector/Option/tuple carriers coexist with the current metadata family.
-  guard @shape.collection_construction_extent({
-      records: 24L,
-      record_references: 96L,
-      record_words: 32L,
-      reference_arrays: 10L,
-      reference_items: 16L,
-      scalar_arrays: 1L,
-      scalar_items: 1L,
-      maps: 2L,
-      map_entries: 2L,
-    })
+  guard @shape.collection_layout_extent([
+      Records(1L, headers=24L, references=96L, words=32L),
+      ReferenceArrays(1L, arrays=10L, items=16L),
+      ScalarArrays(1L, arrays=1L, items=1L),
+      Maps(1L, maps=2L, entries=2L),
+    ])
     is Some(carriers) else {
     return None
   }
   // Fixed keys/version, use CID, digest/null and decimal generation spelling
   // fit within 1024 units. All other emitted Strings are these original
   // binding/name quantities, with the existing JSON writer's <=6 escaping.
-  let observation = Int64::min(
-    max_observation_bytes.to_int64(),
-    1024L + 6L * (binding_units.to_int64() + resource_units.to_int64()),
-  ).to_int()
-  guard @encode.text_writer_construction_inventory(observation, 25, 4)
-    is Some(writer) &&
-    @encode.hash_writer_live_key_inventory(0, 0) is Some(digest) &&
-    sf_read_describe_parse_inventory(limits, source_nodes~) is Some(parse) else {
+  guard sf_observation_writer_bound(
+      max_observation_bytes, binding_units, resource_units,
+    )
+    is Some(observation) &&
+    sf_read_metadata_construction_inventory(
+      fields, references, bytes, observation, encoded_units,
+    )
+    is Some(metadata) &&
+    @execution.preparation_json_writer_units(observation, 25, 4) is Some(writer) &&
+    @execution.preparation_hash_writer_units(0, 0) is Some(digest) &&
+    @execution.scale_preparation_units(digest, 3L) is Some(digests) &&
+    @execution.preparation_indexed_json_bytes_units(
+      limits.max_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      source_nodes~,
+    )
+    is Some(parse) else {
     return None
   }
   let child = @decode.indexed_child_construction_extent()
   // project_field's bounded scalar/lookup/result family is sequential per
   // field. Co-count 32 original indexed-child constructors, current reference
   // list growth, typed failure/span/path and per-resource sorting controls.
-  guard @shape.collection_construction_extent({
-      records: 64L + 32L * child.record_headers,
-      record_references: 96L + 32L * child.reference_slots,
-      record_words: 96L + 32L * child.scalar_words,
-      reference_arrays: 8L,
-      reference_items: nodes + 2L * fields + 16L,
-      scalar_arrays: 1L,
-      scalar_items: limits.max_depth.to_int64() + 1L,
-      maps: 1L,
-      map_entries: fields,
-    })
+  guard @execution.preparation_layout_units(
+      [
+        Records(1L, headers=64L, references=96L, words=96L),
+        Instances(1L, child, copies=32L),
+        ReferenceArrays(1L, arrays=8L, items=16L),
+        ReferenceArrays(nodes, arrays=0L, items=1L),
+        ReferenceArrays(fields, arrays=0L, items=2L),
+        ScalarArrays(1L, arrays=1L, items=1L),
+        ScalarArrays(limits.max_depth.to_int64(), arrays=0L, items=1L),
+        Maps(1L, maps=1L, entries=0L),
+        Maps(fields, maps=0L, entries=1L),
+      ],
+      [
+        // Recovery decodes the evidence while observation hashing owns
+        // an independent UTF-8 buffer alongside the raw response.
+        OwnedText(71L, copies=4L),
+        OwnedWire(bytes, copies=1L),
+        OwnedWire(observation.to_int64(), copies=1L),
+      ],
+    )
     is Some(projection) &&
     @execution.compose_preparation_representation([
-      sf_read_collection_units(metadata),
-      sf_read_collection_units(carriers),
-      {
-        // Two independently decoded metadata String families can overlap:
-        // the selected prior plan and the current observation. Copies within
-        // either family borrow those Strings. The fixed 64 headers cover
-        // observation JSON keys/values, base64/body/digest and binding carriers.
-        record_headers: 64L + 2L * (3L * fields + references),
-        reference_slots: 0L,
-        scalar_words: 0L,
-        // Metadata String payload is retained once within each family. The
-        // two observation bodies, parsed binding and original base64 evidence
-        // remain distinct. Reader raw-response backing is composed separately.
-        owned_utf16_units: 2L * bytes +
-        3L * observation.to_int64() +
-        4L * ((bytes + 2L) / 3L) +
-        // Prior/current observation CIDs, resource/response digests and the
-        // new run/dispatch/occurrence Strings fit eight original CID slots.
-        8L * 71L,
-        owned_wire_bytes: 0L,
-      },
+      metadata,
+      @execution.preparation_collection_units(carriers),
     ])
     is Some(retained) &&
     @execution.compose_preparation_representation([
-      parse,
-      sf_read_collection_units(projection),
-      {
-        record_headers: writer.record_headers + 3L * digest.record_headers,
-        reference_slots: writer.reference_slots + 3L * digest.reference_slots,
-        scalar_words: writer.scalar_words + 3L * digest.scalar_words,
-        owned_utf16_units: writer.owned_utf16_units +
-        3L * digest.owned_utf16_units +
-        4L * 71L,
-        // Common recovery decodes the same base64 evidence to original Bytes;
-        // observation hashing owns its UTF8 buffer independently of that body.
-        owned_wire_bytes: bytes +
-        observation.to_int64() +
-        3L * digest.owned_wire_bytes,
-      },
+      parse, projection, writer, digests,
     ])
     is Some(workspace) else {
     return None
@@ -343,22 +260,6 @@ fn sf_read_query_construction_inventory(
     }
     phases.push(phase)
   }
-  let values = phases[0]
-  let mut rh = values.returned.record_headers
-  let mut rr = values.returned.reference_slots
-  let mut rw = values.returned.scalar_words
-  let mut returned_text = values.returned_utf16_units
-  for phase in phases {
-    rh = Int64::max(rh, phase.returned.record_headers)
-    rr = Int64::max(rr, phase.returned.reference_slots)
-    rw = Int64::max(rw, phase.returned.scalar_words)
-    returned_text = Int64::max(returned_text, phase.returned_utf16_units)
-  }
-  let returned : @shape.CollectionConstructionExtent = {
-    record_headers: rh,
-    reference_slots: rr,
-    scalar_words: rw,
-  }
   // All returned cells coexist, but admit_query_cell runs serially. Its
   // converted input is one scalar, one multipicklist Array of Strings, or one
   // compound Object containing <=the original role-table scalar children.
@@ -405,10 +306,7 @@ fn sf_read_query_construction_inventory(
       work: 0L,
     },
   ]
-  let mut th = 0L
-  let mut tr = 0L
-  let mut tw = 0L
-  let mut temporary_text = 0L
+  let current_values = []
   for index, current in current_geometries {
     let original = if index == 1 {
       // The original multipicklist conversion admits String items, never
@@ -429,23 +327,24 @@ fn sf_read_query_construction_inventory(
       is Some(phase) else {
       return None
     }
-    th = Int64::max(th, phase.temporary.record_headers)
-    tr = Int64::max(tr, phase.temporary.reference_slots)
-    tw = Int64::max(tw, phase.temporary.scalar_words)
-    temporary_text = Int64::max(temporary_text, phase.temporary_utf16_units)
+    current_values.push(phase)
   }
-  let temporary : @shape.CollectionConstructionExtent = {
-    record_headers: th,
-    reference_slots: tr,
-    scalar_words: tw,
+  guard @execution.preparation_value_storage(
+      phases,
+      current_values,
+      normalization=phases[0].normalization,
+    )
+    is Some(values) else {
+    return None
   }
-  guard @decode.preserving_json_admission_construction_inventory(
+  guard @execution.preparation_json_input_units(
       limits.max_bytes,
       parser_nodes,
       limits.max_depth,
+      PreservingAdmission,
     )
     is Some(parsed) &&
-    @decode.admission_construction_inventory(
+    @execution.preparation_admission_units(
       limits.max_nodes,
       Int32::min(component_fields, limits.max_nodes),
       1,
@@ -454,154 +353,78 @@ fn sf_read_query_construction_inventory(
     )
     is Some(converted_index) &&
     @contract.object_construction_inventory(component_fields, names)
-    is Some(object) &&
-    @shape.scale_collection_construction_extent(object.retained, width)
-    is Some(objects) else {
+    is Some(object) else {
     return None
   }
+  let path_units = 64L + api_units.to_int64() + 3L * soql_units.to_int64()
   // QueryPage's checked roots/cells and names arrays, the native pending page,
   // rows/columns returned by query_page_values, and shared typed-consumption
   // argument/charge carriers. All page rows exist before total-row refusal;
   // never replace max_rows by the smaller successful capture row bound.
   guard @execution.checked_preparation_add_product(0L, rows, width)
     is Some(cells) &&
-    @execution.checked_preparation_add_product(
-      4L * width + 2L * rows,
-      cells,
-      3L,
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=24L, references=48L, words=32L),
+        Records(n, headers=4L, references=8L, words=4L),
+        Records(rows, headers=4L, references=4L, words=4L),
+        ReferenceArrays(1L, arrays=8L, items=0L),
+        ReferenceArrays(rows, arrays=3L, items=0L),
+        ReferenceArrays(width, arrays=0L, items=4L),
+        ReferenceArrays(rows, arrays=0L, items=2L),
+        ReferenceArrays(cells, arrays=0L, items=3L),
+        Records(1L, headers=8L, references=0L, words=0L),
+      ],
+      [
+        // Current decimal text, split multipicklist and canonical date output
+        // coexist with the converted cell. The original spans remain borrowed.
+        OwnedText(object.scratch_utf16_units, copies=1L),
+        OwnedText(limits.max_bytes.to_int64(), copies=4L),
+        OwnedText(path_units, copies=2L),
+        OwnedText(128L, copies=1L),
+      ],
     )
-    is Some(cell_slots) &&
-    @shape.collection_construction_extent({
-      records: 4L * n + 4L * rows + 24L,
-      record_references: 8L * n + 4L * rows + 48L,
-      record_words: 4L * n + 4L * rows + 32L,
-      reference_arrays: 3L * rows + 8L,
-      reference_items: cell_slots,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
     is Some(converted) &&
-    @shape.collection_construction_extent({
-      // ReadProjection(12), QueryRead(10), both native page limits(5+8),
-      // plan/contract/component/name arrays, query-result/page evidence and
-      // original protocol/current/transport/consume callbacks. Each selected
-      // compound has <=10 original components; their FieldMetadata is borrowed.
-      records: 40L + 12L * width + 3L * pages.to_int64(),
-      record_references: 128L + 28L * width + 6L * pages.to_int64(),
-      record_words: 64L + 4L * width + 4L * pages.to_int64(),
-      reference_arrays: 12L + 4L * width,
-      reference_items: 16L * width + 2L * pages.to_int64(),
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 2L + width,
-      map_entries: 12L * width,
-    })
-    is Some(plan) else {
-    return None
-  }
-  let path_units = 64L + api_units.to_int64() + 3L * soql_units.to_int64()
-  guard @shape.collection_construction_extent({
-      // Per possible component: primitive Text/Decimal Contract and its
-      // original Some plus the caller's (role,Contract) input tuple. The
-      // object assembler's fields/sort/NFC remain with its original owner.
-      records: 5L * component_fields.to_int64() * width,
-      record_references: 9L * component_fields.to_int64() * width,
-      record_words: 5L * component_fields.to_int64() * width,
-      reference_arrays: 0L,
-      reference_items: 0L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps: 0L,
-      map_entries: 0L,
-    })
-    is Some(components) else {
-    return None
-  }
-  guard @execution.compose_preparation_representation([
-      sf_read_collection_units(plan),
-      sf_read_collection_units(objects),
-      sf_read_collection_units(components),
-      sf_read_collection_units(returned),
-      {
-        record_headers: 4L + pages.to_int64(),
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: returned_text +
-        path_units +
-        pages.to_int64() * limits.max_locator_units.to_int64() +
-        2L * pages.to_int64() * 71L,
-        owned_wire_bytes: 0L,
-      },
-    ])
-    is Some(retained) else {
-    return None
-  }
-  let normalization : @execution.PreparationRepresentationUnits = match
-    values.normalization {
-    Some(original) =>
-      {
-        record_headers: original.record_headers,
-        reference_slots: original.reference_slots,
-        scalar_words: original.scalar_words,
-        owned_utf16_units: original.owned_utf16_units,
-        owned_wire_bytes: 0L,
-      }
-    None =>
-      {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      }
-  }
-  guard @execution.compose_preparation_representation([
-      {
-        record_headers: parsed.record_headers,
-        reference_slots: parsed.reference_slots,
-        scalar_words: parsed.scalar_words,
-        owned_utf16_units: parsed.owned_utf16_units,
-        owned_wire_bytes: 0L,
-      },
-      // Scalar/multipicklist/compound conversions construct their own Source
-      // nodes/fields/arrays while borrowing spans and original names. No new
-      // byte parser runs for that tree; only this original indexed admission.
-      sf_read_collection_units(converted),
-      {
-        record_headers: converted_index.indexed.record_headers +
-        converted_index.keys.record_headers +
-        converted_index.ancestry.record_headers +
-        converted_index.controls.record_headers,
-        reference_slots: converted_index.indexed.reference_slots +
-        converted_index.keys.reference_slots +
-        converted_index.ancestry.reference_slots +
-        converted_index.controls.reference_slots,
-        scalar_words: converted_index.indexed.scalar_words +
-        converted_index.keys.scalar_words +
-        converted_index.ancestry.scalar_words +
-        converted_index.controls.scalar_words,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-      sf_read_collection_units(temporary),
-      sf_read_collection_units(object.scratch),
-      normalization,
-      {
-        record_headers: 8L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        // Current decimal lexeme/builder/output, multipicklist split and
-        // converted canonical/date text coexist with the retained Value batch.
-        // 128 units cover the closed Decimal/date spelling constructors.
-        owned_utf16_units: temporary_text +
-        object.scratch_utf16_units +
-        4L * limits.max_bytes.to_int64() +
-        2L * path_units +
-        128L,
-        owned_wire_bytes: 0L,
-      },
+    @execution.preparation_layout_units(
+      [
+        // ReadProjection(12), QueryRead(10), both native page limits(5+8),
+        // plan/contract/component/name arrays, query-result/page evidence and
+        // original protocol/current/transport/consume callbacks. Each selected
+        // compound has <=10 original components; their FieldMetadata is borrowed.
+        Records(1L, headers=40L, references=128L, words=64L),
+        Records(width, headers=12L, references=28L, words=4L),
+        Records(pages.to_int64(), headers=3L, references=6L, words=4L),
+        ReferenceArrays(1L, arrays=12L, items=0L),
+        ReferenceArrays(width, arrays=4L, items=16L),
+        ReferenceArrays(pages.to_int64(), arrays=0L, items=2L),
+        Maps(1L, maps=2L, entries=0L),
+        Maps(width, maps=1L, entries=12L),
+        Instances(width, object.retained, copies=1L),
+        Records(1L, headers=4L, references=0L, words=0L),
+        Records(pages.to_int64(), headers=1L, references=0L, words=0L),
+        // Per possible component: primitive Text/Decimal Contract and its
+        // original Some plus the caller's (role,Contract) input tuple. The
+        // object assembler's fields/sort/NFC remain with its original owner.
+        Instances(
+          component_fields.to_int64(),
+          { record_headers: 5L, reference_slots: 9L, scalar_words: 5L, },
+          copies=width,
+        ),
+      ],
+      [
+        OwnedText(path_units, copies=1L),
+        OwnedText(limits.max_locator_units.to_int64(), copies=pages.to_int64()),
+        OwnedText(2L * 71L, copies=pages.to_int64()),
+      ],
+      base=values.retained,
+    )
+    is Some(retained) &&
+    @execution.compose_preparation_representation([
+      parsed,
+      converted,
+      converted_index,
+      values.workspace,
+      @execution.preparation_collection_units(object.scratch),
     ])
     is Some(workspace) else {
     return None
@@ -660,28 +483,16 @@ pub fn native_read_construction_capacity(
       metadata.retained,
       query.retained,
     ])
-    is Some(retained) &&
-    @execution.preparation_representation_cost(retained) is Some(r) &&
-    @execution.preparation_representation_cost(metadata.workspace) is Some(m) &&
-    @execution.preparation_representation_cost(query.workspace) is Some(q) &&
-    // An original current QueryRead/body can exist only after both named
-    // Describe consumers completed. Keep their retained families, not their
-    // already-retired parser/index workspace beside every later query page.
-    @execution.checked_preparation_add_product(
-      r,
-      if query_geometry is Some(_) {
-        q
-      } else {
-        Int64::max(m, q)
-      },
-      1L,
-    )
-    is Some(e) else {
+    is Some(retained) else {
     return None
   }
-  // Both returned prefixes coexist, but native provider metadata, Common
-  // recovery and the query parser are awaited sequentially by one Reader.
-  @execution.execution_capacity(r, e)
+  // A current query body can exist only after both metadata consumers
+  // completed. Their results coexist, but their parsing workspace is gone.
+  @execution.preparation_phase_capacity(
+    retained,
+    [[metadata.workspace], [query.workspace]],
+    completed=if query_geometry is Some(_) { 1 } else { 0 },
+  )
 }
 
 ///|
@@ -749,4 +560,18 @@ fn sf_read_describe_preflight_capacity(
   max_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   @execution.json_source_preflight_capacity(max_bytes)
+}
+
+///|
+/// Fixed observation keys, version, digest slots and decimal generation.
+/// The binding and selected resource are independently escaped JSON text.
+fn sf_observation_writer_bound(
+  maximum : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+) -> Int32? {
+  @execution.preparation_writer_bound(maximum, [(1024L, 1L)], escaped_utf16=[
+    (binding_units.to_int64(), 1L),
+    (resource_units.to_int64(), 1L),
+  ])
 }
