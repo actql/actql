@@ -69,6 +69,31 @@ pub fn[I] original_failed_query_documents(
 }
 
 ///|
+/// The original structured Check can expose this authored collision without
+/// borrowing a Source audience or reading any of the graph's values.
+pub fn[I] original_source_free_projection_collision(
+  owner : ClientRequestPreparation[I],
+) -> Bool {
+  owner.phase == ProgramCheck &&
+  owner.query_syntax is None &&
+  owner.program_check is Some(check) &&
+  check.check_outcome is Some(@checked.Rejected(diagnostic)) &&
+  @checked.diagnostic_cause(diagnostic)
+  is Source(
+    SourceView(
+      Program(
+        Program(Pipeline(_, { kind: Projection(OutputCollision(_)), .. })),
+      ),
+    ),
+  ) &&
+  owner.held_program is Some(program) &&
+  @syntax.program_preparation_data(program).external_inputs == 0 &&
+  @syntax.stages(program)
+  .iter()
+  .all(stage => @syntax.stage_table_input_count(stage) == 0)
+}
+
+///|
 /// Disclose the Request's own field refusal through its selected Source views.
 pub fn[I] original_source_field_refusal_visible(
   owner : ClientRequestPreparation[I],

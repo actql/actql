@@ -1270,6 +1270,8 @@ pub fn original_recursive_result_snapshot_capacity(@execution_relation.ManagedRe
 
 pub fn[I] original_source_field_refusal_visible(ClientRequestPreparation[I], (String, String, String, String) -> Bool) -> Bool
 
+pub fn[I] original_source_free_projection_collision(ClientRequestPreparation[I]) -> Bool
+
 pub fn[I] parse_request_query_syntax(ClientRequestPreparation[I], I, String, @source_frontend.Format, source_path? : String, lexical_work? : Int32?) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue
 
 pub fn pin_installed_effect_model_unit_results(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[@physical_strategy_host.CapturedEffectLocalUnitInputs, ClientEffectUnitPreparationIssue]
