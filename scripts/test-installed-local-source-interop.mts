@@ -2302,6 +2302,37 @@ try {
 }
 `;
 
+function joinedCliApprovalJournal(project: string, run: RunReference, checkpoint: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const saved = database.prepare(`SELECT revision,
+        json_extract(CAST(body AS TEXT), '$.checkpoint') AS checkpoint
+      FROM actql_records WHERE namespace = 'client_runs'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+      .get(run.runDefinitionCid) as {revision: number; checkpoint: string | null} | undefined;
+    if (saved === undefined) return {outcome: 'run_record_missing'} as const;
+    const pending = saved.checkpoint === null ? undefined : JSON.parse(saved.checkpoint) as {
+      checkpoint: string;
+      state: string;
+      resolution_cid: string | null;
+    };
+    const original = pending === undefined ? undefined : JSON.parse(pending.checkpoint) as {checkpoint_id: string};
+    const state = pending === undefined ? undefined : JSON.parse(pending.state) as RunState;
+    const calls = database.prepare(`SELECT count(*) AS entries, count(settled.record_key) AS settlements
+      FROM actql_records AS entry LEFT JOIN actql_records AS settled
+      ON settled.namespace = 'client_model_call_settlements' AND settled.record_key = entry.record_key
+      WHERE entry.namespace = 'client_model_call_originals'
+        AND json_extract(CAST(entry.body AS TEXT), '$.run_definition_cid') = ?`)
+      .get(run.runDefinitionCid) as {entries: number; settlements: number};
+    return {outcome: 'observed' as const, revision: saved.revision, status: state?.status,
+      sameCheckpoint: original?.checkpoint_id === checkpoint,
+      retainedResolution: pending?.resolution_cid != null, ...calls};
+  } finally {
+    database.close();
+  }
+}
+
 async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelApproval = false) {
   const inputs = await installedModelInputs(modelContext, 'joined-model-' + mode + (requireModelApproval ? '-approval' : ''), 16, ['answer']);
   const {root, environment} = inputs;
@@ -2349,7 +2380,18 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
                 'approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json'],
               {cwd: root, timeout: 90000,
                 env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime, NODE_EXTRA_CA_CERTS: certificate}});
-              const {stdout} = await decision;
+              const {stdout} = await decision.catch(error => {
+                let journal: ReturnType<typeof joinedCliApprovalJournal> | {outcome: 'unavailable'};
+                try {
+                  journal = joinedCliApprovalJournal(project, waiting.original.ref, checkpoint);
+                } catch {
+                  journal = {outcome: 'unavailable'};
+                }
+                const evidence = {joinedCliApproval: journal, providerCalls: providerCalls()};
+                report.push(evidence);
+                console.error(JSON.stringify(evidence));
+                throw error;
+              });
               assert(decision.child.pid);
               const next = JSON.parse(stdout);
               assert.equal(next.run_id, waiting.original.runId);
