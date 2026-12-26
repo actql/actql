@@ -22,16 +22,10 @@ import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/mode
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
-import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';
-import {openAdoptedSalesforceHttps, salesforceCommonRuntimeUrl, salesforceLocalPackage,
-  salesforceProviderRuntimeUrl, salesforceSourceRealization}
+import {openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization}
   from './adopted-salesforce-source.fixture.mjs';
 import {readComputeEffectProgram, storedRecords} from './read-compute-effect.program.fixture.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
-
-type ProviderFixture = Parameters<typeof openSalesforceEffectSiteFixture>[1];
-const commonMoon: ProviderFixture['commonMoon'] = await import(salesforceCommonRuntimeUrl.href);
-const salesforceMoon: ProviderFixture['salesforceMoon'] = await import(salesforceProviderRuntimeUrl.href);
 
 const resource = 'Test_Record__c';
 const principal = userInfo().username;
@@ -59,6 +53,9 @@ async function openUpdateHost({directory, key, cert, accountPath, source = false
 type Transport = 'local' | 'https';
 
 type PublishedMapping = Readonly<{resource: string; mappingRef: string; mappingCid: string}>;
+type PublishedSiteBinding = Readonly<{
+  site_key: string; site_generation: number; connection_revision: string;
+}>;
 type PublishedSource = Readonly<{declared: Omit<FixtureSourceDeclaration, 'view_bodies'> & {
   catalog_cid: string; source_views: readonly string[]; evidence: {observationJson: string};
 }}>;
@@ -112,9 +109,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', effectReviewReaders}: UpdateOptions) {
-  const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon,
-    runInvocationCid: 'sha256:' + '1'.repeat(64), dispatchRequestCid: 'sha256:' + '2'.repeat(64), statefulRecords: true, loseWriteReplyOnce,
+  const org = await openSalesforceEffectSiteFixture(t, {statefulRecords: true, loseWriteReplyOnce,
     ...(upsert ? {writeOperation: 'upsert'} : {}),
     ...(withSource ? {storedRecords: storedRecords.map(record => ({...record}))} : {}), ...sourceProvider,
     ...(secondUpdateMapping ? {writableObjects: ['Other_Record__c']} : {}),
@@ -223,9 +218,9 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
       resolveSourceSecret: secret}) as PublishedSource;
     if (conflictingCatalog) {
       const {source: effectPublication} = JSON.parse(await readFile(join(source, publicationFile), 'utf8')) as
-        {source: {connector_id: string; catalog_cid: string; binding: ObservationBinding}};
+        {source: {connector_id: string; catalog_cid: string; binding: PublishedSiteBinding}};
       const {binding: sourceBinding} = JSON.parse(declared.evidence.observationJson) as
-        {binding: ObservationBinding};
+        {binding: PublishedSiteBinding};
       assert.equal(effectPublication.connector_id, sourceProfile.connectorId);
       assert.equal(effectPublication.binding.site_key, sourceBinding.site_key);
       assert.equal(effectPublication.binding.site_generation, sourceBinding.site_generation);

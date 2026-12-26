@@ -8,14 +8,7 @@ import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import {openSqliteCredentialJournal} from
-  '../../../site-node/sqlite-credential-journal.mjs';
-import {INSTALLED_SALESFORCE_SITE_VERSION, installSalesforceAuthorization,
-  loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
 
-type SiteOptions = NonNullable<Parameters<typeof loadInstalledSalesforceSite>[1]>;
-type FixtureAuthorization = Awaited<ReturnType<typeof installSalesforceAuthorization>>;
 type ProviderRecord = {Id: string; Name?: string; External_Key__c?: string} & Record<string, unknown>;
 type RecordedExchange = {method: string | undefined; path: string | undefined; authorization: string | undefined;
   accept?: string; acceptEncoding?: string; body?: string};
@@ -23,11 +16,10 @@ type QueryReply = {totalSize: number; done: boolean; nextRecordsUrl?: string; re
 type WriteReply = {status: number; raw?: string; body?: unknown; applied?: boolean};
 type CollectionOutcome = {apply: boolean; result?: unknown};
 type TestScope = Pick<TestContext, 'after'>;
-type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resolveSecret' |
-  'openCredentialJournal' | 'runAcquisitionLimits'> & {
-  runInvocationCid: string; dispatchRequestCid: string; orgId?: string;
+type FixtureOptions = {
+  orgId?: string;
   loseWriteReplyOnce?: boolean; rateLimitWriteOnce?: boolean; collectionPartial?: boolean;
-  writeOperation?: string; authorization?: FixtureAuthorization; extraObjects?: string[];
+  writeOperation?: string; extraObjects?: string[];
   idSortable?: boolean; storedOrder?: number[]; optionalText?: boolean; temporalFields?: boolean;
   patchFields?: string[]; numberFields?: boolean; numberNativeType?: string;
   integerFilters?: Readonly<Record<string, boolean>>;
@@ -46,35 +38,6 @@ type FixtureOptions = Pick<SiteOptions, 'commonMoon' | 'salesforceMoon' | 'resol
   certificateDirectory?: string; port?: number; certificateDays?: number;
   accountTargetHeaders?: OutgoingHttpHeaders;
 };
-
-const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-// The execution request of each fixture write kind.
-export const fixtureWrites = Object.freeze({
-  create: {kind: 'create', fields: ['External_Key__c', 'Name']},
-  update: {kind: 'update', fields: ['Name']},
-  upsert: {kind: 'upsert', key: 'External_Key__c', fields: ['Name']},
-  // A Result-backed create that omits a null label.
-  createOmit: {kind: 'createFromResult', sources: [
-    {target: 'External_Key__c', field: 'id', nullBehavior: 'reject'},
-    {target: 'Name', field: 'id', nullBehavior: 'reject'},
-    {target: 'Optional_Text__c', field: 'label', nullBehavior: 'omit'}]},
-} as const);
-
-// The Host account configuration for the local orgs: Test_Record__c reads
-// and Effects are allowed; nothing else is configured.
-export function salesforceSiteAccountConfiguration(orgIds: readonly string[]) {
-  return canonicalJson({
-    version: 'actql-execution-account-config/0.1',
-    account_id: 'salesforce-test-account',
-    entries: [{
-      entry_id: 'test-records', outcome: 'allow', exclusions: [],
-      principal: {all: true},
-      connection: {any_of: orgIds.map(orgId => `salesforce:${orgId}`)},
-      resource: {any_of: ['Test_Record__c']},
-      operation: {any_of: ['effect', 'read']},
-    }],
-  });
-}
 
 // A JSON number spelled exactly as `text` in a reply, never through a JS
 // number.
@@ -113,13 +76,11 @@ export const temporalValues = Object.freeze({
 });
 
 export async function openSalesforceEffectSiteFixture(t: TestScope, {
-  commonMoon, salesforceMoon, runInvocationCid, dispatchRequestCid,
   orgId = '00D000000000001EAA',
   loseWriteReplyOnce = false,
   rateLimitWriteOnce = false,
   collectionPartial = true,
   writeOperation = 'update',
-  authorization,
   // Further listed objects, each with a minimal describe, for orgs that list
   // more than the tested object.
   extraObjects = [],
@@ -203,9 +164,6 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   port = 0,
   // The validity of newly issued certificates.
   certificateDays = 1,
-  openCredentialJournal,
-  runAcquisitionLimits,
-  resolveSecret = async () => 'test-only-secret',
   // Exact Account target response headers for conditional-read tests only.
   // No conditional behavior is added to the fixture's write implementation.
   accountTargetHeaders,
@@ -650,7 +608,7 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
   await writeFile(join(root, 'org-ca.crt'), ca);
   const profilePath = join(root, 'salesforce-site.json');
   await writeFile(profilePath, JSON.stringify({
-    version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
+    version: 'actql-installed-salesforce-site/0.1', apiVersion: 'v62.0',
     cliAlias: 'actql-test', cliUsername: 'user@example.test',
     connectionRevision: 'connection-revision-a',
     credentialAuthorityId: 'credential-authority-a',
@@ -660,93 +618,16 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     journalRoot: join(root, 'journal'), orgId, siteGeneration: 4,
     siteKey: 'site-a', namespaceId: 'namespace-a', caPath: join(root, 'org-ca.crt'),
   }));
-  const hostAuthorization = authorization ??
-    await installSalesforceAuthorization({
-      accountConfiguration: salesforceSiteAccountConfiguration([orgId]),
-      principalId: 'principal-a', root});
-  const installed = await loadInstalledSalesforceSite(profilePath, {
-    commonMoon, salesforceMoon, authorization: hostAuthorization,
-    runtimeBundleCid: cid('a'), resolveSecret,
-    now: () => 1_999_999_999_999, grantLifetimeMs: 1, openCredentialJournal,
-    runAcquisitionLimits});
-  const journal = installed.credential.journal;
+  const close = () => new Promise<Error | undefined>(resolve => server.close(resolve));
   t.after(async () => {
-    installed.close();
-    await new Promise<Error | undefined>(resolve => server.close(resolve));
+    if (server.listening) await close();
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
       console.error(`Salesforce Effect fixture custody retained: ${root}`);
     } else {
       await rm(root, {recursive: true, force: true});
     }
   });
-  const control = installed.credential.control;
-  const dispatch = {runInvocationCid, taskAttempt: 2, dispatchRequestCid};
-  // Record grants follow the Host gate's own dispatch for this org's
-  // Test_Record__c; the gate still decides each commit separately.
-  const recordGrant = async (operation: string, boundary: Parameters<FixtureAuthorization['authorize']>[0],
-    operationClass: string) => {
-    const decision = await hostAuthorization.authorize(boundary, {
-      connection: installed.connection, resource: 'Test_Record__c',
-      operation: operationClass}, {subjectCid: runInvocationCid});
-    return installed.issueGrant({operation, decision,
-      resource: 'Test_Record__c', ...dispatch, maxUses: 32,
-      subjectCid: runInvocationCid});
-  };
-  const observe = await recordGrant('salesforce:record:observe',
-    'acquisition', 'read');
-  const write = await recordGrant(`salesforce:record:${writeOperation}`,
-    'effect_commit', 'effect');
-  const credential = installed.credential;
-  let catalogSequence = 0;
-  const catalogLimits = {
-    list: {maxBytes: 10000, maxNodes: 1000, maxDepth: 20,
-      maxResources: 20, maxSelected: 20, maxNameUnits: 1000},
-    describe: {maxBytes: 10000, maxNodes: 1000, maxDepth: 20,
-      maxFields: 20, maxNameUnits: 1000},
-    maxObservationBytes: 10000,
-  };
-  const refreshCatalog = async ({signal}: {signal?: AbortSignal} = {}) => {
-    const sequence = catalogSequence++;
-    return await installed.refreshCatalog({...dispatch,
-      occurrence: sequence === 0 ? 'catalog-sync-a' :
-        `catalog-sync-${sequence}`,
-      retainResponses: sequence === 0,
-      maxRetainedBytes: sequence === 0 ? 30000 : 0,
-      // One dispatch's metadata grants serve every refresh of the Run.
-      limits: catalogLimits, grantUses: 32, signal});
-  };
-  const catalog = await refreshCatalog();
-  assert.equal(catalog.status, 'complete');
-  // The Site's static declaration for its writable Resource: the explicit
-  // publication step that gates its write capability.
-  const declared = await installed.declareCatalog({connectorId,
-    resources: ['Test_Record__c']});
-  const recoveryGrant = (authorization: {grant: unknown}) => Object.freeze({
-    cid: control.identity(authorization.grant),
-    wire: control.json(authorization.grant),
-  });
-  const recoveryConnection = Object.freeze({
-    origin, orgId,
-    caBase64: ca.toString('base64'),
-    journalRoot: join(root, 'journal'),
-    authorityPublicKey: authority.publicKey.export({
-      type: 'spki', format: 'pem',
-    }),
-    list: recoveryGrant(catalog.grants.list),
-    describe: recoveryGrant(catalog.grants.describe),
-    observe: recoveryGrant(observe),
-    write: recoveryGrant(write),
-  });
-  return {seen, journal, orgId, origin, site: installed, profilePath, catalog, observe, write, credential,
-    authorization: hostAuthorization,
-    refreshCatalog, recoveryConnection, declared,
-    declaration: declared.declaration,
-    // The execution Mapping of one write under this Site's declaration.
-    executionMapping: (write: NonNullable<Parameters<typeof installed.prepareExecutionMapping>[0]>['write'], declaration = declared.declaration) =>
-      installed.prepareExecutionMapping({declaration,
-        resource: 'Test_Record__c', write}),
-    refreshDeclaration: () => installed.declareCatalog({
-      connectorId, resources: ['Test_Record__c']}),
+  return {seen, orgId, origin, profilePath, ca, close,
     // Every object's target name, or only `resource`'s.
     setTargetName(name: string, resource?: string) {
       if (resource === undefined) observedName = name;
@@ -762,23 +643,4 @@ export async function openSalesforceEffectSiteFixture(t: TestScope, {
     records: () => orgRecords(),
     setRecord(id: string, fields: Record<string,unknown>) { Object.assign(state!.get(id)!, fields); },
     deleteRecord(id: string) { state!.delete(id); }};
-}
-
-// The real SQLite credential journal whose close fails the first `failures`
-// times, counting every close attempt.
-export function closeFailingJournal(failures: number) {
-  const calls = {close: 0};
-  const open = (root: Parameters<typeof openSqliteCredentialJournal>[0],
-    options: Parameters<typeof openSqliteCredentialJournal>[1]) => {
-    const real = openSqliteCredentialJournal(root, options);
-    return Object.freeze({...real, close() {
-      calls.close++;
-      if (calls.close <= failures) {
-        throw Object.assign(new Error('InjectedJournalCloseFailure'),
-          {code: 'InjectedJournalCloseFailure'});
-      }
-      return real.close();
-    }});
-  };
-  return {open, calls};
 }
