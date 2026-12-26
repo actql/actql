@@ -138,8 +138,9 @@ test('the Model HTTP and encrypted response suites run after their shared Host a
   }
 });
 
-test('Host REST coverage runs against the common reader and publication owner', t => {
-  const model = 'adapters/host-node/model-task-candidate-binding.actual.test.mjs';
+test('Host REST and Model coverage uses the common reader, policy and publication owner', t => {
+  const model = 'src/run_publication_host/client_project_model_task_selection_wbtest.mbt';
+  const defaults = 'src/check_environment/model_task_provider_defaults_wbtest.mbt';
   const reader = 'src/client_local_host/installed_declared_http_list_wbtest.mbt';
   const continuation = 'src/connector_read/read_wbtest.mbt';
   const publication = 'src/platform_native/client_host/local_connector_profile_publication_wbtest.mbt';
@@ -152,20 +153,17 @@ test('Host REST coverage runs against the common reader and publication owner', 
   const directory = mkdtempSync(join(tmpdir(), 'actql-rest-common-ci-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   const calls = join(directory, 'calls');
-  for (const tool of ['node', 'moon']) {
-    writeFileSync(join(directory, tool), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n' +
-      '[ "$FAIL_TOOL" != "' + tool + '" ] || exit 73\n', {mode: 0o755});
-  }
-  const commands = ['scripts/local-checks.mjs test node -- ' + model,
-    ['test --frozen --target js -j 2', reader, continuation, publication].join(' ')];
-  for (const failed of ['', 'node', 'moon']) {
+  writeFileSync(join(directory, 'moon'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n' +
+    'exit "$MOON_EXIT"\n', {mode: 0o755});
+  const command = ['test --frozen --target js -j 2', model, defaults, reader, continuation, publication].join(' ');
+  for (const code of [0, 73]) {
     writeFileSync(calls, '');
-    const result = run(gate.run, {PATH: directory + ':' + process.env.PATH, CALLS: calls, FAIL_TOOL: failed});
+    const result = run(gate.run, {PATH: directory + ':' + process.env.PATH, CALLS: calls,
+      MOON_EXIT: String(code)});
     assert.equal(result.error, undefined);
     assert.equal(result.signal, null);
-    assert.equal(result.status, failed ? 73 : 0, result.stderr);
-    assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'),
-      failed === 'node' ? commands.slice(0, 1) : commands);
+    assert.equal(result.status, code, result.stderr);
+    assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'), [command]);
   }
 });
 

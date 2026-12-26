@@ -240,7 +240,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/model-resume-public.test.mjs
 !/adapters/host-node/model-resume-state.fixture.mjs
 !/adapters/host-node/model-resume-state.test.mjs
-!/adapters/host-node/model-task-candidate-binding.actual.test.mjs
 !/adapters/host-node/ordinary-host-journal.test.mjs
 !/adapters/host-node/ordinary-mock-account-profile-history.test.mjs
 !/adapters/host-node/ordinary-private-evidence-initialization.test.mjs

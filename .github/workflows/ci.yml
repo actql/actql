@@ -947,14 +947,10 @@ jobs:
         run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
       - name: Test funded Model registry, Account and REST Common boundaries
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        env:
-          ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
-          ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
-          ACTQL_TEST_PROJECT_PROFILE_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
-          ACTQL_TEST_ORIGINAL_MOCK_MODEL_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
         run: |
-          node scripts/local-checks.mjs test node -- adapters/host-node/model-task-candidate-binding.actual.test.mjs
           moon test --frozen --target js -j 2 \
+            src/run_publication_host/client_project_model_task_selection_wbtest.mbt \
+            src/check_environment/model_task_provider_defaults_wbtest.mbt \
             src/client_local_host/installed_declared_http_list_wbtest.mbt \
             src/connector_read/read_wbtest.mbt \
             src/platform_native/client_host/local_connector_profile_publication_wbtest.mbt
