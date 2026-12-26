@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import {
   beginExecutionSiteTeardown,
   bindExecutionSiteCandidate,
@@ -28,11 +29,6 @@ import {createExecutionSiteControlFixture} from
   './execution-site-control.fixture.mjs';
 import {managedMemoryTransferContract} from
   '../store-local/managed-memory-transfer.mjs';
-import {runtimeCore} from './runtime-core.mjs';
-
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
 
 type TransferProvider = NonNullable<NonNullable<Parameters<typeof prepareExecutionSitePolicy>[0]>['transferProvider']>;
 type Contributions = Parameters<typeof installProductExecutionSites>[1];
@@ -89,7 +85,7 @@ test('unknown Local duration reaches the common Site exclusion', () => {
   const installation = installProductExecutionSites(
     prepareExecutionSitePolicy({sites: [destination]}),
     [implementation],
-    runtimeCore(moon).siteControl,
+    remoteSiteFixtureControl.siteControl,
   );
   const candidate = executionSiteCandidate({
     installation,
@@ -120,7 +116,7 @@ test('common Planner admits compute and each distinct Transfer together', () => 
       estimate: () => ({transferBytes: 5n, retainedBytes: 5n, executionBytes: 5n}),
       copy() { throw new Error('planning must not start a Transfer'); },
     }),
-  }), [implementation], runtimeCore(moon).siteControl);
+  }), [implementation], remoteSiteFixtureControl.siteControl);
   const input = {task: 0, material: {}, site: source, siteMaterial: {}, materialGeneration: {}};
   const candidates = [fast, fits].map(site => executionSiteCandidate({
     installation, contribution: implementation, site, task: 1,
@@ -154,7 +150,7 @@ test('common Planner budgets peak scratch for two serial Transfers', () => {
       estimate: () => ({transferBytes: 4n, retainedBytes: 4n, executionBytes: 6n}),
       copy() { throw new Error('planning must not start a Transfer'); },
     }),
-  }), [implementation], runtimeCore(moon).siteControl);
+  }), [implementation], remoteSiteFixtureControl.siteControl);
   const inputs = [0, 1].map(task => ({
     task, material: {}, site: source, siteMaterial: {}, materialGeneration: {},
   }));

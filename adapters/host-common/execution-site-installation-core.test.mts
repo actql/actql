@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {runtimeCore} from './runtime-core.mjs';
-import type {siteControl} from './site-control.mjs';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import {
   createInProcessExecutionSite, executionSitePlacements, executionSiteStatus,
   installExecutionSites, prepareExecutionSitePolicy,
   releaseExecutionSiteCleanup, retainExecutionSiteCleanup,
 } from './execution-sites.mjs';
 
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
-
 test('partial installation keeps the actual Core cleanup duty and original healthy binding', () => {
-  const original = (runtimeCore(moon) as {siteControl: ReturnType<typeof siteControl>}).siteControl;
+  const original = remoteSiteFixtureControl.siteControl;
   let creates = 0, cleanup: ReturnType<typeof retainExecutionSiteCleanup>;
   const primary = Object.freeze(new Error('Injected third create failure'));
   const control = Object.freeze({...original, create(configuration: Parameters<typeof original.create>[0]) {
