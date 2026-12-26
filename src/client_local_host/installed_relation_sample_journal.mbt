@@ -13,8 +13,10 @@ pub fn installed_sample_journal_read_bytes(
   response_bytes.to_int64() +
   @publication_host.CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES.to_int64() +
   installed_sample_receipt_bound(namespace_id) +
-  (installed_sample_generation_bytes + installed_sample_capture_bytes +
-  installed_sample_emission_bytes + installed_sample_reference_bytes).to_int64() +
+  (installed_sample_generation_bytes +
+  installed_sample_capture_bytes +
+  installed_sample_emission_bytes +
+  installed_sample_reference_bytes).to_int64() +
   2L * 6L * namespace_id.length().to_int64()
 }
 

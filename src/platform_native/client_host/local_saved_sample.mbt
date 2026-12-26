@@ -125,7 +125,8 @@ pub fn NativeLocalJournalCapture::saved_sample_in_original_read(
               key: point,
             },
             max_body_bytes: @local.installed_sample_journal_read_bytes(
-              start.original.namespace_id, limits.0,
+              start.original.namespace_id,
+              limits.0,
             ),
           },
           Some(reads),
