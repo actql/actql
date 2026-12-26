@@ -2010,6 +2010,8 @@ pub fn restore_installed_effect_debug_map(ClientInstalledManagedRun, @run_public
 
 pub fn restore_installed_http_relation_views(InstalledHttpSourceAdoption, String, String, String, @json.Json) -> Result[InstalledProjectedHttpCatalog, InstalledHttpSourceInstallationIssue]
 
+pub fn restore_installed_primitive_row_declaration(String, String, String, String, String, (Int64, Int64) -> Bool) -> Result[@client_row_source_host.RowDeclaration, InstalledHttpSourceInstallationIssue]
+
 pub fn[I] restore_request_program_query_time_invocation(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)? raise ClientRequestProgramPlanIssue
 
 pub fn result_read_frame_cost(Int32, Int32) -> Int64?

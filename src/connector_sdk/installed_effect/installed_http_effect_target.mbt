@@ -167,11 +167,46 @@ pub fn installed_opaque_row_effect_footprint(
   boundary : String,
   primary_identity : String,
 ) -> Json? {
+  installed_opaque_row_footprint_value(
+    registration,
+    resource,
+    resource_kind,
+    boundary,
+    Json(primary_identity),
+  )
+}
+
+///|
+/// An installed collection has the same opaque footprint and a null primary
+/// identity. Preserve its original scheme preimage.
+pub fn installed_opaque_collection_effect_footprint(
+  registration : String,
+  resource : String,
+  resource_kind : String,
+  boundary : String,
+) -> Json? {
+  installed_opaque_row_footprint_value(
+    registration,
+    resource,
+    resource_kind,
+    boundary,
+    Json::null(),
+  )
+}
+
+///|
+fn installed_opaque_row_footprint_value(
+  registration : String,
+  resource : String,
+  resource_kind : String,
+  boundary : String,
+  primary_identity : Json,
+) -> Json? {
   guard installed_http_effect_value_cid({
       "version": "actql-installed-row-effect-identity-scheme/0.1",
       "connector_registration": Json(registration),
       "resource": Json(resource),
-      "primary_identity": Json(primary_identity),
+      "primary_identity": primary_identity,
     })
     is Some(scheme) else {
     return None

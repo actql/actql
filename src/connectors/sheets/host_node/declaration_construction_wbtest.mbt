@@ -1,7 +1,7 @@
 ///|
 test "range and clear native constructor quote composes onto original Source without issuing a declaration" {
   let original = @execution.execution_capacity(11L, 13L).unwrap()
-  let native = sheets_range_declaration_construction_capacity(
+  let native = @sheets_host.sheets_range_declaration_construction_capacity(
     100, 1, 90, 6, 2000,
   ).unwrap()
   assert_true(@execution.execution_capacity_execution_bytes(native) > 0L)
@@ -13,19 +13,27 @@ test "range and clear native constructor quote composes onto original Source wit
   assert_eq(@execution.execution_capacity_retained_bytes(combined), 11L + peak)
   assert_eq(@execution.execution_capacity_execution_bytes(combined), 13L + peak)
   assert_true(
-    sheets_range_declaration_construction_capacity(100, 0, 90, 6, 2000) is None,
+    @sheets_host.sheets_range_declaration_construction_capacity(
+      100, 0, 90, 6, 2000,
+    )
+    is None,
   )
   assert_true(
-    sheets_range_declaration_construction_capacity(100, 1, 90, 6, 0) is None,
+    @sheets_host.sheets_range_declaration_construction_capacity(
+      100, 1, 90, 6, 0,
+    )
+    is None,
   )
 }
 
 ///|
 test "range Source Reference constructor keeps a distinct Source lifetime from its Reader alternatives" {
-  let source = sheets_range_reference_construction_capacity(32, 4).unwrap()
+  let source = @sheets_host.sheets_range_reference_construction_capacity(32, 4).unwrap()
   assert_true(@execution.execution_capacity_execution_bytes(source) > 0L)
-  let grid = sheets_grid_read_construction_capacity(100, 1, 0, 0, 1, 0, 1).unwrap()
-  let reader = sheets_range_read_construction_capacity(
+  let grid = @sheets_host.sheets_grid_read_construction_capacity(
+    100, 1, 0, 0, 1, 0, 1,
+  ).unwrap()
+  let reader = @sheets_host.sheets_range_read_construction_capacity(
     100, 1, 0, 0, 1, 0, 1, 200000, 32,
   ).unwrap()
   assert_true(
@@ -45,9 +53,13 @@ test "range Source Reference constructor keeps a distinct Source lifetime from i
     @execution.execution_capacity_retained_bytes(joined),
     11L + @execution.execution_capacity_execution_bytes(source),
   )
-  assert_true(sheets_range_reference_construction_capacity(0, 4) is None)
   assert_true(
-    sheets_range_read_construction_capacity(100, 1, 0, 0, 1, 0, 1, 0, 32)
+    @sheets_host.sheets_range_reference_construction_capacity(0, 4) is None,
+  )
+  assert_true(
+    @sheets_host.sheets_range_read_construction_capacity(
+      100, 1, 0, 0, 1, 0, 1, 0, 32,
+    )
     is None,
   )
 }
@@ -81,18 +93,18 @@ test "range and clear driver profiles retain original binding constructor and in
     cid, target, limits,
   ).unwrap()
   let profiles = [
-    sheets_range_construction_profile(
+    @sheets_host.sheets_range_construction_profile(
       binding, 100000, 10000, 16, 1000000, 200000, 32,
     ).unwrap(),
-    sheets_clear_construction_profile(
+    @sheets_host.sheets_clear_construction_profile(
       clear, 100000, 10000, 16, 1000000, 200000, 32,
     ).unwrap(),
   ]
   let captures = [
-    sheets_range_capture_construction_profile(
+    @sheets_host.sheets_range_capture_construction_profile(
       binding, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32,
     ).unwrap(),
-    sheets_clear_capture_construction_profile(
+    @sheets_host.sheets_clear_capture_construction_profile(
       clear, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32,
     ).unwrap(),
   ]
@@ -123,7 +135,7 @@ test "range and clear driver profiles retain original binding constructor and in
       96L +
       (if index == 1 {
         @execution.execution_capacity_execution_bytes(
-          sheets_clear_recovery_marker_capacity(limits.max_depth).unwrap(),
+          @sheets_host.sheets_clear_recovery_marker_capacity(limits.max_depth).unwrap(),
         )
       } else {
         0L
@@ -135,7 +147,7 @@ test "range and clear driver profiles retain original binding constructor and in
       96L +
       (if index == 1 {
         @execution.execution_capacity_execution_bytes(
-          sheets_clear_recovery_marker_capacity(limits.max_depth).unwrap(),
+          @sheets_host.sheets_clear_recovery_marker_capacity(limits.max_depth).unwrap(),
         )
       } else {
         0L
@@ -182,19 +194,19 @@ test "range and clear driver profiles retain original binding constructor and in
     )
   }
   assert_true(
-    sheets_range_construction_profile(
+    @sheets_host.sheets_range_construction_profile(
       binding, 0, 10000, 16, 1000000, 200000, 32,
     )
     is None,
   )
   assert_true(
-    sheets_clear_capture_construction_profile(
+    @sheets_host.sheets_clear_capture_construction_profile(
       clear, 0, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32,
     )
     is None,
   )
   assert_true(
-    sheets_range_installation_construction_capacity(
+    @sheets_host.sheets_range_installation_construction_capacity(
       configuration.length(),
       2,
       27,
@@ -203,7 +215,7 @@ test "range and clear driver profiles retain original binding constructor and in
     is Some(_),
   )
   assert_true(
-    sheets_range_installation_construction_capacity(
+    @sheets_host.sheets_range_installation_construction_capacity(
       configuration.length(),
       0,
       27,
@@ -227,7 +239,7 @@ test "two original Command declarations fit their unchanged observed Source quot
     "startColumn": 0,
     "endColumn": 3,
   }
-  let native = sheets_range_declaration_construction_capacity(
+  let native = @sheets_host.sheets_range_declaration_construction_capacity(
     @utf8.encode(Json(columns).stringify()).length(),
     3,
     @utf8.encode(range.stringify()).length(),
@@ -269,7 +281,7 @@ test "two original Command declarations fit their unchanged observed Source quot
 
 ///|
 test "closed Command output retains its Host forests separately from native temporary work" {
-  let quantity = sheets_range_declaration_construction_capacity(
+  let quantity = @sheets_host.sheets_range_declaration_construction_capacity(
     147, 3, 79, 10, 15870,
   ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(quantity)
@@ -322,7 +334,7 @@ test "two original range request constructors do not reserve a nonexistent paylo
     },
   }
   for clear in [false, true] {
-    let original = sheets_range_request_capacity(
+    let original = @sheets_host.sheets_range_request_capacity(
       metadata, 100000, 10000, 16, clear,
     ).unwrap()
     let pair = @execution.add_execution_capacity(original, original).unwrap()
@@ -365,14 +377,14 @@ test "range recovery does not normalize the whole encoded Preview forest" {
       max_cells: 6400,
     },
   }
-  let capture = sheets_range_capture_profile(
+  let capture = @sheets_host.sheets_range_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 100000, 200000, 32, false,
     ).unwrap()[0]
   // The whole encoded forest includes payload and JSON String escaping.
   // The original recovery entry is bounded before configuration NFC; only
   // that material enters normalization. Keep every other forest inventory.
   let forest = @canonical.nfc_lf_construction_extent(7004171).unwrap()
-  let unrelated = sheets_constructor_capacity([
+  let unrelated = @sheets_host.sheets_constructor_capacity([
     {
       record_headers: forest.record_headers,
       reference_slots: forest.reference_slots,
@@ -420,7 +432,7 @@ fn recovery_guard_test_metadata(
 ///|
 fn recovery_guard_test_nfc(bytes : Int32) -> @execution.ExecutionCapacity {
   let original = @canonical.nfc_lf_construction_extent(bytes).unwrap()
-  sheets_constructor_capacity([
+  @sheets_host.sheets_constructor_capacity([
     {
       record_headers: original.record_headers,
       reference_slots: original.reference_slots,
@@ -434,11 +446,15 @@ fn recovery_guard_test_nfc(bytes : Int32) -> @execution.ExecutionCapacity {
 ///|
 test "range recovery retains the independent saved-entry normalization floor" {
   assert_eq(
-    sheets_range_capture_normalization_inputs(100000, 2000000, false),
+    @sheets_host.sheets_range_capture_normalization_inputs(
+      100000, 2000000, false,
+    ),
     (100000, 100000),
   )
   assert_eq(
-    sheets_range_capture_normalization_inputs(50000, 2000000, false),
+    @sheets_host.sheets_range_capture_normalization_inputs(
+      50000, 2000000, false,
+    ),
     (50000, 100000),
   )
 }
@@ -446,7 +462,9 @@ test "range recovery retains the independent saved-entry normalization floor" {
 ///|
 test "range recovery keeps the larger original binding normalization guard" {
   assert_eq(
-    sheets_range_capture_normalization_inputs(300000, 2000000, false),
+    @sheets_host.sheets_range_capture_normalization_inputs(
+      300000, 2000000, false,
+    ),
     (300000, 100000),
   )
 }
@@ -456,7 +474,9 @@ test "clear recovery keeps its distinct original normalization envelope" {
   // The unchanged canonical(expected) guard precedes content NFC. Unlike
   // range's saved100000 guard, it uses the actual incoming recovery limits.
   assert_eq(
-    sheets_range_capture_normalization_inputs(100000, 2000000, true),
+    @sheets_host.sheets_range_capture_normalization_inputs(
+      100000, 2000000, true,
+    ),
     (100000, 2000000),
   )
 }
@@ -465,9 +485,9 @@ test "clear recovery keeps its distinct original normalization envelope" {
 test "range native input decoders do not retain impossible container populations" {
   // Necessary lower slice of the actual range fixed quote: binding300000,
   // at least100000 nodes and depth32. No policy ceiling is changed here.
-  let one = sheets_range_parsed_construction(300000, 100000, 32).unwrap()
+  let one = @sheets_host.sheets_range_parsed_construction(300000, 100000, 32).unwrap()
   let normalized = recovery_guard_test_nfc(300000)
-  let inputs = sheets_constructor_capacity([one, one]).unwrap()
+  let inputs = @sheets_host.sheets_constructor_capacity([one, one]).unwrap()
   let slice = @execution.add_execution_capacity(inputs, normalized).unwrap()
   let original = @client_host.client_local_preparation_initial_limits(
     @client_host.client_local_resource_policy(),
@@ -482,10 +502,10 @@ test "range native input decoders do not retain impossible container populations
 ///|
 test "range capture quotes the actual incoming recovery limits independently from outgoing binding" {
   let metadata = recovery_guard_test_metadata(300000)
-  let narrow = sheets_range_capture_profile(
+  let narrow = @sheets_host.sheets_range_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 100000, 100000, 32, false,
     ).unwrap()[0]
-  let actual = sheets_range_capture_profile(
+  let actual = @sheets_host.sheets_range_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, false,
     ).unwrap()[0]
   // Returned material is independent of the incoming decoder bound. The
@@ -506,7 +526,7 @@ test "range capture quotes the actual incoming recovery limits independently fro
       (2000000, 200000, 0),
     ] {
     assert_true(
-      sheets_range_capture_profile(
+      @sheets_host.sheets_range_capture_profile(
         metadata, 1000000, 100000, 64, 100000, 10000, 16, bytes, nodes, depth, false,
       )
       is None,
@@ -516,11 +536,13 @@ test "range capture quotes the actual incoming recovery limits independently fro
 
 ///|
 test "range acknowledgement does not construct a target metadata map for every response node" {
-  let actual = sheets_range_response_capacity(2000000, 200000, 32).unwrap()
-  let input = sheets_decoded_construction(2000000, 200000, 32).unwrap()
-  let target = sheets_target_projection_construction(200000, 32).unwrap()
-  let writer = sheets_writer_units(64, 3, 1).unwrap()
-  let distinct_target = sheets_constructor_capacity([input, target, writer]).unwrap()
+  let actual = @sheets_host.sheets_range_response_capacity(2000000, 200000, 32).unwrap()
+  let input = @sheets_host.sheets_decoded_construction(2000000, 200000, 32).unwrap()
+  let target = @sheets_host.sheets_target_projection_construction(200000, 32).unwrap()
+  let writer = @sheets_host.sheets_writer_units(64, 3, 1).unwrap()
+  let distinct_target = @sheets_host.sheets_constructor_capacity([
+    input, target, writer,
+  ]).unwrap()
   assert_true(
     @execution.execution_capacity_execution_bytes(actual) <
     @execution.execution_capacity_execution_bytes(distinct_target),
@@ -533,7 +555,7 @@ test "range acknowledgement does not construct a target metadata map for every r
 
 ///|
 test "range capture keeps sequential parser and writer peaks out of its returned holding" {
-  let actual = sheets_range_capture_profile(
+  let actual = @sheets_host.sheets_range_capture_profile(
       recovery_guard_test_metadata(300000),
       1000000,
       100000,
@@ -559,7 +581,7 @@ test "range capture keeps sequential parser and writer peaks out of its returned
 
 ///|
 test "clear capture normalization follows closed original metadata rather than unrelated incoming values" {
-  let selected = sheets_range_capture_profile(
+  let selected = @sheets_host.sheets_range_capture_profile(
       recovery_guard_test_metadata(300000),
       1000000,
       100000,
@@ -585,7 +607,7 @@ test "clear capture normalization follows closed original metadata rather than u
 test "range request retains its nominal request and Host facts without keeping parser and writer scratch" {
   let metadata = recovery_guard_test_metadata(300000)
   for clear in [false, true] {
-    let original = sheets_range_request_capacity(
+    let original = @sheets_host.sheets_range_request_capacity(
       metadata, 100000, 10000, 16, clear,
     ).unwrap()
     let retained = @execution.execution_capacity_retained_bytes(original)
@@ -602,10 +624,12 @@ test "range request retains its nominal request and Host facts without keeping p
 test "range returned holding follows the original closed rectangle while arbitrary failed input still grows the peak" {
   let metadata = recovery_guard_test_metadata(300000)
   for clear in [false, true] {
-    let narrow = sheets_range_request_capacity(
+    let narrow = @sheets_host.sheets_range_request_capacity(
       metadata, 100000, 10000, 16, clear,
     ).unwrap()
-    let wide = sheets_range_request_capacity(metadata, 100000, 20000, 16, clear).unwrap()
+    let wide = @sheets_host.sheets_range_request_capacity(
+      metadata, 100000, 20000, 16, clear,
+    ).unwrap()
     assert_eq(
       @execution.execution_capacity_retained_bytes(wide),
       @execution.execution_capacity_retained_bytes(narrow),
@@ -614,7 +638,9 @@ test "range returned holding follows the original closed rectangle while arbitra
       @execution.execution_capacity_execution_bytes(wide) >
       @execution.execution_capacity_execution_bytes(narrow),
     )
-    let text = sheets_range_request_capacity(metadata, 200000, 10000, 16, clear).unwrap()
+    let text = @sheets_host.sheets_range_request_capacity(
+      metadata, 200000, 10000, 16, clear,
+    ).unwrap()
     if clear {
       // Only the empty value is admitted; arbitrary text grows failed-input
       // construction, not successful clear output or its retained request.
@@ -630,10 +656,10 @@ test "range returned holding follows the original closed rectangle while arbitra
         @execution.execution_capacity_retained_bytes(text) >
         @execution.execution_capacity_retained_bytes(narrow),
       )
-      let short = sheets_range_request_capacity(
+      let short = @sheets_host.sheets_range_request_capacity(
         metadata, 1000, 10000, 16, false,
       ).unwrap()
-      let longer = sheets_range_request_capacity(
+      let longer = @sheets_host.sheets_range_request_capacity(
         metadata, 2000, 10000, 16, false,
       ).unwrap()
       assert_true(
@@ -650,10 +676,10 @@ test "range returned holding follows the original closed rectangle while arbitra
 
 ///|
 test "range Source reader keeps native metadata scratch out of its returned material" {
-  let narrow = sheets_range_read_construction_capacity(
+  let narrow = @sheets_host.sheets_range_read_construction_capacity(
     147, 3, 7, 2, 4, 0, 3, 1000, 32,
   ).unwrap()
-  let wide = sheets_range_read_construction_capacity(
+  let wide = @sheets_host.sheets_range_read_construction_capacity(
     147, 3, 7, 2, 4, 0, 3, 200000, 32,
   ).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(wide)
@@ -667,10 +693,10 @@ test "range Source reader keeps native metadata scratch out of its returned mate
 ///|
 test "range retained metadata bounds only its original expected tree before NFC" {
   let metadata = recovery_guard_test_metadata(300000)
-  let range = sheets_range_capture_profile(
+  let range = @sheets_host.sheets_range_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, false,
     ).unwrap()[0]
-  let clear = sheets_range_capture_profile(
+  let clear = @sheets_host.sheets_range_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
     ).unwrap()[0]
   let required = @execution.execution_capacity_execution_bytes(range)
@@ -685,10 +711,10 @@ test "range retained metadata bounds only its original expected tree before NFC"
 test "clear recovery fixed metadata does not reserve maximum range cells as request markers" {
   let wide = recovery_guard_test_metadata(300000)
   let tight = { ..wide, limits: { ..wide.limits, max_cells: 6, }, }
-  let fixed_wide = sheets_range_capture_profile(
+  let fixed_wide = @sheets_host.sheets_range_capture_profile(
       wide, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
     ).unwrap()[0]
-  let fixed_tight = sheets_range_capture_profile(
+  let fixed_tight = @sheets_host.sheets_range_capture_profile(
       tight, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
     ).unwrap()[0]
   // Both bindings admit the same two-by-three rectangle. Marker count is
@@ -746,10 +772,10 @@ fn previous_clear_capture_profile(
   let b = Int32::min(wire.to_int(), recovery_bytes)
   let n = Int32::min(nodes.to_int(), recovery_nodes)
   let binding_bytes = Int32::min(wire.to_int(), metadata.limits.max_bytes)
-  let (_, entry_bytes) = sheets_range_capture_normalization_inputs(
+  let (_, entry_bytes) = @sheets_host.sheets_range_capture_normalization_inputs(
     binding_bytes, b, clear,
   )
-  guard sheets_range_recovery_metadata_text_units(metadata)
+  guard @sheets_host.sheets_range_recovery_metadata_text_units(metadata)
     is Some(metadata_text_units) else {
     return None
   }
@@ -780,60 +806,76 @@ fn previous_clear_capture_profile(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
-  guard sheets_range_parsed_construction(b, n, recovery_depth) is Some(input) &&
-    sheets_range_json_inventory(b, n) is Some(native_build) &&
-    sheets_range_json_retained_inventory(b, n) is Some(native) &&
-    sheets_range_native_parse_text(b, n, recovery_depth) is Some(native_text) &&
+  guard @sheets_host.sheets_range_parsed_construction(b, n, recovery_depth)
+    is Some(input) &&
+    @sheets_host.sheets_range_json_inventory(b, n) is Some(native_build) &&
+    @sheets_host.sheets_range_json_retained_inventory(b, n) is Some(native) &&
+    @sheets_host.sheets_range_native_parse_text(b, n, recovery_depth)
+    is Some(native_text) &&
     (if clear {
-      sheets_range_parsed_construction(entry_bytes, entry_nodes, recovery_depth)
+      @sheets_host.sheets_range_parsed_construction(
+        entry_bytes, entry_nodes, recovery_depth,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_input) &&
     (if clear {
-      sheets_range_json_inventory(entry_bytes, entry_nodes)
+      @sheets_host.sheets_range_json_inventory(entry_bytes, entry_nodes)
     } else {
       Some(zero)
     })
     is Some(entry_build) &&
     (if clear {
-      sheets_range_json_retained_inventory(entry_bytes, entry_nodes)
+      @sheets_host.sheets_range_json_retained_inventory(
+        entry_bytes, entry_nodes,
+      )
     } else {
       Some(zero)
     })
     is Some(entry) &&
     (if clear {
-      sheets_range_native_parse_text(entry_bytes, entry_nodes, recovery_depth)
+      @sheets_host.sheets_range_native_parse_text(
+        entry_bytes, entry_nodes, recovery_depth,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_text) &&
-    sheets_writer_units(recovery_bytes, metadata_nodes + 4, recovery_depth)
+    @sheets_host.sheets_writer_units(
+      recovery_bytes,
+      metadata_nodes + 4,
+      recovery_depth,
+    )
     is Some(writer) &&
-    sheets_range_normalization_construction(cold_normalization_bytes)
+    @sheets_host.sheets_range_normalization_construction(
+      cold_normalization_bytes,
+    )
     is Some(normalization) &&
     @canonical.nfc_lf_construction_extent(cold_normalization_bytes)
     is Some(normalized_text) &&
-    sheets_range_parsed_construction(
+    @sheets_host.sheets_range_parsed_construction(
       binding_bytes,
       metadata_nodes,
       metadata.limits.max_depth,
     )
     is Some(metadata_input) &&
-    sheets_range_json_inventory(binding_bytes, metadata_nodes)
+    @sheets_host.sheets_range_json_inventory(binding_bytes, metadata_nodes)
     is Some(metadata_native) &&
-    sheets_range_canonical_construction(
+    @sheets_host.sheets_range_canonical_construction(
       metadata_nodes,
       metadata.limits.max_depth,
     )
     is Some(metadata_canonical) &&
-    sheets_writer_units(
+    @sheets_host.sheets_writer_units(
       binding_bytes,
       metadata_nodes + 4,
       metadata.limits.max_depth,
     )
     is Some(metadata_writer) &&
-    sheets_range_normalization_construction(fresh_normalization_bytes)
+    @sheets_host.sheets_range_normalization_construction(
+      fresh_normalization_bytes,
+    )
     is Some(metadata_normalization) &&
     @canonical.nfc_lf_construction_extent(fresh_normalization_bytes)
     is Some(metadata_text) &&
@@ -852,7 +894,7 @@ fn previous_clear_capture_profile(
     })
     is Some(output) &&
     @execution.compose_preparation_representation([
-      sheets_collection_units(output),
+      @sheets_host.sheets_collection_units(output),
       { ..zero, owned_utf16_units: binding_bytes.to_int64() + 128L, },
     ])
     is Some(retained) else {
@@ -927,13 +969,13 @@ fn previous_clear_capture_profile(
       { ..zero, owned_utf16_units: metadata_text.max_output_utf16_units, },
     ])
     is Some(metadata_canonical_peak) &&
-    sheets_range_capture_phase_capacity(retained, [
+    @sheets_host.sheets_range_capture_phase_capacity(retained, [
       parse_peak, native_parse_peak, entry_peak, entry_native_peak, normalize_peak,
       canonical_peak, expected_peak, metadata_parse_peak, metadata_normalize_peak,
       metadata_canonical_peak,
     ])
     is Some(fixed) &&
-    sheets_range_request_capacity(
+    @sheets_host.sheets_range_request_capacity(
       metadata, input_bytes, input_nodes, input_depth, clear,
     )
     is Some(row) &&
@@ -949,7 +991,9 @@ fn previous_clear_capture_profile(
       map_entries: 0L,
     })
     is Some(row_slots) &&
-    sheets_constructor_capacity([sheets_collection_units(row_slots)])
+    @sheets_host.sheets_constructor_capacity([
+      @sheets_host.sheets_collection_units(row_slots),
+    ])
     is Some(row_slots) &&
     @execution.add_execution_capacity(row, row_slots) is Some(row) else {
     return None
@@ -968,9 +1012,9 @@ fn previous_clear_capture_profile(
   let row = if clear {
     row
   } else {
-    sheets_range_cofund_recovery_row(fixed, canonical_peak, row)
+    @sheets_host.sheets_range_cofund_recovery_row(fixed, canonical_peak, row)
   }
-  guard sheets_range_effect_id_capacity() is Some(effect_id) else {
+  guard @sheets_host.sheets_range_effect_id_capacity() is Some(effect_id) else {
     return None
   }
   Some([fixed, row, effect_id])
@@ -987,10 +1031,10 @@ test "checked clear marker history retains the complete original per-row envelop
     let before = previous_clear_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
     ).unwrap()
-    let after = sheets_range_capture_profile(
+    let after = @sheets_host.sheets_range_capture_profile(
       metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
     ).unwrap()
-    let marker = sheets_clear_recovery_marker_capacity(
+    let marker = @sheets_host.sheets_clear_recovery_marker_capacity(
       metadata.limits.max_depth,
     ).unwrap()
     assert_eq(@execution.execution_capacity_retained_bytes(marker), 0L)
@@ -1021,7 +1065,7 @@ test "range capture keeps original non-marker holdings and its covered row phase
   let before = previous_clear_capture_profile(
     metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, false,
   ).unwrap()
-  let after = sheets_range_capture_profile(
+  let after = @sheets_host.sheets_range_capture_profile(
     metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, false,
   ).unwrap()
   for index in 0..<before.length() {
@@ -1066,7 +1110,7 @@ test "range request projection reuses original JSON within one parser-backed pha
     target,
     limits,
   ).unwrap()
-  let profile = sheets_range_construction_profile(
+  let profile = @sheets_host.sheets_range_construction_profile(
     binding, 100000, 10000, 16, 1000000, 200000, 32,
   ).unwrap()
   let native = profile[0].0
@@ -1109,10 +1153,10 @@ test "observed-reader range recipe minimum includes every original physical and 
     target,
     limits,
   ).unwrap()
-  let native = sheets_range_construction_profile(
+  let native = @sheets_host.sheets_range_construction_profile(
     binding, 100000, 10000, 16, 2000000, 200000, 32,
   )
-  let capture = sheets_range_capture_construction_profile(
+  let capture = @sheets_host.sheets_range_capture_construction_profile(
     binding, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32,
   )
   // SAME standard Host/Sheets/Ledger bounds. Secret=1 and metadata=0 are

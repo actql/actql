@@ -16,6 +16,8 @@ pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
 
 pub fn installed_http_effect_value_cid(@json.Json) -> String?
 
+pub fn installed_opaque_collection_effect_footprint(String, String, String, String) -> @json.Json?
+
 pub fn installed_opaque_row_effect_footprint(String, String, String, String, String) -> @json.Json?
 
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json

@@ -86,7 +86,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
     Some(sheets_checked_plan_fragment),
     None,
   ).unwrap()
-  let native = sheets_append_request_construction_profile(
+  let native = @sheets_host.sheets_append_request_construction_profile(
     @utf8.encode(columns).length(),
     3,
     100000,

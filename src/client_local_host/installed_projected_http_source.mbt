@@ -233,6 +233,42 @@ fn admit_installed_projected_http_source_with_layout(
 }
 
 ///|
+pub fn restore_installed_primitive_row_declaration(
+  connector_id : String,
+  registration : String,
+  revision : String,
+  wire : String,
+  catalog_cid : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @row_source_host.RowDeclaration,
+  InstalledHttpSourceInstallationIssue,
+] {
+  // The installed declaration has the same construction bound as its Source.
+  let basis = 6L * (connector_id.length().to_int64() + wire.length().to_int64()) +
+    64L
+  guard installed_source_construction_capacity(
+      4L * basis,
+      8L * basis,
+      8L * basis,
+      0L,
+      0L,
+      0L,
+    )
+    is Some(capacity) &&
+    fund(capacity.retained_bytes, capacity.execution_bytes) else {
+    return Err(Limits)
+  }
+  @row_source_host.restore_row_declaration(
+    connector_id,
+    registration,
+    revision,
+    wire,
+    Some(catalog_cid),
+  ).map_err(_ => Profile)
+}
+
+///|
 fn admit_installed_projected_http_reader(
   adoption : InstalledHttpSourceAdoption,
   definition : InstalledProjectedHttpSource,
@@ -260,37 +296,19 @@ fn admit_installed_projected_http_reader(
       revision~,
       wire~,
       original_catalog_cid~,
-    ) => {
-      // Admit the existing authored-field restore before constructing its
-      // declaration. This is the same bound used by the original Source
-      // initialization, without its separate Environment construction.
-      let basis = 6L *
-        (connector_id.length().to_int64() + wire.length().to_int64()) +
-        64L
-      guard installed_source_construction_capacity(
-          4L * basis,
-          8L * basis,
-          8L * basis,
-          0L,
-          0L,
-          0L,
-        )
-        is Some(capacity) &&
-        (adoption.fund)(capacity.retained_bytes, capacity.execution_bytes) else {
-        return Err(Limits)
-      }
+    ) =>
       match
-        @row_source_host.restore_row_declaration(
+        restore_installed_primitive_row_declaration(
           connector_id,
           registration,
           revision,
           wire,
-          Some(original_catalog_cid),
+          original_catalog_cid,
+          adoption.fund,
         ) {
         Ok(value) => value
-        Err(_) => return Err(Profile)
+        Err(issue) => return Err(issue)
       }
-    }
     RestoredRelation(
       connector_id~,
       registration~,

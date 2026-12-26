@@ -42,10 +42,10 @@ fn original_capture_profile_before_row_workspace(
   let b = Int32::min(wire.to_int(), recovery_bytes)
   let n = Int32::min(nodes.to_int(), recovery_nodes)
   let binding_bytes = Int32::min(wire.to_int(), metadata.limits.max_bytes)
-  let (_, entry_bytes) = sheets_range_capture_normalization_inputs(
+  let (_, entry_bytes) = @sheets_host.sheets_range_capture_normalization_inputs(
     binding_bytes, b, clear,
   )
-  guard sheets_range_recovery_metadata_text_units(metadata)
+  guard @sheets_host.sheets_range_recovery_metadata_text_units(metadata)
     is Some(metadata_text_units) else {
     return None
   }
@@ -76,60 +76,76 @@ fn original_capture_profile_before_row_workspace(
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
-  guard sheets_range_parsed_construction(b, n, recovery_depth) is Some(input) &&
-    sheets_range_json_inventory(b, n) is Some(native_build) &&
-    sheets_range_json_retained_inventory(b, n) is Some(native) &&
-    sheets_range_native_parse_text(b, n, recovery_depth) is Some(native_text) &&
+  guard @sheets_host.sheets_range_parsed_construction(b, n, recovery_depth)
+    is Some(input) &&
+    @sheets_host.sheets_range_json_inventory(b, n) is Some(native_build) &&
+    @sheets_host.sheets_range_json_retained_inventory(b, n) is Some(native) &&
+    @sheets_host.sheets_range_native_parse_text(b, n, recovery_depth)
+    is Some(native_text) &&
     (if clear {
-      sheets_range_parsed_construction(entry_bytes, entry_nodes, recovery_depth)
+      @sheets_host.sheets_range_parsed_construction(
+        entry_bytes, entry_nodes, recovery_depth,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_input) &&
     (if clear {
-      sheets_range_json_inventory(entry_bytes, entry_nodes)
+      @sheets_host.sheets_range_json_inventory(entry_bytes, entry_nodes)
     } else {
       Some(zero)
     })
     is Some(entry_build) &&
     (if clear {
-      sheets_range_json_retained_inventory(entry_bytes, entry_nodes)
+      @sheets_host.sheets_range_json_retained_inventory(
+        entry_bytes, entry_nodes,
+      )
     } else {
       Some(zero)
     })
     is Some(entry) &&
     (if clear {
-      sheets_range_native_parse_text(entry_bytes, entry_nodes, recovery_depth)
+      @sheets_host.sheets_range_native_parse_text(
+        entry_bytes, entry_nodes, recovery_depth,
+      )
     } else {
       Some(zero)
     })
     is Some(entry_text) &&
-    sheets_writer_units(recovery_bytes, metadata_nodes + 4, recovery_depth)
+    @sheets_host.sheets_writer_units(
+      recovery_bytes,
+      metadata_nodes + 4,
+      recovery_depth,
+    )
     is Some(writer) &&
-    sheets_range_normalization_construction(cold_normalization_bytes)
+    @sheets_host.sheets_range_normalization_construction(
+      cold_normalization_bytes,
+    )
     is Some(normalization) &&
     @canonical.nfc_lf_construction_extent(cold_normalization_bytes)
     is Some(normalized_text) &&
-    sheets_range_parsed_construction(
+    @sheets_host.sheets_range_parsed_construction(
       binding_bytes,
       metadata_nodes,
       metadata.limits.max_depth,
     )
     is Some(metadata_input) &&
-    sheets_range_json_inventory(binding_bytes, metadata_nodes)
+    @sheets_host.sheets_range_json_inventory(binding_bytes, metadata_nodes)
     is Some(metadata_native) &&
-    sheets_range_canonical_construction(
+    @sheets_host.sheets_range_canonical_construction(
       metadata_nodes,
       metadata.limits.max_depth,
     )
     is Some(metadata_canonical) &&
-    sheets_writer_units(
+    @sheets_host.sheets_writer_units(
       binding_bytes,
       metadata_nodes + 4,
       metadata.limits.max_depth,
     )
     is Some(metadata_writer) &&
-    sheets_range_normalization_construction(fresh_normalization_bytes)
+    @sheets_host.sheets_range_normalization_construction(
+      fresh_normalization_bytes,
+    )
     is Some(metadata_normalization) &&
     @canonical.nfc_lf_construction_extent(fresh_normalization_bytes)
     is Some(metadata_text) &&
@@ -148,7 +164,7 @@ fn original_capture_profile_before_row_workspace(
     })
     is Some(output) &&
     @execution.compose_preparation_representation([
-      sheets_collection_units(output),
+      @sheets_host.sheets_collection_units(output),
       { ..zero, owned_utf16_units: binding_bytes.to_int64() + 128L, },
     ])
     is Some(retained) else {
@@ -223,13 +239,13 @@ fn original_capture_profile_before_row_workspace(
       { ..zero, owned_utf16_units: metadata_text.max_output_utf16_units, },
     ])
     is Some(metadata_canonical_peak) &&
-    sheets_range_capture_phase_capacity(retained, [
+    @sheets_host.sheets_range_capture_phase_capacity(retained, [
       parse_peak, native_parse_peak, entry_peak, entry_native_peak, normalize_peak,
       canonical_peak, expected_peak, metadata_parse_peak, metadata_normalize_peak,
       metadata_canonical_peak,
     ])
     is Some(fixed) &&
-    sheets_range_request_capacity(
+    @sheets_host.sheets_range_request_capacity(
       metadata, input_bytes, input_nodes, input_depth, clear,
     )
     is Some(row) &&
@@ -245,13 +261,17 @@ fn original_capture_profile_before_row_workspace(
       map_entries: 0L,
     })
     is Some(row_slots) &&
-    sheets_constructor_capacity([sheets_collection_units(row_slots)])
+    @sheets_host.sheets_constructor_capacity([
+      @sheets_host.sheets_collection_units(row_slots),
+    ])
     is Some(row_slots) &&
     @execution.add_execution_capacity(row, row_slots) is Some(row) else {
     return None
   }
   let row = if clear {
-    guard sheets_clear_recovery_marker_capacity(metadata.limits.max_depth)
+    guard @sheets_host.sheets_clear_recovery_marker_capacity(
+        metadata.limits.max_depth,
+      )
       is Some(marker) &&
       @execution.add_execution_capacity(row, marker) is Some(combined) else {
       return None
@@ -260,7 +280,7 @@ fn original_capture_profile_before_row_workspace(
   } else {
     row
   }
-  guard sheets_range_effect_id_capacity() is Some(effect_id) else {
+  guard @sheets_host.sheets_range_effect_id_capacity() is Some(effect_id) else {
     return None
   }
   Some([fixed, row, effect_id])
@@ -272,7 +292,7 @@ test "range recovery retains all row results without repeating covered private w
   let old = original_capture_profile_before_row_workspace(
     metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, false,
   ).unwrap()
-  let selected = sheets_range_capture_profile(
+  let selected = @sheets_host.sheets_range_capture_profile(
     metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, false,
   ).unwrap()
   assert_true(
@@ -316,7 +336,7 @@ test "clear recovery retains the whole old marker envelope before sharing covere
   let before = original_capture_profile_before_row_workspace(
     metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
   ).unwrap()
-  let selected = sheets_range_capture_profile(
+  let selected = @sheets_host.sheets_range_capture_profile(
     metadata, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32, true,
   ).unwrap()
   assert_eq(selected.length(), before.length())
@@ -330,7 +350,9 @@ test "clear recovery retains the whole old marker envelope before sharing covere
       @execution.execution_capacity_execution_bytes(before[index]),
     )
   }
-  let marker = sheets_clear_recovery_marker_capacity(metadata.limits.max_depth).unwrap()
+  let marker = @sheets_host.sheets_clear_recovery_marker_capacity(
+    metadata.limits.max_depth,
+  ).unwrap()
   let history = @execution.execution_capacity_execution_bytes(marker)
   assert_eq(@execution.execution_capacity_retained_bytes(marker), 0L)
   for rows in [0L, 1L, 3L] {
@@ -357,16 +379,25 @@ test "uncovered or overflowing range row phase preserves its original quantity" 
   let row = @execution.execution_capacity(7L, 29L).unwrap()
   let small = @execution.execution_capacity(0L, 1L).unwrap()
   assert_true(
-    physical_equal(sheets_range_cofund_recovery_row(small, prefix, row), row),
+    physical_equal(
+      @sheets_host.sheets_range_cofund_recovery_row(small, prefix, row),
+      row,
+    ),
   )
   let maximum = @execution.execution_capacity(
     9223372036854775807L, 9223372036854775807L,
   ).unwrap()
   assert_true(
-    physical_equal(sheets_range_cofund_recovery_row(maximum, prefix, row), row),
+    physical_equal(
+      @sheets_host.sheets_range_cofund_recovery_row(maximum, prefix, row),
+      row,
+    ),
   )
   let invalid = { ..prefix, owned_wire_bytes: -1L, }
   assert_true(
-    physical_equal(sheets_range_cofund_recovery_row(small, invalid, row), row),
+    physical_equal(
+      @sheets_host.sheets_range_cofund_recovery_row(small, invalid, row),
+      row,
+    ),
   )
 }

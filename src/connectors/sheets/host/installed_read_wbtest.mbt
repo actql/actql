@@ -148,6 +148,115 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     adoption.site_fields,
     limits,
   ).unwrap()
+  let effect_site : @installed_effect.InstalledHttpEffectPublishedSite = {
+    namespace_id: "fixture",
+    principal: "owner",
+    environment: "test",
+    site_key: "sheet-site",
+    site_generation: 1,
+    origin: adoption.origin,
+    fields: adoption.site_fields,
+  }
+  let append_sources =
+    #|[{"target":"text","field":"message","null_behavior":"reject"},{"target":"amount","field":"number","null_behavior":"reject"}]
+  let sources_cursor = sheets_adoption_cursor(append_sources)
+  let restored_append = restore_installed_sheets_append(
+    wire,
+    "sheet-book",
+    effect_site,
+    sources_cursor,
+    (_, _) => true,
+  ).unwrap()
+  let legacy_writes =
+    #|{"writes":[{"resource":"append_rows","resource_kind":"sheet_collection","primary_identity":null,"collection_identity":{"spreadsheet_id":"book","sheet_id":7},"fields":[{"name":"text","nullable":false,"type":"string"},{"name":"amount","nullable":true,"type":"number"}],"create":{"fields":["text","amount"],"required":["text","amount"],"permission":"sheets:cells:append"}}]}
+  let legacy_mapping = @rows.prepare_row_mapping(
+    original,
+    legacy_writes,
+    "append_rows",
+    [
+      { target: "text", field: "message", null_behavior: "reject", },
+      { target: "amount", field: "number", null_behavior: "reject", },
+    ],
+  ).unwrap()
+  assert_eq(restored_append.declaration.catalog_cid, original.catalog_cid)
+  assert_eq(restored_append.mapping.body, legacy_mapping.body)
+  assert_eq(restored_append.mapping.mapping_cid, legacy_mapping.mapping_cid)
+  assert_true(
+    restore_installed_sheets_append(
+      wire,
+      "sheet-book",
+      { ..effect_site, fields: changed, },
+      sources_cursor,
+      (_, _) => true,
+    )
+    is Err(InvalidConfiguration),
+  )
+  assert_true(
+    restore_installed_sheets_append(
+      wire,
+      "sheet-book",
+      effect_site,
+      sources_cursor,
+      (_, _) => false,
+    )
+    is Err(ConfigurationCapacity),
+  )
+  let selected : @installed_effect.InstalledEffectMappingSelection = {
+    resource: restored_append.mapping.resource,
+    mapping_ref: restored_append.mapping.mapping_ref,
+    mapping_cid: restored_append.mapping.mapping_cid,
+  }
+  let append = installed_sheets_append_codec(
+    restored_append.publication,
+    adoption.origin,
+    "sheet-book",
+    selected,
+  ).unwrap()
+  let row : @installed_effect.InstalledEffectApprovedRow = {
+    connector_id: "sheet-book",
+    site_scope: "book",
+    origin: adoption.origin,
+    resource: selected.resource,
+    mapping_ref: selected.mapping_ref,
+    mapping_cid: selected.mapping_cid,
+    value_wire: "{\"text\":\"=literal\",\"amount\":12}",
+    selector_wire: "1",
+    dispatch_key_cid: "sha256:" + "b".repeat(64),
+    target_recovery_wire: None,
+    saved_request_wire: None,
+  }
+  let candidate = append
+    .prepare_candidate(row.value_wire, row.selector_wire, (_, _) => true)
+    .unwrap()
+  let delivery = append.prepare_delivery(row, (_, _) => true).unwrap()
+  assert_eq(delivery.original.logical_cid, candidate.logical_cid)
+  assert_eq(delivery.original.request_cid, candidate.logical_cid)
+  assert_eq(delivery.request.operation, "sheets:cells:append")
+  assert_eq(delivery.request.path, "/v4/spreadsheets/book:batchUpdate")
+  assert_eq(
+    delivery.request.body,
+    b"{\"requests\":[{\"appendCells\":{\"sheetId\":7,\"rows\":[{\"values\":[{\"userEnteredValue\":{\"stringValue\":\"=literal\"}},{\"userEnteredValue\":{\"numberValue\":12}}]}],\"fields\":\"userEnteredValue\"}}]}",
+  )
+  let ack : @http.Response = {
+    accepted: true,
+    status: 200,
+    headers: [],
+    body: b"{\"spreadsheetId\":\"book\",\"replies\":[{}]}",
+  }
+  assert_eq(
+    (delivery.project)(row.dispatch_key_cid, ack),
+    Some({
+      "state": "applied",
+      "result": {
+        "spreadsheet_id": "book",
+        "sheet_id": 7,
+        "acknowledged_rows": 1,
+      },
+    }),
+  )
+  assert_true(
+    (delivery.project)(row.dispatch_key_cid, { ..ack, status: 503, }) is None,
+  )
   let range_views = @rows.project_relation_declaration_input(
     published.views(true),
     limits.max_bytes,

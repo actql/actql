@@ -1,7 +1,7 @@
 ///|
 test "Sheets standard Source request constructor composes through same Core reader without an HTTP grant" {
   let schema = "[{\"name\":\"text\",\"type\":\"string\",\"nullable\":false}]"
-  let native = sheets_grid_read_construction_capacity(
+  let native = @sheets_host.sheets_grid_read_construction_capacity(
     @utf8.encode(schema).length(),
     1,
     7,
@@ -30,9 +30,11 @@ test "Sheets standard Source request constructor composes through same Core read
     ),
   )
   assert_true(
-    sheets_grid_read_construction_capacity(1, 0, 0, 0, 1, 0, 1) is None,
+    @sheets_host.sheets_grid_read_construction_capacity(1, 0, 0, 0, 1, 0, 1)
+    is None,
   )
   assert_true(
-    sheets_grid_read_construction_capacity(1, 65, 0, 0, 1, 0, 1) is None,
+    @sheets_host.sheets_grid_read_construction_capacity(1, 65, 0, 0, 1, 0, 1)
+    is None,
   )
 }

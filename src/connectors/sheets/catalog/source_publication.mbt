@@ -8,6 +8,16 @@ pub struct SheetsSourcePublication {
 }
 
 ///|
+pub fn SheetsSourcePublication::columns_json(self : Self) -> Json {
+  range_columns_json(self.columns)
+}
+
+///|
+pub fn SheetsSourcePublication::columns_wire(self : Self) -> String {
+  self.columns_json().stringify()
+}
+
+///|
 pub fn SheetsSourcePublication::views(self : Self, command : Bool) -> Json {
   if !command {
     return {

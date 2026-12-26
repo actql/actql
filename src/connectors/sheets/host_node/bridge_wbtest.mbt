@@ -107,7 +107,7 @@ test "Sheets bridge reports an acknowledgement, never a row identifier" {
 ///|
 test "Sheets native append profile covers original escaped request and genuine absent GET output" {
   let columns = "[{\"name\":\"text\",\"type\":\"string\",\"nullable\":false}]"
-  let original = sheets_append_construction_profile(
+  let original = @sheets_host.sheets_append_construction_profile(
     @utf8.encode(columns).length(),
     1,
     4096,
@@ -133,7 +133,7 @@ test "Sheets native append profile covers original escaped request and genuine a
   )
   assert_true(@source.parse_json(exported, original[0].2.unwrap()) is Ok(_))
   assert_true(exported.contains("body"))
-  let growth = sheets_append_construction_profile(
+  let growth = @sheets_host.sheets_append_construction_profile(
     @utf8.encode(columns).length(),
     1,
     8192,
@@ -164,7 +164,7 @@ test "Sheets append export byte bound covers controls quotes backslashes and ori
     ] {
     let row : Json = { "text": text }
     let row = row.stringify()
-    let profile = sheets_append_construction_profile(
+    let profile = @sheets_host.sheets_append_construction_profile(
       @utf8.encode(columns).length(),
       1,
       @utf8.encode(row).length(),
@@ -186,7 +186,7 @@ test "Sheets append export byte bound covers controls quotes backslashes and ori
 ///|
 test "Sheets constructor profile retains invalid input response and over-quota refusal paths" {
   let columns = "[{\"name\":\"text\",\"type\":\"string\",\"nullable\":false}]"
-  let profile = sheets_append_construction_profile(
+  let profile = @sheets_host.sheets_append_construction_profile(
     @utf8.encode(columns).length(),
     1,
     4096,
@@ -213,16 +213,24 @@ test "Sheets constructor profile retains invalid input response and over-quota r
     )
     assert_true(@source.parse_json(answer, profile[2].2.unwrap()) is Ok(_))
   }
-  assert_true(sheets_append_construction_profile(1, 0, 1, 1, 1, 1, 1) is None)
-  assert_true(sheets_append_construction_profile(1, 65, 1, 1, 1, 1, 1) is None)
   assert_true(
-    sheets_append_construction_profile(1, 1, 2147483647, 1, 1, 1, 1) is None,
+    @sheets_host.sheets_append_construction_profile(1, 0, 1, 1, 1, 1, 1) is None,
+  )
+  assert_true(
+    @sheets_host.sheets_append_construction_profile(1, 65, 1, 1, 1, 1, 1)
+    is None,
+  )
+  assert_true(
+    @sheets_host.sheets_append_construction_profile(
+      1, 1, 2147483647, 1, 1, 1, 1,
+    )
+    is None,
   )
 }
 
 ///|
 test "Sheets original native profile composes through the actual standard Host constructor owner" {
-  let native = sheets_append_construction_profile(
+  let native = @sheets_host.sheets_append_construction_profile(
     32768, 64, 1000000, 300000, 2000000, 200000, 32,
   )
   let combined = @client_host.installed_standard_create_constructor_capacities(

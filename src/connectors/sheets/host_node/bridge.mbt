@@ -2,34 +2,6 @@
 // attempts, capture, approval and cleanup; no bridge entry performs I/O.
 
 ///|
-fn issue_json(issue : @catalog.Issue) -> Json {
-  match issue {
-    CellError(row~, column~) =>
-      { "kind": "CellError", "row": Json(row), "column": Json(column) }
-    MissingEffectiveValue(row~, column~) =>
-      {
-        "kind": "MissingEffectiveValue",
-        "row": Json(row),
-        "column": Json(column),
-      }
-    RequiredCell(row~, column~) =>
-      { "kind": "RequiredCell", "row": Json(row), "column": Json(column) }
-    InvalidCell(row~, column~) =>
-      { "kind": "InvalidCell", "row": Json(row), "column": Json(column) }
-    UnrepresentableWrite(column) =>
-      { "kind": "UnrepresentableWrite", "column": Json(column) }
-    InvalidLimits => { "kind": "InvalidLimits" }
-    BudgetExceeded => { "kind": "BudgetExceeded" }
-    InvalidRange => { "kind": "InvalidRange" }
-    InvalidSchema => { "kind": "InvalidSchema" }
-    InvalidResponse => { "kind": "InvalidResponse" }
-    ForeignSpreadsheet => { "kind": "ForeignSpreadsheet" }
-    ForeignSheet => { "kind": "ForeignSheet" }
-    ForeignRange => { "kind": "ForeignRange" }
-  }
-}
-
-///|
 fn parse_wire(text : String, limits : @catalog.Limits) -> @decode.Cursor? {
   guard @source.parse_json_bytes_preserving(@utf8.encode(text), {
       max_input_bytes: limits.max_bytes,
@@ -127,47 +99,13 @@ pub fn sheets_append_request_json(
   max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
-  guard columns_of(columns, limits) is Some(columns) &&
-    @source.parse_json_bytes_preserving(@utf8.encode(row), {
-      max_input_bytes: max_bytes,
-      max_nodes,
-      max_depth,
-    })
-    is Ok(root) &&
-    root.value is @source.Object(fields) &&
-    fields.length() == columns.length() &&
-    fields.all(field => columns.any(column => column.name == field.key)) else {
-    return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
-  }
-  // Only this fresh private parse reaches the borrowed field view. Its
-  // complete grammar, duplicate-key, Unicode and byte/node/depth admission
-  // already ran. Decoded text totals cannot exceed the same original wire;
-  // another generic index would repeat that admission without new evidence.
-  let object : Map[String, @source.Node] = Map([])
-  for field in fields {
-    object[field.key] = field.value
-  }
-  let values = []
-  for column in columns {
-    guard object.get(column.name) is Some(value) else {
-      return (
-        { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
-    }
-    let scalar : Json = match value.value {
-      @source.Null => Json::null()
-      @source.String(text) => Json(text)
-      @source.Number(number) => Json(number)
-      @source.Bool(boolean) => Json(boolean)
-      _ =>
-        return (
-          { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
-    }
-    values.push(scalar)
+  guard columns_of(columns, limits) is Some(columns) else {
+    return ({ "refused": @sheets_host.sheets_issue_json(InvalidSchema) } : Json).stringify()
   }
   let result : Json = match
-    @catalog.append_request(sheet_id, columns, values, limits) {
+    @sheets_host.prepare_sheets_append_body(columns, row, sheet_id, limits) {
     Ok(body) => { "body": Json(body) }
-    Err(issue) => { "refused": issue_json(issue) }
+    Err(issue) => { "refused": @sheets_host.sheets_issue_json(issue) }
   }
   result.stringify()
 }
@@ -215,19 +153,21 @@ pub fn sheets_update_request_json(
   guard columns_of(columns, limits) is Some(columns) &&
     parse_wire(rows, limits) is Some(root) &&
     @decode.elements(root) is Ok(items) else {
-    return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
+    return ({ "refused": @sheets_host.sheets_issue_json(InvalidSchema) } : Json).stringify()
   }
   let values : Array[Array[Json]] = []
   for item in items {
     guard @decode.closed_object(item, columns.map(column => column.name))
       is Ok(object) &&
       @decode.object_length(item) == Some(columns.length()) else {
-      return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
+      return (
+        { "refused": @sheets_host.sheets_issue_json(InvalidSchema) } : Json).stringify()
     }
     let row = []
     for column in columns {
       guard @decode.lookup(object, column.name) is Some(value) else {
-        return ({ "refused": issue_json(InvalidSchema) } : Json).stringify()
+        return (
+          { "refused": @sheets_host.sheets_issue_json(InvalidSchema) } : Json).stringify()
       }
       let scalar : Json = match @decode.view(value) {
         NullValue => Json::null()
@@ -236,7 +176,11 @@ pub fn sheets_update_request_json(
         BoolValue(boolean) => Json(boolean)
         _ =>
           return (
-            { "refused": issue_json(UnrepresentableWrite(column.name)) } : Json).stringify()
+            {
+              "refused": @sheets_host.sheets_issue_json(
+                UnrepresentableWrite(column.name),
+              ),
+            } : Json).stringify()
       }
       row.push(scalar)
     }
@@ -250,7 +194,7 @@ pub fn sheets_update_request_json(
       limits,
     ) {
     Ok(body) => { "body": Json(body) }
-    Err(issue) => { "refused": issue_json(issue) }
+    Err(issue) => { "refused": @sheets_host.sheets_issue_json(issue) }
   }
   result.stringify()
 }
@@ -260,7 +204,10 @@ type SheetsPageFailure = (String, String?)
 
 ///|
 fn sheets_contract_failure(issue : @catalog.Issue) -> SheetsPageFailure {
-  ("SheetsContractRefused", Some(issue_json(issue).stringify()))
+  (
+    "SheetsContractRefused",
+    Some(@sheets_host.sheets_issue_json(issue).stringify()),
+  )
 }
 
 ///|

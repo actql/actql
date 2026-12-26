@@ -205,10 +205,10 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     target,
     limits,
   ).unwrap()
-  let native = sheets_range_construction_profile(
+  let native = @sheets_host.sheets_range_construction_profile(
     binding, 100000, 10000, 16, 2000000, 200000, 32,
   )
-  let capture = sheets_range_capture_construction_profile(
+  let capture = @sheets_host.sheets_range_capture_construction_profile(
     binding, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32,
   )
   // Same standard driver quote. Secret=1/metadata=0 and transport=0 are
@@ -265,7 +265,7 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]
-  let request_quote = sheets_range_read_construction_capacity(
+  let request_quote = @sheets_host.sheets_range_read_construction_capacity(
     149, 3, 7, 2, 4, 1, 4, 200000, 32,
   )
   let request_capacity = request_quote.unwrap()
@@ -364,20 +364,28 @@ test "capture phase maximum retains whole original phases without combining unre
   let headers = { ..retained, record_headers: 100L, owned_wire_bytes: 0L, }
   let wire = { ..retained, owned_wire_bytes: 1601L, }
   for phases in [[headers, wire], [wire, headers], [headers, wire, headers]] {
-    let quote = sheets_range_capture_phase_capacity(retained, phases).unwrap()
+    let quote = @sheets_host.sheets_range_capture_phase_capacity(
+      retained, phases,
+    ).unwrap()
     assert_eq(@execution.execution_capacity_retained_bytes(quote), 5L)
     // Existing16-byte header and1-byte wire prices. Neither complete phase
     // coexists with the other: max(1600,1601)+5, never1600+1601+5.
     assert_eq(@execution.execution_capacity_execution_bytes(quote), 1606L)
   }
-  let empty = sheets_range_capture_phase_capacity(retained, []).unwrap()
+  let empty = @sheets_host.sheets_range_capture_phase_capacity(retained, []).unwrap()
   assert_eq(@execution.execution_capacity_execution_bytes(empty), 5L)
   let invalid = { ..retained, reference_slots: -1L, }
   assert_true(
-    sheets_range_capture_phase_capacity(retained, [headers, invalid]) is None,
+    @sheets_host.sheets_range_capture_phase_capacity(retained, [
+      headers, invalid,
+    ])
+    is None,
   )
   let overflow = { ..retained, record_headers: 9223372036854775807L, }
-  assert_true(sheets_range_capture_phase_capacity(retained, [overflow]) is None)
+  assert_true(
+    @sheets_host.sheets_range_capture_phase_capacity(retained, [overflow])
+    is None,
+  )
 }
 
 ///|
@@ -386,7 +394,7 @@ test "completed native Json envelope dominates current pinned maps arrays and sc
   // every node. Objects/arrays and total fields/items share the actual tree
   // census; the pinned current-map/array capacities are supplied separately.
   for n in [1, 2, 3, 16, 33] {
-    let envelope = sheets_range_json_retained_inventory(256, n).unwrap()
+    let envelope = @sheets_host.sheets_range_json_retained_inventory(256, n).unwrap()
     let count = n.to_int64()
     for objects in 0..<=n {
       for arrays in 0..<=(n - objects) {
@@ -574,10 +582,10 @@ test "authored clear Program quotes original empty input Command and installed S
     target,
     limits,
   ).unwrap()
-  let native = sheets_clear_construction_profile(
+  let native = @sheets_host.sheets_clear_construction_profile(
     binding, 100000, 10000, 16, 2000000, 200000, 32,
   )
-  let capture = sheets_clear_capture_construction_profile(
+  let capture = @sheets_host.sheets_clear_capture_construction_profile(
     binding, 1000000, 100000, 64, 100000, 10000, 16, 2000000, 200000, 32,
   )
   // Same standard driver quote. Secret=1/metadata=0 and transport=0 are
@@ -634,7 +642,7 @@ test "authored clear Program quotes original empty input Command and installed S
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]
-  let request_quote = sheets_range_read_construction_capacity(
+  let request_quote = @sheets_host.sheets_range_read_construction_capacity(
     149, 3, 7, 2, 4, 1, 4, 200000, 32,
   )
   let request_capacity = request_quote.unwrap()

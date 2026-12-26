@@ -16,7 +16,8 @@ pub fn sheets_append_request_identity(
 pub fn sheets_range_failure_json(issue : @catalog.RangeFailure) -> String {
   let code = @catalog.range_failure_code(issue)
   let value : Json = match @catalog.range_failure_refusal(issue) {
-    Some(issue) => { "code": Json(code), "refused": issue_json(issue) }
+    Some(issue) =>
+      { "code": Json(code), "refused": @sheets_host.sheets_issue_json(issue) }
     None => { "code": Json(code) }
   }
   value.stringify()
