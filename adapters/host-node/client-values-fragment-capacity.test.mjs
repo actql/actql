@@ -137,7 +137,7 @@ test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before
   });
 });
 
-test('Node admits a different waiting intent after a capacity refusal leaves the reference unused', async () => {
+test('Node admits a different waiting intent after a capacity refusal leaves the reference unused', async t => {
   const input = program([{id: 7}, {id: 11}], [], ['id']);
   let expected;
   await withClient(100000, async client => {
@@ -148,12 +148,28 @@ test('Node admits a different waiting intent after a capacity refusal leaves the
   await withClient(100000, async (client, directory) => {
     const submissionRef = client.newSubmission({nonce: 'unused-after-capacity'});
     const before = records(directory);
+    // Start both SDK calls together. Order only the delivery of their real
+    // intent digests so the oversized submission reaches the Host first.
+    const digest = crypto.subtle.digest;
+    let firstDigest;
+    const orderedDigests = t.mock.method(crypto.subtle, 'digest', function (...args) {
+      const computed = Reflect.apply(digest, this, args);
+      if (firstDigest === undefined) {
+        firstDigest = computed;
+        return computed;
+      }
+      return Promise.all([firstDigest, computed]).then(([, value]) => value);
+    });
     const refused = assert.rejects(client.startSource(' '.repeat(262144) + JSON.stringify(input), {
       format: 'json', submissionRef, attemptId: 'capacity-first',
     }), error => error.code === 'SubmissionRefused' && error.outcome?.reason === 'admission_capacity' &&
       error.outcome.guarantee === 'attempt_uncommitted_unconsumed');
+    const firstCalls = orderedDigests.mock.callCount();
     const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
+    orderedDigests.mock.restore();
     const [, run] = await Promise.all([refused, waiting]);
+    assert.equal(firstCalls, 1);
+    assert.equal(orderedDigests.mock.callCount(), 2);
     assert.equal((await run.wait()).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), expected);
     const after = records(directory);
