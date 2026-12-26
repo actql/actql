@@ -10,7 +10,7 @@ import {observePackedQueryJournal} from './packed-query-journal.mjs';
 
 const journal = observePackedQueryJournal();
 // Load the public Host after installing the SQLite observer.
-const [{connect, open}, {openInstalledRemoteHttpHost}, {getSubmissionOutcome}, {publishSource, publishEffect}] = await Promise.all([
+const [{connect, open}, {openInstalledRemoteHttpHost}, {getSubmissionInput, getSubmissionOutcome}, {publishSource, publishEffect}] = await Promise.all([
   import('@actql/node'), import('@actql/local-node/http-host'), import('@actql/sdk'), import('@actql/local-node'),
 ]);
 const program = await readFile('values.json', 'utf8');
@@ -134,9 +134,15 @@ for (const [setting, authorization] of authorizationSettings) {
           activeAccount = account;
           await assert.rejects(client.startSource(program, {...options, submissionRef: original}), error => {
             assert(error instanceof Error && 'code' in error);
-            assert.equal(error.code, 'SubmissionUnknown');
-            assert(error.cause instanceof Error && 'code' in error.cause);
-            assert.equal(error.cause.code, expected);
+            if (expected === 'ClientRunStartDenied') {
+              assert.equal(error.code, expected);
+              assert.equal('status' in error && error.status, 403);
+              assert.ok(getSubmissionInput(error));
+            } else {
+              assert.equal(error.code, 'SubmissionUnknown');
+              assert(error.cause instanceof Error && 'code' in error.cause);
+              assert.equal(error.cause.code, expected);
+            }
             assert.equal(getSubmissionOutcome(error), undefined);
             return true;
           });
