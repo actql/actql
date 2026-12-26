@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import type {FixtureSourceDeclaration} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
@@ -11,6 +12,13 @@ type GitHubDeclarationCodec = Readonly<{installedHttpSourcePublicationDefinition
 export const INSTALLED_GITHUB_SITE_VERSION = 'actql-installed-github-site/0.1';
 export const INSTALLED_GITHUB_SOURCE_VERSION = 'actql-installed-github-source/0.1';
 export const githubRegistration = Object.freeze({registration: 'github', revision: 'github/0.1'});
+export const githubReadFixtureConnectorId = 'gh-hello';
+
+export async function githubReadFixtureDeclaration() {
+  const wire = await readFile(new URL('./github-read-declaration.fixture.json', import.meta.url), 'utf8');
+  return JSON.parse(wire) as FixtureSourceDeclaration & Readonly<{catalog_cid: string}>;
+}
+
 export function githubSourceFixtureLimits(maxRequests = 4) {
   return {maxResponseBytes: 65_536, maxTotalResponseBytes: 262_144,
     maxNodes: 4_096, maxDepth: 32, maxRows: 3, maxPages: 3, maxRequests,

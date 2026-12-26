@@ -1,10 +1,10 @@
 import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
-  restoreGitHubDeclaration, type GitHubDeclarationRuntime, type GitHubPublication} from '../../adapters/connectors/github/test/github-publication.fixture.mjs';
+  githubReadFixtureConnectorId, githubReadFixtureDeclaration,
+  type GitHubPublication} from '../../adapters/connectors/github/test/github-publication.fixture.mjs';
 import {graphqlRoute, issueReads} from '../../adapters/connectors/github/test/github-graphql.fixture.mjs';
 import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
@@ -12,11 +12,7 @@ import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 export async function openExplorerStopProvider(root: string, packageDirectory: string) {
   // Product modules come from the consumer. The checkout supplies the peer
   // and the same Native Site adopter used by the installed connector tests.
-  const at = (name: string) => pathToFileURL(join(packageDirectory, name)).href;
-  const runtime = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
   const localRuntime = join(packageDirectory, '_build/local-runtime');
-  const moon: GitHubDeclarationRuntime = await import(at(runtime));
-  const provider = await import(at('_build/js/release/build/connectors/github/host_node/host_node.js'));
   const baseEnvironment = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
 
   const tls = await fixtureCertificates(root);
@@ -50,13 +46,13 @@ export async function openExplorerStopProvider(root: string, packageDirectory: s
       tokenEnvironment: 'ACTQL_TEST_GITHUB_TOKEN', caPath: api.caPath};
     const sourceConnection = 'github:' + new URL(api.origin).host + '/octocat/hello';
     const profile = {version: INSTALLED_GITHUB_SOURCE_VERSION, siteProfilePath,
-      publicationPath: join(root, 'github-publication.json'), connectorId: 'gh-hello',
+      publicationPath: join(root, 'github-publication.json'), connectorId: githubReadFixtureConnectorId,
       accountConfigurationWire: JSON.stringify({
         version: 'actql-execution-account-config/0.1', account_id: 'github-source-account',
         entries: [{connection: {any_of: [sourceConnection]}, entry_id: 'issues-read', exclusions: [],
           operation: {any_of: ['read']}, outcome: 'allow', principal: {all: true}, resource: {any_of: ['issues']}}],
       })};
-    const {declared} = restoreGitHubDeclaration(moon, provider, profile.connectorId);
+    const declared = await githubReadFixtureDeclaration();
     const publication: GitHubPublication = {
       version: 'actql-github-publication/0.1', apiOrigin: api.origin, owner: site.owner, repo: site.repo,
       repository: {id: 1296269, node_id: 'R_hello'}, connectorId: profile.connectorId, catalogCid: declared.catalog_cid,

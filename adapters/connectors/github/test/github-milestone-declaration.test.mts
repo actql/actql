@@ -4,12 +4,24 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {restoreGitHubDeclaration, type GitHubDeclarationRuntime as Common} from './github-publication.fixture.mjs';
+import {githubReadFixtureConnectorId, githubReadFixtureDeclaration, restoreGitHubDeclaration,
+  type GitHubDeclarationRuntime as Common} from './github-publication.fixture.mjs';
 
 type View = Readonly<{resource: string; fields: readonly string[]; facts_wire: string}>;
 type Declared = Readonly<{catalog_cid: string; views: readonly View[]; contracts: readonly string[]}>;
 type Contract = Readonly<{kind: string; body: Readonly<{fields: Readonly<Record<string, unknown>>}>}>;
 const moon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as Common;
+
+test('the packed GitHub fixture matches the current Source declaration', async () => {
+  const expected = await githubReadFixtureDeclaration();
+  const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json', import.meta.url), 'utf8');
+  const original = checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
+    githubReadFixtureConnectorId, 'github', 'github/0.1', wire, expected.catalog_cid));
+  const declaration = JSON.parse(moon.clientProgramRowSourceDeclarationJson(original)) as typeof expected;
+  for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
+    assert.deepEqual(declaration[key], expected[key], key);
+  }
+});
 
 test('the normal GitHub declaration admits a nullable milestone title', async () => {
   const wire = await readFile(new URL('../../../../src/connectors/github/source-views.json',

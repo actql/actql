@@ -19,8 +19,8 @@ import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-s
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import {observeGithubSourcePublication} from './github-source-publication-journal.fixture.mjs';
-import {githubSourceFixtureLimits, restoreGitHubDeclaration,
-  type GitHubDeclarationRuntime} from './github-publication.fixture.mjs';
+import {githubReadFixtureConnectorId, githubReadFixtureDeclaration,
+  githubSourceFixtureLimits} from './github-publication.fixture.mjs';
 import {githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 
 const consumer = process.env.ACTQL_TEST_GITHUB_CONSUMER;
@@ -34,7 +34,7 @@ const {connect}: typeof import('@actql/node') = await import(pathToFileURL(insta
 const {publishSource}: typeof import('@actql/local-node') = await import(pathToFileURL(installed('@actql/local-node')).href);
 const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
 const invoke = promisify(execFile);
-const connectorId = 'fixture-repository';
+const connectorId = githubReadFixtureConnectorId;
 const connection = `github:${connectorId}`;
 const publicationFile = 'github-publication.json';
 const fixtureSecret = 'fixture-only-token';
@@ -61,13 +61,8 @@ const githubProgram = (resource: string, selected: string[]) => JSON.stringify({
 });
 
 async function githubEnvironment() {
-  const packageUrl = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-  const common: GitHubDeclarationRuntime = await import(new URL(packageUrl, local).href);
-  const provider = await import(new URL(
-    '_build/js/release/build/connectors/github/host_node/host_node.js', local).href);
   const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
-  const {declared} = restoreGitHubDeclaration(common, provider, connectorId);
-  assert.equal(typeof declared.catalog_cid, 'string');
+  const declared = await githubReadFixtureDeclaration();
   return {environment: declaredSourceFixtureEnvironment(base.trimEnd(), declared).wire,
     catalogCid: declared.catalog_cid};
 }

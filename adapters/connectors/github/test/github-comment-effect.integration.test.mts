@@ -39,8 +39,8 @@ import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment, resolveGithubClientPackage,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
 import {commentSends, graphqlRoute, issueReads} from './github-graphql.fixture.mjs';
-import {githubSourceFixtureLimits, INSTALLED_GITHUB_SOURCE_VERSION, restoreGitHubDeclaration,
-  type GitHubDeclarationRuntime, type GitHubEffectPublication as Published} from './github-publication.fixture.mjs';
+import {githubReadFixtureConnectorId, githubReadFixtureDeclaration, githubSourceFixtureLimits,
+  INSTALLED_GITHUB_SOURCE_VERSION, type GitHubEffectPublication as Published} from './github-publication.fixture.mjs';
 const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
 const {connect: connectLocal}: typeof import('@actql/node') = await import(resolveGithubClientPackage('@actql/node'));
 const {publishEffect, publishSource}: typeof import('@actql/local-node') = await import(resolveGithubClientPackage('@actql/local-node'));
@@ -272,7 +272,7 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const publicationPath = join(source, 'github-publication.json');
   const profile = {
     version: INSTALLED_GITHUB_EFFECT_VERSION, siteProfilePath: sitePath,
-    publicationPath, connectorId: 'gh-hello', accountConfigurationWire: configuration,
+    publicationPath, connectorId: githubReadFixtureConnectorId, accountConfigurationWire: configuration,
     writes: [{resource: 'issue_comments', sources: [
       {target: 'subject_id', field: files === undefined ? 'node_id' : 'id', null_behavior: 'reject'},
       {target: 'body', field: files === undefined ? 'comment' : 'notes', null_behavior: 'reject'}]}]};
@@ -362,11 +362,9 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     await writeFile(sourceProfilePath, canonicalJson(sourceProfile));
     const output = await publishSource({directory: join(root, 'source-publication-state'),
       sourceProfilePath, resolveSourceSecret: secret});
-    const common: GitHubDeclarationRuntime = await import(new URL(
-      './_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', packageEntry).href);
-    const provider: unknown = await import(new URL(
-      './_build/js/release/build/connectors/github/host_node/host_node.js', packageEntry).href);
-    const {declared} = restoreGitHubDeclaration(common, provider, profile.connectorId);
+    const declared = await githubReadFixtureDeclaration();
+    assert(output !== null && typeof output === 'object' && 'catalogCid' in output);
+    assert.equal(output.catalogCid, declared.catalog_cid);
     assert.deepEqual(JSON.parse(await readFile(sourceProfile.publicationPath, 'utf8')), output);
     const environmentPath = join(source, 'environment.json');
     const environment = declaredSourceFixtureEnvironment(await readFile(environmentPath, 'utf8'), declared);
