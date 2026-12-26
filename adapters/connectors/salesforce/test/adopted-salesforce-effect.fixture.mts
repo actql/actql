@@ -655,18 +655,19 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
       assert.deepEqual(evidence.map(entry => entry.source_ref), ['connector://crm/main/r#v']);
       assert.match(evidence[0].source_evidence_cid, /^sha256:[a-f0-9]{64}$/u);
     }
-    const submissionFile = join(staging, 'submission.json');
-    const refFile = join(staging, 'run.json');
+    const submissionFile = 'submission.json';
+    const refFile = 'run.json';
     await Promise.all([
-      writeFile(submissionFile, canonicalJson(original.submissionRef)),
-      writeFile(refFile, canonicalJson(original.ref)),
+      writeFile(join(staging, submissionFile), canonicalJson(original.submissionRef)),
+      writeFile(join(staging, refFile), canonicalJson(original.ref)),
     ]);
     const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
     assert(cli);
     const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
       './_build/local-runtime', salesforceLocalPackage)));
     const reopened = execFileSync(cli, ['--mode', 'local', '--config-root', join(directory, 'source'),
-      '--config-file', 'config.json', 'read', '--ref-file', refFile, '--submission-ref-file', submissionFile,
+      '--config-file', 'config.json', '--input-root', staging,
+      'read', '--ref-file', refFile, '--submission-ref-file', submissionFile,
       '--result-name', 'answer', '--attempt-id', 'duckdb-effect-cold', '--purpose', 'inspection',
       '--format', 'jsonl', '--max-output-bytes', '65536'], {encoding: 'utf8', timeout: 30_000,
       env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
