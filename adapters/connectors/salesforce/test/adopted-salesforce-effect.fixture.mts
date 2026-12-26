@@ -2223,6 +2223,11 @@ export function registerSalesforceAuthorizationTests() {
     assert.deepEqual((await host.client.checkpoints()).items, []);
     assert.deepEqual(await run.result('answer').all(), rows);
     await host.close();
+    for (const id of ids) {
+      const target = `/services/data/v62.0/sobjects/${resource}/${id}`;
+      assert.deepEqual(org.seen.filter(({path}) => path === target).map(({method}) => method),
+        ['GET', 'GET', 'PATCH'], 'Preview and current target precede the single allowed write');
+    }
     const mutations = org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
     assert.deepEqual(mutations.map(({method, path, body}) => [method, path, body]), ids.map(id =>
       ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: id})]));

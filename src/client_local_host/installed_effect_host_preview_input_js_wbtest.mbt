@@ -908,6 +908,37 @@ test "registered proposals and Preview reuse the pinned Run control around the o
   )
   assert_eq(preview.attempts, before.attempts)
   assert_eq(preview.transferred_bytes, before.transferred_bytes)
+
+  // Sealing a registered recovery wire owns temporary encoding work. A
+  // physical recheck can only borrow the original idle controls afterwards.
+  let recheck = () => {
+    borrow_installed_effect_operation(
+      owner, prepared, request, plan, 0, true, 0, 0, "operation",
+    )
+  }
+  assert_true(recheck() is Err(Ledger(ForeignOwner)))
+  assert_eq(@resources.ledger_usage(ledger), preview)
+  reserve_installed_effect_registered_capture_capacity(
+    owner,
+    prepared,
+    request,
+    plan,
+    inputs,
+    zero,
+    workspace_returned=true,
+  ).unwrap()
+  let after_seal = @resources.ledger_usage(ledger)
+  assert_eq(
+    after_seal.reserved_retention_bytes,
+    preview.reserved_retention_bytes,
+  )
+  assert_true(
+    after_seal.reserved_execution_bytes < preview.reserved_execution_bytes,
+  )
+  let physical = recheck().unwrap()
+  assert_true(retire_installed_effect_operation(physical, true).unwrap())
+  assert_true(physical_equal(control, owner.effect_operation_controls.unwrap()))
+  assert_eq(@resources.ledger_usage(ledger).attempts, before.attempts)
   assert_true(@strategy.release_captured_effect_inputs(inputs))
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()

@@ -1400,6 +1400,12 @@ async fn[ScopeIssue] seal_effect_connector_recovery_in_original_read(
           raise NativeLocalEffectPreviewIssue::Stage(Construction, Some(issue))
         }
       }
+      // Sealing has returned its temporary buffers. The original wire stays
+      // charged when the next member or the first physical check borrows
+      // the same Run controls.
+      if construction.yield_returned_workspace() is Err(issue) {
+        raise NativeLocalDirectFileEffectIssue::Target(Managed(issue))
+      }
     })
     recoveries.push(recovery)
   }
