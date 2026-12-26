@@ -377,14 +377,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::apply_direct_file_rows(
     }
     let settled = match
       active.prepare_file_outcome(
-        preview,
-        member_index,
-        ordinal,
-        claim,
-        dispatch,
-        response,
-        ack.replacement(),
-        fund,
+        preview, member_index, ordinal, claim, dispatch, response, fund,
       ) {
       Ok(value) => value
       Err(EffectDispatchCapacity) => raise capacity

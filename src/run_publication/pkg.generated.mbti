@@ -2503,6 +2503,7 @@ pub struct EffectFileOperationReceipt {
   contract : PublicationContract
   typed_outcome_wire : String
 }
+pub fn EffectFileOperationReceipt::replacement_bytes(Self) -> Bytes
 
 type EffectFileReplacementEvidence
 

@@ -85,6 +85,12 @@ pub fn issue_effect_row_receipt_terminal_entry_from_response(
 }
 
 ///|
+pub(all) enum EffectRowReceiptEvidence {
+  HttpOutcome(@publication.EffectSavedResponseEvidence, String)
+  FileOutcome(@publication.EffectFileOperationReceipt)
+}
+
+///|
 /// Issue the receipt and transition together from one admitted response and
 /// its provider's projection. No encoded receipt crosses the Host boundary.
 pub fn issue_effect_row_receipt_and_terminal_entry(
@@ -97,8 +103,7 @@ pub fn issue_effect_row_receipt_and_terminal_entry(
   current : EffectLedgerEntry,
   history : Array[EffectLedgerEntry],
   dispatch : EffectLedgerEntry,
-  response : @publication.EffectSavedResponseEvidence,
-  outcome_wire : String,
+  evidence : EffectRowReceiptEvidence,
   receipt_limits : (Int32, Int32, Int32),
   ledger_limits : (Int32, Int32, Int32),
 ) -> Result[
@@ -106,21 +111,37 @@ pub fn issue_effect_row_receipt_and_terminal_entry(
   EffectRowReceiptCommitIssue,
 ] {
   let (bytes, nodes, depth) = receipt_limits
-  let receipt = match
-    @publication.issue_effect_row_outcome_receipt_from_response(
-      preview,
-      member_index,
-      row_index,
-      dispatch.cid,
-      response,
-      outcome_wire,
-      bytes,
-      nodes,
-      depth,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignReceipt)
+  let issued = match evidence {
+    HttpOutcome(response, outcome_wire) =>
+      @publication.issue_effect_row_outcome_receipt_from_response(
+        preview,
+        member_index,
+        row_index,
+        dispatch.cid,
+        response,
+        outcome_wire,
+        bytes,
+        nodes,
+        depth,
+      )
+    FileOutcome(response) => {
+      guard response.operation.canonical_request_cid ==
+        dispatch.canonical_request_cid else {
+        return Err(ForeignReceipt)
+      }
+      @publication.issue_effect_row_outcome_receipt_from_file(
+        preview,
+        member_index,
+        row_index,
+        dispatch.cid,
+        response,
+        bytes,
+        nodes,
+        depth,
+      )
+    }
   }
+  guard issued is Ok(receipt) else { return Err(ForeignReceipt) }
   let (bytes, nodes, depth) = ledger_limits
   issue_effect_row_receipt_terminal_entry_admitted(
     preview,

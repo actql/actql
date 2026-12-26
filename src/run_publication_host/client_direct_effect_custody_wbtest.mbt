@@ -484,10 +484,8 @@ test "Direct file Allow binds the original Account and the same returned replace
     ).unwrap()
   }
   let saved = response(FileAccountAllow(account), dispatch.cid)
-  let outcome = (response, body) => {
-    active.prepare_file_outcome(
-      preview, 0, 0, claim, dispatch, response, body, fund,
-    )
+  let outcome = response => {
+    active.prepare_file_outcome(preview, 0, 0, claim, dispatch, response, fund)
   }
   for
     foreign in [
@@ -495,18 +493,21 @@ test "Direct file Allow binds the original Account and the same returned replace
       response(FileResolution(account), dispatch.cid),
       response(FileAccountAllow(account), cid("c")),
     ] {
-    assert_true(outcome(foreign, replacement) is Err(InvalidEffectDispatch))
+    assert_true(outcome(foreign) is Err(InvalidEffectDispatch))
   }
-  assert_true(outcome(saved, b"changed") is Err(InvalidEffectDispatch))
   assert_true(
     active.file_original
     .unwrap()
     .matches_direct_file_response(run, dispatch, saved),
   )
-  guard outcome(saved, replacement) is Ok(settled) else {
+  guard outcome(saved) is Ok(settled) else {
     fail("the exact replacement must settle")
   }
   assert_true(commit(settled.write) is Ok(_))
+  assert_eq(
+    rows[("client_effect_response_bytes", dispatch.cid)].body,
+    replacement,
+  )
   assert_true(commit(settled.write) is Err("changed original"))
   guard settled.read_receipts(preview, [[claim]], read, fund) is Ok(receipts) else {
     fail("the new witness must admit its row receipt")

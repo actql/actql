@@ -74,7 +74,6 @@ pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(
   claim : ClientEffectDispatchClaim,
   dispatch : @effect.EffectLedgerEntry,
   saved : @publication.EffectFileOperationReceipt,
-  body : Bytes,
   before_encode : (Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -92,6 +91,7 @@ pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(
     head.cid == dispatch.cid else {
     return Err(InvalidEffectDispatch)
   }
+  let body = saved.replacement_bytes()
   guard body.length() <= CLIENT_EFFECT_SAVED_RESPONSE_BYTES &&
     before_encode(
       body.length() + 2 * bounds.max_wire_bytes,
@@ -101,60 +101,32 @@ pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(
     is Ok(_) else {
     return Err(EffectDispatchCapacity)
   }
-  let metadata = @publication.effect_file_operation_receipt_wire(saved)
-  guard @publication.admit_saved_effect_file_operation_receipt(
-      metadata,
-      body,
-      CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
-      bounds.max_wire_bytes,
-      bounds.max_nodes,
-      bounds.max_depth,
-    )
-    is Ok(response) &&
-    original.matches_direct_file_response(self.run, dispatch, response) &&
-    @publication.issue_effect_row_outcome_receipt_from_file(
-      preview,
-      member_index,
-      row_index,
-      dispatch.cid,
-      response,
-      bounds.max_wire_bytes,
-      bounds.max_nodes,
-      bounds.max_depth,
-    )
-    is Ok(receipt) else {
-    return Err(InvalidEffectDispatch)
-  }
-  let wire = @publication.publication_contract_json(receipt)
   let ledger = client_effect_ledger_wire_limits()
-  guard @effect.issue_effect_row_receipt_terminal_entry_from_file(
+  guard @effect.issue_effect_row_receipt_and_terminal_entry(
       preview,
       member_index,
       row_index,
       client_request_logical_scope(self.run.request),
       claim.locator,
       claim.key,
-      dispatch.canonical_request_cid,
       head,
       self.entries.filter(entry => {
         entry.logical_item_locator_cid == claim.locator.cid
       }),
-      dispatch.cid,
-      response,
-      wire,
-      bounds.max_wire_bytes,
-      bounds.max_nodes,
-      bounds.max_depth,
-      ledger_limits=Some(
-        (ledger.max_wire_bytes, ledger.max_nodes, ledger.max_depth),
-      ),
+      dispatch,
+      FileOutcome(saved),
+      (bounds.max_wire_bytes, bounds.max_nodes, bounds.max_depth),
+      (ledger.max_wire_bytes, ledger.max_nodes, ledger.max_depth),
     )
-    is Ok(terminal) &&
+    is Ok((receipt, terminal)) &&
     terminal.state is @effect.Applied &&
     terminal.outcome_receipt_cid is Some(receipt_cid) else {
     return Err(InvalidEffectDispatch)
   }
-  let metadata = @utf8.encode(metadata)
+  let metadata = @utf8.encode(
+    @publication.effect_file_operation_receipt_wire(saved),
+  )
+  let wire = @publication.publication_contract_json(receipt)
   let suffix = self.suffix +
     client_effect_response_witness_fragment(dispatch.cid, @sha.hex(metadata)) +
     client_effect_receipt_witness_fragment(terminal.cid, receipt_cid)

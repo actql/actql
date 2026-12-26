@@ -37,7 +37,7 @@ pub struct EffectFileOperation {
 /// establish a replacement ACK; this pure constructor cannot do so.
 struct EffectFileReplacementEvidence {
   physical_sha256 : String
-  byte_count : Int32
+  replacement : Bytes
   device : String
   inode : String
 }
@@ -48,6 +48,12 @@ pub struct EffectFileOperationReceipt {
   evidence : EffectFileReplacementEvidence
   contract : PublicationContract
   typed_outcome_wire : String
+}
+
+///|
+/// Borrow the same bytes that supplied the retained replacement digest.
+pub fn EffectFileOperationReceipt::replacement_bytes(self : Self) -> Bytes {
+  self.evidence.replacement
 }
 
 ///|
@@ -310,12 +316,7 @@ pub fn admit_effect_file_replacement_evidence(
     generation_size != replacement.length().to_int64() {
     return Err(ForeignResponse)
   }
-  Ok({
-    physical_sha256: @sha.hex(replacement),
-    byte_count: replacement.length(),
-    device,
-    inode,
-  })
+  Ok({ physical_sha256: @sha.hex(replacement), replacement, device, inode, })
 }
 
 ///|
@@ -387,12 +388,16 @@ pub fn prepare_effect_file_operation_receipt(
       local_operation_text(writer, "target_version_cid", version)
     }
     @encode.key(writer, "replacement_byte_count")
-    @encode.number_value(writer, evidence.byte_count.to_double())
+    @encode.number_value(writer, evidence.replacement.length().to_double())
     @encode.key(writer, "replacement_generation")
     @encode.begin_object(writer)
     local_operation_text(writer, "device", evidence.device)
     local_operation_text(writer, "inode", evidence.inode)
-    local_operation_text(writer, "size", evidence.byte_count.to_string())
+    local_operation_text(
+      writer,
+      "size",
+      evidence.replacement.length().to_string(),
+    )
     @encode.end_object(writer)
     @encode.key(writer, "typed_outcome")
     @json.emit_value(outcome, writer)
@@ -651,7 +656,8 @@ pub fn admit_saved_effect_file_operation_receipt(
   }
   let count_matches = match
     @json.object_field(value, "replacement_byte_count") {
-    Some(@json.Number(count)) => count == evidence.byte_count.to_double()
+    Some(@json.Number(count)) =>
+      count == evidence.replacement.length().to_double()
     _ => false
   }
   let outcome_cid = @json.cid_value(

@@ -297,7 +297,7 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
     Ok(response) => response
     Err(issue) => return Err(issue)
   }
-  let body = ack.replacement()
+  let body = response.replacement_bytes()
   let metadata = @utf8.encode(
     @publication.effect_file_operation_receipt_wire(response),
   )

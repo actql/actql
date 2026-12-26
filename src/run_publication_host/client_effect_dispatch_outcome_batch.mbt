@@ -500,8 +500,7 @@ fn[E] prepare_effect_ledger_outcomes(
         head,
         entries,
         original,
-        response,
-        outcome.outcome_wire,
+        HttpOutcome(response, outcome.outcome_wire),
         (limits.max_wire_bytes, limits.max_nodes, limits.max_depth),
         (ledger.max_wire_bytes, ledger.max_nodes, ledger.max_depth),
       )
