@@ -4,6 +4,9 @@ pkgtype(kind: "foreign_library")
 
 import {
   "actql/actql/check_environment" @environment,
+  "actql/actql/client_local_host",
+  "actql/actql/client_row_source_host" @row_host,
+  "actql/actql/connectors/gcs/catalog" @gcs_catalog,
   "actql/actql/value_admission" @admitted,
   "actql/actql/decode_core" @decode,
   "actql/actql/source_value" @source,

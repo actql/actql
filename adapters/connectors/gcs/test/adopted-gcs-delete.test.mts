@@ -11,7 +11,6 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {Client, Execution} from '@actql/sdk';
-import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
@@ -37,7 +36,7 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
     prefix: 'in/', mediaType: 'text/csv', siteProfilePath, accountConfigurationWire,
     limits: {...gcsFixtureReadLimits},
   };
-  const original = gcsSourceFixtureData(common, sourceProfile);
+  const original = gcsSourceFixtureData(sourceProfile);
   const declaration = withSource ? original.catalog : original.declared;
   const catalogCid = declaration.catalog_cid;
   const binding = checked(gcs.gcsObjectMutationBinding('delete', sourceProfile.bucket, sourceProfile.prefix,

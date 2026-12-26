@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
 import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
 
-type Runtime = Readonly<{clientProgramGcsSourcePublicationData(profile: string): string | undefined}>;
+type Runtime = Readonly<{fixtureGcsSourcePublicationData(profile: string): string | undefined}>;
 type Catalog = Parameters<typeof declaredSourceFixtureEnvironment>[1] & {catalog_cid: string};
 type Declaration = Catalog & {views: readonly Readonly<{
   resource: string; source_ref: string; view_cid: string; carrier_schema_cid: string;
 }>[]};
 
-// Materialize the same authored Catalog and Mapping that the adopted Host
-// checks. The Host issues the actual Reference under its current Site.
-export function gcsSourceFixtureData(moon: Runtime, profile: object) {
-  const data = moon.clientProgramGcsSourcePublicationData(JSON.stringify(profile));
+export const gcsSourceFixtureRuntimeUrl = new URL(
+  '../../_build/js/release/build/connectors/gcs/fixtures/object_source_node/object_source_node.js',
+  import.meta.url,
+);
+const moon: Runtime = await import(gcsSourceFixtureRuntimeUrl.href);
+
+// Materialize the authored Catalog and Mapping that the adopted Host checks.
+export function gcsSourceFixtureData(profile: object) {
+  const data = moon.fixtureGcsSourcePublicationData(JSON.stringify(profile));
   assert(typeof data === 'string', 'GCS adoption publication data unavailable');
   const {declaration, publication, mapping} = JSON.parse(data) as {
     declaration: string; publication: string; mapping: string;

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {canonicalJson} from '@actql/sdk/host-port';
 import {sourceFixtureLookupPolicy} from './declared-source-environment.mjs';
 import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
@@ -10,8 +9,6 @@ import {gcsContentFixturePageBytes as pageBytes, type checkGcsAcceptanceEnvironm
   from '../gcs-files-content-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 
-type SourceRuntime = Parameters<typeof gcsSourceFixtureData>[0];
-
 export async function adoptPackedGcsFixture({application, root, entrance, manifest, privateKey}: {
   application: string; root: string; entrance: 'Local' | 'HTTPS';
   manifest: ReturnType<typeof checkGcsAcceptanceEnvironment>; privateKey: string | Uint8Array;
@@ -19,9 +16,6 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
   assert.ok(manifest.expectedObjects.length <= 3 &&
     manifest.expectedObjects.every(object => object.sizeBytes <= pageBytes));
   const installed = await realpath(join(application, 'node_modules/@actql/local-node'));
-  const runtimeUrl = pathToFileURL(join(installed,
-    '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'));
-  const moon: SourceRuntime = await import(runtimeUrl.href);
   const privateKeyPath = join(root, 'site-key.pem');
   const siteProfilePath = join(root, 'installed-site.json');
   const site = {version: 'actql-installed-gcs-site/0.1',
@@ -39,7 +33,7 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
         resource: {any_of: ['contents', 'files']}, operation: {any_of: ['read']}}]}),
     limits: {...gcsFixtureReadLimits,
       maxResponseBytes: Math.min(pageBytes, manifest.limits.maxObjectBytes), perPage: 1}};
-  const publication = gcsSourceFixtureData(moon, profile);
+  const publication = gcsSourceFixtureData(profile);
   const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
     sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
     schemaContractCid: view.carrier_schema_cid}));

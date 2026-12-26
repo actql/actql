@@ -8,10 +8,10 @@ import type {AddressInfo} from 'node:net';
 import {isAbsolute, join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect as connectLocal} from '@actql/node';
 import {sourceFixtureLookupPolicy} from './fixtures/declared-source-environment.mjs';
-import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from './fixtures/gcs-source-environment.mjs';
+import {gcsSourceFixtureData, gcsSourceFixtureEnvironment, gcsSourceFixtureRuntimeUrl}
+  from './fixtures/gcs-source-environment.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote, type CheckOutcome, type Client, type DynamicRow, type Execution, type RunReference} from '../packages/sdk/index.mjs';
@@ -46,7 +46,6 @@ type ContentEvidence = {
     truncated: boolean; issuer_evidence: {issuer_kind: string}};
 };
 
-const runtimeUrl = new URL('../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const configurationPath = process.argv[2];
 assert.ok(isAbsolute(configurationPath ?? ''), 'Explicit absolute authorized environment manifest required');
@@ -55,7 +54,7 @@ assert.ok(configuration.expectedObjects.length <= 3 &&
   configuration.expectedObjects.every(object => object.sizeBytes <= pageBytes),
 'This finite acceptance profile supports at most three objects of at most 8192 bytes');
 const source = checkoutState(repository);
-const runtimeSha256 = createHash('sha256').update(await readFile(runtimeUrl)).digest('hex');
+const runtimeSha256 = createHash('sha256').update(await readFile(gcsSourceFixtureRuntimeUrl)).digest('hex');
 const evidence = createCommandEvidence({scratch: join(repository, '..', '.codex-scratch'),
   prefix: 'gcs-real-content-', revision: source.revision, cwd: repository});
 const scratch = {path: evidence.directory};
@@ -111,7 +110,7 @@ try {
         {any_of: [`gcs:${configuration.project}/${configuration.bucket}`]}, ['read']),
       limits: {...gcsFixtureReadLimits,
       maxResponseBytes: Math.min(pageBytes, configuration.limits.maxObjectBytes), perPage: 1}};
-    const publication = gcsSourceFixtureData(moon, profile);
+    const publication = gcsSourceFixtureData(profile);
     const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
       sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
       schemaContractCid: view.carrier_schema_cid}));

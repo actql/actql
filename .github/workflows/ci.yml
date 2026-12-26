@@ -2062,7 +2062,9 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
           ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'
-        run: node --test --test-name-pattern='LIST_FILES|GCS Named Result|GCS keyed Content' adapters/connectors/gcs/test/gcs-installed-source.test.mjs
+        run: |
+          node scripts/stage-node-runtime.mjs connectors/gcs/fixtures/object_source_node
+          node --test --test-name-pattern='LIST_FILES|GCS Named Result|GCS keyed Content' adapters/connectors/gcs/test/gcs-installed-source.test.mjs
       - name: Test pinned AI SDK provider contracts with GC
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2748,7 +2750,7 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |
-          node scripts/stage-node-runtime.mjs connectors/gcs/host_node
+          node scripts/stage-node-runtime.mjs connectors/gcs/host_node connectors/gcs/fixtures/object_source_node
           node --test --test-concurrency=1 adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.

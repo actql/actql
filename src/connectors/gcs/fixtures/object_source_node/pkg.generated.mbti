@@ -4,6 +4,8 @@ package "actql/actql/connectors/gcs/fixtures/object_source_node"
 // Values
 pub fn fixture_gcs_object_data_wire(String, String) -> Result[String, String]
 
+pub fn fixture_gcs_source_publication_data(String) -> String?
+
 // Errors
 
 // Types and methods

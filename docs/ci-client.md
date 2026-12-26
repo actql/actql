@@ -280,6 +280,8 @@ Harness tests or a passing subset do not establish the release latency gate.
 
 ## Explicit real GCS Content diagnostic
 
+Prepare the authored GCS adoption fixture with
+`node scripts/stage-node-runtime.mjs connectors/gcs/fixtures/object_source_node`.
 `node scripts/test-gcs-files-content.mjs /absolute/authorized-environment.json`
 uses the standard installed GCS Source through public Local and HTTPS Clients.
 Both entrances use the Native Local adopter and reopen the adopted directory
@@ -330,7 +332,8 @@ the same explicit source-built limitation above.
 
 ### Packed real GCS Content campaign
 
-With a clean source revision and its normal five-package producer, set
+With a clean source revision and its normal five-package producer, prepare the
+same authored adoption fixture and set
 `ACTQL_TEST_NATIVE_LOCAL_CLI` to the matching staged Native Local executable
 used to adopt the two Site configurations. Then run
 `node scripts/test-packed-gcs-content.mjs /absolute/authorized-environment.json`.
@@ -339,9 +342,9 @@ to reuse the packages. Stale source, changed tarballs and dirty build inputs
 remain refusals; no prepack or artifact checks are bypassed.
 
 The external application uses installed public Local/HTTPS Client, runtime and
-SDK entrances. Trusted installation bootstrap also loads the actual installed
-GCS declaration asset, recording its digest and generating aliases through its
-existing owner. It does not invent Catalog CIDs. Only four authored fixture/helper
+SDK entrances. The checkout fixture projects the authored GCS Catalog and
+aliases through the existing declaration owner. The Native adopter checks
+those declarations against the installed Host. Only four authored fixture/helper
 modules are bundled. Copied product source, compiled checkout runtime, source
 overlays and undisclosed imports are forbidden. Fixture digests and the bundle digest are recorded
 separately from all five actual tarball digests.

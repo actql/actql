@@ -57,3 +57,34 @@ pub fn project_row_declaration(
     local_file_store: None,
   })
 }
+
+///|
+/// Project the same admitted declaration and its evidence members for a source fixture.
+pub fn row_declaration_original_json(declaration : RowDeclaration) -> String {
+  let (schemas, capabilities) = row_declaration_evidence_members(declaration) catch {
+    _ => return "null"
+  }
+  let views : Array[Json] = declaration.views.map(view => {
+    "resource": Json(view.resource),
+    "source_ref": Json(view.source_ref),
+    "view_cid": Json(view.view_cid),
+    "fields": Json(view.fields),
+    "carrier_schema_cid": Json(view.carrier_schema_cid),
+    "data_policy_cid": Json(view.data_policy_cid),
+  })
+  let json : Json = {
+    "connector_id": Json(declaration.connector_id),
+    "connector_registration": Json(declaration.connector_registration),
+    "connector_version": Json(declaration.connector_version),
+    "catalog": Json(declaration.catalog),
+    "catalog_cid": Json(declaration.catalog_cid),
+    "contracts": Json(declaration.contracts),
+    "views": Json::array(views),
+    "view_bodies": Json(declaration.view_bodies),
+    "manifest_entry": Json(declaration.manifest_entry),
+    "manifest_entry_cid": Json(declaration.manifest_entry_cid),
+    "evidence_schemas": Json(schemas),
+    "evidence_capabilities": Json(capabilities),
+  }
+  json.stringify()
+}

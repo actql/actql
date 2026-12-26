@@ -9,7 +9,6 @@ import type {IncomingMessage, RequestListener} from 'node:http';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
-import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
@@ -77,7 +76,7 @@ async function fixture(t: TestContext, {token, largeListing = false, prefix = 't
     limits: {...gcsFixtureReadLimits, maxRows: largeListing ? 64 : 3, perPage: maxPageItems,
       maxResponseBytes: largeListing ? 32768 : 8192, maxTotalResponseBytes: largeListing ? 65536 : 32768,
       maxNodes: largeListing ? 4096 : 512}};
-  const publication = gcsSourceFixtureData(moon, profile);
+  const publication = gcsSourceFixtureData(profile);
   const queryAliases = publication.declared.views.map(view => ({name: `docs.${view.resource}`,
     sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
     schemaContractCid: view.carrier_schema_cid}));

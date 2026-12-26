@@ -87,3 +87,43 @@ pub fn fixture_gcs_object_data_wire(
     _ => Err("FixtureObjectWire")
   }
 }
+
+///|
+/// Project authored publication data for adoption fixtures. This does not open
+/// a Site or return an installation, ResourceRef or credential.
+#export_name("fixtureGcsSourcePublicationData")
+pub fn fixture_gcs_source_publication_data(profile_wire : String) -> String? {
+  guard @source.parse_json(profile_wire, {
+      max_input_bytes: 65536,
+      max_nodes: 8192,
+      max_depth: 32,
+    })
+    is Ok(parsed) &&
+    @decode.admit(parsed, {
+      max_nodes: 8192,
+      max_depth: 32,
+      max_string_bytes: 65536,
+      max_total_string_bytes: 65536,
+    })
+    is Ok(cursor) else {
+    return None
+  }
+  let profile = @client_local_host.installed_http_source_profile(
+    cursor,
+    origin_units=@gcs_catalog.gcs_source_origin.length(),
+  )
+  let fund = (_, _) => true
+  guard @gcs_catalog.prepare_gcs_source_catalog(profile, fund)
+    is Ok((source, _)) &&
+    source.upload_publication_data(fund) is Some((publication, mapping)) else {
+    return None
+  }
+  let data : Json = {
+    "declaration": Json(
+      @row_host.row_declaration_original_json(source.declaration),
+    ),
+    "publication": Json(publication),
+    "mapping": Json(mapping),
+  }
+  Some(data.stringify())
+}
