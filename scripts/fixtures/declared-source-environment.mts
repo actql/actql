@@ -30,6 +30,14 @@ function fixtureWire(body: FixtureEnvironment) {
   return {wire: encode({...body, evidence_bundle_cid: evidenceCid}), evidenceCid};
 }
 
+export function sourceFixtureLookupPolicy(baseWire: string, lookupExecution: object): string {
+  const {evidence_bundle_cid: ignored, ...body} = JSON.parse(baseWire) as FixtureEnvironment & {
+    host_policy_profile: object;
+  };
+  body.host_policy_profile = {...body.host_policy_profile, lookup_execution: lookupExecution};
+  return fixtureWire(body).wire;
+}
+
 // Assemble authored fixture data. The actual adopted Host validates this wire.
 export function declaredSourceFixtureEnvironment(baseWire: string, declaration: FixtureSourceDeclaration,
   mappings: readonly string[] = []) {

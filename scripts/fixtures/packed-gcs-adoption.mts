@@ -3,15 +3,14 @@ import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {canonicalJson} from '@actql/sdk/host-port';
-import {selectInstalledHostEnvironment} from '../../adapters/host-node/installed-host-policy.mjs';
+import {sourceFixtureLookupPolicy} from './declared-source-environment.mjs';
 import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from './gcs-source-environment.mjs';
 import {gcsFixtureReadLimits} from '../../adapters/connectors/gcs/test/gcs-source-declaration.fixture.mjs';
 import {gcsContentFixturePageBytes as pageBytes, type checkGcsAcceptanceEnvironment}
   from '../gcs-files-content-environment.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 
-type SourceRuntime = Parameters<typeof gcsSourceFixtureData>[0] &
-  Parameters<typeof selectInstalledHostEnvironment>[0];
+type SourceRuntime = Parameters<typeof gcsSourceFixtureData>[0];
 
 export async function adoptPackedGcsFixture({application, root, entrance, manifest, privateKey}: {
   application: string; root: string; entrance: 'Local' | 'HTTPS';
@@ -52,7 +51,7 @@ export async function adoptPackedGcsFixture({application, root, entrance, manife
     writeFile(sourceProfilePath, JSON.stringify(original), {flag: 'wx', mode: 0o600}),
   ]);
   const base = await readFile(join(installed, 'spec/local-check-environment.json'), 'utf8');
-  const baseEnvironmentWire = selectInstalledHostEnvironment(moon, base.trimEnd(), undefined, {
+  const baseEnvironmentWire = sourceFixtureLookupPolicy(base, {
     version: 'actql-lookup-execution-policy/0.1',
     max_network_attempts_per_request: 3, max_request_bytes_per_attempt: 4096,
     max_total_request_bytes: 73728, max_total_response_bytes: 49152,

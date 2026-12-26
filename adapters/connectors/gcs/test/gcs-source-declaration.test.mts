@@ -5,8 +5,7 @@ import {inspect} from 'node:util';
 import {createHash} from 'node:crypto';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
-import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
+import {declaredSourceFixtureEnvironment, sourceFixtureLookupPolicy} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {gcsFixtureReadLimits, checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
 
 const objectFixture = await import(new URL(
@@ -217,7 +216,7 @@ test('the actual checker binds original resource/version lookup to public conten
     max_network_attempts_per_request: 3, max_request_bytes_per_attempt: 4096,
     max_total_request_bytes: 73728, max_total_response_bytes: 49152,
     max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000};
-  const selectedBase = selectInstalledHostEnvironment(moon, baseWire.trimEnd(), undefined, policy);
+  const selectedBase = sourceFixtureLookupPolicy(baseWire, policy);
   const program = {version: 'actql/0.1', id: 'gcs-original-content-columns', stages: [{id: 's', inputs: {
     files: {connector: 'storage', resource: 'files', view: 'records',
       request: {paths: ['test/e\u0301/invoice.pdf'], glob: null}},

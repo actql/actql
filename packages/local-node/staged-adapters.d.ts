@@ -375,8 +375,6 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
 }
 
 declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.js' {
-  type RecordWrite = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').sendRawHubSpotRecordBatch>[0]['moon'];
-  type WriteObservation = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').projectHubSpotRecordWriteObservation>[0]['moon'];
   export function hubspotPrepareExecutionWriteBody(value: unknown, current: unknown, bytes: Uint8Array,
     max_properties: number, max_input_bytes: number, max_nodes: number, max_depth: number, max_fields: number,
     max_name_bytes: number, max_value_nodes: number, max_value_text_bytes: number, max_comparison_work: number,
@@ -404,11 +402,6 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
   export function hubspotPrepareRecordRead(catalog: unknown, targets: unknown, names: unknown, max_rows: number,
     max_properties: number, max_columns: number, max_request_bytes: number, max_request_nodes: number,
     max_request_depth: number): unknown;
-  export const hubspotRecheckRecordBatch: RecordWrite['hubspotRecheckRecordBatch'];
-  export const hubspotRecordBatchCount: RecordWrite['hubspotRecordBatchCount'];
-  export const hubspotRecordBatchEndpoint: RecordWrite['hubspotRecordBatchEndpoint'];
-  export const hubspotRecordBatchObjectType: RecordWrite['hubspotRecordBatchObjectType'];
-  export const hubspotRecordBatchBody: RecordWrite['hubspotRecordBatchBody'];
   export function hubspotPrepareRecordBatch(catalog: unknown, kind: number, key: string, inputs: unknown,
     max_rows: number, max_properties: number, max_trace_bytes: number, max_body_bytes: number, max_body_nodes:
     number, max_body_depth: number): unknown;
@@ -430,7 +423,6 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
     number, max_output_nodes: number, max_output_depth: number): unknown;
   export function hubspotRecordWriteResponseSha256(response: unknown): string;
   export function hubspotRecordWriteResponseRows(response: unknown): unknown;
-  export const hubspotProjectRecordWriteSuccess: WriteObservation['hubspotProjectRecordWriteSuccess'];
   export function hubspotRecheckWriteBody(body: unknown, current: unknown, max_properties: number): unknown;
   export function hubspotWriteBodyPropertyNames(body: unknown): string[];
   export function hubspotWriteBodyValueJson(body: unknown): string;

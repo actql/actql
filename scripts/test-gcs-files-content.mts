@@ -10,7 +10,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect as connectLocal} from '@actql/node';
-import {selectInstalledHostEnvironment} from '../adapters/host-node/installed-host-policy.mjs';
+import {sourceFixtureLookupPolicy} from './fixtures/declared-source-environment.mjs';
 import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from './fixtures/gcs-source-environment.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {adoptHttpsSiteForTest} from './fixtures/native-https-site-adoption.mjs';
@@ -133,8 +133,7 @@ try {
     let previousCertificates: string[] | undefined;
     try {
       const realization = 'row-source-acquired';
-      const base = selectInstalledHostEnvironment(moon, baseEnvironmentWire.trimEnd(), undefined,
-        hostLookupExecutionPolicy);
+      const base = sourceFixtureLookupPolicy(baseEnvironmentWire, hostLookupExecutionPolicy);
       const environment = gcsSourceFixtureEnvironment(base, publication).wire;
       const adoptedAccount = await adoptHttpsSiteForTest({directory,
         profile: {...profile, queryAliases}, site, environment, realization,

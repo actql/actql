@@ -21,7 +21,7 @@ import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from '../../../../scr
 import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
-import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
+import {sourceFixtureLookupPolicy} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 type Client = import('@actql/sdk').Client;
 type Host = Awaited<ReturnType<typeof import('@actql/local-node/http-host').openInstalledRemoteHttpHost>>;
@@ -164,8 +164,7 @@ async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture
     await host?.close();
     if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
   });
-  const base = lookup ? selectInstalledHostEnvironment(moon,
-    baseEnvironmentWire.trimEnd(), undefined, lookupPolicy)
+  const base = lookup ? sourceFixtureLookupPolicy(baseEnvironmentWire, lookupPolicy)
     : baseEnvironmentWire;
   const environment = gcsSourceFixtureEnvironment(base, value.publication).wire;
   const realization = 'row-source-acquired';
