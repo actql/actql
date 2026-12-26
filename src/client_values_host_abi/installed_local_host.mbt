@@ -1522,7 +1522,9 @@ fn InstalledLocalRuntime::installed_profile(
   workspace : String,
   epoch : @installed_host.NativeClientSubmissionEpoch?,
 ) -> Result[String, @installed_host.NativeLocalAdoptionIssue] {
-  guard @client.installed_client_profile(remote, scope, workspace, true)
+  guard self.journal is Some(journal) &&
+    journal.journal_durability() is Some(durability) &&
+    @client.installed_client_profile(remote, scope, workspace, true, durability)
     is Object(fields) else {
     return Err(Encoding)
   }

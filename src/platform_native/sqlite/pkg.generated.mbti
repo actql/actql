@@ -63,6 +63,7 @@ pub fn Database::inspection_status(Self) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_read_evidence_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_client_run_definition_schema(Self, Int64) -> Result[Unit, NativeSqliteIssue]
 pub fn Database::install_legacy_submitted_name_schema(Self) -> Bool
+pub fn Database::journal_durability(Self) -> @run_publication_host.ClientJournalDurability
 pub fn Database::legacy_sqlite_original(Self) -> @legacy_handle.LegacyDatabase?
 pub fn Database::lookup_claim_ordinal(Self, String, String) -> Result[Int64?, NativeSqliteIssue]
 pub fn Database::managed_store_operation(Self, @operation_ports.ManagedStorePorts) -> Result[NativeStoreOperationOriginal, NativeSqliteIssue]
@@ -187,6 +188,7 @@ pub(all) struct NativeJournalValue {
 }
 
 pub(all) struct NativeLocalJournalConnection {
+  durability : @run_publication_host.ClientJournalDurability
   close : () -> Result[Unit, NativeSqliteIssue]
   catalog_initialize : () -> Result[Unit, NativeSqliteIssue]
   catalog_read : () -> Result[Int64, NativeSqliteIssue]

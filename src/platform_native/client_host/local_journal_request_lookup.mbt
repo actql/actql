@@ -103,7 +103,9 @@ pub fn NativeLocalJournalCapture::lookup_installed_request_in_original_read(
             let answer : Json = {
               "kind": "found",
               "requestId": request_id,
-              "durability": "durable",
+              "durability": Json::string(
+                host.database.journal_durability().wire(),
+              ),
               "lookupExpiresAt": expires_at,
               "ref": {
                 "namespaceId": namespace_id,
@@ -192,7 +194,12 @@ fn NativeClientRunJournal::lookup_original_request_deadline_locked(
             @env.now().reinterpret_as_int64(),
           )
           is Some(at) &&
-          saved.record.held_request(at, saved.cancelled, lookup_id=request_id)
+          saved.record.held_request(
+            at,
+            saved.cancelled,
+            lookup_id=request_id,
+            durability=self.database.journal_durability(),
+          )
           is Some(held) else {
           return Err(CustodyLost)
         }

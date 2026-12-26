@@ -671,24 +671,32 @@ async fn[Output, Work, Failure] NativeLocalJournalCapture::prepare_original_loca
       compiled_selection,
       compiled_ports,
       (compiled, retention, at, reviewer) => {
-        ports
-        .authoring_evidence(prepared)
-        .bind(authoring => {
-          (ports.open_store)().bind(pair => {
-            self
-            .hold_run_preparation(
-              policy,
-              compiled_selection,
-              compiled,
-              retention,
-              authoring,
-              at,
-              reviewer,
-              pair.1,
-            )
-            .map_err(issue => (compiled_ports.refuse)(Acceptance(issue)))
-          })
-        })
+        with_durable_preparation_hold(
+          self.journal_durability(),
+          () => {
+            (compiled_ports.refuse)(Acceptance(Journal(AuthorizationDenied)))
+          },
+          () => {
+            ports
+            .authoring_evidence(prepared)
+            .bind(authoring => {
+              (ports.open_store)().bind(pair => {
+                self
+                .hold_run_preparation(
+                  policy,
+                  compiled_selection,
+                  compiled,
+                  retention,
+                  authoring,
+                  at,
+                  reviewer,
+                  pair.1,
+                )
+                .map_err(issue => (compiled_ports.refuse)(Acceptance(issue)))
+              })
+            })
+          },
+        )
       },
       resident is Some(_) || resident_model_source,
       file~,

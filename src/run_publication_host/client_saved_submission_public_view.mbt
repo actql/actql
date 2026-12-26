@@ -44,7 +44,7 @@ fn client_saved_run_admission_wire(
   guard @publication.run_definition_namespace(definition) is Some(namespace_id) else {
     return Err(CustodyLost)
   }
-  client_durable_run_admission(
+  client_run_admission(
     namespace_id,
     client_request_authority_scope_cid(request),
     @publication.publication_contract_identity(definition),
@@ -53,11 +53,28 @@ fn client_saved_run_admission_wire(
 }
 
 ///|
-pub fn client_durable_run_admission(
+/// Selected by the original Journal connection. This is a property of the
+/// storage that accepted the Run, independent of any SDK request preference.
+pub(all) enum ClientJournalDurability {
+  Durable
+  Volatile
+}
+
+///|
+pub fn ClientJournalDurability::wire(self : Self) -> String {
+  match self {
+    Durable => "durable"
+    Volatile => "volatile"
+  }
+}
+
+///|
+pub fn client_run_admission(
   namespace_id : String,
   scope : String,
   definition_cid : String,
   revision : Int64,
+  durability~ : ClientJournalDurability = Durable,
 ) -> Result[Json, ClientSavedSubmissionViewIssue] {
   // The public JSON value domain must carry the exact journal revision.
   guard revision >= 0L && revision <= 9007199254740991L else {
@@ -80,7 +97,7 @@ pub fn client_durable_run_admission(
       "authorityScopeCid": scope,
       "runDefinitionCid": definition_cid,
     },
-    "durability": "durable",
+    "durability": Json::string(durability.wire()),
     "revision": Json::number(revision.to_double(), repr=revision.to_string()),
   })
 }

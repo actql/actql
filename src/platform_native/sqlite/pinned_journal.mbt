@@ -17,6 +17,16 @@ pub fn Database::legacy_sqlite_original(
 }
 
 ///|
+pub fn Database::journal_durability(
+  self : Database,
+) -> @host.ClientJournalDurability {
+  match self {
+    Legacy(_) => Durable
+    Pinned(journal) => journal.connection.durability
+  }
+}
+
+///|
 priv struct PinnedJournal {
   connection : NativeLocalJournalConnection
   max_body_bytes : Int64

@@ -1,4 +1,16 @@
 ///|
+/// WireHeld promises durable recovery. Refuse before opening the Store or
+/// entering the Write that seals the original Preparing attempt.
+fn[E] with_durable_preparation_hold(
+  durability : @host.ClientJournalDurability?,
+  refuse : () -> E,
+  save : () -> Result[Unit, E],
+) -> Result[Unit, E] {
+  guard durability is Some(Durable) else { return Err(refuse()) }
+  save()
+}
+
+///|
 /// Seal a pre-Run gate only over the saved Preparing attempt. Compilation
 /// has supplied the PreparedInvocation, but it has issued no Run definition.
 fn NativeLocalJournalCapture::hold_run_preparation(

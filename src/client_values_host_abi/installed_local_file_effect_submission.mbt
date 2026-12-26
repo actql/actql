@@ -397,6 +397,7 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     guard origin is SubmittedEffect(submitted, _) else {
       return installed_local_ready_outcome(
+        journal,
         admitted,
         reference,
         input.intent(),
@@ -405,6 +406,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       ).map(reply => reply.stringify())
     }
     installed_local_ready_reply(
+      journal,
       admitted,
       submitted,
       input.intent(),

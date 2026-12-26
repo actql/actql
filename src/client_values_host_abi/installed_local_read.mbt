@@ -124,11 +124,18 @@ async fn attach_installed_original(
   owner.with_authorized_run(reference, decide, denied, owner => {
     let revision = Ref(0L)
     let select = () => {
-      owner.with_saved_run(reference, (_, _, selected, _) => Ok(selected), observe_revision=value => {
-        revision.val = value
-      })
+      owner.with_saved_run(
+        reference,
+        (journal, _, selected, _) => {
+          guard journal.journal_durability() is Some(durability) else {
+            return Err(Adoption(CustodyLost))
+          }
+          Ok((selected, durability))
+        },
+        observe_revision=value => revision.val = value,
+      )
     }
-    let selected = match select() {
+    let (selected, durability) = match select() {
       Ok(value) => value
       Err(issue) => return Err(denied(issue))
     }
@@ -137,7 +144,7 @@ async fn attach_installed_original(
       Ok(false) => ()
       Err(issue) => return Err(denied(issue))
     }
-    reference.attach_reply(revision.val).map_err(denied)
+    reference.attach_reply(revision.val, durability).map_err(denied)
   })
 }
 
@@ -145,12 +152,14 @@ async fn attach_installed_original(
 fn InstalledLocalRunRef::attach_reply(
   self : Self,
   revision : Int64,
+  durability : @host.ClientJournalDurability,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  @host.client_durable_run_admission(
+  @host.client_run_admission(
     self.namespace_id,
     self.scope,
     self.definition_cid,
     revision,
+    durability~,
   )
   .map(value => value.stringify())
   .map_err(_ => Adoption(CustodyLost))

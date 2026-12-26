@@ -297,6 +297,7 @@ fn installed_local_submission_lookup_issue(
 
 ///|
 fn installed_local_submission_lookup_projection(
+  journal : @installed_host.NativeLocalJournalCapture,
   ref_json : Json,
   observed : @installed_host.NativeClientSubmittedIntentLookup,
   namespace_id : String,
@@ -313,6 +314,7 @@ fn installed_local_submission_lookup_projection(
     })
   }
   installed_local_recorded_submission_projection(
+    journal,
     ref_json,
     record,
     namespace_id,
@@ -323,6 +325,7 @@ fn installed_local_submission_lookup_projection(
 
 ///|
 fn installed_local_recorded_submission_projection(
+  journal : @installed_host.NativeLocalJournalCapture,
   ref_json : Json,
   record : @installed_host.NativeClientSubmittedIntentRecord,
   namespace_id : String,
@@ -341,6 +344,7 @@ fn installed_local_recorded_submission_projection(
       // The Native Submission reader has already validated this stored
       // admission and its original Run in the selected Journal.
       installed_local_ready_outcome(
+        journal,
         admission,
         @installed_host.native_client_submitted_intent_reference(record),
         intent,
@@ -348,7 +352,7 @@ fn installed_local_recorded_submission_projection(
         scope,
       ).map_err(_ => "ClientHostFailure")
     }
-    HeldPreparation => installed_local_held_outcome(ref_json, record)
+    HeldPreparation => installed_local_held_outcome(journal, ref_json, record)
     AwaitingAdmission =>
       Ok({
         "kind": "preparing",
@@ -552,6 +556,7 @@ async fn lookup_installed_submission(
           .map_err(installed_local_submission_lookup_issue)
           .bind(observed => {
             installed_local_submission_lookup_projection(
+              journal,
               ref_json,
               observed,
               installation.namespace_id,
@@ -622,6 +627,7 @@ fn installed_local_named_existing_reply(
         _ => return Err(InvalidInput)
       }
       installed_local_recorded_submission_projection(
+        journal,
         reference,
         record,
         installation.namespace_id,

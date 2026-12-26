@@ -293,3 +293,20 @@ test "prepared read refuses a missing pair and retires inactive routing without 
   assert_true(library.close_checked() is Err(Physical(_)))
   capture.crypto.close_checked().unwrap()
 }
+
+///|
+test "a volatile or returned Journal never enters the durable pre-Run hold Write" {
+  let writes = Ref(0)
+  let save = () => {
+    writes.val += 1
+    Ok(())
+  }
+  let hold = storage => {
+    with_durable_preparation_hold(storage, () => "refused", save)
+  }
+  assert_eq(hold(Some(Volatile)), Err("refused"))
+  assert_eq(hold(None), Err("refused"))
+  assert_eq(writes.val, 0)
+  hold(Some(Durable)).unwrap()
+  assert_eq(writes.val, 1)
+}

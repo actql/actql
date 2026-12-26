@@ -6,6 +6,7 @@ pub fn installed_client_profile(
   scope_ref : String,
   workspace : String,
   debug_operations : Bool,
+  durability : @publication_host.ClientJournalDurability,
 ) -> Json {
   let mode = if remote { "remote" } else { "local" }
   let capabilities = [Json::string("result-jsonl")]
@@ -16,7 +17,7 @@ pub fn installed_client_profile(
     "version": Json::string("actql-client-host/0.1"),
     "mode": Json::string(mode),
     "owner": Json::string(mode),
-    "durability": Json::string("durable"),
+    "durability": Json::string(durability.wire()),
     "scopeRef": Json::string(scope_ref),
     "capabilities": Json::array(capabilities),
   }

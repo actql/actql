@@ -725,10 +725,12 @@ fn installed_local_request_preparation_scope_issue(
 
 ///|
 fn installed_local_held_outcome(
+  journal : @installed_host.NativeLocalJournalCapture,
   reference : Json,
   record : @installed_host.NativeClientSubmittedIntentRecord,
 ) -> Result[Json, String] {
-  guard record.held_request() is Some(held) else {
+  guard journal.journal_durability() is Some(durability) &&
+    record.held_request(durability~) is Some(held) else {
     return Err("ClientHostFailure")
   }
   Ok({
@@ -743,6 +745,7 @@ fn installed_local_held_outcome(
 
 ///|
 fn installed_local_held_reply(
+  journal : @installed_host.NativeLocalJournalCapture,
   record : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
   kind : String,
@@ -753,13 +756,14 @@ fn installed_local_held_reply(
     _ => return Err(InvalidInput)
   }
   // The same held projection is used at submit and on a cold lookup.
-  installed_local_held_outcome(reference, record)
+  installed_local_held_outcome(journal, reference, record)
   .map_err(_ => PublicationUnavailable)
   .map(outcome => installed_local_submit_reply(submitted, kind, outcome))
 }
 
 ///|
 fn installed_local_ready_reply(
+  journal : @installed_host.NativeLocalJournalCapture,
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   submitted : InstalledLocalSubmissionReference,
   intent : @host.ClientSubmittedIntent,
@@ -768,6 +772,7 @@ fn installed_local_ready_reply(
   kind : String,
 ) -> Result[String, InstalledLocalSubmissionIssue] {
   installed_local_ready_outcome(
+    journal,
     admitted,
     submitted.reference,
     intent,
@@ -928,6 +933,7 @@ fn installed_local_preparation_problem_reply(
 
 ///|
 fn installed_local_ready_outcome(
+  journal : @installed_host.NativeLocalJournalCapture,
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   submitted : @installed_host.NativeClientSubmissionReference,
   intent : @host.ClientSubmittedIntent,
@@ -943,7 +949,10 @@ fn installed_local_ready_outcome(
   let revision = @installed_host.native_client_submitted_run_admission_revision(
     admitted,
   )
-  @host.client_durable_run_admission(namespace_id, scope, run, revision)
+  guard journal.journal_durability() is Some(durability) else {
+    return Err(PublicationUnavailable)
+  }
+  @host.client_run_admission(namespace_id, scope, run, revision, durability~)
   .map(admission => {
     let reply : Json = {
       "kind": "ready",
@@ -1024,7 +1033,7 @@ fn installed_local_observe_accepted_reply(
       }
       match @installed_host.native_local_submission_record_phase(record) {
         HeldPreparation =>
-          installed_local_held_reply(record, submitted, kind).map(value => {
+          installed_local_held_reply(journal, record, submitted, kind).map(value => {
             Some(value)
           })
         PreparationRefused(_, _) =>
@@ -1034,7 +1043,7 @@ fn installed_local_observe_accepted_reply(
           )
         AlreadyAdmitted(admission) =>
           installed_local_ready_reply(
-            admission, submitted, intent, namespace_id, scope, kind,
+            journal, admission, submitted, intent, namespace_id, scope, kind,
           ).map(value => {
             retain_admission(admission)
             Some(value)
@@ -1220,10 +1229,11 @@ async fn InstalledLocalSubmission::run_computation(
       Ok(PrepareRun(record)) => record
       Ok(ExistingPreparation(record)) =>
         return installed_local_held_reply(
-          record, submitted, "already_satisfied",
+          journal, record, submitted, "already_satisfied",
         )
       Ok(ExistingRun(existing, reference, _)) =>
         return installed_local_ready_reply(
+          journal,
           existing,
           { ..submitted, reference, },
           input.intent(),
@@ -1666,6 +1676,7 @@ async fn InstalledLocalSubmission::run_computation(
           return Err(PublicationUnavailable)
         }
         installed_local_ready_reply(
+          journal,
           admitted,
           submitted,
           input.intent(),
@@ -2287,6 +2298,7 @@ async fn run_installed_local_submission(
                 _ => return Err(InvalidInput)
               }
               installed_local_recorded_submission_projection(
+                journal,
                 reference,
                 record,
                 installation.namespace_id,

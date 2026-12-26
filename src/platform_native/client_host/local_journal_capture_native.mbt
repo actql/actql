@@ -16,6 +16,16 @@ priv enum NativeLocalJournalCaptureOpening {
 }
 
 ///|
+pub fn NativeLocalJournalCapture::journal_durability(
+  self : Self,
+) -> @host.ClientJournalDurability? {
+  guard !self.closing && self.opening is JournalAcquired(host) else {
+    return None
+  }
+  Some(host.database.journal_durability())
+}
+
+///|
 priv struct NativeLocalAsyncRead {
   mut entry : NativeOriginalReadEntry
   mut prepared_binding : NativePreparedRunBinding?

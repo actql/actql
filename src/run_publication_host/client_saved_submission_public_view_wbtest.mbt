@@ -323,3 +323,18 @@ test "saved submission lookup masks problems without a diagnostic report" {
     ("ClientProgramNeedsInputs", "requirements"),
   )
 }
+
+///|
+test "volatile admission retains the reference and exact revision without changing durable originals" {
+  let admission = client_run_admission(
+    "scope",
+    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "sha256:7a12ebea352eee2a7d88bf6df5c5b6d7b56d6383f7e6e5fc9231fef79412fafc",
+    0L,
+    durability=Volatile,
+  ).unwrap()
+  assert_eq(
+    admission.stringify(),
+    saved_admission_public_wire.replace(old="durable", new="volatile"),
+  )
+}

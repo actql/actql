@@ -258,7 +258,10 @@ pub fn ClientPreparationCheckpoint::held_request(
   at : String,
   cancelled : Bool,
   lookup_id~ : String,
+  durability~ : ClientJournalDurability,
 ) -> Json? {
+  // A held request promises durable recovery before there is a Run.
+  guard durability is Durable else { return None }
   let gate = self.artifact.checkpoint
   guard self.admitted_definition is None &&
     gate.prepare_attempt_id() is Some(attempt) &&
@@ -268,7 +271,7 @@ pub fn ClientPreparationCheckpoint::held_request(
   }
   let fields : Map[String, Json] = {
     "kind": "held",
-    "durability": "durable",
+    "durability": Json::string(durability.wire()),
     "requestId": Json(lookup_id),
     "prepareAttemptId": Json(attempt),
     "lookupExpiresAt": Json(deadline),

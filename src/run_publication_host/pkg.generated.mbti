@@ -855,8 +855,6 @@ pub fn client_direct_result_root_row_contract_cid(ClientDirectResultRoot) -> Str
 
 pub fn client_direct_result_root_wire(ClientDirectResultRoot) -> String
 
-pub fn client_durable_run_admission(String, String, String, Int64) -> Result[@json.Json, ClientSavedSubmissionViewIssue]
-
 pub fn client_effect_acquired_catalog_bodies(ClientEffectAcquiredEvidence, Int32, Int32, Int32) -> Result[Array[(String, String, String)], ClientEffectAcquiredEvidenceIssue]
 
 pub fn client_effect_acquired_dependency_bodies(ClientEffectAcquiredEvidence) -> Array[(String, String)]
@@ -2350,6 +2348,8 @@ pub fn client_retained_task_route_producer_dispatch(ClientRetainedTaskRoute) -> 
 pub fn client_retained_task_route_receipt(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferDestinationReceipt
 
 pub fn client_retained_task_route_transfer(ClientRetainedTaskRoute) -> @remote_transfer.RemoteTransferRequest
+
+pub fn client_run_admission(String, String, String, Int64, durability? : ClientJournalDurability) -> Result[@json.Json, ClientSavedSubmissionViewIssue]
 
 pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String?, ClientRunExecutionDecisionIssue]
 
@@ -7152,6 +7152,12 @@ pub(all) enum ClientJournalDecodingIssue {
   CustodyLost
 }
 
+pub(all) enum ClientJournalDurability {
+  Durable
+  Volatile
+}
+pub fn ClientJournalDurability::wire(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientJournalEncodingIssue {
   Encoding
@@ -8641,7 +8647,7 @@ pub struct ClientPreparationCheckpoint {
 }
 pub fn ClientPreparationCheckpoint::answer(Self, @checkpoint_runtime.VerifiedResolution, String, Bool) -> Result[Self?, ClientCheckpointAnswerIssue]
 pub fn ClientPreparationCheckpoint::claim(Self, ClientPreparationMaterial, @checkpoint_runtime.VerifiedResolution, String, Int64, Int64) -> ClientPreparationLease?
-pub fn ClientPreparationCheckpoint::held_request(Self, String, Bool, lookup_id~ : String) -> @json.Json?
+pub fn ClientPreparationCheckpoint::held_request(Self, String, Bool, lookup_id~ : String, durability~ : ClientJournalDurability) -> @json.Json?
 pub fn ClientPreparationCheckpoint::held_submission(Self, ClientSubmissionReferenceRecord, ClientSubmittedIntent, String?, ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 pub fn ClientPreparationCheckpoint::id_key(Self) -> ClientJournalPhysicalKey
 pub fn ClientPreparationCheckpoint::matches_submission(Self, ClientSubmissionReferenceRecord, String?, Int64, (ClientRequestIdentity, String)?) -> Bool

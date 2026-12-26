@@ -1587,7 +1587,7 @@ pub enum NativeClientSubmittedIntentLookup {
 }
 
 type NativeClientSubmittedIntentRecord
-pub fn NativeClientSubmittedIntentRecord::held_request(Self) -> @json.Json?
+pub fn NativeClientSubmittedIntentRecord::held_request(Self, durability? : @run_publication_host.ClientJournalDurability) -> @json.Json?
 pub fn NativeClientSubmittedIntentRecord::recorded_initial_refusal(Self) -> Bool
 
 type NativeClientSubmittedPreparation
@@ -3359,6 +3359,7 @@ pub fn NativeLocalJournalCapture::install_file_site_placement(Self, NativeLocalF
 pub fn NativeLocalJournalCapture::installed_run_observation(Self) -> NativeInstalledRunObservation?
 pub fn NativeLocalJournalCapture::issue_configured_https_epoch_in_original_read(Self, String, Bytes, Double) -> Result[(String, NativeClientSubmissionEpoch), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::issue_epoch_in_original_read(Self, String, String, String, Double) -> Result[NativeClientSubmissionEpoch, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::journal_durability(Self) -> @run_publication_host.ClientJournalDurability?
 pub fn NativeLocalJournalCapture::lend_original_read_metadata(Self) -> NativeLocalReadMetadata?
 pub fn NativeLocalJournalCapture::local_resource_principal_in_original_read(Self) -> String?
 pub fn NativeLocalJournalCapture::local_submission_current_in_original_read(Self, String, String, String) -> Bool

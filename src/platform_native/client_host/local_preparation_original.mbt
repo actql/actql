@@ -47,7 +47,10 @@ fn NativeClientRunJournal::held_preparation_locked(
 }
 
 ///|
-pub fn NativeClientSubmittedIntentRecord::held_request(self : Self) -> Json? {
+pub fn NativeClientSubmittedIntentRecord::held_request(
+  self : Self,
+  durability~ : @host.ClientJournalDurability = Durable,
+) -> Json? {
   guard self.preparation_checkpoint is Some(record) &&
     self.preparation_checkpoint_cid == Some(record.artifact.checkpoint_cid) &&
     @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
@@ -60,6 +63,7 @@ pub fn NativeClientSubmittedIntentRecord::held_request(self : Self) -> Json? {
     at,
     self.cancelled_before_admission,
     lookup_id=self.reference.original.nonce,
+    durability~,
   )
 }
 

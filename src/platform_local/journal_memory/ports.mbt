@@ -1,6 +1,7 @@
 ///|
 fn Connection::ports(self : Connection) -> @sqlite.NativeLocalJournalConnection {
   {
+    durability: Volatile,
     close: () => self.close(),
     catalog_initialize: () => self.initialize_catalog(),
     catalog_read: () => {

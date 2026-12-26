@@ -630,6 +630,7 @@ fn InstalledLocalSubmission::original_model_execution(
             return Err(PublicationUnavailable)
           }
           installed_local_ready_reply(
+            journal,
             admitted,
             submitted,
             input.intent(),

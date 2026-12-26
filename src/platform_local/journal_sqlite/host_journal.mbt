@@ -88,6 +88,7 @@ fn open_selected_connection(
   .map(value => {
     let (database, initialize) = value
     let connection : @host_sqlite.NativeLocalJournalConnection = {
+      durability: Durable,
       close: () => database.close_checked().map_err(pinned_sqlite_issue),
       catalog_initialize: () => {
         database.initialize_combined_catalog().map_err(pinned_sqlite_issue)

@@ -11,12 +11,28 @@ fn exercise_registered_connections(
   for backend in [registration(), @journal_memory.registration()] {
     let (db, initialize) = (backend.connect)(path, Fresh, None).unwrap()
     assert_true(initialize)
+    assert_eq(
+      db.durability.wire(),
+      if backend.name == "memory" {
+        "volatile"
+      } else {
+        "durable"
+      },
+    )
     (db.transaction_step)(BeginImmediate).result.unwrap()
     (db.catalog_initialize)().unwrap()
     (db.transaction_step)(Commit).result.unwrap()
     (db.close)().unwrap()
     let (db, initialize) = (backend.connect)(path, Existing, None).unwrap()
     assert_false(initialize)
+    assert_eq(
+      db.durability.wire(),
+      if backend.name == "memory" {
+        "volatile"
+      } else {
+        "durable"
+      },
+    )
     exercise(db)
     (db.close)().unwrap()
   }

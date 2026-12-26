@@ -744,7 +744,7 @@ pub fn installed_capture_capacity_values(ClientInstalledCaptureCapacity) -> Arra
 
 pub fn installed_captured_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
-pub fn installed_client_profile(Bool, String, String, Bool) -> @json.Json
+pub fn installed_client_profile(Bool, String, String, Bool, @run_publication_host.ClientJournalDurability) -> @json.Json
 
 pub fn installed_debug_control_allowed(@execution_authorization.AdmittedAccountConfiguration, String, String, pause~ : Bool) -> Bool
 

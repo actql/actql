@@ -73,3 +73,19 @@ test('current submission checking refuses the previous outcome pin and absent ru
     assert.equal(validStoredSubmissionOutcome(response, submissionRef, intentCid), false);
   }
 });
+
+test('volatile Run admission is scoped to the connection and cannot be a stored durable reply', () => {
+  const selected: WireConnection = {mode: 'local', owner: 'local', consentRefs: [], runners: [], durability: 'volatile'};
+  const ready = {kind: 'ready', submissionRef, intentCid, admission: {
+    ref: {namespaceId: 'scope', authorityScopeCid: submissionRef.epoch.authorityScopeCid,
+      runDefinitionCid: 'sha256:' + 'e'.repeat(64)}, durability: 'volatile', revision: 1,
+  }};
+  assert.equal(validSubmissionOutcome(ready, selected, submissionRef, intentCid), true);
+  assert.equal(validSubmissionLookup(ready, selected, submissionRef), true);
+  assert.equal(validStoredSubmissionOutcome(ready, submissionRef, intentCid), false);
+  for (const connection of [{...selected, durability: 'durable'},
+    {...selected, mode: 'remote', owner: 'remote', durability: 'durable'}] as const) {
+    assert.equal(validSubmissionOutcome(ready, connection, submissionRef, intentCid), false);
+    assert.equal(validSubmissionLookup(ready, connection, submissionRef), false);
+  }
+});

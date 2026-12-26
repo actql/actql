@@ -29,6 +29,7 @@ test "memory adoption cannot initialize a missing or foreign original" {
     is Err(UnsupportedTarget),
   )
   let first = backend.open("root", true, 65536L).unwrap()
+  assert_true(first.journal_durability() is Volatile)
   first.begin_immediate().unwrap()
   first.initialize_local_journal_catalog().unwrap()
   first.rollback().unwrap()
@@ -43,10 +44,12 @@ test "memory adoption cannot initialize a missing or foreign original" {
   retry.close_checked().unwrap()
   let (existing, fresh) = backend.reopen_for_adoption("root", 65536L).unwrap()
   assert_false(fresh)
+  assert_true(existing.journal_durability() is Volatile)
   existing.begin_deferred().unwrap()
   assert_eq(existing.read_local_journal_catalog().unwrap(), 0L)
   existing.commit().unwrap()
   existing.close_checked().unwrap()
+  assert_true(existing.begin_deferred() is Err(DatabaseClosed))
   assert_true(memory_backend().open("root", false, 65536L) is Err(NotFound))
 }
 

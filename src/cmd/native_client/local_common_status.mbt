@@ -236,7 +236,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       guard selected.revision is Some(revision) else {
         stop("LocalOriginalRunUnavailable")
       }
-      let reply = @run_host.client_durable_run_admission(
+      let reply = @run_host.client_run_admission(
         selected.namespace_id,
         @run_host.client_request_authority_scope_cid(
           selected.original.request(),
