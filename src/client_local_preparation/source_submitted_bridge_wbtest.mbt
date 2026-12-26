@@ -87,9 +87,12 @@ test "submitted preparation request agrees with the original Source request" {
 }
 
 ///|
+let source_bridge_update_program = "SELECT 'original-id' AS id, 1 AS value |> RESULT out |> EFFECT UPDATE salesforce.Account ID id SET (Name = value)"
+
+///|
 test "source submitted bridge does not promote Effect computation into Pure preparation" {
   let env = source_bridge_effect_environment()
-  let text = "SELECT 'original-id' AS id, 1 AS value |> RESULT out |> EFFECT UPDATE salesforce.Account ID id SET (Name = value)"
+  let text = source_bridge_update_program
   let intent = source_computation_intent(text, format="aql")
   let outcome = prepare_local_source_computation(
     intent,
@@ -200,7 +203,7 @@ test "bound Check discloses UPDATE through the adopted Mapping CID" {
     environment,
     source_bridge_effect_publication(environment),
   ).unwrap()
-  let text = "SELECT 'original-id' AS id, 1 AS value |> RESULT out |> EFFECT UPDATE salesforce.Account ID id SET (Name = 1)"
+  let text = source_bridge_update_program
   let (lowered, _) = @publication.lower_prepared_published_query(
     publication,
     environment,
