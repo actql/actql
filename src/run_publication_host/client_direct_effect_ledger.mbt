@@ -322,15 +322,16 @@ fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
     Ok(locator.body) else {
     return Err(InvalidEffectDispatch)
   }
-  let archive = match
-    encode_client_checkpoint_locator(
+  let (archived_locator, archive_row) = match
+    prepare_client_checkpoint_archive(
+      locator,
       run.request,
       checkpoint,
       waiting_revision,
-      ArchivedCheckpointLocator(prior),
-      fund=Some((bytes, nodes, depth) => fund(bytes, nodes, depth, 0) is Ok(_)),
+      prior,
+      (bytes, nodes, depth) => fund(bytes, nodes, depth, 0) is Ok(_),
     ) {
-    Ok(body) => body
+    Ok(archive) => archive
     Err(CheckpointLocatorCapacityExceeded) => return Err(EffectDispatchCapacity)
     Err(InvalidCheckpointLocator) => return Err(InvalidEffectDispatch)
   }
@@ -342,7 +343,12 @@ fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
       run_observation_originals=observation,
       measure_construction=true,
       before_construction=Some((bytes, nodes, depth) => {
-        fund(bytes, nodes, depth, archive.length())
+        fund(
+          bytes,
+          nodes,
+          depth,
+          archived_locator.body.length() + archive_row.body.length(),
+        )
       }),
     ) {
     Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body
@@ -354,14 +360,8 @@ fn ClientDirectEffectPredecessor::stage_direct_effect_ledger(
     after_row, after, policy, binding, preview, continuation_cid, claims, fund,
   ).map(prepared => {
     let mutations = Array::from_iter(prepared.write.mutations.iter())
-    mutations.push({
-      target: {
-        namespace_name: "client_checkpoint_id_index",
-        key: locator.key,
-      },
-      expected_revision: Some(locator.revision),
-      body: archive,
-    })
+    mutations.push(archived_locator)
+    mutations.push(archive_row)
     {
       ..prepared,
       write: {

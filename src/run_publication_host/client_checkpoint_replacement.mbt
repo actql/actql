@@ -9,7 +9,7 @@ pub(all) enum ClientCheckpointReplacementIssue {
 
 ///|
 /// A candidate owns the original rows and the complete replacement plan.
-/// The previous Checkpoint's bytes are kept in its original ID row.
+/// The previous Checkpoint wire is kept by its original Run.
 pub struct ClientCheckpointReplacement {
   priv plan : ClientJournalPhysicalWritePlan
   priv lease_expires_ms : Int64
@@ -135,23 +135,19 @@ pub fn prepare_client_checkpoint_replacement(
   if !authorized {
     return Err(ReplacementLeaseEnded)
   }
-  let archive = match
-    encode_client_checkpoint_locator(
+  let (archived_locator, archive_row) = match
+    prepare_client_checkpoint_archive(
+      locator,
       run.request,
       previous.artifact,
       waiting_revision,
-      ArchivedCheckpointLocator(wire),
-      fund=Some(fund),
+      wire,
+      fund,
     ) {
-    Ok(body) => body
+    Ok(archive) => archive
     Err(CheckpointLocatorCapacityExceeded) =>
       return Err(ReplacementCapacityExceeded)
     Err(InvalidCheckpointLocator) => return Err(ReplacementOriginalChanged)
-  }
-  let archive_row : ClientJournalPhysicalMutation = {
-    target: { namespace_name: "client_checkpoint_id_index", key: locator.key, },
-    expected_revision: Some(locator.revision),
-    body: archive,
   }
   if target_capture is Some((capture, claims)) {
     guard (
@@ -214,6 +210,7 @@ pub fn prepare_client_checkpoint_replacement(
       }
       let plan = step.write_plan()
       let mutations = Array::from_iter(plan.mutations.iter())
+      mutations.push(archived_locator)
       mutations.push(archive_row)
       return Ok({
         plan: {
@@ -316,6 +313,7 @@ pub fn prepare_client_checkpoint_replacement(
     return Err(ReplacementOriginalChanged)
   }
   let mutations : Array[ClientJournalPhysicalMutation] = [
+    archived_locator,
     archive_row,
     {
       target: { namespace_name: "client_runs", key: before.key, },

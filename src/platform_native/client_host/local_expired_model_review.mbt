@@ -53,7 +53,24 @@ fn NativeLocalHostConnection::expire_answered_model_review(
           value
         }
         @host.PreparationCheckpointLocator(_) => return Err(CustodyLost)
-        @host.ArchivedCheckpointLocator(wire) => {
+        @host.ArchivedCheckpointLocator(_)
+        | @host.CheckpointArchiveReference(_) => {
+          let wire = match
+            @host.read_client_checkpoint_archive(
+              location,
+              (table, key) => {
+                client_journal_read(self.database, table, key, reads~)
+              },
+              (bytes, nodes, depth) => {
+                capture
+                .prepare_model_entry_construction(Some(bytes), nodes~, depth~)
+                .map_err(_ => CustodyLost)
+              },
+              CustodyLost,
+            ) {
+            Ok(wire) => wire
+            Err(issue) => return Err(issue)
+          }
           guard location.waiting_revision < original.revision &&
             capture.prepare_model_entry_construction(
               Some(wire.length() * 3),

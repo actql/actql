@@ -135,10 +135,16 @@ fn native_bootstrap() -> Array[Namespace] {
     namespace_row(
       "client_checkpoint_id_index",
       BothByRow(
-        "Active checkpoint ID locator used for cross-Run routing", "Archived locator written by replacement for the original Run",
+        "Checkpoint ID locator or Run archive reference for cross-Run routing", "Legacy inline archive read from an existing Journal",
       ),
       "SHA-256 hex of authority scope CID + NUL + Checkpoint ID",
       "Checkpoint locator writer",
+    ),
+    namespace_row(
+      "client_run_checkpoint_archives",
+      Run,
+      "Original request-scope CID, colon, and the exact Checkpoint locator key",
+      "Immutable original Checkpoint wire from the replacement Write",
     ),
     namespace_row(
       "client_run_id_index",

@@ -171,7 +171,7 @@ pub fn[E] read_client_pending_run_checkpoint(
   let revision = location.waiting_revision + (if cancelled { 1L } else { 0L })
   // A cancelled Model's ordered row remains owned by the waiting-exit Write
   // until physical stop. Authenticate it for pagination without listing it.
-  if location.state is ArchivedCheckpointLocator(_) ||
+  if location.is_archived() ||
     row.revision != revision ||
     (cancelled && observed_at is Some(_)) {
     return Ok(None)
@@ -308,8 +308,7 @@ pub fn[E] read_client_checkpoint_review_original(
         Err(_) => () // The accepted cancellation may already have closed the Checkpoint in its original Write.
       }
     }
-    if location.state is ArchivedCheckpointLocator(_) ||
-      row.revision != location.waiting_revision {
+    if location.is_archived() || row.revision != location.waiting_revision {
       guard client_request_identity_relation(location.request, run.request) ==
         SameRequest &&
         @publication.run_definition_namespace(run.definition) ==

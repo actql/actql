@@ -4123,6 +4123,8 @@ pub fn read_client_captured_model_input_scope(Bytes, String, ClientModelCaptured
 
 pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[String?, E]
 
+pub fn[E] read_client_checkpoint_archive(ClientCheckpointLocator, (String, String) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], E) -> Result[String, E]
+
 pub fn[E] read_client_checkpoint_review_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, effect_binding? : ClientEffectWaitingBinding, close_cancelled_model? : Bool, expired_review_marker? : ((@checkpoint_runtime.SealedCheckpoint) -> Bool)?) -> Result[ClientCheckpointReviewOriginal?, E]
 
 pub fn read_client_combined_control_history(String, @run_publication.PublicationContract, String, String, () -> Bool, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, ClientCombinedControlHistoryIssue], (Int32, Int32, Int32) -> Bool, Int32, Int32, Int32) -> Result[String, @run_publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue]]
@@ -5049,6 +5051,7 @@ pub struct ClientCheckpointLocator {
   waiting_revision : Int64
   state : ClientCheckpointLocatorState
 }
+pub fn ClientCheckpointLocator::is_archived(Self) -> Bool
 pub fn ClientCheckpointLocator::matches_active(Self, Bytes, ClientRequestIdentity, @checkpoint_runtime.SealedCheckpoint, Int64) -> Bool
 pub fn ClientCheckpointLocator::preparation(Self, ClientJournalPhysicalRow, (Int32, Int32, Int32) -> Bool) -> ClientPreparationCheckpoint?
 pub fn[E] ClientCheckpointLocator::read_preparation_original(Self, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], before_submission? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientPreparationOriginal?, E]
@@ -5061,6 +5064,7 @@ pub(all) enum ClientCheckpointLocatorIssue {
 pub(all) enum ClientCheckpointLocatorState {
   ActiveCheckpointLocator
   ArchivedCheckpointLocator(String)
+  CheckpointArchiveReference(String)
   PreparationCheckpointLocator(String)
 }
 

@@ -903,6 +903,78 @@ test "one Checkpoint locator codec admits current and archived originals at thei
 }
 
 ///|
+test "Checkpoint replacement binds the Run archive to its Control locator" {
+  let request = journal_encoding_original().request
+  let artifact = checkpoint_journal_test_original().0.artifact
+  let key = client_checkpoint_locator_key(
+    client_request_authority_scope_cid(request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let original : ClientJournalPhysicalRow = {
+    key,
+    revision: 0L,
+    body: client_checkpoint_locator_body(request, artifact, 3L).unwrap(),
+  }
+  let wire = "{\"original\":\"承認\"}"
+  let (locator, archive) = prepare_client_checkpoint_archive(
+    original,
+    request,
+    artifact,
+    3L,
+    wire,
+    (_, _, _) => true,
+  ).unwrap()
+  assert_eq(locator.target.namespace_name, "client_checkpoint_id_index")
+  assert_eq(locator.target.key, key)
+  assert_eq(locator.expected_revision, Some(0L))
+  assert_eq(archive.target.namespace_name, "client_run_checkpoint_archives")
+  assert_eq(archive.target.key, client_request_scope_cid(request) + ":" + key)
+  assert_eq(archive.expected_revision, None)
+  assert_eq(archive.body, @utf8.encode(wire))
+  assert_false(@utf8.decode(locator.body).contains("承認"))
+  let closed = { ..original, revision: 1L, body: locator.body, }
+  let reference = decode_client_checkpoint_locator(closed).unwrap()
+  assert_true(reference.is_archived())
+  let row : ClientJournalPhysicalRow = {
+    key: archive.target.key,
+    revision: 0L,
+    body: archive.body,
+  }
+  let load = (expected : ClientJournalPhysicalRow?) => {
+    read_client_checkpoint_archive(
+      reference,
+      (table, key) => {
+        if table != archive.target.namespace_name || key != archive.target.key {
+          return Err("wrong archive locator")
+        }
+        Ok(expected)
+      },
+      (_, _, _) => Ok(()),
+      "custody_lost",
+    )
+  }
+  assert_eq(load(Some(row)), Ok(wire))
+  assert_eq(load(None), Err("custody_lost"))
+  assert_eq(
+    load(Some({ ..row, key: row.key + "-foreign", })),
+    Err("custody_lost"),
+  )
+  assert_eq(load(Some({ ..row, revision: 1L, })), Err("custody_lost"))
+  assert_eq(
+    load(Some({ ..row, body: @utf8.encode("another original"), })),
+    Err("custody_lost"),
+  )
+  assert_true(
+    prepare_client_checkpoint_archive(original, request, artifact, 3L, wire, (
+      _,
+      _,
+      _,
+    ) => false)
+    is Err(CheckpointLocatorCapacityExceeded),
+  )
+}
+
+///|
 test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
   let request = journal_encoding_original().request
   let artifact = checkpoint_journal_test_original().0.artifact

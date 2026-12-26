@@ -1051,13 +1051,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       revision=waiting.revision + 1L,
     ),
   )
-  let expired_review = (marker : ((@checkpoint.SealedCheckpoint) -> Bool)?) => {
+  let expired_review = (
+    rows : Array[(String, ClientJournalPhysicalRow)],
+    locator : ClientJournalPhysicalRow,
+    marker : ((@checkpoint.SealedCheckpoint) -> Bool)?,
+  ) => {
     read_client_checkpoint_review_original(
       "local",
       scope,
       binding,
-      cp_location,
-      (table, key) => inventory_read(expired_rows, table, key),
+      locator,
+      (table, key) => inventory_read(rows, table, key),
       row => {
         decode_client_run_journal_row_with_observation_originals(row.body)
         .map(decoded => (decoded.0, decoded.1, decoded.2, false))
@@ -1069,11 +1073,57 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       expired_review_marker=marker,
     )
   }
-  assert_true(expired_review(None) is Err("custody"))
-  assert_true(expired_review(Some(_ => false)) is Err("custody"))
+  assert_true(expired_review(expired_rows, cp_location, None) is Err("custody"))
   assert_true(
-    expired_review(Some(candidate => candidate == artifact))
+    expired_review(expired_rows, cp_location, Some(_ => false))
+    is Err("custody"),
+  )
+  let marker = Some(candidate => candidate == artifact)
+  assert_true(
+    expired_review(expired_rows, cp_location, marker)
     is Ok(Some(EffectReview(ClosedEffect(closed)))) &&
+    closed.checkpoint.artifact == artifact &&
+    closed.checkpoint.resolution_cid is None &&
+    closed.checkpoint.updated_at == expiry,
+  )
+  let waiting_revision = decode_client_checkpoint_locator(cp_location).unwrap().waiting_revision
+  let (archived_index, archive) = prepare_client_checkpoint_archive(
+    cp_location,
+    before_decision.request,
+    artifact,
+    waiting_revision,
+    expired_checkpoint,
+    (_, _, _) => true,
+  ).unwrap()
+  let locator = inventory_row(
+    archived_index.target.key,
+    archived_index.body,
+    revision=1L,
+  )
+  let archive_rows = actual_rows.copy()
+  archive_rows[2] = (
+    "client_runs",
+    inventory_row(
+      key,
+      client_run_journal_row_body(
+        { ..before_decision, checkpoint: None, },
+        local_run_policy_originals=policy,
+        run_observation_originals=observation,
+      ).unwrap(),
+      revision=waiting.revision + 1L,
+    ),
+  )
+  assert_true(expired_review(archive_rows, locator, marker) is Err("custody"))
+  archive_rows.push(
+    (
+      archive.target.namespace_name,
+      inventory_row(archive.target.key, archive.body),
+    ),
+  )
+  assert_true(
+    expired_review(archive_rows, locator, marker)
+    is Ok(Some(EffectReview(ClosedEffect(closed)))) &&
+    closed.current is None &&
     closed.checkpoint.artifact == artifact &&
     closed.checkpoint.resolution_cid is None &&
     closed.checkpoint.updated_at == expiry,

@@ -60,8 +60,7 @@ fn NativeLocalJournalCapture::archived_read_answer(
         @host.client_request_authority_scope_cid(location.request) == scope else {
         return Err(CustodyLost)
       }
-      guard location.state is ArchivedCheckpointLocator(_) &&
-        location.checkpoint_cid == cid else {
+      guard location.is_archived() && location.checkpoint_cid == cid else {
         return Ok(None)
       }
       let run = match

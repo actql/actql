@@ -1357,6 +1357,7 @@ pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
 pub(all) enum ClientCheckpointLocatorState {
   ActiveCheckpointLocator
   ArchivedCheckpointLocator(String)
+  CheckpointArchiveReference(String)
   // Preparations have no Run row. The Submission pins this original.
   PreparationCheckpointLocator(String)
 }
@@ -1447,6 +1448,10 @@ fn write_client_checkpoint_locator(
   state : ClientCheckpointLocatorState,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
+  if state is CheckpointArchiveReference(cid) {
+    @encode.key(writer, "archive_cid")
+    @encode.string_value(writer, cid)
+  }
   @encode.key(writer, "archived_checkpoint")
   let status = match state {
     ActiveCheckpointLocator => {
@@ -1456,6 +1461,10 @@ fn write_client_checkpoint_locator(
     PreparationCheckpointLocator(_) => {
       @encode.null_value(writer)
       "preparation"
+    }
+    CheckpointArchiveReference(_) => {
+      @encode.null_value(writer)
+      "archived"
     }
     ArchivedCheckpointLocator(wire) => {
       @encode.string_value(writer, wire)
@@ -1485,7 +1494,7 @@ pub fn decode_client_checkpoint_locator(
 ) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue] {
   guard client_checkpoint_bytes_cursor(row.body, true) is Some(cursor) &&
     @decode.closed_object(cursor, [
-      "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "preparation_checkpoint",
+      "archive_cid", "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "preparation_checkpoint",
       "request", "state", "waiting_revision",
     ])
     is Ok(object) else {
@@ -1518,16 +1527,23 @@ pub fn decode_client_checkpoint_locator(
       archived,
       row.revision,
       @decode.lookup(object, "preparation_checkpoint"),
+      @decode.lookup(object, "archive_cid"),
     ) {
-    (Some("preparation"), None, version, Some(value)) if version >= 0L => {
+    (Some("preparation"), None, version, Some(value), None) if version >= 0L => {
       guard @decode.text(value) is Ok(wire) && !wire.is_empty() else {
         return Err(InvalidMaterial)
       }
       PreparationCheckpointLocator(wire)
     }
-    (Some("current"), None, 0L, None) => ActiveCheckpointLocator
-    (Some("closed"), Some(wire), 1L, None) if !wire.is_empty() =>
+    (Some("current"), None, 0L, None, None) => ActiveCheckpointLocator
+    (Some("closed"), Some(wire), 1L, None, None) if !wire.is_empty() =>
       ArchivedCheckpointLocator(wire)
+    (Some("archived"), None, 1L, None, Some(value)) => {
+      guard @decode.text(value) is Ok(cid) && valid_client_request_cid(cid) else {
+        return Err(InvalidMaterial)
+      }
+      CheckpointArchiveReference(cid)
+    }
     _ => return Err(InvalidMaterial)
   }
   Ok({
@@ -1537,6 +1553,129 @@ pub fn decode_client_checkpoint_locator(
     waiting_revision,
     state,
   })
+}
+
+///|
+pub fn ClientCheckpointLocator::is_archived(self : Self) -> Bool {
+  self.state is (ArchivedCheckpointLocator(_) | CheckpointArchiveReference(_))
+}
+
+///|
+let client_checkpoint_archive_namespace = "client_run_checkpoint_archives"
+
+///|
+fn client_checkpoint_archive_key(
+  request : ClientRequestIdentity,
+  checkpoint_id : String,
+) -> String {
+  client_request_scope_cid(request) +
+  ":" +
+  client_checkpoint_locator_key(
+    client_request_authority_scope_cid(request),
+    checkpoint_id,
+  )
+}
+
+///|
+/// The Control locator and immutable Run archive replace the live Checkpoint
+/// in the same Journal Write. Archive bytes are the existing Checkpoint wire.
+fn prepare_client_checkpoint_archive(
+  locator : ClientJournalPhysicalRow,
+  request : ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
+  wire : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (ClientJournalPhysicalMutation, ClientJournalPhysicalMutation),
+  ClientCheckpointLocatorIssue,
+] {
+  guard @scalar.admit_utf8_length(wire, CLIENT_CHECKPOINT_LOCATOR_BYTES)
+    is Ok(bytes) &&
+    bytes > 0 else {
+    return Err(InvalidCheckpointLocator)
+  }
+  guard fund(bytes, 1, 1) else { return Err(CheckpointLocatorCapacityExceeded) }
+  let body = @utf8.encode(wire)
+  let cid = "sha256:" + @sha.hex(body)
+  let location = match
+    encode_client_checkpoint_locator(
+      request,
+      checkpoint,
+      waiting_revision,
+      CheckpointArchiveReference(cid),
+      fund=Some((bytes, nodes, depth) => {
+        fund(bytes + body.length(), nodes, depth)
+      }),
+    ) {
+    Ok(location) => location
+    Err(issue) => return Err(issue)
+  }
+  Ok(
+    (
+      {
+        target: {
+          namespace_name: "client_checkpoint_id_index",
+          key: locator.key,
+        },
+        expected_revision: Some(locator.revision),
+        body: location,
+      },
+      {
+        target: {
+          namespace_name: client_checkpoint_archive_namespace,
+          key: client_checkpoint_archive_key(
+            request,
+            checkpoint.checkpoint.checkpoint_id,
+          ),
+        },
+        expected_revision: None,
+        body,
+      },
+    ),
+  )
+}
+
+///|
+/// Past Journals keep their original inline archive. A reference always
+/// requires its exact immutable Run row in the caller's current Journal Read.
+pub fn[E] read_client_checkpoint_archive(
+  location : ClientCheckpointLocator,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  custody_lost : E,
+) -> Result[String, E] {
+  match location.state {
+    ArchivedCheckpointLocator(wire) => Ok(wire)
+    CheckpointArchiveReference(cid) => {
+      let key = client_checkpoint_archive_key(
+        location.request,
+        location.checkpoint_id,
+      )
+      match read(client_checkpoint_archive_namespace, key) {
+        Err(issue) => Err(issue)
+        Ok(Some(row)) if row.key == key &&
+          row.revision == 0L &&
+          row.body.length() > 0 &&
+          row.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES => {
+          match fund(row.body.length(), 1, 1) {
+            Err(issue) => return Err(issue)
+            Ok(_) => ()
+          }
+          guard "sha256:" + @sha.hex(row.body) == cid else {
+            return Err(custody_lost)
+          }
+          let wire = @utf8.decode(row.body) catch {
+            _ => return Err(custody_lost)
+          }
+          Ok(wire)
+        }
+        Ok(_) => Err(custody_lost)
+      }
+    }
+    ActiveCheckpointLocator | PreparationCheckpointLocator(_) =>
+      Err(custody_lost)
+  }
 }
 
 ///|
