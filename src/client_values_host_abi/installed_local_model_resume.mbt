@@ -248,7 +248,7 @@ fn open_installed_model_completion_request(
   replacing~ : InstalledLocalSubmissionSlot? = None,
 ) -> Result[InstalledLocalModelResumeOriginal, InstalledLocalSubmissionIssue] {
   let resource_policy = @client.client_local_resource_policy()
-  let limits = original.request_limits
+  let limits = installation.request_limits
   guard original.read.prepare_local_request_scope(input) is Some(scope) else {
     return Err(Configuration)
   }

@@ -75,11 +75,7 @@ export function open(options) {
     assert.ifError(child.error); assert.equal(child.signal, null); assert.equal(child.status, 1);
     assert.match(child.stderr, /InstalledNumericFixtureReachedBeforeHost/);
     assert.doesNotMatch(child.stderr, /ERR_MODULE_NOT_FOUND/);
-    assert.deepEqual(JSON.parse(await readFile(observed, 'utf8')), count === 100000 ? {
-      stateDir,
-      installation: {requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824},
-        sourceFreeMaxWork: 30000000},
-    } : {stateDir});
+    assert.deepEqual(JSON.parse(await readFile(observed, 'utf8')), {stateDir});
   }
 });
 

@@ -22,18 +22,26 @@ type BudgetOutcome = {
   primaryCode?: string; primaryName?: string; status?: string; diagnosticCode?: string; cleanupCode?: string;
   workObservation?: WorkSnapshot; aliveScopedFD?: {after: number};
 };
+const original = async (name: string) => JSON.parse(await readFile(resolve('.actql/source', name), 'utf8'));
+const {native: {run: {request_memory: memory}}} = await original('run-installation.json');
+const registry = await original('model-tasks.json');
 const report: BudgetOutcome = {kind: 'model-registry-budget', phase: 'budget', pid: process.pid,
-  registeredMetadata: Object.keys(JSON.parse(await readFile('model-tasks.json', 'utf8')).tasks).length,
+  registeredMetadata: Object.keys(registry.tasks).length,
   selectedModelTasks: 0, submits: 0, firstClose: {attempted: false, returned: false},
-  requestMemory: {retainedBytes: 268435456, executionBytes: 268435456}};
+  requestMemory: {retainedBytes: memory.retained_bytes, executionBytes: memory.execution_bytes}};
 const work = workflowWorkObservation(), capacity: Readonly<Record<string, unknown>>[] = [];
 const save = () => writeFile('budget.pending.json', JSON.stringify(report) + '\n', {mode: 0o600});
 let client: Client | undefined, primary: FixtureFailure | undefined, cleanup: FixtureFailure | undefined,
   diagnostic: FixtureFailure | undefined;
 try {
   assert.equal(report.registeredMetadata, 129);
-  client = await connect({mode: 'local', profile: 'mock', installation: {directory: '.actql',
-    requestMemory: report.requestMemory, observation: work.connection,
+  assert.deepEqual(report.requestMemory, {retainedBytes: 268435456, executionBytes: 268435456});
+  const expected = JSON.parse(await readFile('model-tasks.json', 'utf8'));
+  for (const [task, path] of Object.entries<string>(expected.tasks)) {
+    assert.deepEqual(await readFile(resolve('.actql/source', registry.tasks[task])), await readFile(path));
+  }
+  client = await connect({mode: 'local', project: await original('actql.config.json'), installation: {directory: '.actql',
+    observation: work.connection,
     authorization: {observe(name: string, detail: unknown) {
       if (name === 'preparation_capacity_refused' && capacity.length < 2) capacity.push(detail as Readonly<Record<string, unknown>>);
     }}}});

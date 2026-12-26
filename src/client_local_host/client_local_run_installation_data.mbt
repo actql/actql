@@ -29,6 +29,7 @@ pub(all) struct ClientLocalRunInstallationData {
   result_payload_bytes : Int64
   retention : @publication.PublicationContract
   retention_policy_wire : String
+  request_limits : @resources.LedgerLimits
   source_free : ClientLocalValuesInstallationData?
   compute_engine : @decode.Cursor?
 }
@@ -110,6 +111,30 @@ pub fn client_local_run_installation_publication_target(
 }
 
 ///|
+fn local_run_request_limits(
+  run : @decode.ObjectView,
+) -> @resources.LedgerLimits raise LocalRunInstallationDataStop {
+  let memory = @decode.lookup(run, "request_memory").map(cursor => {
+    let fields = @decode.closed_object(cursor, [
+      "retained_bytes", "execution_bytes",
+    ]).unwrap_or_else(() => {
+      raise LocalRunInstallationDataStop(InvalidLocalRunLimits)
+    })
+    let quantity = (key : String) => {
+      local_run_data_quantity(fields, key, 9007199254740991L, minimum=1L)
+    }
+    (quantity("retained_bytes"), quantity("execution_bytes"))
+  })
+  client_local_preparation_initial_limits(
+    client_local_resource_policy(),
+    retained_bytes=memory.map(pair => pair.0),
+    execution_bytes=memory.map(pair => pair.1),
+  ).unwrap_or_else(() => {
+    raise LocalRunInstallationDataStop(InvalidLocalRunLimits)
+  })
+}
+
+///|
 fn local_run_installation_data(
   cursor : @decode.Cursor,
   compute : (Bytes, ClientInstalledSequenceContracts?)?,
@@ -179,6 +204,7 @@ fn local_run_installation_data(
     result_payload_bytes: result,
     retention,
     retention_policy_wire,
+    request_limits: local_run_request_limits(run),
     source_free: match @decode.lookup(run, "source_free") {
       Some(values) => Some(local_values_installation_data(values, compute))
       None if compute is Some(_) =>
@@ -200,6 +226,7 @@ pub(all) struct ClientLocalValuesInstallationData {
   fragment_body : String?
   ordered_body : String?
   values_max_rows : Int32?
+  max_work : Int32?
   result_policy_cid : String
   result_policy_wire : String
 }
@@ -265,6 +292,9 @@ fn local_values_installation_data(
     fragment_body,
     ordered_body,
     values_max_rows,
+    max_work: @decode.lookup(settings, "max_work").map(_ => {
+      local_run_data_quantity(settings, "max_work", 2147483647L, minimum=1L).to_int()
+    }),
     result_policy_cid: cid,
     result_policy_wire: wire,
   }
@@ -347,6 +377,9 @@ pub fn admit_client_local_standard_saved_store(
     result_payload_bytes,
     retention,
     retention_policy_wire,
+    request_limits: client_local_preparation_initial_limits(
+      client_local_resource_policy(),
+    ).unwrap(),
     source_free: None,
     compute_engine: None,
   })

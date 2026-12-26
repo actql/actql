@@ -110,7 +110,7 @@ export function checkedLocalManagedAdvance<Value extends SynchronousResult>(moon
             const step = runtimeField(logical, 0) as number, limit = runtimeField(logical, 1), setting = runtimeField(logical, 2);
             if (Number.isSafeInteger(step) && step >= 0 && step <= 2147483647 &&
                 typeof limit === 'bigint' && limit >= 0n && limit <= 9223372036854775807n &&
-                (setting === 'installation.sourceFreeMaxWork' || setting === 'unavailable')) {
+                (setting === 'native.run.source_free.max_work' || setting === 'unavailable')) {
               Object.defineProperty(error as object, 'primaryDiagnostic', {value: Object.freeze({
                 code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'logical_work',
                 task, step, workLimit: limit.toString(), setting,

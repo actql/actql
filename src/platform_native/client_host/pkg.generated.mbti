@@ -4150,6 +4150,7 @@ pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(
 pub fn NativeLocalRetainedProductOpening::open_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, operator_home? : String, require_mock? : Bool, model_http_limits? : @check_environment.Limits?, configured_https? : NativeLocalConfiguredHttpsJournalSelection?) -> Result[NativeLocalJournalCapture, NativeLocalAdoptionCaptureIssue]
 pub fn NativeLocalRetainedProductOpening::operator_model_http_installations(Self) -> ArrayView[LocalModelHttpInstallationSettings]?
 pub fn NativeLocalRetainedProductOpening::operator_registered_model_installations(Self) -> ArrayView[LocalRegisteredModelInstallationSettings]?
+pub fn NativeLocalRetainedProductOpening::operator_request_limits(Self) -> @physical_resources.LedgerLimits?
 
 type NativeLocalRetainedRunReceipt
 pub fn NativeLocalRetainedRunReceipt::check_current_export(Self) -> Result[Unit, NativeLocalObservedRunStateIssue]

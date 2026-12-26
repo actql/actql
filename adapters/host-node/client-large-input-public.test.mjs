@@ -1,3 +1,4 @@
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import assert from 'node:assert/strict';
 import {before,test} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -52,11 +53,13 @@ for(const [width,count] of [[1,1],[100,99],[100,100],[101,1]]){
 }
 
 test('ordinary public Values refuses a submission beyond the configured Request budget before starting', async () => {
- const directory = await mkdtemp(join(tmpdir(), 'actql-public-input-budget-'));
+ const scratch = await mkdtemp(join(tmpdir(), 'actql-public-input-budget-'));
+ const directory = join(scratch, 'host');
  const {program} = fixture(100, 1500);
  let starts = 0;
+ await adoptValuesHost(directory, {resultNames: ['answer0'],
+  requestMemory: {retainedBytes: 512 * 1024 * 1024, executionBytes: 64 * 1024 * 1024}});
  const db = await open({stateDir: directory, installation: {
-  requestMemory: {retainedBytes: 512 * 1024 * 1024, executionBytes: 64 * 1024 * 1024},
   authorization: {observe(operation) {if (operation === 'physical_start_reserved') starts++;}},
  }});
  let completed = false;
@@ -73,7 +76,7 @@ test('ordinary public Values refuses a submission beyond the configured Request 
  } finally {
   await db.close();
   assertSourceRuntimeReceiptCurrent(coherence);
-  if (completed) await rm(directory, {recursive: true, force: true});
+  if (completed) await rm(scratch, {recursive: true, force: true});
  }
 });
 

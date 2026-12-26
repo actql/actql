@@ -40,7 +40,7 @@ generic measurement forest, so that unused execution floor is excluded. The
 original retained output-copy bound stays funded. An unaudited or family suffix
 keeps the complete generic execution floor and its original overlap accounting.
 
-The Node installation may select a complete finite `requestMemory` pair of
+The adopted Run may select a complete finite `native.run.request_memory` pair of
 retained and execution byte ceilings. Common projects the same nominal Local
 policy into the existing initial supplier before Request construction; that
 original Ledger is adopted by the Run. Omission retains the existing 512 MiB

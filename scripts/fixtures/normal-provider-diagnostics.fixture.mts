@@ -115,7 +115,7 @@ function diagnosticScalars(value: unknown, cleanup = false) {
     accept('workLimit', v => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 2147483647 ||
       typeof v === 'string' && /^(?:0|[1-9][0-9]{0,18})$/u.test(v) && BigInt(v) <= 9223372036854775807n);
     accept('dimension', v => ['retained_bytes', 'execution_bytes'].includes(v as string));
-    accept('setting', v => ['installation.sourceFreeMaxWork', 'unavailable'].includes(v as string));
+    accept('setting', v => ['native.run.source_free.max_work', 'unavailable'].includes(v as string));
   }
   return Object.keys(data).length === 0 ? undefined : data;
 }

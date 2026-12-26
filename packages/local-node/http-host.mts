@@ -12,7 +12,7 @@ type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
 type HostAbi = ConfiguredHttpsAbi & FixedHost['runtime'] & Parameters<typeof admitInstalledNodeOptions>[0];
 const hostFields = new Set<PropertyKey>([
   'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
-  'loopbackHttp', 'maxRequestBytes', 'requestMemory', 'observation', 'verifyRequestValuePolicy', 'inferEvidence',
+  'loopbackHttp', 'maxRequestBytes', 'observation', 'verifyRequestValuePolicy', 'inferEvidence',
 ] satisfies (keyof InstalledRemoteHostOptions)[]);
 const authorityFields = new Set<PropertyKey>([
   'principal', 'connection', 'realization', 'currentAccount', 'observe', 'decide',
@@ -24,7 +24,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     throw new TypeError('InvalidInstalledRemoteHost');
   }
   const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret, resolveEffectSecret, observation,
-    loopbackHttp = false, maxRequestBytes = 65536, requestMemory} = options;
+    loopbackHttp = false, maxRequestBytes = 65536} = options;
   if (typeof directory !== 'string' || directory.length === 0 ||
       typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
       typeof loopbackHttp !== 'boolean' || !Number.isSafeInteger(maxRequestBytes) ||
@@ -43,7 +43,6 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
   const state = resolve(directory), operatorHome = homedir();
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostAbi>();
   const installation = {
-    ...(requestMemory === undefined ? {} : {requestMemory}),
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}),
     ...(resolveEffectSecret === undefined ? {} : {resolveEffectSecret}),
   };

@@ -596,12 +596,14 @@ async fn InstalledLocalSubmission::prepare(
         Some(normalization),
         contracts,
         assets,
-        owner.request_limits,
+        installation.request_limits,
         model_installed=model_http ||
           owner.registered_sdk is Some(_) ||
           journal.sdk_mock_project_selected(),
         use_supplied_runtime_budget=true,
-        source_free_max_work=owner.source_free_max_work,
+        source_free_max_work=installation.source_free.bind(values => {
+          values.max_work
+        }),
         site~,
         project_sources=self.file.has_project_source_inputs(),
       ) {
@@ -1608,7 +1610,9 @@ async fn InstalledLocalSubmission::run_computation(
           request,
           run,
           prepare_capture,
-          source_free_max_work=owner.source_free_max_work,
+          source_free_max_work=installation.source_free.bind(values => {
+            values.max_work
+          }),
         )
         .map(managed => Some(managed))
         .map_err(issue => {
@@ -2124,7 +2128,7 @@ async fn run_installed_local_submission(
             journal,
             input,
             wire,
-            original.request_limits,
+            installation.request_limits,
             grow_window=original.has_yielded_submission(),
           ),
         )
@@ -2639,6 +2643,29 @@ fn InstalledLocalSubmission::admit_submit_intent(
 }
 
 ///|
+/// The installed Host opens before the operator Run is selected. For a
+/// larger original, grow the existing in-process loan with actual demand
+/// instead of reserving the entire ceiling from the ordinary Host up front.
+fn installed_request_window(
+  limits : @resources.LedgerLimits,
+  concurrent~ : Bool = false,
+) -> (Int64, Bool) {
+  let bytes = limits.retained_bytes + limits.execution_bytes
+  let grow = match
+    @client.client_local_preparation_initial_limits(
+      @client.client_local_resource_policy(),
+    ) {
+    Some(ordinary) => bytes > ordinary.retained_bytes + ordinary.execution_bytes
+    None => false
+  }
+  if concurrent || grow {
+    (2L * 1048576L, true)
+  } else {
+    (bytes, false)
+  }
+}
+
+///|
 fn InstalledLocalSubmission::begin_request_preparation(
   self : Self,
   input : InstalledLocalSubmissionInput,
@@ -2650,11 +2677,10 @@ fn InstalledLocalSubmission::begin_request_preparation(
   InstalledLocalSubmissionIssue,
 ] {
   let bootstrap_bytes = 1048576L
-  let initial_bytes = if grow_window {
-    2L * bootstrap_bytes
-  } else {
-    limits.retained_bytes + limits.execution_bytes
-  }
+  let (initial_bytes, grow_window) = installed_request_window(
+    limits,
+    concurrent=grow_window,
+  )
   self.scope
   .acquire(
     initial_bytes,

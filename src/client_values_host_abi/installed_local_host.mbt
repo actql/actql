@@ -11,7 +11,6 @@ pub(all) struct InstalledLocalRuntimeSelection {
   source_profile : String?
   capacity_policy : Json?
   request_limits : @resources.LedgerLimits
-  source_free_max_work : Int32?
   verify_request : InstalledLocalOptions?
   evaluation : InstalledEvaluation?
   registered_sdk : Bool
@@ -342,8 +341,7 @@ struct InstalledLocalRuntime {
   diagnostic_ceiling : Int32
   crypto : @local_crypto.Library
   capacity_policy : Json?
-  request_limits : @resources.LedgerLimits
-  source_free_max_work : Int32?
+  mut request_limits : @resources.LedgerLimits
   verify_request : InstalledLocalOptions?
   evaluation : InstalledEvaluation?
   mut runtime : @installed_host.NativeLocalPackagedRuntime?
@@ -478,7 +476,6 @@ fn open_installed_local_runtime(
       crypto,
       capacity_policy: selection.capacity_policy,
       request_limits: selection.request_limits,
-      source_free_max_work: selection.source_free_max_work,
       verify_request: selection.verify_request,
       evaluation: selection.evaluation,
       runtime: None,
@@ -643,7 +640,12 @@ fn InstalledLocalRuntime::open(
     mock_project=selection.mock_project,
     project=selection.project,
   )
-  .map(scope => self.configured_https_scope = scope)
+  .map(scope => {
+    self.configured_https_scope = scope
+    if retained.operator_request_limits() is Some(limits) {
+      self.request_limits = limits
+    }
+  })
   .map_err(issue => {
     match issue {
       @installed_host.AdoptedSdkObservation(issue) => Adoption(issue)
@@ -1032,27 +1034,15 @@ fn open_installed_local_packaged_sdk(
     return Err(opening_refused(Runtime(InvalidManifest)))
   }
   let mib = 1048576L
-  let limits = options.request_limits
-  // The original Host Read admits installation material before any Request
-  // exists. Keep its ordinary backing available when a Client narrows its
-  // separate Request and Result limits.
   guard @client.client_local_preparation_initial_limits(
       @client.client_local_resource_policy(),
     )
-    is Some(ordinary) else {
+    is Some(limits) else {
     return Err(opening_refused(Adoption(ConfigurationLimit)))
-  }
-  let read_policy = {
-    ..limits,
-    retained_bytes: Int64::max(ordinary.retained_bytes, limits.retained_bytes),
-    execution_bytes: Int64::max(
-      ordinary.execution_bytes,
-      limits.execution_bytes,
-    ),
   }
   let read_extent = 8L * mib
   let (read_budget, read_limits) = @installed_arena.installed_local_read_budget(
-    read_policy, read_extent,
+    limits, read_extent,
   )
   let backing_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @installed_arena.installed_local_journal_capacity()
@@ -1091,7 +1081,6 @@ fn open_installed_local_packaged_sdk(
       source_profile: options.source_profile,
       capacity_policy: options.capacity_policy,
       request_limits: limits,
-      source_free_max_work: options.source_free_max_work,
       verify_request: options.verify_request,
       evaluation: options.evaluation,
       project: options.project,
@@ -1138,12 +1127,6 @@ pub fn client_open_retained_connector_publication(
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
 ) -> Result[InstalledLocalRuntime, InstalledLocalRuntimeFailure] {
-  guard @client.client_local_preparation_initial_limits(
-      @client.client_local_resource_policy(),
-    )
-    is Some(request_limits) else {
-    return Err(opening_refused(Adoption(ConfigurationLimit)))
-  }
   open_installed_local_packaged_sdk(
     "",
     artifact,
@@ -1154,8 +1137,6 @@ pub fn client_open_retained_connector_publication(
       profile: AdoptedInstallation,
       source_profile: None,
       capacity_policy: None,
-      request_limits,
-      source_free_max_work: None,
       verify_request: None,
       evaluation: None,
       registered_sdk: false,

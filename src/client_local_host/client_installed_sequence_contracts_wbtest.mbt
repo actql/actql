@@ -135,6 +135,9 @@ test "shared Run consumes the existing Native document and exact SDK Compute ori
   ).unwrap()
   let legacy = admit_client_local_run_installation_data(cursor).unwrap()
   assert_eq(legacy.source_free.unwrap().values_max_rows, None)
+  assert_eq(legacy.source_free.unwrap().max_work, None)
+  assert_eq(legacy.request_limits.retained_bytes, 536870912L)
+  assert_eq(legacy.request_limits.execution_bytes, 536870912L)
   let token = legacy.source_free.unwrap().installed_contracts
   let shared = admit_client_local_shared_run_installation_data(
     cursor,
@@ -157,7 +160,7 @@ test "shared Run consumes the existing Native document and exact SDK Compute ori
 }
 
 ///|
-test "selected Run original bounds explicit Values rows to a positive signed 32-bit integer" {
+test "selected Run original bounds Values rows and work and admits only a complete request memory pair" {
   let assets = @publication_host.client_local_product_assets()
   let originals = @publication_host.client_local_product_finite_originals(
     "/private/local", "/private/lib/sqlite.dylib", "/private/lib/crypto.dylib", "2026-10-12T00:00:00.000Z",
@@ -165,11 +168,8 @@ test "selected Run original bounds explicit Values rows to a positive signed 32-
   ).unwrap()
   let run = originals.iter().find_first(entry => entry.0 == "run.json").unwrap().1
   let original = @utf8.decode(run)
-  let admit = (rows : String) => {
-    let text = original.replace(
-      old="\"source_free\":{",
-      new="\"source_free\":{\"values_max_rows\":" + rows + ",",
-    )
+  let admit = (settings : String) => {
+    let text = original.replace(old="\"source_free\":{", new=settings)
     let node = @source.parse_json_bytes_preserving(@utf8.encode(text), {
       max_input_bytes: 65536,
       max_nodes: 8192,
@@ -183,14 +183,55 @@ test "selected Run original bounds explicit Values rows to a positive signed 32-
     }).unwrap()
     admit_client_local_run_installation_data(cursor)
   }
+  let rows_only = rows => {
+    admit("\"source_free\":{\"values_max_rows\":" + rows + ",")
+  }
   for rows in [1, 10001, 100000, 2147483647] {
     assert_eq(
-      admit(rows.to_string()).unwrap().source_free.unwrap().values_max_rows,
+      rows_only(rows.to_string()).unwrap().source_free.unwrap().values_max_rows,
       Some(rows),
     )
   }
   for rows in ["null", "0", "-1", "1.5", "2147483648", "\"121\""] {
-    assert_true(admit(rows) is Err(InvalidLocalRunLimits))
+    assert_true(rows_only(rows) is Err(InvalidLocalRunLimits))
+    assert_true(
+      admit("\"source_free\":{\"max_work\":" + rows + ",")
+      is Err(InvalidLocalRunLimits),
+    )
+  }
+  let limits = (memory, work) => {
+    admit(
+      "\"request_memory\":" +
+      memory +
+      ",\"source_free\":{\"max_work\":" +
+      work +
+      ",",
+    )
+  }
+  let selected = limits(
+    (
+      #|{"retained_bytes":1073741824,"execution_bytes":32768}
+    ),
+    "2147483647",
+  ).unwrap()
+  assert_eq(selected.source_free.unwrap().max_work, Some(2147483647))
+  assert_eq(selected.request_limits.retained_bytes, 1073741824L)
+  assert_eq(selected.request_limits.execution_bytes, 32768L)
+  let configured = "{\"retained_bytes\":268435456,\"execution_bytes\":134217728}"
+  for _ in 0..<2 {
+    let reopened = limits(configured, "32000000").unwrap()
+    assert_eq(reopened.request_limits.retained_bytes, 268435456L)
+    assert_eq(reopened.request_limits.execution_bytes, 134217728L)
+    assert_eq(reopened.source_free.unwrap().max_work, Some(32000000))
+  }
+  for
+    invalid in [
+      "{\"retained_bytes\":268435456,\"execution_bytes\":false}", "null", "{}", "{\"retained_bytes\":1}",
+      "{\"execution_bytes\":1}", "{\"retained_bytes\":0,\"execution_bytes\":1}",
+      "{\"retained_bytes\":1,\"execution_bytes\":-1}", "{\"retained_bytes\":9007199254740992,\"execution_bytes\":1}",
+      "{\"retained_bytes\":1,\"execution_bytes\":1,\"extra\":1}",
+    ] {
+    assert_true(limits(invalid, "1") is Err(_))
   }
 }
 

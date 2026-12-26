@@ -185,6 +185,11 @@ async function inside(root: string, output: string) {
       join(prepared.consumer, 'scoped-fds.fixture.mjs'));
     report.actorSha256 = hash(await readFile(actor));
     stage = 'one original wait';
+    const {adoptValuesHost} = await load(root, '../adapters/host-node/fixtures/adopted-values-host.mjs') as
+      typeof import('../adapters/host-node/fixtures/adopted-values-host.mjs');
+    await adoptValuesHost(join(output, 'fresh-state'), {resultNames: ['main'], sourceFreeMaxWork: 30000000,
+      requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}},
+    join(prepared.consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
     await command(process.execPath, [actor, output], {cwd: prepared.consumer, name: 'consumer'});
     report.consumer = JSON.parse(await readFile(join(output, 'consumer.json')) as unknown as string) as NonNullable<Report['consumer']>;
     stage = 'unchanged installed payload';

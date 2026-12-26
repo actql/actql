@@ -2753,6 +2753,7 @@ pub(all) struct ClientLocalRunInstallationData {
   result_payload_bytes : Int64
   retention : @run_publication.PublicationContract
   retention_policy_wire : String
+  request_limits : @physical_resources.LedgerLimits
   source_free : ClientLocalValuesInstallationData?
   compute_engine : @decode_core.Cursor?
 }
@@ -2775,6 +2776,7 @@ pub(all) struct ClientLocalValuesInstallationData {
   fragment_body : String?
   ordered_body : String?
   values_max_rows : Int32?
+  max_work : Int32?
   result_policy_cid : String
   result_policy_wire : String
 }

@@ -2937,8 +2937,6 @@ pub(all) struct InstalledLocalOptionsSelection {
   profile : InstalledLocalProfileSelection
   source_profile : String?
   capacity_policy : @json.Json?
-  request_limits : @physical_resources.LedgerLimits
-  source_free_max_work : Int32?
   registered_sdk : Bool
   verify_request : InstalledLocalOptions?
   evaluation : InstalledEvaluation?
@@ -2988,7 +2986,6 @@ pub(all) struct InstalledLocalRuntimeSelection {
   source_profile : String?
   capacity_policy : @json.Json?
   request_limits : @physical_resources.LedgerLimits
-  source_free_max_work : Int32?
   verify_request : InstalledLocalOptions?
   evaluation : InstalledEvaluation?
   registered_sdk : Bool

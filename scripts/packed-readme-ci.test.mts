@@ -81,7 +81,6 @@ type InjectedRunnerPorts = Record<string, unknown> & {
 type Save = (path: string, value: unknown) => unknown;
 type Span = (name: string, action: () => unknown) => unknown;
 type CollectionOpen = {stateDir: string; installation: {
-  requestMemory: {retainedBytes: number; executionBytes: number};
   authorization: {observe(event: string, value: unknown): void}; [key: string]: unknown}};
 type CollectionPorts = Record<string, unknown> & {
   open?: (options: CollectionOpen) => unknown;
@@ -552,7 +551,7 @@ test('failed README command retains original exit primary and first-close failur
 
 function publicBudgetFixture(data: BudgetDiagnostic, policy = data.kind === 'resource' ? 536870912 : data.workLimit ?? data.controlWorkLimit) {
   const memory = data.kind === 'resource', dimension = memory ? data.dimension : data.kind;
-  const setting = memory ? `installation.requestMemory.${dimension === 'retained_bytes' ? 'retainedBytes' : 'executionBytes'}` : 'installation.sourceFreeMaxWork';
+  const setting = memory ? `native.run.request_memory.${dimension}` : 'native.run.source_free.max_work';
   const budget = data.budget;
   const message = `Budget exceeded: phase=local_managed_advance; dimension=${dimension}; requested_delta=${budget ? (memory ? '' : '>=') + budget.requested : 'unavailable'}; remaining=${budget?.remaining ?? 'unavailable'}; policy=${policy}; unit=${memory ? 'logical_bytes' : 'work_units'}; setting=${setting}. ` +
     (memory ? 'Logical quota, not process RSS.' : 'Runtime work, not Program parsing/checking. A lower bound does not give the complete UTF8 demand.');
@@ -658,7 +657,8 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
       span: async (_name: string, action: () => unknown) => action(), save: async (path, value) => saved.push({path, value}),
       async open(options: CollectionOpen) {
         assert.equal(options.stateDir, '/fresh-own-budget');
-        assert.deepEqual(options.installation.requestMemory, {retainedBytes: 32768, executionBytes: 32768});
+        assert.deepEqual(report.requestMemory, {retainedBytes: 32768, executionBytes: 32768});
+        assert(!Object.hasOwn(options.installation, 'requestMemory'));
         assert.deepEqual(Object.keys(options.installation.authorization), ['observe']);
         return {async startSource(text: string, selection: {format: string}) {
           submissions++; assert.equal(text, budgetProgram()); assert.deepEqual(selection, {format: 'sql'});
@@ -1858,7 +1858,7 @@ test('normal resource parent rejects missing recovery wrong policies misclassifi
     if (mode === 'wrong-public-phase') actual.workRefusal.publicBudget!.phase = 'source_free_plan';
     if (mode === 'wrong-public-dimension') actual.workRefusal.publicBudget!.dimension = 'execution_bytes';
     if (mode === 'wrong-public-policy') actual.workRefusal.publicBudget!.policy = '30000000';
-    if (mode === 'wrong-public-setting') actual.workRefusal.publicBudget!.setting = 'installation.requestMemory.executionBytes';
+    if (mode === 'wrong-public-setting') actual.workRefusal.publicBudget!.setting = 'native.run.request_memory.execution_bytes';
     if (mode === 'wrong-public-message') actual.workRefusal.publicBudget!.message = 'generic failure';
     if (mode === 'wrong-public-quantities') actual.workRefusal.publicBudget!.quantities = {requested: '100001', remaining: '100000'};
     if (mode === 'missing-public-reread') delete actual.publicBudgetReread;
@@ -2158,7 +2158,7 @@ test('required accepted Compute parent rejects generic Unknown incomplete recove
       publicBudgetReread: publicBudgetRereadFixture, acceptedMemoryRefusal: {...data, publicBudget: publicFixture.publicBudget, verified: true}, cases: [{count: 100000, disposition: 'resource_refused', complete: true}]};
     if (mode === 'generic') delete (actual as { acceptedMemoryRefusal?: unknown }).acceptedMemoryRefusal;
     if (mode === 'missing-public') delete (actual.acceptedMemoryRefusal as { publicBudget?: unknown }).publicBudget;
-    if (mode === 'wrong-setting') actual.acceptedMemoryRefusal.publicBudget.setting = 'installation.sourceFreeMaxWork';
+    if (mode === 'wrong-setting') actual.acceptedMemoryRefusal.publicBudget.setting = 'native.run.source_free.max_work';
     if (mode === 'missing-reread') delete (actual as { publicBudgetReread?: unknown }).publicBudgetReread;
     if (mode === 'unknown') actual.acceptedComputeTerminal.status = 'needs_reconciliation';
     if (mode === 'stop-unknown') actual.acceptedComputeTerminal.physical_stop = 'unknown';
@@ -2767,8 +2767,11 @@ test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then
   await execute('large-row-capture', 123); await execute('large-row-saved', 456);
   assert.equal(submissions, 2);
   assert(policies.every(value => value.stateDir === '/fresh/large-row-state' &&
-    value.installation.sourceFreeMaxWork === 100000000 &&
-    value.installation.requestMemory.retainedBytes === 1073741824 && value.installation.requestMemory.executionBytes === 1073741824));
+    !Object.hasOwn(value.installation, 'sourceFreeMaxWork') && !Object.hasOwn(value.installation, 'requestMemory')));
+  for (const value of observations) {
+    assert.equal(value.sourceFreeMaxWork, 100000000);
+    assert.deepEqual(value.requestMemory, {retainedBytes: 1073741824, executionBytes: 1073741824});
+  }
   assert.deepEqual(observations.map(value => [value.phase,value.pid,value.submits,value.complete]),
     [['large-row-capture',123,2,true],['large-row-saved',456,0,true]]);
   for (const actual of observations) {

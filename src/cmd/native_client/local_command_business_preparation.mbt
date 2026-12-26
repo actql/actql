@@ -225,6 +225,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     _ => project.map(value => value.0)
   }
   let source_selection = Some(configuration.sources)
+  let run_installation = configuration.run_installation(
+    run_file,
+    local_host_result(capture.selected_configuration_in_original_read(run_file)),
+  )
   let producer : LocalCommandBusinessInput = {
     root: input_root,
     operation,
@@ -235,6 +239,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     self.prepare_business_request_capacity(
       capture,
       producer,
+      installation=Some(run_installation),
       saved_computation=resumed_input is Some(_),
     ),
     stage=Some("business-request-capacity"),
@@ -243,10 +248,6 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let intent = self.with_business_request(capture, () => {
     self.construct_business_intent()
   })
-  let run_installation = configuration.run_installation(
-    run_file,
-    local_host_result(capture.selected_configuration_in_original_read(run_file)),
-  )
   let (preparation, normalization, authoring) = self.prepare_business_request(
     capture,
     intent,
@@ -288,7 +289,9 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         stop("LocalAuthoringEvidenceUnavailable")
       }
       let supplied = self.business
-        .map(business => business.profile.limits)
+        .bind(business => {
+          business.selected_profile.map(profile => profile.limits)
+        })
         .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
       let declarations = self.business_file_declarations()
       if model is Some(original) && !physical_equal(original.program, prepared) {
@@ -305,7 +308,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
             runtime.assets,
             supplied,
             model_installed=model is Some(_),
-            use_supplied_runtime_budget=false,
+            use_supplied_runtime_budget=true,
+            source_free_max_work=run_installation.source_free.bind(values => {
+              values.max_work
+            }),
             site=http_ports,
             project_sources=self.file.has_project_source_inputs(),
           ) {

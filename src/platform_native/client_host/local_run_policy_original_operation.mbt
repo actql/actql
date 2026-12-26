@@ -192,25 +192,23 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
       )
       .bind(policy => {
         let body = policy.run_file.body
-        let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
-        try {
-          let cursor = native_local_operator_settings_cursor(
-            Some((retained, execution) => {
-              self.fund_saved_result_read_metadata(retained, execution)
-            }),
-            wire,
-            max_input_bytes=65536,
-            max_nodes=8192,
-          )
-          native_timing_count(31)
-          match @local.admit_client_local_run_installation_data(cursor) {
-            Ok(store) =>
-              Ok({ ..policy, sdk_store: Some(store), local_source_answer, })
-            Err(_) => Err(CustodyLost)
+        if policy.host.session.retained_product is Some(opening) {
+          guard opening.operator_run is Some((original, store)) &&
+            original == body else {
+            return Err(CustodyLost)
           }
-        } catch {
-          NativeLocalOperatorSettingsIssue(_) => Err(ConfigurationLimit)
+          return Ok({ ..policy, sdk_store: Some(store), local_source_answer, })
         }
+        admit_operator_run(
+          body,
+          Some((retained, execution) => {
+            self.fund_saved_result_read_metadata(retained, execution)
+          }),
+        ).map(store => {
+          ..policy,
+          sdk_store: Some(store),
+          local_source_answer,
+        })
       })
   }
   self.with_current_adoption_material_in_original_read((
@@ -222,6 +220,28 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
     .bind_adopted_sdk_run_policy(self, operations.reads)
     .map_err(issue => Journal(issue))
   })
+}
+
+///|
+fn admit_operator_run(
+  body : Bytes,
+  funding : ((Int64, Int64) -> Bool)?,
+) -> Result[@local.ClientLocalRunInstallationData, NativeLocalAdoptionIssue] {
+  let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
+  try {
+    let cursor = native_local_operator_settings_cursor(
+      funding,
+      wire,
+      max_input_bytes=65536,
+      max_nodes=8192,
+    )
+    native_timing_count(31)
+    @local.admit_client_local_run_installation_data(cursor).map_err(_ => {
+      CustodyLost
+    })
+  } catch {
+    NativeLocalOperatorSettingsIssue(_) => Err(ConfigurationLimit)
+  }
 }
 
 ///|

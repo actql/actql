@@ -53,7 +53,7 @@ extern "js" fn original_unit_finalization_node_diagnostic(
   #|    } catch (error) {
   #|      if (!(error === primary && error.code === 'MoonBitHostFailure' &&
   #|        error.primaryDiagnostic?.task === 7 && error.primaryDiagnostic?.dimension === 'execution_bytes' &&
-  #|        publicBudgetFailureMessage(error).includes('requested_delta=unavailable; remaining=unavailable; policy=unavailable; unit=logical_bytes; setting=installation.requestMemory.executionBytes'))) return false;
+  #|        publicBudgetFailureMessage(error).includes('requested_delta=unavailable; remaining=unavailable; policy=unavailable; unit=logical_bytes; setting=native.run.request_memory.execution_bytes'))) return false;
   #|    }
   #|  }
   #|  try {
@@ -501,7 +501,7 @@ test "original logical work Option tuple reaches the imported Node helper withou
       (
         20000000L,
         @local_driver.SourceFreeInstallation,
-        "installation.sourceFreeMaxWork",
+        "native.run.source_free.max_work",
       ),
       (10000000L, @local_driver.Unspecified, "unavailable"),
     ] {

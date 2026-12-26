@@ -18,13 +18,14 @@ type EffectSelection = Readonly<{
 
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
   sourceConnection, resources, results, resultBytes, storeObjects, cancellation = false, additionalSources = [],
-  siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false, prepareOperator,
+  siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false, prepareOperator, requestMemory,
   initializeSigning = false, selectedConfiguration = {}, effect, adoptionEnvironment,
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number;
   storeObjects?: number; cancellation?: boolean;
   siteFile?: string; additionalSources?: readonly SiteSelection[]; sourceInOperatorConfig?: boolean;
+  requestMemory?: import('../test-native-local-source-result.mjs').FixtureRequestMemory;
   principal?: string; prepareOperator?: (configurationDirectory: string) => Promise<void>;
   initializeSigning?: boolean;
   selectedConfiguration?: Readonly<Record<string, string>>;
@@ -32,7 +33,7 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   artifactDirectory?: string; adoptionEnvironment?: NodeJS.ProcessEnv;
 }) {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultBytes, storeObjects,
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultBytes, storeObjects, requestMemory,
     configuredHttps: effect === undefined ? undefined : true});
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
   const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));

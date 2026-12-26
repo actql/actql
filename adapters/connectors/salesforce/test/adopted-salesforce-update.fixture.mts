@@ -36,19 +36,18 @@ const connection = 'cli';
 const realization = 'source-free-values';
 const attestation = 'key/initial-host-attestation';
 
-type RequestMemory = NonNullable<Parameters<typeof openAdoptedSalesforceHttps>[0]['requestMemory']>;
+type RequestMemory = import('../../../../scripts/test-native-local-source-result.mjs').FixtureRequestMemory;
 type UpdateHost = Readonly<{directory: string; key: string; cert: string; ca: string; accountPath: string;
-  source?: boolean; requestMemory?: RequestMemory}>;
+  source?: boolean}>;
 const token = 'operator-token';
 const secret = async () => 'test-only-secret';
 const terminalStates = ['cancelled', 'failed', 'needs_reconciliation', 'succeeded'];
 
-async function openUpdateHost({directory, key, cert, accountPath, source = false, requestMemory}: UpdateHost) {
+async function openUpdateHost({directory, key, cert, accountPath, source = false}: UpdateHost) {
   const account = await readFile(accountPath);
   return openAdoptedSalesforceHttps({directory,
     authenticate: header => header === `Bearer ${token}` ? principal : undefined,
     resolveEffectSecret: secret, ...(source ? {resolveSourceSecret: secret} : {}),
-    ...(requestMemory === undefined ? {} : {requestMemory}),
     authorization: {principal, connection, realization: source ? salesforceSourceRealization : realization,
       currentAccount: (name: string) => name === principal ? account : undefined}}, {key, cert});
 }
@@ -67,8 +66,7 @@ async function openUpdateClient(input: UpdateHost, transport: Transport, decide?
   if (transport === 'local') {
     const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: input.directory, resolveSourceSecret: secret, resolveEffectSecret: secret,
-        ...(decide === undefined ? {} : {authorization: {decide}}),
-        ...(input.requestMemory === undefined ? {} : {requestMemory: input.requestMemory})}});
+        ...(decide === undefined ? {} : {authorization: {decide}})}});
     return {client, close: () => client.close()};
   }
   const host = await openUpdateHost(input);
@@ -151,9 +149,9 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   const resultName = withSource ? sourceResultName ?? 'updates' : 'answer';
   const source = catalogDatabase === undefined
     ? await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-      directory, configuredHttps: true, cancellation, resultName, storeObjects,
+      directory, configuredHttps: true, cancellation, resultName, storeObjects, requestMemory,
       ...(independentEffect ? {resultNames: ['answer', resultName]} : {})})
-    : (await writeNativeDuckDbSources({directory, configuredHttps: true, resultNames: [resultName],
+    : (await writeNativeDuckDbSources({directory, configuredHttps: true, resultNames: [resultName], requestMemory,
       sources: [{database: catalogDatabase, schema: 'main', table: 'records'}],
       ...(modelSource ? {checkedEnvironment: modelSource.environment, standardResultStore: true} : {}),
     }, fileURLToPath(salesforceLocalPackage), undefined, runtime)).configurationDirectory;
@@ -311,7 +309,7 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   const {ca, cert, key} = await fixtureCertificates(root);
   setDefaultCACertificates([...priorCa, ca.toString('utf8')]);
   const hostInput = {directory, accountPath, ca: ca.toString('utf8'), cert: cert.toString('utf8'), key: key.toString('utf8'),
-    source: withSource, requestMemory};
+    source: withSource};
   const open = async (transport: Transport = 'https', input = hostInput, decide?: HostDecider) => {
     const original = await openUpdateClient(input, transport, decide);
     closeHosts.push(original.close);

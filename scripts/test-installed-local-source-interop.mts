@@ -1415,15 +1415,14 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
-const [directory, program, expectedFile, action, handoff] = process.argv.slice(1);
+const [directory, program, expectedFile, action, handoff, projectRoot] = process.argv.slice(1);
 const expected = JSON.parse(await readFile(expectedFile, 'utf8'));
 const small = action === 'small';
+if (projectRoot) process.chdir(projectRoot);
 let starts = 0;
 const client = await connect({mode: 'local', durability: 'durable',
-  installation: {directory, ...(small ? {requestMemory: {
-    retainedBytes: 512 * 1024 * 1024, executionBytes: 96 * 1024 * 1024,
-  }} : {}),
-    authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
+  ...(projectRoot ? {project: JSON.parse(await readFile('actql.config.json', 'utf8'))} : {}),
+  installation: {directory, authorization: {observe(event) {if (event === 'physical_start_reserved') starts++;}}},
 });
 async function terminal(run, refused) {
   const state = await run.wait();
@@ -1501,8 +1500,8 @@ async function checkLocalProjectCsvExtent() {
     project, env, 'csv-extent-adopt');
   const cliCall = (label: string, args: string[]) => child([cli, '--mode', 'local', '--config', configuration,
     '--state-dir', directory, ...args], project, env, 'csv-extent-cli-' + label);
-  const sdkCall = (action: string, handoff: string) => child(['--input-type=module', '-e', localProjectCsvExtent,
-    directory, program, expectedFile, action, handoff], consumer, env, 'csv-extent-sdk-' + action);
+  const sdkCall = (action: string, handoff: string, state = directory) => child(['--input-type=module', '-e', localProjectCsvExtent,
+    state, program, expectedFile, action, handoff, ...(state === directory ? [] : [source])], consumer, env, 'csv-extent-sdk-' + action + (state === directory ? '' : '-limited'));
 
   const checked = cliCall('check', ['check', '--format', 'sql', '--program-file', basename(program), '--json']);
   assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
@@ -1519,22 +1518,55 @@ async function checkLocalProjectCsvExtent() {
 
   const sdkFile = join(project, 'sdk-run.json');
   const sdk = sdkCall('submit', sdkFile);
+  // The smaller budget belongs to its own adopted Run. Keep the Project,
+  // connectors, source bytes and program identical across the two admissions.
+  const limited = join(project, 'limited');
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact,
+    directory: limited, requestMemory: {retainedBytes: 512 * 1024 * 1024, executionBytes: 96 * 1024 * 1024}});
+  const files = ['actql.config.json', 'connectors.json', 'model-tasks.json'];
+  const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
+  config.native.local.installation_files.push(...files);
+  config.native.local.installation_files.sort();
+  const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
+  for (const resource of ['files', 'records']) {
+    account.entries.push({...permission('read-local-' + resource, resource, 'read'), connection: {any_of: ['local']}});
+  }
+  account.entries.sort((a: {entry_id: string}, b: {entry_id: string}) => a.entry_id.localeCompare(b.entry_id));
+  await writeFile(join(source, 'config.json'), canonicalText(config));
+  await writeFile(join(source, 'account.json'), canonicalText(account));
+  for (const file of files) {
+    const bytes = await readFile(join(project, file));
+    await writeFile(join(source, file), bytes, {flag: 'wx'});
+    assert.deepEqual(await readFile(join(source, file)), bytes);
+  }
+  await mkdir(join(source, 'data'), {mode: 0o700});
+  const limitedCsv = join(source, 'data', 'records.csv');
+  await writeFile(limitedCsv, await readFile(csv), {flag: 'wx'});
+  await adoptNativeLocalForTest({runtime: platformPackage, directory: limited, configurationDirectory: source,
+    environment: {...env, ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')}});
   const smallFile = join(project, 'sdk-small.json');
-  const small = sdkCall('small', smallFile);
+  const small = sdkCall('small', smallFile, limited);
   const originals = [
     {ref: lookup.ref, submissionRef: JSON.parse(epoch.stdout), runId: nativeState.run_id, refused: false},
     JSON.parse(await readFile(sdkFile, 'utf8')),
-    JSON.parse(await readFile(smallFile, 'utf8')),
   ];
-  assert.equal(new Set(originals.map(original => original.runId)).size, 3);
-  const replayFile = join(project, 'replay.json');
-  await writeFile(replayFile, JSON.stringify(originals), {flag: 'wx'});
+  const refused = JSON.parse(await readFile(smallFile, 'utf8'));
+  assert.equal(refused.refused, true);
+  assert.equal(new Set([...originals, refused].map(original => original.runId)).size, 3);
   await rename(csv, csv + '.withheld');
-  const replay = sdkCall('cold', replayFile);
-  for (const owner of [native, sdk, small]) assert.notEqual(replay.pid, owner.pid);
-  assert.deepEqual(JSON.parse(replay.stdout), {reopened: 3, rows: rows.length, addedStarts: 0});
+  await rename(limitedCsv, limitedCsv + '.withheld');
+  const reopen = async (state: string, entries: typeof originals, name: string) => {
+    const replayFile = join(project, name);
+    await writeFile(replayFile, JSON.stringify(entries), {flag: 'wx'});
+    const replay = sdkCall('cold', replayFile, state);
+    for (const owner of [native, sdk, small]) assert.notEqual(replay.pid, owner.pid);
+    assert.deepEqual(JSON.parse(replay.stdout), {reopened: entries.length, rows: rows.length, addedStarts: 0});
+    return replay.pid;
+  };
+  const replayPid = await reopen(directory, originals, 'replay.json');
+  const limitedReplayPid = await reopen(limited, [refused], 'limited-replay.json');
   report.push({case: 'adopted-project-csv-extent', inputBytes, rows: rows.length,
-    nativePid: native.pid, sdkPid: sdk.pid, replayPid: replay.pid, addedStarts: 0});
+    nativePid: native.pid, sdkPid: sdk.pid, replayPid, limitedReplayPid, addedStarts: 0});
 }
 
 async function checkLocalSourceRegistrationVisibility() {

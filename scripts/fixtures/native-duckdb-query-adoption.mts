@@ -23,6 +23,7 @@ type OpenInput = {
   cancellation?: boolean;
   store?: {capacityBytes: number; maxObjects: number; maxResultBytes: number};
   standardResultStore?: boolean;
+  requestMemory?: import('../test-native-local-source-result.mjs').FixtureRequestMemory;
 };
 
 type DuckDbSource = Pick<OpenInput, 'database' | 'schema' | 'table'> & {
@@ -77,7 +78,7 @@ packageDirectory: string, duckdbPackage?: string) {
 }
 
 export async function writeNativeDuckDbSources({directory, sources, checkedEnvironment, capacity, reverseSourceFields,
-  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore,
+  resultNames = ['main'], cancellation = false, sourceRead = 'allow', store, standardResultStore, requestMemory,
   configuredHttps, searchLimits, delegatedSource, selectDuckDbCompute = false}: AdoptedDuckDbSources,
 packageDirectory: string, duckdbPackage = join(packageDirectory, 'package.json'),
 artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
@@ -124,6 +125,8 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
       schema_contract_cid: (view.output as {schema: {cid: string}}).schema.cid}];
   });
   if (queryAliases.length) Object.assign(resident, {query_aliases: queryAliases});
+  if (requestMemory) run.native.run.request_memory = {retained_bytes: requestMemory.retainedBytes,
+    execution_bytes: requestMemory.executionBytes};
   if (selectDuckDbCompute) run.native.run.compute_engine = selectFixtureCompute(resident, library);
   const written = await writeFiniteSourcePolicyFixture({artifactDirectory: runtime, artifact, root: directory,
     sourceDirectory: configurationDirectory, run, read, source, configured: environment,

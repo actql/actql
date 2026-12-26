@@ -107,6 +107,7 @@ fn LocalCommandPreparationOriginal::begin_business_request(
   guard self.business is Some(business) &&
     business.request_input is Some(input) &&
     business.request_initial is Some(initial) &&
+    business.selected_profile is Some(selected) &&
     business.request_parent is None &&
     business.execution is Some(_) &&
     !business.active &&
@@ -129,6 +130,9 @@ fn LocalCommandPreparationOriginal::begin_business_request(
     initial,
     input,
     @local_values.client_local_resource_policy(),
+    memory=Some(
+      (selected.limits.retained_bytes, selected.limits.execution_bytes),
+    ),
   )
   if prepared is Ok(parent) {
     business.request_parent = Some(parent)
@@ -362,6 +366,9 @@ fn LocalCommandBusinessPreparation::adopt_request_run(
         business.request_body,
         () => business.request_body = None,
         whole_plan~,
+        source_free_max_work=self.run_installation.source_free.bind(values => {
+          values.max_work
+        }),
       ) {
       Ok(run) => run
       Err(ComputationCaptureRequest(BodyReturn(_))) =>

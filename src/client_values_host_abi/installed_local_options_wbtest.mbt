@@ -5,7 +5,7 @@ extern "js" fn local_options_fixture(source : String) -> InstalledLocalOptions =
 test "installed Local admits its connected options" {
   let options = local_options_fixture(
     (
-      #|{"mode":"local","durability":"durable","consentRefs":[],"installation":{"directory":"state","sourceProfilePath":"./sources.json","sourceFreeMaxWork":32000000}}
+      #|{"mode":"local","durability":"durable","consentRefs":[],"installation":{"directory":"state","sourceProfilePath":"./sources.json"}}
     ),
   )
   assert_true(
@@ -14,7 +14,6 @@ test "installed Local admits its connected options" {
       {
         profile: AdoptedInstallation,
         source_profile: Some("./sources.json"),
-        source_free_max_work: Some(32000000),
         ..
       },
     ),
@@ -180,13 +179,6 @@ test "installed Local validates connection settings before opening the Host" {
 }
 
 ///|
-extern "js" fn local_options_change_memory(options : InstalledLocalOptions) =
-  #| options => {
-  #|   options.installation.requestMemory.retainedBytes = 67108864;
-  #|   options.installation.requestMemory.executionBytes = 33554432;
-  #| }
-
-///|
 extern "js" fn local_options_memory_accessor() -> InstalledLocalOptions =
   #| () => ({mode: 'local', installation: {requestMemory: {
   #|   get retainedBytes() { throw new Error('UnexpectedRequestMemoryAccessor'); },
@@ -194,58 +186,18 @@ extern "js" fn local_options_memory_accessor() -> InstalledLocalOptions =
   #| }}})
 
 ///|
-test "installed Local selects the supplied Request memory before Host admission" {
-  let original =
-    #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":134217728}}}
-  let options = local_options_fixture(original)
-  let selected = client_admit_installed_local_options(options).unwrap()
-  local_options_change_memory(options)
-  assert_eq(selected.request_limits.retained_bytes, 268435456L)
-  assert_eq(selected.request_limits.execution_bytes, 134217728L)
-  let reopened = client_admit_installed_local_options(
-    local_options_fixture(original),
-  ).unwrap()
-  assert_eq(
-    reopened.request_limits.retained_bytes,
-    selected.request_limits.retained_bytes,
-  )
-  assert_eq(
-    reopened.request_limits.execution_bytes,
-    selected.request_limits.execution_bytes,
-  )
-  assert_true(
-    client_admit_installed_local_options(local_options_memory_accessor())
-    is Err(("InvalidInstalledRequestMemory", "installation.requestMemory")),
-  )
-  let larger = client_admit_installed_local_options(
-    local_options_fixture(
-      (
-        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":1073741824,"executionBytes":1073741824}}}
-      ),
-    ),
-  ).unwrap()
-  assert_eq(larger.request_limits.retained_bytes, 1073741824L)
-  assert_eq(larger.request_limits.execution_bytes, 1073741824L)
-  for
-    invalid in [
-      (
-        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456}}}
-      ),
-      (
-        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":false}}}
-      ),
-      (
-        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":268435456,"executionBytes":-1}}}
-      ),
-      (
-        #|{"mode":"local","installation":{"requestMemory":{"retainedBytes":9007199254740992,"executionBytes":134217728}}}
-      ),
-    ] {
-    assert_true(
-      client_admit_installed_local_options(local_options_fixture(invalid))
-      is Err(("InvalidInstalledRequestMemory", "installation.requestMemory")),
+test "installed options cannot override adopted work or request memory" {
+  for field in ["requestMemory", "sourceFreeMaxWork"] {
+    let wire = "{\"mode\":\"local\",\"installation\":{\"" + field + "\":1}}"
+    assert_eq(
+      client_admit_installed_local_options(local_options_fixture(wire)).unwrap_err(),
+      unsupported_installed_local_option("installation." + field),
     )
   }
+  assert_eq(
+    client_admit_installed_local_options(local_options_memory_accessor()).unwrap_err(),
+    unsupported_installed_local_option("installation.requestMemory"),
+  )
 }
 
 ///|

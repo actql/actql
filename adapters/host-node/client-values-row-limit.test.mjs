@@ -55,16 +55,21 @@ test('caller-supplied Values row limits are refused before installing a Host', a
       currentAccount: () => undefined}}), {message: 'InvalidInstalledRemoteHost'});
 });
 
-test('Local and HTTPS preserve the invalid request memory field', async () => {
+test('Local and HTTPS reject memory and work overrides before opening', async () => {
   const directory = '/unused';
-  const requestMemory = {retainedBytes: -1, executionBytes: 64};
-  const expected = {code: 'InvalidInstalledRequestMemory', cause: 'installation.requestMemory'};
-  await assert.rejects(connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, requestMemory}}), expected);
-  await assert.rejects(openPublicHttpHost({directory, requestMemory,
-    authenticate: () => 'operator',
-    authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
-      currentAccount: () => Buffer.from('{}')}}), expected);
+  for (const override of [
+    {requestMemory: {retainedBytes: -1, executionBytes: 64}},
+    {requestMemory: {retainedBytes: 268435456, executionBytes: 268435456}},
+    {sourceFreeMaxWork: 30000000},
+  ]) {
+    await assert.rejects(connect({mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory, ...override}}),
+    {code: 'ClientExecutionProfileUnsupported', cause: 'installation.' + Object.keys(override)[0]});
+    await assert.rejects(openPublicHttpHost({directory, ...override,
+      authenticate: () => 'operator',
+      authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+        currentAccount: () => Buffer.from('{}')}}), {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
+  }
 });
 
 // This is policy configuration plus a real small Run, not a 100k-row workload.
@@ -141,11 +146,11 @@ test('public open runs a source-free Task and reads the same Run after reopening
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-source-free-task-',
     label: 'installed source-free Task'});
   const directory = join(scratch.path, 'host');
-  adopt(directory, {resultNames: ['main'], maxArtifactRows: 10000, resultBytes: 1048576});
+  adopt(directory, {resultNames: ['main'], maxArtifactRows: 10000, resultBytes: 1048576,
+    sourceFreeMaxWork: 30000000, requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}});
   const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
   const source = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e WHERE a.n + 10*b.n + 100*c.n + 1000*e.n < 9999`;
-  const options = {stateDir: directory, installation: {sourceFreeMaxWork: 30000000,
-    requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}}};
+  const options = {stateDir: directory};
   const rows = Array.from({length: 9999}, () => ({n: 0}));
   let client = await open(options);
   let ref;

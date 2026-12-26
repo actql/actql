@@ -30,6 +30,7 @@ struct NativeLocalRetainedProductOpening {
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings, String)?
   mut initial_product : NativeLocalProductConfigurationCapture?
   mut operator_host : NativeLocalOperatorHostCapture?
+  mut operator_run : (Bytes, @local.ClientLocalRunInstallationData)?
   mut operator_settings : (LocalHostSettings, String, String)?
   mut effect_review_readers : Array[String]
   mut operator_source : NativeLocalInstalledSources?
@@ -77,6 +78,7 @@ pub fn prepare_native_local_retained_product_opening(
     initial_product: None,
     operator_host: None,
     operator_settings: None,
+    operator_run: None,
     effect_review_readers: [],
     operator_source: None,
     unavailable_source: None,
@@ -772,17 +774,11 @@ fn retained_operator_model_authorization_file(
 }
 
 ///|
-fn NativeLocalRetainedProductOpening::select_operator_adoption(
+fn NativeLocalRetainedProductOpening::operator_settings_funding(
   self : Self,
-  name : String,
-  operator_home : String,
-  model_http_limits : @environment.Limits?,
-) -> Result[NativeLocalRetainedOperatorSelection, NativeLocalAdoptionIssue] {
-  guard self.acquisition.source_root is Some(root) else {
-    return Err(CustodyLost)
-  }
+) -> ((Int64, Int64) -> Bool)? {
   let resources = self.resources
-  let funding = Some((retained, execution) => {
+  Some((retained, execution) => {
     resources.prepare_account_construction({
       retained: {
         ..local_account_construction_zero,
@@ -794,6 +790,27 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
       },
     })
   })
+}
+
+///|
+pub fn NativeLocalRetainedProductOpening::operator_request_limits(
+  self : Self,
+) -> @resources.LedgerLimits? {
+  self.operator_run.map(pair => pair.1.request_limits)
+}
+
+///|
+fn NativeLocalRetainedProductOpening::select_operator_adoption(
+  self : Self,
+  name : String,
+  operator_home : String,
+  model_http_limits : @environment.Limits?,
+) -> Result[NativeLocalRetainedOperatorSelection, NativeLocalAdoptionIssue] {
+  guard self.acquisition.source_root is Some(root) else {
+    return Err(CustodyLost)
+  }
+  let resources = self.resources
+  let funding = self.operator_settings_funding()
   let prepare = Some(bytes => {
     resources.prepare_account_construction(
       local_account_file_read_construction(bytes, true),
@@ -1255,6 +1272,20 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           }
         }
         let settings = selection.settings
+        if settings.run_file is Some(run) {
+          // Retain the selected bytes for the policy binding's current Read.
+          match
+            session
+            .selected_configuration(run)
+            .bind(body => {
+              admit_operator_run(body, self.operator_settings_funding()).map(store => {
+                (body, store)
+              })
+            }) {
+            Ok(original) => self.operator_run = Some(original)
+            Err(issue) => return Err(issue)
+          }
+        }
         let original = (
           settings,
           selection.environment,

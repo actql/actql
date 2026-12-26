@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {Session, type Profiler} from 'node:inspector';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 // The controller copies the original helper beside this installed script.
@@ -17,7 +17,7 @@ type Phase = {name: string; complete?: boolean; wallNs?: number; cpuUserUs?: num
 type Report = {
   node: string; platform: string; arch: string; count: number; submissions: number;
   firstClose: 'unobserved' | 'pending' | 'not-attempted' | 'returned' | 'threw';
-  phases: Phase[]; complete: boolean; installation: NonNullable<Parameters<Open>[0]>['installation'];
+  phases: Phase[]; complete: boolean; installation: {sourceFreeMaxWork: number; requestMemory: {retainedBytes: number; executionBytes: number}};
   history: string; qualification: string; querySha256?: string;
   all?: {rows: number; exact: boolean}; stream?: {rows: number; eof: boolean; exact: boolean};
   failure?: {name: string; code: string | null}; profilerFailure?: {name: string};
@@ -62,11 +62,14 @@ async function stopProfile() {
   await writeFile(join(output, 'wait.cpuprofile'), bytes, {flag: 'wx', mode: 0o600});
 }
 try {
-  await mkdir(stateDir);
+  const {native: {run: policy}} = JSON.parse(await readFile(join(stateDir, 'source/run-installation.json'), 'utf8'));
+  assert.equal(policy.source_free.max_work, report.installation.sourceFreeMaxWork);
+  assert.deepEqual(policy.request_memory, {retained_bytes: report.installation.requestMemory.retainedBytes,
+    execution_bytes: report.installation.requestMemory.executionBytes});
   const moduleName = '@actql/node';
   const {open} = await span('import', async () =>
     await import(moduleName) as typeof import('../../packages/node/index.mjs'));
-  client = await span('open', () => open({stateDir, installation: report.installation}));
+  client = await span('open', () => open({stateDir}));
   const digits = Array.from({length: 10}, (_, n) => `SELECT ${n} AS n`).join(' UNION ALL ');
   const sql = `WITH d AS (${digits}) SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f WHERE a.n + 10*b.n + 100*c.n + 1000*e.n + 10000*f.n < ${count}`;
   report.querySha256 = createHash('sha256').update(sql).digest('hex');

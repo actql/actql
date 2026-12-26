@@ -375,7 +375,7 @@ claim, quota, byte exposure, COMMIT Unknown, non-resend or cleanup duties.
 ### Bounded installed READ workspace and physical writes
 
 An installed Local Result READ admits one original ClientRequestPreparation
-using the installation's existing requestMemory policy and physical supplier.
+using the installation's adopted `native.run.request_memory` policy and physical supplier.
 It does not borrow the retired producing Run, initialization spare capacity or
 a Host-wide RAM pool. Concurrent reads of the same Result retain distinct
 Request originals. The existing fixed Common controls cover this exclusive

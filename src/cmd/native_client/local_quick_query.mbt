@@ -180,6 +180,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     let values : LocalValuesInstallation = {
       _observed_registry_body: assets.registry,
       values_max_rows: None,
+      max_work: None,
       installed_contracts: runtime.installed_contracts,
       values_body: assets.values,
       fragment_body: Some(assets.fragment),

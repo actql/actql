@@ -288,7 +288,7 @@ pub fn local_managed_advance_logical_work_policy(
           step,
           limit,
           match origin {
-            SourceFreeInstallation => "installation.sourceFreeMaxWork"
+            SourceFreeInstallation => "native.run.source_free.max_work"
             Unspecified => "unavailable"
           },
         ),
@@ -365,14 +365,6 @@ pub fn LocalManagedMemoryDimension::diagnostic_name(self : Self) -> String {
   match self {
     RetainedMemory => "retained_bytes"
     ExecutionMemory => "execution_bytes"
-  }
-}
-
-///|
-pub fn LocalManagedMemoryDimension::installation_setting(self : Self) -> String {
-  match self {
-    RetainedMemory => "retainedBytes"
-    ExecutionMemory => "executionBytes"
   }
 }
 

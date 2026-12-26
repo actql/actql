@@ -38,12 +38,13 @@ void publishEffect({hostLookupExecutionPolicy: lookup});
 void open({installation: {authorization: {observe() {}}}});
 void open({installation: {authorization: {decide() {}}}});
 
-// Finite source-free runtime work is a Host installation selection, distinct
-// from the normative capacity contract and compiler/check work.
+// @ts-expect-error The adopted Run selects source-free work.
 void open({installation: {sourceFreeMaxWork: 30000000}});
 
 // Finite memory selects the initial Request/Run ceiling, not an allocation.
 const memory = {retainedBytes: 1073741824, executionBytes: 1073741824} as const;
+// @ts-expect-error The adopted Run selects both memory dimensions.
 void open({installation: {requestMemory: memory}});
 void openInstalledRemoteHttpHost({directory: '/tmp/typecheck-only',
+  // @ts-expect-error HTTPS uses the same adopted Run.
   authenticate: () => 'owner', authorization: httpsAuthorization, requestMemory: memory});

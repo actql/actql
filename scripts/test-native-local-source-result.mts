@@ -45,11 +45,13 @@ type SourceFixture = {native: {source: SourceBinding & {engine: {registration: s
 type FixtureComputeSettings = Pick<SourceFixture['native']['source'],
   'engine' | 'dispatch' | 'estimates' | 'search' | 'imports' | 'transfer_bytes' | 'execution_bytes'>;
 type DistinctSources = 'forward' | 'reverse' | 'deny-right' | 'broad-right';
+export type FixtureRequestMemory = Readonly<{retainedBytes: number; executionBytes: number}>;
 type RunFixture = {native: {run: {retention_policy_wire: string; result_payload_bytes: number;
   store_name: string; store_authority_cid: string; store_capacity_bytes?: number; store_objects?: number;
+  request_memory?: {retained_bytes: number; execution_bytes: number};
   compute_engine?: FixtureComputeSettings;
   source_free?: {registry: string; values: string; fragment: string; ordered?: string;
-    result_policy_cid: string; result_policy_wire: string; values_max_rows?: number}}}};
+    result_policy_cid: string; result_policy_wire: string; values_max_rows?: number; max_work?: number}}}};
 type ReadFixture = {native: {result_read: {data_policy_cids: string[]; result_names: string[];
   formats: string[]; sink: string; max_bytes: number; max_uses: number; expires_at?: string;
   run_policy_profile_cid?: string; run_file?: string; retention_file?: string; store_file?: string}}};
@@ -338,11 +340,12 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
   omitRead, cancellation = false, resultName = 'main', resultNames = [resultName],
   computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, storeObjects, valuesMaxRows,
-  readAnsweringAuthorities, delegateResult = false}: {
+  requestMemory, sourceFreeMaxWork, readAnsweringAuthorities, delegateResult = false}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
   directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
   resultNames?: string[]; computeOutcome?: 'allow' | 'delegate'; configuredHttps?: boolean;
   resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number; capacity?: JsonObject;
+  requestMemory?: FixtureRequestMemory; sourceFreeMaxWork?: number;
   storeObjects?: number; valuesMaxRows?: number; readAnsweringAuthorities?: string[]; delegateResult?: boolean;
 }) {
   const sourceDirectory = join(directory, 'source');
@@ -353,6 +356,9 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
     run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps, capacity});
   const runPolicy = runOriginal.native.run;
   assert(runPolicy.source_free);
+  if (requestMemory) runPolicy.request_memory = {retained_bytes: requestMemory.retainedBytes,
+    execution_bytes: requestMemory.executionBytes};
+  if (sourceFreeMaxWork !== undefined) runPolicy.source_free.max_work = sourceFreeMaxWork;
   if (valuesMaxRows !== undefined) runPolicy.source_free.values_max_rows = valuesMaxRows;
   if (storeObjects !== undefined) runPolicy.store_objects = storeObjects;
   readOriginal.native.result_read.result_names = resultNames;

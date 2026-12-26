@@ -79,7 +79,7 @@ type WorkOrResource = Readonly<{budget?: Budget; workLimit?: number; controlWork
    Readonly<{kind: 'control_work' | 'value_capture_work'}>);
 type LocalDiagnostic = Readonly<{phase: 'local_managed_advance'; task: number}> &
   (WorkOrResource |
-   Readonly<{kind: 'logical_work'; step: number; workLimit: string; setting: 'installation.sourceFreeMaxWork' | 'unavailable'}> |
+   Readonly<{kind: 'logical_work'; step: number; workLimit: string; setting: 'native.run.source_free.max_work' | 'unavailable'}> |
    Readonly<{kind: 'row_failure'; cause: string; step: number}> |
    Readonly<{kind: 'local_issue'; cause: string}>);
 type SerializationDiagnostic = Readonly<{phase: 'serialization_input'; kind: 'row_limit'}>;
@@ -222,7 +222,7 @@ export function dispatchFailureSnapshot(error: unknown) {
           typeof valueLimit.value === 'string' && /^(?:0|[1-9][0-9]{0,18})$/u.test(valueLimit.value) &&
           BigInt(valueLimit.value) <= 9223372036854775807n &&
           setting !== undefined && Object.hasOwn(setting, 'value') &&
-          (setting.value === 'installation.sourceFreeMaxWork' || setting.value === 'unavailable');
+          (setting.value === 'native.run.source_free.max_work' || setting.value === 'unavailable');
         const dimension = Object.getOwnPropertyDescriptor(field.value, 'dimension');
         const resource = data.phase === 'local_managed_advance' && data.kind === 'resource' &&
           Number.isSafeInteger(data.task) && (data.task as number) >= 0 && (data.task as number) <= 2147483647 &&
@@ -346,8 +346,8 @@ export function publicBudgetFailureMessage(error: unknown, describeCause?: Descr
   const memory = data.kind === 'resource';
   if (!memory && !['value_capture_work', 'control_work'].includes(data.kind)) return undefined;
   const dimension = memory ? data.dimension : data.kind;
-  const setting = memory ? `installation.requestMemory.${dimension === 'retained_bytes' ? 'retainedBytes' : 'executionBytes'}`
-    : 'installation.sourceFreeMaxWork';
+  const setting = memory ? `native.run.request_memory.${dimension}`
+    : 'native.run.source_free.max_work';
   const unit = memory ? 'logical_bytes' : 'work_units';
   const budget = data.budget;
   const requested = budget === undefined ? 'unavailable'
@@ -385,17 +385,17 @@ export function retainedBudgetFailureMessage(key: unknown, state: JournalFailure
     if (cause[4] === undefined || cause[2] !== undefined &&
         cause[4] === failureCauseExplanation(cause[3], describeCause)) return message;
   }
-  const logical = /^Budget exceeded: phase=local_managed_advance; task=(0|[1-9][0-9]{0,9}); step=(0|[1-9][0-9]{0,9}); dimension=logical_work; requested_delta=unavailable; remaining=unavailable; policy=(0|[1-9][0-9]{0,18}); unit=work_units; setting=(?:installation\.sourceFreeMaxWork|unavailable)\. Runtime logical work; requested and remaining quantities were not retained\.$/u.exec(message);
+  const logical = /^Budget exceeded: phase=local_managed_advance; task=(0|[1-9][0-9]{0,9}); step=(0|[1-9][0-9]{0,9}); dimension=logical_work; requested_delta=unavailable; remaining=unavailable; policy=(0|[1-9][0-9]{0,18}); unit=work_units; setting=(?:native\.run\.source_free\.max_work|unavailable)\. Runtime logical work; requested and remaining quantities were not retained\.$/u.exec(message);
   if (message.length <= 512 && logical && Number(logical[1]) <= 2147483647 &&
       Number(logical[2]) <= 2147483647 && BigInt(logical[3]) <= 9223372036854775807n) return message;
   const amount = '(?:0|[1-9][0-9]{0,18}|unavailable)';
   const prefix = 'Budget exceeded: phase=local_managed_advance; dimension=';
   const memory = new RegExp('^' + prefix + '(retained_bytes|execution_bytes); requested_delta=' + amount +
-    '; remaining=' + amount + '; policy=' + amount + '; unit=logical_bytes; setting=installation\\.requestMemory\\.' +
-    '(retainedBytes|executionBytes)\\. Logical quota, not process RSS\\.$', 'u').exec(message);
-  if (memory && memory[2] === (memory[1] === 'retained_bytes' ? 'retainedBytes' : 'executionBytes')) return message;
+    '; remaining=' + amount + '; policy=' + amount + '; unit=logical_bytes; setting=native\\.run\\.request_memory\\.' +
+    '(retained_bytes|execution_bytes)\\. Logical quota, not process RSS\\.$', 'u').exec(message);
+  if (memory && memory[2] === memory[1]) return message;
   const work = new RegExp('^' + prefix + '(?:value_capture_work|control_work); requested_delta=(?:>=[1-9][0-9]{0,18}|unavailable)' +
-    '; remaining=' + amount + '; policy=' + amount + '; unit=work_units; setting=installation\\.sourceFreeMaxWork\\. ' +
+    '; remaining=' + amount + '; policy=' + amount + '; unit=work_units; setting=native\\.run\\.source_free\\.max_work\\. ' +
     'Runtime work, not Program parsing/checking\\. A lower bound does not give the complete UTF8 demand\\.$', 'u');
   return work.test(message) ? message : undefined;
 }

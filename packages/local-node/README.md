@@ -139,8 +139,8 @@ runtime or recompile the Program to compare CIDs. The separately distributed
 `@actql/run-host-core` keeps its standalone API and private handle custody.
 
 Ordinary materializing Local uses finite initial Request/Run memory ceilings
-of 512 MiB retained and 512 MiB execution by default. The HTTP Host can select
-both with `requestMemory`.
+of 512 MiB retained and 512 MiB execution by default. The adopted Run selects both with
+`native.run.request_memory.retained_bytes` and `native.run.request_memory.execution_bytes`.
 Common validates the pair and derives checking and collection row ceilings from
 the same effective selection. These ceilings are not prepaid memory: the same
 original owner reserves and grows only actual constructor/live-output demand.
@@ -151,14 +151,14 @@ expanding the budget. Reopen the installation with the same memory selection;
 Saved reads retain their original Run and do not re-execute the Program.
 
 Result reads derive their total transfer, retained-value and row allowances
-from that same selected finite policy. They have no separate10MiB total or1MiB
+from that same selected finite policy. They have no separate 10 MiB total or 1 MiB
 row cutoff. The original READ Request reserves geometric raw-row and decoded
 workspace growth before its buffer constructor, including simultaneous old/new
 backing; a large allowed row does not preallocate the whole Result. Explicit
 caller limits can narrow reads or collection. Depth and integer representation
 checks and bounded frame/batch windows remain independent.
 
-For source-free Compute on the HTTP Host, use `sourceFreeMaxWork`. The positive signed 32-bit value is captured as Host installation DATA
+For source-free Compute on CLI, Local SDK and HTTPS, use `native.run.source_free.max_work`. The positive signed 32-bit value is captured as Host installation DATA
 and bound to the same Request before its original Plan and fragment requests
 are constructed. When omitted, those counters use their signed 32-bit
 representation bound. Each applicable fragment/sequence has its own cumulative counter; this is not a global Run or
@@ -176,10 +176,10 @@ units, and installation setting. `retained_bytes` maps to
 the retained byte ceiling and `execution_bytes` maps to the execution byte
 ceiling. These are logical byte quotas,
 not process RSS. `value_capture_work` and `control_work` map to
-`sourceFreeMaxWork`, which does not change Program parsing or
+`native.run.source_free.max_work`, which does not change Program parsing or
 checking limits. A Fragment's cumulative `logical_work` failure reports the
 actual limit retained by that same original sequence. Its setting is
-`sourceFreeMaxWork` only when the fixed source-free Core
+`native.run.source_free.max_work` only when the fixed source-free Core
 constructor retained that origin; other or legacy paths report `unavailable`,
 even if their numeric limit equals the source-free default. Requested and
 remaining work are unavailable when the original failure did not retain them. The original bounded UTF8 probe can prove only a lower bound

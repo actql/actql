@@ -117,7 +117,7 @@ for (const stage of ['prepare', 'advance', 'settle', 'complete'] as const) {
     assert.equal(failure.primaryDiagnostic!.task, 7);
     assert(Object.isFrozen(failure.primaryDiagnostic));
     assert.match(publicBudgetFailureMessage(failure)!,
-      /dimension=execution_bytes; requested_delta=unavailable; remaining=unavailable; policy=unavailable; unit=logical_bytes; setting=installation\.requestMemory\.executionBytes/);
+      /dimension=execution_bytes; requested_delta=unavailable; remaining=unavailable; policy=unavailable; unit=logical_bytes; setting=native\.run\.request_memory\.execution_bytes/);
     assert.equal(failure.cleanupPending, true);
     assert.equal(failure.cleanupHandle.status().pending, true);
     await failure.cleanupHandle.retry();

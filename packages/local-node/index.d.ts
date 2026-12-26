@@ -120,19 +120,6 @@ export type HostInstallation = Readonly<{
   /** Select the text reference already bound to the adopted Source installation. */
   sourceProfilePath?: string;
   hostCapacityPolicy?: HostCapacityPolicy;
-  /** Explicit positive signed-32-bit work limit for each source-free Local
-   * Compute fragment/sequence counter. Core supplies the default when omitted.
-   * The same selection also bounds preparation of those runtime Fragments.
-   * It does not limit original Program parsing/checking and is not a global
-   * Run/Host quota or memory grant. */
-  sourceFreeMaxWork?: number;
-  /** Finite initial Request/Run Ledger memory limits, selected before admission.
-   * Both safe-integer byte quantities are required; Core checks the installed
-   * envelope and derives checking/collection row ceilings from the same pair.
-   * Omission preserves 512 MiB per counter. Not reserved RAM or RSS; the same
-   * owner funds actual demand. Explicit row limits may narrow this selection.
-   * Reopen with the same installation selection for original Saved reads. */
-  requestMemory?: Readonly<{retainedBytes: number; executionBytes: number}>;
   verifyRequestValuePolicy?: HostRequestValuePolicyVerifier;
   inferEvidence?: Readonly<{
     /** Omitted keeps full physical Evidence. typed-input selects retained logical inputs;
@@ -156,7 +143,7 @@ export type HostInstallation = Readonly<{
 }>;
 /** The embedded Host adopts configuration and authority from this directory. */
 export type LocalHostInstallation = Readonly<Pick<HostInstallation,
-  'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory' | 'observation' | 'restConnectors'>>;
+  'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'observation' | 'restConnectors'>>;
 type LocalConnectionOptions = Readonly<{
   /** Same data as actql.config.json. Paths use restConnectors.projectDirectory or cwd. */
   project?: Readonly<Record<string, unknown>>;

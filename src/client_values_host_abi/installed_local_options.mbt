@@ -108,27 +108,6 @@ extern "js" fn installed_local_option_integer(
 ) -> Double = "value => Number.isSafeInteger(value) && !Object.is(value, -0) ? value : NaN"
 
 ///|
-fn installed_local_option_memory(
-  value : InstalledLocalOptions,
-) -> (Int64, Int64)? {
-  guard installed_local_option_is_record(value) &&
-    installed_local_option_keys(value).length() == 2 else {
-    return None
-  }
-  let retained = installed_local_option_integer(
-    installed_local_option_own(value, "retainedBytes"),
-  )
-  let execution = installed_local_option_integer(
-    installed_local_option_own(value, "executionBytes"),
-  )
-  if retained.is_nan() || execution.is_nan() {
-    None
-  } else {
-    Some((retained.to_int64(), execution.to_int64()))
-  }
-}
-
-///|
 fn installed_local_option_capacity_policy(
   value : InstalledLocalOptions,
 ) -> Json? {
@@ -164,8 +143,6 @@ pub(all) struct InstalledLocalOptionsSelection {
   profile : InstalledLocalProfileSelection
   source_profile : String?
   capacity_policy : Json?
-  request_limits : @resources.LedgerLimits
-  source_free_max_work : Int32?
   registered_sdk : Bool
   verify_request : InstalledLocalOptions?
   evaluation : InstalledEvaluation?
@@ -219,10 +196,8 @@ pub fn client_admit_installed_local_options_with_host(
   }
   let mut project_wire = None
   let mut profile = AdoptedInstallation
-  let mut memory = None
   let mut source_profile = None
   let mut capacity_policy = None
-  let mut source_free_max_work = None
   let mut sdk_registrations = false
   let mut evaluation = None
   let mut verify_request = None
@@ -313,27 +288,6 @@ pub fn client_admit_installed_local_options_with_host(
               }
               capacity_policy = Some(policy)
             }
-            "sourceFreeMaxWork" => {
-              let work = installed_local_option_integer(value)
-              guard work > 0.0 && work <= 2147483647.0 else {
-                return Err(
-                  (
-                    "InvalidLocalSourceFreeWorkLimit", "installation.sourceFreeMaxWork",
-                  ),
-                )
-              }
-              source_free_max_work = Some(work.to_int())
-            }
-            "requestMemory" => {
-              guard installed_local_option_memory(value) is Some(pair) else {
-                return Err(
-                  (
-                    "InvalidInstalledRequestMemory", "installation.requestMemory",
-                  ),
-                )
-              }
-              memory = Some(pair)
-            }
             _ =>
               return Err(
                 unsupported_installed_local_option("installation." + field),
@@ -380,21 +334,11 @@ pub fn client_admit_installed_local_options_with_host(
       unsupported_installed_local_option("installation.modelSdkRegistrations"),
     )
   }
-  guard @client.client_local_preparation_initial_limits(
-      @client.client_local_resource_policy(),
-      retained_bytes=memory.map(pair => pair.0),
-      execution_bytes=memory.map(pair => pair.1),
-    )
-    is Some(request_limits) else {
-    return Err(("InvalidInstalledRequestMemory", "installation.requestMemory"))
-  }
   Ok({
     project,
     profile,
     source_profile,
     capacity_policy,
-    request_limits,
-    source_free_max_work,
     registered_sdk: sdk_registrations,
     verify_request,
     evaluation,

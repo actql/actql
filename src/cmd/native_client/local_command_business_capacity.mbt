@@ -6,6 +6,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   self : LocalCommandPreparationOriginal,
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCommandBusinessInput,
+  installation~ : LocalRunInstallation? = None,
   saved_computation~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
@@ -31,7 +32,10 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
     (true, SavedEffectApply) => { ..business.profile, kind: SourceFreeCompute, }
     _ => return Err(CommandUnavailable)
   }
-  let selected = maximum
+  let selected = installation
+    .map(original => original.request_limits)
+    .unwrap_or(maximum)
+  let selected_profile = { ..selected_profile, limits: selected, }
   business.request_input = Some(input)
   if selected.retained_bytes > 9223372036854775807L - selected.execution_bytes {
     return Err(CommandUnavailable)

@@ -81,14 +81,21 @@ budget is shared by the Values roots of a lowered sequence: 90 order rows
 plus 10 customer rows fit the default 100-row budget; 100 plus 10 do not.
 Separate output guards and work, cell, value and byte ceilings still apply.
 
-`installation: {sourceFreeMaxWork: 30000000}` explicitly selects finite
-source-free ordinary Local Compute work. When omitted, the counter uses its
+The CLI, Local SDK and HTTPS Host use the same adopted Run configuration.
+Set `native.run.request_memory.retained_bytes` and
+`native.run.request_memory.execution_bytes` together as positive safe integers.
+Omitting `request_memory` keeps both defaults at 512 MiB. The original Host
+must still supply the physical capacity. Reopen the same installation to
+read a saved Run under its original settings.
+
+Set `native.run.source_free.max_work` to a positive signed 32-bit integer
+to select finite source-free Local Compute work. When omitted, the counter uses its
 signed 32-bit representation bound. The setting bounds each applicable cumulative
 fragment/sequence counter across polls, not the per-poll yield quantum or total
 Run/Host lifetime work. The same selection also bounds the runtime Fragment's
 Root/Demand preparation; it does not issue a second preparation allowance.
 Program parsing and checking retain their separate compiler limits. It does not
-increase acquired Source/Model/Effect budgets or the independent 512 MiB retained/workspace
+increase acquired Source/Model/Effect budgets or the independent retained/workspace
 budgets. A finite work selection is not sufficient workload admission.
 
 `native.run.source_free.values_max_rows` in the selected Run configuration

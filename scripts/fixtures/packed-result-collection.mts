@@ -159,7 +159,7 @@ function originalControlWorkRefusal(observations: readonly DispatchObservation[]
     assert.equal(data.workLimit, selectedWorkLimit);
   }
   const publicBudget = originalPublicBudget(terminal, data, selectedWorkLimit,
-    'installation.sourceFreeMaxWork');
+    'native.run.source_free.max_work');
   return {...data, publicBudget, verified: true};
 }
 function originalAcceptedMemoryRefusal(observations: readonly DispatchObservation[], ref: RunReference, terminal: RunState, memory: RequestMemory) {
@@ -181,7 +181,7 @@ function originalAcceptedMemoryRefusal(observations: readonly DispatchObservatio
   assert(['retained_bytes', 'execution_bytes'].includes(data.dimension));
   const setting = data.dimension === 'retained_bytes' ? 'retainedBytes' : 'executionBytes';
   const publicBudget = originalPublicBudget(terminal, data, memory[setting],
-    `installation.requestMemory.${setting}`);
+    `native.run.request_memory.${data.dimension}`);
   return {...data, publicBudget, verified: true};
 }
 
@@ -329,8 +329,6 @@ try {
     : phase === 'accepted-memory-recovery' ? 536870912 : 1073741824;
   report.requestMemory = {retainedBytes: memory, executionBytes: memory};
   client = await span('open', () => open({stateDir, installation: {
-    sourceFreeMaxWork: report.sourceFreeMaxWork,
-    requestMemory: report.requestMemory,
     ...(['budget', 'memory-recovery', 'work-recovery', 'accepted-memory-recovery'].includes(phase) ? {authorization: {observe(name: string, detail: unknown) {
       // A second delivery already fails the exact-one requirement. Bound the
       // retained diagnostic input even if an implementation repeats it.

@@ -63,6 +63,11 @@ async function fixture(t: TestContext) {
       stdout: explicitRows(phase, 20000 + calls.length).map(value => JSON.stringify(value)).join('\n') + '\n'};
   };
   return {root, prepared, records, failures, calls, verifies, command,
+    async adoptBudget(project: string, runtime: string, files: Readonly<Record<string, string>>) {
+      assert.equal(project, join(root, 'model-registry-129-budget'));
+      assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
+      assert.deepEqual(files, modelRegistrationProjectFiles());
+    },
     verifyPackages: async (...args: VerifyArguments) => {verifies.push(args); assert.equal(args[2], consumer);}};
 }
 

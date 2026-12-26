@@ -200,7 +200,7 @@ test "logical work complete frame admits exact backing and refuses either one-by
         assert_eq(calls.val, 1)
         assert_eq(
           local_managed_advance_logical_work_policy(original),
-          Some((43, 20000000L, "installation.sourceFreeMaxWork")),
+          Some((43, 20000000L, "native.run.source_free.max_work")),
         )
       }
     }

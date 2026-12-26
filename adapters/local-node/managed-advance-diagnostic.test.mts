@@ -254,8 +254,8 @@ test('original managed budget quantities reach the existing public message with 
     const message = publicBudgetMessage(primary)!;
     assert(message.includes(`dimension=${dimension};`));
     assert(message.includes(`requested_delta=${work ? '>=' : ''}8; remaining=7; policy=100;`));
-    assert(message.includes(work ? 'setting=installation.sourceFreeMaxWork.'
-      : `setting=installation.requestMemory.${dimension === 'retained_bytes' ? 'retainedBytes' : 'executionBytes'}.`));
+    assert(message.includes(work ? 'setting=native.run.source_free.max_work.'
+      : `setting=native.run.request_memory.${dimension}.`));
     assert(message.includes(work ? 'not Program parsing/checking' : 'not process RSS'));
     assert.equal(primary.message, 'original');
   }
@@ -405,7 +405,7 @@ test('Relation snapshot errors use the same failed-result budget projector and p
   await assert.rejects(local.runPrepared(prepared), error => error === primary);
   assert.deepEqual(calls, ['advance', 'snapshot', 'dimension', 'budget', 'close', 'settle']);
   assert.match(publicBudgetMessage(primary)!, /requested_delta=268840096; remaining=268840095; policy=1073741824;/u);
-  assert.match(publicBudgetMessage(primary)!, /setting=installation.requestMemory.executionBytes/u);
+  assert.match(publicBudgetMessage(primary)!, /setting=native.run.request_memory.execution_bytes/u);
 });
 
 test('managed original nonrow cause copies only Core DATA and preserves the original checked failure', () => {
@@ -478,7 +478,7 @@ test('managed nonrow retained message stays bound to the original failed confirm
 });
 
 test('logical work keeps Core selected policy and setting through the same failure and cold observation', () => {
-  for (const [policy, setting] of [[20000000n, 'installation.sourceFreeMaxWork'], [10000000n, 'unavailable'], [20000000n, 'unavailable']]) {
+  for (const [policy, setting] of [[20000000n, 'native.run.source_free.max_work'], [10000000n, 'unavailable'], [20000000n, 'unavailable']]) {
     const result = runtimeFailure({}), primary = Object.assign(new Error('original'), {code: 'MoonBitHostFailure'});
     let calls = 0;
     const moon = {strategyModule_local_ManagedAdvanceLogicalWorkPolicy(value: unknown) {
@@ -501,8 +501,8 @@ test('logical work keeps Core selected policy and setting through the same failu
 
 test('logical work optional malformed frozen and throwing projections preserve the original error', () => {
   for (const project of [undefined, () => {throw new Error('projection');},
-    () => budgetTuple([-1, 20n, 'installation.sourceFreeMaxWork']),
-    () => budgetTuple([43, -1n, 'installation.sourceFreeMaxWork']),
+    () => budgetTuple([-1, 20n, 'native.run.source_free.max_work']),
+    () => budgetTuple([43, -1n, 'native.run.source_free.max_work']),
     () => budgetTuple([43, 20n, 'invented.setting']),
     () => budgetTuple([43, 9223372036854775808n, 'unavailable'])]) {
     for (const frozen of [false, true]) {

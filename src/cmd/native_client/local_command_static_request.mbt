@@ -38,7 +38,7 @@ fn LocalCommandPreparationOriginal::check_original_request(
     capture=Some(capture),
     configuration=Some(configuration),
   )
-  let input = self.prepare_static_request(capture, root, child)
+  let input = self.prepare_static_request(capture, root, child, configuration)
   let wire = context.project_request(self, capture, input, false, configuration)
   command_check_invalid_exit.val = local_check_invalid_exit(wire)
   local_check_reply(
@@ -89,7 +89,7 @@ fn LocalCommandPreparationOriginal::explain_original_request(
     capture=Some(capture),
     configuration=Some(configuration),
   )
-  let input = self.prepare_static_request(capture, root, child)
+  let input = self.prepare_static_request(capture, root, child, configuration)
   context.project_request(
     self,
     capture,
@@ -109,6 +109,7 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
   capture : @local_host.NativeLocalJournalCapture,
   root : String,
   child : @argparse.Matches,
+  configuration : LocalCommandConfiguration,
 ) -> LocalCheckInput raise ClientStop {
   let producer : LocalCommandBusinessInput = {
     root,
@@ -117,7 +118,13 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
     retained_intent: None,
   }
   command_preparation_result(
-    self.prepare_business_request_capacity(capture, producer),
+    self.prepare_business_request_capacity(
+      capture,
+      producer,
+      installation=configuration.run_original.map(original => {
+        original.installation
+      }),
+    ),
   )
   self.begin_business_request(capture)
   self.with_business_request(capture, () => {

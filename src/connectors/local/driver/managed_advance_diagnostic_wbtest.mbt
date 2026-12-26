@@ -297,7 +297,7 @@ test "managed closed cause projects original nonrow constructors without payload
 test "logical work failure keeps actual policy and closed origin without fabricated amounts" {
   for
     (origin, limit, setting) in [
-      (SourceFreeInstallation, 20000000L, "installation.sourceFreeMaxWork"),
+      (SourceFreeInstallation, 20000000L, "native.run.source_free.max_work"),
       (Unspecified, 10000000L, "unavailable"),
       (Unspecified, 20000000L, "unavailable"),
     ] {

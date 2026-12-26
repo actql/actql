@@ -212,7 +212,7 @@ test "Values terminal preserves the original memory and Capture work diagnostics
     work_message
     .unwrap()
     .contains(
-      "requested_delta=>=8; remaining=7; policy=100000; unit=work_units; setting=installation.sourceFreeMaxWork",
+      "requested_delta=>=8; remaining=7; policy=100000; unit=work_units; setting=native.run.source_free.max_work",
     ),
   )
   assert_eq(
@@ -235,7 +235,7 @@ test "Values terminal preserves the original memory and Capture work diagnostics
     message
     .unwrap()
     .contains(
-      "dimension=execution_bytes; requested_delta=1372; remaining=1152; policy=50331648; unit=logical_bytes",
+      "dimension=execution_bytes; requested_delta=1372; remaining=1152; policy=50331648; unit=logical_bytes; setting=native.run.request_memory.execution_bytes",
     ),
   )
 }

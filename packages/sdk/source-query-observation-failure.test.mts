@@ -142,9 +142,9 @@ test('short queries sharing a borrowed exception retain distinct original inputs
 
 test('short query exposes original public memory and runtime-work diagnostics through execution and observation', async t => {
   for (const [dimension, setting, demand, unit, explanation] of [
-    ['retained_bytes', 'installation.requestMemory.retainedBytes', '19', 'logical_bytes', 'Logical quota, not process RSS.'],
-    ['execution_bytes', 'installation.requestMemory.executionBytes', '19', 'logical_bytes', 'Logical quota, not process RSS.'],
-    ['value_capture_work', 'installation.sourceFreeMaxWork', '>=8', 'work_units', 'Runtime work, not Program parsing/checking. A lower bound does not give the complete UTF8 demand.'],
+    ['retained_bytes', 'native.run.request_memory.retained_bytes', '19', 'logical_bytes', 'Logical quota, not process RSS.'],
+    ['execution_bytes', 'native.run.request_memory.execution_bytes', '19', 'logical_bytes', 'Logical quota, not process RSS.'],
+    ['value_capture_work', 'native.run.source_free.max_work', '>=8', 'work_units', 'Runtime work, not Program parsing/checking. A lower bound does not give the complete UTF8 demand.'],
   ]) {
     const message = `Budget exceeded: phase=local_managed_advance; dimension=${dimension}; requested_delta=${demand}; remaining=7; policy=100; unit=${unit}; setting=${setting}. ${explanation}`;
     const failed = {...running, status: 'failed', revision: 1,

@@ -325,7 +325,6 @@ pub(all) enum LocalManagedMemoryDimension {
   ExecutionMemory
 }
 pub fn LocalManagedMemoryDimension::diagnostic_name(Self) -> String
-pub fn LocalManagedMemoryDimension::installation_setting(Self) -> String
 
 pub(all) struct LocalManagedMetadataLimits {
   name_bytes : Int32

@@ -217,6 +217,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     self.prepare_business_request_capacity(
       capture,
       input,
+      installation=Some(installation),
       saved_computation=selected is CheckpointModelReplay(_),
     ),
   )

@@ -317,10 +317,12 @@ fn InstalledLocalCheckWork::run(
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
   let limits = original.request_limits
+  let (initial_bytes, grow_window) = installed_request_window(limits)
   guard self.scope.acquire(
-      limits.retained_bytes + limits.execution_bytes,
+      initial_bytes,
       limits,
       { bootstrap_retained: 1048576L, bootstrap_execution: 1048576L, },
+      grow_in_process_window=grow_window,
     )
     is Ok((_, initial)) &&
     @client.begin_backed_request_preparation(

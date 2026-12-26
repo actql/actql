@@ -129,6 +129,7 @@ test('adopted HTTPS Run status preserves a real retained-budget failure and requ
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const configurationDirectory = await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact, directory, resultName: 'answer',
+    requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024},
   });
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
   const account = await readFile(join(configurationDirectory, 'account.json'));
@@ -148,7 +149,6 @@ test('adopted HTTPS Run status preserves a real retained-budget failure and requ
       : header === 'Bearer other' ? 'other-principal' : undefined,
     authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',
       currentAccount: principal => principal === 'operator' ? currentAccount : undefined},
-    requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024},
   });
   let client: Awaited<ReturnType<typeof connect>> | undefined;
   let server: ReturnType<typeof createServer> | undefined;

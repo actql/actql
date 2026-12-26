@@ -4,7 +4,7 @@ pub fn client_local_run_installation_fields() -> Array[String] {
   [
     "namespace_id", "store_name", "store_authority_cid", "store_capacity_bytes",
     "store_objects", "store_record_bytes", "result_payload_bytes", "retention_policy_wire",
-    "source_free", "compute_engine",
+    "source_free", "compute_engine", "request_memory",
   ]
 }
 
@@ -12,7 +12,7 @@ pub fn client_local_run_installation_fields() -> Array[String] {
 /// The fields in the selected Run original's source_free section.
 pub fn client_local_run_source_free_fields() -> Array[String] {
   [
-    "registry", "values", "fragment", "ordered", "values_max_rows", "result_policy_cid",
+    "registry", "values", "fragment", "ordered", "values_max_rows", "max_work", "result_policy_cid",
     "result_policy_wire",
   ]
 }

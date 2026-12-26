@@ -54,7 +54,7 @@ type ParametersAtInstall = {
   issueComments?: boolean;
   adoptedReadResource?: 'issues' | 'issue_comments';
   beforeIssueReply?: () => Promise<void>;
-  requestMemory?: InstalledRemoteHostOptions['requestMemory'];
+  requestMemory?: import('../../../../scripts/test-native-local-source-result.mjs').FixtureRequestMemory;
 };
 type PublicHost = Awaited<ReturnType<typeof import('@actql/local-node/http-host').openInstalledRemoteHttpHost>>;
 type TestHost = Pick<PublicHost, 'handler'> & {close(): Promise<unknown>};
@@ -288,7 +288,7 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       ? combineSourceFixtureEnvironments(base, primary, await sourceEnvironment(secondProfile, base))
       : primary;
     const account = await adoptHttpsSiteForTest({directory: hostRoot, profile: adoptedProfile(profile, sourceRoot, connection),
-      site: selectedSite, environment, sourceInOperatorConfig: true,
+      site: selectedSite, environment, sourceInOperatorConfig: true, requestMemory,
       realization: 'row-source-acquired', sourceConnection: connection,
       resources: issueComments ? ['issues', 'issue_comments'] : ['issues'], results,
       siteFile: basename(sitePath), principal: owner, cancellation,
@@ -305,7 +305,6 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
       if (mode === 'local') {
         const client = await connectNode({mode: 'local', owner: 'local', durability: 'durable',
           installation: {directory: hostRoot,
-            ...(requestMemory === undefined ? {} : {requestMemory}),
             ...(observe === undefined ? {} : {authorization: {observe}}),
           }});
         const close = () => client.close();
@@ -313,7 +312,6 @@ async function installation(t: TestContext, {secondSource = false, mixedSource =
         return {client, close};
       }
       return openClient(await openInstalledRemoteHttpHost({directory: hostRoot,
-        ...(requestMemory === undefined ? {} : {requestMemory}),
         authenticate, resolveSourceSecret: secret, authorization: {
           principal: owner, connection: 'cli', realization: 'row-source-acquired',
           currentAccount: principal => principal === owner ? account : undefined,

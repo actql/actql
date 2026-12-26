@@ -1,3 +1,4 @@
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {before,test} from 'node:test';
@@ -137,9 +138,10 @@ for (const {retainedBytes, succeeds} of [
 ]) {
  test(succeeds ? 'durable Local reopens a Result within the retained capacity after sealed publication'
   : 'durable Local retains a real retained-capacity refusal after reopening', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-public-publication-capacity-'));
-  const installation = {mode: 'local', owner: 'local', durability: 'durable',
-   installation: {directory, requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}}};
+  const scratch = await mkdtemp(join(tmpdir(), 'actql-public-publication-capacity-'));
+  const directory = join(scratch, 'host');
+  await adoptValuesHost(directory, {resultNames: ['answer'], requestMemory: {retainedBytes, executionBytes: 512 * 1024 * 1024}});
+  const installation = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
   const fields = Array.from({length: 15}, (_, index) => `c${index}`);
   // Hold the wide intermediate before publishing a small, reopenable Result.
   const program = capturedResultProgram(900, fields);
@@ -192,7 +194,7 @@ for (const {retainedBytes, succeeds} of [
   } finally {
    if (client) await client.close();
    assertCurrent(coherence);
-   if (completed) await rm(directory, {recursive: true, force: true});
+   if (completed) await rm(scratch, {recursive: true, force: true});
    else console.error(JSON.stringify({failedPublicationCapacityStateDir: directory}));
   }
  });
@@ -226,7 +228,9 @@ function equalityJoinProgram({count, width, cardinality, duplicate = false, last
 }
 
 async function withEqualityJoin(t, options, inspect, installation) {
- const stateDir = await mkdtemp(join(tmpdir(), 'actql-equality-join-capacity-'));
+ const scratch = await mkdtemp(join(tmpdir(), 'actql-equality-join-capacity-'));
+ const stateDir = join(scratch, 'host');
+ if (installation) await adoptValuesHost(stateDir, {resultNames: ['answer'], ...installation});
  let client;
  let complete = false;
  t.after(async () => {
@@ -236,9 +240,9 @@ async function withEqualityJoin(t, options, inspect, installation) {
   } finally {
    assertCurrent(coherence);
   }
-  if (complete) await rm(stateDir, {recursive: true, force: true});
+  if (complete) await rm(scratch, {recursive: true, force: true});
  });
- client = await open({stateDir, installation: {...installation, authorization: {observe(name, detail) {
+ client = await open({stateDir, installation: {authorization: {observe(name, detail) {
   if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, detail}));
  }}}});
  const run = await client.start(equalityJoinProgram(options));

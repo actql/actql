@@ -1,6 +1,7 @@
+import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -48,8 +49,14 @@ for (const {count, source} of [
     const directory = join(scratch, 'installation');
     let completed = false;
     try {
-      await adoptNativeLocalForTest({directory,
-        runtime: join(prepared.consumer, 'node_modules/@actql/local-node/_build/local-runtime')});
+      const runtime = join(prepared.consumer, 'node_modules/@actql/local-node/_build/local-runtime');
+      if (count === 100000) {
+        await adoptValuesHost(directory, {resultNames: ['answer0'], sourceFreeMaxWork: 30000000,
+          requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824}}, runtime);
+        const {native: {run}} = JSON.parse(await readFile(join(directory, 'source/run-installation.json'), 'utf8'));
+        assert.equal(run.source_free.max_work, 30000000);
+        assert.deepEqual(run.request_memory, {retained_bytes: 1073741824, execution_bytes: 1073741824});
+      } else await adoptNativeLocalForTest({directory, runtime});
       const referencePath = join(scratch, 'original-run-reference.json');
       runNumericScalePhase(prepared, source ? 'produce-source' : 'produce', directory, referencePath, count);
       runNumericScalePhase(prepared, 'restore', directory, referencePath, count);

@@ -243,8 +243,8 @@ export async function runCollectionPhase({collection, command, record, capturePi
         assert.equal(publicBudget?.phase, 'local_managed_advance');
         assert.equal(publicBudget.dimension, original.kind === 'resource' ? original.dimension : original.kind);
         const setting = original.kind === 'resource'
-          ? `installation.requestMemory.${original.dimension === 'retained_bytes' ? 'retainedBytes' : 'executionBytes'}`
-          : 'installation.sourceFreeMaxWork';
+          ? `native.run.request_memory.${original.dimension}`
+          : 'native.run.source_free.max_work';
         assert.equal(publicBudget.setting, setting);
         assert.equal(publicBudget.policy, String(original.kind === 'resource' ? memory : actual.sourceFreeMaxWork));
         assert.equal(typeof publicBudget.message, 'string');
@@ -398,10 +398,23 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
       if (record.phase === 'large-row-saved' && !await completedLargeRowCapture(collection, largeCapturePid)) {
         record.unexecutedReason = 'Requires both original large Results, SQL removal and FIRST close'; continue;
       }
-      const initialize = record.phase.endsWith('saved') ? undefined : () => adoptNativeLocalForTest({
-        runtime: join(software, '@actql/local-node/_build/local-runtime'),
-        directory: join(collection, collectionStateDirectory(record.phase)),
-      });
+      const initialize = record.phase.endsWith('saved') ? undefined : async () => {
+        const runtime = join(software, '@actql/local-node/_build/local-runtime');
+        const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+        const directory = join(collection, collectionStateDirectory(record.phase));
+        const memory = record.phase === 'budget' ? 32768 : record.phase === 'memory-recovery' ? 268435456
+          : record.phase === 'accepted-memory-recovery' ? 536870912 : 1073741824;
+        const configurationDirectory = await writeFiniteValuesOperatorFixture({
+          artifactDirectory: runtime, artifact, directory, resultNames: ['answer', 'main'],
+          sourceFreeMaxWork: record.phase.startsWith('large-row-') ? 100000000 : record.phase === 'work-recovery' ? 100000 : 30000000,
+          requestMemory: {retainedBytes: memory, executionBytes: memory},
+        });
+        const {native: {run}} = JSON.parse(await readFile(join(configurationDirectory, 'run-installation.json'), 'utf8'));
+        assert.deepEqual(run.request_memory, {retained_bytes: memory, execution_bytes: memory});
+        assert.equal(run.source_free.max_work, record.phase.startsWith('large-row-') ? 100000000
+          : record.phase === 'work-recovery' ? 100000 : 30000000);
+        await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
+      };
       try {await runCollectionPhase({collection, command, record, initialize,
         capturePid: record.phase === 'large-row-saved' ? largeCapturePid : capturePid});}
       catch (error) {failures.push(error);}
@@ -426,6 +439,35 @@ function assertProjectFileJoinOutcome(actual: ProjectObservation, phase: Project
   assert.deepEqual(actual.aliveScopedFD, {before: 0, after: 0});
   assert.deepEqual(actual.cleanup, []); assert.equal(actual.originalFilesAbsent, true);
   assert(actual.ref && typeof actual.resultName === 'string' && actual.resultName.length);
+}
+
+// The independent budget control selects no Model work. Keep every Task
+// declaration from the Mock project, using the operator's flat file locators.
+async function adoptModelBudget(project: string, runtime: string, files: Readonly<Record<string, string>>) {
+  const directory = join(project, '.actql');
+  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const configurationDirectory = await writeFiniteValuesOperatorFixture({
+    artifactDirectory: runtime, artifact, directory, resultNames: ['main', 'answer'],
+    requestMemory: {retainedBytes: 268435456, executionBytes: 268435456},
+  });
+  const configPath = join(configurationDirectory, 'config.json');
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  const registry = JSON.parse(files['model-tasks.json']);
+  const writeOriginal = async (name: string, body: string) => {
+    await writeFile(join(configurationDirectory, name), body, {flag: 'wx', mode: 0o600});
+    config.native.local.installation_files.push(name);
+  };
+  for (const [task, path] of Object.entries<string>(registry.tasks)) {
+    const original = path.replace(/^\.\//u, '');
+    const name = original.replaceAll('/', '-');
+    await writeOriginal(name, files[original]);
+    registry.tasks[task] = './' + name;
+  }
+  await writeOriginal('model-tasks.json', canonicalText(registry));
+  await writeOriginal('actql.config.json', canonicalText({version: 'actql-config/0.1', model_tasks: './model-tasks.json'}));
+  config.native.local.installation_files.sort();
+  await writeFile(configPath, canonicalText(config));
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory});
 }
 
 export async function adoptProjectFileJoinForTest(runtime: string, directory: string, environment: NodeJS.ProcessEnv) {
@@ -692,7 +734,7 @@ export async function runPackedReadmeWorkflows(root: string) {
     } catch (error) {failures.push(error);}
     try {await runPackedAccountControls({prepared, root, repository, command, report, cleanup});}
     catch (error) {failures.push(error);}
-    try {await runPackedModelControls({prepared, root, repository, command, records: report.model, failures});}
+    try {await runPackedModelControls({prepared, root, repository, command, records: report.model, failures, adoptBudget: adoptModelBudget});}
     catch (error) {failures.push(error);}
     try {
       await runProjectFileJoinConsumer({prepared, root, repository, command, report, cleanup});

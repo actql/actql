@@ -281,10 +281,10 @@ for (const sourceFreeMaxWork of [102, 103]) {
   test(`adopted Local preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {
     const scratch = await controlScratch(t);
     const directory = join(scratch.path, 'host');
-    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort()});
+    await adoptValuesHost(directory, {resultNames: [...retainedValuesResultNames].sort(), sourceFreeMaxWork});
     await requireCombined(directory);
     const input = JSON.parse(retainedValuesProgram(scalarRows, 'true'));
-    const open = () => connectLocal({mode: 'local', owner: 'local', installation: {directory, sourceFreeMaxWork}});
+    const open = () => connectLocal({mode: 'local', owner: 'local', installation: {directory}});
     if (sourceFreeMaxWork === 102) {
       await checkRetainedValuesFailure(open, input, 'sequence.input_limit');
     } else {

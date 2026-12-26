@@ -776,16 +776,15 @@ fn original_values_terminal_failure(
   match @local_driver.local_managed_failure_budget(issue) {
     Some(Memory(dimension, requested~, remaining~, limit~)) => {
       let diagnostic = dimension.diagnostic_name()
-      let setting = dimension.installation_setting()
       ValuesCapacityExceeded(
-        "Budget exceeded: phase=local_managed_advance; dimension=\{diagnostic}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=logical_bytes; setting=installation.requestMemory.\{setting}. Logical quota, not process RSS.",
+        "Budget exceeded: phase=local_managed_advance; dimension=\{diagnostic}; requested_delta=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=logical_bytes; setting=native.run.request_memory.\{diagnostic}. Logical quota, not process RSS.",
       )
     }
     Some(CaptureWork(SourceFreeInstallation, remaining~, limit~, ..)) => {
       let requested = remaining.to_int64() + 1L
       UnpublishedValues(
         Some(
-          "Budget exceeded: phase=local_managed_advance; dimension=value_capture_work; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=work_units; setting=installation.sourceFreeMaxWork. Logical Compute work, not Program parsing/checking.",
+          "Budget exceeded: phase=local_managed_advance; dimension=value_capture_work; requested_delta=>=\{requested}; remaining=\{remaining}; policy=\{limit}; unit=work_units; setting=native.run.source_free.max_work. Logical Compute work, not Program parsing/checking.",
         ),
       )
     }
