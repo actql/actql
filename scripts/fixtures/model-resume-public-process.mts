@@ -11,7 +11,7 @@ import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-n
 import type {createNodeHostObservability} from '@actql/otel-node';
 import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
@@ -34,6 +34,7 @@ type FixtureArguments = {
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDeny?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
+  observeRetainedModelReads?: boolean;
   sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext-staged' |
     'ciphertext-linked' | 'ciphertext' | 'retained' | 'terminal';
   sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
@@ -74,8 +75,24 @@ if (options.checkpointNowMs !== undefined) {
 }
 let sourceCaptureFilesOpened = 0;
 const modelEvidenceOpenNames: string[] = [];
-const probeModelEvidenceReads = ['probe-mismatched-key', 'probe-changed-request'].includes(options.phase);
+const probeModelEvidenceReads = options.phase === 'probe-changed-request';
 const undoCaptureReads: (() => void)[] = [];
+const retainedModelReads = options.observeRetainedModelReads ? {review: 0, model: 0} : undefined;
+if (retainedModelReads !== undefined) {
+  for (const name of ['get', 'all', 'iterate'] as const) {
+    const original = StatementSync.prototype[name];
+    Object.defineProperty(StatementSync.prototype, name, {value: new Proxy(original, {
+      apply(target, receiver: StatementSync, args) {
+        if (/^SELECT\b/iu.test(receiver.sourceSQL.trimStart())) {
+          if (args.includes('effect_review_custody')) retainedModelReads.review++;
+          if (args.includes('model_evidence_custody')) retainedModelReads.model++;
+        }
+        return Reflect.apply(target, receiver, args);
+      },
+    })});
+    undoCaptureReads.push(() => Object.defineProperty(StatementSync.prototype, name, {value: original}));
+  }
+}
 if (options.sourceCaptureReadAs !== undefined || probeModelEvidenceReads) {
   const directory = join(options.root, 'host', 'checkpoints');
   const modelEvidenceDirectory = join(options.root, 'host', 'results', '.model-evidence');
@@ -386,7 +403,7 @@ const observations: Observation[] = [];
 const output = (value: object) => {
   const databases = journal?.databaseFiles(path('host'));
   save(`${phase}-result.json`, {...value, calls: calls().length,
-    observations, source: sourceObservation?.snapshot(),
+    observations, retainedModelReads, source: sourceObservation?.snapshot(),
     sourceRestoreReads: sourceRestoreReads?.counts, databases,
     ...(journal === undefined ? {} : {journal: journal.counts(path('host'))}),
     ...(journal !== undefined && options.sourceCaptureReadAs !== undefined

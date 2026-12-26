@@ -324,28 +324,42 @@ test('public Model https: refuses a replaced Checkpoint key before opening saved
   const f = await fixture(t, {transport: 'https'});
   const waiting = f.phase('wait');
   assert.equal(waiting.status, 'waiting_checkpoint');
-  const original = savedCombinedModelContinuation(f, waiting.ref);
-  const inputCid = original.scope.slice(71);
-  const modelFile = join(f.root, 'host', 'results', '.model-evidence',
-    `input-${waiting.ref.runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
-  const encrypted = readFileSync(modelFile);
   const saved = savedModelOriginalRows(f);
-  const key = join(f.root, 'host', 'checkpoints', 'private-evidence.key');
+  assert.ok(saved.some(row => row.namespace === 'model_evidence_custody'));
+  const key = join(f.root, 'host', 'state', 'private-evidence.key');
+  const binding = join(f.root, 'host', 'state', 'private-evidence-binding');
+  const originalBinding = readFileSync(binding);
   renameSync(key, `${key}.original`);
   try {
     writeFileSync(key, Buffer.alloc(32, 7), {flag: 'wx', mode: 0o600});
-    const refusal = f.phase('probe-mismatched-key', {}, 1, 'PrivateEvidenceKeyGenerationMismatch');
+    const refusal = f.phase('approve-mismatched-key', {observeRetainedModelReads: true},
+      1, 'LocalHostOpeningUnavailable');
     assert.deepEqual(refusal.ref, waiting.ref);
-    assert.equal(refusal.modelEvidenceFilesOpened, 0);
-    assert.deepEqual(readFileSync(modelFile), encrypted);
+    assert.deepEqual(refusal.retainedModelReads, {review: 0, model: 0});
+    assert.deepEqual(readFileSync(binding), originalBinding);
     assert.deepEqual(savedModelOriginalRows(f), saved);
     assertSends(f, []);
   } finally {renameSync(`${key}.original`, key);}
-  const cold = f.phase('probe');
+  const cold = f.phase('wait', {attachOriginal: true, observeRetainedModelReads: true});
   assertSameRun(waiting, cold);
   assert.equal(cold.status, 'waiting_checkpoint');
-  assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
+  assert.deepEqual(cold.summary, waiting.summary);
+  assert.deepEqual(cold.review, waiting.review);
+  assert.ok(cold.retainedModelReads.review > 0);
+  assert.ok(cold.retainedModelReads.model > 0);
+  assert.deepEqual(savedModelOriginalRows(f), saved);
   assertSends(f, []);
+
+  const approved = f.phase('approve');
+  assertSameRun(waiting, approved);
+  assert.equal(approved.status, 'succeeded');
+  assert.deepEqual(approved.rows, expectedRows());
+  assertSends(f, ['alpha']);
+  const replay = f.phase('resume', {attachOriginal: true});
+  assertSameRun(waiting, replay);
+  assert.equal(replay.status, 'succeeded');
+  assert.deepEqual(replay.rows, approved.rows);
+  assertSends(f, ['alpha']);
 });
 
 test('public Model https: refuses a saved request from another Run before opening Model data', async t => {
