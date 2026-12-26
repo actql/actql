@@ -158,6 +158,7 @@ pub fn native_file_effect_recipe_capacities(
 ] {
   let policy = @host.client_standard_effect_computation_limits().effects
   let stored = native_client_effect_storage_limits()
+  let control = stored.control_wire_limits()
   @local.installed_physical_write_recipe_capacities(
     wire.max_bytes,
     wire.max_nodes,
@@ -169,12 +170,10 @@ pub fn native_file_effect_recipe_capacities(
     record_bytes,
     stored.receipt.max_wire_bytes,
     stored.response_bytes,
-    Int32::max(stored.ledger.max_nodes, stored.receipt.max_nodes),
-    Int32::max(stored.ledger.max_depth, stored.receipt.max_depth),
+    control.max_nodes,
+    control.max_depth,
     physical,
-    control_wire_bytes=Some(
-      Int32::max(stored.ledger.max_wire_bytes, stored.receipt.max_wire_bytes),
-    ),
+    control_wire_bytes=Some(control.max_wire_bytes),
     request_construction=Some(physical),
   )
 }

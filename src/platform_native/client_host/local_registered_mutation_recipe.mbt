@@ -235,10 +235,7 @@ fn native_effect_mutation_extents(
     return None
   }
   let storage = native_client_effect_storage_limits()
-  let control_bytes = Int32::max(
-    storage.ledger.max_wire_bytes,
-    storage.response_bytes,
-  )
+  let control = storage.control_wire_limits()
   guard @local.installed_described_effect_recipe_capacities(
       Some([
         (recipe.request, None, None),
@@ -263,10 +260,11 @@ fn native_effect_mutation_extents(
       sizing.secret_bytes,
       "Authorization: Bearer ".length(),
       sizing.response_header_bytes,
-      control_bytes,
-      Int32::max(storage.ledger.max_nodes, storage.receipt.max_nodes),
-      Int32::max(storage.ledger.max_depth, storage.receipt.max_depth),
+      storage.response_bytes,
+      control.max_nodes,
+      control.max_depth,
       binding_units,
+      control_wire_bytes=Some(control.max_wire_bytes),
       response_read_quantum=sizing.response_read_quantum,
       metadata_on_child=true,
       target_on_child=target_checks > 0,

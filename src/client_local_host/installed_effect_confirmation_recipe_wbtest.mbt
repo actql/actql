@@ -19,6 +19,7 @@ fn confirmation_recipe_profile(
 fn confirmation_recipe_capacities(
   count : Int32,
   stored_bytes~ : Int32 = 4096,
+  control_wire_bytes~ : Int32? = None,
   defer_ledger_codec~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_standard_create_request_recipe_capacities(
@@ -41,6 +42,7 @@ fn confirmation_recipe_capacities(
     128,
     16,
     0L,
+    control_wire_bytes~,
     defer_ledger_codec~,
   )
 }
@@ -275,5 +277,83 @@ test "staged saved Ledger recipe preserves all physical and retained quantities 
         )
       }
     }
+  }
+}
+
+///|
+test "HTTP recovery keeps the raw response buffers separate from the closed control codec" {
+  let zero = @execution.execution_capacity(0L, 0L).unwrap()
+  let recipes = [
+    (stored, control) => {
+      confirmation_recipe_capacities(
+        7,
+        stored_bytes=stored,
+        control_wire_bytes=Some(control),
+      ).unwrap()
+    },
+    (stored, control) => {
+      described_recipe_fixture(
+        zero,
+        true,
+        stored_bytes=stored,
+        control_wire_bytes=Some(control),
+      )
+    },
+  ]
+  for recipe in recipes {
+    let narrow = recipe(65536, 65536)
+    let split = recipe(1048576, 65536)
+    let wide = recipe(1048576, 1048576)
+    // SQLite row and materialized byte copy both survive the decode. A larger
+    // raw response changes their backing only, leaving the codec peak fixed.
+    let delta = 2L * (1048576L - 65536L)
+    for slot in 0..<split.length() {
+      let retained = @execution.execution_capacity_retained_bytes(split[slot])
+      let execution = @execution.execution_capacity_execution_bytes(split[slot])
+      if slot == 4 {
+        assert_eq(
+          retained - @execution.execution_capacity_retained_bytes(narrow[slot]),
+          delta,
+        )
+        assert_eq(
+          execution -
+          @execution.execution_capacity_execution_bytes(narrow[slot]),
+          delta,
+        )
+        assert_true(
+          retained < @execution.execution_capacity_retained_bytes(wide[slot]),
+        )
+        assert_true(
+          execution < @execution.execution_capacity_execution_bytes(wide[slot]),
+        )
+      } else {
+        assert_eq(
+          retained,
+          @execution.execution_capacity_retained_bytes(narrow[slot]),
+        )
+        assert_eq(
+          execution,
+          @execution.execution_capacity_execution_bytes(narrow[slot]),
+        )
+        assert_eq(
+          retained,
+          @execution.execution_capacity_retained_bytes(wide[slot]),
+        )
+        assert_eq(
+          execution,
+          @execution.execution_capacity_execution_bytes(wide[slot]),
+        )
+      }
+    }
+  }
+  for bytes in [0, 65537] {
+    assert_true(
+      confirmation_recipe_capacities(
+        7,
+        stored_bytes=65536,
+        control_wire_bytes=Some(bytes),
+      )
+      is Err(Unsupported),
+    )
   }
 }

@@ -5,6 +5,8 @@ fn described_recipe_fixture(
   request_original~ : @execution.ExecutionCapacity? = None,
   request_output~ : @source.ParseLimits? = None,
   host_input_bytes~ : Int32? = None,
+  stored_bytes~ : Int32 = 256,
+  control_wire_bytes~ : Int32? = None,
 ) -> Array[@execution.ExecutionCapacity] {
   let zero = @execution.execution_capacity(0L, 0L).unwrap()
   installed_described_effect_recipe_capacities(
@@ -31,10 +33,11 @@ fn described_recipe_fixture(
     16,
     7,
     32,
-    256,
+    stored_bytes,
     64,
     4,
     0L,
+    control_wire_bytes~,
     host_input_bytes~,
   ).unwrap()
 }

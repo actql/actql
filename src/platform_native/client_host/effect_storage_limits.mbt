@@ -21,3 +21,19 @@ let native_client_effect_storage_profile : NativeClientEffectStorageLimits = {
 pub fn native_client_effect_storage_limits() -> NativeClientEffectStorageLimits {
   native_client_effect_storage_profile
 }
+
+///|
+/// The same row control frame decodes Ledger entries and outcome receipts.
+/// Saved HTTP response bytes are a separate, opaque input to the projector.
+fn NativeClientEffectStorageLimits::control_wire_limits(
+  self : Self,
+) -> @checkpoint.WireLimits {
+  {
+    max_wire_bytes: Int32::max(
+      self.ledger.max_wire_bytes,
+      self.receipt.max_wire_bytes,
+    ),
+    max_nodes: Int32::max(self.ledger.max_nodes, self.receipt.max_nodes),
+    max_depth: Int32::max(self.ledger.max_depth, self.receipt.max_depth),
+  }
+}

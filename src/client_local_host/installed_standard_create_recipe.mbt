@@ -345,6 +345,7 @@ pub fn installed_standard_create_request_recipe_capacities(
   stored_depth : Int32,
   metadata_units : Int64,
   response_read_quantum~ : Int32 = 1,
+  control_wire_bytes~ : Int32? = None,
   defer_ledger_codec~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_standard_recipe_capacities(
@@ -369,6 +370,7 @@ pub fn installed_standard_create_request_recipe_capacities(
     stored_depth,
     metadata_units,
     response_read_quantum~,
+    control_wire_bytes~,
     // The standard installed Request does not yet own a Preview forest.
     // Its exact codec limits are retained on the same capture extent; the
     // existing control-input boundary grows before parsing that original wire.

@@ -139,6 +139,7 @@ fn native_registered_create_extents(
   transport : NativeSavedCreateTransportSizing,
 ) -> NativeRegisteredCreateExtents? {
   let storage = native_client_effect_storage_limits()
+  let control = storage.control_wire_limits()
   let write = recipe.write
   let read = recipe.target_read
   let capacities = @local.installed_standard_create_request_recipe_capacities(
@@ -157,10 +158,11 @@ fn native_registered_create_extents(
     transport.secret_bytes,
     "Authorization: Bearer ".length(),
     transport.response_header_bytes,
-    Int32::max(storage.ledger.max_wire_bytes, storage.response_bytes),
-    Int32::max(storage.ledger.max_nodes, storage.receipt.max_nodes),
-    Int32::max(storage.ledger.max_depth, storage.receipt.max_depth),
+    storage.response_bytes,
+    control.max_nodes,
+    control.max_depth,
     recipe.metadata_units,
+    control_wire_bytes=Some(control.max_wire_bytes),
     response_read_quantum=transport.response_read_quantum,
   )
   guard capacities
