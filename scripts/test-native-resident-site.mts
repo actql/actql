@@ -36,6 +36,8 @@ import {remoteTransferControl} from '../adapters/host-common/remote-transfer-con
 import {startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
   '../adapters/host-node/outbound-site-gateway.mjs';
 import {residentRetainedInput} from './fixtures/resident-retained-input.mjs';
+import {residentProgramIssuer} from './fixtures/resident-program-issuer.mjs';
+import {residentRetainedIssuer, type ResidentRetainedBindings} from './fixtures/resident-retained-issuer.mjs';
 import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
 import {cancellationAckMatches, observationAckLossProxy} from './fixtures/observation-ack-loss-proxy.mjs';
 import {prepareMaintenanceTestExecutable} from './fixtures/native-maintenance-executable.mjs';
@@ -50,7 +52,7 @@ import {openSqliteTransferJournal} from
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 
 type Coordinator = typeof import('./fixtures/resident-host.mjs')['residentHost'];
-type RunHost = typeof import('../packages/run-host-core/index.mjs');
+type RunHost = ReturnType<typeof residentProgramIssuer> & ReturnType<typeof residentRetainedIssuer>;
 type PreparedProgram = ReturnType<RunHost['prepare']>;
 type TaskCompilation = ReturnType<RunHost['compileTasks']>;
 type ValuesCompilation = ReturnType<RunHost['compileValues']>;
@@ -246,9 +248,17 @@ try {
     join(root, 'runtime-bundle-components')));
   const moonModule = await import(pathToFileURL(portableCorePath).href);
   const {residentHost: coordinator} = await import('./fixtures/resident-host.mjs');
-  const runHost = await import(pathToFileURL(
-    process.env.ACTQL_TEST_RUN_HOST_CORE_MODULE ??
-      join(repository, 'packages/run-host-core/index.mjs')).href) as RunHost;
+  const packedComponent = process.env.ACTQL_TEST_RESIDENT_PACKED_HOST_COMPONENT;
+  const issuer = packedComponent === undefined
+    ? moonModule as ResidentRetainedBindings
+    : await (async () => {
+      const installed: typeof import('../adapters/host-node/installed-host-component.mjs') =
+        await import(pathToFileURL(packedComponent).href);
+      const {host, componentCid} = await installed.instantiateInstalledNodeHost<ResidentRetainedBindings>();
+      assert.match(componentCid ?? '', /^sha256:[0-9a-f]{64}$/u, 'issuer loaded from the packed Host component');
+      return host;
+    })();
+  const runHost: RunHost = {...residentProgramIssuer(issuer), ...residentRetainedIssuer(issuer)};
   const siteControl = remoteSiteControl(moonModule);
 
   // The Gateway authenticates the control peer separately from Direct Transfer.
@@ -507,7 +517,7 @@ try {
     // no installed Node preparation or same-process wire re-admission.
     residentPhase('run-environment-enter');
     const retainedEnvironment = runHost.admitEnvironment(environmentWire,
-      environmentCid, {rela: true});
+      environmentCid);
     residentPhase('run-environment-return');
     const retainedPrepared = runHost.prepare(programText, 'json', retainedEnvironment);
     residentPhase('run-prepare-return');
@@ -618,7 +628,7 @@ try {
   // The Result the Coordinator publishes, from the ordinary Client owners.
   residentPhase('result-definition-enter');
   const hostPrepared = effectComputationMode ? undefined : runHost.prepare(programText, 'json',
-    runHost.admitEnvironment(environmentWire, JSON.parse(environmentWire).evidence_bundle_cid, {rela: true}));
+    runHost.admitEnvironment(environmentWire, JSON.parse(environmentWire).evidence_bundle_cid));
   const resultDefinitionCid = effectComputationMode ? undefined : sourceMode ? runHost.taskResultDefinitions(hostPrepared!,
     runHost.compileTasks(hostPrepared!))[0].cid : runHost.resultDefinitions(hostPrepared!,
       runHost.compileValues(hostPrepared!))[0].cid;

@@ -5,7 +5,7 @@ import type {declaredSourceFixtureEnvironment} from './declared-source-environme
 // The test compiler and the Native issuing fixture borrow opaque values from
 // one loaded MoonBit module. No packaged Host or public SDK handles are involved.
 declare const handle: unique symbol;
-type Handle<K extends string> = {readonly [handle]: K};
+export type Handle<K extends string> = {readonly [handle]: K};
 type Result<T> = {readonly $tag: 1; readonly _0: T} | {readonly $tag: 0; readonly _0: unknown};
 type CheckEnvironment = Handle<'environment'>;
 type Program = Handle<'program'>;

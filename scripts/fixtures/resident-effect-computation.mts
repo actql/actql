@@ -10,7 +10,8 @@ import {DatabaseSync} from 'node:sqlite';
 import type {residentRetainedInput} from './resident-retained-input.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 
-type RunHost = typeof import('../../packages/run-host-core/index.mjs');
+type RunHost = ReturnType<typeof import('./resident-program-issuer.mjs')['residentProgramIssuer']> &
+  ReturnType<typeof import('./resident-retained-issuer.mjs')['residentRetainedIssuer']>;
 type Coordinator = typeof import('./resident-host.mjs')['residentHost'];
 type SiteControl = ReturnType<typeof import('../../adapters/host-common/remote-site-control.mjs')['remoteSiteControl']>;
 type Dispatch = ReturnType<SiteControl['admitJson']>;
@@ -35,6 +36,15 @@ type Preparation = {
   runHost: RunHost; programText: string; environmentWire: string; createdAt: string;
   validUntil: string; physicalCid: (name: string) => string; coordinatorAuthority: string;
 };
+type PreparedEffect = {
+  definition: {wire: string; identity: string}; materials: string;
+  retainedPrepared: ReturnType<RunHost['prepareEffect']>;
+  retainedCompilation: ReturnType<RunHost['compileEffect']>;
+  retainedAdmission: ReturnType<RunHost['issueAllowedEffectRun']>;
+  retainedDefinition: ReturnType<RunHost['issueEffectRunDefinition']>;
+  edge: ReturnType<RunHost['prepareEffectRetainedTaskInputEdge']>;
+  request: ReturnType<RunHost['prepareEffectRequest']>;
+};
 type ResidentExecution<Site extends ExecutionSite> = {
   runHost: RunHost; siteControl: SiteControl; coordinator: Coordinator; root: string; runtimeRoot: string;
   extra: readonly string[]; startSite: (args: string[]) => Site; setCurrentSite: (value: Site) => void;
@@ -44,7 +54,7 @@ type ResidentExecution<Site extends ExecutionSite> = {
   retained: ReturnType<typeof residentRetainedInput>;
   gateway: Gateway; ensureOutputReceiver: (request: Dispatch) => void;
   dispatchFor: (id: string, attempt: number) => Dispatch; materialsEnvelope: (request: Dispatch) => string;
-  bindingBody: string; materials: string; preparedEffect: ReturnType<typeof prepareResidentEffectComputation>;
+  bindingBody: string; materials: string; preparedEffect: PreparedEffect;
   definition: Readonly<{identity: string}>; validUntil: string; coordinatorAuthority: string;
   siteKey: string; runtimeBundleCid: string; physicalCid: (name: string) => string;
   budget: Parameters<SiteControl['budgetIdentity']>[0]; issuerCapability: string; operationCapability: string;
@@ -75,9 +85,9 @@ export async function residentEffectSourceEnvironment(repository: string) {
 }
 
 export function prepareResidentEffectComputation({runHost, programText,
-  environmentWire, createdAt, validUntil, physicalCid, coordinatorAuthority}: Preparation) {
+  environmentWire, createdAt, validUntil, physicalCid, coordinatorAuthority}: Preparation): PreparedEffect {
   const environment = runHost.admitEnvironment(environmentWire,
-    JSON.parse(environmentWire).evidence_bundle_cid, {rela: true});
+    JSON.parse(environmentWire).evidence_bundle_cid);
   const prepared = runHost.prepareEffect(programText, 'json', environment);
   const compilation = runHost.compileEffect(prepared);
   assert.deepEqual(JSON.parse(runHost.effectSourceInputBinding(compilation)), {
@@ -92,7 +102,7 @@ export function prepareResidentEffectComputation({runHost, programText,
   const definition = runHost.privateRunDefinition(original);
   const materials = runHost.issueEffectRunMaterials(allowed, original,
     {environment, environmentWire, document: programText, format: 'json'});
-  const restored = runHost.admitEffectRunMaterials(materials, definition.cid, {rela: true});
+  const restored = runHost.admitEffectRunMaterials(materials, definition.cid);
   assert.deepEqual(runHost.privateRunDefinition(restored.definition), definition);
   assert.deepEqual(runHost.privateEffectRunEvidence(restored.allowed),
     runHost.privateEffectRunEvidence(allowed));

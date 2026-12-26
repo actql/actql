@@ -7,7 +7,7 @@ pub fn coordinator_transfer_custody_facts(
   max_chunks : Int32,
   max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
-) -> Result[Array[String], @transfer.RemoteTransferIssue] {
+) -> Result[FixedArray[String], @transfer.RemoteTransferIssue] {
   let durable = match
     @transfer.admit_durable_remote_transfer_record(
       @utf8.encode(body),

@@ -291,7 +291,7 @@ pub fn coordinator_restore_durable_output(@remote_site_protocol.CoordinatorDispa
 
 pub fn coordinator_select_site_candidate(FixedArray[Int64], FixedArray[String]) -> Int32
 
-pub fn coordinator_transfer_custody_facts(String, Int32, Int32, Int64) -> Result[Array[String], @remote_transfer.RemoteTransferIssue]
+pub fn coordinator_transfer_custody_facts(String, Int32, Int32, Int64) -> Result[FixedArray[String], @remote_transfer.RemoteTransferIssue]
 
 pub fn coordinator_transition_durable_json(@remote_site_protocol.DurableCoordinatorDispatchRecord, @remote_site_protocol.CoordinatorDispatchTransition) -> Result[String, @remote_site_protocol.DispatchIssue]
 
