@@ -86,7 +86,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/account-only-run-acceptance.test.mjs
 !/adapters/host-node/acquired-direct-publication.test.mjs
 !/adapters/host-node/acquired-effect-computation.test.mjs
-!/adapters/host-node/acquired-effect-keyed-prefix.test.mjs
 !/adapters/host-node/acquired-effect-keyed-publication.test.mjs
 !/adapters/host-node/acquired-effect-unknown-primary.test.mjs
 !/adapters/host-node/acquired-model-publication.test.mjs
@@ -182,7 +181,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/installed-connector-table-loading.test.mjs
 !/adapters/host-node/installed-connector-table-profile.test.mjs
 !/adapters/host-node/installed-content-command-plan.test.mjs
-!/adapters/host-node/installed-content-family-custody.test.mjs
 !/adapters/host-node/installed-credential-source-reader.test.mjs
 !/adapters/host-node/installed-duckdb-source-owner.test.mjs
 !/adapters/host-node/installed-effect-inventory.test.mjs
