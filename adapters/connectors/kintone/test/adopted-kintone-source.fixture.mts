@@ -564,7 +564,6 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   const {provider, source: authoredSource, write, metadata} = kintoneApprovalInstallation(authored.fixture.seed);
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'adopted-kintone-effect-', label: 'Adopted Kintone UPDATE'});
-  t.after(() => { scratch.close(); });
   const home = join(scratch.path, 'operator');
   const homeConfiguration = join(home, '.config', 'actql');
   await mkdir(homeConfiguration, {recursive: true, mode: 0o700});
@@ -577,6 +576,8 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   });
   const api = await openHttpsExchangeFixture(t, {credential: {name: 'x-cybozu-api-token', value: token},
     routes: provider.routes});
+  // A failed scratch check can throw. Register it after the TLS server return.
+  t.after(() => { scratch.close(); });
   const directory = join(scratch.path, 'host');
   const configuration = join(directory, 'source');
   const name = (file: string) => 'kintone-' + file + '.json';

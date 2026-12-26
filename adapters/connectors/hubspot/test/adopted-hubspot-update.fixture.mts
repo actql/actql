@@ -61,7 +61,6 @@ test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK proces
   assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-hubspot-update-',
     label: 'Adopted HubSpot UPDATE'});
-  t.after(() => { scratch.close(); });
   const directory = join(scratch.path, 'host');
   const operatorHome = join(scratch.path, 'operator');
   const operatorConfig = join(operatorHome, '.config', 'actql');
@@ -100,6 +99,8 @@ test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK proces
       }},
     ],
   });
+  // A failed scratch check can throw. Register it after the TLS server return.
+  t.after(() => { scratch.close(); });
   const configuration = await writeFiniteValuesOperatorFixture({
     artifactDirectory: runtime, artifact: nativeArtifact, directory, resultName: 'answer'});
   const configPath = join(configuration, 'config.json');
