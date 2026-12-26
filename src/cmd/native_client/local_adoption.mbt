@@ -66,6 +66,29 @@ fn[T] local_host_result(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::read_adoption_original(
+  self : Self,
+  root : String,
+  name : String,
+) -> String raise ClientStop {
+  let result = @files.read_observed_text_file_in_current_read_context_with_custody(
+    root,
+    name,
+    self.profile.diagnostic_ceiling,
+    bytes => self.prepare_project_text_payload(bytes) is Ok(_),
+  )
+  match result {
+    Ok(text) => text
+    Err(failure) => {
+      self.read_failure = Some(failure)
+      let issue = CommandFilesystem(failure.issue())
+      self.retain_primary(issue)
+      command_preparation_result(Err(issue), stage=Some("configuration-read"))
+    }
+  }
+}
+
+///|
 async fn execute_native_local_adoption(
   matches : @argparse.Matches,
   operation : String,
@@ -129,7 +152,7 @@ async fn execute_native_local_adoption(
     )
   }
   let (environment_file, evidence_cid) = local_configuration(configuration)
-  let environment = text_file(root, environment_file, 65536L)
+  let environment = original.read_adoption_original(root, environment_file)
   let check_environment = local_command_check_environment(
     operation,
     child,
@@ -142,7 +165,7 @@ async fn execute_native_local_adoption(
       let host = if settings.initial_host_signing is Some(_) {
         original.select_operator_host(matches, false)
       } else {
-        text_file(root, "host.json", 65536L)
+        original.read_adoption_original(root, "host.json")
       }
       guard @run_host.admit_client_check_environment_wire(body, evidence)
         is Some(wire) else {
@@ -219,7 +242,7 @@ async fn execute_native_local_adoption(
       if file == name {
         configuration_body
       } else {
-        @utf8.encode(text_file(root, file, 65536L))
+        @utf8.encode(original.read_adoption_original(root, file))
       }
     },
     funding?=local_operator_settings_funding(failure),
@@ -237,7 +260,7 @@ async fn execute_native_local_adoption(
       }
       let original = local_command_run_installation_original(
         file,
-        text_file(root, file, 65536L),
+        original.read_adoption_original(root, file),
       )
       (Some((file, original.body)), Some(original))
     }
@@ -248,7 +271,7 @@ async fn execute_native_local_adoption(
       if !settings.installation_files.contains(file) {
         stop("LocalReadPolicyOriginalNotSelected")
       }
-      let body = text_file(root, file, 65536L)
+      let body = original.read_adoption_original(root, file)
       ignore(local_read_installation_or_stop(body))
       Some((file, @utf8.encode(body)))
     }
