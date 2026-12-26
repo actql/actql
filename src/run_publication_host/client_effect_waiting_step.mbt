@@ -587,7 +587,7 @@ fn prepare_effect_ledger_entries(
   if claims.is_empty() {
     return Ok(([], 0))
   }
-  if claims.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+  if !client_fresh_effect_ledger_fits(claims.length().to_int64()) {
     return Err(Encoding(CapacityExceeded))
   }
   let locators : Set[String] = Set([])

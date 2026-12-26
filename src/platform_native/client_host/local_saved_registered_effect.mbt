@@ -175,7 +175,9 @@ fn registered_effect_set_row_count(
       Some(keys.length()) else {
       return Err(ChangedIntent)
     }
-    if keys.length() > @host.CLIENT_EFFECT_DISPATCH_RUN_ROWS - total {
+    // Each row needs at least one original entry. On recovery, the actual
+    // retained history determines the remaining suffix before any new send.
+    if keys.length() > @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS - total {
       return Err(CapacityExceeded)
     }
     total += keys.length()
@@ -916,7 +918,7 @@ fn registered_http_set_frontier(
   @effect.effect_set_frontier(
     progress,
     progress.length(),
-    @host.CLIENT_EFFECT_DISPATCH_RUN_ROWS,
+    @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS,
     @host.client_standard_effect_computation_limits().effects.max_work,
   ).map_err(_ => {
     SavedEffectAnswerResume(

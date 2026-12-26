@@ -1162,12 +1162,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
         proposals.construction is Some(construction) else {
         raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
       }
-      let mut remaining = @host.CLIENT_EFFECT_DISPATCH_RUN_ROWS
+      let mut rows = 0L
       for proposal in proposals.members {
-        if proposal.rows.length() > remaining {
-          raise NativeLocalDirectFileEffectIssue::Host(InsufficientCapacity)
-        }
-        remaining -= proposal.rows.length()
+        rows += proposal.rows.length().to_int64()
+      }
+      if !@host.client_fresh_effect_ledger_fits(rows) {
+        raise NativeLocalDirectFileEffectIssue::Host(InsufficientCapacity)
       }
       let targets = Array(capacity=members.length())
       for member_index, proposal in proposals.members {

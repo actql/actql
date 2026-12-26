@@ -2174,7 +2174,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     ).unwrap()
     { locator, key, basis, }
   }
-  let claims = FixedArray::makei(CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1, index => {
+  let claims = FixedArray::makei(201, index => {
     claim_for(index, "save", scope, preview)
   })
   let quoted : Array[Int32] = []
@@ -2198,9 +2198,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     )
     is Err(ForeignOriginal),
   )
-  let bounded = FixedArray::makei(CLIENT_EFFECT_DISPATCH_RUN_ROWS, index => {
-    claims[index]
-  })
+  let bounded = FixedArray::makei(200, index => claims[index])
   assert_true(
     prepare_effect_ledger_entries(scope_cid, "another-preview", bounded, fund)
     is Err(ForeignOriginal),
@@ -2246,7 +2244,7 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
   let (entries, extent) = prepare_effect_ledger_entries(
     scope_cid, preview, bounded, fund,
   ).unwrap()
-  assert_eq(entries.length(), CLIENT_EFFECT_DISPATCH_RUN_ROWS)
+  assert_eq(entries.length(), 200)
   assert_eq(quoted, [extent])
   assert_eq(
     extent,

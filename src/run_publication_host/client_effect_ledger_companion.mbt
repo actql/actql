@@ -2,12 +2,9 @@
 pub const CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE : String = "client_effect_ledger_entries"
 
 ///|
-pub const CLIENT_EFFECT_DISPATCH_RUN_ROWS : Int32 = 200
-
-///|
-/// Per row: prepared, dispatching, possible Unknown, terminal.
-pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 4 *
-  CLIENT_EFFECT_DISPATCH_RUN_ROWS
+/// Physical ordered CID slots in the compact Checkpoint. A row with a known
+/// terminal outcome can use fewer slots than an unattempted row.
+pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
 
 ///|
 /// Ledger references, the two bounded text lists, and the Checkpoint fields.

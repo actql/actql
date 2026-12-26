@@ -1,4 +1,18 @@
 ///|
+test "fresh Effect admission reserves every successor and independent witness suffix" {
+  assert_true(client_fresh_effect_ledger_fits(0L))
+  assert_true(client_fresh_effect_ledger_fits(200L))
+  assert_false(client_fresh_effect_ledger_fits(201L))
+  assert_false(client_fresh_effect_ledger_fits(-1L))
+  assert_false(client_fresh_effect_ledger_fits(9223372036854775807L))
+  // The same number of rows may be retained after clean completion. At
+  // 201 rows, the witness, not the ordered CID list, rules out entry 796.
+  assert_true(client_effect_ledger_history_fits(201L, 795L))
+  assert_false(client_effect_ledger_history_fits(201L, 796L))
+  assert_false(client_effect_ledger_history_fits(200L, 801L))
+}
+
+///|
 test "registered Effect preflight counts possible successors for every row" {
   let (checkpoint, _) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request

@@ -75,8 +75,6 @@ pub const CLIENT_EFFECT_CAPTURE_LOCATOR_BYTES : Int32 = 72
 
 pub const CLIENT_EFFECT_CAPTURE_PROVIDER : String = "native-local-effect"
 
-pub const CLIENT_EFFECT_DISPATCH_RUN_ROWS : Int32 = 200
-
 pub const CLIENT_EFFECT_LEDGER_COMPANION_NODES : Int32 = 1120
 
 pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
@@ -1288,6 +1286,8 @@ pub fn client_first_captured_task_saved_rows(ClientSavedSubmissionSnapshot, Clie
 pub fn client_first_effect_saved_admission_wire(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientJournalPhysicalRow) -> Result[String, ClientSavedSubmissionViewIssue]
 
 pub fn client_first_file_effect_compilation_measurement(PreparedClientEffectComputation, ClientEffectNormalization) -> ClientEffectCompilationConstructionInput?
+
+pub fn client_fresh_effect_ledger_fits(Int64) -> Bool
 
 pub fn client_host_connection_matches(String, String, (String, String), String, String, String, (String, String)?) -> Bool
 

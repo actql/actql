@@ -1,6 +1,5 @@
 ///|
-// Three base CIDs, up to four entry references, one response and one receipt
-// for each of the 200 original rows. All of these fields are ASCII.
+// The independent physical custody record is bounded in ASCII bytes.
 pub const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
 
 ///|
@@ -22,41 +21,25 @@ pub fn ClientRegisteredEffectLedgerRow::same_item(
 }
 
 ///|
-/// Project the reachable history of the registered serial owner. Each row has
-/// one dispatch and at most one response and receipt. Repeated observation
-/// of Unknown reuses the original head. Only the history may have more than
-/// one Unknown entry on a historical row.
-pub fn client_registered_effect_projected_ledger_entries(
-  entries : Array[@effect.EffectLedgerEntry],
-  rows : Iter[ClientRegisteredEffectLedgerRow],
-) -> Result[Int32, ClientEffectRowDispatchIssue] {
-  let mut growth = 0L
-  let mut count = 0L
-  let mut covered = 0
-  for row in rows {
-    let mut head = None
-    for entry in entries {
-      if row.same_item(entry) {
-        if entry.canonical_request_cid != row.canonical_request_cid {
-          return Err(InvalidEffectDispatch)
-        }
-        covered += 1
-        head = Some(entry.state)
-      }
-    }
-    count += 1L
-    growth += match head {
-      None => 4L
-      Some(@effect.Prepared) => 3L
-      Some(@effect.Dispatching) => 2L
-      Some(@effect.Unknown) => 1L
-      Some(@effect.Applied | @effect.Accepted | @effect.Failed) => 0L
-    }
+// Prepared, dispatching, possible Unknown, then terminal. A retry observes
+// the original head and needs only the successors it can still append.
+fn client_effect_remaining_entries(head : @effect.EffectRowState?) -> Int64 {
+  match head {
+    None => 4L
+    Some(@effect.Prepared) => 3L
+    Some(@effect.Dispatching) => 2L
+    Some(@effect.Unknown) => 1L
+    Some(@effect.Applied | @effect.Accepted | @effect.Failed) => 0L
   }
-  if covered != entries.length() {
-    return Err(InvalidEffectDispatch)
+}
+
+///|
+fn client_effect_ledger_history_fits(count : Int64, projected : Int64) -> Bool {
+  guard count >= 0L &&
+    count <= projected &&
+    projected <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() else {
+    return false
   }
-  let projected = entries.length().to_int64() + growth
   // The three base fields have width 71 plus their newlines. Each entry
   // contributes another CID and separator. The two possible suffixes use
   // exactly the same ASCII delimiters and identities as the witness writers.
@@ -72,8 +55,55 @@ pub fn client_registered_effect_projected_ledger_entries(
     projected * 72L -
     (if projected > 0L { 1L } else { 0L }) +
     count * suffix_bytes
-  if projected > CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() ||
-    bytes > CLIENT_EFFECT_LEDGER_WITNESS_BYTES {
+  bytes <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES
+}
+
+///|
+/// Before any physical target read or first dispatch, fund every possible
+/// successor for the complete set, including independent member rows.
+pub fn client_fresh_effect_ledger_fits(count : Int64) -> Bool {
+  count >= 0L &&
+  count <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() &&
+  client_effect_ledger_history_fits(
+    count,
+    count * client_effect_remaining_entries(None),
+  )
+}
+
+///|
+/// Project the reachable history of the registered serial owner. Each row has
+/// one dispatch and at most one response and receipt. Repeated observation
+/// of Unknown reuses the original head. Only the history may have more than
+/// one Unknown entry on a historical row.
+pub fn client_registered_effect_projected_ledger_entries(
+  entries : Array[@effect.EffectLedgerEntry],
+  rows : Iter[ClientRegisteredEffectLedgerRow],
+) -> Result[Int32, ClientEffectRowDispatchIssue] {
+  let mut growth = 0L
+  let mut count = 0L
+  let mut covered = 0
+  for row in rows {
+    if count >= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() {
+      return Err(EffectDispatchCapacity)
+    }
+    let mut head = None
+    for entry in entries {
+      if row.same_item(entry) {
+        if entry.canonical_request_cid != row.canonical_request_cid {
+          return Err(InvalidEffectDispatch)
+        }
+        covered += 1
+        head = Some(entry.state)
+      }
+    }
+    count += 1L
+    growth += client_effect_remaining_entries(head)
+  }
+  if covered != entries.length() {
+    return Err(InvalidEffectDispatch)
+  }
+  let projected = entries.length().to_int64() + growth
+  if !client_effect_ledger_history_fits(count, projected) {
     return Err(EffectDispatchCapacity)
   }
   Ok(growth.to_int())

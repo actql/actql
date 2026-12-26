@@ -34,7 +34,7 @@ fn[E] client_effect_dispatched_members(
   ClientEffectDispatchWriteIssue[E],
 ] {
   guard dispatches is [first, ..] else { return Err(DispatchOriginalChanged) }
-  if dispatches.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+  if !client_fresh_effect_ledger_fits(dispatches.length().to_int64()) {
     return Err(DispatchPlanRefused(EffectDispatchCapacity))
   }
   let targets : Map[String, @effect.EffectLedgerEntry] = Map([])

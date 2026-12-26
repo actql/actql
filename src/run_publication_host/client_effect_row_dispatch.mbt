@@ -222,7 +222,7 @@ fn plan_prepared_effect_ledger_batch(
   ClientEffectRowDispatchIssue,
 ] {
   guard claims is [first, ..] else { return Err(InvalidEffectDispatch) }
-  if claims.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+  if !client_fresh_effect_ledger_fits(claims.length().to_int64()) {
     return Err(EffectDispatchCapacity)
   }
   let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
@@ -271,7 +271,11 @@ fn plan_prepared_effect_ledger_batch(
   if dispatching.length() != claims.length() {
     return Ok(RetainEffectDispatchBatch(actions))
   }
-  if heads.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+  let mut projected = entries.length().to_int64()
+  for _, head in heads {
+    projected += client_effect_remaining_entries(Some(head.state))
+  }
+  if !client_effect_ledger_history_fits(heads.length().to_int64(), projected) {
     return Err(EffectDispatchCapacity)
   }
   Ok(
