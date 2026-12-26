@@ -430,6 +430,52 @@ test "Operator HTTP Effect registration retains each adopted validator outcome" 
 }
 
 ///|
+test "checked Mapping targets select the declared HTTP Effect operation" {
+  assert_true(
+    registered_effect_mapping_operation(
+      "github", "create", "connector://gh-fixture/issue_comments",
+    )
+    is Some(("issue_comment.create", Create(_))),
+  )
+  assert_true(
+    registered_effect_mapping_operation(
+      "hubspot", "update", "connector://crm/contacts",
+    )
+    is Some(("record.update", LinkedMutation(_))),
+  )
+  assert_true(
+    registered_effect_mapping_operation(
+      "gcs", "delete", "connector://bucket/objects",
+    )
+    is Some(("object.delete", SavedMutation(_))),
+  )
+  assert_true(
+    registered_effect_mapping_operation(
+      "salesforce", "update", "connector://crm/Test_Record__c",
+    )
+    is Some(("record.update", PublishedMutation(_))),
+  )
+  assert_true(
+    registered_effect_mapping_operation(
+      "github", "create", "connector://gh-fixture/issues",
+    )
+    is None,
+  )
+  assert_true(
+    registered_effect_mapping_operation(
+      "github", "update", "connector://gh-fixture/issue_comments",
+    )
+    is None,
+  )
+  assert_true(
+    registered_effect_mapping_operation(
+      "github", "create", "https://gh-fixture/issue_comments",
+    )
+    is None,
+  )
+}
+
+///|
 test "registered HTTP Effect methods agree with the installed operation and original phase" {
   let request : NativeOperatorEffectHttpRequest = {
     operation: "test:row:write",

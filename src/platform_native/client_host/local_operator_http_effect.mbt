@@ -227,6 +227,10 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
         }
         SavedTargetEffect(registration, original) => {
           guard row.registration == registration &&
+            registered_effect_mapping_operation(
+              registration, registered.saved_member.kind, registered.saved_member.target,
+            )
+            is Some((_, SavedMutation(_))) &&
             row.connection == original.site.connection &&
             row.authority == original.site.authority &&
             row.operation.resource_origin == original.site.origin &&
@@ -313,7 +317,9 @@ fn NativeRegisteredEffectRecoveryMember::saved_target(
 ///|
 fn registered_effect_original_mapping(
   environment : @environment.WireEnvironment,
+  mapping_ref : String,
   mapping_cid : String,
+  target : String,
   profile_units : Int32,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
@@ -342,14 +348,30 @@ fn registered_effect_original_mapping(
       continue
     }
     let body = @environment.member_body(mapping)
-    if @decode.lookup_original_field(body, "mapping_contract_cid").bind(value => {
-        @decode.text(value).to_option()
-      }) ==
-      Some(mapping_cid) {
+    if @decode.open_object(body) is Ok(fields) &&
+      epoch_text(fields, "mapping_contract_cid") == Some(mapping_cid) &&
+      epoch_text(fields, "mapping_ref") == Some(mapping_ref) &&
+      epoch_text(fields, "target_ref") == Some(target) {
       return Ok(body)
     }
   }
   Err(CustodyLost)
+}
+
+///|
+fn registered_effect_mapping_operation(
+  registration : String,
+  kind : String,
+  target : String,
+) -> (String, @http_effects.InstalledHttpEffectRegistration)? {
+  guard target.has_prefix("connector://") &&
+    target.rev_find("/") is Some(separator) &&
+    separator > "connector://".length() &&
+    separator + 1 < target.length() else {
+    return None
+  }
+  let resource = target.unsafe_substring(start=separator + 1, end=target.length())
+  @http_effects.select_installed_http_effect_operation(registration, kind, resource)
 }
 
 ///|
@@ -368,13 +390,18 @@ fn validate_registered_effect_profile(
   let environment = @checked.effect_program_static_environment(candidate)
   local_operator_http_effect_cursor(profile.body, fund).bind(profile_cursor => {
     local_operator_http_effect_cursor(site.body, fund).bind(site_cursor => {
-      match local_operator_http_effect_registration(profile_cursor) {
-        Some(registration) if @http_effects.installed_create_registration(
-            registration,
-          )
-          is Some(create) => {
-          guard saved_member.kind == "create" &&
-            row.registration == registration &&
+      guard local_operator_http_effect_registration(profile_cursor)
+        is Some(registration) &&
+        row.registration == registration &&
+        registered_effect_mapping_operation(
+          registration, saved_member.kind, saved_member.target,
+        )
+        is Some((_, operation)) else {
+        return Err(CustodyLost)
+      }
+      match operation {
+        Create(create) => {
+          guard
             registered_effect_profile_account_matches(profile_cursor, account) &&
             select_native_registered_create_site(
               create, registration, profile_cursor, site_cursor,
@@ -391,7 +418,9 @@ fn validate_registered_effect_profile(
           }
           registered_effect_original_mapping(
             environment,
+            saved_member.mapping,
             saved_member.mapping_cid,
+            saved_member.target,
             profile.body.length(),
             fund,
           ).bind(mapping => {
@@ -402,12 +431,8 @@ fn validate_registered_effect_profile(
             }
           })
         }
-        Some(registration) if @http_effects.installed_published_effect_mutation(
-            registration,
-          )
-          is Some(mutation) => {
-          guard row.registration == registration &&
-            registered_effect_profile_account_matches(profile_cursor, account) &&
+        PublishedMutation(mutation) => {
+          guard registered_effect_profile_account_matches(profile_cursor, account) &&
             local_published_effect_profile(profile_cursor) is Some(profile) &&
             @http_sources.installed_http_source_registration(
               mutation.source_profile,
@@ -639,13 +664,10 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
   documents : NativeLocalAdoptedHttpsEffectDocuments,
   prepared : @host.PreparedClientEffectComputation,
   target : String,
+  mapping_ref : String,
   mapping_cid : String,
+  create : @http_effects.InstalledCreateRegistration,
 ) -> Result[NativeRegisteredCreateOriginal?, NativeLocalAdoptionIssue] {
-  guard documents.linked_source is None &&
-    @http_effects.installed_create_registration(documents.registration)
-    is Some(create) else {
-    return Err(CustodyLost)
-  }
   guard self.managed_root_path_in_original_read() is Ok(Some(installation_root)) else {
     return Err(CustodyLost)
   }
@@ -665,7 +687,9 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
     let environment = @checked.effect_program_static_environment(candidate)
     let mapping = registered_effect_original_mapping(
       environment,
+      mapping_ref,
       mapping_cid,
+      target,
       profile.body.length(),
       fund,
     )
@@ -744,6 +768,7 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   target : String,
+  mapping_ref : String,
   mapping_cid : String,
   origin : NativeRegisteredCreateOrigin,
 ) -> Result[NativeRegisteredCreateOriginal?, NativeLocalAdoptionIssue] {
@@ -753,8 +778,9 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
   }
   let mut selected = None
   for document in documents {
-    if document.linked_source is Some(_) ||
-      @http_effects.installed_create_registration(document.registration) is None {
+    guard document.linked_source is None &&
+      registered_effect_mapping_operation(document.registration, "create", target)
+      is Some((_, Create(create))) else {
       continue
     }
     if origin is ApprovedCreate(registration, _) &&
@@ -763,7 +789,7 @@ fn NativeLocalJournalCapture::select_registered_create_in_original_read(
     }
     match
       self.admit_registered_create_in_original_read(
-        document, prepared, target, mapping_cid,
+        document, prepared, target, mapping_ref, mapping_cid, create,
       ) {
       Ok(Some(original)) => {
         if origin is ApprovedCreate(_, binding_cid) &&
@@ -810,7 +836,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
   guard @host.client_effect_member_descriptor(
       prepared, stage_index, effect_id, max_work,
     )
-    is Ok((_, _, kind, target, _, mapping_cid, _, _, _)) else {
+    is Ok((_, _, kind, target, mapping_ref, mapping_cid, _, _, _)) else {
     return Err(CustodyLost)
   }
   guard kind == "create" else { return Ok(None) }
@@ -818,6 +844,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
   .select_registered_create_in_original_read(
     prepared,
     target,
+    mapping_ref,
     mapping_cid,
     PlannedCreate,
   )
@@ -902,10 +929,15 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
   guard @http_effects.installed_create_registration(registration) is Some(_) else {
     return Ok(None)
   }
+  guard registered_effect_mapping_operation(registration, saved_member.kind, saved_member.target)
+    is Some((_, Create(_))) else {
+    return Err(CustodyLost)
+  }
   self
   .select_registered_create_in_original_read(
     evidence.materials.prepared,
     saved_member.target,
+    saved_member.mapping,
     saved_member.mapping_cid,
     ApprovedCreate(registration, saved_member.binding_cid),
   )

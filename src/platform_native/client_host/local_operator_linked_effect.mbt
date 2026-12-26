@@ -22,6 +22,7 @@ fn registered_linked_effect_wire_cursor(
 priv struct NativeRegisteredLinkedEffectRequests {
   source : NativeLocalLinkedEffectSource
   preview : @publication.EffectPreviewIdentity
+  operation : String
   resource : String
   path : String
   rows : FixedArray[NativeRegisteredEffectSavedRequest]
@@ -89,8 +90,12 @@ fn bind_registered_linked_requests(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredLinkedEffectRequests, NativeLocalAdoptionIssue] {
   let prefix = "connector://" + linked.connector_id + "/"
-  guard @http_effects.installed_linked_effect_mutation(linked.registration)
-    is Some(mutation) &&
+  guard registered_effect_mapping_operation(
+      linked.registration,
+      saved.kind,
+      saved.target,
+    )
+    is Some((operation, LinkedMutation(mutation))) &&
     saved.kind == "update" &&
     saved.matches_preview(
       evidence.invocation,
@@ -205,6 +210,7 @@ fn bind_registered_linked_requests(
   Ok({
     source: linked,
     preview: evidence.preview,
+    operation,
     resource,
     path: (mutation.mapping_path)(mapping),
     rows: FixedArray::from_array(bound),
@@ -261,8 +267,11 @@ fn NativeRegisteredLinkedEffectRequests::matches(
   let site = linked.original_site
   physical_equal(self.source, linked) &&
   row.registration == linked.registration &&
-  @http_effects.installed_linked_effect_mutation(linked.registration)
-  is Some(mutation) &&
+  @http_effects.installed_http_effect_operation(
+    linked.registration,
+    self.operation,
+  )
+  is Some(LinkedMutation(mutation)) &&
   (mutation.transports)(
     row.revision,
     row.operation.operation,
