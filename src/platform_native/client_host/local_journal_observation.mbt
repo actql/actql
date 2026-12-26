@@ -231,12 +231,14 @@ fn NativeInstalledJournalObservation::project_pending(
 // already issued by the scheduler before the pause becomes visible. The
 // original control loan suspends the Read for the same budget transactions.
 // Only the trusted queue projection is synchronous, delivery stays deferred.
-fn NativeLocalStoreOperation::project_parked_task_facts(self : Self) -> Bool {
+fn NativeLocalStoreOperation::project_parked_task_facts(self : Self) -> Unit {
   guard self.receiver.original is Some(original) &&
     original.observation is Some(observation) &&
     !observation.pending.is_empty() else {
-    return true
+    return
   }
+  // A refused loan leaves the facts queued for the ordinary Read return.
+  // Physical phase failures remain with the original Store receiver.
   self.with_original_source_control_read(capture => {
     capture.outside_original_read(() => {
       observation.projecting_park = true
@@ -246,7 +248,7 @@ fn NativeLocalStoreOperation::project_parked_task_facts(self : Self) -> Bool {
       observation.project_pending()
     })
   })
-  is Ok(Ok(_))
+  |> ignore
 }
 
 ///|

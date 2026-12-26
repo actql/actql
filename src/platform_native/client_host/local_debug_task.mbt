@@ -219,8 +219,20 @@ async fn NativeLocalDebugSession::wait_for_command(
 ) -> @publication.RunEvidenceValue? noraise {
   guard !self.stopped &&
     observed.run.debug_park is Some(park) &&
-    @values.timestamp_epoch_milliseconds(park.expires_at) is Some(expires) &&
-    driver.access.operation.project_parked_task_facts() else {
+    @values.timestamp_epoch_milliseconds(park.expires_at) is Some(expires) else {
+    return None
+  }
+  let operation = driver.access.operation
+  operation.project_parked_task_facts()
+  // A Step needs its original business scope back, independently of
+  // whether any diagnostic was requested, queued or delivered.
+  let receiver = operation.receiver
+  guard receiver.borrowed_read &&
+    !receiver.business_pending &&
+    receiver.primary is None &&
+    receiver.capture.read_operation_issue is None &&
+    receiver.original is Some(original) &&
+    !original.interrupted else {
     return None
   }
   self.next_input = Some(driver)
