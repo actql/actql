@@ -146,6 +146,33 @@ fn registered_effect_check_request_cid(
 }
 
 ///|
+/// The wire limit applies to the UTF-8 payload. Encoding also constructs one
+/// managed byte buffer, including its header even for an empty GET or DELETE.
+fn registered_effect_http_body(
+  body : String,
+  maximum : Int32,
+  prepare : ((Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue])?,
+) -> Result[Bytes, NativeClientRunJournalIssue] {
+  guard @scalar.utf8_length_within(body, 65536) is Some(bytes) &&
+    bytes <= maximum &&
+    prepare is Some(fund) &&
+    @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 0L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: bytes.to_int64(),
+    })
+    is Some(cost) else {
+    return Err(CapacityExceeded)
+  }
+  fund(cost, cost, @resources.managed_byte_buffer_placement(bytes.to_int64())).map(_ => {
+      @utf8.encode(body)
+    },
+  )
+}
+
+///|
 /// Reserve the authorized grant in the same Write as this original dispatch.
 fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_original_write(
   self : Self,
@@ -279,13 +306,15 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     ) else {
     return Err(AuthorizationDenied)
   }
-  let body = request.body
-  guard @scalar.utf8_length_within(body, 65536) is Some(bytes) &&
-    bytes <= installed_operation.max_request_bytes &&
-    fund(bytes.to_int64(), bytes.to_int64()) else {
-    return Err(CapacityExceeded)
+  let body = match
+    registered_effect_http_body(
+      request.body,
+      installed_operation.max_request_bytes,
+      operations.reads.before_metadata_construction,
+    ) {
+    Ok(bytes) => bytes
+    Err(issue) => return Err(issue)
   }
-  let body = @utf8.encode(body)
   guard @credential.local_credential_request_body_cid(body) is Ok(body_cid) &&
     capture.authority_scope_cid_in_original_read(
       self.principal,

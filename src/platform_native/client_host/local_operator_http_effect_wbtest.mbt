@@ -801,6 +801,45 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
 }
 
 ///|
+test "registered HTTP body reserves its encoding before grant even on a zero-byte wire" {
+  let charges = []
+  let fund = (retained, execution, placement) => {
+    charges.push((retained, execution, placement))
+    Ok(())
+  }
+  let empty = registered_effect_http_body("", 0, Some(fund)).unwrap()
+  assert_eq(empty.length(), 0)
+  assert_eq(charges.length(), 1)
+  let (retained, execution, placement) = charges[0]
+  assert_true(retained > 0L && execution >= retained)
+  assert_true(@resources.valid_working_placement(placement))
+  assert_eq(placement, @resources.managed_byte_buffer_placement(0L))
+  assert_true(
+    registered_effect_http_body("x", 0, Some(fund)) is Err(CapacityExceeded),
+  )
+  assert_true(
+    registered_effect_http_body("é", 1, Some(fund)) is Err(CapacityExceeded),
+  )
+  assert_eq(charges.length(), 1)
+  assert_eq(
+    registered_effect_http_body("é", 2, Some(fund)).unwrap(),
+    b"\xc3\xa9",
+  )
+  assert_eq(charges.length(), 2)
+  assert_true(charges[1].0 > retained && charges[1].1 > execution)
+  assert_eq(charges[1].2, @resources.managed_byte_buffer_placement(2L))
+  assert_true(registered_effect_http_body("", 0, None) is Err(CapacityExceeded))
+  assert_true(
+    registered_effect_http_body("", 0, Some((_, _, _) => Err(CapacityExceeded)))
+    is Err(CapacityExceeded),
+  )
+  assert_true(
+    registered_effect_http_body("x", 1, Some((_, _, _) => Err(CustodyLost)))
+    is Err(CustodyLost),
+  )
+}
+
+///|
 async test "registered GET retains the exact query under its path-only Local grant" {
   let (database, cleanup) = open_test_pinned_journal("registered-read-query")
   defer cleanup()
