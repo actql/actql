@@ -10422,6 +10422,14 @@ pub fn strategy_effect_issue_next_ledger_entry(
 }
 
 ///|
+#export_name("strategyRemoteDispatchResponseIsAcceptance")
+pub fn strategy_remote_dispatch_response_is_acceptance(
+  response : @remote.RemoteDispatchResponse,
+) -> Bool {
+  @remote.remote_dispatch_response_is_acceptance(response)
+}
+
+///|
 #export_name("strategyRemoteDispatchResponseCanRetireReleaseDelivery")
 pub fn strategy_remote_dispatch_response_can_retire_release_delivery(
   response : @remote.RemoteDispatchResponse,

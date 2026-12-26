@@ -500,6 +500,37 @@ pub fn prepare_coordinator_response_observation(
 }
 
 ///|
+fn initial_dispatch_state(
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
+  material_available : Bool,
+  quarantined_capacity : Bool,
+) -> Bool {
+  execution == execution_state_code(Accepted) &&
+  evidence == evidence_state_code(NoEvidence) &&
+  cleanup == cleanup_state_code(CleanupActive) &&
+  !material_available &&
+  !quarantined_capacity
+}
+
+///|
+/// Only an initial Dispatch reply leaves the send waiting for progress.
+/// A status observation of that same state answers its own waiter.
+pub fn remote_dispatch_response_is_acceptance(
+  response : RemoteDispatchResponse,
+) -> Bool {
+  response.kind is DispatchReply &&
+  initial_dispatch_state(
+    response.execution,
+    response.evidence_state,
+    response.cleanup,
+    response.material_available,
+    response.quarantined_capacity,
+  )
+}
+
+///|
 pub fn remote_dispatch_response_kind(
   response : RemoteDispatchResponse,
 ) -> RemoteDispatchResponseKind {

@@ -17,6 +17,9 @@ test "remote dispatch response admits exact state and request binding" {
     @remote_site_protocol.remote_dispatch_response_revision(response),
     2,
   )
+  assert_false(
+    @remote_site_protocol.remote_dispatch_response_is_acceptance(response),
+  )
   let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
     "coordinator-a",
   ).unwrap()
@@ -52,6 +55,14 @@ test "remote dispatch status encoder round trips an evidence-free record" {
     @remote_site_protocol.prepare_dispatch_acceptance(journal, request).unwrap(),
     true,
   ).unwrap()
+  let accepted = @remote_site_protocol.admit_remote_dispatch_response_json(
+    @remote_site_protocol.remote_dispatch_reply_json(record).unwrap(),
+    request,
+    DispatchReply,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_dispatch_response_is_acceptance(accepted),
+  )
   let body = @remote_site_protocol.remote_dispatch_status_json(
     record,
     None,
@@ -66,6 +77,9 @@ test "remote dispatch status encoder round trips an evidence-free record" {
   assert_eq(
     @remote_site_protocol.remote_dispatch_response_revision(response),
     0,
+  )
+  assert_false(
+    @remote_site_protocol.remote_dispatch_response_is_acceptance(response),
   )
 }
 

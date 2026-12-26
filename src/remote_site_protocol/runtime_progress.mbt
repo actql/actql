@@ -828,11 +828,13 @@ fn runtime_step(
 
 ///|
 pub fn remote_runtime_record_startable(record : DispatchRecord) -> Bool {
-  record.execution == Accepted &&
-  record.evidence == NoEvidence &&
-  record.cleanup == CleanupActive &&
-  !record.material_available &&
-  !record.quarantined_capacity
+  initial_dispatch_state(
+    execution_state_code(record.execution),
+    evidence_state_code(record.evidence),
+    cleanup_state_code(record.cleanup),
+    record.material_available,
+    record.quarantined_capacity,
+  )
 }
 
 ///|

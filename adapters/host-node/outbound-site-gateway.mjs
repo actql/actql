@@ -336,6 +336,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       typeof control.outputExpectedIdentity !== 'function' ||
       typeof control.admitPollNotSeen !== 'function' ||
       typeof control.admitResponseJson !== 'function' ||
+      typeof control.responseIsAcceptance !== 'function' ||
       (receiveObservation !== undefined && typeof receiveObservation !== 'function') ||
       (retainedInput !== undefined &&
         (retainedInput === null || typeof retainedInput !== 'object' ||
@@ -948,8 +949,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         receiveObservation !== undefined;
       const cleanupReceipt = matched.receiveOriginalObservation === undefined
         ? observationReceipt : originalObservation;
-      if (matched.operation === 'dispatch' && !statusReply &&
-          projected.state.every(value => value === 0)) {
+      if (matched.operation === 'dispatch' && control.responseIsAcceptance(admitted)) {
         matched.acceptanceObserved = true;
         replyJson(response, 200, {accepted: true});
         return;

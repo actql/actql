@@ -211,6 +211,7 @@ type CommonSiteBindings = {
   }>;
   strategyRemoteDispatchResponseAdmitJson(body: string, request: unknown, statusReply: boolean): unknown;
   strategyRemoteDispatchResponseProjection(response: unknown): readonly number[];
+  strategyRemoteDispatchResponseIsAcceptance(response: unknown): boolean;
   strategyRemoteDispatchResponseCanRetireReleaseDelivery(response: unknown): boolean;
   strategyRemoteDispatchResponseCanRetireCancellationDelivery(response: unknown): boolean;
   strategyRemoteCoordinatorCanRetireCancellationDelivery(record: unknown): boolean;
@@ -675,6 +676,7 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
       ),
     ),
     responseProjection: moon.strategyRemoteDispatchResponseProjection,
+    responseIsAcceptance: moon.strategyRemoteDispatchResponseIsAcceptance,
     responseCanRetireReleaseDelivery: moon.strategyRemoteDispatchResponseCanRetireReleaseDelivery,
     responseCanRetireCancellationDelivery:
       moon.strategyRemoteDispatchResponseCanRetireCancellationDelivery,
