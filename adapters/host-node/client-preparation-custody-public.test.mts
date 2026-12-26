@@ -3,7 +3,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setImmediate as nextTurn, setTimeout as delay} from 'node:timers/promises';
@@ -369,6 +369,16 @@ async function signedPreparation(t: import('node:test').TestContext,
   const root = realpathSync(await mkdtemp(join(tmpdir(), 'actql-run-scope-')));
   const directory = join(root, 'install');
   t.after(() => rm(root, {recursive: true, force: true}));
+  const home = process.env.HOME;
+  process.env.HOME = root;
+  t.after(() => {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+  });
+  const operator = join(root, '.config', 'actql');
+  await mkdir(operator, {recursive: true, mode: 0o700});
+  await writeFile(join(operator, 'host.json'), canonicalJson({version: 'actql-host/0.1'}),
+    {flag: 'wx', mode: 0o600});
   await adoptValuesHost(directory, {resultNames: ['answer'], signedPreparation:
     mode === 'initial' ? true : mode === 'missing-key' ? mode : 'registered'});
   let starts = 0;
