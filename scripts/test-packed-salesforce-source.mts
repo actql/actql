@@ -35,6 +35,7 @@ import {runPackedCompositionChild} from './packed-composition-child.mjs';
 import {assertNoLegacyModelDatabases} from './fixtures/model-resource-cut.fixture.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration} from './fixtures/declared-source-environment.mjs';
 import {adoptNativeLocalForTest} from './fixtures/native-local-adoption.mjs';
+import {committedEffectApprovalExit} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -924,21 +925,15 @@ let remoteServer;
 const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
-const watchedJournal = process.env.PACKED_CHECK_EFFECT_HOLDINGS === '1'
-  ? resolve(installation.directory, 'state', 'client.sqlite3') : undefined;
-const originalExec = DatabaseSync.prototype.exec;
-if (watchedJournal) DatabaseSync.prototype.exec = function(sql) {
-  if (sql === 'COMMIT' && this.location() === watchedJournal) {
-    const revisions = this.prepare(
-      "SELECT revision FROM actql_records WHERE namespace = 'effect_source_custody' " +
-      "AND instr(record_key, '/') = 0 ORDER BY record_key",
-    ).all().map(row => row.revision);
-    originalExec.call(this, sql);
-    appendFileSync('effect-holding-commits.jsonl', JSON.stringify(revisions) + '\\n');
-    return;
-  }
-  originalExec.call(this, sql);
-};
+const compositionOriginal = installedEffect
+  ? await import(${JSON.stringify(new URL('./fixtures/packed-effect-composition-original.mjs', import.meta.url).href)})
+  : undefined;
+if (compositionOriginal && (step === 'submit' || step === 'resume')) {
+  const ref = step === 'resume' ? JSON.parse(readFileSync('effect-ref.json', 'utf8')) : undefined;
+  compositionOriginal.observePackedCompositionCommit(installation.directory, (stage, proof) => {
+    writeFileSync('effect-composition-' + stage + '-commit.json', JSON.stringify(proof), {flag: 'wx'});
+  }, ref);
+}
 let connection = {mode: 'local', owner: 'local',
   durability: 'durable', installation};
 if (process.env.PACKED_RCE_TRANSPORT === 'https') {
@@ -1272,10 +1267,28 @@ try {
         'source-effect-checkpoint.json', 'utf8')),
       'restart retains the separate Effect Checkpoint');
     }
-    const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-    const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-      authorityScopeCid: ref.authorityScopeCid,
-      sign: bytes => sign(null, bytes, key)};
+    let signer;
+    if (compositionOriginal) {
+      const held = JSON.parse(readFileSync('effect-composition-review-commit.json', 'utf8'));
+      assert.equal(held.run, ref.runDefinitionCid);
+      assert.equal(held.checkpoint, checkpoint.checkpointCid);
+      assert.equal(held.preview, checkpoint.requiredArtifact.cid);
+      const review = JSON.parse(new TextDecoder().decode((await client.reviewCheckpoint(checkpoint)).bytes));
+      assert.equal(review.effect_preview_cid, held.preview);
+      assert.equal(review.displayed_scope.effects.length, 2);
+      assert.equal(new Set(review.displayed_scope.effects.map(effect => effect.target)).size, 2);
+      assert.equal(review.displayed_rows.length, 4);
+      signer = compositionOriginal.packedCompositionSigner(installation.directory, userInfo().username,
+        ref.authorityScopeCid);
+      const {stopAfterCommittedEffectApproval} = await import(
+        ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
+      stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
+    } else {
+      const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
+      signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
+        authorityScopeCid: ref.authorityScopeCid,
+        sign: bytes => sign(null, bytes, key)};
+    }
     const answer = await client.resolveCheckpoints([
       {checkpoint, decision: 'approved'}], {signer});
     assert.deepEqual(answer.results.map(item => item.status), ['committed']);
@@ -1636,6 +1649,8 @@ try {
   } else if (step === 'resume' || step === 'recheck') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    if (compositionOriginal && step === 'resume') await execution.reconcile();
     const state = await waitFor(async () => {
       const current = await execution.status();
       return current.status === 'succeeded' ? current : undefined;
@@ -1648,7 +1663,8 @@ try {
       assert.deepEqual((await execution.result('answer').describe()).columns,
         targetReadApprovalExpected.columns);
     }
-    console.log('published');
+    console.log(compositionOriginal ? JSON.stringify({ref, pid: process.pid, run: state.run_id,
+      status: state.status, physicalStop: state.control?.physical_stop}) : 'published');
   } else {
     throw new Error('InvalidPackedEffectStep');
   }
@@ -1827,21 +1843,22 @@ console.log('identity-refused');
   const attestation = 'key/initial-host-attestation';
   const permission = residentSourceFixturePermission;
   const adoptingAccount = canonicalJson({...finite, entries: [
-    ...finite.entries.map((entry: ReturnType<typeof permission>) =>
-      ({...entry, principal: {any_of: [principal]}})),
+    ...finite.entries,
     ...entries,
     permission('reviewer-run', 'run', 'resolve'), permission('host-attestation', attestation, 'sign'),
     permission('effect-issuer', 'credential/' + issuer, 'issue'),
-  ].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))});
+  ].map((entry: ReturnType<typeof permission>) => ({...entry, principal: {any_of: [principal]}}))
+    .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id))});
   const effectFiles = {profile_file: 'effect.json', site_file: 'site.json',
     publication_file: 'effect-publication.json', issuer_file: 'effect-issuer.json'};
-  const reviewerFile = 'effect-reviewer.json';
+  const {reviewReaders} = JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8'));
+  assert.deepEqual(reviewReaders, [principal]);
   config.native.local.principal = principal;
   config.native.local.effect_http_installation = effectFiles;
-  config.native.local.reviewer_file = reviewerFile;
+  config.native.local.effect_review_readers = reviewReaders;
   config.native.local.initial_host_signing = {principal, connection, resource: attestation};
   config.native.local.installation_files = [...config.native.local.installation_files,
-    ...Object.values(effectFiles), reviewerFile, 'host.json'].sort();
+    ...Object.values(effectFiles), 'host.json'].sort();
   const retainedPath = join(configuration, 'read-installation.json');
   const retained = JSON.parse(await readFile(retainedPath, 'utf8'));
   retained.native.result_read.principal = principal;
@@ -1859,10 +1876,6 @@ console.log('identity-refused');
       credential_issuer: {enabled: true, issuer_authority: issuer, principal, connection,
         max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'},
     }}),
-    writeConfiguration(reviewerFile, {version: 'actql-config/0.1', native: {effect_reviewer: {
-      enabled: true, principal, connection, key_id: 'reviewer-key', reviewer_id: 'reviewer',
-      public_key_pem: reviewer.publicKey.export({type: 'spki', format: 'pem'}),
-    }}}),
   ]);
   const adoptedEffectEnvironment = {...effectEnvironment, HOME: operatorHome,
     ACTQL_LOCAL_STATE_DIR: effectDirectory, PACKED_ADOPTED_EFFECT: '1'};
@@ -1872,68 +1885,31 @@ console.log('identity-refused');
   assert.equal((await runChild('effect-run.mjs', adoptedEffectEnvironment,
     ['submit'])).trim(), 'held');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
-  const sourceCustody = new DatabaseSync(join(effectDirectory, 'state', 'client.sqlite3'), {readOnly: true});
-  try {
-    const members = sourceCustody.prepare(
-      "SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
-    ).all().map(row => {
-      assert.equal(typeof row.wire, 'string');
-      assert.doesNotMatch(row.wire as string, /record-[13]|key-[13]/u);
-      const body = JSON.parse(row.wire as string);
-      assert.equal(row.record_key, body.holding_cid);
-      assert.equal(row.revision, 0, 'both original holdings are pending before publication');
-      return body;
-    });
-    assert.equal(members.length, 2);
-    assert.notEqual(members[0].holding_cid, members[1].holding_cid);
-    assert.equal(members[0].source_artifact, members[1].source_artifact);
-    assert.equal(members[0].run_definition, members[1].run_definition);
-    assert.equal(members[0].payload_request, members[1].payload_request);
-    const material = JSON.parse(members[0].payload_request).material_generation_cid;
-    assert.match(material, /^sha256:[0-9a-f]{64}$/u);
-    const alias = members.find(member => member.holding_cid !== material);
-    assert.ok(alias && members.some(member => member.holding_cid === material));
-    const marker = sourceCustody.prepare(
-      "SELECT CAST(body AS TEXT) AS material FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?",
-    ).get(material + '/shared');
-    assert.equal(marker?.material, material);
-    for (const namespace of ['publication_payload', 'publication_payload_allocation']) {
-      const records = sourceCustody.prepare(
-        'SELECT record_key FROM actql_records WHERE namespace = ? AND record_key IN (?, ?)',
-      ).all(namespace, material, alias.holding_cid);
-      assert.deepEqual(records.map(row => row.record_key), [material]);
-    }
-    const reservations = sourceCustody.prepare(
-      "SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key IN (?, ?)",
-    ).all(material, alias.holding_cid);
-    assert.equal(reservations.length, 1);
-    assert.equal(reservations[0].reservation_key, material);
-    assert.equal(Number(reservations[0].reserved_bytes), Number(members[0].physical_bytes));
-    assert.equal(Number(reservations[0].reserved_objects), 1);
-    const payload = await readFile(join(effectDirectory, 'results', 'payload-' + material.slice(7)));
-    assert.equal(payload.byteLength, Number(members[0].physical_bytes));
-    assert.equal('sha256:' + createHash('sha256').update(payload).digest('hex'), members[0].physical_digest);
-  } finally {sourceCustody.close();}
+  const held = JSON.parse(await readFile(join(root, 'effect-composition-review-commit.json'), 'utf8'));
+  const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
+  assert.equal(held.run, ref.runDefinitionCid);
   assert.equal((await runChild('effect-run.mjs', adoptedEffectEnvironment,
-    ['answer'])).trim(), 'approved');
+    ['answer'], committedEffectApprovalExit)).trim(), '');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
-  assert.equal((await runChild('effect-run.mjs', {...adoptedEffectEnvironment, PACKED_CHECK_EFFECT_HOLDINGS: '1'},
-    ['resume'])).trim(), 'published');
-  const publicationCommits = (await readFile(join(root, 'effect-holding-commits.jsonl'), 'utf8'))
-    .trim().split('\n').map(line => JSON.parse(line) as number[]);
-  const firstPublished = publicationCommits.findIndex(revisions => revisions.includes(2));
-  assert.ok(firstPublished >= 0, 'observe the original publication COMMIT');
-  assert.deepEqual(publicationCommits[firstPublished], [2, 2],
-    'both original holdings leave the pending index in that same COMMIT');
-  console.log('packed Effect publication retires both holdings in one COMMIT');
+
+  const resumed = JSON.parse(await runChild('effect-run.mjs', adoptedEffectEnvironment, ['resume']));
+  const published = JSON.parse(await readFile(join(root, 'effect-composition-publication-commit.json'), 'utf8'));
+  assert.deepEqual(resumed.ref, ref);
+  assert.equal(resumed.status, 'succeeded');
+  assert.equal(resumed.physicalStop, 'confirmed');
+  assert.notEqual(resumed.pid, held.pid);
+  assert.deepEqual([published.run, published.checkpoint, published.preview, published.owner, published.pid],
+    [held.run, held.checkpoint, held.preview, held.owner, resumed.pid]);
   // Each row of each Resource once.
   assert.deepEqual(server.seen.filter(item => item.method === 'PATCH')
     .map(item => item.path.split('/').slice(-2).join('/')).sort(),
   ['Other_Record__c', 'Test_Record__c'].flatMap(resource =>
     ['a00000000000001', 'a00000000000002'].map(id => `${resource}/${id}`)));
-  assert.equal((await runChild('effect-run.mjs', adoptedEffectEnvironment,
-    ['recheck'])).trim(), 'published');
-  assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 4);
+  const beforeCold = server.seen.length;
+  const cold = JSON.parse(await runChild('effect-run.mjs', adoptedEffectEnvironment, ['recheck']));
+  assert.notEqual(cold.pid, resumed.pid);
+  assert.deepEqual(cold, {...resumed, pid: cold.pid});
+  assert.equal(server.seen.length, beforeCold, 'cold Result read makes no provider request');
   console.log('packed public Client Effect approval, restart, write and ' +
     'Named Result passed');
   }
