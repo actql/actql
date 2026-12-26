@@ -3,7 +3,7 @@
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {loadDuckDBSession} from './native-runtime.mjs';
 
-import {preparedStrategyConfiguration} from './configuration.mjs';
+import {preparedStrategyConfiguration} from './retained-configuration.mjs';
 import {managedInputCodecContractCid} from '../../../store-local/managed-representations.mjs';
 import {managedColumnCodecContractCid} from './managed-column-codec.mjs';
 import {managedParquetCodecContractCid} from './managed-parquet-codec.mjs';

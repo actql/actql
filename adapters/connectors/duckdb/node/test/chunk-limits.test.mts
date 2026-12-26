@@ -4,7 +4,8 @@ import {DuckDBDataChunk, DuckDBVarCharVector, DuckDBPreparedStatement} from '@du
 import sdk from '@duckdb/node-api/package.json' with {type: 'json'};
 import {boundedVectorItem, assertBoundedVectorRuntime} from '../bounded-vector.mjs';
 import {withComputeDatabase} from '../session.mjs';
-import {validateLimits, prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} from '../configuration.mjs';
+import {validateLimits} from '../configuration.mjs';
+import {prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} from '../retained-configuration.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 import type {SourceSession} from '../source-acquisition.mjs';

@@ -27,7 +27,7 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
     }});
     await import('./adapters/host-node/installed-site-initialization.mjs');
     const {prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} =
-      await import('./adapters/connectors/duckdb/node/configuration.mjs');
+      await import('./adapters/connectors/duckdb/node/retained-configuration.mjs');
     const handle = prepareDuckDBStrategyConfiguration({
       transportLimits: {maxRows: 16, maxCells: 32, maxTransportBytes: 8192, maxSqlBytes: 4096,
         maxParameters: 2, maxColumns: 2, memoryBytes: 134217728, threads: 1},

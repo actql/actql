@@ -196,7 +196,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     assert.ok(!graph.some(path => path.endsWith(`/${name}.mjs`)), name);
     assert.ok(!copyInputs.some(entry => entry.path.endsWith(`/${name}.mjs`)), name);
   }
-  for (const name of ['host', 'managed-strategy-compute', 'strategy-bundle', 'source-evidence-original']) {
+  for (const name of ['host', 'managed-strategy-compute', 'strategy-bundle', 'source-evidence-original', 'retained-configuration']) {
     const path = `adapters/connectors/duckdb/node/${name}.mjs`;
     assert.ok(!graph.includes(path), path);
     assert.ok(!copyInputs.some(entry => entry.path === path), path);
