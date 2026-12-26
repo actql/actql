@@ -105,7 +105,7 @@ async function adopt(t: TestContext, scenario: FixtureCase = 'success') {
       {method: 'GET', pathname: /\/queries\/actql_[0-9a-f]{64}$/u, handle(request) {
         const {id} = requestedJob(request.pathname, 'queries');
         assert.deepEqual(request.query, {location: 'EU', maxResults: '2', timeoutMs: '0'});
-        return {body: resultBody(id, {selectedFields, rows: selectedRows.map(value => [
+        return {body: resultBody(id, {selectedFields, total: String(selectedRows.length), rows: selectedRows.map(value => [
           value.ACCOUNT_ID, value.ACTIVE_USERS, value.TREND,
         ])}).toString('utf8')};
       }},
