@@ -1,9 +1,10 @@
 ///|
 // Bind every declared producer Result and every checked consumer import.
 // Source/Model are already complete and stay with their original owners.
-fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
+fn NativeLocalFileEffectWork::prepare_keyed_model_effect_source_imports(
   self : Self,
   held : NativeLocalEffectProposals,
+  lookup : @host.ClientKeyedLookupInput,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> Unit raise Error {
   let occurrence = self.model_graph().occurrence
@@ -41,8 +42,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
     let (stage, _, _) = @host.client_direct_acquisition_occurrence_at(
       direct, source_index,
     ).unwrap()
-    let pending = if self.lookup is Some(lookup) {
-      @host.issue_client_keyed_native_effect_source_unit(
+    let acquired = @host.issue_client_keyed_native_effect_source_unit(
         self._retained_prepared,
         lookup,
         source_index,
@@ -51,60 +51,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
         1024,
         20,
       )
-    } else if !self.acquisition.catalog_captures.is_empty() {
-      guard self.model_read is Some(read) &&
-        self.acquisition.catalog_captures.get(source_index)
-        is Some((_, requirement)) &&
-        @planning.query_requirement_source_evidence_facts(requirement)
-        is Some(facts) &&
-        read.captures.get(source_index) is Some(captured) &&
-        read.identities.get(source_index) is Some(identity) &&
-        read.logicals.get(source_index) is Some(logical) &&
-        read.observations.get(source_index) is Some(observed) else {
-        refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-      }
-      @host.issue_client_effect_acquired_evidence(
-        self._retained_prepared,
-        captured,
-        identity,
-        requirement,
-        logical,
-        observed,
-        @host.client_request_authority_scope_cid(self.first.request),
-        facts.source_data_policy_cid,
-        retention,
-        16384,
-        1024,
-        20,
-        unit=stage,
-      )
-    } else {
-      guard self.model_read is Some(read) &&
-        read.captures.get(source_index) is Some(captured) &&
-        read.identities.get(source_index) is Some(identity) &&
-        read.logicals.get(source_index) is Some(logical) &&
-        read.observations.get(source_index) is Some(observed) &&
-        self.acquisition.input_originals.get(source_index)
-        is Some(WholeEffectInput(acquisition, _)) else {
-        refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-      }
-      @host.issue_client_whole_native_effect_source_unit(
-        self._retained_prepared,
-        direct,
-        source_index,
-        captured,
-        identity,
-        acquisition,
-        logical,
-        observed,
-        @host.client_request_authority_scope_cid(self.first.request),
-        retention,
-        16384,
-        1024,
-        20,
-      )
-    }
-    let acquired = pending
       .map_err(issue => NativeLocalEffectProposalIssue::Source(issue))
       .require_native_local_effect_proposal(report)
     let source : NativeLocalEffectSourceImport = {
@@ -128,15 +74,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
       ),
     )
     .require_native_local_effect_proposal(report)
-    if self.lookup is None {
-      // These are newly encoded whole-input metadata originals. The keyed
-      // branch already retains its identical bodies on the original lookup.
-      for (_, body) in @host.client_effect_acquired_dependency_bodies(acquired) {
-        construction
-        .retain_wire(body)
-        .require_native_local_effect_proposal(report)
-      }
-    }
     for index in 0..<@strategy.captured_effect_local_result_count(held.inputs) {
       let result = @strategy.captured_effect_local_result_at(held.inputs, index).unwrap_or_else(() => {
           refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")

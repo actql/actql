@@ -8,7 +8,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  managed_group~ : Bool = false,
 ) -> Unit raise Error {
   guard self.effect_capture is Some(captured) &&
     self.effect_host is Some(host) &&
@@ -17,6 +16,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
     raise NativeLocalEffectProposalStop::Unavailable
   }
   let report = ports.report_proposal
+  let has_result_imports = @host.client_infer_occurrence_result_import_count(
+      work.graph.occurrence,
+    ) >
+    0
   ports.with_request(journal, () => {
     // The SAME installed parent admits the actual completed entry/row controls
     // before its new callback/index/row holders are constructed.
@@ -182,12 +185,18 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .retain_wire(@publication.publication_contract_json(retention))
         .require_native_local_effect_proposal(report)
         held.materials = Some(self.first.materials)
-        if !managed_group {
-          self.prepare_model_effect_source_imports(held, report)
+        // The completed native Lookup owns its typed request evidence. Keep
+        // that original only for the consumer whose graph opened the lookup.
+        if has_result_imports &&
+          self.lookup is Some(lookup) &&
+          physical_equal(work.graph, self.model_graph()) &&
+          @host.client_infer_plan_native_keyed_read_profile(work.graph)
+          is Some(_) {
+          self.prepare_keyed_model_effect_source_imports(held, lookup, report)
         }
         let construction = held.construction.unwrap()
         let measured = staged_rows is Some(_) &&
-          (held.imports is Some(_) || registered)
+          (has_result_imports || registered)
         if registered && !measured {
           refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
         }
@@ -197,7 +206,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
           .yield_source_import_workspace()
           .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
           .require_native_local_effect_proposal(report)
-        } else if held.imports is Some(_) {
+        } else if has_result_imports {
           if !construction.finish(report, self._retained_import_recipes[1]) {
             refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
           }
@@ -422,7 +431,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         },
       )
       let measure_proposal_rows = staged_rows is Some(_) &&
-        (held.imports is Some(_) || registered)
+        (has_result_imports || registered)
       let proposal_wire = registered_effect_proposal_wire(
         plan, wire, create_codec, max_capture_bytes,
       )
@@ -473,8 +482,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
         .require_native_local_effect_proposal(report)
       current.stream = Some(stream)
-      let construction = if entry == 0 &&
-        (held.imports is Some(_) || registered) {
+      let construction = if entry == 0 && (has_result_imports || registered) {
         held.construction
       } else {
         None
@@ -830,13 +838,14 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       .require_native_local_effect_proposal(report),
     )
   })
-  self.yield_model_effect_proposal_workspace(journal, ports)
+  self.yield_model_effect_proposal_workspace(journal, has_result_imports, ports)
 }
 
 ///|
 fn[ScopeIssue] NativeLocalFileEffectWork::yield_model_effect_proposal_workspace(
   self : Self,
   journal : NativeLocalJournalCapture,
+  has_result_imports : Bool,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
   let report = ports.report_proposal
@@ -848,7 +857,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::yield_model_effect_proposal_workspace(
       held.construction is Some(construction) else {
       refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
     }
-    let yielded = if held.imports is Some(_) {
+    let yielded = if has_result_imports {
       // The imported Model path has independently selected the warm recipe
       // used by Preview. Its prior proposal scratch has no remaining alias.
       construction.yield_returned_workspace()

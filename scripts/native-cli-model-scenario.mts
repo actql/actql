@@ -105,6 +105,7 @@ type ModelInvocation<Image extends {role: string}> = {
       providerCalls: () => number): Promise<unknown>;
   };
   installedClientEffect?: {
+    sourceResultImport?: boolean;
     adopt(project: string): Promise<void>;
     verify(project: string, certPath: string, fixture: FileModelEffect,
       providerCalls: () => number): Promise<unknown>;
@@ -701,7 +702,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     (joinedFile ? nativeJoinedModelRun(taskIds[0], taskIds[1], {includeReview}) : null);
   const effect = fileModelEffect ?
     nativeFileModelEffect(selections[0].taskId, {failOnNonSuccess: terminal !== null,
-      receiver: dependent === null ? undefined : taskIds[1]}) : null;
+      receiver: dependent === null ? undefined : taskIds[1],
+      sourceResultImport: installedClientEffect?.sourceResultImport}) : null;
   assert(!(joined && (terminal || referenceControl)));
   assert(!(effect && referenceControl));
   assert(!missingCredentialValue || !(joined || effect || terminal || referenceControl));

@@ -847,7 +847,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     installation.retention,
     record_bytes,
     ports,
-    managed_group=models.length() > 1,
   )
   self.finish_model_effect_in_original_read(
     journal,

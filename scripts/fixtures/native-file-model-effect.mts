@@ -22,8 +22,8 @@ const filesView = {
   facts: {relation_keys: {candidate_keys: [['id']]}},
 };
 
-// The text fixture exercises authored OUTCOMES. Use a structured Program for
-// the strict provider failure, keeping the same adopted File and target.
+// The text fixture exercises authored OUTCOMES. The structured Program
+// lends the same File through a completed Source Result to its Model.
 function strictModelDelete(task: string, receiver?: string) {
   const fields = ['id', 'notes', 'active_users', 'trend'];
   const resultFields = ['id', 'outcome', 'value'];
@@ -62,7 +62,8 @@ function strictModelDelete(task: string, receiver?: string) {
 }
 
 export function nativeFileModelEffect(task: string,
-  {failOnNonSuccess = false, receiver}: {failOnNonSuccess?: boolean; receiver?: string} = {}) {
+  {failOnNonSuccess = false, receiver, sourceResultImport = false}:
+  {failOnNonSuccess?: boolean; receiver?: string; sourceResultImport?: boolean} = {}) {
   assert.match(task, /^model-task:[a-z][a-z0-9.-]+$/u);
   const original = projectTemplateFiles('deal-review-mock');
   const catalog = JSON.parse(original['mock/catalog.json']) as FixtureCatalog;
@@ -110,7 +111,7 @@ export function nativeFileModelEffect(task: string,
     {level: 'low', reason: 'typed output of the first controlled Model'};
   const reply = {level: 'high', reason: receiver === undefined ?
     'controlled File decision' : 'received the first Model typed output'};
-  const format = failOnNonSuccess || receiver !== undefined ? 'json' : 'aql';
+  const format = failOnNonSuccess || receiver !== undefined || sourceResultImport ? 'json' : 'aql';
   const document = 'file-model-delete.' + format;
   return {
     files: {

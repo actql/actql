@@ -89,10 +89,11 @@ const modeled = input.modelDocumentPath !== undefined;
 const fs = process.getBuiltinModule('node:fs');
 const {renameSync} = fs;
 let replacements = 0;
-const countReplacements = input.accountAllow || input.ordered;
+const countReplacements = input.accountAllow || input.ordered || input.countDelegateReplacements;
 if (countReplacements) {
-  assert(modeled && mode === 'local' &&
-    (phase === 'submit' || phase === 'cold' || (input.ordered && phase === 'approve')));
+  assert(modeled && mode === 'local');
+  assert(['submit', 'approve', 'cold', 'replay'].includes(phase));
+  assert(!input.accountAllow || phase === 'submit' || phase === 'cold');
   const target = fs.realpathSync(join(project, 'mock/data.json'));
   fs.renameSync = (from, to) => {
     renameSync(from, to);
@@ -422,7 +423,7 @@ try {
   }
 }
 if (input.accountAllow) assert.equal(replacements, phase === 'submit' ? 1 : 0);
-if (input.ordered) assert.equal(replacements, phase === 'approve' ? 1 : 0);
+if (input.ordered || input.countDelegateReplacements) assert.equal(replacements, phase === 'approve' ? 1 : 0);
 `;
 
 export async function adoptInstalledModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv,
@@ -569,14 +570,18 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
   const name = ordered ? 'ordered-file-model-effect' : 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
   const inputs = await installedModelInputs(context, name, ordered ? 16 : 100, []);
   const expectedModelCalls = ordered ? 2 : 1;
+  const sourceResultImport = mode === 'local' && authority === 'delegate' && !ordered;
   const evidence = await observeInstalledModel({...inputs, fileModelEffect: true,
     dependent: ordered ? 'completed' : null, installedClientEffect: {
+    sourceResultImport,
     adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, mode === 'remote',
       {fileEffect: true, accountAllow}),
     async verify(project, certificate, fixture, providerCalls) {
       const target = join(project, 'mock/data.json');
       const handoff = join(project, 'effect-reference.json');
-      const input = {accountAllow, ordered, modelDocumentPath: fixture.document, format: 'aql-text', resultName: fixture.resultName,
+      assert.equal(fixture.format, ordered || sourceResultImport ? 'json' : 'aql');
+      const input = {accountAllow, ordered, countDelegateReplacements: sourceResultImport,
+        modelDocumentPath: fixture.document, format: fixture.format === 'json' ? 'json' : 'aql-text', resultName: fixture.resultName,
         expectedRows: fixture.rows, https: {connection: 'cli', realization: httpsRealization},
         tls: [join(dirname(certificate), 'key.pem'), certificate]};
       const step = async (phase: 'submit' | 'approve' | 'cold' | 'replay') => {
@@ -619,6 +624,10 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
         assert.equal(replay.modelCalls, 1);
         assert.deepEqual(await effectTargetSnapshot(target), applied);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid, replay.pid]).size, 4);
+        if (sourceResultImport) {
+          assert.deepEqual([submitted.replacements, approved.replacements, cold.replacements, replay.replacements],
+            [0, 1, 0, 0]);
+        }
       }
       const completedSteps = accountAllow ? [cold] : ordered ? [approved, cold] : [approved, cold, replay];
       for (const completed of completedSteps) {

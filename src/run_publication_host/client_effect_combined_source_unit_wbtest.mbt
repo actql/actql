@@ -429,44 +429,6 @@ fn combined_source_unit_completed_fixture(
     10000,
     100,
   )
-  if single_source {
-    let legacy = legacy.unwrap()
-    let inputs = prepare_client_effect_source_unit_inputs(
-      prepared, compilation, admission, definition, direct, captures, identities,
-      originals, sources, logical, authority, policy, 100000, 10000, 100,
-    ).unwrap()
-    let quote = client_effect_source_unit_construction_geometry(
-      inputs, 0, retention, 100000, 10000, 100,
-    ).unwrap()
-    assert_eq(quote.filter(body => body.0 == "acquisition_scope").length(), 1)
-    let completed = prepare_client_effect_source_unit(
-      inputs, 0, retention, 100000, 10000, 100,
-    ).unwrap()
-    assert_eq(completed.contributions.length(), 1)
-    assert_eq(completed.invocation.wire, legacy.invocation.wire)
-    assert_eq(
-      @publication.publication_contract_json(completed.scope),
-      @publication.publication_contract_json(legacy.scope),
-    )
-    assert_eq(
-      @publication.publication_contract_json(completed.relations[0]),
-      @publication.publication_contract_json(legacy.relation),
-    )
-    assert_eq(
-      @publication.publication_contract_json(
-        completed.contributions[0].ordering,
-      ),
-      @publication.publication_contract_json(legacy.ordering),
-    )
-    assert_eq(
-      @publication.publication_contract_json(
-        completed.contributions[0].retention,
-      ),
-      @publication.publication_contract_json(legacy.retention),
-    )
-    return
-  }
-  assert_true(legacy is Err(Invocation(MissingUnit)))
   let mut construction = None
   let combined = if consumer_model || late_run_binding {
     let originals = prepare_client_effect_source_unit_inputs(
@@ -494,6 +456,40 @@ fn combined_source_unit_completed_fixture(
       10000,
       100,
     ).unwrap()
+  }
+  if single_source {
+    let legacy = legacy.unwrap()
+    let quote = client_effect_source_unit_construction_geometry(
+      combined.original,
+      0,
+      retention,
+      100000,
+      10000,
+      100,
+    ).unwrap()
+    assert_eq(quote.filter(body => body.0 == "acquisition_scope").length(), 1)
+    assert_eq(combined.contributions.length(), 1)
+    assert_eq(combined.invocation.wire, legacy.invocation.wire)
+    assert_eq(
+      @publication.publication_contract_json(combined.scope),
+      @publication.publication_contract_json(legacy.scope),
+    )
+    assert_eq(
+      @publication.publication_contract_json(combined.relations[0]),
+      @publication.publication_contract_json(legacy.relation),
+    )
+    assert_eq(
+      @publication.publication_contract_json(combined.contributions[0].ordering),
+      @publication.publication_contract_json(legacy.ordering),
+    )
+    assert_eq(
+      @publication.publication_contract_json(
+        combined.contributions[0].retention,
+      ),
+      @publication.publication_contract_json(legacy.retention),
+    )
+  } else {
+    assert_true(legacy is Err(Invocation(MissingUnit)))
   }
   if catalog_guard {
     let calls = Ref(0)
@@ -587,8 +583,15 @@ fn combined_source_unit_completed_fixture(
       assert_canonical_source_request_test_body(part.request, part.request_cid)
     }
   }
-  assert_eq(combined.contributions.length(), 2)
-  assert_eq(combined.contributions.map(value => value.slot), [0, 1])
+  assert_eq(combined.contributions.length(), selected.length())
+  assert_eq(
+    combined.contributions.map(value => value.slot),
+    if single_source {
+      [0]
+    } else {
+      [0, 1]
+    },
+  )
   let wrong_unit = if consumer_model {
     prepare_client_effect_source_unit(
       combined.original,
@@ -629,26 +632,28 @@ fn combined_source_unit_completed_fixture(
     )
     is Err(_),
   )
-  assert_true(
-    prepare_client_effect_source_unit_inputs(
-      prepared,
-      compilation,
-      admission,
-      definition,
-      direct,
-      [left.0],
-      [left.1],
-      [originals[0]],
-      [left.3],
-      [left.4],
-      authority,
-      policy,
-      100000,
-      10000,
-      100,
+  if !single_source {
+    assert_true(
+      prepare_client_effect_source_unit_inputs(
+        prepared,
+        compilation,
+        admission,
+        definition,
+        direct,
+        [left.0],
+        [left.1],
+        [originals[0]],
+        [left.3],
+        [left.4],
+        authority,
+        policy,
+        100000,
+        10000,
+        100,
+      )
+      is Err(_),
     )
-    is Err(_),
-  )
+  }
   let graph = @strategy.checked_effect_computation_graph(prepared.graph)
   let root = @strategy.graph_task_owner(graph, 0).unwrap()
   let assets = client_local_product_assets()
@@ -704,12 +709,15 @@ fn combined_source_unit_completed_fixture(
     @execution.completed_cell(output, 0, if model_columns { 1 } else { 0 })
     is Some(Number(1.0)),
   )
-  let bindings = [(0, 0, reads[0]), (0, 1, reads[1])]
+  let bindings = reads.mapi((index, read) => (0, index, read))
   let proof = @execution.retain_completed_segment_inputs(
     output, sequence, bindings, 100000,
   ).unwrap()
   let bound = bind_prepared_client_effect_run(prepared, admission, definition).unwrap()
-  let selected = @strategy.prepare_source_inputs_dag(graph, [left.2, right.2]).unwrap()
+  let selected = @strategy.prepare_source_inputs_dag(
+    graph,
+    selected.map(value => value.2),
+  ).unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 100000,
     attempts: 10,
@@ -1211,6 +1219,37 @@ fn combined_source_unit_completed_fixture(
         },
         sources=ancestry,
       ).unwrap()
+      if single_source {
+        let original_manifest = manifest.unwrap()
+        assert_eq(original_manifest.artifacts.length(), 1)
+        assert_true(physical_equal(original_manifest.artifacts[0], artifact))
+        let observations = issue_scope_model_result_import_observations(
+          prepared, scope, 100000, 10000, 100,
+        ).unwrap()
+        assert_eq(observations.length(), 1)
+        assert_true(physical_equal(observations[0].input, imported))
+        assert_eq(
+          client_infer_result_artifact_original_cids(observations[0].input),
+          (
+            client_effect_local_result_artifact_cid(artifact),
+            client_effect_local_manifest_cid(original_manifest),
+          ),
+        )
+        assert_true(
+          model_effect_imports_match(
+            prepared,
+            scope,
+            occurrence,
+            None,
+            observations,
+          ),
+        )
+        assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
+        assert_false(client_infer_call_scope_generation_available(scope))
+        @local.cancel_managed_provider(child) |> ignore
+        assert_true(@local.cleanup_managed_provider(child) is Ok(true))
+        return
+      }
       if second_import is Some(second) {
         let observed = issue_scope_model_result_import_observations(
           prepared, scope, 100000, 10000, 100,
@@ -2296,6 +2335,7 @@ test "direct singleton Whole Source quotes and retains its original scope" {
 ///|
 test "a singleton Source Unit with one Model uses the same preconsumer scope and invocation" {
   combined_source_unit_completed_fixture(
+    early_unit=true,
     consumer_model=true,
     single_source=true,
   )
