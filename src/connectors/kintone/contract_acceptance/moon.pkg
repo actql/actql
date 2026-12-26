@@ -1,0 +1,7 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/connectors_builtin/http_effects",
+  "actql/actql/decode_core" @decode,
+  "actql/actql/source_value" @source,
+} for "test"

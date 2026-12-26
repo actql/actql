@@ -1,20 +1,32 @@
 ///|
+fn read_linked_mutation_document(wire : Bytes) -> @decode.Cursor {
+  let parsed = @source.parse_json_bytes_preserving(wire, {
+    max_input_bytes: wire.length(),
+    max_nodes: wire.length(),
+    max_depth: 16,
+  }).unwrap()
+  @decode.admit(parsed, {
+    max_nodes: wire.length(),
+    max_depth: 16,
+    max_string_bytes: wire.length(),
+    max_total_string_bytes: wire.length(),
+  }).unwrap()
+}
+
+///|
 test "installed Kintone mutations select their adopted Source within the linked registration" {
-  let fund = (_, _) => true
-  let effect = local_operator_http_effect_cursor(
+  let effect = read_linked_mutation_document(
     b"{\"version\":\"actql-installed-kintone-effect/0.1\",\"connectorId\":\"customer\",\"sourceProfilePath\":\"/adopted/source.json\",\"writes\":[{\"resource\":\"inquiries\",\"fields\":[\"Subject\"]}]}",
-    fund,
-  ).unwrap()
-  let source = local_operator_http_effect_cursor(
+  )
+  let source = read_linked_mutation_document(
     b"{\"version\":\"actql-installed-kintone-source/0.1\",\"connectorId\":\"customer\",\"appId\":\"12\",\"resource\":\"inquiries\",\"metadataResources\":{\"kintone:form:read\":\"form\"},\"metadataPath\":\"/adopted/form.json\",\"siteProfilePath\":\"/adopted/site.json\"}",
-    fund,
-  ).unwrap()
+  )
   for kind in ["update", "delete", "upsert"] {
     guard @http_effects.select_installed_http_effect_mapping(
         "kintone", kind, "connector://customer/inquiries",
       )
-      is Some((operation, LinkedMutation(registration))) &&
-      registration.original is Source(original) else {
+      is Some((operation, @http_effects.LinkedMutation(registration))) &&
+      registration.original is @http_effects.Source(original) else {
       fail("missing Kintone linked operation")
     }
     assert_eq(operation, "record." + kind)
