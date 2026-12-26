@@ -61,6 +61,7 @@ fn original_composed_keyed_consumer(
   keyed_start_observer~ : ((ClientInstalledKeyedSourceRead) -> Unit)? = None,
   retained_input_root~ : Bool = false,
   shared_source_producers~ : Bool = false,
+  actual_task_inputs~ : Bool = false,
   joined_input_direct~ : Bool = false,
   joined_input_consume~ : Bool = false,
   supplied_source_inputs~ : Bool = false,
@@ -701,10 +702,18 @@ fn original_composed_keyed_consumer(
   } else {
     None
   }
-  let prefix = if retained_input_root || shared_source_producers {
+  let prefix = if retained_input_root ||
+    shared_source_producers ||
+    actual_task_inputs {
     let installed = shared_plan.unwrap_or_else(() => {
       original_composed_keyed_installed_plan(
-        prepared, request, contracts, model, declaration,
+        prepared,
+        request,
+        contracts,
+        model,
+        declaration,
+        whole_roots=actual_task_inputs,
+        effect_stage=if actual_task_inputs { 0 } else { 2 },
       )
     })
     let sequence = prepared_installed_effect_model_sequence(
@@ -3218,10 +3227,15 @@ fn original_composed_keyed_consumer(
     )
     let captured = @strategy.open_source_inputs_effect_run_dag(
       checked,
-      complete,
+      if actual_task_inputs {
+        supplied
+      } else {
+        complete
+      },
       sources,
       ledger,
-      keyed=Some((task, step, right)),
+      keyed=if actual_task_inputs { None } else { Some((task, step, right)) },
+      deferred_keyed=if actual_task_inputs { Some((task, step)) } else { None },
       source_results=if shared_source_producers {
         @publication_host.client_composed_keyed_lookup_source_results(
           lookup,
@@ -3236,6 +3250,56 @@ fn original_composed_keyed_consumer(
       @strategy.captured_effect_run_matches_preparation(captured, dag, supplied),
     )
     assert_false(@strategy.captured_task_completed(dag, task))
+    if actual_task_inputs {
+      // Read the actual ports after the deferred lookup attaches its receipt.
+      // A vector rebuilt from the fixture captures skips this handoff.
+      assert_eq(@strategy.next_captured_task(dag), Some(task))
+      @strategy.bind_captured_effect_completed_keyed_input(
+        captured, task, step, right,
+      ).unwrap()
+      let producers = @strategy.captured_next_managed_producers(dag)
+      assert_eq(producers, [-1, -1, -1])
+      let inputs = Array::makei(producers.length(), slot => {
+        @local.managed_provider_supplied_relation_input(
+          @strategy.captured_supplied_task_input(dag, task, input_index=slot).unwrap(),
+        )
+      })
+      let foreign_inputs = [inputs[1], inputs[0], inputs[2]]
+      assert_true(
+        start_client_composed_infer_input(
+          model._occurrence,
+          prefix,
+          foreign_inputs,
+          execution,
+          measurement,
+          mapping,
+          keyed=Some(lookup),
+        )
+        is Err(UnsupportedProgram),
+      )
+      let input = start_client_composed_infer_input(
+        model._occurrence,
+        prefix,
+        inputs,
+        execution,
+        measurement,
+        mapping,
+        keyed=Some(lookup),
+      ).unwrap()
+      let mut rows = None
+      for _ in 0..<10000 {
+        match advance_client_infer_input(input, 7).unwrap() {
+          Complete(value, ..) => {
+            rows = Some(value)
+            break
+          }
+          Continue(..) => ()
+          _ => fail("the captured task inputs must reach Model mapping")
+        }
+      }
+      assert_eq(@execution.prepared_infer_rows_count(rows.unwrap()), 1)
+      assert_true(cleanup_client_infer_input(input).unwrap())
+    }
     if initial_identity_policy {
       // These completions were checked/imported at construction, not computed
       // by this new DAG. Its original Sources and output occurrence remain live.
@@ -4464,6 +4528,11 @@ fn original_composed_keyed_test_limits() -> (
 ///|
 test "same-stage two Whole Inputs feed actual keyed and Model mapping on one Ledger" {
   original_composed_keyed_consumer(whole=true)
+}
+
+///|
+test "same-stage installed Model maps the actual task inputs after the deferred keyed receipt" {
+  original_composed_keyed_consumer(whole=true, actual_task_inputs=true)
 }
 
 ///|
