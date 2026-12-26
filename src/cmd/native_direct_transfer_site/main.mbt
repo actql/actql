@@ -40,6 +40,7 @@ fn command() -> @argparse.Command {
     "actql-native-direct-transfer-site",
     about="Receive durable direct Transfers in a native Site",
     version="0.1",
+    flags=[@argparse.FlagArg("count-chunk-requests")],
     options=[
       @argparse.OptionArg("host", default_values=["127.0.0.1"]),
       @argparse.OptionArg("port", required=true),
@@ -220,6 +221,7 @@ fn handle_existing(
   entries : Array[DirectSiteEntry],
   base : String,
   source_fingerprint : String,
+  observe_chunk_request : () -> Unit,
 ) -> Result[Bytes, DirectSiteIssue] {
   match require_source_peer(server_request, source_fingerprint) {
     Ok(_) => ()
@@ -239,6 +241,7 @@ fn handle_existing(
   let operation = if server_request.request_method() == "PUT" &&
     parts.length() == 3 &&
     parts[1] == "chunks" {
+    observe_chunk_request()
     let index : Int32 = @string.from_str(parts[2].to_owned()) catch {
       _ => return Err(InvalidRequest)
     }
@@ -347,6 +350,15 @@ fn main {
     destination_generation.to_string() +
     "/transfers"
   let entries : Array[DirectSiteEntry] = []
+  let count_chunk_requests = matches.flags
+    .get("count-chunk-requests")
+    .unwrap_or(false)
+  let chunk_requests = Ref(0L)
+  let observe_chunk_request = () => {
+    if count_chunk_requests {
+      chunk_requests.val += 1L
+    }
+  }
   let mut running = true
   while running {
     match server.poll(1000) {
@@ -391,7 +403,7 @@ fn main {
             server,
             request,
             handle_existing(
-              request, journal, root, clock, entries, base, source_fingerprint,
+              request, journal, root, clock, entries, base, source_fingerprint, observe_chunk_request,
             ),
           )
         }
@@ -404,5 +416,8 @@ fn main {
   let clock_closed = clock.close()
   if !server_closed || !journal_closed || !clock_closed {
     abort("native direct Transfer Site cleanup remains pending")
+  }
+  if count_chunk_requests {
+    println(chunk_requests.val)
   }
 }

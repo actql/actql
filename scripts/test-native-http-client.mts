@@ -1,4 +1,5 @@
 import {testNativeRemoteSiteControls} from './fixtures/native-remote-site-controls.mjs';
+import {nativeDirectTransferSiteArguments} from './fixtures/native-direct-transfer-site.mjs';
 import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {nativeHttpSourceCoverage, prepareNativeHttpCompilerScope} from './native-http-compiler-scope.mjs';
 import {nativeHttpLifetimeFixture} from './native-http-lifetime-fixture.mjs';
@@ -2054,44 +2055,13 @@ verification: try {
   ): Promise<RunningTransfer> => {
     if (configuration.mode === 'direct') {
       assert.equal(destination, true);
-      const sourceFingerprint = new X509Certificate(
-        await readFile(configuration.sourceAuthority.certificatePath),
-      ).fingerprint256;
-      const adminFingerprint = new X509Certificate(
-        await readFile(join(root, 'destination-client.crt')),
-      ).fingerprint256;
       const operation = runCapturedAtDestination(
         nativeDirectTransferSite,
-        [
-          '--host', configuration.host,
-          '--port', configuration.port.toString(),
-          '--cert', configuration.certificatePath,
-          '--key', configuration.keyPath,
-          '--ca', configuration.caPath,
-          '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
-          '--journal', `${configuration.journalPath}.sqlite3`,
-          '--clock-journal', `${configuration.journalPath}-clock.sqlite3`,
-          '--root', configuration.root,
-          '--source-site', configuration.sourceAuthority.siteKey,
-          '--source-generation',
-          configuration.sourceAuthority.siteGeneration.toString(),
-          '--source-fingerprint', sourceFingerprint,
-          '--destination-site', configuration.destinationSiteKey,
-          '--destination-generation',
-          configuration.destinationSiteGeneration.toString(),
-          '--source-grant-cid', configuration.sourceGrantCid,
-          '--destination-grant-cid', configuration.destinationGrantCid,
-          '--route-capability-cid', configuration.routeCapabilityCid,
-          '--admin-fingerprint', adminFingerprint,
-          '--max-request-bytes', configuration.maxControlBytes.toString(),
-          '--max-response-bytes', configuration.maxControlBytes.toString(),
-          '--max-pending', '32',
-          '--max-entries', configuration.maxObjects.toString(),
-          '--max-chunks', configuration.maxChunks.toString(),
-          '--max-manifest-bytes', configuration.maxManifestBytes.toString(),
-          '--max-bytes', configuration.maxBytes.toString(),
-          '--max-objects', configuration.maxObjects.toString(),
-        ],
+        await nativeDirectTransferSiteArguments(
+          configuration,
+          testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
+          join(root, 'destination-client.crt'),
+        ),
       );
       const origin = `https://${configuration.host}:${configuration.port}`;
       const probeArguments = [

@@ -3,11 +3,13 @@ import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} 
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import {timedRemoteAsyncPhase, timedRemotePhase} from './fixtures/native-remote-phase-timing.mjs';
+import {nativeDirectTransferSiteArguments} from './fixtures/native-direct-transfer-site.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
 import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
 import {existsSync} from 'node:fs';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
+import {createServer, type AddressInfo} from 'node:net';
 import {request as httpsRequest} from 'node:https';
 import {delimiter, dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -78,10 +80,11 @@ async function issueTestCertificates() {
   };
 }
 
-function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string, body: string, cid: string) {
+function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string, body: string, cid: string,
+  {hostname = 'localhost', loseReply = false}: {hostname?: string; loseReply?: boolean} = {}) {
   return new Promise<SiteReply>((resolve, reject) => {
     const call = httpsRequest({
-      hostname: 'localhost', port, path, method: 'POST',
+      hostname, port, path, method: 'POST',
       ca: tls.ca, cert: tls.cert, key: tls.key,
       headers: {
         'content-type': 'application/json',
@@ -90,6 +93,13 @@ function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string
       },
       signal: AbortSignal.timeout(10000),
     }, response => {
+      if (loseReply) {
+        // The first operation settles at the receiver, but the caller gets
+        // no ACK body and must present the same original request again.
+        response.destroy();
+        resolve({status: response.statusCode, body: ''});
+        return;
+      }
       let text = '';
       response.setEncoding('utf8');
       response.on('data', chunk => {
@@ -105,13 +115,151 @@ function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string
   });
 }
 
+// The alternate peer is selected only with both same-cohort Native tools.
+// Leave the legacy fixture selectable until its write and loss oracles agree.
+async function openNativeValuesDestination(tls: SiteCertificates, peer: string,
+  environment: NodeJS.ProcessEnv) {
+  const executable = environment.ACTQL_TEST_NATIVE_VALUES_DIRECT_SITE_EXECUTABLE;
+  const receiver = environment.ACTQL_TEST_NATIVE_VALUES_TRANSFER_RECEIVE_EXECUTABLE;
+  if (executable === undefined && receiver === undefined) return undefined;
+  assert(executable && receiver && isAbsolute(executable) && isAbsolute(receiver),
+    'Select both absolute Native destination executables');
+  assert(environment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY);
+  const sqlite = environment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY;
+  const host = '127.0.0.1';
+  const reservation = createServer();
+  await new Promise<void>((resolve, reject) => {
+    reservation.once('error', reject);
+    reservation.listen(0, host, resolve);
+  });
+  const port = (reservation.address() as AddressInfo).port;
+  await new Promise<void>((resolve, reject) => {
+    reservation.close(error => error ? reject(error) : resolve());
+  });
+  const retainedRoot = join(root, 'common-direct-retained');
+  const journalPath = join(root, 'common-direct-journal');
+  await mkdir(retainedRoot, {mode: 0o700});
+  const certificatePath = join(root, 'server.crt');
+  const caPath = join(root, 'ca.crt');
+  const originalCertificatePath = join(root, 'coordinator.crt');
+  const arguments_ = await nativeDirectTransferSiteArguments({
+    host, port, certificatePath, caPath,
+    keyPath: join(root, 'server.key'), journalPath, root: retainedRoot,
+    sourceAuthority: {
+      certificatePath: originalCertificatePath,
+      siteKey: 'native-values-site',
+      siteGeneration: 1,
+    },
+    destinationSiteKey: 'values-store',
+    destinationSiteGeneration: 1,
+    sourceGrantCid: evidenceCid('values-source-grant'),
+    destinationGrantCid: evidenceCid('values-destination-grant'),
+    routeCapabilityCid: evidenceCid('values-route-capability'),
+    maxControlBytes: 131072,
+    maxObjects: 4,
+    maxChunks: 4,
+    maxManifestBytes: 10000,
+    maxBytes: 1048576,
+  }, sqlite, originalCertificatePath);
+  assert.equal(new X509Certificate(tls.cert).fingerprint256, peer);
+  const child = spawn(executable, [...arguments_, '--count-chunk-requests'],
+    {env: environment, stdio: ['ignore', 'pipe', 'inherit']});
+  let chunkRequestCount = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', chunk => { chunkRequestCount += chunk; });
+  const exited = new Promise<ChildExit>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code, signal) => resolve({code, signal}));
+  });
+  void exited.catch(() => {});
+  const deadline = Date.now() + 10000;
+  let ready = false;
+  try {
+    while (child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
+      const probe = await sendValuesSiteRequest(tls, port, '/v1/ready', '', 'probe',
+        {hostname: host})
+        .catch(() => undefined);
+      if (probe?.status === 404) {
+        ready = true;
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert(ready, 'Native direct destination did not accept mTLS');
+  } finally {
+    if (!ready) {
+      child.kill('SIGTERM');
+      await exited;
+    }
+  }
+  const requestRoot = join(root, 'common-direct-original');
+  const close = async (expectedChunks: number | undefined) => {
+    try {
+      const reply = await sendValuesSiteRequest(tls, port, '/v1/admin/shutdown', '', 'close',
+        {hostname: host});
+      assert.equal(reply.status, 200);
+      assert.deepEqual(JSON.parse(reply.body), {closed: true});
+      assert.deepEqual(await exited, {code: 0, signal: null});
+      if (expectedChunks !== undefined) {
+        assert.equal(chunkRequestCount.trim(), String(expectedChunks),
+          'Native destination only received the original chunk PUTs');
+      }
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+      await exited;
+    }
+  };
+  return {
+    origin: `https://${host}:${port}`,
+    close,
+    async retainRequest(requestBody: string, manifestBody: string, requestCid: string, manifestCid: string) {
+      await mkdir(requestRoot, {mode: 0o700});
+      await Promise.all([
+        writeFile(join(requestRoot, 'request.json'), requestBody, {mode: 0o600, flag: 'wx'}),
+        writeFile(join(requestRoot, 'manifest.json'), manifestBody, {mode: 0o600, flag: 'wx'}),
+      ]);
+      const observe = (mode: 'receive-output' | 'reclaim') => execFileSync(receiver, [
+        '--sqlite-library', sqlite, '--journal', `${journalPath}.sqlite3`,
+        '--root', retainedRoot, '--request-root', requestRoot,
+        '--request-cid', requestCid, '--manifest-cid', manifestCid,
+        '--use-id', 'direct-destination', '--mode', mode,
+        '--max-record-bytes', '131072', '--max-chunks', '4',
+        '--max-manifest-bytes', '10000', '--max-bytes', '1048576',
+        '--max-objects', '4',
+      ], {env: environment, encoding: 'utf8'}).trim();
+      const snapshot = async () => {
+        const names = (await readdir(retainedRoot)).sort();
+        assert.equal(names.length, 2, 'one Native holding per original chunk');
+        return await Promise.all(names.map(async name => {
+          const path = join(retainedRoot, name);
+          const raw = await readFile(path);
+          const info = await stat(path, {bigint: true});
+          return {name, inode: info.ino, modified: info.mtimeNs, raw};
+        }));
+      };
+      return {
+        snapshot,
+        receive: () => observe('receive-output'),
+        async reclaim() {
+          assert.deepEqual(JSON.parse(observe('reclaim')), {reclaimed: true});
+          assert.deepEqual(await readdir(retainedRoot), []);
+        },
+      };
+    },
+  };
+}
+
 async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertificates>>,
   environment: NodeJS.ProcessEnv, transferControl: TransferControl) {
   const externalDriver = process.env.ACTQL_TEST_NATIVE_VALUES_DRIVER;
   const externalDestinationDriver =
     process.env.ACTQL_TEST_NATIVE_VALUES_DESTINATION_DRIVER;
+  const nativePeerSelected = environment.ACTQL_TEST_NATIVE_VALUES_DIRECT_SITE_EXECUTABLE !== undefined ||
+    environment.ACTQL_TEST_NATIVE_VALUES_TRANSFER_RECEIVE_EXECUTABLE !== undefined;
+  assert(!nativePeerSelected || (externalDriver === undefined && externalDestinationDriver === undefined),
+    'Choose either the Native destination or the separate external driver');
   const destinationAttempts: Array<{phase: string; peer: {sourceSite: string; sourceSiteGeneration: number}; requestCid: string}> = [];
-  const destinationStore = externalDriver === undefined ?
+  const destinationStore = externalDriver === undefined && !nativePeerSelected ?
     await createLocalRetainedStore({
       parentDirectory: root, capacityBytes: 1048576,
       maxFrameBytes: 1048576, maxEntries: 4, maxReadersPerBody: 2,
@@ -162,6 +310,7 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     '--target', 'native', '--strip', '--build-only', ...nativeTargetArguments], {
     cwd: repositoryRoot, env: nativeEnvironment(environment), stdio: 'inherit',
   }));
+  const nativeDestination = await openNativeValuesDestination(tls, tls.peer, environment);
   let destinationChild: ChildProcess | undefined;
   let destinationExited: Promise<ChildExit> | undefined;
   let externalDestinationOrigin: string | undefined;
@@ -246,13 +395,13 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     'test', 'src/native_values_integration/values_fixture_wbtest.mbt',
     '--target', 'native', '--strip', ...nativeTargetArguments,
   ], {cwd: repositoryRoot, env: nativeEnvironment(destination === undefined &&
-    externalDestinationOrigin === undefined ? environment : {
+    nativeDestination === undefined && externalDestinationOrigin === undefined ? environment : {
     ...environment,
     ...acceptedRunEnvironment,
     ...(Object.keys(acceptedRunEnvironment).length === 0 ? {} :
       {ACTQL_TEST_NATIVE_VALUES_HTTP_REQUESTS: '16'}),
     ACTQL_TEST_NATIVE_VALUES_DIRECT_ORIGIN:
-      destination?.origin ?? externalDestinationOrigin,
+      nativeDestination?.origin ?? destination?.origin ?? externalDestinationOrigin,
     ACTQL_TEST_NATIVE_VALUES_TLS_CLIENT_CERT:
       join(root, 'coordinator.crt'),
     ACTQL_TEST_NATIVE_VALUES_TLS_CLIENT_KEY:
@@ -282,6 +431,7 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     });
   });
   void exited.catch(() => {});
+  let nativeExpectedChunks: number | undefined;
   try {
     const readyPath = join(valuesHttpsRoot, 'https-ready');
     const deadline = Date.now() + 60000;
@@ -362,11 +512,13 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     assert.equal(planned.dispatch_request_cid, cid);
     assert.equal(planned.subject_cid, status.subject.cid);
     const sent = await sendValuesSiteRequest(tls, port,
-      `${path}/outputs/execute`, outputPlan, cid);
+      `${path}/outputs/execute`, outputPlan, cid, {
+        loseReply: nativeDestination !== undefined,
+      });
     if (sent.status !== 200) {
       throw new Error(`Site direct output failed: ${sent.body}; ` +
         `destination attempts: ${JSON.stringify(destinationAttempts)}; ` +
-        `store: ${JSON.stringify(destinationStore!.status())}`);
+        `store: ${JSON.stringify(destinationStore?.status())}`);
     }
     const transfer = transferControl.admitJson(
       planned.transfer_request_json, planned.physical_manifest_json,
@@ -374,6 +526,29 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
       {maxChunks: 4, maxManifestBytes: 10000,
         maxReferencedBytes: 1048576n},
     );
+    if (nativeDestination !== undefined) {
+      assert.equal(sent.body, '');
+      const retained = await nativeDestination.retainRequest(
+        planned.transfer_request_json, planned.physical_manifest_json,
+        planned.transfer_request_cid, planned.physical_manifest_cid,
+      );
+      const originalAck = retained.receive();
+      const committed = transferControl.admitReplyJson(originalAck, transfer);
+      assert.equal(transferControl.recordIsDestinationCommitted(committed), true);
+      const original = await retained.snapshot();
+      assert.equal(Buffer.concat(original.map(value => value.raw)).toString('utf8'),
+        '[{"id":1},{"id":2}]');
+      const replayed = await sendValuesSiteRequest(tls, port,
+        `${path}/outputs/execute`, outputPlan, cid);
+      assert.equal(replayed.status, 200);
+      assert.equal(replayed.body, originalAck);
+      assert.equal(retained.receive(), originalAck);
+      assert.deepEqual(await retained.snapshot(), original);
+      await retained.reclaim();
+      await exited;
+      nativeExpectedChunks = original.length;
+      return;
+    }
     const committed = transferControl.admitReplyJson(sent.body, transfer);
     assert.equal(transferControl.recordIsDestinationCommitted(committed), true);
     assert.equal(destinationStore!.status().holdings, 2);
@@ -411,6 +586,12 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
         destinationChild.kill('SIGTERM');
       }
       await destinationExited;
+    }
+    if (nativeDestination !== undefined) {
+      await nativeDestination.close(nativeExpectedChunks);
+      if (nativeExpectedChunks !== undefined) {
+        process.stdout.write('Native Values mTLS and direct Native destination replay passed.\n');
+      }
     }
     if (destination !== undefined) {
       try { await destination.close(); }
