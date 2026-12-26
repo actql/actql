@@ -1821,17 +1821,21 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(adapters >= 0 && adapters < steps.indexOf(owner));
   assert(jobs.host.needs.includes('native-cli-linux-local'));
   const connectors = jobs['host-connectors'];
-  assert.deepEqual(connectors.needs, ['select-targets', 'native-cli-linux-local']);
+  assert.deepEqual(connectors.needs, ['select-targets', 'native-cli-linux-local', 'client-packages']);
   const runtimePreparation = connectors.steps.findIndex(step => step.id === 'host-runtime-preparation');
   const stage = connectors.steps.findIndex(step => step.id === 'connector-local-runtime');
-  const inventory = connectors.steps.findIndex(step => stepCalls(step, 'scripts/test-packed-installed-connectors.mjs'));
-  assert(runtimePreparation >= 0 && runtimePreparation < stage && stage < inventory);
+  const shared = connectors.steps.findIndex(step => step.id === 'connector-client-packages');
+  const inventory = connectors.steps.findIndex(step => step.run?.includes('npm run check:local-node-source-assets'));
+  assert(runtimePreparation >= 0 && runtimePreparation < stage && stage < shared && shared < inventory);
   const staged = connectors.steps[stage];
   assert.equal(staged.uses, './.github/actions/stage-linux-local-runtime');
   for (const member of ['artifact-id', 'artifact-run-id', 'artifact-run-attempt', 'artifact-source-sha', 'manifest-sha256']) {
     assert.equal(staged.with[member], '${{ needs.native-cli-linux-local.outputs.' + member + ' }}');
   }
-  assert(connectors.steps[inventory].if?.includes("steps.connector-local-runtime.outcome == 'success'"));
+  assert.equal(connectors.steps[shared].uses, './.github/actions/download-client-packages');
+  assert.equal(connectors.steps[shared].with['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
+  assert(connectors.steps[shared].if?.includes("steps.connector-local-runtime.outcome == 'success'"));
+  assert(connectors.steps[inventory].if?.includes("steps.connector-client-packages.outcome == 'success'"));
   assert(staged.with['test-cli-path']);
   assert.equal(staged.with['test-cli-path'], connectors.steps[inventory].env.ACTQL_TEST_NATIVE_LOCAL_CLI);
   assert(jobs.check.needs.includes('host-connectors'));

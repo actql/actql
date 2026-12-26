@@ -1118,8 +1118,8 @@ jobs:
           --test-name-pattern '^(ordinary|private|raced-away)'
           adapters/host-node/private-evidence-key-bounded.test.mjs
   host-connectors:
-    needs: [select-targets, native-cli-linux-local]
-    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' }}
+    needs: [select-targets, native-cli-linux-local, client-packages]
+    if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' && needs.client-packages.result == 'success' }}
     runs-on: ubuntu-24.04
     name: host (connectors)
     timeout-minutes: 60
@@ -1150,8 +1150,15 @@ jobs:
           artifact-source-sha: ${{ needs.native-cli-linux-local.outputs.artifact-source-sha }}
           manifest-sha256: ${{ needs.native-cli-linux-local.outputs.manifest-sha256 }}
           test-cli-path: ${{ runner.temp }}/client-native-local/actql-native-client
-      - name: Test Local runtime source and external connector builds
+      - name: Reuse the prepacked Run Host dependencies
+        id: connector-client-packages
         if: ${{ !cancelled() && steps.connector-local-runtime.outcome == 'success' }}
+        uses: ./.github/actions/download-client-packages
+        with:
+          artifact-id: ${{ needs.client-packages.outputs.artifact-id }}
+          path: ${{ runner.temp }}/actql-client-packages
+      - name: Test Local runtime source and external connector builds
+        if: ${{ !cancelled() && steps.connector-client-packages.outcome == 'success' }}
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: |

@@ -12,7 +12,7 @@ import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runti
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {prepareCopiedTypeScript} from './copied-typescript-preparation.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
+import {acquireRunHostClientPackages, checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stagePreparedMoonCache} from './fixtures/prepared-moon-dependencies.mjs';
@@ -107,7 +107,16 @@ for (const member of nativeMembers) {
 admitInstalledLocalRuntime({root: producerRuntime, ...runtimeOptions});
 const inputs = localNodePackageInputs(producer);
 const packs = [];
-for (const name of names) {
+// The dependency cohort already ran normal prepack on the same commit.
+// The connector-bearing Local Node package still packs from the copied source.
+await acquireRunHostClientPackages({repository, destination: artifacts, run:
+  (command, args, cwd) => run(command, normalNpmPackJsonArgs(args),
+    join(producer, 'packages', basename(cwd)), 180000)});
+for (const name of ['client-wire', 'run-host-core']) {
+  const path = join(artifacts, `actql-${name}-0.0.0-development.tgz`);
+  packs.push({name, path, sha256: createHash('sha256').update(await readFile(path)).digest('hex')});
+}
+for (const name of ['sdk', 'local-node', 'node']) {
   const output = parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--json', '--pack-destination', artifacts]),
     join(producer, 'packages', name), 180000)) as Record<string, PackEntry>;
   const pack = output[0] ?? output[`@actql/${name}`];
