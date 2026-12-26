@@ -544,8 +544,7 @@ fn NativeClaimedModelResume::require_waiting_model_producer_stop(
   observed_at : String,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  guard !run.cancellation_requested() &&
-    run.checkpoint is Some(checkpoint) &&
+  guard run.checkpoint is Some(checkpoint) &&
     self.lease.observes_saved_model_response(
       checkpoint,
       self.original.grant,
@@ -673,6 +672,24 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               guard self.resumption
                 is Some({ owner: CheckpointOwner(claim), .. }) else {
                 return Err(CustodyLost)
+              }
+              // Cancellation fences new dispatch. Only the stopped, entered
+              // call may settle its unknown outcome against that cancellation.
+              if run.cancellation_requested() {
+                guard physical_stop_confirmed &&
+                  !strict_failure &&
+                  dispatch_refusal is None else {
+                  return Err(CustodyLost)
+                }
+                match
+                  journal.confirmed_save_cancellation(
+                    run,
+                    publisher.namespace_id,
+                    operations.reads,
+                  ) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
               }
               match
                 claim.require_waiting_model_producer_stop(
