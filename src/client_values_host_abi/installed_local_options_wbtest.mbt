@@ -269,6 +269,29 @@ test "installed Local Project values use file metadata and explicit profiles" {
     ),
     Some("/project/store"),
   )
+  // The CLI sizes the original wire. A large set of ordinary named profiles
+  // must not make the selected small profile unavailable through the SDK.
+  let entries = Array::makei(1800, i => {
+    "\"site-\{i}\":{\"state_dir\":\"./stores/site-\{i}\"}"
+  })
+  let large = "{\"version\":\"actql-config/0.1\",\"profile\":\"mock\",\"profiles\":{\"mock\":{\"state_dir\":\"./store\",\"mock\":{\"catalog\":\"c\",\"data\":\"d\"}}," +
+    entries.join(",") +
+    "}}"
+  assert_true(large.length() > 65536)
+  guard @installed_host.native_local_select_project_metadata(
+      large,
+      Some("mock"),
+    )
+    is Ok((from_file, Some("mock"), true)) else {
+    fail("large file rejected")
+  }
+  let from_value = client_admit_installed_local_options(
+    local_options_fixture(
+      "{\"mode\":\"local\",\"profile\":\"mock\",\"project\":" + large + "}",
+    ),
+  ).unwrap().project.unwrap()
+  assert_eq(from_value.state_directory(), from_file.state_directory())
+  assert_eq(from_value.mock_catalog_file(), from_file.mock_catalog_file())
   let explicit = client_admit_installed_local_options(
     local_options_fixture(
       (

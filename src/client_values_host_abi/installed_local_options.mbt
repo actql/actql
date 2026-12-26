@@ -3,25 +3,23 @@
 /// Project keys and locator semantics belong to the shared Project reader.
 extern "js" fn installed_project_wire(value : InstalledLocalOptions) -> String =
   #| value => {
-  #|   let remaining = 65536;
-  #|   function copy(item, depth) {
-  #|     if (typeof item === 'string') {
-  #|       if ((remaining -= item.length) < 0) throw 0;
-  #|       return item;
-  #|     }
-  #|     if (!depth || item === null || typeof item !== 'object') throw 0;
+  #|   const copies = new WeakMap();
+  #|   function copy(item) {
+  #|     if (typeof item === 'string') return item;
+  #|     if (item === null || typeof item !== 'object') throw 0;
+  #|     if (copies.has(item)) return copies.get(item);
   #|     const proto = Object.getPrototypeOf(item);
   #|     if (proto !== null && proto !== Object.prototype) throw 0;
   #|     const result = Object.create(null);
+  #|     copies.set(item, result);
   #|     for (const key of Reflect.ownKeys(item)) {
   #|       const d = Object.getOwnPropertyDescriptor(item, key);
-  #|       if (typeof key !== 'string' || !d?.enumerable || !Object.hasOwn(d, 'value') ||
-  #|           (remaining -= key.length + 1) < 0) throw 0;
-  #|       result[key] = copy(d.value, depth - 1);
+  #|       if (typeof key !== 'string' || !d?.enumerable || !Object.hasOwn(d, 'value')) throw 0;
+  #|       result[key] = copy(d.value);
   #|     }
   #|     return result;
   #|   }
-  #|   try { return JSON.stringify(copy(value, 16)); } catch { return ''; }
+  #|   try { return JSON.stringify(copy(value)); } catch { return ''; }
   #| }
 
 ///|
