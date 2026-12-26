@@ -86,8 +86,11 @@ pub fn client_durable_run_admission(
 }
 
 ///|
-/// A problem on the first physical row is an outright refusal. Subsequent
-/// problems retain the existing accepted preparation-failure disposition.
+pub let client_debug_pause_denied_problem : (String, String) = (
+  "ClientConnectionDenied", "operation_failed",
+)
+
+///|
 pub fn client_saved_submission_public_phase(
   value : ClientSavedSubmissionSnapshot,
 ) -> String {
@@ -96,15 +99,27 @@ pub fn client_saved_submission_public_phase(
   } else if value.record.preparation_checkpoint_cid is Some(_) {
     "held"
   } else if value.record.preparation_problem is Some(_) {
-    client_saved_preparation_refusal_phase(value.submission.revision)
+    client_saved_preparation_refusal_phase(
+      value.submission.revision,
+      value.record.intent,
+      value.record.preparation_problem,
+    )
   } else {
     "preparing"
   }
 }
 
 ///|
-pub fn client_saved_preparation_refusal_phase(revision : Int64) -> String {
-  if revision == 0L {
+/// A denied entry pause fails preparation of an authenticated Debug intent.
+/// Persisting it with the first attempt must not change its public phase.
+pub fn client_saved_preparation_refusal_phase(
+  revision : Int64,
+  intent : ClientSubmittedIntent,
+  problem : (String, String)?,
+) -> String {
+  if revision == 0L &&
+    !(problem == Some(client_debug_pause_denied_problem) &&
+    client_submitted_intent_execution_profile(intent) is Debug) {
     "not_accepted"
   } else {
     "preparation_failed"

@@ -903,15 +903,28 @@ for (const [name, installation] of debugAccountInstallations) {
         const plan = await client.plan(debugProgram);
         assert.equal(plan.version, 'actql-plan-view/0.1');
         assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
-        await assert.rejects(client.start(debugProgram, {executionProfile: 'debug'}), error => {
+        const submissionRef = client.newSubmission({nonce: 'debug-pause-denied'});
+        const denied = (attemptId: string) => client.start(debugProgram,
+          {executionProfile: 'debug', submissionRef, attemptId}).then(() => assert.fail('unexpected Run'), error => {
           assert(error instanceof Error && 'code' in error);
           assert.equal(error.code, 'SubmissionPreparationFailed');
           const outcome = getSubmissionOutcome(error);
           assert.equal(outcome?.kind, 'preparation_failed');
           assert.equal(outcome.problem.code, 'ClientConnectionDenied');
           assert.equal(Object.hasOwn(outcome, 'admission'), false);
-          return true;
+          assert.deepEqual(outcome.submissionRef, submissionRef);
+          return outcome;
         });
+        const refused = await denied('first');
+        assert.deepEqual(await client.lookupSubmission(submissionRef), refused);
+        assert.deepEqual(await denied('second'), refused);
+        const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+        const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+        try {
+          const runs = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+          assert.equal(runs.length, 1);
+          assert(Buffer.from(runs[0].body as Uint8Array).includes(ordinary.ref.runDefinitionCid));
+        } finally {db.close();}
       });
     }
     t.diagnostic(JSON.stringify(assertJournalOpens()));

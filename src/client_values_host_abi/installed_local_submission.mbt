@@ -2246,32 +2246,6 @@ async fn run_installed_local_submission(
           }
           return Ok(reply)
         }
-        if @host.client_submitted_intent_execution_profile(input.intent())
-          is Debug &&
-          !policy.allows_initial_debug_control(journal) {
-          return installed_local_preparation_problem_reply(
-            submitted,
-            input.intent(),
-            ("ClientConnectionDenied", "operation_failed"),
-            "already_satisfied",
-          )
-        }
-        // A retained Graph cleanup still owns this Store loan. An already
-        // accepted intent can be observed through the original Read above.
-        guard original.retained_carrier_cleanup() is None else {
-          return Err(PublicationUnavailable)
-        }
-        guard runtime.installed_assets() is Ok((assets, contracts)) else {
-          return Err(Environment)
-        }
-        let configured = original.retained.bind(owner => {
-          owner.operator_model_http_installations()
-        })
-        let context = require_installed_local_submission(
-          journal
-          .adopted_sdk_request_environment_in_original_read(policy)
-          .map_err(issue => Journal(issue)),
-        )
         let record_preparation_refusal = (problem, refusal_report) => {
           let recorded = journal.record_rejected_local_submission_in_original_read(
             policy,
@@ -2347,6 +2321,30 @@ async fn run_installed_local_submission(
             }
           }
         }
+        if @host.client_submitted_intent_execution_profile(input.intent())
+          is Debug &&
+          !policy.allows_initial_debug_control(journal) {
+          return record_preparation_refusal(
+            @host.client_debug_pause_denied_problem,
+            None,
+          )
+        }
+        // A retained Graph cleanup still owns this Store loan. An already
+        // accepted intent can be observed through the original Read above.
+        guard original.retained_carrier_cleanup() is None else {
+          return Err(PublicationUnavailable)
+        }
+        guard runtime.installed_assets() is Ok((assets, contracts)) else {
+          return Err(Environment)
+        }
+        let configured = original.retained.bind(owner => {
+          owner.operator_model_http_installations()
+        })
+        let context = require_installed_local_submission(
+          journal
+          .adopted_sdk_request_environment_in_original_read(policy)
+          .map_err(issue => Journal(issue)),
+        )
         let source_context = submission.request_source_context(
           original, journal, runtime, policy, scope, context,
         )
