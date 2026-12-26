@@ -5,7 +5,7 @@ test "first managed scratch row has no previous admission-owned row backing" {
     live_ceiling: 1048576L,
     retained_outputs: Some(0L),
     reserve_retained: Some((_, retained) => {
-      if retained > 3528L + 320L + 3L * funded_numeric_row_bytes() - 1L {
+      if retained > 3528L + 328L + 3L * funded_numeric_row_bytes() - 1L {
         Err(WorkspaceBudgetUnavailable)
       } else {
         Ok(())
@@ -23,7 +23,7 @@ test "first managed scratch row has no previous admission-owned row backing" {
   append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
   assert_eq(
     growth.retained_outputs,
-    Some(3528L + 320L + funded_numeric_row_bytes() + funded_numeric_row_bytes()),
+    Some(3528L + 328L + funded_numeric_row_bytes() + funded_numeric_row_bytes()),
   )
   assert_eq(stream.buffer.budget.retention_funded, funded_numeric_row_bytes())
   assert_eq(original.buffer.rows.length(), 1)
@@ -38,7 +38,7 @@ test "first managed scratch row has no previous admission-owned row backing" {
   assert_true(finish_managed_output_values(stream) is Err(Closed))
   assert_eq(
     growth.retained_outputs,
-    Some(3528L + 320L + 2L * funded_numeric_row_bytes()),
+    Some(3528L + 328L + 2L * funded_numeric_row_bytes()),
   )
   request_managed_output_values_disposal(stream)
   while !advance_managed_output_values_reclamation(stream, 1) {
@@ -47,7 +47,7 @@ test "first managed scratch row has no previous admission-owned row backing" {
   assert_true(managed_output_values_scratch_released(stream))
   assert_eq(
     growth.retained_outputs,
-    Some(3528L + 320L + 2L * funded_numeric_row_bytes()),
+    Some(3528L + 328L + 2L * funded_numeric_row_bytes()),
   )
   assert_eq(original.buffer.rows.length(), 1)
 }

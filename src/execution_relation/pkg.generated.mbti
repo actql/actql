@@ -1123,6 +1123,8 @@ pub fn managed_output_value_row_count(ManagedOutputValueReceipt) -> Int32
 
 pub fn managed_output_value_row_wire_bound(ManagedOutputValueReceipt, ManagedResultOccurrence?, Int32, Int32) -> Int32?
 
+pub fn managed_output_value_rows_admitted(ManagedOutputValues) -> Int32
+
 pub fn managed_output_value_schema(ManagedOutputValueReceipt) -> @relation_schema.Schema
 
 pub fn managed_output_value_storage_bytes(ManagedOutputValueReceipt) -> Int64?
@@ -1616,6 +1618,8 @@ pub fn retained_readmission_schema_columns(RetainedReadmissionFacts) -> Int32
 pub fn retained_storage_canonical_copy_matches(ProducerStorage, String, Int32, Int32) -> Bool
 
 pub fn retire_completed_output_export_original_row(CompletedOutputExportOriginalRow) -> Unit
+
+pub fn[T] reuse_completed_projection_measurement(ManagedOutputValues, CompletedOutput, ManagedProducerBridge[T]) -> Result[Bool, ManagedOutputValueIssue]
 
 pub fn reuse_retained_scan_identity(RetainedProducerScan, RetainedScanReuse) -> Bool
 

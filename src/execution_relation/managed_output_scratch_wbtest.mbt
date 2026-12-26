@@ -37,11 +37,11 @@ test "managed row scratch preserves original payload and cumulative work without
   assert_eq(growth.retained_outputs, Some(funded_numeric_row_bytes()))
   let stream = metered_managed_scratch_stream(original, growth, 1000)
   // Existing representation tariffs: fixed column/finish/row controls3528
-  // plus original-projection/bridge controls320,
+  // plus original-projection/bridge controls328,
   // schema traversal192 execution bytes, and the two largest live rows.
   assert_eq(
     growth.retained_outputs,
-    Some(funded_numeric_row_bytes() + 3528L + 320L),
+    Some(funded_numeric_row_bytes() + 3528L + 328L),
   )
   for _ in 0..<1000 {
     append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
@@ -51,7 +51,7 @@ test "managed row scratch preserves original payload and cumulative work without
     Some(
       funded_numeric_row_bytes() +
       3528L +
-      320L +
+      328L +
       2L * funded_numeric_row_bytes(),
     ),
   )
@@ -83,7 +83,7 @@ test "managed row scratch funds packed facts and refuses a truly occupied origin
       live_ceiling: 1048576L,
       retained_outputs: Some(0L),
       reserve_retained: Some((_, retained) => {
-        if occupied && retained > 3528L + 320L + 2L * funded_numeric_row_bytes() {
+        if occupied && retained > 3528L + 328L + 2L * funded_numeric_row_bytes() {
           Err(WorkspaceBudgetUnavailable)
         } else {
           Ok(())
@@ -104,7 +104,7 @@ test "managed row scratch funds packed facts and refuses a truly occupied origin
       assert_eq(
         growth.retained_outputs,
         Some(
-          3528L + funded_numeric_row_bytes() + 320L + funded_numeric_row_bytes(),
+          3528L + funded_numeric_row_bytes() + 328L + funded_numeric_row_bytes(),
         ),
       )
       assert_eq(original.buffer.rows.length(), 1)
@@ -112,7 +112,7 @@ test "managed row scratch funds packed facts and refuses a truly occupied origin
       enable_managed_row_measurements(stream, 2).unwrap()
       assert_eq(
         growth.retained_outputs,
-        Some(3528L + funded_numeric_row_bytes() + 320L + 530L),
+        Some(3528L + funded_numeric_row_bytes() + 328L + 530L),
       )
       append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
       append_managed_output_values(stream, 1, _ => Some(cell)).unwrap()
@@ -123,7 +123,7 @@ test "managed row scratch funds packed facts and refuses a truly occupied origin
         Some(
           3528L +
           funded_numeric_row_bytes() +
-          320L +
+          328L +
           530L +
           2L * funded_numeric_row_bytes(),
         ),
@@ -161,7 +161,7 @@ test "managed packed scratch facts refuse capacity before allocation and retain 
   assert_true(stream.row_measurements is None)
   assert_eq(
     growth.retained_outputs,
-    Some(3528L + funded_numeric_row_bytes() + 320L),
+    Some(3528L + funded_numeric_row_bytes() + 328L),
   )
   assert_eq(original.buffer.rows.length(), 1)
   request_managed_output_values_disposal(stream)
@@ -213,7 +213,7 @@ test "nested schema scratch keeps one actual reservation and mandatory first ref
     // One existing funded page covers the fixed controls and schema workspace.
     // Refusal of that first reservation must leave both quantities unchanged.
     assert_eq(calls.val, 1)
-    assert_eq(growth.retained_outputs, Some(if refuse { 0L } else { 320L }))
+    assert_eq(growth.retained_outputs, Some(if refuse { 0L } else { 328L }))
     assert_eq(growth.text, if refuse { 0L } else { 192L })
     // The nested reference still requires the complete original path. Neither
     // a funded proof stack nor its reuse establishes reference availability.

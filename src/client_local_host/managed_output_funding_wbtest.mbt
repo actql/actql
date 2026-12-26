@@ -189,13 +189,13 @@ test "small actual output completes on tight original retention despite large de
   // The existing reference-free finalizer also retains 3528 metadata bytes:
   // twelve growing arrays plus its column/finish/row/receipt controls (width1).
   // Full-copy occurrence tuples and publication-bridge aliases add the same
-  // bounded 6H/24R/4W control representation before the next row reservation.
+  // bounded 6H/24R/5W control representation before the next row reservation.
   // Derive its fixture allowance from the unchanged common tariffs. This is
   // constructor overhead, not declared-row payload or a larger product quota.
   let original_projection_controls = @execution.preparation_representation_cost({
       record_headers: 6L,
       reference_slots: 24L,
-      scalar_words: 4L,
+      scalar_words: 5L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     },

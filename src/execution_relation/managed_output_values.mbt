@@ -46,6 +46,7 @@ struct ManagedOutputValueReceipt {
   rows : Int32
   usage : ValueUsage
   storage_bytes : Int64?
+  row_scratch_bytes : Int64
   measured : (Int32, Int32, Int32)
   fixed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
   managed_measurement : (Ref[Bool], (Int32, Int32, Int32))?
@@ -343,6 +344,13 @@ pub fn managed_output_values_schema(
   value : ManagedOutputValues,
 ) -> @schema.Schema {
   value.buffer.schema
+}
+
+///|
+pub fn managed_output_value_rows_admitted(
+  stream : ManagedOutputValues,
+) -> Int32 {
+  stream.rows
 }
 
 ///|
@@ -815,6 +823,7 @@ fn issue_managed_output_value_receipt(
       budget.nodes,
       budget.text,
     ),
+    row_scratch_bytes: budget.retention_funded,
     measured: (
       stream.initial.max_work - stream.measurement.work,
       stream.initial.max_bytes - stream.measurement.bytes,

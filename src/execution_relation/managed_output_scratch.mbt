@@ -32,11 +32,11 @@ fn prepare_managed_output_scratch(
     return true
   }
   // Original-projection tuples/nullable overlap and the bridge's completion
-  // aliases. These are fixed references/scalars, never another payload copy.
+  // aliases plus the receipt's funded row high-water word.
   guard preparation_representation_cost({
       record_headers: 6L,
       reference_slots: 24L,
-      scalar_words: 4L,
+      scalar_words: 5L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })

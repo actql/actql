@@ -2950,30 +2950,52 @@ pub fn[T] start_local_managed_dispatch(
       }
       let mut work = 0
       let rows = @execution.completed_row_count(output)
+      if finalization_row.val == 0 &&
+        rows > 0 &&
+        rows <= finalization_work_remaining.val &&
+        bridges.length() == 1 &&
+        bridges[0].val is Some(bridge) {
+        match
+          @execution.reuse_completed_projection_measurement(
+            values, output, bridge,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(ManagedValues(issue))
+        }
+      }
+      // Batch admission has already measured all rows. Keep the same progress
+      // and liveness observations before the separate receipt issuance.
+      let reused = @execution.managed_output_value_rows_admitted(values) == rows
       while work < quantum && finalization_row.val < rows {
         if finalization_work_remaining.val < 1 {
           return Err(Configuration(InvalidLimits))
         }
         let row = finalization_row.val
-        match
-          @execution.append_completed_projection_managed_values(
-            values, output, row,
-          ) {
-          Ok(_) => ()
-          Err(@execution.Admission(@execution.InvalidCheckedRow)) if !(setup.output_funding
-            is MeteredModel) =>
-            match
-              @execution.append_completed_projection_managed_wire(
-                values,
-                output,
-                row,
-                setup.imports.wire,
-                setup.imports.row,
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(ManagedValues(issue))
-            }
-          Err(issue) => return Err(ManagedValues(issue))
+        if reused {
+          if row != 0 && !@execution.completed_output_available(output) {
+            return Err(ManagedValues(@execution.Closed))
+          }
+        } else {
+          match
+            @execution.append_completed_projection_managed_values(
+              values, output, row,
+            ) {
+            Ok(_) => ()
+            Err(@execution.Admission(@execution.InvalidCheckedRow)) if !(setup.output_funding
+              is MeteredModel) =>
+              match
+                @execution.append_completed_projection_managed_wire(
+                  values,
+                  output,
+                  row,
+                  setup.imports.wire,
+                  setup.imports.row,
+                ) {
+                Ok(_) => ()
+                Err(issue) => return Err(ManagedValues(issue))
+              }
+            Err(issue) => return Err(ManagedValues(issue))
+          }
         }
         finalization_row.val += 1
         finalization_work_remaining.val -= 1
