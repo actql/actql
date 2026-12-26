@@ -168,7 +168,7 @@ export function projectNodeLocalSettings(moon: unknown,
     runtimeTupleFromFields({0: file.name, 1: file.body, 2: fileWords(file.identity)}));
   const rows: LocalSqliteInstallationRow[] = [];
   const projected = checked(runtime.clientProjectNodeLocalSettings(selected, results.path, identityWords(results.identity),
-    bytesCid: (bytes: Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+    (bytes: Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
     retained ? (namespace, key, body) => {
       if (typeof namespace !== 'string' || typeof key !== 'string' || !(body instanceof Uint8Array) ||
           rows.length === files.length + 1) return false;
