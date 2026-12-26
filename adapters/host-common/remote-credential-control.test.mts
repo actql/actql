@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {runtimeCore} from './runtime-core.mjs';
-import type {remoteCredentialControl} from './remote-credential-control.mjs';
-
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-const control = (runtimeCore(moon) as {remoteCredentialControl: ReturnType<typeof remoteCredentialControl>})
-  .remoteCredentialControl;
+const control = remoteSiteFixtureControl.remoteCredentialControl;
 
 const grantRequest = () => Object.freeze({
   issuerAuthority: 'credential-authority-a',

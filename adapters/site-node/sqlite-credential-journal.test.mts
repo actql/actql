@@ -5,13 +5,12 @@ import {join} from 'node:path';
 import {generateKeyPairSync} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
-import type {remoteCredentialControl} from '../host-common/remote-credential-control.mjs';
+import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 import {openSqliteCredentialJournal} from
   './sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from
   './remote-credential-signature.mjs';
 
-type Control = ReturnType<typeof remoteCredentialControl>;
 type Journal = ReturnType<typeof openSqliteCredentialJournal>;
 type JournalOptions = Parameters<typeof openSqliteCredentialJournal>[1];
 type CommitFailure = Error & Readonly<{
@@ -20,13 +19,7 @@ type CommitFailure = Error & Readonly<{
   connectionUsable: boolean;
 }>;
 
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-  import.meta.url,
-).href);
-const {runtimeCore}: {runtimeCore(value: unknown): {remoteCredentialControl: Control}} =
-  await import(new URL('../host-common/runtime-core.mjs', import.meta.url).href);
-const control = runtimeCore(moon).remoteCredentialControl;
+const control = remoteSiteFixtureControl.remoteCredentialControl;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const scope = Object.freeze({
   issuerAuthority: 'credential-authority-a',
