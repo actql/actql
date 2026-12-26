@@ -2,6 +2,7 @@
 // Project only decisions carried by the exact operator original. The Account
 // and its adopted configuration still own which tuples can be delegated.
 struct NativeOperatorPolicy {
+  account_file : String?
   effect : NativeOperatorDecision?
 }
 
@@ -23,7 +24,9 @@ pub fn native_operator_policy(
       max_input_bytes=65536,
       max_nodes=8192,
     )
-    guard @decode.closed_object(cursor, ["version", "calendar", "effect_policy"])
+    guard @decode.closed_object(cursor, [
+        "version", "calendar", "account_config", "effect_policy",
+      ])
       is Ok(fields) else {
       return Err(InvalidInput)
     }
@@ -53,7 +56,18 @@ pub fn native_operator_policy(
         }
       }
     }
-    Ok({ effect, })
+    let account_file = match @decode.field(fields, "account_config") {
+      Missing => None
+      ExplicitNull => return Err(InvalidInput)
+      Present(value) => {
+        guard @decode.text(value) is Ok(path) &&
+          registered_project_installation_file(path) is Some(name) else {
+          return Err(InvalidInput)
+        }
+        Some(name)
+      }
+    }
+    Ok({ account_file, effect, })
   } catch {
     _ => Err(InvalidInput)
   }
@@ -110,4 +124,35 @@ fn operator_effect_answer(
       "effect_scope_approved",
     ]),
   ).to_option()
+}
+
+///|
+// A path selects the already adopted Account. It cannot replace that Account
+// or change the bytes used to derive its identity. Pin both physical originals.
+fn NativeLocalOperatorHostOriginal::bind_operator_account(
+  self : Self,
+  adopted : Bytes,
+  construction : ((@authorization.AccountConfigurationConstruction) -> Bool)?,
+) -> Result[Self, NativeLocalAdoptionIssue] {
+  let policy = match self.policy {
+    Ok(policy) => policy
+    Err(issue) => return Err(issue)
+  }
+  guard policy.account_file is Some(name) else { return Ok(self) }
+  let observation = match self.root.observe_file(name) {
+    Ok(value) => value
+    Err(issue) => return Err(Filesystem(issue))
+  }
+  guard observation.generation() is Ok(current) &&
+    current.size == adopted.length().to_int64() else {
+    return Err(ForeignAccount)
+  }
+  match local_account_read(self.root, name, Some(current.size), construction) {
+    Ok((body, generation)) if generation == current &&
+      body == adopted &&
+      observation.check_current() is Ok(_) =>
+      Ok({ ..self, account: Some(observation), })
+    Ok(_) => Err(ForeignAccount)
+    Err(issue) => Err(issue)
+  }
 }

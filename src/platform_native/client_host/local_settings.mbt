@@ -122,7 +122,13 @@ fn select_native_local_host_file(
       )
     Some(original) =>
       original.policy
-      .bind(_ => original.check_current())
+      .bind(policy => {
+        if policy.account_file is Some(_) && original.account is None {
+          Err(ForeignAccount)
+        } else {
+          original.check_current()
+        }
+      })
       .bind(_ => {
         select_native_local_configuration_file(
           "host.json",

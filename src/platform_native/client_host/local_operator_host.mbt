@@ -6,6 +6,7 @@ struct NativeLocalOperatorHostOriginal {
   root : @filesystem.Root
   ownership : @filesystem.NativeFileOwnership
   observation : @filesystem.NativeFileObservation
+  account : @filesystem.NativeFileObservation?
   generation : @filesystem.NativeFileGeneration
   body : Bytes
   policy : Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
@@ -198,6 +199,7 @@ fn NativeLocalOperatorHostCapture::open_original(
     root,
     ownership,
     observation,
+    account: None,
     generation,
     body,
     policy: native_operator_policy(body),
@@ -238,6 +240,9 @@ pub fn NativeLocalOperatorHostOriginal::check_current(
   guard self.root.bootstrap_parent_ownership() is Ok(current) &&
     current == self.ownership else {
     return Err(CustodyLost)
+  }
+  if self.account is Some(account) && account.check_current() is Err(_) {
+    return Err(SourceChanged)
   }
   self.observation.check_current().map_err(issue => Filesystem(issue))
 }

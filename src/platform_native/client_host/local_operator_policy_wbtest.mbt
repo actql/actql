@@ -113,3 +113,39 @@ test "CLI selection and SDK adoption bind the same operator policy and exact del
   root.close().unwrap()
   crypto.close_checked().unwrap()
 }
+
+///|
+test "operator Account reference must match the adopted bytes and stay current" {
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="operator-account",
+  )
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  let wire = b"{\"version\":\"actql-host/0.1\",\"account_config\":\"./accounts.json\"}"
+  let body = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"original\",\"entries\":[]}"
+  local_adoption_write(root, "host.json", wire)
+  |> material_choice_ok("operator policy")
+  |> ignore
+  let capture = prepare_local_operator_host_capture(
+      path,
+      [],
+      "host.json",
+      false,
+      root_opening,
+    )
+    |> material_choice_ok("operator capture")
+  let original = capture.open() |> material_choice_ok("operator open")
+  assert_true(original.bind_operator_account(body, None) is Err(_))
+  let generation = local_adoption_write(root, "accounts.json", body)
+    |> material_choice_ok("account")
+  let other = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"replaced\",\"entries\":[]}"
+  assert_true(
+    original.bind_operator_account(other, None) is Err(ForeignAccount),
+  )
+  let selected = original.bind_operator_account(body, None)
+    |> material_choice_ok("bound")
+  assert_true(selected.check_current() is Ok(_))
+  root.reclaim_generation("accounts.json", generation).unwrap()
+  assert_true(selected.check_current() is Err(SourceChanged))
+  capture.close() |> material_choice_ok("close")
+  root.close().unwrap()
+}

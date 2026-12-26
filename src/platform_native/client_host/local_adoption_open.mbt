@@ -113,6 +113,14 @@ fn begin_native_local_host_adoption_original(
     source_root.verify_generation(source_name, source_generation) else {
     return Err(SourceChanged)
   }
+  let operator_host = match operator_host {
+    Some(original) =>
+      match original.bind_operator_account(source_body, construction) {
+        Ok(bound) => Some(bound)
+        Err(issue) => return Err(issue)
+      }
+    None => None
+  }
   let standard_saved_account = retained_sdk_read &&
     canonical_journal &&
     existing_only &&
