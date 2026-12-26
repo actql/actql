@@ -81,7 +81,18 @@ pub fn InstalledNativeWholeTransport::acquisition_label(
 pub struct InstalledNativeWholeRead {
   returned : Bool
   failure : @driver.CooperativeSourceFailure?
-  ordered : ClientDuckDBOrderedRead?
+  priv ordered : ClientDuckDBOrderedRead?
+}
+
+///|
+pub fn InstalledNativeWholeRead::finish_capture(
+  self : Self,
+  capture : @row_source_host.RowSourceCapture,
+) -> Result[Unit, @row_source_host.RowHostIssue] {
+  match self.ordered {
+    Some(companion) => finish_installed_duckdb_ordered_read(companion, capture)
+    None => Ok(())
+  }
 }
 
 ///|

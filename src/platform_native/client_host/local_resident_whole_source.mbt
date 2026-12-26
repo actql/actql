@@ -69,7 +69,7 @@ async fn NativeLocalResidentWholeSource::read(
     return refused
   }
 
-  let { returned, failure, ordered, } = self.transport.read(
+  let transport = self.transport.read(
     self.source,
     sql,
     run,
@@ -80,8 +80,8 @@ async fn NativeLocalResidentWholeSource::read(
     prepared~,
     capacity~,
   )
-  let result = { ..refused, close: stopped.val, stopped: returned, }
-  if failure is Some(issue) {
+  let result = { ..refused, close: stopped.val, stopped: transport.returned, }
+  if transport.failure is Some(issue) {
     let failure = if issue.observed_row_limit() {
       NativeLocalSourceReadFailure::RowLimit(
         "The Source read exceeded its row limit",
@@ -109,9 +109,7 @@ async fn NativeLocalResidentWholeSource::read(
   guard @local.capture_installed_whole_source_read(read) is Ok(capture) else {
     return result
   }
-  if ordered is Some(companion) &&
-    @native_engine.finish_installed_duckdb_ordered_read(companion, capture)
-    is Err(_) {
+  if transport.finish_capture(capture) is Err(_) {
     return result
   }
   { ..result, capture: Some(capture), }

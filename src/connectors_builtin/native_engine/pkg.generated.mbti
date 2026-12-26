@@ -73,8 +73,9 @@ pub struct InstalledNativeWholeInputLimits {
 pub struct InstalledNativeWholeRead {
   returned : Bool
   failure : @host_native.CooperativeSourceFailure?
-  ordered : ClientDuckDBOrderedRead?
+  // private fields
 }
+pub fn InstalledNativeWholeRead::finish_capture(Self, @client_row_source_host.RowSourceCapture) -> Result[Unit, @client_row_source_host.RowHostIssue]
 
 pub struct InstalledNativeWholeTransport {
   // private fields
