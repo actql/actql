@@ -30,7 +30,7 @@ const hook = registerHooks({resolve(specifier, context, next) {
 let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
-const {openLocalHost} = await import('@actql/local-node');
+const {openLocalHost, publishSource} = await import('@actql/local-node');
 const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
 const mode = process.argv[2];
 const document = await readFile('values.json', 'utf8');
@@ -184,7 +184,9 @@ if (mode === 'initial') {
     for (const {path, bytes} of files) {
       await writeFile(resolve(directory, 'data', path), bytes, {flag: 'wx'});
     }
-    await assert.rejects(stat(resolve(directory, '.actql')), {code: 'ENOENT'});
+    const stateDirectory = resolve(directory, '.actql');
+    await assert.rejects(stat(stateDirectory), {code: 'ENOENT'});
+    await publishSource({directory: stateDirectory, projectDirectory: directory});
     process.chdir(directory);
     try {
       const project = await connect({mode: 'local', installation: {directory: '.actql'}});
@@ -193,7 +195,7 @@ if (mode === 'initial') {
           const program = 'SELECT id, name FROM local.' + resource + ' ORDER BY id';
           const outcome = await project.check(program, {format: 'sql', kind: 'text', scope: 'bound_input'});
           assert.equal(outcome.outcome, 'completed');
-          assert.equal(outcome.report.verdict, 'verified');
+          assert.equal(outcome.report.verdict, 'verified', JSON.stringify({resource, outcome}));
           const result = await project.sql(program);
           assert.deepEqual(await result.all(), expected[resource]);
           assert.deepEqual((await result.describe()).columns, [
