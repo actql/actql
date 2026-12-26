@@ -5,7 +5,9 @@ import {
   "actql/actql/client_local_host",
   "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
+  "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connectors/kintone/catalog",
+  "actql/actql/decode_core",
   "actql/actql/decode_shape",
   "actql/actql/encode_core",
   "actql/actql/execution_relation",
@@ -16,6 +18,8 @@ import {
 
 // Values
 pub fn accept_record_read_page(RecordRead, Bytes) -> Result[Int32, RecordReadIssue]
+
+pub fn admit_kintone_installed_mutation_original(@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, String, @installed_effect.InstalledEffectMappingSelection) -> Result[KintoneInstalledMutationOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn admit_kintone_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
 
@@ -327,6 +331,11 @@ pub(all) struct KintoneHttpTarget {
   path : String
   method_override : String?
 }
+
+pub struct KintoneInstalledMutationOriginal {
+  // private fields
+}
+pub fn KintoneInstalledMutationOriginal::mutation_codec(Self) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub struct PreparedRecordRead {
   // private fields
