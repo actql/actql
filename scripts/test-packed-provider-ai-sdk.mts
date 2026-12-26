@@ -145,7 +145,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.scopedStateFd0, expectedPendingClose ? undefined : true);
     for (const field of ['tlsAttempts', 'peerConnections', 'posts']) assert.equal(value[field], shouldSend ? 1 : 0);
     assert.equal(value.legacyDatabaseOpens, 0);
-    assert.equal(caseId === registeredCheckpointCase ? value.enteredBeforeSend : value.resourceCutBeforeSend, shouldSend);
+    assert.equal(value.enteredBeforeSend, shouldSend);
     if (approved && expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown') {
       const loss = value.lostCutCommit as {phase: string; revision: number; operationId: string};
       const expectedPhase = caseId === 'registered-checkpoint-link-ack-lost' ? ['ready', 0] : ['confirmed', 3];

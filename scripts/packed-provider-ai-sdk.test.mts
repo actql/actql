@@ -882,7 +882,7 @@ test('a registered checkpoint without its original rejects approval and can exit
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
   const missingBindingEvidence = {originalSha256: cid('3'), admittedSha256: cid('4')};
   const shared = {caseId, pid: 22, firstClose: 'closed', scopedStateFd0: true, reference, taskCid: cid('5'),
-    resourceCutBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [], legacyDatabaseOpens: 0,
+    enteredBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [], legacyDatabaseOpens: 0,
     usageCounts: {authorize: 0, capture: 0, record: 0}, missingBindingEvidence};
   for (const [phase, trigger, terminalCause] of [['approve', 'cancel', 'InvalidResolution'],
     ['expire', 'expire', undefined]] as const) {
@@ -891,7 +891,7 @@ test('a registered checkpoint without its original rejects approval and can exit
       invalidSignatureReason: phase === 'approve' ? 'ResolutionAuthenticationFailed' : undefined};
     const check = (value: Observation) => checkPackedProviderObservation({caseId, phase, pid: 22, originalPid: 21, observation: value});
     check(observation);
-    for (const wrong of [{missingBindingEvidence: undefined}, {resourceCutBeforeSend: true},
+    for (const wrong of [{missingBindingEvidence: undefined}, {enteredBeforeSend: true},
       {missingBindingEvidence: {...missingBindingEvidence, admittedSha256: missingBindingEvidence.originalSha256}},
       {terminalCause: 'ClientModelProviderSelectionChanged'}, {invalidSignatureReason: 'InvalidResolution'},
       {posts: 1}, {credentialReads: 1}, {attempts: [{state: 'EnteredUnknown'}]}, {approval: {runDefinitionCid: reference.runDefinitionCid}},
@@ -909,7 +909,7 @@ test('approval commits with an intact original before an unavailable registered 
   const observation = {caseId, phase: 'approve', pid: 22, firstClose: 'closed', scopedStateFd0: true, reference,
     taskCid: cid('3'), terminalCause: 'ClientModelProviderSelectionUnavailable', originalInputFingerprint: cid('4'),
     activeSelector: 'replacement-selector', unavailableProviderTerminal: 'failed', approval: {runDefinitionCid: reference.runDefinitionCid},
-    resourceCutBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
+    enteredBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
     legacyDatabaseOpens: 0, usageCounts: {authorize: 0, capture: 0, record: 0}};
   const check = (value: Observation) => checkPackedProviderObservation({
     caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
