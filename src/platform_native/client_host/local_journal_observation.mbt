@@ -1,5 +1,7 @@
 ///|
 pub(all) enum NativeInstalledRunFact {
+  ObservedPhysicalStartReservation
+  ObservedDispatchCleanup
   ObservedTaskStart(Int32)
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
@@ -36,6 +38,10 @@ pub fn NativeInstalledRunFact::emit_projection(
     owner_fact_key: None,
   }
   match self {
+    ObservedPhysicalStartReservation =>
+      emit(record("run", "physical_start_reserved")) |> ignore
+    ObservedDispatchCleanup =>
+      emit(record("cleanup", "cleanup_completed")) |> ignore
     ObservedTaskStart(task) =>
       emit({ ..record("compute", "task_started"), task: Some(task), }) |> ignore
     ObservedTaskCompletion(task, duration) =>

@@ -91,12 +91,6 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
     },
     valuesFailure: diagnostics?.valuesFailure,
     preparationCapacityRefused: diagnostics?.preparationCapacityRefused,
-    observeStart(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
-      projection?.diagnostic('physical_start_reserved', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
-    },
-    observeCleanup(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string) {
-      projection?.diagnostic('dispatch_cleanup_completed', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid)});
-    },
     observeCheck(verdict: string, outcome: string, durationMs: number, traceparent: string | undefined) {
       try {
         // HTTPS without a valid header has no parent. Local can use the

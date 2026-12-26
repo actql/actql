@@ -304,8 +304,34 @@ pub fn NativeLocalJournalCapture::install_authorization_observer(
     host.journal.authorization_observer is None else {
     return false
   }
-  host.journal.authorization_observer = Some(observer)
-  host.journal.cleanup_observer = Some(cleanup)
+  let run = self.installed_run_observation()
+  host.journal.authorization_observer = Some((
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+  ) => {
+    observer(namespace_id, authority_scope_cid, definition_cid)
+    if run is Some(run) {
+      (run.emit)(
+        { namespace_id, authority_scope_cid, definition_cid, },
+        ObservedPhysicalStartReservation,
+      )
+    }
+  })
+  host.journal.cleanup_observer = Some((
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    ledger,
+  ) => {
+    cleanup(namespace_id, authority_scope_cid, definition_cid, ledger)
+    if run is Some(run) {
+      (run.emit)(
+        { namespace_id, authority_scope_cid, definition_cid, },
+        ObservedDispatchCleanup,
+      )
+    }
+  })
   host.journal.accepted_observer = accepted
   true
 }

@@ -134,13 +134,11 @@ function selection<T extends string>(value: ObservationSelection<T> | undefined,
 const events = Object.freeze({
   definition_admitted: ['run', 'definition_admitted'],
   dispatch_reserved: ['run', 'dispatch_reserved'],
-  physical_start_reserved: ['run', 'physical_start_reserved'],
   acquisition_started: ['source', 'attempt_started'],
   acquisition_completed: ['source', 'attempt_completed'],
   acquisition_cleanup_started: ['cleanup', 'cleanup_started'],
   acquisition_cleanup_completed: ['cleanup', 'cleanup_completed'],
   computed: ['publication', 'result_committed'],
-  dispatch_cleanup_completed: ['cleanup', 'cleanup_completed'],
   dispatch_failed: ['run', 'dispatch_failed'],
   infer_waiting_checkpoint: ['approval', 'waiting_checkpoint'],
   infer_needs_reconciliation: ['infer', 'needs_reconciliation'],
@@ -157,7 +155,7 @@ const events = Object.freeze({
   effect_write_observed: ['effect', 'write_observed'],
 });
 const recordEvents = new Set(['segment_started', 'segment_ended', 'check_completed',
-  'owner_observed', 'cancellation_requested', 'task_started', 'task_completed',
+  'owner_observed', 'cancellation_requested', 'physical_start_reserved', 'task_started', 'task_completed',
   'transport_completed', 'acquisition_interval', 'resources_observed', 'selected_rows_observed',
   'logical_boundary_observed', 'logical_boundary_unavailable',
   ...Object.values(events).map(value => value[1])]);

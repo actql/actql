@@ -66,4 +66,8 @@ test "installed Run observation ABI preserves task duration and admitted owner r
     ),
   )
   assert_eq(rows, [1])
+  emit(ObservedPhysicalStartReservation)
+  emit(ObservedDispatchCleanup)
+  assert_eq(records[5], ("run", "physical_start_reserved", "{}", -1.0, ""))
+  assert_eq(records[6], ("cleanup", "cleanup_completed", "{}", -1.0, ""))
 }

@@ -65,16 +65,6 @@ extern "js" fn InstalledLocalRunObserver::accepted(
 ) -> ((String, String, String, String) -> Unit)? = "(ports) => ports.accepted"
 
 ///|
-extern "js" fn InstalledLocalRunObserver::observe_start(
-  self : Self,
-) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeStart"
-
-///|
-extern "js" fn InstalledLocalRunObserver::observe_cleanup(
-  self : Self,
-) -> ((String, String, String) -> Unit)? = "(ports) => ports.observeCleanup"
-
-///|
 extern "js" fn InstalledLocalRunObserver::observe_resources(
   self : Self,
 ) -> ((String, String, String, String?) -> Unit)? = "(ports) => ports.resourceObserver?.()"
@@ -273,15 +263,8 @@ fn InstalledLocalRuntime::install_run_observer(
       return false
     }
   }
-  let observe_start = observer.observe_start()
-  let observe_cleanup = observer.observe_cleanup()
   journal.install_authorization_observer(
-    (namespace_id, scope, definition) => {
-      start(namespace_id, scope, definition)
-      if observe_start is Some(emit) {
-        project(() => emit(namespace_id, scope, definition))
-      }
-    },
+    start,
     (namespace_id, scope, definition, ledger) => {
       cleanup(
         namespace_id,
@@ -296,9 +279,6 @@ fn InstalledLocalRuntime::install_run_observer(
           let wire = @resources.ledger_resource_observation_json(limits, usage)
           emit(namespace_id, scope, definition, wire)
         })
-      }
-      if observe_cleanup is Some(emit) {
-        project(() => emit(namespace_id, scope, definition))
       }
     },
     accepted=observer
