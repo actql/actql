@@ -43,14 +43,15 @@ const expectedRows = (count = 1, acquired = false) => [
   {id: acquired ? 3 : '3', outcome: 'ok', value: {reason: null, risk: 'medium'}},
 ].slice(0, count);
 
-async function fixture(t, options = {}) {
+async function fixture(t, settings = {}) {
+  const options = settings.transport === 'https' ? settings : {...settings, adopted: true};
   // Bind the fixture to the actual directory before authoring its Source
   // profile. macOS /var and /private/var aliases must not confuse observation.
   const scratch = await realpath(acceptance.scratch ?? tmpdir());
   const root = await mkdtemp(join(scratch, 'actql-public-model-resume-'));
   if (acceptance.preserveArtifacts === true || process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') t.diagnostic(`Model recovery artifacts: ${root}`);
   else t.after(() => rm(root, {recursive: true, force: true}));
-  if (options.transport === 'https' || options.adopted) execFileSync('openssl', [
+  execFileSync('openssl', [
     'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
     '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
@@ -63,7 +64,7 @@ async function fixture(t, options = {}) {
       const env = {...process.env};
       for (const name of ['ACTQL_LOCAL_STATE_DIR', 'ACTQL_LOCAL_SOURCE_PROFILE',
         'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
-      if ((options.adopted || options.transport === 'https') && packedInputs === undefined) env.ACTQL_TEST_INFER_SOURCE_ADOPTER =
+      if (packedInputs === undefined) env.ACTQL_TEST_INFER_SOURCE_ADOPTER =
         fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
       const result = spawnSync(process.execPath, [processFixture], {
         input: JSON.stringify({...options, runtime: acceptance.runtime, root, phase, ...changes}),
@@ -78,6 +79,10 @@ async function fixture(t, options = {}) {
       assert.ok(report, `Missing independent process report: ${phase}`);
       if (expectedCode === undefined) assert.equal(report.error, undefined, JSON.stringify(report));
       else assert.equal(report.error?.code, expectedCode, JSON.stringify(report));
+      if (options.combined && expectedExit === 77 && report.ref === undefined) {
+        // The physical call can commit before start() returns its public handle.
+        return {...report, ref: committedModelReference(root, read('submission-ref.json'))};
+      }
       return report;
     },
   };
@@ -409,20 +414,63 @@ test('public Model https: refuses a saved request from another Run before openin
   assertSends(f, []);
 });
 
+function committedModelReference(root, submission) {
+  const db = new DatabaseSync(join(root, 'host/state/client.sqlite3'), {readOnly: true});
+  try {
+    const rows = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents'").all();
+    assert.equal(rows.length, 1);
+    const original = JSON.parse(Buffer.from(rows[0].body));
+    assert.deepEqual(JSON.parse(original.reference), submission);
+    const admitted = JSON.parse(original.run_admission);
+    const run = readCombinedModelRun({root});
+    assert.equal(run.request, admitted.request);
+    const definition = JSON.parse(run.run_definition);
+    assert.equal(definition.run_definition_cid, admitted.run_definition_cid);
+    const authorityScopeCid = JSON.parse(run.request).authority_scope_cid;
+    assert.equal(authorityScopeCid, submission.epoch.authorityScopeCid);
+    return {namespaceId: definition.scope_id, authorityScopeCid, runDefinitionCid: admitted.run_definition_cid};
+  } finally { db.close(); }
+}
+
+function savedSettlementHoldings(f, detail) {
+  const database = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+  try {
+    const row = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements' AND record_key = ?")
+      .get(detail.attemptCid);
+    const settlement = JSON.parse(Buffer.from(row.body));
+    assert.equal(settlement.run_definition_cid, detail.runDefinitionCid);
+    assert.equal(settlement.attempt_cid, detail.attemptCid);
+    assert.equal(settlement.slot, 0);
+    const read = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?");
+    assert.deepEqual(settlement.evidence.map(item => item.role).sort(), [
+      'model_attempt_accounting', 'model_attempt_outcome', 'model_call_attempt', 'model_capture_bundle',
+      'model_dispatch_authority', 'model_invocation_evidence', 'model_slot_capture',
+    ]);
+    assert.equal(new Set(settlement.evidence.map(item => item.holding_cid)).size, settlement.evidence.length);
+    return settlement.evidence.map(item => {
+      const held = read.get(item.holding_cid);
+      assert.ok(held?.body.length, item.role);
+      return {...item, digest: createHash('sha256').update(held.body).digest('hex')};
+    });
+  } finally {database.close();}
+}
+
 test('public Model: combined direct Allow publishes from saved responses after restart', async t => {
   const f = await fixture(t, {immediate: true, combined: true, count: 3});
   const saved = f.phase('immediate-crash-saved', {}, 77);
   assert.equal(saved.boundary, 'infer_model_settlement_committed');
   assertSends(f, ['alpha']);
   const pendingEvidence = join(f.root, 'host/results/.model-evidence/pending');
-  assert.equal(readdirSync(pendingEvidence).length, 7);
+  const holdings = savedSettlementHoldings(f, saved.detail);
   const resumed = f.phase('resume');
-  assert.deepEqual(readdirSync(pendingEvidence), []);
   assert.deepEqual(resumed.ref, saved.ref);
   assert.equal(resumed.status, 'succeeded');
+  assert.deepEqual(readdirSync(pendingEvidence), []);
+  assert.deepEqual(savedSettlementHoldings(f, saved.detail), holdings);
   assert.deepEqual(resumed.rows, expectedRows(3));
   assertSends(f, ['alpha', 'bravo', 'charlie']);
   const replay = f.phase('resume-again');
+  assert.deepEqual(savedSettlementHoldings(f, saved.detail), holdings);
   assertSameRun(resumed, replay);
   assert.deepEqual(replay.rows, resumed.rows);
   assertSends(f, ['alpha', 'bravo', 'charlie']);
