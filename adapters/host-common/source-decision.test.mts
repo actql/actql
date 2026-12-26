@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {bindHostDecision} from './authorization-gate.mjs';
+import {bindHostDecision} from '../host-node/installed-site-initialization.mjs';
 
 const subject = {
   account_id: 'source-account', configuration_cid: 'sha256:' + '1'.repeat(64),

@@ -1,5 +1,6 @@
 import {prepareInstalledHostObserver} from './installed-host-observation.mjs';
 import {ClientError} from '@actql/sdk';
+import type {HostDecider, HostDecisionView} from '../../packages/local-node/index.js';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
 import type {ResourceDiscoveryRequest} from './client-http.mjs';
@@ -9,6 +10,14 @@ import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 type SourceTransport = typeof import('./installed-source-http-transport.mjs');
 type SourceHttp = ReturnType<SourceTransport['bindInstalledSourceHttp']>;
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
+
+// Lend the callback and its original cancellation signal to the installed Host.
+export function bindHostDecision(decide: HostDecider, signal: AbortSignal) {
+  return Object.freeze({
+    cancelled: () => signal.aborted,
+    invoke: (view: HostDecisionView) => decide(view, {signal}),
+  });
+}
 
 export type InstalledSiteCredentials = Readonly<{
   resolveSecret?: unknown;

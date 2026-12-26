@@ -197,6 +197,9 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     assert.ok(!graph.includes(path), path);
     assert.ok(!copyInputs.some(entry => entry.path === path), path);
   }
+  const legacyGate = 'adapters/host-common/authorization-gate.mjs';
+  assert.ok(!graph.includes(legacyGate), legacyGate);
+  assert.ok(!copyInputs.some(entry => entry.path === legacyGate), legacyGate);
 });
 
 test('Host component observation hashes the module source returned by the actual loader', async t => {

@@ -1,7 +1,6 @@
-import {bindHostDecision} from '../host-common/authorization-gate.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
-import {initializeInstalledSite,
+import {bindHostDecision, initializeInstalledSite,
   type InstalledSiteAbi, type InstalledSiteCredentials, type ResourceDiscoveryAdmission} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';

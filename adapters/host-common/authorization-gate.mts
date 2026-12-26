@@ -399,17 +399,6 @@ function answerFailureDetail(answer: Answer): string {
   return String(error?.code ?? error?.message ?? 'adapter_error');
 }
 
-// Lend the callback and its original cancellation signal to the installed Host.
-export function bindHostDecision(
-  decide: (view: HostView & {boundary: 'acquisition' | 'activation' | 'effect_commit'}, options: Readonly<{signal: AbortSignal}>) => Awaitable<unknown>,
-  signal: AbortSignal,
-) {
-  return Object.freeze({
-    cancelled: () => signal.aborted,
-    invoke: (view: Parameters<typeof decide>[0]) => decide(view, {signal}),
-  });
-}
-
 function requireRuntime(runtime: Runtime | undefined): Runtime {
   for (const name of [
     'executionAuthorizationAdmit', 'executionAuthorizationMissing',

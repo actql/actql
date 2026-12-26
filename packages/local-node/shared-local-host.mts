@@ -22,7 +22,6 @@ type RegisteredSdkPhysicalLimits = Readonly<{
   request_bytes: number; response_bytes: number; chunk_bytes: number; chunks: number; header_bytes: number;
 }>;
 
-type DecisionBinder = typeof import('../../adapters/host-common/authorization-gate.mjs').bindHostDecision;
 type InstalledEngineLoader = import('../../adapters/host-node/configured-https-host.mjs').InstalledEngineLoader;
 type ModelHttp = typeof import('../../adapters/host-node/original-model-http-transport.mjs');
 
@@ -61,7 +60,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalSubmit(lease: unknown, request: string, now: () => number, signal: AbortSignal,
     loadEngine: InstalledEngineLoader,
     yieldTurn: () => Promise<boolean>, site: SiteRequest | undefined,
-    decide?: ReturnType<DecisionBinder>): Promise<MoonResult<string, OperationIssue>>;
+    decide?: ReturnType<InstalledSite['bindHostDecision']>): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalCancelRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
@@ -192,10 +191,6 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     Object.getOwnPropertyDescriptor(authorization, 'observe')?.value;
   const decide: HostDecider | undefined = authorization === undefined ? undefined :
     Object.getOwnPropertyDescriptor(authorization, 'decide')?.value;
-  const bindDecision = decide === undefined ? undefined :
-    await import(new URL('./adapters/host-common/authorization-gate.mjs', import.meta.url).href)
-      .then(({bindHostDecision}: {bindHostDecision: DecisionBinder}) =>
-        (signal: AbortSignal) => bindHostDecision(decide, signal));
   const projectDirectory = options.profile === 'mock' ? process.cwd() : '';
   const stateDirectory = options.installation?.directory ?? process.env.ACTQL_LOCAL_STATE_DIR;
   const directory = options.profile === 'mock' && stateDirectory === undefined
@@ -211,6 +206,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
   let requestSite: SiteInitialization['request'];
   let observeOperation: SiteInitialization['observeOperation'];
   let discoverSite: SiteInitialization['discover'];
+  let bindHostDecision: InstalledSite['bindHostDecision'];
   try {
     beforeInstall?.();
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
@@ -224,6 +220,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);
     const {initializeInstalledSite} = installedSite;
+    bindHostDecision = installedSite.bindHostDecision;
     const resolveSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     const resolveEffectSecret = options.installation === undefined ? undefined :
@@ -285,7 +282,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
           const submit = async () => {
             const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now, pending,
               loadInstalledNodeEngine(pending),
-              () => yieldTurn(pending), requestSite(pending), bindDecision?.(pending));
+              () => yieldTurn(pending), requestSite(pending),
+              decide === undefined ? undefined : bindHostDecision(decide, pending));
             return JSON.parse(requireHostOperationReply(reply));
           };
           return observeOperation?.('submit', undefined, submit) ?? submit();
