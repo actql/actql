@@ -6,6 +6,10 @@ declare module '*/adapters/host-node/installed-host-cleanup.mjs' {
   export const retainInstalledRuntimeOpening: typeof import('../../adapters/host-node/installed-host-cleanup.mjs').retainInstalledRuntimeOpening;
 }
 
+declare module '*/adapters/host-common/installed-sdk-port.mjs' {
+  export const openInstalledSdkHost: typeof import('../../adapters/host-common/installed-sdk-port.mjs').openInstalledSdkHost;
+}
+
 declare module '*/adapters/host-common/runtime-result.mjs' {
   export const checked: typeof import('../../adapters/host-common/runtime-result.mjs').checked;
   export const requireInstalledHostOperation: typeof import('../../adapters/host-common/runtime-result.mjs').requireInstalledHostOperation;

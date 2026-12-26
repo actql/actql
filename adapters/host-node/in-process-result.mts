@@ -8,6 +8,7 @@ type FrameLimits = Readonly<{maxRowBytes: number}>;
 type LocalFrame = Readonly<{value: Record<string, unknown>; byteLength: number}>;
 type CleanupPending = Readonly<{cleanupPending?: unknown}> | null | undefined;
 
+const encoder = new TextEncoder();
 const terminator = Uint8Array.of(0x1e);
 
 export function authorizedLocalResultFrames<Request extends object>(
@@ -67,7 +68,7 @@ export function authorizedLocalResultFrames<Request extends object>(
           for (let newline = received.indexOf('\n'); newline >= 0; newline = received.indexOf('\n', start)) {
             const text = received.slice(start, newline);
             start = newline + 1;
-            const byteLength = Buffer.byteLength(text, 'utf8');
+            const byteLength = text.length > maxRowBytes ? text.length : encoder.encode(text).length;
             if (!text || byteLength > maxRowBytes) {
               throw new Error('InvalidLocalResultFrame');
             }
@@ -79,7 +80,7 @@ export function authorizedLocalResultFrames<Request extends object>(
             yield Object.freeze({value, byteLength}) as LocalFrame;
           }
           pending = received.slice(start);
-          if (Buffer.byteLength(pending, 'utf8') > maxRowBytes) {
+          if (pending.length > maxRowBytes || encoder.encode(pending).length > maxRowBytes) {
             throw new Error('InvalidLocalResultFrame');
           }
         }

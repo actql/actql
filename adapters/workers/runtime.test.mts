@@ -1,3 +1,5 @@
+import {build} from 'esbuild';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createTestRuntime, runtimeProfile} from './runtime.mjs';
@@ -57,4 +59,20 @@ test('injected module-initialization I/O fails before a Worker can serve a reque
     try { await runtime.dispose(); }
     catch (error) { assert.equal(error,startup); }
   }
+});
+
+test('the common SDK port uses one lease on workerd without Node compatibility', async () => {
+  const {outputFiles} = await build({
+    entryPoints: [fileURLToPath(new URL('./sdk-port.fixture.mjs', import.meta.url))],
+    bundle: true, platform: 'browser', format: 'esm', write: false, minify: true,
+  });
+  const runtime = createTestRuntime(outputFiles[0].text);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/');
+    if (!response.ok) assert.fail(await response.text());
+    assert.deepEqual(await response.json(), {
+      status: 'succeeded', waited: 'succeeded', rows: [{label: '日本'}], cancellation: 'already_satisfied',
+      events: ['connect', 'submit', 'status', 'wait', 'read', 'cancel', 'seal', 'release', 'close'],
+    });
+  } finally { await runtime.dispose(); }
 });
