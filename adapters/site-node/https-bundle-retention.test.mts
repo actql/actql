@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   releaseRemoteDispatch,
   sendRemoteDispatch,
-} from '../host-node/remote-site-client.mjs';
+} from './fixtures/inbound-remote-dispatch.fixture.mjs';
 import {terminalStatus} from './https-agent-harness.fixture.mjs';
 import {
   bundles, cid, control, digest, inputBindingBody, rawCustody,

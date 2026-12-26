@@ -10,7 +10,7 @@ import {
   generateKeyPairSync,
 } from 'node:crypto';
 import {remoteSiteFixtureControl as runtime} from './fixtures/remote-site-control.fixture.mjs';
-import {queryRemoteDispatch} from '../host-node/remote-site-client.mjs';
+import {queryRemoteDispatch} from './fixtures/inbound-remote-dispatch.fixture.mjs';
 import {signRemoteRuntimeBundle} from './remote-bundle-signature.mjs';
 import type {certificates as issueCertificates} from './https-test-certificates.mjs';
 export {certificates} from './https-test-certificates.mjs';

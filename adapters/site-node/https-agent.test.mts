@@ -14,7 +14,7 @@ import {
   releaseRemoteDispatch,
   sendRemoteDispatch,
 } from
-  '../host-node/remote-site-client.mjs';
+  './fixtures/inbound-remote-dispatch.fixture.mjs';
 import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
 import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
