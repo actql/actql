@@ -471,6 +471,8 @@ pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
+pub fn native_operator_policy(Bytes) -> Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
+
 pub fn native_original_managed_model_provider(@run_publication_host.ClientInferPlanGraph, @client_infer_host.Limits, Int32, @execution_relation.GeneratedSequence, @execution_relation.GeneratedSequence?, () -> NativeClientMockModelWork?, () -> NativeLocalModelReadOwnership?, (NativeClientMockModelIssue) -> Unit, group? : (() -> Array[NativeClientMockModelWork])?) -> @local.ManagedProvider
 
 pub fn native_relation_file_entries_read_raw_bytes(Int32) -> Int64?
@@ -3631,6 +3633,7 @@ pub fn NativeLocalOperatorHostCapture::open(Self) -> Result[NativeLocalOperatorH
 
 type NativeLocalOperatorHostOriginal
 pub fn NativeLocalOperatorHostOriginal::check_current(Self) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalOperatorHostOriginal::operator_policy(Self) -> Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
 pub fn NativeLocalOperatorHostOriginal::original_wire(Self) -> Result[String, NativeLocalAdoptionIssue]
 
 pub struct NativeLocalOperatorHttpEffectOriginal {
@@ -4958,6 +4961,8 @@ pub(all) struct NativeOperatorEffectHttpRequest {
   body : String
 }
 pub fn NativeOperatorEffectHttpRequest::physical_method(Self) -> @http_client.NativeHttpMethod?
+
+type NativeOperatorPolicy
 
 pub(all) enum NativeOriginalModelAccount {
   LocalModelAccount

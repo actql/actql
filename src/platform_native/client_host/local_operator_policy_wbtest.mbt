@@ -1,0 +1,115 @@
+///|
+test "CLI selection and SDK adoption bind the same operator policy and exact delegated Effect" {
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="operator-policy",
+  )
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  let crypto = epoch_test_crypto()
+  let cid = "sha256:" + "a".repeat(64)
+  let policy = decision => {
+    @utf8.encode(
+      "{\"version\":\"actql-host/0.1\",\"effect_policy\":{\"decision\":\"" +
+      decision +
+      "\",\"policy_contract_cid\":\"" +
+      cid +
+      "\"}}",
+    )
+  }
+  let body = policy("allow")
+  let generation = local_adoption_write(root, "host.json", body)
+    |> material_choice_ok("operator policy")
+  let capture = prepare_local_operator_host_capture(
+      path,
+      [],
+      "host.json",
+      false,
+      root_opening,
+    )
+    |> material_choice_ok("operator capture")
+  let original = capture.open() |> material_choice_ok("operator open")
+  let selected = select_native_local_configuration(
+      root,
+      "account.json",
+      ["host.json"],
+      None,
+      crypto,
+      operator_host=Some(original),
+    )
+    |> material_choice_ok("SDK selection")
+  assert_eq(selected.files[0].generation, generation)
+  assert_eq(selected.files[0].body, body)
+  let admitted = original.operator_policy()
+    |> material_choice_ok("CLI selection")
+  let account = @authorization.admit_account_configuration_json(
+    @authorization.local_mock_account_configuration({
+      account_id: "operator-account",
+      principal: "operator",
+      control_connection: "local-host",
+      sources: [("target", "records")],
+      model_tasks: [],
+      request_target: None,
+      update_target: Some(("target", "records")),
+      signing_key_resource: None,
+    }).unwrap(),
+  ).unwrap()
+  let tuple : @authorization.AccessTuple = {
+    principal: "operator",
+    connection: "target",
+    resource: "records",
+    operation: "effect",
+  }
+  let preview = "sha256:" + "4".repeat(64)
+  let context = "sha256:" + "5".repeat(64)
+  let delegated_action = operator_effect_answer(
+    admitted.effect,
+    account,
+    tuple,
+    preview,
+    context,
+  )
+  assert_true(
+    @authorization.bind_dispatch_authorization(
+      account,
+      tuple,
+      EffectCommit,
+      preview,
+      context,
+      delegated_action~,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @authorization.bind_dispatch_authorization(
+      account,
+      tuple,
+      EffectCommit,
+      cid,
+      context,
+      delegated_action~,
+    )
+    is Err(ForeignDecision),
+  )
+  assert_true(
+    @authorization.bind_dispatch_authorization(
+      account,
+      { ..tuple, operation: "write", },
+      EffectCommit,
+      preview,
+      context,
+      delegated_action~,
+    )
+    is Err(Denied),
+  )
+  for decision in ["review", "deny"] {
+    let other = native_operator_policy(policy(decision))
+      |> material_choice_ok("other policy")
+    assert_true(
+      operator_effect_answer(other.effect, account, tuple, preview, context)
+      is None,
+    )
+  }
+  assert_true(native_operator_policy(policy("unexpected")) is Err(_))
+  capture.close() |> material_choice_ok("close")
+  root.close().unwrap()
+  crypto.close_checked().unwrap()
+}

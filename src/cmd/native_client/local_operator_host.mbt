@@ -44,24 +44,6 @@ fn local_operator_host_location(
 }
 
 ///|
-// The current Native default installer implements the absent-policy Host.
-// Never silently ignore a configured Account/policy/signer and use its local
-// default key instead. Those explicit configurations need their own consumer.
-fn local_operator_host_require_initial_default(
-  wire : String,
-) -> Unit raise ClientStop {
-  let fields = @run_host.client_default_operator_host_fields(
-    local_input_cursor(wire),
-  ).unwrap_or_else(() => stop("LocalConfiguredHostInstallationUnavailable"))
-  let version = @decode.required(fields, "version")
-    .bind(value => @decode.text(value))
-    .unwrap_or_else(() => stop("InvalidLocalHostConfiguration"))
-  if version != "actql-host/0.1" {
-    stop("InvalidLocalHostConfiguration")
-  }
-}
-
-///|
 fn LocalCommandPreparationOriginal::select_operator_host(
   self : LocalCommandPreparationOriginal,
   matches : @argparse.Matches,
@@ -116,7 +98,21 @@ fn LocalCommandPreparationOriginal::select_operator_host(
     original.original_wire().map_err(issue => CommandAdoption(issue)),
     stage=Some("operator-host-original"),
   )
-  local_operator_host_require_initial_default(wire)
+  local_operator_host_require_policy(original.operator_policy())
   self.operator_host_wire = Some(wire)
   wire
+}
+
+///|
+fn local_operator_host_require_policy(
+  policy : Result[
+    @local_host.NativeOperatorPolicy,
+    @local_host.NativeLocalAdoptionIssue,
+  ],
+) -> Unit raise ClientStop {
+  match policy {
+    Ok(_) => ()
+    Err(Encoding) => stop("InvalidLocalHostConfiguration")
+    Err(_) => stop("LocalConfiguredHostInstallationUnavailable")
+  }
 }

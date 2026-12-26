@@ -34,13 +34,17 @@ test "operator Host selection uses the explicit original path before HOME" {
 
 ///|
 test "operator Host defaults never ignore configured signers or policy" {
-  local_operator_host_require_initial_default(
-    "{\"version\":\"actql-host/0.1\"}\n",
+  local_operator_host_require_policy(
+    @local_host.native_operator_policy(
+      @utf8.encode("{\"version\":\"actql-host/0.1\"}\n"),
+    ),
   )
   for field in ["signers", "account_config", "run_policy", "effect_policy"] {
     let mut refused = false
-    local_operator_host_require_initial_default(
-      "{\"version\":\"actql-host/0.1\",\"" + field + "\":{}}",
+    local_operator_host_require_policy(
+      @local_host.native_operator_policy(
+        @utf8.encode("{\"version\":\"actql-host/0.1\",\"" + field + "\":{}}"),
+      ),
     ) catch {
       ClientStop(message) => {
         assert_eq(message, "LocalConfiguredHostInstallationUnavailable")

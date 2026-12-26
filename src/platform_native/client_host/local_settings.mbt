@@ -121,8 +121,8 @@ fn select_native_local_host_file(
         source, "host.json", crypto, construction,
       )
     Some(original) =>
-      original
-      .check_current()
+      original.policy
+      .bind(_ => original.check_current())
       .bind(_ => {
         select_native_local_configuration_file(
           "host.json",

@@ -134,7 +134,23 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
       Allow(_) => continue
       Deny(_) => raise denied
       Delegate(matched) => {
-        route = WaitForEffectReview
+        match policy.operator_effect_policy() {
+          Some(RejectEffect) => raise denied
+          Some(PermitEffect(_)) => {
+            guard policy.allow_direct_effect_in_original_read(
+                journal,
+                request,
+                subject_cid,
+                account.configuration_cid(),
+                connection,
+                resource,
+              )
+              is Ok(_) else {
+              raise denied
+            }
+          }
+          Some(ReviewEffect) | None => route = WaitForEffectReview
+        }
         matched
       }
     }
@@ -168,9 +184,13 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     // The Host callback can return after its selected reviewer was revoked.
     guard owner.matches(request, decision) &&
       journal.effect_decision_answerer(owner.principal) == Some(authority) &&
-      @authorization.admit_host_answer(decision, answer)
-      is Ok(AuthorizedForDispatch(_) | Checkpoint(_)) else {
+      @authorization.admit_host_answer(decision, answer) is Ok(action) else {
       raise denied
+    }
+    match action {
+      AuthorizedForDispatch(_) => ()
+      Checkpoint(_) => route = WaitForEffectReview
+      Deny(_) | DecisionFailure(_) => raise denied
     }
   }
   route

@@ -8,6 +8,7 @@ struct NativeLocalOperatorHostOriginal {
   observation : @filesystem.NativeFileObservation
   generation : @filesystem.NativeFileGeneration
   body : Bytes
+  policy : Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
 }
 
 ///|
@@ -192,7 +193,15 @@ fn NativeLocalOperatorHostCapture::open_original(
     return Err(SourceChanged)
   }
   self.current.val = true
-  Ok({ current: self.current, root, ownership, observation, generation, body, })
+  Ok({
+    current: self.current,
+    root,
+    ownership,
+    observation,
+    generation,
+    body,
+    policy: native_operator_policy(body),
+  })
 }
 
 ///|

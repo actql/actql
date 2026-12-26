@@ -45,12 +45,25 @@ fn NativeLocalRunPolicyBinding::allow_direct_effect_in_original_read(
     account.configuration_cid() == account_cid else {
     return Err(AuthorizationDenied)
   }
+  let tuple : @authorization.AccessTuple = {
+    principal: self.principal,
+    connection,
+    resource,
+    operation: "effect",
+  }
   @authorization.bind_dispatch_authorization(
     account,
-    { principal: self.principal, connection, resource, operation: "effect", },
+    tuple,
     EffectCommit,
     preview_cid,
     context_cid,
+    delegated_action=operator_effect_answer(
+      self.operator_effect_policy(),
+      account,
+      tuple,
+      preview_cid,
+      context_cid,
+    ),
   )
   .map(_ => ())
   .map_err(_ => AuthorizationDenied)
