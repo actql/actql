@@ -523,6 +523,32 @@ pub fn effect_capture_construction_profile(
 }
 
 ///|
+fn sf_effect_describe_input_capacity(
+  describe : @catalog.DescribeLimits,
+  observation_bytes : Int32,
+  binding_units : Int32,
+  resource_units : Int32,
+  response_bytes : Int32,
+  source_geometry : @source.JsonSourceGeometry?,
+) -> @execution.ExecutionCapacity? {
+  if response_bytes < 0 || response_bytes > describe.max_bytes {
+    return None
+  }
+  let bytes = Int32::max(1, response_bytes)
+  named_describe_construction_capacity(
+    {
+      ..describe,
+      max_bytes: bytes,
+      max_nodes: Int32::min(describe.max_nodes, bytes),
+    },
+    observation_bytes,
+    binding_units,
+    resource_units,
+    source_geometry~,
+  )
+}
+
+///|
 /// Grow the SAME metadata occurrence for its already-owned HTTP response.
 /// Actual bytes bound the parser's forest, as in the existing Source reader;
 /// field/name/depth policy and all other original constructors stay unchanged.
@@ -539,21 +565,10 @@ pub fn effect_metadata_input_construction_profile(
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
-  if response_bytes < 0 || response_bytes > describe.max_bytes {
-    return None
-  }
   guard original is Some(entries) && entries.length() == 4 else { return None }
-  let bytes = Int32::max(1, response_bytes)
-  guard named_describe_construction_capacity(
-      {
-        ..describe,
-        max_bytes: bytes,
-        max_nodes: Int32::min(describe.max_nodes, bytes),
-      },
-      observation_bytes,
-      binding_units,
-      resource_units,
-      source_geometry~,
+  guard sf_effect_describe_input_capacity(
+      describe, observation_bytes, binding_units, resource_units, response_bytes,
+      source_geometry,
     )
     is Some(capacity) &&
     sf_read_describe_preflight_capacity(describe.max_bytes) is Some(preflight) else {

@@ -220,6 +220,7 @@ fn installed_mutation_recovery_row(
 ///|
 fn[Cause] NativeRegisteredMutationOriginal::saved_read(
   self : Self,
+  journal : NativeLocalJournalCapture,
   check : @installed_effect.InstalledEffectMutationRead,
   extent : @local.ClientInstalledEffectOperationExtent,
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
@@ -235,6 +236,21 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
     extent,
     exchange,
     response => {
+      // The caller is inside the approved original Read. Only the boolean
+      // result survives the projection, so do not retain its parser workspace.
+      match check.input_capacity(response.response.body) {
+        Ok(None) => ()
+        Ok(Some(extra)) => {
+          guard journal.fund_saved_result_read_metadata(
+            extra.retained_bytes,
+            extra.execution_bytes,
+            retain_output=false,
+          ) else {
+            return None
+          }
+        }
+        Err(_) => return None
+      }
       match (check.project)(response) {
         Some(Verified) if !check.checks_target => Some(true)
         Some(Before(_, version, _)) if check.checks_target =>
@@ -317,11 +333,10 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
   let member_checks = []
   for check in self.codec.describe {
     guard !check.checks_target &&
-      effect_mutation_operation_extent(check.request, extents.metadata)
-      is Ok(extent) else {
+      effect_mutation_operation_extent(check, extents.metadata) is Ok(extent) else {
       return Err(HostAttestationUnavailable)
     }
-    match self.saved_read(check, extent, exchange, None) {
+    match self.saved_read(journal, check, extent, exchange, None) {
       Ok(value) => member_checks.push(value)
       Err(issue) => return Err(issue)
     }
@@ -334,8 +349,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
       } else {
         extents.metadata
       }
-      guard effect_mutation_operation_extent(check.request, capacity)
-        is Ok(extent) else {
+      guard effect_mutation_operation_extent(check, capacity) is Ok(extent) else {
         return Err(HostAttestationUnavailable)
       }
       row_checks.push({
@@ -349,6 +363,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
             return Err(HostAttestationUnavailable)
           }
           self.saved_read(
+            journal,
             current,
             extent,
             exchange,

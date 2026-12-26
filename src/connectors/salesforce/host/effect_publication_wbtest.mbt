@@ -551,6 +551,39 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
     .unwrap()
   assert_eq(candidate.logical_cid, prepared.request_cid)
   let describe_read = codec.describe[0]
+  let staged = describe_read.input.unwrap()
+  let quote = describe_read.input_capacity(describe.body).unwrap().unwrap()
+  assert_true(quote.execution_bytes < staged.maximum.execution_bytes)
+  assert_true(
+    describe_read.capacity.execution_bytes < staged.maximum.execution_bytes,
+  )
+  // The lexical inventory cannot authorize malformed JSON, even when
+  // the scanner can measure it. Invalid UTF-8 has no lexical inventory.
+  assert_true(
+    (describe_read.project)({ response: { ..describe, body: b"{", }, use_cid, })
+    is None,
+  )
+  let invalid = describe_read.input_capacity(b"\xff").unwrap().unwrap()
+  assert_eq(invalid.execution_bytes, staged.maximum.execution_bytes)
+  assert_true(
+    {
+      ..describe_read,
+      request: {
+        ..describe_read.request,
+        max_response_bytes: describe.body.length() - 1,
+      },
+    }.input_capacity(describe.body)
+    is Err(ConfigurationCapacity),
+  )
+  let denied = {
+    ..staged,
+    maximum: @execution.execution_capacity(0L, 0L).unwrap(),
+  }
+  assert_true(
+    { ..describe_read, input: Some(denied), }.input_capacity(describe.body)
+    is Err(ConfigurationCapacity),
+  )
+  assert_true(candidate.checks[0].input_capacity(read.body) is Ok(None))
   assert_eq(
     describe_read.request.path,
     "/services/data/v61.0/sobjects/Test_Record__c/describe",

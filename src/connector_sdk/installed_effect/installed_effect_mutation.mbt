@@ -51,9 +51,18 @@ pub(all) enum InstalledEffectTargetObservation {
 }
 
 ///|
+/// Optional response-dependent work after the fixed receiver and preflight.
+/// The declaration's maximum remains the ceiling for this exact read.
+pub(all) struct InstalledEffectReadInput {
+  maximum : @execution.ExecutionCapacity
+  measure : (Bytes) -> @execution.ExecutionCapacity?
+}
+
+///|
 pub(all) struct InstalledEffectMutationRead {
   resource : String
   checks_target : Bool
+  input : InstalledEffectReadInput?
   request : @http.Request
   capacity : @execution.ExecutionCapacity
   project : (@http.Receipt) -> InstalledEffectTargetObservation?
@@ -86,6 +95,7 @@ pub(all) struct InstalledEffectMutationReadRecipe {
   max_request_bytes : Int32
   max_response_bytes : Int32
   checks_target : Bool
+  input : InstalledEffectReadInput?
   capacity : @execution.ExecutionCapacity
 }
 
@@ -136,7 +146,39 @@ pub fn InstalledEffectMutationRead::recipe(
     max_request_bytes: self.request.max_request_bytes,
     max_response_bytes: self.request.max_response_bytes,
     checks_target: self.checks_target,
+    input: self.input,
     capacity: self.capacity,
+  }
+}
+
+///|
+/// Select the parser inventory for the already owned response. No request
+/// or authority is constructed here, and the caller must still fund the quote.
+pub fn InstalledEffectMutationRead::input_capacity(
+  self : Self,
+  body : Bytes,
+) -> Result[@execution.ExecutionCapacity?, InstalledHttpEffectDeclarationIssue] {
+  guard body.length() <= self.request.max_response_bytes else {
+    return Err(ConfigurationCapacity)
+  }
+  guard self.input is Some(input) else { return Ok(None) }
+  guard (input.measure)(body) is Some(capacity) &&
+    capacity.retained_bytes <= input.maximum.retained_bytes &&
+    capacity.execution_bytes <= input.maximum.execution_bytes else {
+    return Err(ConfigurationCapacity)
+  }
+  Ok(Some(capacity))
+}
+
+///|
+fn same_mutation_read_input(
+  left : InstalledEffectReadInput?,
+  right : InstalledEffectReadInput?,
+) -> Bool {
+  match (left, right) {
+    (None, None) => true
+    (Some(a), Some(b)) => physical_equal(a, b)
+    _ => false
   }
 }
 
@@ -158,6 +200,7 @@ pub fn InstalledEffectMutationCodec::prepare_candidate(
     for index, check in candidate.checks {
       let recipe = self.target_read_recipes[index]
       guard check.checks_target == recipe.checks_target &&
+        same_mutation_read_input(check.input, recipe.input) &&
         check.request.operation == recipe.operation &&
         check.request.max_request_bytes == recipe.max_request_bytes &&
         check.request.max_response_bytes == recipe.max_response_bytes &&

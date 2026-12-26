@@ -334,7 +334,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       ordinal.to_string(),
       logical,
     ])
-    operation.observe_registered_effect_preparation_http(
+    let projected = operation.observe_registered_effect_preparation_http(
       issuer,
       declared,
       {
@@ -358,8 +358,23 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       physical,
       self.transport.return_transport,
       current,
-      check.project,
+      receipt => {
+        let base = if check.checks_target {
+          self.plan.extents.target
+        } else {
+          self.plan.extents.metadata
+        }
+        match
+          fund_mutation_read_input(body, check, base, receipt.response.body) {
+          Ok(_) => (check.project)(receipt).map(value => Ok(value))
+          Err(issue) => Some(Err(issue))
+        }
+      },
     )
+    match projected {
+      Ok(observed) => observed
+      Err(issue) => raise Managed(issue)
+    }
   }
   for index, check in original.codec.describe {
     guard observe(check, false, index + 2, 0, capture.binding_cid) is Verified else {

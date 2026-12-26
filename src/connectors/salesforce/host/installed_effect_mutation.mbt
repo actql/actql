@@ -85,12 +85,35 @@ fn SalesforceEffectPublication::write_mutation_codec(
       binding_units,
       resource.length(),
     )
-    is Some(describe_capacity) else {
+    is Some(describe_maximum) &&
+    @execution.json_source_preflight_capacity(
+      restored.describe_limits.max_bytes,
+    )
+    is Some(describe_preflight) else {
     return Err(ConfigurationCapacity)
   }
   let describe : @installed_effect.InstalledEffectMutationRead = {
     resource,
     checks_target: false,
+    input: Some({
+      maximum: describe_maximum,
+      measure: body => {
+        // A rejected lexical scan cannot justify a smaller parse. The
+        // original grammar and projection remain authoritative in either case.
+        guard named_describe_response_geometry(body, restored.describe_limits)
+          is Some(geometry) else {
+          return Some(describe_maximum)
+        }
+        sf_effect_describe_input_capacity(
+          restored.describe_limits,
+          restored.max_observation_bytes,
+          binding_units,
+          resource.length(),
+          body.length(),
+          Some(geometry),
+        )
+      },
+    }),
     request: {
       operation: "salesforce:catalog:describe",
       verb: Get,
@@ -101,7 +124,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
       max_request_bytes: 0,
       max_response_bytes: restored.describe_limits.max_bytes,
     },
-    capacity: describe_capacity,
+    capacity: describe_preflight,
     project: receipt => {
       let response = receipt.response
       guard @catalog.refresh_named_catalog_http_observation(
@@ -125,6 +148,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
     max_request_bytes: 0,
     max_response_bytes: target.max_bytes,
     checks_target: true,
+    input: None,
     capacity: target_capacity,
   }
   let checks : FixedArray[@installed_effect.InstalledEffectMutationReadRecipe] = if kind ==
@@ -214,6 +238,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
               {
                 resource,
                 checks_target: true,
+                input: None,
                 request,
                 capacity: target_capacity,
                 project: receipt => {

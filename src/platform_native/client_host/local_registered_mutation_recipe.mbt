@@ -24,8 +24,7 @@ fn NativeEffectMutationExtents::operation_demand(
   let members = [self.recovery, self.recovery]
   for check in codec.describe {
     guard !check.checks_target &&
-      effect_mutation_operation_extent(check.request, self.metadata)
-      is Ok(extent) else {
+      effect_mutation_operation_extent(check, self.metadata) is Ok(extent) else {
       return Err(Unsupported)
     }
     members.push(extent)
@@ -45,6 +44,7 @@ fn NativeEffectMutationExtents::operation_demand(
           recipe.max_request_bytes,
           recipe.max_response_bytes,
           capacity,
+          recipe.input,
         )
         is Ok(extent) else {
         return Err(Unsupported)
@@ -64,17 +64,19 @@ fn NativeEffectMutationExtents::operation_demand(
 
 ///|
 fn effect_mutation_operation_extent(
-  request : @connector_io.Request,
+  check : @installed_effect.InstalledEffectMutationRead,
   capacity : @execution.ExecutionCapacity,
 ) -> Result[
   @local.ClientInstalledEffectOperationExtent,
   @local.ClientInstalledManagedRunIssue,
 ] {
+  let request = check.request
   effect_mutation_extent(
     request.operation,
     request.max_request_bytes,
     request.max_response_bytes,
     capacity,
+    check.input,
   )
 }
 
@@ -84,16 +86,56 @@ fn effect_mutation_extent(
   max_request_bytes : Int32,
   max_response_bytes : Int32,
   capacity : @execution.ExecutionCapacity,
+  input : @installed_effect.InstalledEffectReadInput?,
 ) -> Result[
   @local.ClientInstalledEffectOperationExtent,
   @local.ClientInstalledManagedRunIssue,
 ] {
-  @local.prepare_installed_effect_operation_extent(
-    operation,
-    capacity,
-    max_request_bytes.to_int64() + max_response_bytes.to_int64() + 1L,
-    true,
+  let transfer = max_request_bytes.to_int64() +
+    max_response_bytes.to_int64() +
+    1L
+  let initial = @local.prepare_installed_effect_operation_extent(
+    operation, capacity, transfer, true,
   )
+  guard input is Some(staged) else { return initial }
+  guard @execution.add_execution_capacity(capacity, staged.maximum)
+    is Some(full) else {
+    return Err(InsufficientCapacity)
+  }
+  initial.bind(first => {
+    @local.prepare_installed_effect_operation_extent(
+      operation, full, transfer, true,
+    ).bind(maximum => {
+      @local.prepare_installed_effect_staged_extent(first, maximum)
+    })
+  })
+}
+
+///|
+/// Grow only the already spent read. The Plan checks the original coordinate,
+/// transfer and ceiling before the connector can construct its projection.
+fn fund_mutation_read_input(
+  body : @local.ClientInstalledEffectOperationBorrow,
+  check : @installed_effect.InstalledEffectMutationRead,
+  initial : @execution.ExecutionCapacity,
+  response : Bytes,
+) -> Result[Unit, @local.ClientInstalledManagedRunIssue] {
+  let quote = match check.input_capacity(response) {
+    Ok(None) => return Ok(())
+    Ok(Some(extra)) => extra
+    Err(_) => return Err(InsufficientCapacity)
+  }
+  guard @execution.add_execution_capacity(initial, quote) is Some(total) else {
+    return Err(InsufficientCapacity)
+  }
+  let request = check.request
+  effect_mutation_extent(
+    request.operation,
+    request.max_request_bytes,
+    request.max_response_bytes,
+    total,
+    None,
+  ).bind(input => @local.begin_installed_effect_operation_input(body, input))
 }
 
 ///|

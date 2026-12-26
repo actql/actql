@@ -37,6 +37,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
   let form_read : @installed_effect.InstalledEffectMutationRead = {
     resource: self.form_resource,
     checks_target: false,
+    input: None,
     request: form,
     capacity: capacity.form,
     project: receipt => {
@@ -53,6 +54,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
     max_request_bytes: profile.max_request_bytes,
     max_response_bytes: profile.form.max_bytes,
     checks_target: true,
+    input: None,
     capacity: capacity.target,
   }
   let writes : Array[@installed_effect.InstalledEffectMutationWriteRecipe] = routes.map(route => {
@@ -132,6 +134,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
       let target : @installed_effect.InstalledEffectMutationRead = {
         resource: selection.resource,
         checks_target: true,
+        input: None,
         request,
         capacity: capacity.target,
         project: receipt => {

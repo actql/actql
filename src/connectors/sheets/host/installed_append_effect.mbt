@@ -74,6 +74,7 @@ pub fn installed_sheets_append_codec(
   let describe : @installed_effect.InstalledEffectMutationRead = {
     resource: "rows",
     checks_target: false,
+    input: None,
     request: {
       operation: "sheets:grid:read",
       verb: read_method,

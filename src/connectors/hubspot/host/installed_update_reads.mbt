@@ -174,6 +174,7 @@ fn hubspot_update_read_operations(
   let account : @installed_effect.InstalledEffectMutationRead = {
     resource: resources.0,
     checks_target: false,
+    input: None,
     request: {
       operation: "hubspot:account:details",
       verb: Get,
@@ -202,6 +203,7 @@ fn hubspot_update_read_operations(
   let properties : @installed_effect.InstalledEffectMutationRead = {
     resource: resources.1,
     checks_target: false,
+    input: None,
     request: {
       operation: "hubspot:properties:read",
       verb: Get,
@@ -257,6 +259,7 @@ fn hubspot_update_read_operations(
         let target_read : @installed_effect.InstalledEffectMutationRead = {
           resource: selection.resource,
           checks_target: true,
+          input: None,
           request: {
             operation: "hubspot:objects:batch-read",
             verb: Post,
