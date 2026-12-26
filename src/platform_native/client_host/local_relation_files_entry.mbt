@@ -172,28 +172,44 @@ async fn[T] NativeLocalStoreOperation::with_physical_stop(
   drive : async () -> T noraise,
 ) -> T noraise {
   guard self.receiver.source_control is Some(control) else { return drive() }
-  let previous = control.stop
-  control.stop = Some(() => {
+  control.with_physical_stop(stop, drive)
+}
+
+///|
+async fn[T] NativeLocalSourceControl::with_physical_stop(
+  self : Self,
+  stop : () -> Unit,
+  drive : async () -> T noraise,
+) -> T noraise {
+  let previous = self.return_physical
+  self.return_physical = Some(() => {
     stop()
     if previous is Some(request) {
       request()
     }
   })
   defer {
-    control.stop = previous
+    self.return_physical = previous
   }
-  if control.stop_requested {
+  if self.stop_requested {
     stop()
   }
   drive()
 }
 
 ///|
-/// Ask the active physical child to return without recording Run cancellation
-/// or treating the notification as a physical acknowledgement.
+/// Shutdown can borrow the current physical flight's return only. The Run
+/// cancellation port can also abort subsequent requests of an approved read.
 pub fn NativeLocalStoreOperation::request_work_return(self : Self) -> Unit {
-  if self.receiver.source_control is Some({ stop: Some(stop), .. }) {
-    stop()
+  if self.receiver.source_control is Some(control) {
+    control.request_physical_return()
+  }
+}
+
+///|
+fn NativeLocalSourceControl::request_physical_return(self : Self) -> Unit {
+  if self.return_physical is Some(request) {
+    request()
   }
 }
 

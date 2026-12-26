@@ -974,7 +974,8 @@ fn native_business_journal_loan_case(
           definition_cid: "definition",
         },
         publication_store: None,
-        stop: None,
+        cancel: None,
+        return_physical: None,
         reading: false,
         stop_requested: false,
       })

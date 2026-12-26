@@ -293,7 +293,8 @@ pub async fn[T] NativeLocalStoreOperation::with_original_run_control(
 ) -> (T, Bool) noraise {
   let control : NativeLocalSourceControl = {
     key: { namespace_id, scope, definition_cid, },
-    stop,
+    cancel: stop,
+    return_physical: None,
     publication_store,
     reading: false,
     stop_requested: false,
@@ -436,14 +437,21 @@ fn NativeLocalJournalCapture::signal_original_source_stop(
         operation.receiver.source_control
       })
   }
-  guard address is Some(control) &&
-    !control.stop_requested &&
-    key == control.key else {
-    return
+  if address is Some(control) {
+    control.request_cancellation(key)
   }
-  control.stop_requested = true
-  if control.stop is Some(stop) {
-    stop()
+}
+
+///|
+fn NativeLocalSourceControl::request_cancellation(
+  self : Self,
+  key : NativeLocalSourceControlKey,
+) -> Unit {
+  guard !self.stop_requested && key == self.key else { return }
+  self.stop_requested = true
+  self.request_physical_return()
+  if self.cancel is Some(cancel) {
+    cancel()
   }
 }
 

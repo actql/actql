@@ -101,7 +101,8 @@ priv struct NativeLocalStoreOperationReceiver {
 priv struct NativeLocalSourceControl {
   key : NativeLocalSourceControlKey
   publication_store : @publication_store.Store?
-  mut stop : (() -> Unit)?
+  cancel : (() -> Unit)?
+  mut return_physical : (() -> Unit)?
   mut reading : Bool
   mut stop_requested : Bool
 }

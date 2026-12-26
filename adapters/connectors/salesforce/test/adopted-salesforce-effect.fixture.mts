@@ -841,6 +841,12 @@ export function registerSalesforceApprovalTests() {
       // The confirmed answer has handed the GET to the Host. Closing the
       // answering connection must let that one Work return the response.
       closing = close();
+      // Keep the reply outstanding past the first shutdown poll. The
+      // acknowledged read still owns both its request and the closing lease.
+      assert.equal(await Promise.race([
+        closing.then(() => 'closed'),
+        sleep(1_350, 'reading', {signal: deadline}),
+      ]), 'reading');
     } finally {
       hold = false;
       deadline.removeEventListener('abort', onTimeout);

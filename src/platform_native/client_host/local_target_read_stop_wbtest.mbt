@@ -441,3 +441,39 @@ test "an unacknowledged target renewal cannot advance the live owner" {
   assert_false(start.owns_target_model_run(original))
   database.close_checked().unwrap()
 }
+
+///|
+async test "Host return addresses only a borrowed flight and cancellation addresses the original Run once" {
+  let key : NativeLocalSourceControlKey = {
+    namespace_id: "targets",
+    scope: "scope",
+    definition_cid: "run",
+  }
+  let events : Array[String] = []
+  let control : NativeLocalSourceControl = {
+    key,
+    publication_store: None,
+    cancel: Some(() => events.push("run")),
+    return_physical: None,
+    reading: false,
+    stop_requested: false,
+  }
+  control.request_physical_return()
+  assert_true(events.is_empty())
+  control.with_physical_stop(() => events.push("first"), () => {
+    control.request_physical_return()
+  })
+  control.request_physical_return()
+  assert_eq(events, ["first"])
+  assert_false(control.stop_requested)
+  control.request_cancellation({ ..key, definition_cid: "other", })
+  assert_false(control.stop_requested)
+  control.with_physical_stop(() => events.push("next"), () => {
+    control.request_cancellation(key)
+    control.request_cancellation(key)
+  })
+  assert_eq(events, ["first", "next", "run"])
+  assert_true(control.stop_requested)
+  control.with_physical_stop(() => events.push("late"), () => ())
+  assert_eq(events, ["first", "next", "run", "late"])
+}
