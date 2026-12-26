@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {assertRetainedValuesPolicy} from './fixtures/retained-values-policy.mjs';
 import {createInstalledReadScratch, observeInstalledRead} from './fixtures/installed-read-observation.mjs';
 
 test('installed Journal retains the original invocation time across reopen', async () => {
@@ -11,6 +12,7 @@ test('installed Journal retains the original invocation time across reopen', asy
   assert.equal(reopened.state.status, 'succeeded');
   assert.deepEqual(reopened.ref, first.ref);
   assert.equal(reopened.definition, first.definition);
+  await assertRetainedValuesPolicy(scratch.path, first, reopened);
   const createdAt = Date.parse(JSON.parse(first.definition).created_at);
   assert(createdAt >= first.before && createdAt <= first.after);
   assert.equal(first.rows.length, 1);

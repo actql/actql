@@ -566,8 +566,9 @@ try {
       assert.equal(definitions.length, 1);
       const body = definitions[0]?.body;
       assert(typeof body === 'string');
-      const {run_definition: definition} = JSON.parse(body);
-      await writeFile(output, JSON.stringify({ref: selected.ref, state, rows, before, after, definition, counts: counts()}));
+      const {run_definition: definition, local_run_policy_originals: policy} = JSON.parse(body);
+      await writeFile(output, JSON.stringify({pid: process.pid, ref: selected.ref, state, rows, before, after,
+        definition, policy, counts: counts()}));
     } finally {database.close();}
   } else if (unsupportedWrite !== undefined) {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
