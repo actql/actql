@@ -5,7 +5,7 @@ import {adoptSalesforceReadSiteForTest, salesforceReadProfile} from './adopted-s
 // Client, and the Named Result read. The org is a local HTTPS mock.
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {access, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {userInfo} from 'node:os';
@@ -18,24 +18,15 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as generatedSalesforce from
-  '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {connect as connectLocal} from '@actql/node';
 import {getSubmissionOutcome as getAdoptedSubmissionOutcome} from '@actql/sdk';
-import type {LocalRunObserver} from '@actql/local-node';
+import {publishSource, type LocalRunObserver} from '@actql/local-node';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import {splitSourceAliasProfile} from '../../../host-node/source-alias-publication.mjs';
-import {INSTALLED_SALESFORCE_SITE_VERSION} from
-  '../host/installed-salesforce-site.mjs';
-import {INSTALLED_SALESFORCE_SOURCE_VERSION,
-  publishInstalledSalesforceSource} from
-  '../host/installed-salesforce-source.mjs';
-import {numberText, openSalesforceEffectSiteFixture} from
-  './salesforce-effect-site.fixture.mjs';
-import {withHttpsSiteSourceFixture, withHttpsSiteSourceInventoryFixture} from
-  '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
+import {combineSourceFixtureEnvironments, declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
+  from '../../../../scripts/fixtures/declared-source-environment.mjs';
+import {numberText, openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
+import {numberProgram, openAdoptedSalesforceHttps, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';
 
 import {commitSalesforceUpdateApprovalBeforeRestart, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate}
@@ -63,10 +54,9 @@ type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObject
   {readable?: string[]; adoptedReadable?: string[]; adoptedCancellation?: boolean;
     adoptedResults?: string[]; adoptedResultBytes?: number; sourceResources?: string[];
     secondInstallation?: boolean};
-type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
-type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
-type SourceView = {resource: string; source_ref: string; view_cid: string};
-type VisibleAlias = {name: string; sourceRef: string; sourceViewContractCid: string; schemaContractCid: string};
+type SourcePublication = Readonly<{declared: Omit<FixtureSourceDeclaration, 'view_bodies'> &
+  Readonly<{source_views: readonly string[]}>}>;
+type SourceSnapshot = Readonly<{source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string}>;
 type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: HostError;
   cleanupPending?: boolean; cleanupErrors?: {owner: string; error: unknown}[];
   cleanupHandle?: {status(): {pending: boolean; owners?: string[]}; retry(): Promise<{pending: boolean}>};
@@ -74,9 +64,6 @@ type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: Hos
 type CleanupFailure = HostError & {cleanupHandle: NonNullable<HostError['cleanupHandle']>};
 type Setup = Awaited<ReturnType<typeof installation>>;
 
-const commonMoon = generatedCommon as typeof generatedCommon & FixtureOptions['commonMoon'];
-const salesforceMoon = generatedSalesforce as typeof generatedSalesforce &
-  FixtureOptions['salesforceMoon'] & SourcePublishOptions['providerMoon'];
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'salesforce-standard-host');
 await mkdir(scratch, {recursive: true});
@@ -95,11 +82,6 @@ after(() => process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'
   : rm(tlsRoot, {recursive: true, force: true}));
 
 const owner = userInfo().username;
-const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-const runtimeBundleCid = `sha256:${createHash('sha256').update(
-  await readFile(new URL(
-    '../../../../_build/js/release/build/connectors_builtin_node/' +
-    'connectors_builtin_node.js', import.meta.url))).digest('hex')}`;
 const secret = async () => 'test-only-secret';
 const invoke = promisify(execFile);
 
@@ -150,8 +132,7 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   numberFields = false, integerFilters, multiPicklistFields = false,
   geolocationFields = false, addressFields = false, addressCodes = false,
   secondInstallation = false}: InstallationOptions = {}) {
-  const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
-    salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
+  const org = await openSalesforceEffectSiteFixture(t, {
     queryFailureStatus, queryFailureOnRequest, alternateReadCredential, storedRecords,
     recordsByResource, queryPageSize, queryResponse, onQuery, extraObjects,
     writableObjects,
@@ -170,24 +151,13 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
       await rm(root, {recursive: true, force: true});
     }
   });
-  const authority = generateKeyPairSync('ed25519');
-  await writeFile(join(root, 'credential.key'), authority.privateKey.export({
-    type: 'pkcs8', format: 'pem'}), {mode: 0o600});
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as Buffer);
-  const siteDocument = {
-    version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
-    cliAlias: 'actql-test', cliUsername: 'user@example.test',
-    connectionRevision: 'connection-revision-a',
-    credentialAuthorityId: 'host-credential-authority',
-    credentialKeyId: 'host-credential-key',
-    credentialPrivateKeyPath: join(root, 'credential.key'),
-    environment: 'test', apiOrigin: org.origin,
-    journalRoot: join(root, 'credential-journal'), orgId: org.orgId,
-    siteGeneration: 1, siteKey: 'salesforce-site', namespaceId: 'namespace-a',
-    caPath: join(root, 'org-ca.crt')};
+  const providerSite = JSON.parse(await readFile(org.profilePath, 'utf8')) as
+    {apiOrigin: string; orgId: string; connectionRevision: string; cliAlias: string; cliUsername: string};
+  const siteDocument = {...providerSite, siteGeneration: 1, siteKey: 'salesforce-site',
+    journalRoot: join(root, 'credential-journal')};
   const sitePath = join(root, 'salesforce-site.json');
   await writeFile(sitePath, JSON.stringify(siteDocument));
-  const profile = {version: INSTALLED_SALESFORCE_SOURCE_VERSION, ...salesforceReadProfile,
+  const profile = {version: 'actql-installed-salesforce-source/0.1', ...salesforceReadProfile,
     siteProfilePath: sitePath,
     publicationPath: join(root, 'salesforce-publication.json'),
     connectorId: 'crm-main', resources: sourceResources,
@@ -205,39 +175,38 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
       publicationPath: join(root, 'salesforce-publication-other.json'),
       connectorId: 'crm-other', resources: ['Other_Record__c']}));
   }
-  const hostRoot = join(root, 'state');
-  const publishAliases = async (value: typeof profile & {queryAliases?: VisibleAlias[]},
-    path: string, published: SourcePublication, namespace: string) => {
-    // Visible aliases are explicit trusted installation metadata projected
-    // from this same original publication, never guessed from a Program.
-    // Salesforce's summary omits carrier_schema_cid; its same canonical view
-    // body supplies the original output-schema reference instead.
-    const sourceViews = published.declared.source_views.map(text => JSON.parse(text));
-    value.queryAliases = (published.declared as typeof published.declared & {views: readonly SourceView[]}).views.map(view => {
-      const original = sourceViews.find(body => body.contract_cid === view.view_cid);
-      assert.ok(original, 'Alias must use the same original Salesforce view');
-      return {name: `${namespace}.${view.resource}`, sourceRef: view.source_ref,
-        sourceViewContractCid: view.view_cid, schemaContractCid: original.output.schema.cid};
+  const baseEnvironment = await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8');
+  let environment: string | undefined;
+  const publishProfile = async (path: string, namespace: string) => {
+    const published = await publishSource({sourceProfilePath: path,
+      directory: join(root, 'publisher'), resolveSourceSecret: secret}) as SourcePublication;
+    const currentProfile = JSON.parse(await readFile(path, 'utf8')) as typeof profile;
+    const {declared} = published;
+    const queryAliases = declared.evidence_schemas.map(wire => {
+      const snapshot = JSON.parse(wire) as SourceSnapshot;
+      const resource = currentProfile.resources.find(name =>
+        snapshot.source_ref === `connector://${currentProfile.connectorId}/${name}#records`);
+      assert(resource, 'The query alias must select an original published Resource');
+      return {name: `${namespace}.${resource}`, sourceRef: snapshot.source_ref,
+        sourceViewContractCid: snapshot.source_view_contract_cid,
+        schemaContractCid: snapshot.carrier_schema_contract_cid};
     });
-    await writeFile(path, JSON.stringify(value));
+    await writeFile(path, JSON.stringify({...currentProfile, queryAliases}));
+    const selectedEnvironment = declaredSourceFixtureEnvironment(baseEnvironment,
+      {...declared, view_bodies: declared.source_views}).wire;
+    return {published, queryAliases, selectedEnvironment};
   };
   const publish = async () => {
-    const first = await publishInstalledSalesforceSource(splitSourceAliasProfile(profile).providerProfile, {
-      root: hostRoot, principalId: owner, moon: commonMoon,
-      providerMoon: salesforceMoon,
-      runtimeBundleCid, resolveSecret: secret});
-    // These explicit fixture names are relation paths, not connector IDs:
-    // crm-main/crm-other contain a hyphen and are not bare path identifiers.
-    await publishAliases(profile, profilePath, first, 'crm_main');
+    const first = await publishProfile(profilePath, 'crm_main');
+    Object.assign(profile, {queryAliases: first.queryAliases});
     if (secondInstallation) {
-      const second = JSON.parse(await readFile(secondProfilePath, 'utf8'));
-      const publishedSecond = await publishInstalledSalesforceSource(splitSourceAliasProfile(second).providerProfile, {
-        root: hostRoot, principalId: owner, moon: commonMoon,
-        providerMoon: salesforceMoon,
-        runtimeBundleCid, resolveSecret: secret});
-      await publishAliases(second, secondProfilePath, publishedSecond, 'crm_other');
+      const second = await publishProfile(secondProfilePath, 'crm_other');
+      environment = combineSourceFixtureEnvironments(baseEnvironment,
+        first.selectedEnvironment, second.selectedEnvironment);
+    } else {
+      environment = first.selectedEnvironment;
     }
-    return first;
+    return first.published;
   };
   const queries = () => org.seen.filter(item =>
     item.path!.startsWith('/services/data/v62.0/query'));
@@ -245,11 +214,8 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
   let adoption: Promise<{directory: string; account: Buffer}> | undefined;
   const adoptInstalledSource = async (site = siteDocument) => {
     const directory = join(root, 'adopted');
-    const fixture = {profilePath, packageDirectory: fileURLToPath(salesforceLocalPackage),
-      principalId: owner, resolveSecret: secret};
-    const environment = secondInstallation
-      ? await withHttpsSiteSourceInventoryFixture(fixture, [secondProfilePath], source => source.environmentWire)
-      : await withHttpsSiteSourceFixture(fixture, source => source.environmentWire);
+    if (environment === undefined) await publish();
+    assert(environment !== undefined);
     const additionalSources = secondInstallation ? [{
       profile: JSON.parse(await readFile(secondProfilePath, 'utf8')),
       site: JSON.parse(await readFile(secondSitePath, 'utf8')),
@@ -1905,7 +1871,7 @@ test('the Salesforce runtime exposes only the shared capture owner', () => {
   for (const name of ['clientProgramSalesforceBroadAttempt',
     'clientProgramSalesforceAcquisitionStart', 'clientProgramSalesforceCapture',
     'clientProgramSalesforceIssueSourceEvidence']) {
-    assert.equal(name in commonMoon, false, name);
+    assert.equal(name in generatedCommon, false, name);
   }
 });
 
