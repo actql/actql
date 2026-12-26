@@ -942,7 +942,7 @@ fn LocalValuesPreparedTask::finalize(
 }
 
 ///|
-fn LocalValuesPreparedTask::advance_compute(
+fn LocalValuesPreparedTask::poll_compute(
   self : Self,
   quantum : Int32,
 ) -> Result[LocalValuesComputeTurn, LocalValuesExecutionFailure] {
@@ -950,7 +950,6 @@ fn LocalValuesPreparedTask::advance_compute(
     return Err((self.refuse)(Fenced))
   }
   match (self.advance_compute_original)(quantum) {
-    Ok(ComputeFinished) => self.finish_compute().map(_ => ComputeFinished)
     Ok(progress) => Ok(progress)
     Err(issue) => Err((self.refuse)(issue))
   }

@@ -270,13 +270,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         request_turn(advance)
       }
     }),
-    with_task_start_turn=Some((task, start) => {
+    with_task_boundary_turn=Some((task, boundary) => {
       if is_model_task(task) {
-        // Binding the original producer happens before its Model driver can
-        // enter the Request. Query receipt currentness requires this turn.
-        request_turn(start)
+        // Binding the producer and committing its consumer both verify the
+        // original Query receipt. The scheduled Model polls outside this turn.
+        request_turn(boundary)
       } else {
-        start()
+        boundary()
         true
       }
     }),

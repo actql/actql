@@ -33,24 +33,29 @@ async test "a selected Model wait resumes the same admitted task and currentness
     let selected = Ref(0)
     let physical_waits = Ref(0)
     let resumed = Ref(0)
-    let inside_start = Ref(false)
-    let selected_in_start = Ref(false)
-    let advanced_in_start = Ref(false)
-    let starts : Array[Int32] = []
+    let inside_boundary = Ref(false)
+    let selected_in_boundary = Ref(false)
+    let advanced_in_boundary = Ref(false)
+    let completion_needs_request = Ref(false)
+    let boundaries : Array[Int32] = []
+    let completions : Array[Int32] = []
     let scope = open_source_free_local_tasks_guarded(
       setup,
       64,
       100000,
-      () => admitted.val,
+      () => {
+        admitted.val && (!completion_needs_request.val || inside_boundary.val)
+      },
       cleanup_ready=Some(() => returned.val),
       scheduled_model=Some((index, operations) => {
         if index != 0 {
           return None
         }
         selected.val += 1
-        selected_in_start.val = inside_start.val
+        selected_in_boundary.val = inside_boundary.val
         Some(quantum => {
-          advanced_in_start.val = advanced_in_start.val || inside_start.val
+          advanced_in_boundary.val = advanced_in_boundary.val ||
+            inside_boundary.val
           if physical_waits.val == 0 {
             if mode == "physical" || mode == "physical-lost" {
               return Ok(
@@ -82,6 +87,7 @@ async test "a selected Model wait resumes the same admitted task and currentness
           .map_err(issue => Driver(issue))
           .map(progress => {
             if progress.complete {
+              completion_needs_request.val = mode == "resume"
               ModelComplete
             } else {
               ModelYield
@@ -121,26 +127,41 @@ async test "a selected Model wait resumes the same admitted task and currentness
       authorize,
       () => 0.0,
       () => true,
-      with_task_start_turn=Some((task, start) => {
-        starts.push(task)
-        inside_start.val = true
-        start()
-        inside_start.val = false
+      with_task_boundary_turn=Some((task, boundary) => {
+        boundaries.push(task)
+        let completing = completion_needs_request.val
+        if completing {
+          completions.push(task)
+        }
+        inside_boundary.val = true
+        boundary()
+        inside_boundary.val = false
+        if completing {
+          completion_needs_request.val = false
+        }
         true
       }),
     )
-    assert_eq(starts, authorized)
-    assert_true(selected_in_start.val)
-    assert_false(advanced_in_start.val)
+    assert_true(selected_in_boundary.val)
+    assert_false(advanced_in_boundary.val)
     assert_eq(selected.val, 1)
     assert_eq(physical_waits.val, 1)
     match (mode, outcome) {
       ("resume", Ok((execution, _))) => {
+        let expected = []
+        for task in authorized {
+          expected.push(task)
+          expected.push(task)
+        }
+        assert_eq(boundaries, expected)
+        assert_eq(completions, [0])
         assert_true(resumed.val > 0)
         assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
         assert_true(execution.close())
       }
       ("lost-current" | "failed-io", Err((failure, None))) => {
+        assert_eq(boundaries, authorized)
+        assert_true(completions.is_empty())
         assert_eq(resumed.val, 0)
         assert_eq(authorized, [0])
         // The original task was selected but its fixture paused before the
@@ -189,7 +210,7 @@ test "an ordinary compute pause cannot request a Model wait" {
     current: () => true,
     refuse: failed_local_values_execution,
   }
-  guard task.advance_compute(64) is Err(failure) else {
+  guard task.poll_compute(64) is Err(failure) else {
     fail("an unclassified pause must refuse")
   }
   assert_true(

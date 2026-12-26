@@ -75,6 +75,25 @@ priv enum LocalValuesTaskTurn[Output] {
 }
 
 ///|
+fn[T] with_local_values_task_boundary(
+  turn : ((Int32, () -> Unit) -> Bool)?,
+  task : Int32,
+  advance : () -> T,
+) -> T? {
+  match turn {
+    None => Some(advance())
+    Some(with_turn) => {
+      let mut result = None
+      if with_turn(task, () => result = Some(advance())) {
+        result
+      } else {
+        None
+      }
+    }
+  }
+}
+
+///|
 // Advance the original scope until it finishes or its physical caller needs
 // to wait. Both callers use the same task slots, start, completion and refusal.
 fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
@@ -84,7 +103,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
   initial : LocalValuesTaskContinuation,
   started : (Int32) -> Unit,
   completed : (Int32) -> Unit,
-  with_task_start_turn? : (Int32, () -> Unit) -> Bool,
+  with_task_boundary_turn? : (Int32, () -> Unit) -> Bool,
 ) -> Result[LocalValuesTaskTurn[Output], LocalValuesExecutionFailure] {
   for step = initial {
     match step {
@@ -113,17 +132,13 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         // supplying the input. Its output already belongs to the DAG.
         continue NextTask
       StartAfterInputs(plan) => {
-        let start = plan.start_original
-        let outcome = match with_task_start_turn {
-          None => start()
-          Some(with_turn) => {
-            let mut result = None
-            if !with_turn(plan.index, () => result = Some(start())) ||
-              result is None {
-              return Err((self.refuse_original)(Fenced))
-            }
-            result.unwrap()
-          }
+        guard with_local_values_task_boundary(
+            with_task_boundary_turn,
+            plan.index,
+            plan.start_original,
+          )
+          is Some(outcome) else {
+          return Err((self.refuse_original)(Fenced))
         }
         match outcome {
           Ok(Some(task)) => {
@@ -135,7 +150,7 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         }
       }
       ComputeTask(index, task) =>
-        match task.advance_compute(quantum) {
+        match task.poll_compute(quantum) {
           Ok(ComputePhysical(wait)) => {
             if wait() is Err(issue) {
               return Err((task.refuse)(issue))
@@ -143,6 +158,16 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
             continue ComputeTask(index, task)
           }
           Ok(ComputeFinished) => {
+            // A scheduled Model may return its Request between physical
+            // settlement and managed completion. Borrow it at this boundary.
+            match
+              with_local_values_task_boundary(with_task_boundary_turn, index, () => {
+                task.finish_compute()
+              }) {
+              Some(Ok(_)) => ()
+              Some(Err(issue)) => return Err(issue)
+              None => return Err((task.refuse)(Fenced))
+            }
             completed(index)
             continue NextTask
           }
@@ -192,7 +217,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
   yield_turn : async () -> Bool noraise,
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
   with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
-  with_task_start_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
+  with_task_boundary_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -205,7 +230,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
     yield_turn,
     observe_task~,
     with_task_turn~,
-    with_task_start_turn~,
+    with_task_boundary_turn~,
   )
 }
 
@@ -221,7 +246,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   yield_turn : async () -> Bool noraise,
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
   with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
-  with_task_start_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
+  with_task_boundary_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -256,7 +281,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
         step,
         started,
         record,
-        with_task_start_turn?,
+        with_task_boundary_turn?,
       )
     }
     let progress = match (task, with_task_turn) {
