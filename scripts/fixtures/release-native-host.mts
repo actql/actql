@@ -528,7 +528,16 @@ async function singleClientCase() {
   const status = await execution.status();
   assert.equal(accepted.state.run_id, status.run_id);
   assert.equal(accepted.state.status, 'succeeded');
-  assert.deepEqual(JSON.parse(await run('status', ...selection, '--watch', '--until', 'final', '--json')), status);
+  const watched = JSON.parse(await run('status', ...selection, '--watch', '--until', 'final', '--json'));
+  // Separate reads timestamp the same availability fact independently.
+  function terminalFacts({updated_at, result_availability, ...facts}: typeof status) {
+    assert(Number.isFinite(Date.parse(updated_at)));
+    assert.deepEqual(result_availability, {
+      main: {state: 'available', reason: 'confirmed_present', observed_at: updated_at},
+    });
+    return facts;
+  }
+  assert.deepEqual(terminalFacts(watched), terminalFacts(status));
   assert.deepEqual(JSON.parse(await run('inspect', ...selection)), await execution.inspect());
   assert.deepEqual(JSON.parse(await run('explain', ...selection, '--json')), await execution.explain());
   assert.deepEqual(rows, await execution.result('main').all());
