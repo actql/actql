@@ -445,7 +445,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
   if (caseId === externalDuplicateCase) {
     assert.equal(value.registeredSdk, true);
     assert.equal(value.externalTerminal, 'failed');
-    assert.equal(value.externalResultIssue, 'ResultAccessDenied');
+    assert.equal(value.externalResultIssue, 'ResultUnavailable');
     for (const name of ['externalAdapterCid', 'externalLockCid', 'originalRunDefinitionCid']) {
       assert.match(value[name] as string, /^sha256:[a-f0-9]{64}$/u);
     }

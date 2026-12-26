@@ -711,14 +711,15 @@ test('external duplicate fetch refuses before transport and keeps the same faile
   const cid = 'sha256:' + 'd'.repeat(64);
   const shared = {firstCloseReturned: true, aliveScopedFD0: true, registeredSdk: true, calls: 0,
     projectTlsConnects: 0, externalTcp: 0, externalCredentialReads: 0, originalModelStarts: 0,
-    usageCaptures: 0, usageAuthorizations: 0, externalTerminal: 'failed', externalResultIssue: 'ResultAccessDenied',
+    usageCaptures: 0, usageAuthorizations: 0, externalTerminal: 'failed', externalResultIssue: 'ResultUnavailable',
     externalAdapterCid: cid, externalLockCid: cid, originalRunDefinitionCid: cid, registeredEvidence: []};
   const warm = {...shared, phase: caseId, interceptedFetches: 2, additionalIssue: 'SdkAdditionalRequestRefused'};
   const cold = {...shared, phase: 'cold', interceptedFetches: 0, egressChecks: 0, originalFailureObserved: true};
   checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation: warm});
   checkPackedProviderObservation({caseId, phase: 'cold', pid: 2, originalPid: 1, observation: cold});
   for (const observation of [{...warm, interceptedFetches: 1}, {...warm, externalTcp: 1},
-    {...warm, externalCredentialReads: 1}, {...warm, registeredEvidence: [{}]}, {...warm, externalResultIssue: 'ProviderError'}]) {
+    {...warm, externalCredentialReads: 1}, {...warm, registeredEvidence: [{}]},
+    {...warm, externalResultIssue: 'ResultAccessDenied'}, {...warm, externalResultIssue: 'ProviderError'}]) {
     assert.throws(() => checkPackedProviderObservation({caseId, phase: caseId, pid: 1, observation}));
   }
   for (const [pid, observation] of [[1, cold], [2, {...cold, originalFailureObserved: false}],
