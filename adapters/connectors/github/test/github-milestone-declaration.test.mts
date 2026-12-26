@@ -4,8 +4,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
 import {checked} from '../../../host-common/runtime-result.mjs';
-import type {HttpPublicationRuntime as Common} from '../../../host-node/installed-source-publication.mjs';
-import {restoreGitHubDeclaration} from './github-publication.fixture.mjs';
+import {restoreGitHubDeclaration, type GitHubDeclarationRuntime as Common} from './github-publication.fixture.mjs';
 
 type View = Readonly<{resource: string; fields: readonly string[]; facts_wire: string}>;
 type Declared = Readonly<{catalog_cid: string; views: readonly View[]; contracts: readonly string[]}>;

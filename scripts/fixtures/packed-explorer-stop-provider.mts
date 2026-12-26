@@ -1,13 +1,13 @@
-import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {writeFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../adapters/site-node/https-exchange-fixture.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
-  type GitHubPublication} from '../../adapters/connectors/github/test/github-publication.fixture.mjs';
+  restoreGitHubDeclaration, type GitHubDeclarationRuntime, type GitHubPublication} from '../../adapters/connectors/github/test/github-publication.fixture.mjs';
 import {graphqlRoute, issueReads} from '../../adapters/connectors/github/test/github-graphql.fixture.mjs';
-import {adoptHttpsSiteForTest, withHttpsSiteSourceFixture} from './native-https-site-adoption.mjs';
+import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
+import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 
 export async function openExplorerStopProvider(root: string, packageDirectory: string) {
   // Product modules come from the consumer. The checkout supplies the peer
@@ -15,10 +15,9 @@ export async function openExplorerStopProvider(root: string, packageDirectory: s
   const at = (name: string) => pathToFileURL(join(packageDirectory, name)).href;
   const runtime = '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
   const localRuntime = join(packageDirectory, '_build/local-runtime');
-  const {publishInstalledSourceProfile}: typeof import('../../adapters/host-node/installed-source.mjs') =
-    await import(at('adapters/host-node/installed-source.mjs'));
-  const runtimeUrl = new URL(at(runtime));
-  const moon: unknown = await import(runtimeUrl.href);
+  const moon: GitHubDeclarationRuntime = await import(at(runtime));
+  const provider = await import(at('_build/js/release/build/connectors/github/host_node/host_node.js'));
+  const baseEnvironment = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
 
   const tls = await fixtureCertificates(root);
   const held = Promise.withResolvers<void>();
@@ -57,14 +56,13 @@ export async function openExplorerStopProvider(root: string, packageDirectory: s
         entries: [{connection: {any_of: [sourceConnection]}, entry_id: 'issues-read', exclusions: [],
           operation: {any_of: ['read']}, outcome: 'allow', principal: {all: true}, resource: {any_of: ['issues']}}],
       })};
-    await writeFile(siteProfilePath, JSON.stringify(site));
-    await writeFile(profilePath, JSON.stringify(profile));
-    const publication = await publishInstalledSourceProfile(profilePath, {
-      root, principalId: principal, moon, runtimeUrl, resolveSecret,
-    }) as GitHubPublication;
-    assert.deepEqual(publication.repository, {id: 1296269, node_id: 'R_hello'});
-    const environment = await withHttpsSiteSourceFixture({profilePath, packageDirectory, principalId: principal,
-      resolveSecret}, source => source.environmentWire);
+    const {declared} = restoreGitHubDeclaration(moon, provider, profile.connectorId);
+    const publication: GitHubPublication = {
+      version: 'actql-github-publication/0.1', apiOrigin: api.origin, owner: site.owner, repo: site.repo,
+      repository: {id: 1296269, node_id: 'R_hello'}, connectorId: profile.connectorId, catalogCid: declared.catalog_cid,
+    };
+    await writeFile(profile.publicationPath, JSON.stringify(publication));
+    const environment = declaredSourceFixtureEnvironment(baseEnvironment.trimEnd(), declared).wire;
     const account = await adoptHttpsSiteForTest({directory, profile, site, environment, realization: 'row-source-acquired',
       sourceConnection, resources: ['issues'], results: ['main'], cancellation: true, siteFile: 'github-site.json',
       principal, artifactDirectory: localRuntime});

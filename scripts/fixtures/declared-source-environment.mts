@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {canonicalJson} from '@actql/sdk/host-port';
 
-type Declaration = Readonly<{
+export type FixtureSourceDeclaration = Readonly<{
   catalog: string;
   manifest_entry: string;
   evidence_schemas: readonly string[];
@@ -31,7 +31,7 @@ function fixtureWire(body: FixtureEnvironment) {
 }
 
 // Assemble authored fixture data. The actual adopted Host validates this wire.
-export function declaredSourceFixtureEnvironment(baseWire: string, declaration: Declaration,
+export function declaredSourceFixtureEnvironment(baseWire: string, declaration: FixtureSourceDeclaration,
   mappings: readonly string[] = []) {
   const {evidence_bundle_cid: ignored, ...base} = JSON.parse(baseWire) as FixtureEnvironment;
   const members = (wires: readonly string[]) => ordered(wires.map(wire => JSON.parse(wire) as unknown));
