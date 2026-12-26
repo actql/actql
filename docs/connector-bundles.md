@@ -403,8 +403,9 @@ The connector supplies a write driver:
 
 A refusal that a driver decides from an observed reply is marked with
 `refusedEffectPreparation`, so the Run fails without a send. A transport
-failure or rate limit is not marked. GitHub's Issue comment
-(MoonBit with the `github-effect-ports.mjs` Node adapter) is the first user.
+failure or rate limit is not marked. GitHub's Issue comment uses the named
+Create registration. The shared MoonBit publication projects its Mappings
+from the Catalog used for the repository observation.
 
 Acquisition still uses the shared `CapabilityRegistry` and checked request/evidence
 SDK, with mock/DuckDB preparation, issuer, retention and capture in their owning

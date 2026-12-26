@@ -4,7 +4,7 @@ import {parseDocument} from 'yaml';
 import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 
 const handlerFields = {
-  Create: ['site_version', 'originals', 'target', 'admit', 'declaration'],
+  Create: ['site_version', 'originals', 'target', 'admit', 'declaration', 'publish_mappings'],
   SavedMutation: ['profile_fields', 'admit'],
   PublishedMutation: ['admits_writes', 'admit_target', 'catalog_connection', 'project_catalog'],
   LinkedMutation: ['select_source', 'site_reference', 'check_publication', 'mapping', 'mapping_path',

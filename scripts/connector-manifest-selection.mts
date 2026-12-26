@@ -109,7 +109,7 @@ function nodeRole(value: unknown, role: string, path: string) {
 function effectRole(value: unknown, path: string) {
   if (record(value) && Object.hasOwn(value, 'moonbit')) {
     if (!hasOnly(value, ['moonbit']) || !record(value.moonbit) ||
-        !hasOnly(value.moonbit, ['profileVersion', 'ports'])) {
+        !hasOnly(value.moonbit, ['profileVersion', 'publication'])) {
       throw new Error(`Invalid Host bundle manifest (effect keys): ${path}`);
     }
     return {compiled: value.moonbit};

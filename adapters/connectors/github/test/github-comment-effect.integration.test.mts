@@ -39,6 +39,7 @@ import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment, resolveGithubClientPackage,
   type GithubCommentRow} from './github-comment-exchange.fixture.mjs';
 import {commentSends, graphqlRoute} from './github-graphql.fixture.mjs';
+import type {GitHubEffectPublication as Published} from './github-publication.fixture.mjs';
 const {connect}: typeof import('@actql/sdk') = await import(resolveGithubClientPackage('@actql/sdk'));
 const {connect: connectLocal}: typeof import('@actql/node') = await import(resolveGithubClientPackage('@actql/node'));
 const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
@@ -57,7 +58,6 @@ type Host = Awaited<ReturnType<Installation['openHost']>>;
 type CommentExchange = Awaited<ReturnType<typeof openGithubCommentExchange>>;
 type Api = CommentExchange['api'];
 type Faults = Parameters<typeof openGithubCommentExchange>[1];
-type Published = Awaited<ReturnType<ReturnType<typeof import('../host/github-effect-ports.mjs').bindEffect>['publish']>>;
 type CommentPreview = ReturnType<typeof requireGithubCommentPreview>;
 type Recorded = ReturnType<typeof commentSends>[number];
 

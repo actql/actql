@@ -9272,19 +9272,24 @@ fn client_row_mapping_result_json(
           "write_fields": Json(mapping.write_fields),
           "omittable": Json(mapping.omittable),
         } : Json).stringify()
-    Err(issue) => {
-      let name = match issue {
-        InvalidSpecification => "InvalidSpecification"
-        NotWritable(_) => "NotWritable"
-        EmptyWrite => "EmptyWrite"
-        DuplicateField(_) => "DuplicateField"
-        FieldNotWritable(_) => "FieldNotWritable"
-        MissingRequiredField(_) => "MissingRequiredField"
-        InvalidNullBehavior(_) => "InvalidNullBehavior"
-        OutputLimit => "OutputLimit"
-      }
-      ({ "issue": Json(name) } : Json).stringify()
-    }
+    Err(issue) =>
+      ({ "issue": Json(client_row_mapping_issue_name(issue)) } : Json).stringify()
+  }
+}
+
+///|
+fn client_row_mapping_issue_name(
+  issue : @client_row_source_host.RowMappingIssue,
+) -> String {
+  match issue {
+    InvalidSpecification => "InvalidSpecification"
+    NotWritable(_) => "NotWritable"
+    EmptyWrite => "EmptyWrite"
+    DuplicateField(_) => "DuplicateField"
+    FieldNotWritable(_) => "FieldNotWritable"
+    MissingRequiredField(_) => "MissingRequiredField"
+    InvalidNullBehavior(_) => "InvalidNullBehavior"
+    OutputLimit => "OutputLimit"
   }
 }
 

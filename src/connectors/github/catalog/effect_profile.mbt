@@ -308,6 +308,16 @@ pub fn installed_comment_declaration(
     Ok(declaration) => declaration
     Err(issue) => return Err(issue)
   }
+  prepare_installed_comment_mappings(declaration, writes)
+  .map(mappings => Some((declaration, mappings)))
+  .map_err(_ => @installed_effect.InvalidConfiguration)
+}
+
+///|
+fn prepare_installed_comment_mappings(
+  declaration : @rows.RowDeclaration,
+  writes : Array[CommentProfileWrite],
+) -> Result[Array[@rows.RowMapping], @rows.RowMappingIssue] {
   let mappings = Array(capacity=writes.length())
   for write in writes {
     let sources : Array[@rows.RowMappingSource] = write.sources.map(source => {
@@ -315,16 +325,22 @@ pub fn installed_comment_declaration(
       field: source.field,
       null_behavior: source.null_behavior,
     })
-    guard @rows.prepare_row_mapping(
-        declaration,
-        installed_comment_writes,
-        write.resource,
-        sources,
-      )
-      is Ok(mapping) else {
-      return Err(InvalidConfiguration)
+    match @rows.prepare_row_mapping(declaration, installed_comment_writes, write.resource, sources) {
+      Ok(mapping) => mappings.push(mapping)
+      Err(issue) => return Err(issue)
     }
-    mappings.push(mapping)
   }
-  Ok(Some((declaration, mappings)))
+  Ok(mappings)
+}
+
+///|
+pub fn publish_installed_comment_mappings(
+  profile : @decode.Cursor,
+  declaration : @rows.RowDeclaration,
+) -> Result[Array[@rows.RowMapping], @rows.RowMappingIssue] {
+  guard read_comment_profile(profile) is Some(profile) &&
+    profile.connector_id == declaration.connector_id else {
+    return Err(InvalidSpecification)
+  }
+  prepare_installed_comment_mappings(declaration, profile.writes)
 }

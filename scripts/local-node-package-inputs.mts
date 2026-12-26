@@ -6,6 +6,7 @@ import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:
 import {generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
 import {initialControlPackage} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import {httpCreatePublicationModule} from './connector-host-bundle-contract.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 
@@ -36,6 +37,7 @@ const hostAdapters = [
   'adapters/host-node/captured-duckdb-source.mjs',
   'adapters/host-node/installed-source.mjs',
   'adapters/host-node/installed-effect.mjs',
+  httpCreatePublicationModule,
   'adapters/host-node/local-account-config.mjs',
   'adapters/host-node/in-process-result.mjs',
   'adapters/host-common/run-state-access.mjs',
@@ -158,7 +160,8 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
   const coreFile = (path: string) => ({source: buildInputs.resolveFile(core.namespace, path),
     destination: path, ownerRoot: core.root});
   const adapterInputs = descriptors([...hostAdapters.map(coreFile),
-    ...installations.flatMap(entry => [entry.source, entry.effect, entry.engine].filter(Boolean)
+    ...installations.flatMap(entry => [entry.source, entry.effect?.compiled ? undefined : entry.effect,
+      entry.engine].filter(Boolean)
       .map(role => ({source: role!.modulePath!, destination: role!.module, ownerRoot: entry.root!}))),
     {source: table, destination: tablePath, ownerRoot: buildInputs.host.root}]);
   const dataInputs = descriptors([...hostContracts.map(coreFile),

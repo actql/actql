@@ -1,10 +1,12 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "actql/actql/connectors/github/host_node"
 
+import {
+  "moonbitlang/core/async/js_async",
+}
+
 // Values
 pub fn github_api_version() -> String
-
-pub fn github_check_effect_profile(CommentProfileInput, (String) -> Bool) -> CommentProfileInput
 
 pub fn github_classify_failure_json(Int32, Array[String], Array[String]) -> String
 
@@ -19,6 +21,10 @@ pub fn github_repository_access_valid(String, String) -> Bool
 pub fn github_request_headers_json() -> String
 
 pub fn github_response_headers_json() -> String
+
+pub fn installed_http_effect_check_profile(CommentProfileInput, (String) -> Bool) -> CommentProfileInput
+
+pub fn installed_http_effect_identity_parts(CommentProfileInput, (String, CommentProfileInput) -> @js_async.Promise[CommentProfileInput]) -> @js_async.Promise[FixedArray[CommentProfileInput]]
 
 pub fn installed_http_source_publication_definition() -> String
 

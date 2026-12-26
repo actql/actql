@@ -167,6 +167,8 @@ pub fn project_pull_requests_response(Bytes, PageLimits, String, Int64, String) 
 
 pub fn project_repository_response(Bytes, PageLimits) -> Result[GraphqlRepository, GraphqlResponseIssue]
 
+pub fn publish_installed_comment_mappings(@decode_core.Cursor, @client_row_source_host.RowDeclaration) -> Result[Array[@client_row_source_host.RowMapping], @client_row_source_host.RowMappingIssue]
+
 pub fn pull_request_page_read_accept(PullRequestPageRead, Bytes) -> Result[Unit, GraphqlResponseIssue]
 
 pub fn pull_request_page_read_close(PullRequestPageRead) -> Unit

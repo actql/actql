@@ -8,10 +8,11 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
 import {publishHttpSourceDeclaration} from '../../../host-node/installed-source-publication.mjs';
 import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
-  githubRegistration, type GitHubPublication} from './github-publication.fixture.mjs';
+  githubRegistration, type GitHubEffectPublication, type GitHubPublication} from './github-publication.fixture.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import type {TestContext} from 'node:test';
 
@@ -20,7 +21,8 @@ type Failure = Readonly<{
   code: string; primaryFailure: Readonly<{code: string}>; cleanupPending?: boolean;
   cleanupHandle?: Readonly<{status(): Readonly<{owners: readonly string[]; pending: boolean}>; retry(): Promise<unknown>}>;
 }>;
-const moon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as Options['moon'];
+const runtimeUrl = new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+const moon = await import(runtimeUrl.href) as Options['moon'];
 const providerMoon = await import(new URL('../../../../_build/js/release/build/connectors/github/host_node/host_node.js', import.meta.url).href) as Options['providerMoon'];
 
 async function setup(t: TestContext, outcome: 'allow' | 'deny') {
@@ -121,6 +123,36 @@ test('GitHub publication still returns its durable original after confirmed clos
   assert.deepEqual(JSON.parse(await readFile(fixture.profile.publicationPath, 'utf8')), publication);
   assert.equal(close.physicalClosed(), true);
   assert.equal(close.calls(), 1);
+  assert.equal(fixture.api.seen().length, 1);
+});
+
+test('GitHub Effect publishes the Mapping from its durable repository Catalog', async t => {
+  const fixture = await setup(t, 'allow');
+  t.after(() => rm(fixture.root, {recursive: true, force: true}));
+  const profilePath = join(fixture.root, 'effect.json');
+  await writeFile(profilePath, JSON.stringify({
+    ...fixture.profile, version: 'actql-installed-github-effect/0.1',
+    writes: [{resource: 'issue_comments', sources: [
+      {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
+      {target: 'body', field: 'comment', null_behavior: 'reject'},
+    ]}],
+  }));
+  const baseEnvironmentWire = await readFile(new URL('../../../../spec/local-check-environment.json',
+    import.meta.url), 'utf8');
+  const {mappings, ...published} = await publishInstalledEffectProfile(profilePath, {
+    root: join(fixture.root, 'state'), principalId: userInfo().username,
+    moon: moon as Parameters<typeof publishInstalledEffectProfile>[1]['moon'], runtimeUrl,
+    baseEnvironmentWire, resolveSecret: async () => 'test-only-token',
+  }) as GitHubEffectPublication;
+  assert.deepEqual(published, JSON.parse(await readFile(fixture.profile.publicationPath, 'utf8')));
+  assert.equal(published.repository.node_id, 'R_original');
+  assert.match(published.catalogCid, /^sha256:[0-9a-f]{64}$/u);
+  assert.equal(mappings.length, 1);
+  assert.equal(mappings[0]!.resource, 'issue_comments');
+  assert.equal(mappings[0]!.kind, 'create');
+  assert.equal(mappings[0]!.target, 'connector://github-original/issue_comments');
+  assert.match(mappings[0]!.mappingRef, /^mapping:github-original\/issue_comments\/create-[0-9a-f]{16}\.v1$/u);
+  assert.match(mappings[0]!.mappingCid, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(fixture.api.seen().length, 1);
 });
 

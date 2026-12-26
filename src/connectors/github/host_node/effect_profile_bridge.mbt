@@ -82,8 +82,8 @@ fn read_profile_write(
 }
 
 ///|
-#export_name("githubCheckEffectProfile")
-pub fn github_check_effect_profile(
+#export_name("installedHttpEffectCheckProfile")
+pub fn installed_http_effect_check_profile(
   input : CommentProfileInput,
   is_absolute : (String) -> Bool,
 ) -> CommentProfileInput {
@@ -142,4 +142,24 @@ pub fn github_check_effect_profile(
         ),
       )
   }
+}
+
+///|
+extern "js" fn effect_identity_parts(
+  profile : CommentProfileInput,
+  read : (String, CommentProfileInput) -> @js_async.Promise[CommentProfileInput],
+) -> @js_async.Promise[FixedArray[CommentProfileInput]] =
+  #|async (profile, read) => [
+  #|  {...profile, accountConfigurationWire: JSON.parse(profile.accountConfigurationWire)},
+  #|  await read(profile.siteProfilePath, {maxBytes: 1024 * 1024}),
+  #|  await read(profile.publicationPath, {maxBytes: 1024 * 1024}),
+  #|]
+
+///|
+#export_name("installedHttpEffectIdentityParts")
+pub fn installed_http_effect_identity_parts(
+  profile : CommentProfileInput,
+  read : (String, CommentProfileInput) -> @js_async.Promise[CommentProfileInput],
+) -> @js_async.Promise[FixedArray[CommentProfileInput]] {
+  effect_identity_parts(profile, read)
 }

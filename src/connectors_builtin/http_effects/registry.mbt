@@ -16,6 +16,10 @@ pub struct InstalledCreateRegistration {
     (@rows.RowDeclaration, Array[@rows.RowMapping])?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
+  publish_mappings : (
+    @decode.Cursor,
+    @rows.RowDeclaration,
+  ) -> Result[Array[@rows.RowMapping], @rows.RowMappingIssue]
 }
 
 ///|

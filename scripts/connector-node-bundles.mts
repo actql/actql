@@ -570,6 +570,9 @@ if (existsSync(join(sourceRoot, bridgePackage,
 if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_source_retirement_files.mbt'))) {
   dependencies.set('moonbitlang/core/string', 'string');
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_effect_declaration_publication.mbt'))) {
+  dependencies.set('actql/actql/connectors_builtin/http_effects', 'http_effects');
+}
 // Request construction and its shared typed-failure projection borrow the
 // existing Source DATA. Other bridge packages do not gain an unused import.
 if (existsSync(join(sourceRoot, bridgePackage,

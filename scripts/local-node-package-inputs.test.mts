@@ -61,7 +61,7 @@ test('real declared providers supply runtime, adapter and static asset inventory
     assert.ok(inputs.runtimeFiles.includes(provider.file));
   }
   assert.ok(!inputs.adapterEntries.includes('adapters/connectors/github/host/installed-github-source.mjs'));
-  assert.ok(inputs.adapterEntries.includes('adapters/connectors/github/host/github-effect-ports.mjs'));
+  assert.ok(inputs.adapterEntries.includes('adapters/host-node/installed-source-publication.mjs'));
   assert.ok(!inputs.adapterEntries.some(path => path.startsWith('adapters/connectors/gmail/')));
   assert.ok(!inputs.adapterEntries.includes('adapters/connectors/local/host/installed-local-table.mjs'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/sheets/host/installed-sheets.mjs'));

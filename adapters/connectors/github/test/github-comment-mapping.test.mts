@@ -11,12 +11,15 @@ import {rowSourceCheckEnvironment, rowSourceMapping} from
 
 type Common = import('../../../host-node/installed-source-publication.mjs').HttpPublicationRuntime &
   Parameters<typeof rowSourceMapping>[0] & Readonly<{
+    clientInstalledHttpCreatePublication(registration: string, profile: string, declaration: unknown,
+      publication: object): unknown;
     clientProgramCheckEnvironment(wire: string, cid: string, ...flags: readonly boolean[]): unknown;
     clientProgramEffectPreparationReady(outcome: unknown): unknown;
     clientProgramPrepareEffectComputationWithParameters(document: string, format: string, environment: unknown,
       parameters: undefined, evidence: readonly unknown[]): unknown;
   }>;
-type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] & Readonly<{manifest_entry_cid: string}>;
+type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] &
+  Readonly<{manifest_entry_cid: string; catalog_cid: string}>;
 const moon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as Common;
 const repository = new URL('../../../../', import.meta.url);
 const read = (path: string) => readFile(new URL(path, repository), 'utf8');
@@ -32,6 +35,25 @@ const declared = JSON.parse(
 const sources = [
   {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
   {target: 'body', field: 'comment', null_behavior: 'reject'}];
+
+test('GitHub Effect publication keeps the original Catalog and checked Mapping', () => {
+  const catalogCid = declared.catalog_cid;
+  const profile = JSON.stringify({
+    version: 'actql-installed-github-effect/0.1', connectorId: 'gh-hello',
+    accountConfigurationWire: '{}', siteProfilePath: '/site', publicationPath: '/publication',
+    writes: [{resource: 'issue_comments', sources}],
+  });
+  const {mappingRef, mappingCid} = rowSourceMapping(moon, declaration, writes, 'issue_comments', sources);
+  const publication = {catalogCid, repository: {id: 123, node_id: 'R_123'}};
+  assert.deepEqual(moon.clientInstalledHttpCreatePublication('github', profile, declaration, publication), {
+    ...publication,
+    mappings: [{kind: 'create', resource: 'issue_comments', target: 'connector://gh-hello/issue_comments',
+      mappingRef, mappingCid}],
+  });
+  assert.throws(() => moon.clientInstalledHttpCreatePublication('github', profile, declaration,
+    {...publication, catalogCid: 'sha256:' + '0'.repeat(64)}),
+  {code: 'RowSourceMappingInvalidSpecification'});
+});
 
 const prepare = (mappings: readonly string[]) => {
   const environment = rowSourceCheckEnvironment(baseWire, declared, mappings);

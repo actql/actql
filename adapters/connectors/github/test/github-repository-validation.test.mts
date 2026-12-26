@@ -6,7 +6,8 @@ import {join} from 'node:path';
 import {prepareHttpSourcePublicationSite, publishHttpSourceDeclaration, registeredHttpPublicationDefinition,
   type HttpPublicationProvider, type PublicationSiteRuntime} from '../../../host-node/installed-source-publication.mjs';
 import {githubRegistration} from './github-publication.fixture.mjs';
-import {bindEffect} from '../host/github-effect-ports.mjs';
+import {installedConnectors} from '../../../connectors-builtin/installations.generated.mjs';
+import {installedEffectTable, loadInstalledEffectModule} from '../../../host-node/installed-connectors.mjs';
 
 test('GitHub actual scalar repository rule gates Effect and publication before credentials', async t => {
   const moon = await import(new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
@@ -64,14 +65,16 @@ test('GitHub actual scalar repository rule gates Effect and publication before c
   const sourceProfile = {version: 'actql-installed-github-source/0.1', connectorId: 'github',
     siteProfilePath: path, publicationPath: join(root, 'MUST-NOT-READ-publication.json'),
     accountConfigurationWire: 'unused'};
-  const publishEffect = bindEffect(native as unknown as Parameters<typeof bindEffect>[0],
-    {registration: 'github', revision: 'github/0.1'}).publish;
   const effectProfile = {...sourceProfile, version: 'actql-installed-github-effect/0.1',
     writes: [{resource: 'issues', sources: [{field: 'body', target: 'body', null_behavior: 'refuse'}]}]};
+  const effectEntry = installedEffectTable(installedConnectors).get(effectProfile.version);
+  assert.ok(effectEntry);
+  const {publish: publishEffect} = await loadInstalledEffectModule(effectEntry, 'publication');
+  assert.ok(publishEffect);
   const options = {root, principalId: 'fixture', moon, providerMoon: provider,
     installation: githubRegistration, runtimeBundleCid: 'unused', resolveSecret: unreachable};
   for (const caller of [
-    () => publishEffect(effectProfile as Parameters<typeof publishEffect>[0], options as unknown as Parameters<typeof publishEffect>[1]),
+    () => publishEffect(effectProfile, options),
     () => publishHttpSourceDeclaration(sourceProfile, options),
   ]) {
     await writeFile(path, JSON.stringify({...site, repo: '..', caPath: join(root, 'MUST-NOT-READ-ca')}));

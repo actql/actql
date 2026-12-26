@@ -62,6 +62,7 @@ export function checkRelaClientBridges(root: string, write = false) {
   }
   for (const file of ['client_duckdb_node_capacity_bridge.mbt', 'client_preparation_root_bridge.mbt',
     'client_source_declaration_publication.mbt',
+    'client_effect_declaration_publication.mbt',
     'client_node_ordinary_asset_bridge.mbt',
     'local_managed_failure_bridge.mbt',
     'client_installed_source_reader_bridge.mbt',

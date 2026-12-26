@@ -33,7 +33,8 @@ export function generateInstallations(installations: readonly HostEntry[], outpu
     implementationModules(entry, ownerRoot) {
       // Keep Source/Effect identity bound to their existing implementation.
       // Physical engine artifacts are selected independently for delivery.
-      const modules = [entry.source, entry.effect].filter(Boolean).map(role => role!.module);
+      const modules = [entry.source, entry.effect].filter(role => role !== undefined && role.compiled !== true)
+        .map(role => role!.module);
       return adapterModuleGraph(ownerRoot, modules, {external: engines})
         .filter(path => path.startsWith(`adapters/connectors/${entry.name}/`));
     },

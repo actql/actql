@@ -38,6 +38,7 @@ const optionalInstallationKeys = ['assets', 'commonSourceProfile', 'effect', 'en
 const sourceKeys = ['exports', 'module', 'profileVersion'];
 const sourceExports = ['check', 'identityParts', 'load', 'publish'];
 const requiredSourceExports = ['check', 'identityParts', 'load'];
+export const httpCreatePublicationModule = 'adapters/host-node/installed-source-publication.mjs';
 
 const sameKeys = (value: unknown, keys: readonly string[]) => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join() === keys.join();
@@ -122,12 +123,17 @@ export function checkHostBundle(root: string, name: string, path: string, option
     const compiled = label === 'effect' && Object.hasOwn(section ?? {}, 'compiled');
     if (!sameKeys(section, compiled ? ['compiled'] : sourceKeys)) throw invalid(`${label} keys`);
     const declared = (compiled ? section!.compiled : section) as SectionInput;
-    if (compiled && (providerBundle === undefined || !sameKeys(declared, ['ports', 'profileVersion']))) {
+    if (compiled && (providerBundle === undefined ||
+        !sameKeys(declared, ['profileVersion', 'publication']) ||
+        (declared as {publication?: unknown}).publication !== 'httpCreate')) {
       throw invalid('effect compiled provider bundle');
     }
     if (typeof declared.profileVersion !== 'string' ||
         !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(declared.profileVersion)) throw invalid(`${prefix}profileVersion`);
-    const module = compiled ? (declared as {ports?: unknown}).ports : declared.module;
+    if (compiled) {
+      return {profileVersion: declared.profileVersion, module: httpCreatePublicationModule, exports: {}, compiled: true};
+    }
+    const module = declared.module;
     if (typeof module !== 'string' ||
         !module.startsWith(`adapters/connectors/${name}/host/`) ||
         !/\.mjs$/.test(module) || !safeRelativePath(module) ||
@@ -137,10 +143,6 @@ export function checkHostBundle(root: string, name: string, path: string, option
       : options.resolveFile(module);
     const moduleText = readFileSync(modulePath, 'utf8');
     const location = options.resolveFile === undefined ? {} : {modulePath};
-    if (compiled) {
-      if (!/^export function bindEffect\b/m.test(moduleText)) throw invalid('effect bindEffect export');
-      return {profileVersion: declared.profileVersion, module, exports: {}, compiled: true, ...location};
-    }
     const sharedPublication = label === 'source' && commonSourceProfile !== undefined &&
       (declared.profileVersion === commonSourceProfile ||
         (section!.exports !== null && typeof section!.exports === 'object' &&
@@ -241,13 +243,23 @@ type RenderOptions = Readonly<{
   resolveImplementationFile?(entry: HostEntry, path: string): string;
 }>;
 
-function compiledEffectLoader(entry: HostEntry, ports: string, output: string, root: string) {
+function compiledEffectLoader(entry: HostEntry, publication: string, output: string, root: string) {
   const bundle = entry.providerBundle!;
   const path = moduleSpecifier(output, join(root, '_build/js/release/build', bundle, `${basename(bundle)}.js`));
   return `      load: async () => {\n` +
-    `        const [{bindEffect}, provider] = await Promise.all([import(${JSON.stringify(ports)}),\n` +
+    `        const [{publishHttpSourceDeclaration}, {isAbsolute}, provider] = await Promise.all([\n` +
+    `          import(${JSON.stringify(publication)}), import('node:path'),\n` +
     `          import(new URL(${JSON.stringify(path)}, import.meta.url).href)]);\n` +
-    `        return bindEffect(provider, Object.freeze(${JSON.stringify({registration: entry.registration, revision: entry.revision})}));\n` +
+    `        const check = profile => provider.installedHttpEffectCheckProfile(profile, isAbsolute);\n` +
+    `        return Object.freeze({check,\n` +
+    `          identityParts: (profile, read) => provider.installedHttpEffectIdentityParts(check(profile), read),\n` +
+    `          async publish(profile, options) {\n` +
+    `            const checked = check(profile);\n` +
+    `            const {publication, declaration} = await publishHttpSourceDeclaration(checked, options);\n` +
+    `            return options.moon.clientInstalledHttpCreatePublication(\n` +
+    `              ${JSON.stringify(entry.registration)}, JSON.stringify(checked), declaration, publication);\n` +
+    `          },\n` +
+    `        });\n` +
     `      },\n`;
 }
 

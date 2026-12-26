@@ -45,7 +45,6 @@ export const installedConnectors = Object.freeze([
     name: "github", registration: "github",
     revision: "github/0.1",
     implementationFiles: Object.freeze([
-      Object.freeze({path: "adapters/connectors/github/host/github-effect-ports.mjs", href: new URL("../connectors/github/host/github-effect-ports.mjs", import.meta.url).href}),
       Object.freeze({path: "src/connectors/github/source-views.json", href: new URL("../../src/connectors/github/source-views.json", import.meta.url).href}),
       Object.freeze({path: "src/connectors/github/writes.json", href: new URL("../../src/connectors/github/writes.json", import.meta.url).href}),
     ]),
@@ -54,9 +53,19 @@ export const installedConnectors = Object.freeze([
     effect: Object.freeze({
       profileVersion: "actql-installed-github-effect/0.1",
       load: async () => {
-        const [{bindEffect}, provider] = await Promise.all([import("../connectors/github/host/github-effect-ports.mjs"),
+        const [{publishHttpSourceDeclaration}, {isAbsolute}, provider] = await Promise.all([
+          import("../host-node/installed-source-publication.mjs"), import('node:path'),
           import(new URL("../../_build/js/release/build/connectors/github/host_node/host_node.js", import.meta.url).href)]);
-        return bindEffect(provider, Object.freeze({"registration":"github","revision":"github/0.1"}));
+        const check = profile => provider.installedHttpEffectCheckProfile(profile, isAbsolute);
+        return Object.freeze({check,
+          identityParts: (profile, read) => provider.installedHttpEffectIdentityParts(check(profile), read),
+          async publish(profile, options) {
+            const checked = check(profile);
+            const {publication, declaration} = await publishHttpSourceDeclaration(checked, options);
+            return options.moon.clientInstalledHttpCreatePublication(
+              "github", JSON.stringify(checked), declaration, publication);
+          },
+        });
       },
     }),
   }),

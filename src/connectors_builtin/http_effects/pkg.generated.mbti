@@ -35,6 +35,7 @@ pub struct InstalledCreateRegistration {
   target : (@installed_effect.InstalledHttpEffectTargetInput) -> @installed_effect.InstalledHttpEffectTarget?
   admit : (@installed_effect.InstalledHttpEffectCreateInput) -> (Map[String, @json.Json], @installed_effect.InstalledHttpEffectCreate)?
   declaration : (@decode_core.Cursor, @installed_effect.InstalledHttpEffectCreateSite, @decode_core.Cursor, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+  publish_mappings : (@decode_core.Cursor, @client_row_source_host.RowDeclaration) -> Result[Array[@client_row_source_host.RowMapping], @client_row_source_host.RowMappingIssue]
 }
 
 pub(all) enum InstalledHttpEffectRegistration {

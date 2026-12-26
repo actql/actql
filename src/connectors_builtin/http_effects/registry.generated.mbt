@@ -16,6 +16,7 @@ let github_effect_0 : InstalledHttpEffectRegistration = Create({
   target: @github_catalog.admit_installed_comment_target,
   admit: @github_catalog.admit_installed_comment_create,
   declaration: @github_catalog.installed_comment_declaration,
+  publish_mappings: @github_catalog.publish_installed_comment_mappings,
 })
 
 ///|

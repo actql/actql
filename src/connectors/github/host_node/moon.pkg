@@ -7,5 +7,6 @@ import {
   "actql/actql/connectors/github/read" @github,
   "actql/actql/encode_core" @encode,
   "moonbitlang/core/debug",
+  "moonbitlang/core/async/js_async",
   "actql/actql/platform_node/journal",
 }
