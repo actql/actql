@@ -47,7 +47,8 @@ type SubmissionOperations = Pick<Client, 'start' | 'startSource' | 'sql' | 'aql'
   };
 interface SubmissionTransport {
   exchange(operation: ClientHostOperation, body: Record<string, unknown>, signal?: AbortSignal,
-    submitContext?: object, cancellationContext?: undefined, producer?: Producer): Promise<unknown>;
+    submitContext?: object, cancellationContext?: undefined, producer?: Producer,
+    refusedSubmission?: (failure: ClientError) => never): Promise<unknown>;
   responseValue(response: unknown, maxWireBytes?: number): unknown | Promise<unknown>;
   wasSubmissionDispatched(context: object): boolean;
   sourcePreparation?: SourcePreparation;
@@ -386,7 +387,11 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
         const operation = requestName !== undefined ? 'submit-named-intent'
           : body.unresolvedHistory === undefined ? 'submit-intent' : 'restart-intent';
         const response = await exchange(operation,
-          {...body, intentCid}, options.signal, context, undefined, sourceProducer);
+          {...body, intentCid}, options.signal, context, undefined, sourceProducer, failure => {
+            submissionInputs.set(failure, snapshot);
+            typedRejection = failure;
+            throw failure;
+          });
         attempt = captureResponse(await controlValue(response)) as SubmissionAttempt;
         if (!(requestName === undefined
           ? validSubmissionAttempt(attempt, selected.wire, body.submissionRef, intentCid,

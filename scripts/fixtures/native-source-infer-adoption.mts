@@ -70,6 +70,7 @@ const source = acquired !== undefined
     artifactDirectory: runtime, artifact, directory, configuredHttps: mode === 'remote', capacity,
     // Reserve the existing Model evidence and Result allowance per retained Run.
     storeObjects: 32 * retainedRuns, cancellation: options.includes('--allow-run-cancellation'),
+    ...(options.includes('--delegate-preparation') ? {computeOutcome: 'delegate'} : {}),
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
   });

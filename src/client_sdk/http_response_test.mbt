@@ -52,6 +52,30 @@ test "Host HTTP failure preserves only bounded codes and exact read refusals" {
 }
 
 ///|
+test "a run start denial belongs only to the refused HTTPS invocation" {
+  for operation in ["submit-intent", "submit-named-intent"] {
+    assert_true(
+      @client_sdk.classify_host_http_failure(
+        operation,
+        403,
+        Some("ClientRunStartDenied"),
+      )
+      is Refused("ClientRunStartDenied"),
+    )
+    for
+      (status, code) in [
+        (503, "ClientRunStartDenied"),
+        (403, "ClientConnectionDenied"),
+      ] {
+      assert_true(
+        @client_sdk.classify_host_http_failure(operation, status, Some(code))
+        is SubmissionUnknown(_),
+      )
+    }
+  }
+}
+
+///|
 test "Host HTTP failure keeps the original outcome of each submission unknown" {
   for operation in ["submit-intent", "submit-named-intent", "restart-intent"] {
     assert_true(@client_sdk.host_operation_is_submission(operation))

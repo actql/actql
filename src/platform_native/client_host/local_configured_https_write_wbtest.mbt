@@ -147,12 +147,19 @@ test "configured HTTPS records a named write only in its authorized original Rea
           principal, account,
         )
         is Err(RunReadDenied)
-      guard journal.admit_configured_https_write_in_original_read(
+      guard journal.configured_https_write_observation(
+          principal,
+          "selected-realization",
+          () => Some(delegated),
+        )
+        is Ok((_, _, _, Delegate(_))) &&
+        journal.admit_configured_https_write_in_original_read(
           principal,
           () => Some(delegated),
           "selected-realization",
         )
-        is Err(ConfiguredHttpsWriteDecision(Delegate(_))) else {
+        is Err(ConfiguredHttpsWriteDenied as delegated_issue) &&
+        delegated_issue.refusal_code() == Some("ClientRunStartDenied") else {
         abort("delegated realization must not issue submission authority")
       }
       let did_deny_other = match

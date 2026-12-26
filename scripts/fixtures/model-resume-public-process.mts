@@ -299,7 +299,7 @@ const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
   : undefined;
 const {connect} = await import(runtime.client) as typeof import('@actql/node');
-const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
+const {getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {cid} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
@@ -700,6 +700,7 @@ async function openAdoptedModelProvider() {
       `--base-environment=${runtime.environment}`,
       `--model-items=${count}`,
       ...(options.immediate ? [] : ['--delegate-model']),
+      ...(phase === 'preparation-delegate' ? ['--delegate-preparation'] : []),
       ...(options.modelMetadataPeer ? ['--model-metadata-peer'] : []),
       ...(options.secondModelScope ? ['--second-model-scope'] : []),
       ...(options.permitCancellation ? ['--allow-run-cancellation'] : []),
@@ -1038,6 +1039,24 @@ const execute = async () => { try {
       ? read<SubmissionReference>('delegated-submission.json')
       : client!.newSubmission({nonce: 'delegated-model-preparation'});
     save('delegated-submission.json', submissionRef);
+    if (transport === 'https') {
+      const denied = (error: unknown) => {
+        assert.equal((error as ErrorDetail).code, 'ClientRunStartDenied');
+        assert.equal((error as {status?: number}).status, 403);
+        assert.ok(getSubmissionInput(error));
+        assert.equal(getSubmissionOutcome(error), undefined);
+        assert.equal(getSubmissionAttempt(error), undefined);
+        return true;
+      };
+      await assert.rejects(client!.start(program, {submissionRef}), denied);
+      await assert.rejects(client!.start(program, {submissionRef}), denied);
+      await assert.rejects(client!.lookupSubmission(submissionRef), {status: 403, code: 'ClientConnectionDenied'});
+      await assert.rejects(client!.start(program, {requestId: 'delegated-model-name'}), denied);
+      assert.deepEqual((await client!.checkpoints()).items, []);
+      assert.equal(calls().length, 0);
+      output({submissionRef});
+      return;
+    }
     await assert.rejects(client!.start(program, {submissionRef}), error => {
       assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
       return true;

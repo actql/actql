@@ -820,10 +820,17 @@ test('public Model https: a synchronous provider exception closes once and expos
     const f = await fixture(t, {transport});
     const refused = f.phase('preparation-delegate');
     assert.equal(refused.ref, undefined);
-    assert.equal(refused.problem, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    assert.deepEqual(refused.submissionRef, f.read('delegated-submission.json'));
     const reopened = f.phase('preparation-delegate');
     assert.equal(reopened.ref, undefined);
-    assert.equal(reopened.problem, refused.problem);
+    assert.deepEqual(reopened.submissionRef, refused.submissionRef);
+    const journal = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const rows = journal.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+      for (const name of ['client_runs', 'client_submitted_intents', 'client_submission_names', 'client_model_call_ordinals']) {
+        assert.equal(rows.get(name).n, 0, name);
+      }
+    } finally {journal.close();}
     assertSends(f, []);
   });
 

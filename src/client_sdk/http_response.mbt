@@ -46,6 +46,13 @@ pub fn classify_host_http_failure(
     Some(code) if valid_host_http_error_code(code) => code
     _ => "HostHTTP\{status}"
   }
+  // This refusal belongs only to the attempted call. It supplies no
+  // durable outcome and cannot authorize a restart.
+  if operation is ("submit-intent" | "submit-named-intent") &&
+    status == 403 &&
+    code == "ClientRunStartDenied" {
+    return Refused(code)
+  }
   if host_operation_is_submission(operation) {
     return SubmissionUnknown(code)
   }

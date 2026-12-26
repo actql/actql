@@ -59,7 +59,8 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
   const dispatchedCancellations = new WeakSet<object>();
   const dispatchedSubmissions = new WeakSet<object>();
   const exchange = async (operation: ClientHostOperation, body: Record<string, unknown> = {}, signal?: AbortSignal,
-    submitContext?: object, cancellationContext?: CancellationContext, sourceProducer?: SourceProducer): Promise<unknown> => {
+    submitContext?: object, cancellationContext?: CancellationContext, sourceProducer?: SourceProducer,
+    refusedSubmission?: (failure: ClientError) => never): Promise<unknown> => {
     if (isClosed()) fail('ClientClosed');
     const submission = hostOperationIsSubmission(operation);
     if (port !== undefined) {
@@ -161,7 +162,11 @@ export function createTransport(selected: Selected, port: RuntimeHostPort | unde
     switch (kind) {
       case 'submissionUnknown': throw submissionUnknown(submitContext, new ClientError(code));
       case 'ownedReadRefusal': throw ownedClientFailure(code, {status});
-      case 'refused': throw new ClientError(code, {status});
+      case 'refused': {
+        const failure = new ClientError(code, {status});
+        if (submission && refusedSubmission) return refusedSubmission(failure);
+        throw failure;
+      }
     }
   };
   const responseValue = async (response: unknown, maxWireBytes?: number) => {

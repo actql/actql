@@ -51,6 +51,17 @@ pub fn NativeLocalJournalCapture::admit_configured_https_write_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  // Named realization authority precedes intent admission. No Write or
+  // durable preparation failure exists for a delegated initial call.
+  if decision is @authorization.Delegate(_) {
+    let named = match host.configured_https_policy {
+      Some(policy) => @host.client_local_node_values_installed_control(policy).2
+      None => true
+    }
+    if named {
+      return Err(ConfiguredHttpsWriteDenied)
+    }
+  }
   if !(decision is @authorization.Allow(_)) {
     return Err(ConfiguredHttpsWriteDecision(decision))
   }
