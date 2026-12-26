@@ -32,7 +32,7 @@ export async function observeInstalledRead(directory: string,
 }
 
 export type AdoptedReadInput = {entrance: 'local' | 'https'; publicReceipt?: true} & (
-  {ref?: undefined; completedAttempts?: number; exitAfterStartCommit?: true} |
+  {ref?: undefined; completedAttempts?: number; exitAfterStartCommit?: true; concurrentAttempt?: true} |
   {ref: WireRunRef; attemptId: string; damagedAttemptId?: string; missingGrant?: true; replayFormats?: true}
 );
 
