@@ -545,7 +545,12 @@ export function createClientHttpHandler({
           sendJson(await invoke(checkpointReview, observer.signal));
         } finally { observer.release(); }
       } else if (operation === 'resolve') {
-        sendJson(await invoke(resolve));
+        const answer = () => invoke(resolve);
+        // A batch can span Runs. Only a single answer can charge its measured
+        // interval to the Run identified by the committed checkpoint fact.
+        sendJson(await (body.items.length === 1 && observeOperation !== undefined
+          ? observeOperation('resolve', {traceparent: request.headers.traceparent}, answer)
+          : answer()));
       } else if (operation === 'cancel-request') {
         sendJson(await invoke(cancelRequest));
       } else if (operation === 'check') {

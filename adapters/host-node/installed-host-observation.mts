@@ -3,7 +3,7 @@ import {installHostObservation, observationTraceParent, snapshotObservationConte
   type ObservationStorage, type SelectedRunRowsPort} from '../host-common/observation.mjs';
 import type {HostObservationConnection, ObservationOperation} from '../../packages/local-node/observation.js';
 
-export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read',
+export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read' | 'resolve',
   headers: Readonly<{traceparent?: unknown}> | undefined, work: () => Promise<Result>) => Promise<Result>;
 
 type InstalledRunFields = Readonly<{
@@ -55,13 +55,13 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
         return true;
       } catch { return false; }
     },
-    async observeOperation<Result>(operation: 'submit' | 'read', headers: Readonly<{traceparent?: unknown}> | undefined,
+    async observeOperation<Result>(operation: 'submit' | 'read' | 'resolve', headers: Readonly<{traceparent?: unknown}> | undefined,
       work: () => Promise<Result>): Promise<Result> {
       if (projection === undefined || (operation === 'read' && !projection.canMeasureRows())) return work();
       // Preserve the admitted caller for these original facts. Check and the
       // physical task already own their spans.
       const trace = headers === undefined ? undefined : observationTraceParent(headers) ?? null;
-      return await projection.run(operation, trace, work, {segments: false});
+      return await projection.run(operation, trace, work, {segments: operation === 'resolve'});
     },
     bindObservation(emit: () => void) { return projection?.bindCurrentObservation(emit) ?? emit; },
     emitRunFact(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
