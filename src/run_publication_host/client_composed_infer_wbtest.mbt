@@ -271,6 +271,15 @@ test "historical independent INFER scopes resolve the same checked Source by its
     "2026-11-11T00:00:00.000Z",
     "2026-11-11T00:00:02.000Z",
   ).unwrap()
+  assert_true(
+    client_infer_composed_unkeyed_sources_original(original, occurrences[0]),
+  )
+  assert_false(
+    client_infer_composed_whole_sources_original(original, occurrences[0]),
+  )
+  assert_false(
+    client_infer_composed_unkeyed_sources_original(original, occurrences[1]),
+  )
   let sibling = bind_client_infer_composed_sibling(original, occurrences[1]).unwrap()
   assert_true(client_infer_composed_sources_matches(sibling, occurrences[1]))
   assert_eq(sibling.inputs[0].name, "items")

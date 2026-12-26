@@ -222,6 +222,8 @@ pub fn observation_issuance_value(ObservationIssuance) -> (@run_publication.RunE
 
 pub fn observe_original_infer_usage_action(OriginalInferUsagePublication, @model_execution.ModelUsageAction, @model_execution.ModelUsageObservation) -> Result[Unit, Issue]
 
+pub fn original_composed_model_journal_matches(Execution, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
+
 pub fn original_infer_capture_inventory_capacity(Execution, @model_execution.OriginalModelPublicationCapacity) -> Result[(Int32, Int64, Int64), Issue]
 
 pub fn original_infer_usage_binding_matches(OriginalInferUsagePublication, @model_execution.ModelUsageAction, String, String) -> Bool
@@ -267,8 +269,6 @@ pub fn original_model_unparked_read_capacity_available(Execution, @run_publicati
 pub fn original_observation_issuance_metadata_bytes(Execution, ObservationIssuanceLimits) -> Int64?
 
 pub fn original_observation_issuance_slot_count(Execution) -> Int32?
-
-pub fn original_whole_model_journal_matches(Execution, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Bool
 
 pub fn output(OutputUse) -> @execution_relation.CompletedOutput?
 

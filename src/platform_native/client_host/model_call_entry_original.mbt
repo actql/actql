@@ -208,7 +208,7 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
             ) ||
             @host.prepared_client_has_checked_sources(compilation.owner) {
             self.active is Some(active) &&
-            @infer.original_whole_model_journal_matches(
+            @infer.original_composed_model_journal_matches(
               active,
               self.graph,
               self.compiled,

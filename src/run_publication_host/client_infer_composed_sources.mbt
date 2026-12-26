@@ -650,19 +650,29 @@ pub fn bind_client_infer_composed_sibling(
 }
 
 ///|
+/// Compare the admitted unkeyed tuple for the exact checked occurrence.
+/// The Model start already validated the producer reads and receipts.
+pub fn client_infer_composed_unkeyed_sources_original(
+  value : ClientInferComposedSources,
+  occurrence : ClientInferOccurrence,
+) -> Bool {
+  physical_equal(value.occurrence.owner, occurrence.owner) &&
+  physical_equal(value.occurrence.preparation, occurrence.preparation) &&
+  value.occurrence.task == occurrence.task &&
+  value.occurrence.stage == occurrence.stage &&
+  value.occurrence.step == occurrence.step &&
+  value.keyed is None &&
+  !value.inputs.is_empty()
+}
+
+///|
 // Observe a previously admitted Whole-only tuple for this exact occurrence.
 // This does not reselect acquisition, borrow custody or prove Source current.
 pub fn client_infer_composed_whole_sources_original(
   value : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
 ) -> Bool {
-  if !physical_equal(value.occurrence.owner, occurrence.owner) ||
-    !physical_equal(value.occurrence.preparation, occurrence.preparation) ||
-    value.occurrence.task != occurrence.task ||
-    value.occurrence.stage != occurrence.stage ||
-    value.occurrence.step != occurrence.step ||
-    value.keyed is Some(_) ||
-    value.inputs.is_empty() {
+  if !client_infer_composed_unkeyed_sources_original(value, occurrence) {
     return false
   }
   for input in value.inputs {

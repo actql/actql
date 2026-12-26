@@ -287,10 +287,10 @@ pub fn start_original_retained_composed(
 }
 
 ///|
-/// Observe the same opened Whole Model on its original composed Run. The
+/// Observe the same opened Model on its original composed Run. The
 /// constructor already validated the complete Source tuple before claiming
 /// the Read. This immutable comparison is safe inside the Journal cut.
-pub fn original_whole_model_journal_matches(
+pub fn original_composed_model_journal_matches(
   active : Execution,
   plan : @publication_host.ClientInferPlanGraph,
   compiled : @publication_host.ClientCompiledRun,
@@ -304,8 +304,15 @@ pub fn original_whole_model_journal_matches(
   active.plan is Some(original_plan) &&
   physical_equal(original_plan, plan) &&
   active.composed_sources is Some(sources) &&
-  @publication_host.client_infer_composed_whole_sources_original(
-    sources,
-    active.occurrence,
-  )
+  (if compiled.compilation is @publication_host.Effects(_) {
+    @publication_host.client_infer_composed_unkeyed_sources_original(
+      sources,
+      active.occurrence,
+    )
+  } else {
+    @publication_host.client_infer_composed_whole_sources_original(
+      sources,
+      active.occurrence,
+    )
+  })
 }

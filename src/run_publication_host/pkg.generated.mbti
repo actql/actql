@@ -1333,6 +1333,8 @@ pub fn client_infer_composed_sources_matches(ClientInferComposedSources, ClientI
 
 pub fn client_infer_composed_sources_needs_keyed_result(ClientInferComposedSources, ClientInferOccurrence) -> Bool
 
+pub fn client_infer_composed_unkeyed_sources_original(ClientInferComposedSources, ClientInferOccurrence) -> Bool
+
 pub fn client_infer_composed_whole_sources_match_run(ClientInferComposedSources, @physical_strategy_host.CapturedDAG, after_completion? : Bool) -> Bool
 
 pub fn client_infer_composed_whole_sources_original(ClientInferComposedSources, ClientInferOccurrence) -> Bool
