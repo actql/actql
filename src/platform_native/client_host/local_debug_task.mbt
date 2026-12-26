@@ -4,6 +4,7 @@
 struct NativeLocalDebugSession {
   wake : @async.Semaphore
   changed : @async.Semaphore
+  mut next_input : NativeDebugTask?
   mut parked : @host.ClientJournalDebugObservation?
   mut requested : @publication.RunEvidenceValue?
   mut stop_reason : NativeDebugTaskStop?
@@ -17,6 +18,7 @@ pub fn NativeLocalDebugSession::new() -> NativeLocalDebugSession {
     wake: @async.Semaphore::Semaphore(1, initial_value=0),
     changed: @async.Semaphore::Semaphore(1, initial_value=0),
     parked: None,
+    next_input: None,
     requested: None,
     stop_reason: None,
     stopped: false,
@@ -213,15 +215,18 @@ fn NativeDebugTask::transition(
 async fn NativeLocalDebugSession::wait_for_command(
   self : Self,
   observed : @host.ClientJournalDebugObservation,
+  driver : NativeDebugTask,
 ) -> @publication.RunEvidenceValue? noraise {
   guard !self.stopped &&
     observed.run.debug_park is Some(park) &&
     @values.timestamp_epoch_milliseconds(park.expires_at) is Some(expires) else {
     return None
   }
+  self.next_input = Some(driver)
   self.parked = Some(observed)
   self.changed.release()
   defer {
+    self.next_input = None
     self.parked = None
     self.requested = None
   }
@@ -265,7 +270,7 @@ async fn NativeLocalDebugStart::after_commit(self : Self) -> Bool noraise {
     self.requested.namespace_id,
     self.policy.scope,
     @publication.publication_contract_identity(parked.run.definition),
-    () => session.wait_for_command(parked),
+    () => session.wait_for_command(parked, driver),
     stop=Some(() => session.stop()),
   )
   if stopped {
@@ -305,4 +310,66 @@ async fn NativeLocalDebugStart::after_commit(self : Self) -> Bool noraise {
   }
   driver.stepping = stepping
   true
+}
+
+///|
+/// Borrow the paused controller only during its synchronous observation.
+/// A saved park alone cannot identify the producer of a live input.
+fn NativeLocalDebugSession::bind_sample_input(
+  self : Self,
+  observation : @host.ClientJournalDebugObservation,
+  selection : @publication.ClientRunSamplePortSelection,
+  revision : Int32,
+  at : String,
+  work : Int32,
+  current : () -> Bool,
+) -> Result[(Int32, Int32)?, @local.InstalledRelationSampleNextInputIssue] {
+  guard !self.finished &&
+    !self.stopped &&
+    self.requested is None &&
+    self.parked is Some(live) &&
+    self.next_input is Some(driver) &&
+    live.revision == observation.revision &&
+    live.run.debug_park == observation.run.debug_park &&
+    @host.client_request_identity_relation(
+      live.run.request,
+      observation.run.request,
+    ) ==
+    @host.SameRequest &&
+    observation.read_park(at, current) is Ok(Some((observed, park))) &&
+    observed == revision &&
+    park.task is Some(task) &&
+    task.start_revision == driver.start_revision &&
+    selection.read_coordinates()
+    is {
+      "stepId": String(step),
+      "inputOrdinal": Number(ordinal, ..),
+      "logicalMapCid": String(map),
+      ..
+    } &&
+    park.logical_map_cid == Some(map) &&
+    task.next_step_id == Some(step) else {
+    return Err(NextInputStalePause)
+  }
+  match
+    @local.installed_relation_sample_debug_next_input(
+      driver.profile,
+      driver.owner,
+      driver.run,
+      task.start_revision,
+      task.control_revision,
+      task.committed_generation,
+      step,
+      ordinal.to_int(),
+      work,
+    ) {
+    Ok(Some((producer, port, contract, generation, attempt))) => {
+      guard selection.bind_producer(producer, port, contract) else {
+        return Err(NextInputForeignOriginal)
+      }
+      Ok(Some((generation, attempt)))
+    }
+    Ok(None) => Ok(None)
+    Err(issue) => Err(issue)
+  }
 }

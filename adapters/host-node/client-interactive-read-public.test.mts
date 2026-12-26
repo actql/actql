@@ -711,6 +711,14 @@ for (const [reopening, name] of debugCases) test(name, async t => {
     assert(row[0].presence === 'present');
     return row[0].value;
   }), [1, 2]);
+  const input = next.ports.find(port => port.role === 'input' && port.carrier === 'relation');
+  assert(input);
+  const selector = {step: {by: 'id', step_id: next.step_id}, role: 'input', input_port_id: input.port_id} as const;
+  const nextRevision = paused.run_state.control_revision;
+  const borrowed = await run.sample(selector, {nextRevision});
+  assert(borrowed.state === 'available', JSON.stringify(borrowed));
+  assert.deepEqual(borrowed.data, sample.data);
+  assert.deepEqual(borrowed.capture, sample.capture);
   boundary = 'continue_original';
   const attached = await client.attach(run.ref);
   const finish = await attached.prepareResume({operationId: 'continue-original',
@@ -719,6 +727,7 @@ for (const [reopening, name] of debugCases) test(name, async t => {
   assert.equal((await attached.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
   assert.deepEqual(await attached.result('main').all(), [{n: 2}]);
   assert.equal(physicalStarts, 1);
+  await assert.rejects(attached.sample(selector, {nextRevision}), {code: 'ClientRunDebugEntryRevisionConflict'});
   const after = await attached.lookupControlOperation(accepted.receipt.operation_ref);
   assert.deepEqual(after, accepted);
   await drain(observation);

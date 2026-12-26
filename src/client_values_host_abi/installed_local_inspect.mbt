@@ -99,17 +99,7 @@ async fn inspect_installed_run(
           authority,
           selected,
           limits,
-          debug_session=original.debug_work.bind(work => {
-            let principal = match owner {
-              LocalStatus(_, _) => None
-              ConfiguredHttpsStatus(_, principal, _, _) => Some(principal)
-            }
-            if work.principal == principal {
-              Some(work.session)
-            } else {
-              None
-            }
-          }),
+          debug_session=owner.debug_session(),
           model_store~,
         )
         .map_err(issue => Adoption(issue))
@@ -134,4 +124,19 @@ async fn inspect_installed_run(
     .return_saved_read(read, reply)
     .map_err(installed_local_inspect_failure)
   })
+}
+
+///|
+fn InstalledPublicationStatusOwner::debug_session(
+  self : Self,
+) -> @installed_host.NativeLocalDebugSession? {
+  let (original, principal) = match self {
+    LocalStatus(lease, _) => (lease.original, None)
+    ConfiguredHttpsStatus(runtime, principal, _, _) =>
+      (runtime, Some(principal))
+  }
+  guard original.debug_work is Some(work) && work.principal == principal else {
+    return None
+  }
+  Some(work.session)
 }

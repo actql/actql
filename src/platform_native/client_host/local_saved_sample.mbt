@@ -28,23 +28,28 @@ pub fn NativeLocalJournalCapture::saved_sample_in_original_read(
   plan : NativeClientSavedRunPlan,
   selector : String,
   limits : (Int32, Int32, Int32),
-) -> Result[String, NativeLocalAdoptionIssue] {
+  next_revision : Int32?,
+  session : NativeLocalDebugSession?,
+) -> Result[
+  Result[String, @host.ClientCombinedDebugResumeIssue],
+  NativeLocalAdoptionIssue,
+] {
   let original = plan.original
   guard authority.belongs_to_original_run_read(self) &&
     authority.scope == original.scope else {
     return Err(CustodyLost)
   }
   let forbidden = "{\"state\":\"forbidden\"}"
-  guard authority.sample_read_allowed(self) else { return Ok(forbidden) }
+  guard authority.sample_read_allowed(self) else { return Ok(Ok(forbidden)) }
   let selection = match
-    @publication.select_client_run_sample_port(plan.view, selector, false) {
+    @publication.select_client_run_sample_port(
+      plan.view,
+      selector,
+      next_revision is Some(_),
+    ) {
     Err("ForeignClientRunSampleOutput") => return Err(CustodyLost)
-    Err(reason) => return Ok(sample_unavailable(reason))
+    Err(reason) => return Ok(Ok(sample_unavailable(reason)))
     Ok(value) => value
-  }
-  guard selection.read_coordinates()
-    is { "producer": { "outputPortId": String(port), .. }, .. } else {
-    return Err(CustodyLost)
   }
   let result = self.with_original_journal_queries((host, queries) => {
     let reads = queries.access()
@@ -54,6 +59,42 @@ pub fn NativeLocalJournalCapture::saved_sample_in_original_read(
         is Ok((submission, run)) else {
         return Err(CustodyLost)
       }
+      let observed : @host.ClientJournalDebugObservation = {
+        run: run.journal_encoding(None),
+        revision: run.revision,
+        intent: submission.intent,
+        state: None,
+      }
+      let occurrence = match next_revision {
+        None => None
+        Some(revision) => {
+          guard session is Some(live) &&
+            host.epoch.debug_observed_at(reads) is Ok(at) else {
+            return Ok(Err(@host.CombinedDebugResumeChanged))
+          }
+          match
+            live.bind_sample_input(
+              observed,
+              selection,
+              revision,
+              at,
+              limits.1,
+              () => authority.current_in_original_run_read(self),
+            ) {
+            Err(NextInputWorkLimit | NextInputCapacity(_)) =>
+              return Ok(Ok(sample_unavailable("capacity")))
+            Err(NextInputStalePause) =>
+              return Ok(Err(@host.CombinedDebugResumeChanged))
+            Err(NextInputForeignOriginal) => return Err(CustodyLost)
+            Ok(None) => return Ok(Ok(sample_unavailable("not_retained")))
+            Ok(Some(pair)) => Some(pair)
+          }
+        }
+      }
+      guard selection.read_coordinates()
+        is { "producer": { "outputPortId": String(port), .. }, .. } else {
+        return Err(CustodyLost)
+      }
       let key = @host.client_request_scope_cid(run.request)
       let keys = match journal.database.sample_port_keys(key, port) {
         Ok(found) => found
@@ -61,20 +102,16 @@ pub fn NativeLocalJournalCapture::saved_sample_in_original_read(
       }
       guard keys is [point] else {
         return Ok(
-          sample_unavailable(
-            if keys.is_empty() {
-              "not_retained"
-            } else {
-              "selection_required"
-            },
+          Ok(
+            sample_unavailable(
+              if keys.is_empty() {
+                "not_retained"
+              } else {
+                "selection_required"
+              },
+            ),
           ),
         )
-      }
-      let observed : @host.ClientJournalDebugObservation = {
-        run: run.journal_encoding(None),
-        revision: run.revision,
-        intent: submission.intent,
-        state: None,
       }
       guard journal.sample_start(observed, original.reference.original, reads)
         is Ok(start) else {
@@ -92,28 +129,40 @@ pub fn NativeLocalJournalCapture::saved_sample_in_original_read(
           Some(reads),
         ) {
         Ok(Some(row)) => row
-        Err(Physical(BodyTooLarge)) => return Ok(sample_unavailable("capacity"))
+        Err(Physical(BodyTooLarge)) =>
+          return Ok(Ok(sample_unavailable("capacity")))
         _ => return Err(CustodyLost)
       }
       let bytes = row.body.length()
       guard @local.result_read_row_cost(bytes, limits.1) is Some(cost) &&
         queries.fund_read_metadata(cost, cost) is Ok(_) else {
-        return Ok(sample_unavailable("capacity"))
+        return Ok(Ok(sample_unavailable("capacity")))
       }
       guard row.key == point &&
         host.epoch.debug_observed_at(reads) is Ok(at) &&
         @values.timestamp_epoch_milliseconds(at) is Some(now) &&
-        saved_sample_view(start, selection, key, row, now, limits, reads)
+        saved_sample_view(
+          start, selection, key, row, now, limits, reads, occurrence,
+        )
         is Some(reply) else {
         return Err(CustodyLost)
       }
-      Ok(reply)
+      if next_revision is Some(_) {
+        guard host.epoch.debug_observed_at(reads) is Ok(last) &&
+          observed.read_park(last, () => {
+            authority.current_in_original_run_read(self)
+          })
+          is Ok(Some(_)) else {
+          return Ok(Err(@host.CombinedDebugResumeChanged))
+        }
+      }
+      Ok(Ok(reply))
     })
   })
   if authority.sample_read_allowed(self) {
     result
   } else {
-    Ok(forbidden)
+    Ok(Ok(forbidden))
   }
 }
 
@@ -126,6 +175,7 @@ fn saved_sample_view(
   now : Int64,
   limits : (Int32, Int32, Int32),
   reads : NativeClientJournalReadAccess,
+  occurrence : (Int32, Int32)?,
 ) -> String? {
   let body = row.body
   let prefix = @host.CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES
@@ -233,6 +283,14 @@ fn saved_sample_view(
     field(emission, "relation_prefix_cid") ==
     Json::string("sha256:" + @sha.hex(body[offset:].to_owned())) else {
     return None
+  }
+  if occurrence is Some((generation, attempt)) {
+    guard field(source, "committed_generation") ==
+      Json::string(generation.to_string()) &&
+      field(field(source, "producer_occurrence"), "attempt_sequence") ==
+      Json::string(attempt.to_string()) else {
+      return Some(sample_unavailable("not_retained"))
+    }
   }
   guard field(capture, "max_items") is Number(max_items, ..) &&
     field(capture, "max_bytes") is String(bytes) else {

@@ -1,6 +1,8 @@
 ///|
 fn installed_local_plan_failure(issue : InstalledLocalRuntimeIssue) -> String {
   match issue {
+    Submission(DebugControl(CombinedDebugResumeChanged)) =>
+      "ClientRunDebugEntryRevisionConflict"
     Adoption(
       Journal(AuthorizationDenied | ForeignRun | ChangedIntent)
       | CustodyLost,
@@ -98,10 +100,13 @@ async fn plan_installed_run(
     guard parsed is Object(fields) && fields.get("selector") is Some(value) else {
       return Err("InvalidRunSampleRequest")
     }
-    if fields.get("nextRevision") is Some(_) {
-      return Ok("{\"state\":\"unavailable\",\"reason\":\"not_supported\"}")
+    let revision = match fields.get("nextRevision") {
+      None => None
+      Some(Number(n, ..)) if n >= 1 && n.to_int().to_double() == n =>
+        Some(n.to_int())
+      _ => return Err("InvalidRunSampleRequest")
     }
-    Some(value.stringify())
+    Some((value.stringify(), revision))
   } else {
     None
   }
@@ -115,10 +120,18 @@ async fn plan_installed_run(
       .map_err(issue => Adoption(issue))
       .bind(plan => plan.map_err(issue => SavedState(issue)))
       .bind(plan => {
-        if selector is Some(input) {
+        if selector is Some((input, revision)) {
           return journal
-            .saved_sample_in_original_read(authority, plan, input, limits)
+            .saved_sample_in_original_read(
+              authority,
+              plan,
+              input,
+              limits,
+              revision,
+              owner.debug_session(),
+            )
             .map_err(issue => Adoption(issue))
+            .bind(view => view.map_err(issue => Submission(DebugControl(issue))))
         }
         journal
         .saved_run_plan_reply_in_original_read(
