@@ -49,10 +49,6 @@
       "alias": "kintone_host"
     },
     {
-      "path": "actql/actql/connectors/notion/catalog",
-      "alias": "notion_catalog"
-    },
-    {
       "path": "actql/actql/connectors/calendar/catalog",
       "alias": "calendar_catalog"
     },
