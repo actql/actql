@@ -2,5 +2,8 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/run_publication_host" @publication_host,
-  "moonbitlang/core/encoding/utf8",
+  "actql/actql/platform_local/journal",
+  "actql/actql/platform_local/journal_memory",
+  "actql/actql/platform_native/sqlite",
+  "actql/actql/sqlite_journal_batch" @batch,
 }

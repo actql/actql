@@ -35,17 +35,7 @@ pub fn reopen_memory_journal(RetainedMemoryJournal) -> Result[MemoryJournal, Str
 // Types and methods
 pub struct MemoryJournal {
   events : Array[String]
-  mut transaction : Array[MemoryRecord]?
-  mut writable : Bool
-  mut lose_next_commit_reply : Bool
-  mut generation : Int32
-  mut header_generation : Int32?
   // private fields
-}
-
-pub struct MemoryRecord {
-  namespace_name : String
-  row : @run_publication_host.ClientJournalPhysicalRow
 }
 
 pub struct RetainedMemoryJournal {

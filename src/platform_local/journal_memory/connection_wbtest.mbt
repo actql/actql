@@ -1,0 +1,152 @@
+///|
+fn memory_backend(ack~ : () -> Bool = () => true) -> @journal.Backend {
+  @journal.Registry::new([registration(acknowledge_commit=ack)])
+  .unwrap()
+  .select({ control: "memory", run: "memory", })
+  .unwrap()
+}
+
+///|
+fn opened_memory() -> (
+  @journal.Registration,
+  @sqlite.NativeLocalJournalConnection,
+) {
+  let backend = registration()
+  let (connection, _) = (backend.connect)("original", Fresh, None).unwrap()
+  (connection.transaction_step)(BeginImmediate).result.unwrap()
+  (connection.catalog_initialize)().unwrap()
+  (connection.transaction_step)(Commit).result.unwrap()
+  (backend, connection)
+}
+
+///|
+test "memory adoption cannot initialize a missing or foreign original" {
+  let backend = memory_backend()
+  assert_true(backend.open("root", false, 65536L) is Err(NotFound))
+  assert_true(backend.reopen_for_adoption("root", 65536L) is Err(NotFound))
+  assert_true(
+    backend.open("root", true, 65536L, max_database_bytes=17L)
+    is Err(UnsupportedTarget),
+  )
+  let first = backend.open("root", true, 65536L).unwrap()
+  first.begin_immediate().unwrap()
+  first.initialize_local_journal_catalog().unwrap()
+  first.rollback().unwrap()
+  first.close_checked().unwrap()
+  assert_true(backend.open("root", true, 65536L) is Err(Collision))
+  assert_true(backend.open("root", false, 65536L) is Err(NotFound))
+  let (retry, fresh) = backend.reopen_for_adoption("root", 65536L).unwrap()
+  assert_true(fresh)
+  retry.begin_immediate().unwrap()
+  retry.initialize_local_journal_catalog().unwrap()
+  retry.commit_journal_write().unwrap()
+  retry.close_checked().unwrap()
+  let (existing, fresh) = backend.reopen_for_adoption("root", 65536L).unwrap()
+  assert_false(fresh)
+  existing.begin_deferred().unwrap()
+  assert_eq(existing.read_local_journal_catalog().unwrap(), 0L)
+  existing.commit().unwrap()
+  existing.close_checked().unwrap()
+  assert_true(memory_backend().open("root", false, 65536L) is Err(NotFound))
+}
+
+///|
+test "one memory Write owns changed rows and its reader retains the prior snapshot" {
+  let (backend, writer) = opened_memory()
+  let (reader, _) = (backend.connect)("original", Existing, None).unwrap()
+  let target : @host.ClientJournalPhysicalKey = {
+    namespace_name: "rows",
+    key: "shared",
+  }
+  (writer.transaction_step)(BeginImmediate).result.unwrap()
+  assert_eq(
+    (writer.mutate_record)(InsertRecord, target, b"old", 3L).unwrap(),
+    0L,
+  )
+  assert_true(
+    (reader.transaction_step)(BeginImmediate).result is Err({ cause: Busy, .. }),
+  )
+  (reader.transaction_step)(BeginDeferred).result.unwrap()
+  let before = (reader.data_version)().unwrap()
+  assert_true((reader.read_row)(ReadKey(target), 3L, false) is Ok(None))
+  assert_true(
+    (reader.mutate_record)(InsertRecord, target, b"bad", 3L) is Err(_),
+  )
+  (writer.transaction_step)(Commit).result.unwrap()
+  assert_true((reader.read_row)(ReadKey(target), 3L, false) is Ok(None))
+  assert_eq((reader.data_version)().unwrap(), before)
+  (reader.transaction_step)(Commit).result.unwrap()
+  (reader.transaction_step)(BeginDeferred).result.unwrap()
+  assert_true((reader.data_version)().unwrap() != before)
+  let row = (reader.read_row)(ReadKey(target), 3L, false).unwrap().unwrap()
+  assert_eq((row.revision, row.body), (0L, b"old"))
+  (reader.transaction_step)(Commit).result.unwrap()
+  (writer.transaction_step)(BeginImmediate).result.unwrap()
+  let original : @host.ClientJournalPhysicalExactRow = {
+    namespace_name: "rows",
+    row,
+  }
+  let change : @host.ClientJournalPhysicalExactReplacement = {
+    original,
+    body: b"new",
+    revision: 9L,
+  }
+  assert_true(
+    (writer.replace_exact_record)(
+      { ..change, original: { ..original, row: { ..row, body: b"bad", }, }, },
+      3L,
+    )
+    is Err(Collision),
+  )
+  (writer.replace_exact_record)(change, 3L).unwrap()
+  assert_true(
+    (writer.mutate_record)(ReplaceRecord(0L), target, b"bad", 3L)
+    is Err(Collision),
+  )
+  assert_true(
+    (writer.mutate_record)(RemoveRecord(9L), target, b"bad", 3L)
+    is Err(Collision),
+  )
+  assert_true((writer.close)() is Err(Busy))
+  (writer.transaction_step)(Rollback).result.unwrap()
+  assert_true((writer.match_exact_rows)([original]).unwrap())
+  (writer.close)().unwrap()
+  assert_true(
+    (writer.read_row)(ReadKey(target), 3L, false) is Err(DatabaseClosed),
+  )
+  (reader.close)().unwrap()
+}
+
+///|
+test "lost memory COMMIT fences the original and exposes only its stored successor" {
+  let commits = Ref(0)
+  let backend = memory_backend(ack=() => {
+    commits.val += 1
+    commits.val != 2
+  })
+  let db = backend.open("original", true, 65536L).unwrap()
+  let write = db.enter_store_operation(None).unwrap()
+  db.begin_immediate().unwrap()
+  db.initialize_local_journal_catalog().unwrap()
+  write.insert("ledger", "run/a", b"old").unwrap() |> ignore
+  db.commit_journal_write().unwrap()
+  db.begin_immediate().unwrap()
+  assert_eq(
+    write.compare_exchange("ledger", "run/a", 0L, b"applied").unwrap(),
+    1L,
+  )
+  assert_true(db.commit_journal_write() is Err({ outcome: CommitUnknown, .. }))
+  assert_true(db.transaction_fenced())
+  assert_true(db.begin_immediate() is Err(_))
+  db.close_checked().unwrap()
+  let reopened = backend.open("original", false, 65536L).unwrap()
+  reopened.begin_deferred().unwrap()
+  let saved = reopened.read_with_body_limit("ledger", "run/a", 7L).unwrap()
+  assert_eq((saved.revision, saved.body), (1L, b"applied"))
+  assert_true(
+    reopened.read_with_body_limit("ledger", "run/b", 7L) is Err(NotFound),
+  )
+  reopened.commit().unwrap()
+  reopened.close_checked().unwrap()
+  assert_eq(commits.val, 2)
+}

@@ -1,13 +1,10 @@
 ///|
-pub struct MemoryRecord {
-  namespace_name : String
-  row : @publication_host.ClientJournalPhysicalRow
-}
-
-///|
+/// Only test receipts and the connection stamp live here. The installed
+/// memory backend owns the records, transaction and acknowledgement.
 priv struct MemoryStore {
   identity : @publication_host.ClientJournalPhysicalDatabaseIdentity
-  mut rows : Array[MemoryRecord]
+  backend : @journal.Registration
+  lose_reply : Ref[Bool]
   mut committed_transactions : Int32
   mut writes : Int32
 }
@@ -15,15 +12,11 @@ priv struct MemoryStore {
 ///|
 pub struct MemoryJournal {
   priv store : MemoryStore
+  priv physical : @sqlite.NativeLocalJournalConnection
   priv connection : @publication_host.ClientJournalPhysicalConnection
   events : Array[String]
-  priv mut closed : Bool
-  mut transaction : Array[MemoryRecord]?
-  mut writable : Bool
-  mut lose_next_commit_reply : Bool
-  mut generation : Int32
-  mut header_generation : Int32?
   priv mut read_started : Bool
+  priv mut header_current : Bool
 }
 
 ///|
@@ -32,20 +25,19 @@ pub struct RetainedMemoryJournal {
 }
 
 ///|
-fn open_memory_connection(store : MemoryStore) -> MemoryJournal {
+fn open_memory_connection(
+  store : MemoryStore,
+  physical : @sqlite.NativeLocalJournalConnection,
+) -> MemoryJournal {
   {
     store,
+    physical,
     connection: @publication_host.bind_client_journal_physical_connection(
       store.identity,
     ),
     events: [],
-    closed: false,
-    transaction: None,
-    writable: false,
-    lose_next_commit_reply: false,
-    generation: 0,
-    header_generation: None,
     read_started: false,
+    header_current: false,
   }
 }
 
@@ -53,40 +45,83 @@ fn open_memory_connection(store : MemoryStore) -> MemoryJournal {
 let last_memory_store_inode : Ref[UInt64] = Ref(0UL)
 
 ///|
-fn open_memory_journal(rows : Array[MemoryRecord]) -> MemoryJournal {
+fn open_memory_journal(
+  rows : Array[@publication_host.ClientJournalPhysicalExactRow],
+) -> MemoryJournal {
   last_memory_store_inode.val += 1UL
-  open_memory_connection({
-    identity: { device: 1UL, inode: last_memory_store_inode.val, },
-    rows,
-    committed_transactions: 0,
-    writes: 0,
+  let lose_reply = Ref(false)
+  let backend = @journal_memory.registration(acknowledge_commit=() => {
+    let lost = lose_reply.val
+    lose_reply.val = false
+    !lost
   })
+  let (physical, _) = (backend.connect)("s7", Fresh, None).unwrap()
+  (physical.transaction_step)(BeginImmediate).result.unwrap()
+  (physical.catalog_initialize)().unwrap()
+  for entry in rows {
+    let { namespace_name, row, } = entry
+    let limit = row.body.length().to_int64()
+    (physical.mutate_record)(
+      InsertRecord,
+      { namespace_name, key: row.key, },
+      row.body,
+      limit,
+    ).unwrap()
+    |> ignore
+    if row.revision > 0L {
+      (physical.replace_exact_record)(
+        {
+          original: { namespace_name, row: { ..row, revision: 0L, }, },
+          revision: row.revision,
+          body: row.body,
+        },
+        limit,
+      ).unwrap()
+    }
+  }
+  (physical.transaction_step)(Commit).result.unwrap()
+  open_memory_connection(
+    {
+      identity: { device: 1UL, inode: last_memory_store_inode.val, },
+      backend,
+      lose_reply,
+      committed_transactions: 0,
+      writes: 0,
+    },
+    physical,
+  )
+}
+
+///|
+fn memory_issue(issue : @sqlite.NativeSqliteIssue) -> String {
+  match issue {
+    DatabaseClosed => "memory journal is closed"
+    Busy => "memory journal still has an active transaction"
+    Collision => "changed memory original"
+    Physical(reason) => reason
+    _ => "memory journal unavailable"
+  }
 }
 
 ///|
 pub fn close_memory_journal(
   memory : MemoryJournal,
 ) -> Result[RetainedMemoryJournal, String] {
-  if memory.closed {
-    return Err("memory journal is closed")
-  }
-  if memory.transaction is Some(_) {
-    return Err("memory journal still has an active transaction")
-  }
-  memory.closed = true
-  memory.header_generation = None
-  Ok({ store: Some(memory.store), })
+  (memory.physical.close)()
+  .map_err(memory_issue)
+  .map(_ => {
+    memory.header_current = false
+    { store: Some(memory.store), }
+  })
 }
 
 ///|
 pub fn lose_memory_commit_ack(memory : MemoryJournal) -> Result[Unit, String] {
-  if memory.closed ||
-    !memory.writable ||
-    memory.transaction is None ||
-    memory.lose_next_commit_reply {
+  guard (memory.physical.write_active)() is Ok(true) &&
+    !memory.store.lose_reply.val else {
     return Err("expected an unarmed active write")
   }
-  memory.lose_next_commit_reply = true
+  memory.store.lose_reply.val = true
   Ok(())
 }
 
@@ -97,8 +132,12 @@ pub fn reopen_memory_journal(
   guard retained.store is Some(store) else {
     return Err("retained memory journal was already reopened")
   }
-  retained.store = None
-  Ok(open_memory_connection(store))
+  (store.backend.connect)("s7", Existing, None)
+  .map_err(memory_issue)
+  .map(pair => {
+    retained.store = None
+    open_memory_connection(store, pair.0)
+  })
 }
 
 ///|
@@ -111,48 +150,6 @@ fn w0_original_memory(namespace_name : String, key : String) -> MemoryJournal {
     },
     { namespace_name, row: { key: "!", revision: 0L, body: b"earlier", }, },
   ])
-}
-
-///|
-fn memory_lookup(
-  memory : MemoryJournal,
-  target : @publication_host.ClientJournalPhysicalReadTarget,
-) -> @publication_host.ClientJournalPhysicalRow? {
-  let mut found : @publication_host.ClientJournalPhysicalRow? = None
-  for entry in memory.transaction.unwrap_or(memory.store.rows) {
-    match target {
-      @publication_host.ReadKey(key) =>
-        if entry.namespace_name == key.namespace_name &&
-          entry.row.key == key.key {
-          return Some(entry.row)
-        }
-      @publication_host.ReadAfter(key) =>
-        if entry.namespace_name == key.namespace_name &&
-          @utf8.encode(entry.row.key).lexical_compare(@utf8.encode(key.key)) > 0 {
-          let earlier = match found {
-            None => true
-            Some(row) =>
-              @utf8.encode(entry.row.key).lexical_compare(@utf8.encode(row.key)) <
-              0
-          }
-          if earlier {
-            found = Some(entry.row)
-          }
-        }
-    }
-  }
-  found
-}
-
-///|
-fn physical_header(
-  row : @publication_host.ClientJournalPhysicalRow,
-) -> @publication_host.ClientJournalPhysicalHeader {
-  {
-    key: row.key,
-    revision: row.revision,
-    body_bytes: row.body.length().to_int64(),
-  }
 }
 
 ///|
@@ -169,59 +166,60 @@ pub fn funded_memory_port() -> @publication_host.ClientJournalPhysicalPort[
   {
     read_row: (_, _) => forbidden_memory_operation(),
     observe_read_stamp: memory => {
-      if memory.closed ||
-        memory.transaction is None ||
-        memory.writable ||
-        memory.read_started {
+      guard (memory.physical.transaction_active)() is Ok(true) &&
+        (memory.physical.write_active)() is Ok(false) &&
+        !memory.read_started else {
         return Err("read stamp requires the first access of an active read")
       }
       memory.read_started = true
-      // The retained handle excludes other writers. The physical mark stays
-      // fixed and Common handles invalidation after this connection's writes.
-      match memory.connection.observe_read_stamp(memory.store.identity, 1U) {
-        Some(mark) => Ok(mark)
-        None => Err("foreign memory store")
-      }
+      (memory.physical.data_version)()
+      .map_err(memory_issue)
+      .bind(version => {
+        match
+          memory.connection.observe_read_stamp(memory.store.identity, version) {
+          Some(mark) => Ok(mark)
+          None => Err("foreign memory store")
+        }
+      })
     },
     observe_header: (memory, target) => {
-      if memory.closed {
-        return Err("memory journal is closed")
-      }
-      guard memory.transaction is Some(_) else {
-        return Err("read transaction required")
+      match (memory.physical.transaction_active)() {
+        Err(issue) => return Err(memory_issue(issue))
+        Ok(false) => return Err("read transaction required")
+        Ok(true) => ()
       }
       memory.read_started = true
       memory.events.push("header")
-      let row = memory_lookup(memory, target)
-      memory.header_generation = if row is Some(_) {
-        Some(memory.generation)
-      } else {
-        None
-      }
-      Ok(row.map(physical_header))
+      (memory.physical.observe_header)(target)
+      .map_err(memory_issue)
+      .map(observed => {
+        memory.header_current = observed is Some(_)
+        observed
+      })
     },
     read_exact_body: (memory, target, observed) => {
-      if memory.closed {
-        return Err("memory journal is closed")
+      match (memory.physical.transaction_active)() {
+        Err(issue) => return Err(memory_issue(issue))
+        Ok(active) if !active || !memory.header_current =>
+          return Err("expired read scope")
+        Ok(_) => ()
       }
       memory.events.push("check original")
-      if memory.transaction is None ||
-        memory.header_generation != Some(memory.generation) {
-        Err("expired read scope")
-      } else {
-        match memory_lookup(memory, target) {
-          Some(row) if physical_header(row) == observed => {
-            memory.events.push("body")
-            Ok(row)
-          }
-          _ => Err("changed physical header")
-        }
-      }
+      (memory.physical.read_exact_body)(target, observed)
+      .map_err(memory_issue)
+      .map(row => {
+        memory.events.push("body")
+        row
+      })
     },
     read_body_batch: None,
     match_exact_rows: None,
-    insert: memory_insert,
-    compare_exchange: memory_compare_exchange,
+    insert: (memory, key, body) => {
+      memory_mutate(memory, key, None, body).map_err(memory_issue)
+    },
+    compare_exchange: (memory, key, revision, body) => {
+      memory_mutate(memory, key, Some(revision), body).map_err(memory_issue)
+    },
     remove_exact: (_, _, _, _) => forbidden_memory_operation(),
     capacity_usage: (_, _) => forbidden_memory_operation(),
     read_capacity: (_, _) => forbidden_memory_operation(),
@@ -245,118 +243,57 @@ fn memory_transaction_step(
   memory : MemoryJournal,
   step : @publication_host.ClientJournalPhysicalTransactionStep,
 ) -> @publication_host.ClientJournalPhysicalTransactionObservation[String] {
-  if memory.closed {
-    return {
-      result: Err({
-        reply: @publication_host.StepNotIssued,
-        cause: "memory journal is closed",
-      }),
-      state: Some(Ok(@publication_host.NoActiveTransaction)),
-    }
+  let writer = (memory.physical.write_active)() is Ok(true)
+  let observed = (memory.physical.transaction_step)(step)
+  memory.header_current = false
+  if (step is BeginDeferred || step is BeginImmediate) &&
+    observed.result is Ok(_) {
+    memory.read_started = false
   }
-  let pending = memory.transaction
-  let result : Result[
-    Unit,
-    @publication_host.ClientJournalPhysicalTransactionFailure[String],
-  ] = match (step, pending) {
-    (BeginDeferred | BeginImmediate, None) => {
-      memory.transaction = Some(memory.store.rows.copy())
-      memory.writable = step == @publication_host.BeginImmediate
-      memory.read_started = false
-      Ok(())
-    }
-    (Commit | Rollback, Some(rows)) => {
-      memory.transaction = None
-      let write_commit = step == @publication_host.Commit && memory.writable
-      memory.writable = false
-      if write_commit {
-        memory.store.rows = rows
-        memory.store.committed_transactions += 1
-      }
-      if write_commit && memory.lose_next_commit_reply {
-        memory.lose_next_commit_reply = false
-        Err({
-          reply: @publication_host.StepReplyLost,
-          cause: "lost commit reply",
-        })
-      } else {
-        Ok(())
-      }
-    }
-    _ =>
-      Err({
-        reply: @publication_host.StepNotIssued,
-        cause: "wrong transaction phase",
-      })
+  if writer &&
+    step is Commit &&
+    (
+      observed.result is Ok(_) ||
+      observed.result is Err({ reply: StepReplyLost, .. })
+    ) {
+    memory.store.committed_transactions += 1
   }
-  memory.generation += 1
+  if step is Rollback && observed.result is Ok(_) {
+    memory.store.lose_reply.val = false
+  }
   {
-    result,
-    state: Some(
-      Ok(
-        if memory.transaction is Some(_) {
-          @publication_host.ActiveTransaction
-        } else {
-          @publication_host.NoActiveTransaction
-        },
-      ),
-    ),
+    result: observed.result.map_err(failure => {
+      reply: failure.reply,
+      cause: memory_issue(failure.cause),
+    }),
+    state: observed.state.map(value => value.map_err(memory_issue)),
   }
 }
 
 ///|
-fn memory_insert(
+fn memory_mutate(
   memory : MemoryJournal,
   target : @publication_host.ClientJournalPhysicalKey,
+  revision : Int64?,
   body : Bytes,
-) -> Result[Int64, String] {
-  if memory.closed {
-    return Err("memory journal is closed")
+) -> Result[Int64, @sqlite.NativeSqliteIssue] {
+  guard (memory.physical.write_active)() is Ok(true) else {
+    return Err(Physical("write transaction required"))
   }
-  guard memory.writable && memory.transaction is Some(rows) else {
-    return Err("write transaction required")
+  let mutation : @batch.RecordMutation = match revision {
+    None => InsertRecord
+    Some(value) => ReplaceRecord(value)
   }
-  guard memory_lookup(memory, @publication_host.ReadKey(target)) is None else {
-    return Err("existing memory row")
-  }
-  rows.push({
-    namespace_name: target.namespace_name,
-    row: { key: target.key, revision: 0L, body, },
+  (memory.physical.mutate_record)(
+    mutation,
+    target,
+    body,
+    body.length().to_int64(),
+  ).map(next => {
+    memory.store.writes += 1
+    memory.header_current = false
+    next
   })
-  memory.store.writes += 1
-  memory.generation += 1
-  Ok(0L)
-}
-
-///|
-fn memory_compare_exchange(
-  memory : MemoryJournal,
-  target : @publication_host.ClientJournalPhysicalKey,
-  revision : Int64,
-  body : Bytes,
-) -> Result[Int64, String] {
-  if memory.closed {
-    return Err("memory journal is closed")
-  }
-  guard memory.writable && memory.transaction is Some(rows) else {
-    return Err("write transaction required")
-  }
-  for index, entry in rows {
-    if entry.namespace_name == target.namespace_name &&
-      entry.row.key == target.key {
-      guard entry.row.revision == revision && revision < 9223372036854775807L else {
-        return Err("changed memory row")
-      }
-      rows[index] = {
-        ..entry,
-        row: { ..entry.row, revision: revision + 1L, body, },
-      }
-      memory.store.writes += 1
-      memory.generation += 1
-      return Ok(revision + 1L)
-    }
-  }
-  Err("missing memory row")
 }
 
 ///|

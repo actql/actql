@@ -100,19 +100,20 @@ test "S7 memory admits one original read stamp and does not reuse it after reope
 
 ///|
 test "S7 corpus memory next uses UTF-8 key order inside the original namespace" {
-  let memory = w0_original_memory("content", "unused")
-  memory.store.rows.push({
-    namespace_name: "binary",
-    row: { key: "\u{10000}", revision: 0L, body: b"later", },
-  })
-  memory.store.rows.push({
-    namespace_name: "foreign",
-    row: { key: "b", revision: 1L, body: b"foreign", },
-  })
-  memory.store.rows.push({
-    namespace_name: "binary",
-    row: { key: "\u{E000}", revision: 9007199254740993L, body: b"next", },
-  })
+  let memory = open_memory_journal([
+    {
+      namespace_name: "binary",
+      row: { key: "\u{10000}", revision: 0L, body: b"later", },
+    },
+    {
+      namespace_name: "foreign",
+      row: { key: "b", revision: 1L, body: b"foreign", },
+    },
+    {
+      namespace_name: "binary",
+      row: { key: "\u{E000}", revision: 9007199254740993L, body: b"next", },
+    },
+  ])
   let target : @publication_host.ClientJournalPhysicalReadTarget = @publication_host.ReadAfter({
       namespace_name: "binary",
       key: "!",

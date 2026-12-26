@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/platform_local/journal_memory"
+
+import {
+  "actql/actql/platform_local/journal",
+}
+
+// Values
+pub fn registration(acknowledge_commit? : () -> Bool) -> @journal.Registration
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -10,3 +10,8 @@ import {
   "actql/actql/capacity_arithmetic" @arithmetic,
   "moonbitlang/core/encoding/utf8",
 }
+
+#cfg(target="js")
+import {
+  "actql/actql/platform_local/journal_memory",
+} for "wbtest"

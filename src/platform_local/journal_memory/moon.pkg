@@ -1,0 +1,13 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/platform_local/journal",
+  "actql/actql/platform_native/sqlite",
+  "actql/actql/sqlite_journal_batch" @batch,
+  "actql/actql/run_publication_host" @host,
+  "actql/actql/capacity_arithmetic" @arithmetic,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/immut/hashmap",
+  "moonbitlang/core/immut/sorted_map",
+  "moonbitlang/core/json",
+}

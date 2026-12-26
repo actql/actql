@@ -13,57 +13,45 @@ fn stage_memory_journal_plan(
   memory : MemoryJournal,
   plan : @publication_host.ClientJournalPhysicalWritePlan,
 ) -> Result[Unit, String] {
-  guard !memory.closed && memory.writable && memory.transaction is Some(rows) else {
+  let physical = memory.physical
+  guard (physical.write_active)() is Ok(true) else {
     return Err("write transaction required")
   }
-  let matches = (expected : @publication_host.ClientJournalPhysicalExactRow) => {
-    let target : @publication_host.ClientJournalPhysicalKey = {
-      namespace_name: expected.namespace_name,
-      key: expected.row.key,
-    }
-    memory_lookup(memory, @publication_host.ReadKey(target)) is Some(actual) &&
-    actual.revision == expected.row.revision &&
-    actual.body == expected.row.body
-  }
-  let conflict = "changed memory original"
-  plan.stage(
-    guards => if guards.all(matches) { Ok(()) } else { Err(conflict) },
-    replacement => {
-      let { original, revision, body, } = replacement
-      for index, entry in rows {
-        if entry.namespace_name == original.namespace_name &&
-          entry.row.key == original.row.key &&
-          entry.row.revision == original.row.revision &&
-          entry.row.body == original.row.body {
-          rows[index] = { ..entry, row: { ..entry.row, revision, body, }, }
-          memory.store.writes += 1
-          memory.generation += 1
-          return Ok(())
+  plan
+  .stage(
+    guards => {
+      (physical.match_exact_rows)(guards).bind(same => {
+        if same {
+          Ok(())
+        } else {
+          Err(Collision)
         }
-      }
-      Err(conflict)
+      })
+    },
+    change => {
+      (physical.replace_exact_record)(change, change.body.length().to_int64()).map(_ => {
+          memory.store.writes += 1
+          memory.header_current = false
+        },
+      )
     },
     mutation => {
-      let observed = memory_lookup(
-        memory,
-        @publication_host.ReadKey(mutation.target),
-      )
-      match (mutation.expected_revision, observed) {
-        (None, None) =>
-          memory_insert(memory, mutation.target, mutation.body).map(_ => true)
-        (Some(revision), Some(row)) if row.revision == revision =>
-          memory_compare_exchange(
-            memory,
-            mutation.target,
-            revision,
-            mutation.body,
-          ).map(_ => true)
-        _ => Ok(false)
+      match
+        memory_mutate(
+          memory,
+          mutation.target,
+          mutation.expected_revision,
+          mutation.body,
+        ) {
+        Ok(_) => Ok(true)
+        Err(Collision) => Ok(false)
+        Err(value) => Err(value)
       }
     },
-    original => Ok(matches(original)),
-    conflict,
+    original => (physical.match_exact_rows)([original]),
+    @sqlite.Collision,
   )
+  .map_err(memory_issue)
 }
 
 ///|
@@ -122,14 +110,17 @@ test "S7 memory recovers original compat-13 Preparing after commit reply loss wi
     ],
     exact_replacement: None,
   }).unwrap()
-  memory.lose_next_commit_reply = true
+  lose_memory_commit_ack(memory).unwrap()
   assert_true(
     memory_step_disposition(memory, port, Commit)
     is TransactionRequiresReconciliation,
   )
-  assert_true(memory.transaction is None)
+  assert_true((memory.physical.transaction_active)() is Ok(false))
   assert_eq(
-    (memory_write_counts(memory), memory.store.rows.length()),
+    (
+      memory_write_counts(memory),
+      (memory.physical.database_usage)().unwrap().record_count.to_int(),
+    ),
     ((1, 3), 3),
   )
 
@@ -164,7 +155,10 @@ test "S7 memory recovers original compat-13 Preparing after commit reply loss wi
     memory_step_disposition(memory, port, Commit) is TransactionAcknowledged,
   )
   assert_eq(
-    (memory_write_counts(memory), memory.store.rows.length()),
+    (
+      memory_write_counts(memory),
+      (memory.physical.database_usage)().unwrap().record_count.to_int(),
+    ),
     ((1, 3), 3),
   )
 }
@@ -208,7 +202,10 @@ test "S7 memory rolls back staged CAS and refuses a write through a read scope" 
     memory_step_disposition(memory, port, Commit) is TransactionAcknowledged,
   )
   assert_eq(
-    (memory_write_counts(memory), memory.store.rows.length()),
+    (
+      memory_write_counts(memory),
+      (memory.physical.database_usage)().unwrap().record_count.to_int(),
+    ),
     ((0, 1), 2),
   )
 }
