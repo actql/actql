@@ -1978,6 +1978,23 @@ test "Native observation Store return permits a fresh Read of the same Journal" 
   let host = capture.original_host().unwrap()
   let bridge = fixture.operation.sqlite_original().unwrap()
   assert_true(host.database.matches_original_store_operation(bridge))
+  let refused_idle = capture
+    .with_original_read(_ => {
+      capture.with_original_journal_queries((_, queries) => {
+        let store = fixture.store
+        let refused_idle = store.retained_data_current()
+          is Err(Database(@sqlite.Busy))
+        let entry = queries.publication_read
+        entry
+        .retained_data_current(store)
+        .bind(_ => entry.with_read(store, read => read.retained_data_current()))
+        .map(_ => refused_idle)
+        .map_err(issue => Journal(PublicationObservation(issue)))
+      })
+    })
+    .unwrap()
+    .unwrap()
+  assert_true(refused_idle)
   assert_true(fixture.store.close().unwrap())
   fixture.operation.return_captured_observation_store().unwrap()
   assert_false(host.database.matches_original_store_operation(bridge))

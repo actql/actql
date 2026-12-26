@@ -778,6 +778,105 @@ fn check_borrowed_destination_reader_return(
 }
 
 ///|
+#cfg(target="js")
+test "an Effect Preview and its Checkpoint are confirmed in the same Store Read" {
+  let (top, parent, root_primitives, _) = borrowed_publication_test_root()
+  let name = "preview-custody"
+  parent.create_directory(name).unwrap() |> ignore
+  let root = parent.open_child(name).unwrap()
+  let path = top + "/" + name
+  let results = root.create_directory("preview-results").unwrap()
+  let journal_name = @host.client_local_journal_database_filename()
+  let generation = root
+    .create_writer("preview-journal-stage", 0L)
+    .unwrap()
+    .seal(journal_name)
+    .unwrap()
+  let database = @local_journal.open_host_journal(
+    path + "/" + journal_name,
+    true,
+    65536L,
+  ).unwrap()
+  initialize_test_pinned_journal_catalog(database)
+  let authority = "sha256:" + "c".repeat(64)
+  let store = @publication_store.open_original_local_store_with_custody(
+    CombinedJournal(
+      (
+        database,
+        root,
+        { device: generation.device, inode: generation.inode, },
+        @host.ClientPublicationClockConfirmation::new(),
+      ),
+    ),
+    None,
+    path + "/preview-results",
+    authority,
+    65536L,
+    8L,
+    65536L,
+    root_ownership=Some(results),
+    root_primitives?,
+  ).unwrap()
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  let key = Bytes::make(32, 17)
+  let wire = native_application_projection_template()
+  let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"
+  let identity = @publication.admit_effect_preview_identity(
+    wire,
+    "sha256:" + "b".repeat(64),
+    authoring,
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let (_, _, _, definition) = journal_test_run("preview-request", "preview-run")
+  let original = checkpoint_test_artifact(definition)
+  let continuation = "{\"state\":\"original\"}"
+  let artifact = @checkpoint.seal_checkpoint(
+    {
+      ..original.checkpoint,
+      continuation_state_cid: "sha256:" + @sha.hex(@utf8.encode(continuation)),
+      required_artifact_cid: @publication.effect_preview_semantic_identity(
+        identity,
+      ),
+    },
+    native_checkpoint_limits(),
+  ).unwrap()
+  let preview = store
+    .prepare_effect_preview_custody(
+      identity, wire, authoring, authority, crypto, key, 20000, 512, 32,
+    )
+    .unwrap()
+  preview.persist().unwrap()
+  let checkpoint = store
+    .prepare_effect_checkpoint_custody(
+      artifact, continuation, authority, crypto, key,
+    )
+    .unwrap()
+  checkpoint.persist().unwrap()
+  let before = store.capacity_usage().unwrap()
+  let (confirmed, confirmed_identity, confirmed_wire) = store
+    .with_publication_read(read => {
+      read.confirm_effect_preview_custody(checkpoint, preview)
+    })
+    .unwrap()
+  assert_eq(confirmed.artifact.wire, artifact.wire)
+  assert_eq(
+    @publication.effect_preview_semantic_identity(confirmed_identity),
+    @publication.effect_preview_semantic_identity(identity),
+  )
+  assert_eq(confirmed_wire, wire)
+  let after = store.capacity_usage().unwrap()
+  assert_eq(after.reserved_bytes, before.reserved_bytes)
+  assert_eq(after.reserved_objects, before.reserved_objects)
+  assert_true(store.close(recover_private_results=false).unwrap())
+  database.close_checked().unwrap()
+  root.close().unwrap()
+  parent.close().unwrap()
+  crypto.close_checked().unwrap()
+}
+
+///|
 #cfg(target="native")
 test "combined Journal commits captured Model Source occurrences for cold read" {
   let (top, parent, _, _) = borrowed_publication_test_root()

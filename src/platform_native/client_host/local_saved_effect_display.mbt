@@ -273,7 +273,8 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
     let current = () => {
       owner_current() &&
       physical_equal(first.journal, host.journal) &&
-      saved._retained_store.retained_data_current() is Ok(_) &&
+      operations.publication_read.retained_data_current(saved._retained_store)
+      is Ok(_) &&
       capture.operation_scope(host, material, principal, connection)
       is Ok(scope) &&
       scope == @host.client_request_authority_scope_cid(first.request) &&
@@ -294,11 +295,10 @@ pub fn NativeLocalEffectReview::display_preview_in_original_read(
     if !current() {
       return Err(Journal(AuthorizationDenied))
     }
-    let (persisted, _) = match checkpoint.confirm() {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(PublicationObservation(issue)))
-    }
-    let (identity, wire) = match preview.confirm() {
+    let (persisted, identity, wire) = match
+      operations.publication_read.with_read(saved._retained_store, read => {
+        read.confirm_effect_preview_custody(checkpoint, preview)
+      }) {
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
     }

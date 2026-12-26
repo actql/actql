@@ -73,6 +73,18 @@ pub fn EffectCaptureCustody::same_binding(
 type EffectPreviewCustody
 
 ///|
+pub fn NativePublicationRead::confirm_effect_preview_custody(
+  _self : Self,
+  _checkpoint : EffectCheckpointCustody,
+  _preview : EffectPreviewCustody,
+) -> Result[
+  (@checkpoint.PersistedCheckpoint, @publication.EffectPreviewIdentity, String),
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
 type EffectPreviewReadExtent
 
 ///|

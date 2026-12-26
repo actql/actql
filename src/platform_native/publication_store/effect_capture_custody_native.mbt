@@ -1483,6 +1483,30 @@ fn EffectCheckpointCustody::confirm_in_scope(
 }
 
 ///|
+/// Confirm the saved Checkpoint and Preview on the caller's existing Read.
+pub fn NativePublicationRead::confirm_effect_preview_custody(
+  self : Self,
+  checkpoint : EffectCheckpointCustody,
+  preview : EffectPreviewCustody,
+) -> Result[
+  (@checkpoint.PersistedCheckpoint, @publication.EffectPreviewIdentity, String),
+  NativePublicationStoreIssue,
+] {
+  guard self.live &&
+    physical_equal(self.store, checkpoint.checkpoint.store) &&
+    physical_equal(self.store, preview.private_custody.store) else {
+    return Err(InvalidConfiguration)
+  }
+  checkpoint
+  .confirm_in_scope(self.rows)
+  .bind(confirmed => {
+    preview
+    .confirm_in_scope(self.rows)
+    .map(projection => (confirmed.0, projection.0, projection.1))
+  })
+}
+
+///|
 fn EffectCheckpointCustody::confirm_checkpoint_in_scope(
   self : EffectCheckpointCustody,
   store_read : @sqlite.NativeStoreRead,
