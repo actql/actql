@@ -60,8 +60,12 @@ pub fn generated_completion_preparation(
     contracts: generated.contracts,
     sequence: generated.sequence,
     retained_ids: generated.retained_ids,
-    selected_step: match generated.selected_steps {
-      Some([step]) => Some(step)
+    selected_step: match
+      (generated.selected_steps, generated.selected_prefix_end) {
+      (Some([step]), _) => Some(step)
+      // A singleton prefix completes its one node with that node's inputs.
+      // The enclosing pipeline may also declare inputs for later operations.
+      (None, Some(0)) => Some(0)
       _ => None
     },
     selected_terminal_step: match generated.selected_steps {

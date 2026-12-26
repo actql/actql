@@ -17,6 +17,7 @@ fn bounded_join_fixture(
   left_current~ : (() -> Bool)? = None,
   right_current~ : (() -> Bool)? = None,
   supplied_right~ : Bool = false,
+  prefix_with_later_input~ : Bool = false,
   join_keys~ : String = "[{\"left\":\"id\",\"right\":\"id\"}]",
 ) -> (@bounded.Control, BoundedJoinExecution, Array[ProducerRead]) raise {
   let schema = "{\"id\":{\"type\":\"" +
@@ -63,16 +64,24 @@ fn bounded_join_fixture(
     projection +
     options +
     "}}]"
+  let inputs = [
+    ("l", @pipeline.ProducedInput(producer(left_owner))),
+    ("r", @pipeline.ProducedInput(producer(right_owner))),
+  ]
+  let program = if prefix_with_later_input {
+    inputs.push(("later", @pipeline.ProducedInput(producer(right_owner))))
+    pipeline_wire.unsafe_substring(start=0, end=pipeline_wire.length() - 1) +
+    ",{\"from\":\"later\",\"select\":[\"id\"]}]"
+  } else {
+    pipeline_wire
+  }
   let checked = @pipeline.check_with_evidence(
     input_cursor(
-      pipeline_wire
+      program
       .replace_all(old="\"id\"", new="\"" + key_name + "\"")
       .replace_all(old="left.id", new="left." + key_name),
     ),
-    [
-      ("l", @pipeline.ProducedInput(producer(left_owner))),
-      ("r", @pipeline.ProducedInput(producer(right_owner))),
-    ],
+    inputs,
     None,
     None,
     {
@@ -99,10 +108,19 @@ fn bounded_join_fixture(
     registered_relation_contracts(),
     prepared_sequence(receiver),
     [],
-    ["join_0"],
+    [if prefix_with_later_input { "select_1" } else { "join_0" }],
     100000,
     10000,
   ).unwrap()
+  let generated = if prefix_with_later_input {
+    assert_eq(
+      @lower.preparation_input_count(@lower.bound_preparation(receiver)),
+      3,
+    )
+    select_generated_sequence_prefix(generated, 0).unwrap()
+  } else {
+    generated
+  }
   let generated = match reserve {
     Some(reserve) =>
       bind_generated_workspace_growth(
@@ -183,6 +201,18 @@ fn finish_bounded_join_test(
     }
   }
   fail("join did not terminate within its finite fixture bound")
+}
+
+///|
+test "a singleton Join prefix borrows only its two original ports" {
+  let (_, execution, _) = bounded_join_fixture(prefix_with_later_input=true)
+  let output = finish_bounded_join_test(execution).unwrap()
+  assert_eq(completed_row_count(output), 1)
+  let row = Array::makei(3, column => completed_cell(output, 0, column).unwrap())
+  assert_true(
+    join_numeric_rows_equal([row], [[Number(1), Number(10), Number(20)]]),
+  )
+  assert_true(cleanup_bounded_join(execution).unwrap())
 }
 
 ///|
