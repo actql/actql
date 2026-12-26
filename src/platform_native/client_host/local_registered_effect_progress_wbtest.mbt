@@ -181,13 +181,15 @@ test "registered journal distinguishes a saved HTTP response from unresolved sen
       assert_eq(response.body, expected.body)
       // The retained bytes still need a typed receipt before the registered
       // frontier can advance this original member.
-      let pending = registered_http_set_frontier([
-        {
-          effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
-          policy: HaltMember,
-          rows: [ItemSending],
-        },
-      ]).unwrap()
+      let pending = registered_http_set_progress([
+          {
+            effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+            policy: HaltMember,
+            rows: [ItemSending],
+          },
+        ])
+        .unwrap()
+        .frontier()
       assert_eq(pending.outcome, @effect.SetRunning)
       assert_eq(pending.ready, [])
     } else {
@@ -260,12 +262,14 @@ test "registered journal distinguishes a saved HTTP response from unresolved sen
         policy: HaltMember,
         rows: [ItemUnknown, ItemUnattempted],
       }
-      let halt = registered_http_set_frontier([partial]).unwrap()
+      let halt = registered_http_set_progress([partial]).unwrap().frontier()
       assert_eq(halt.ready, [])
       assert_eq(halt.outcome, @effect.SetNeedsReconciliation)
-      let continuation = registered_http_set_frontier([
-        { ..partial, policy: ContinueMember, },
-      ]).unwrap()
+      let continuation = registered_http_set_progress([
+          { ..partial, policy: ContinueMember, },
+        ])
+        .unwrap()
+        .frontier()
       assert_eq(continuation.ready, [(0, 1)])
       assert_eq(continuation.outcome, @effect.SetRunning)
     }
@@ -331,13 +335,15 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
   }
   assert_eq(fields.get("typed_outcome"), Some(@json.parse(outcome)))
   assert_false(restored_wire.contains("provider detail"))
-  let frontier = registered_http_set_frontier([
-    {
-      effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
-      policy: HaltMember,
-      rows: [ItemFailed],
-    },
-  ]).unwrap()
+  let frontier = registered_http_set_progress([
+      {
+        effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+        policy: HaltMember,
+        rows: [ItemFailed],
+      },
+    ])
+    .unwrap()
+    .frontier()
   assert_eq(frontier.outcome, @effect.SetFailed)
   assert_eq(frontier.ready, [])
   let member_receipt = @effect.issue_effect_member_receipt_from_row_partition(
@@ -478,27 +484,60 @@ test "registered members retain independent ordered frontiers across a cold part
     rows: [ItemUnattempted, ItemUnattempted],
   }
   let progress = [first, second]
-  assert_eq(registered_http_set_frontier(progress).unwrap().ready, [
-    (0, 1),
-    (1, 0),
-  ])
-  first.rows[1] = ItemUnknown
-  assert_eq(registered_http_set_frontier(progress).unwrap().ready, [(1, 0)])
-  second.rows[0] = ItemApplied
-  assert_eq(registered_http_set_frontier(progress).unwrap().ready, [(1, 1)])
-  second.rows[1] = ItemApplied
-  let unresolved = registered_http_set_frontier(progress).unwrap()
+  let delivery = registered_http_set_progress(progress).unwrap()
+  assert_eq(delivery.frontier().ready, [(0, 1), (1, 0)])
+  settle_registered_row(delivery, 0, 1, RegisteredUnsent, ItemUnknown).unwrap()
+  assert_eq(delivery.frontier().ready, [(1, 0)])
+  assert_true(
+    settle_registered_row(delivery, 0, 1, RegisteredUnknown, ItemApplied)
+    is Err(SavedEffectAnswerResume(HostAttestationJournal(ChangedIntent))),
+  )
+  settle_registered_row(delivery, 0, 1, RegisteredUnknown, ItemUnknown).unwrap()
+  settle_registered_row(delivery, 1, 0, RegisteredUnsent, ItemApplied).unwrap()
+  assert_eq(delivery.frontier().ready, [(1, 1)])
+  settle_registered_row(delivery, 1, 1, RegisteredUnsent, ItemApplied).unwrap()
+  let unresolved = delivery.frontier()
   assert_true(unresolved.ready.is_empty())
   assert_true(unresolved.outcome is SetNeedsReconciliation)
+  // A fresh Read may supply a resolved original. It cannot rewrite the
+  // previous unknown outcome in the live cursor.
+  second.rows[0] = ItemApplied
+  second.rows[1] = ItemApplied
   first.rows[1] = ItemFailed
   assert_true(
-    registered_http_set_frontier(progress).unwrap().outcome is SetFailed,
+    registered_http_set_progress(progress).unwrap().frontier().outcome
+    is SetFailed,
   )
   first.rows[1] = ItemApplied
   assert_true(
-    registered_http_set_frontier(progress).unwrap().outcome is SetSucceeded,
+    registered_http_set_progress(progress).unwrap().frontier().outcome
+    is SetSucceeded,
   )
+  assert_eq(delivery.outcome(), SetNeedsReconciliation)
   second.rows[0] = ItemUnattempted
-  assert_true(registered_http_set_frontier(progress) is Err(_))
-  assert_true(registered_http_set_frontier([first, first]) is Err(_))
+  assert_true(registered_http_set_progress(progress) is Err(_))
+  assert_true(registered_http_set_progress([first, first]) is Err(_))
+}
+
+///|
+test "registered progress funds member positions separately from row storage" {
+  let base = registered_effect_application_controls(1L, 3L).unwrap()
+  let split = registered_effect_application_controls(2L, 3L).unwrap()
+  let extra = registered_effect_application_controls(2L, 4L).unwrap()
+  // A second member needs another position, projection and history array.
+  // It does not duplicate row backing, request bytes or borrowed IDs.
+  assert_eq(split.record_headers - base.record_headers, 7L)
+  assert_eq(split.reference_slots - base.reference_slots, 15L)
+  assert_eq(split.scalar_words - base.scalar_words, 24L)
+  assert_eq(split.owned_wire_bytes, base.owned_wire_bytes)
+  assert_eq(split.owned_utf16_units, 0L)
+  // One more request and its progress code, without a new member.
+  assert_eq(extra.record_headers - split.record_headers, 1L)
+  assert_eq(extra.reference_slots - split.reference_slots, 13L)
+  assert_eq(extra.scalar_words - split.scalar_words, 4L)
+  assert_true(registered_effect_application_controls(-1L, 1L) is None)
+  assert_true(registered_effect_application_controls(1L, -1L) is None)
+  assert_true(
+    registered_effect_application_controls(9223372036854775807L, 1L) is None,
+  )
 }

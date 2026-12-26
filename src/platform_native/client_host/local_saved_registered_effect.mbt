@@ -215,6 +215,35 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
 }
 
 ///|
+// Count the application records, the checked member partition, its positions
+// and one sorted set of ready coordinates before either delivery path starts.
+// Saved responses have their own Read inventory below.
+fn registered_effect_application_controls(
+  members : Int64,
+  rows : Int64,
+) -> @execution.PreparationRepresentationUnits? {
+  @execution.preparation_layout_units(
+    [
+      Records(1L, headers=5L, references=6L, words=0L),
+      Records(members, headers=1L, references=2L, words=2L),
+      Records(rows, headers=1L, references=13L, words=1L),
+      // Cursor, frontier, and the empty response list.
+      Records(1L, headers=2L, references=3L, words=6L),
+      // Original member, position and ready (index, ordinal) pair.
+      Records(members, headers=3L, references=3L, words=8L),
+      // Admission uses member views, positions and the response list.
+      // At preflight the ID projection replaces the views and the ready
+      // coordinates occupy the fourth array.
+      ReferenceArrays(1L, arrays=4L, items=0L),
+      ReferenceArrays(members, arrays=0L, items=3L),
+      ScalarArrays(members, arrays=1L, items=0L),
+      ScalarArrays(rows, arrays=0L, items=1L),
+    ],
+    [OwnedWire(@resources.managed_reference_array_placement(rows), copies=1L)],
+  )
+}
+
+///|
 /// The request projection borrows the checked computation and Preview.
 /// The calling Work owns live dispatch authority and all mutations.
 fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
@@ -234,19 +263,16 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
       return Err(SavedEffectAnswerResume(HostAttestationJournal(issue)))
   }
   let size = evidence.connector_recovery.length()
-  let n = size.to_int64()
-  let slots = total.to_int64()
+  guard registered_effect_application_controls(
+      size.to_int64(),
+      total.to_int64(),
+    )
+    is Some(controls) else {
+    return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
+  }
   if journal.prepare_model_entry_construction(
       None,
-      additional_controls=Some({
-        // The ordered member views, flattened request references and their
-        // per-row profile wrappers are live together through the final receipt.
-        record_headers: 5L + n + slots,
-        reference_slots: 6L + 2L * n + 13L * slots,
-        scalar_words: 2L * n + slots,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: @resources.managed_reference_array_placement(slots),
-      }),
+      additional_controls=Some(controls),
       retain_output=true,
     )
     is Err(issue) {
@@ -737,18 +763,27 @@ fn NativeLocalEffectResumeOriginal::registered_effect_progress(
       }
       let capture = controlled.receiver.capture
       let count = rows.length().to_int64()
+      // Only a previously dispatched row can retain a pending response.
+      let responses = Int64::min(
+        count,
+        checkpoint.effect_ledger.length().to_int64(),
+      )
+      guard @execution.preparation_layout_units(
+          [
+            Records(1L, headers=6L, references=8L, words=1L),
+            Records(count, headers=3L, references=12L, words=2L),
+            Records(responses, headers=1L, references=0L, words=2L),
+            ReferenceArrays(responses, arrays=0L, items=1L),
+          ],
+          [],
+        )
+        is Some(controls) else {
+        return Err(HostAttestationJournal(CapacityExceeded))
+      }
       match
         capture.prepare_model_entry_construction(
           None,
-          additional_controls=Some({
-            // Retain the Common member progress beside the saved row
-            // partition and its original dispatch handles.
-            record_headers: 6L + 3L * count,
-            reference_slots: 8L + 12L * count,
-            scalar_words: 1L + 2L * count,
-            owned_utf16_units: 0L,
-            owned_wire_bytes: 0L,
-          }),
+          additional_controls=Some(controls),
           retain_output=true,
         ) {
         Ok(_) => ()
@@ -892,10 +927,7 @@ fn[Cause] NativeRegisteredEffectSet::progress(
   self : NativeRegisteredEffectSet[Cause],
   preview : @publication.EffectPreviewIdentity,
   state : (Int32) -> @effect.EffectItemProgress,
-) -> Result[
-  Array[@effect.EffectMemberProgress],
-  NativeLocalSavedEffectAnswerIssue,
-] {
+) -> Result[@effect.EffectSetProgress, NativeLocalSavedEffectAnswerIssue] {
   let result = Array(capacity=self.members.length())
   for index, selected in self.members {
     match
@@ -908,23 +940,49 @@ fn[Cause] NativeRegisteredEffectSet::progress(
       Err(issue) => return Err(issue)
     }
   }
-  Ok(result)
+  registered_http_set_progress(result)
 }
 
 ///|
-fn registered_http_set_frontier(
+fn registered_progress_issue(
+  _ : @effect.EffectSetProgressIssue,
+) -> NativeLocalSavedEffectAnswerIssue {
+  SavedEffectAnswerResume(
+    HostAttestationJournal(Checkpoint(NeedsOriginalContinuation)),
+  )
+}
+
+///|
+fn registered_http_set_progress(
   progress : Array[@effect.EffectMemberProgress],
-) -> Result[@effect.EffectSetFrontier, NativeLocalSavedEffectAnswerIssue] {
-  @effect.effect_set_frontier(
+) -> Result[@effect.EffectSetProgress, NativeLocalSavedEffectAnswerIssue] {
+  @effect.prepare_effect_set_progress(
     progress,
     progress.length(),
     @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS,
     @host.client_standard_effect_computation_limits().effects.max_work,
-  ).map_err(_ => {
-    SavedEffectAnswerResume(
-      HostAttestationJournal(Checkpoint(NeedsOriginalContinuation)),
-    )
-  })
+  ).map_err(registered_progress_issue)
+}
+
+///|
+// Already terminal rows were counted during admission. Reopening their
+// receipts can verify that outcome but may never advance a second row.
+fn settle_registered_row(
+  progress : @effect.EffectSetProgress,
+  member_index : Int32,
+  ordinal : Int32,
+  saved : NativeSavedRegisteredEffectRow,
+  state : @effect.EffectItemProgress,
+) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
+  match saved {
+    RegisteredReceipt(_, original) if state == original => Ok(())
+    RegisteredUnknown if state is ItemUnknown => Ok(())
+    RegisteredResponse(_) | RegisteredUnsent =>
+      progress
+      .settle(member_index, ordinal, state)
+      .map_err(registered_progress_issue)
+    _ => Err(SavedEffectAnswerResume(HostAttestationJournal(ChangedIntent)))
+  }
 }
 
 ///|
@@ -1030,9 +1088,14 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
   let saved_row = index => {
     prior.map(values => values[index]).unwrap_or(RegisteredUnsent)
   }
+  let mut untouched = true
   let progress = match
     registered.progress(original.preview, index => {
-      match saved_row(index) {
+      let saved = saved_row(index)
+      if !(saved is RegisteredUnsent) {
+        untouched = false
+      }
+      match saved {
         RegisteredUnsent => ItemUnattempted
         RegisteredUnknown => ItemUnknown
         RegisteredResponse(_) => ItemSending
@@ -1042,26 +1105,23 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let mut frontier = match registered_http_set_frontier(progress) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let untouched = progress.all(item => {
-    item.rows.all(state => state is ItemUnattempted)
-  })
   // A saved response has no send permission. Recover every attempted row,
   // including those of later members, before considering any new dispatch.
   for restoring in [true, false] {
-    if restoring && prior is None {
+    if restoring && untouched {
       continue
     }
-    if !restoring && !frontier.ready.is_empty() {
+    if !restoring {
+      let frontier = progress.frontier()
+      if frontier.ready.is_empty() {
+        break
+      }
       match
         continuation.preflight_registered_effect_ledger(
           operation,
           original,
           rows,
-          progress.map(item => item.effect_id),
+          progress.effect_ids(),
         ) {
         Ok(_) => ()
         Err(HostAttestationJournal(CapacityExceeded)) =>
@@ -1093,7 +1153,6 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
     }
     for member_index, selected in registered.members {
       let physical = selected.physical
-      let member_progress = progress[member_index]
       for ordinal in 0..<selected.count {
         let row = rows[selected.offset + ordinal]
         let saved = saved_row(selected.offset + ordinal)
@@ -1102,7 +1161,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
         }
         let exchange = if saved is RegisteredUnsent {
           // Halt blocks only this member. Other ready members remain independent.
-          if !frontier.ready.contains((member_index, ordinal)) {
+          if !progress.ready_at(member_index, ordinal) {
             break
           }
           if continuation.renew_registered_resume_if_due(operation)
@@ -1209,13 +1268,11 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
               }
               None => ItemUnknown
             }
-            // The stored heads already contributed to the initial frontier.
-            if member_progress.rows[ordinal] != state {
-              member_progress.rows[ordinal] = state
-              frontier = match registered_http_set_frontier(progress) {
-                Ok(value) => value
-                Err(issue) => return Err(issue)
-              }
+            if settle_registered_row(
+                progress, member_index, ordinal, saved, state,
+              )
+              is Err(issue) {
+              return Err(issue)
             }
           }
           Err(issue) => return Err(SavedEffectAnswerResume(issue))
@@ -1223,7 +1280,7 @@ async fn[Cause] NativeLocalSavedEffectFileWork::drive_registered_rows(
       }
     }
   }
-  match frontier.outcome {
+  match progress.outcome() {
     SetFailed =>
       continuation
       .retain_registered_effect_failure(

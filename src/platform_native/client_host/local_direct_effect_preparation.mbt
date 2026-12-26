@@ -1103,53 +1103,58 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
     }
   }
   let mut ledger = prepared.ledger
-  let mut refusal = None
-  for _ in 0..<registered.rows.length() {
-    let frontier = match registered_http_set_frontier(progress) {
-      Ok(value) => value
-      Err(issue) => raise DirectRegisteredPreparation(issue)
-    }
-    guard frontier.ready.get(0) is Some((member_index, ordinal)) else { break }
-    let delivery = target.members[member_index].direct_delivery()
-    match
-      self.drive_direct_registered_row(
-        journal,
-        operation,
-        store,
-        policy,
-        run,
-        delivery,
-        prepared.application,
-        ledger,
-        member_index,
-        ordinal,
-        record_current,
-        stop,
-        primitives,
-      ) {
-      Ok((next, terminal)) => {
-        guard registered_effect_terminal_progress(terminal) is Some(state) else {
-          raise DirectRegisteredApplication(
-            SavedEffectAnswerAdoption(TransactionUnknown),
-          )
-        }
-        ledger = next
-        progress[member_index].rows[ordinal] = state
-      }
-      Err(
-        DirectRowNotSent(next, _)
-        | DirectRowNeedsReconciliation(Some(next)) as stopped,
-      ) => {
-        // The same transport returned. Read the exact successor's disposition
-        // after the loop. No still-Prepared suffix is exercised on this path.
-        ledger = next
-        refusal = Some(stopped.application_issue())
+  // Canonical member order is fixed by the original Preview. Only the
+  // confirmed head can expose another ordinal in the same member.
+  for (member_index, first) in progress.frontier().ready {
+    for ordinal in first..<registered.members[member_index].count {
+      if !progress.ready_at(member_index, ordinal) {
         break
       }
-      Err(issue) => raise DirectRegisteredApplication(issue.application_issue())
+      let delivery = target.members[member_index].direct_delivery()
+      match
+        self.drive_direct_registered_row(
+          journal,
+          operation,
+          store,
+          policy,
+          run,
+          delivery,
+          prepared.application,
+          ledger,
+          member_index,
+          ordinal,
+          record_current,
+          stop,
+          primitives,
+        ) {
+        Ok((next, terminal)) => {
+          guard registered_effect_terminal_progress(terminal) is Some(state) else {
+            raise DirectRegisteredApplication(
+              SavedEffectAnswerAdoption(TransactionUnknown),
+            )
+          }
+          if progress.settle(member_index, ordinal, state) is Err(issue) {
+            raise DirectRegisteredPreparation(registered_progress_issue(issue))
+          }
+          ledger = next
+        }
+        Err(
+          DirectRowNotSent(next, _)
+          | DirectRowNeedsReconciliation(Some(next)) as stopped,
+        ) =>
+          // Return the exact successor. No Prepared suffix may run after
+          // an ambiguous response or an unsent refusal.
+          return {
+            ..prepared,
+            ledger: next,
+            refusal: Some(stopped.application_issue()),
+          }
+        Err(issue) =>
+          raise DirectRegisteredApplication(issue.application_issue())
+      }
     }
   }
-  { ..prepared, ledger, refusal, }
+  { ..prepared, ledger, refusal: None, }
 }
 
 ///|

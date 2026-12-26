@@ -199,6 +199,8 @@ pub fn prepare_effect_recovery_bindings_from_keys(@run_publication.EffectPreview
 
 pub fn prepare_effect_response_record_metadata(String, Int32, Bytes, Int64) -> EffectResponseRecordMetadata?
 
+pub fn prepare_effect_set_progress(Array[EffectMemberProgress], Int32, Int32, Int32) -> Result[EffectSetProgress, EffectSetProgressIssue]
+
 pub fn prepare_logical_item_locator(@logical_request_scope.LogicalRequestScope, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[LogicalItemLocator, EffectIdentityIssue]
 
 pub fn prepare_logical_request_scope(String, String, Int32) -> Result[@logical_request_scope.LogicalRequestScope, EffectIdentityIssue]
@@ -653,6 +655,13 @@ pub(all) enum EffectSetOutcome {
   SetFailed
   SetNeedsReconciliation
 }
+
+type EffectSetProgress
+pub fn EffectSetProgress::effect_ids(Self) -> Array[String]
+pub fn EffectSetProgress::frontier(Self) -> EffectSetFrontier
+pub fn EffectSetProgress::outcome(Self) -> EffectSetOutcome
+pub fn EffectSetProgress::ready_at(Self, Int32, Int32) -> Bool
+pub fn EffectSetProgress::settle(Self, Int32, Int32, EffectItemProgress) -> Result[Unit, EffectSetProgressIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EffectSetProgressIssue {

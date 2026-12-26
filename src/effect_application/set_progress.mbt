@@ -50,17 +50,45 @@ pub(all) struct EffectSetFrontier {
 }
 
 ///|
-/// This is progress over already admitted and durably recorded members, not
-/// permission to send. Every member is independent; halt affects only rows of
-/// that member. One continue-member collection may leave several rows sending
-/// or settle them separately. An unsettled physical request prevents a new
-/// row of its member from starting, but does not suppress another member.
-pub fn effect_set_frontier(
+// A member has an attempted prefix and an unattempted suffix. A saved
+// response is still in flight until its own receipt has been observed.
+priv struct EffectMemberPosition {
+  effect_id : String
+  policy : EffectItemFailurePolicy
+  count : Int32
+  mut next : Int32
+  mut pending : Int32
+  mut blocked : Bool
+}
+
+///|
+fn EffectMemberPosition::ready(self : Self) -> Bool {
+  !self.blocked && self.pending == 0 && self.next < self.count
+}
+
+///|
+/// Serial progress over an admitted Set. The caller still owns the original
+/// dispatch/receipt checks. Neither this cursor nor a snapshot grants a send.
+struct EffectSetProgress {
+  members : Array[EffectMemberPosition]
+  responses : Array[(Int32, Int32)]
+  sort_work : Int32
+  mut restored : Int32
+  mut active : Int32
+  mut unknown : Bool
+  mut failed : Bool
+}
+
+///|
+/// Validate every history once, retaining only member positions and the
+/// ordered coordinates of saved responses. Mutating the caller's row arrays
+/// afterward cannot manufacture another ready item.
+pub fn prepare_effect_set_progress(
   members : Array[EffectMemberProgress],
   max_members : Int32,
   max_rows : Int32,
   max_work : Int32,
-) -> Result[EffectSetFrontier, EffectSetProgressIssue] {
+) -> Result[EffectSetProgress, EffectSetProgressIssue] {
   if max_members < 1 ||
     max_members > 1000 ||
     max_rows < 0 ||
@@ -68,96 +96,192 @@ pub fn effect_set_frontier(
     members.length() > max_members {
     return Err(InvalidLimits)
   }
-  let ready : Array[(Int32, Int32)] = []
-  let mut work = 0
+  let positions : Array[EffectMemberPosition] = Array(capacity=members.length())
+  let responses = []
+  let mut remaining = max_work
   let mut rows = 0
-  let mut any_sending = false
-  let mut any_unknown = false
-  let mut any_failed = false
-  for member_index in 0..<members.length() {
-    work += 1
-    if work > max_work {
-      return Err(CapacityExceeded)
-    }
-    let current = members[member_index]
+  let mut active = 0
+  let mut unknown = false
+  let mut failed = false
+  for member_index, current in members {
+    guard remaining > 0 else { return Err(CapacityExceeded) }
+    remaining -= 1
     if current.effect_id.is_empty() {
       return Err(InvalidMember)
     }
-    for prior in 0..<member_index {
-      work += 1
-      if work > max_work {
-        return Err(CapacityExceeded)
-      }
-      if members[prior].effect_id == current.effect_id {
+    for prior in positions {
+      guard remaining > 0 else { return Err(CapacityExceeded) }
+      remaining -= 1
+      if prior.effect_id == current.effect_id {
         return Err(InvalidMember)
       }
     }
-    let mut blocked = false
-    let mut sending = false
-    let mut next = -1
-    for row_index in 0..<current.rows.length() {
-      work += 1
-      rows += 1
-      if work > max_work || rows > max_rows {
+    let position : EffectMemberPosition = {
+      effect_id: current.effect_id,
+      policy: current.policy,
+      count: current.rows.length(),
+      next: current.rows.length(),
+      pending: 0,
+      blocked: false,
+    }
+    for ordinal, state in current.rows {
+      guard remaining > 0 && rows < max_rows else {
         return Err(CapacityExceeded)
       }
-      match current.rows[row_index] {
-        ItemUnattempted => if next < 0 { next = row_index }
+      remaining -= 1
+      rows += 1
+      if state is ItemUnattempted {
+        if ordinal < position.next {
+          position.next = ordinal
+        }
+        continue
+      }
+      if position.next < position.count ||
+        position.blocked ||
+        (position.policy is HaltMember && position.pending != 0) {
+        return Err(InvalidHistory)
+      }
+      match state {
         ItemSending => {
-          if next >= 0 || (current.policy is HaltMember && (sending || blocked)) {
-            return Err(InvalidHistory)
-          }
-          sending = true
-          any_sending = true
+          responses.push((member_index, ordinal))
+          position.pending += 1
         }
-        ItemApplied | ItemAccepted =>
-          if next >= 0 || (current.policy is HaltMember && (sending || blocked)) {
-            return Err(InvalidHistory)
-          }
-        ItemFailed => {
-          if next >= 0 || (current.policy is HaltMember && (sending || blocked)) {
-            return Err(InvalidHistory)
-          }
-          any_failed = true
-          if current.policy is HaltMember {
-            blocked = true
-          }
+        ItemUnknown | ItemFailed => {
+          unknown = unknown || state is ItemUnknown
+          failed = failed || state is ItemFailed
+          position.blocked = position.policy is HaltMember
         }
-        ItemUnknown => {
-          if next >= 0 || (current.policy is HaltMember && (sending || blocked)) {
-            return Err(InvalidHistory)
-          }
-          any_unknown = true
-          if current.policy is HaltMember {
-            blocked = true
-          }
-        }
+        _ => ()
       }
     }
-    if !sending && !blocked && next >= 0 {
-      ready.push((member_index, next))
+    if position.ready() {
+      active += 1
     }
+    positions.push(position)
   }
-  let sort_work = ready.length() * ready.length()
-  if sort_work > max_work - work {
+  if active * active > remaining {
     return Err(CapacityExceeded)
   }
-  ready.sort_by((left, right) => {
-    @canonical.compare_utf16(
-      members[left.0].effect_id,
-      members[right.0].effect_id,
-    )
+  Ok({
+    members: positions,
+    responses,
+    sort_work: remaining,
+    restored: 0,
+    active,
+    unknown,
+    failed,
   })
-  let outcome = if any_sending || !ready.is_empty() {
+}
+
+///|
+/// Preserve Preview order for the ledger even when ready members are sorted.
+pub fn EffectSetProgress::effect_ids(self : Self) -> Array[String] {
+  self.members.map(position => position.effect_id)
+}
+
+///|
+pub fn EffectSetProgress::outcome(self : Self) -> EffectSetOutcome {
+  if self.restored < self.responses.length() || self.active > 0 {
     SetRunning
-  } else if any_unknown {
+  } else if self.unknown {
     SetNeedsReconciliation
-  } else if any_failed {
+  } else if self.failed {
     SetFailed
   } else {
     SetSucceeded
   }
-  Ok({ ready, outcome, })
+}
+
+///|
+/// Project only when choosing an order. A serial application can keep that
+/// order and check subsequent ordinals with ready_at.
+pub fn EffectSetProgress::frontier(self : Self) -> EffectSetFrontier {
+  let ready : Array[(Int32, Int32)] = Array(capacity=self.active)
+  for index, position in self.members {
+    if position.ready() {
+      ready.push((index, position.next))
+    }
+  }
+  ready.sort_by((left, right) => {
+    @canonical.compare_utf16(
+      self.members[left.0].effect_id,
+      self.members[right.0].effect_id,
+    )
+  })
+  { ready, outcome: self.outcome(), }
+}
+
+///|
+/// A projected sibling stays independently ready. Serial delivery must
+/// observe every saved response before it can start any unsent row.
+pub fn EffectSetProgress::ready_at(
+  self : Self,
+  member_index : Int32,
+  row : Int32,
+) -> Bool {
+  self.restored == self.responses.length() &&
+  self.members.get(member_index) is Some(position) &&
+  position.ready() &&
+  position.next == row
+}
+
+///|
+/// Resolve stored responses in original order before advancing the unsent
+/// suffix. Refusal leaves the cursor unchanged, including its sort budget.
+pub fn EffectSetProgress::settle(
+  self : Self,
+  member_index : Int32,
+  row : Int32,
+  state : EffectItemProgress,
+) -> Result[Unit, EffectSetProgressIssue] {
+  guard self.members.get(member_index) is Some(position) else {
+    return Err(InvalidMember)
+  }
+  if state is (ItemSending | ItemUnattempted) {
+    return Err(InvalidHistory)
+  }
+  let restoring = self.restored < self.responses.length()
+  if restoring {
+    guard self.responses[self.restored] == (member_index, row) else {
+      return Err(InvalidHistory)
+    }
+  } else if !self.ready_at(member_index, row) {
+    return Err(InvalidHistory)
+  }
+  let blocked = position.policy is HaltMember &&
+    state is (ItemFailed | ItemUnknown)
+  let next = if restoring { position.next } else { row + 1 }
+  let pending = if restoring { position.pending - 1 } else { 0 }
+  let active = self.active -
+    (if position.ready() { 1 } else { 0 }) +
+    (if !blocked && pending == 0 && next < position.count { 1 } else { 0 })
+  if active * active > self.sort_work {
+    return Err(CapacityExceeded)
+  }
+  if restoring {
+    self.restored += 1
+  }
+  position.next = next
+  position.pending = pending
+  position.blocked = blocked
+  self.active = active
+  self.failed = self.failed || state is ItemFailed
+  self.unknown = self.unknown || state is ItemUnknown
+  Ok(())
+}
+
+///|
+/// A snapshot permits an independent ready member while another member
+/// has a response in flight. Halt affects only the member that failed.
+pub fn effect_set_frontier(
+  members : Array[EffectMemberProgress],
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
+) -> Result[EffectSetFrontier, EffectSetProgressIssue] {
+  prepare_effect_set_progress(members, max_members, max_rows, max_work).map(progress => {
+    progress.frontier()
+  })
 }
 
 ///|

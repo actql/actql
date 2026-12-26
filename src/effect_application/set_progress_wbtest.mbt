@@ -560,3 +560,139 @@ test "admitted Preview fixes durable frontier member and row identity" {
     is Err(CapacityExceeded),
   )
 }
+
+///|
+test "serial progress advances only a confirmed ordinal in the original member" {
+  let rows : Array[EffectItemProgress] = [ItemUnattempted, ItemUnattempted]
+  let members : Array[EffectMemberProgress] = [
+    { effect_id: "zeta", policy: HaltMember, rows, },
+    { effect_id: "alpha", policy: ContinueMember, rows: rows.copy(), },
+  ]
+  // Two headers, one duplicate check, four rows, two ready positions.
+  assert_true(
+    prepare_effect_set_progress(members, 2, 4, 10) is Err(CapacityExceeded),
+  )
+  let progress = prepare_effect_set_progress(members, 2, 4, 11).unwrap()
+  let initial = progress.frontier()
+  assert_eq(initial.ready, [(1, 0), (0, 0)])
+  assert_eq(progress.effect_ids(), ["zeta", "alpha"])
+  assert_eq(progress.outcome(), SetRunning)
+  // Neither the caller's buffers nor a previously returned projection own
+  // the cursor. A copy of the same row index is not a sibling's outcome.
+  rows[0] = ItemApplied
+  initial.ready.clear()
+  assert_true(progress.ready_at(0, 0))
+  assert_false(progress.ready_at(1, 1))
+  assert_true(progress.settle(1, 1, ItemAccepted) is Err(InvalidHistory))
+  assert_true(progress.settle(-1, 0, ItemApplied) is Err(InvalidMember))
+  assert_true(progress.settle(1, 0, ItemSending) is Err(InvalidHistory))
+  assert_true(progress.settle(1, 0, ItemUnattempted) is Err(InvalidHistory))
+  progress.settle(1, 0, ItemFailed).unwrap()
+  assert_true(progress.ready_at(1, 1))
+  assert_true(progress.ready_at(0, 0))
+  assert_true(progress.settle(1, 0, ItemApplied) is Err(InvalidHistory))
+  progress.settle(1, 1, ItemAccepted).unwrap()
+  assert_eq(progress.outcome(), SetRunning)
+  progress.settle(0, 0, ItemFailed).unwrap()
+  assert_false(progress.ready_at(0, 1))
+  assert_true(progress.settle(0, 1, ItemApplied) is Err(InvalidHistory))
+  assert_eq(progress.outcome(), SetFailed)
+  assert_eq(progress.frontier().ready, [])
+}
+
+///|
+test "replay consumes only saved responses in order before admitting an unsent suffix" {
+  let members : Array[EffectMemberProgress] = [
+    {
+      effect_id: "b",
+      policy: ContinueMember,
+      rows: [ItemSending, ItemFailed, ItemSending, ItemUnattempted],
+    },
+    {
+      effect_id: "c",
+      policy: HaltMember,
+      rows: [ItemApplied, ItemUnattempted],
+    },
+    {
+      effect_id: "a",
+      policy: HaltMember,
+      rows: [ItemSending, ItemUnattempted],
+    },
+  ]
+  let progress = prepare_effect_set_progress(members, 3, 8, 23).unwrap()
+  assert_eq(progress.frontier().ready, [(1, 1)])
+  assert_false(progress.ready_at(1, 1))
+  assert_true(progress.settle(1, 1, ItemApplied) is Err(InvalidHistory))
+  assert_true(progress.settle(0, 2, ItemAccepted) is Err(InvalidHistory))
+  progress.settle(0, 0, ItemUnknown).unwrap()
+  assert_false(progress.ready_at(0, 3))
+  assert_true(progress.settle(0, 0, ItemApplied) is Err(InvalidHistory))
+  progress.settle(0, 2, ItemAccepted).unwrap()
+  assert_eq(progress.frontier().ready, [(0, 3), (1, 1)])
+  assert_false(progress.ready_at(0, 3))
+  progress.settle(2, 0, ItemApplied).unwrap()
+  assert_true(progress.ready_at(0, 3))
+  assert_true(progress.ready_at(1, 1))
+  assert_eq(progress.frontier().ready, [(2, 1), (0, 3), (1, 1)])
+  progress.settle(0, 3, ItemApplied).unwrap()
+  progress.settle(1, 1, ItemAccepted).unwrap()
+  assert_eq(progress.outcome(), SetRunning)
+  progress.settle(2, 1, ItemApplied).unwrap()
+  assert_eq(progress.outcome(), SetNeedsReconciliation)
+  assert_eq(progress.frontier().ready, [])
+}
+
+///|
+test "a refused ready projection cannot commit a saved response to the cursor" {
+  let members : Array[EffectMemberProgress] = [
+    {
+      effect_id: "cold",
+      policy: HaltMember,
+      rows: [ItemSending, ItemUnattempted],
+    },
+    { effect_id: "other", policy: HaltMember, rows: [ItemUnattempted], },
+  ]
+  // Six units for the history leave three for the original one-ready
+  // projection. Resolving the saved response would require four.
+  let tight = prepare_effect_set_progress(members, 2, 3, 9).unwrap()
+  assert_true(tight.settle(0, 0, ItemApplied) is Err(CapacityExceeded))
+  assert_eq(tight.frontier().ready, [(1, 0)])
+  assert_true(tight.settle(1, 0, ItemAccepted) is Err(InvalidHistory))
+  let full = prepare_effect_set_progress(members, 2, 3, 10).unwrap()
+  full.settle(0, 0, ItemApplied).unwrap()
+  assert_eq(full.frontier().ready, [(0, 1), (1, 0)])
+  full.settle(0, 1, ItemAccepted).unwrap()
+  full.settle(1, 0, ItemApplied).unwrap()
+  assert_eq(full.outcome(), SetSucceeded)
+}
+
+///|
+test "one ordered projection serves the entire 200-row serial delivery" {
+  let members : Array[EffectMemberProgress] = [
+    {
+      effect_id: "z",
+      policy: HaltMember,
+      rows: Array::make(100, ItemUnattempted),
+    },
+    {
+      effect_id: "a",
+      policy: HaltMember,
+      rows: Array::make(100, ItemUnattempted),
+    },
+  ]
+  let progress = prepare_effect_set_progress(members, 2, 200, 207).unwrap()
+  let delivered = []
+  for (index, start) in progress.frontier().ready {
+    for ordinal in start..<100 {
+      assert_true(progress.ready_at(index, ordinal))
+      progress.settle(index, ordinal, ItemApplied).unwrap()
+      delivered.push((index, ordinal))
+    }
+  }
+  assert_eq(delivered.length(), 200)
+  assert_eq(delivered[0], (1, 0))
+  assert_eq(delivered[99], (1, 99))
+  assert_eq(delivered[100], (0, 0))
+  assert_eq(delivered[199], (0, 99))
+  assert_eq(progress.outcome(), SetSucceeded)
+}
