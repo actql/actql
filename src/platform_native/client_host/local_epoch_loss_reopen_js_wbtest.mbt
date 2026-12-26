@@ -37,10 +37,10 @@ extern "js" fn hold_closed_epoch_store(path : String) -> () -> Bool =
 ///|
 #cfg(target="js")
 test "An adopted SDK refuses missing epoch custody, a damaged key and a missing Run index without repair" {
+  let (parent, _, _) = product_staging_test_roots()
+  let filesystem = @node_filesystem.node_local_filesystem()
   for loss in ["authority", "key", "schema"] {
-    let (parent, _, _) = product_staging_test_roots()
-    let path = parent + "/sdk-installation"
-    let filesystem = @node_filesystem.node_local_filesystem()
+    let path = parent + "/sdk-installation-" + loss
     let opens : Array[Bool] = []
     let open_journal = (filename, fresh, limit) => {
       opens.push(fresh)
