@@ -2217,6 +2217,8 @@ export function registerSalesforceAuthorizationTests() {
         state = await run.status();
       }
       assert.equal(state.status, 'failed', JSON.stringify(state));
+      assert.equal(state.terminal_error?.code, boundary === 'capture'
+        ? 'ACTQL_E_SOURCE_HTTP_REJECTED' : 'ACTQL_E_EFFECT_TARGET_REFUSED');
       assert.equal(state.result_available, false);
       assert.deepEqual((await first.client.checkpoints()).items, []);
       await assert.rejects(run.result('updates').all());
