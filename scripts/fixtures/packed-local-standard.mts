@@ -6,6 +6,7 @@ import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import type {EmbeddedLocalOptions} from '@actql/node';
 import type {Client, RunReference, SubmissionReference} from '@actql/sdk';
+
 const require = createRequire(import.meta.url);
 const local = createRequire(require.resolve('@actql/local-node'));
 for (const resolver of [require, local]) {
@@ -19,6 +20,10 @@ const hook = registerHooks({resolve(specifier, context, next) {
       /duckdb\/node\/(?:host|session|physical-values|physical-appender|bounded-vector)\.mjs$/u.test(specifier)) {
     physicalLoads.push(specifier);
   }
+  if (specifier === '@duckdb/node-api') throw Object.assign(
+    Error("Cannot find package '@duckdb/node-api' in the incomplete test installation"),
+    {code: 'ERR_MODULE_NOT_FOUND'},
+  );
   return next(specifier, context);
 }});
 let networkCalls = 0;
@@ -83,27 +88,26 @@ try {
 } finally { await reopened.close(); }
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');
-hook.deregister();
 
-// The physical engine stays lazy until selected. Exercise a missing native
-// driver from the installed consumer without opening a database or using I/O.
-const failedDriver = registerHooks({resolve(specifier, context, next) {
-  if (specifier === '@duckdb/node-api') throw Object.assign(
-    Error("Cannot find package '@duckdb/node-api' in the incomplete test installation"),
-    {code: 'ERR_MODULE_NOT_FOUND'},
-  );
-  return next(specifier, context);
-}});
+// The explicit loader owes a dependency error when the same missing driver
+// is selected. The adopted Values work above never crossed that boundary.
 try {
   const duckdbRuntime = new URL('./adapters/connectors/duckdb/node/native-runtime.mjs',
     import.meta.resolve('@actql/local-node'));
   const {loadDuckDBCooperativeRuntime}: typeof import('../../adapters/connectors/duckdb/node/native-runtime.mjs') =
     await import(duckdbRuntime.href);
-  await assert.rejects(loadDuckDBCooperativeRuntime(), {code: 'DuckDBDependencyUnavailable'});
-  await assert.rejects(stat(resolve('not-opened.duckdb')), {code: 'ENOENT'});
+  await assert.rejects(loadDuckDBCooperativeRuntime(), (issue: unknown) => {
+    assert(issue instanceof Error);
+    assert.equal('code' in issue && issue.code, 'DuckDBDependencyUnavailable');
+    assert.match(issue.message, /reinstall the standard Node package/u);
+    assert(issue.cause instanceof Error);
+    assert.equal('code' in issue.cause && issue.cause.code, 'ERR_MODULE_NOT_FOUND');
+    return true;
+  });
+  assert.deepEqual(physicalLoads, ['@duckdb/node-api']);
   assert.equal(networkCalls, 0, 'missing DuckDB must not use the network');
-} finally {failedDriver.deregister();}
-console.log('Packed standard Local: Values, Result, close, attach, and missing physical-driver refusal passed');
+} finally {hook.deregister();}
+console.log('Packed standard Local: adopted Values, Result, close, attach and explicit missing-driver refusal passed');
 
 if (mode === 'initial') {
   const consumerRoot = process.cwd();

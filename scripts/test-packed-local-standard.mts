@@ -93,8 +93,7 @@ const runtime = join(local, '_build/local-runtime');
 const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
 const connectorRoots = join(root, 'connector-table-hosts');
 await mkdir(connectorRoots, {mode: 0o700});
-for (const name of ['first', 'other', 'empty', 'http']) {
-  const directory = join(connectorRoots, name);
+for (const directory of [join(root, 'state'), ...['first', 'other', 'empty', 'http'].map(name => join(connectorRoots, name))]) {
   const configurationDirectory = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime,
     artifact, directory, resultName: 'answer'});
   await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
