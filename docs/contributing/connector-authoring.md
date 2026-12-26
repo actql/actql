@@ -334,39 +334,33 @@ checks. It must not introduce another runtime language, checker, policy engine
 or resource owner. Proposed names such as `defineConnector` do not establish an
 implemented API.
 
-### Complete one ordinary path at a time
+### Shared reader and writer lifecycle
 
-Start with one external REST Read Connector through the normal installation,
-SDK and Host. A common ManagedReader must own original-reader acquisition,
-Account and Credential binding, current and cancellation checks, attempt and
-byte charging, response custody, physical stop and cleanup retry. Charge bytes
-before decoding. Providers retain their actual request, cursor and response
-semantics. Moving back to an unaccounted `readPages` path is not a migration.
+Use the declarative route for a standard REST Source. The common Host
+acquires the reader, binds the Account and Credential, charges response
+bytes before decoding, and manages cancellation, physical stop, and
+cleanup retry. The Connector defines the provider's request, cursor, and
+response.
 
-Use that working path to replace duplicated Notion and Calendar reader
-lifecycle code. Derive standard Effect request facts, write operations,
+Derive standard Effect request facts, write operations,
 footprints, HTTP dispatch and request CIDs where the declaration determines
 them uniquely. Providers retain request transformation, response classification,
 target/version observation, conditional writes and authoritative reconciliation.
-GitHub CREATE and Sheets append are representative Effect consumers; provider
-confirmation rules remain mandatory. A lost reply stays Unknown without
-authoritative evidence, with no hidden resend or inferred success.
+GitHub CREATE and Sheets append use this boundary. A lost reply stays Unknown
+until authoritative provider evidence settles it.
 
-Move Local Files Run creation, live-run retention, duplicate checks and
-retirement to the common Host. Keep safe Root/FD operations, file content and
-version comparison in the physical driver. Retired Runs must release their
-references rather than accumulate toward a connection-wide limit.
+The common Host owns Local File Run creation, retention, duplicate checks, and
+retirement. The physical driver operates on the root and file descriptors and
+supplies file content and version facts.
 
-For each completed path, remove its replaced lifecycle implementation,
-compatibility aliases, dummy readers and old internal API dependencies in the
-same coherent change. Existing supported behavior must work through the new
-path; changing it to Unsupported does not satisfy removal. A simultaneous
-rewrite of every Connector is not required.
+When replacing a lifecycle path, remove its old implementation and internal
+dependencies in the same change and verify that existing callers work through
+the shared Host.
 
 ### Acceptance evidence
 
-Provide a scaffold and shared conformance harness, then use them as an external
-author to add a new standard REST Read Connector. Verify the following:
+Use the [declarative REST checks](#declarative-rest-source-route) to verify the
+following through the contributor and public entry points:
 
 - One definition and optional small glue code suffice. No custom MoonBit or
   per-Connector Core/Host change is required; an advanced driver remains
@@ -376,9 +370,10 @@ author to add a new standard REST Read Connector. Verify the following:
 - Zero, one and multiple pages, bounds, provider refusal, current loss,
   cancellation and cleanup failure use the common Host lifecycle. Physical
   close acknowledgement and retry retain the same original resources.
-- Standard CREATE does not require authors to implement six internal hooks.
-  There are zero sends before Approval and at most one per approved claim;
-  lost replies remain Unknown, and restart retains the same request binding.
+- Standard CREATE uses the common Host's Account decision. A delegated write
+  sends only after approval. An allowed write can send immediately. Both
+  routes send at most once per claimed attempt, retain the original request
+  binding on restart, and leave unresolved replies Unknown.
 - Ordinary Connector code has no Run, Ledger or capacity-management machinery.
   Deleting the replaced interfaces still leaves supported normal paths working.
 - Record handwritten files and lines, required commands, setup time, additional
