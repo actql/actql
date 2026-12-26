@@ -38,6 +38,19 @@ pub(all) suberror ProjectDirectoryWalkIssue {
 }
 
 ///|
+/// The portable preimage for a metadata-versioned file. File identity and
+/// descriptor generation are checked independently from this public version.
+pub fn project_file_metadata_version_wire(
+  size : Int64,
+  modified_seconds : Int64,
+  modified_nanos : Int64,
+) -> Bytes {
+  @utf8.encode(
+    "{\"size\":\"\{size}\",\"modifiedSeconds\":\"\{modified_seconds}\",\"modifiedNanos\":\"\{modified_nanos}\"}",
+  )
+}
+
+///|
 pub async fn walk_project_directory(
   root : ProjectDirectoryCursor,
   limits : ProjectDirectoryWalkLimits,

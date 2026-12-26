@@ -4,6 +4,8 @@ package "actql/actql/physical_operations"
 // Values
 pub fn advance_file_read_offset(Int64, Int64, Int32) -> Int64?
 
+pub fn project_file_metadata_version_wire(Int64, Int64, Int64) -> Bytes
+
 pub fn[Failure] read_delimited_process_frame(() -> Result[Byte?, Failure], Int32, Byte) -> ProcessFrameRead[Failure]
 
 pub fn[File, Failure] read_exact(File, Bytes, (File, Bytes, Int32, Int32) -> Result[Int32, Failure], (Failure) -> Bool) -> Result[Unit, FileReadFailure[Failure]]

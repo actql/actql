@@ -191,8 +191,12 @@ fn NativeProjectDirectoryWalk::observe(
     self.read_bytes -= size
     native_project_directory_content_version(reader, size, check)
   } else {
-    let wire = "{\"size\":\"\{size}\",\"modifiedSeconds\":\"\{seconds}\",\"modifiedNanos\":\"\{nanos}\"}"
-    Some("sha256:" + @sha.hex(@utf8.encode(wire)))
+    let wire = @physical.project_file_metadata_version_wire(
+      size,
+      seconds,
+      nanos.to_int64(),
+    )
+    Some("sha256:" + @sha.hex(wire))
   }
   guard version is Some(version) &&
     check() &&
