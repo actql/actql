@@ -278,8 +278,8 @@ fn LocalCommandPreparationOriginal::prepare_business_execution(
       Err(CommandUnavailable)
     }
   }
-  guard business.profile.kind == SourceFreeCompute &&
-    business.selected_profile is Some(selected) &&
+  guard business.selected_profile is Some(selected) &&
+    selected.kind == SourceFreeCompute &&
     business.domain is Some(domain) &&
     business.execution is None else {
     return Err(CommandUnavailable)
@@ -411,7 +411,7 @@ fn LocalCommandPreparationOriginal::require_business_program(
   }
   guard self.host is Some(host) &&
     self.business is Some(business) &&
-    business.profile.kind == SourceFreeCompute &&
+    business.selected_profile is Some({ kind: SourceFreeCompute, .. }) &&
     business.execution is Some(execution) else {
     return Err(CommandUnavailable)
   }

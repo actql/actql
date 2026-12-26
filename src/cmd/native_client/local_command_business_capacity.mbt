@@ -1,4 +1,18 @@
 ///|
+/// An approval keeps the saved application as its command profile. Only
+/// the admitted continuation selects Compute for the original Request.
+fn LocalCommandBusinessProfile::select_request_compute(
+  self : Self,
+  saved_computation : Bool,
+) -> Self? {
+  match (saved_computation, self.kind) {
+    (false, SourceFreeCompute) => Some(self)
+    (true, SavedEffectApply) => Some({ ..self, kind: SourceFreeCompute, })
+    _ => None
+  }
+}
+
+///|
 // Acquire the existing conservative installed facility BEFORE semantic
 // preparation, and before the first durable Submission or Run action. The declared Host maximum is not initialized
 // execution capacity. Every partial acquisition remains on this same carrier.
@@ -27,10 +41,9 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   let maximum = business.profile.limits
   // This is the pre-existing installer ceiling, not inferred Program demand.
   // The SAME Request reservation grows within it before each constructor.
-  let selected_profile = match (saved_computation, business.profile.kind) {
-    (false, SourceFreeCompute) => business.profile
-    (true, SavedEffectApply) => { ..business.profile, kind: SourceFreeCompute, }
-    _ => return Err(CommandUnavailable)
+  guard business.profile.select_request_compute(saved_computation)
+    is Some(selected_profile) else {
+    return Err(CommandUnavailable)
   }
   let selected = installation
     .map(original => original.request_limits)
