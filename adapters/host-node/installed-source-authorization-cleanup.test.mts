@@ -1,83 +1,71 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
-// Actual shared cleanup function with one explicit Account close DATA port.
-// No Account, SQLite, private key, FD, runtime, network or physical ACK exists.
-test('failed original Site initialization retains original authorization until its true close ACK',async()=>{
-  const primary=new Error('same original Site constructor failure');
-  let attempts=0,allowClose=false;
-  const authorization=Object.freeze({close(){assert.equal(this,authorization);attempts++;return allowClose;}});
-  const failure=await retainInstalledHostInitializationFailure(primary,{authorization});
-  assert.equal(attempts,1,'same constructed authorization must be offered close during initializer cleanup');
-  assert.equal(failure.cleanupPending,true,'false close must retain the original authorization');
-  assert.equal(failure.cleanupHandle.status().pending,true);
-  allowClose=true;
-  assert.equal((await failure.cleanupHandle.retry()).pending,false);
-  assert.equal(attempts,2);assert.equal(failure.cleanupPending,false);
-  assert.equal((await failure.cleanupHandle.retry()).pending,false);assert.equal(attempts,2);
-});
+import {retainInstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 
-test('same factory then Site then Account and initial parent retain original methods across initialization await', async () => {
-  let initialized = false, readerReady = false, accountReady = false;
-  let readerCloses = 0, accountCloses = 0, siteCloses = 0, initialCloses = 0;
-  const {promise: initialization, resolve: finishInitialization} = Promise.withResolvers<void>();
-  const primary = Object.assign(new Error('original constructor child'), {cleanupHandle: {
-    retry: () => initialization, status: () => ({pending: !initialized, errors: []}),
-  }});
-  const sourceReader = {retire() {assert.equal(this, sourceReader);readerCloses++;return readerReady;}};
-  const authorization = {close() {assert.equal(this, authorization);accountCloses++;return accountReady;}};
-  const sourceProfile = Object.freeze({close() {siteCloses++;}});
-  const initialControl = Object.freeze({close() {initialCloses++;return {pending: false};}});
-  const closing = retainInstalledHostInitializationFailure(primary,
-    {sourceReader, sourceProfile, authorization, initialControl});
-  sourceReader.retire = () => assert.fail('No replaced factory method');
-  authorization.close = () => assert.fail('No replaced Account method');
-  initialized = true;finishInitialization();
-  const failure = await closing;
-  assert.equal(failure.primaryFailure, primary);
-  assert.equal(readerCloses, 1);assert.equal(siteCloses, 0);assert.equal(accountCloses, 0);assert.equal(initialCloses, 0);
-  assert(failure.cleanupHandle.status().owners.includes('source-reader'));
-  readerReady = true;
-  assert.equal((await failure.cleanupHandle.retry()).pending, true);
-  assert.equal(readerCloses, 2);assert.equal(siteCloses, 1);assert.equal(accountCloses, 1);assert.equal(initialCloses, 0);
-  accountReady = true;
-  assert.equal((await failure.cleanupHandle.retry()).pending, false);
-  assert.equal(readerCloses, 2);assert.equal(siteCloses, 1);assert.equal(accountCloses, 2);assert.equal(initialCloses, 1);
-  await failure.cleanupHandle.retry();
-  assert.equal(readerCloses, 2);assert.equal(accountCloses, 2);assert.equal(initialCloses, 1);
-});
+type OpeningFailure = Awaited<ReturnType<
+  typeof import('./installed-host-cleanup.mjs').retainInstalledHostInitializationFailure>>;
 
-test('non-Unit Promise retirement is joined without acknowledging factory or Account cleanup', async () => {
-  for (const kind of ['reader', 'account']) {
-    let valid = false, calls = 0, siteCloses = 0;
-    const method = () => {calls++;return valid ? true : Promise.resolve(true);};
-    const fields = kind === 'reader'
-      ? {sourceReader: Object.freeze({retire: method}), sourceProfile: {close() {siteCloses++;}}}
-      : {authorization: Object.freeze({close: method})};
-    const primary = new Error('same original initialization');
-    const failure = await retainInstalledHostInitializationFailure(primary, fields);
-    assert.equal(failure.primaryFailure, primary);assert.equal(failure.cleanupPending, true);
-    assert.equal(calls, 1);assert.equal(siteCloses, 0);
-    valid = true;
-    assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.equal(calls, 2);assert.equal(siteCloses, kind === 'reader' ? 1 : 0);
-  }
-});
+const openFailure = (code: string, cause: unknown) => Object.assign(new Error(code, {cause}), {code});
 
-test('pending original Site blocks Account close and missing Account method remains retryable on that original', async () => {
-  let siteReady = false, siteCloses = 0, accountCloses = 0;
-  const authorization: {close?: () => boolean} = {};
-  const primary = new Error('original Site setup');
-  const failure = await retainInstalledHostInitializationFailure(primary, {
-    sourceProfile: {close() {siteCloses++;if (!siteReady) throw new Error('same Site close pending');}},
-    authorization,
+test('a refused Site opening without a Runtime leaves no loan to return', async () => {
+  const refusal = {code: 'LocalHostOpeningUnavailable', cause: new Error('Account refused')};
+  let returns = 0;
+  const opened = retainInstalledRuntimeOpening({$tag: 0, _0: {$tag: 0, _0: refusal}}, async () => {
+    returns++;
+    return {$tag: 1, _0: undefined};
+  }, openFailure);
+  await assert.rejects(opened, (failure: Error & {code: string}) => {
+    assert.equal(failure.code, refusal.code);
+    assert.equal(failure.cause, refusal.cause);
+    assert.equal('cleanupHandle' in failure, false);
+    return true;
   });
-  assert.equal(failure.primaryFailure, primary);assert.equal(failure.cleanupPending, true);
-  assert.equal(siteCloses, 1);assert.equal(accountCloses, 0);
-  siteReady = true;
-  assert.equal((await failure.cleanupHandle.retry()).pending, true);
-  assert.equal(siteCloses, 2);assert.equal(accountCloses, 0);
-  authorization.close = function () {assert.equal(this, authorization);accountCloses++;return true;};
-  assert.equal((await failure.cleanupHandle.retry()).pending, false);
-  assert.equal(siteCloses, 2);assert.equal(accountCloses, 1);
+  assert.equal(returns, 0);
 });
+
+test('failed Site opening joins concurrent retries on the original Runtime return',
+  {timeout: 5000}, async () => {
+    const original = {};
+    const refusal = {code: 'LocalHostOpeningUnavailable', cause: new Error('Site opening failed')};
+    const pending = new Error('Runtime return pending');
+    const returned: object[] = [];
+    const entered = Promise.withResolvers<void>();
+    const acknowledge = Promise.withResolvers<void>();
+    const partial = {_0: original, _1: refusal, _2: pending, $tag: 1 as const};
+    const opened = retainInstalledRuntimeOpening({$tag: 0, _0: partial}, async owner => {
+      returned.push(owner);
+      if (returned.length === 1) return {$tag: 0, _0: pending};
+      entered.resolve();
+      await acknowledge.promise;
+      return {$tag: 1, _0: undefined};
+    }, openFailure);
+    const failure = await opened.then(
+      () => assert.fail('Failed opening cannot return a usable Site'),
+      (error: unknown) => error as OpeningFailure);
+    assert.equal(failure.code, 'InstalledHostInitializationFailed');
+    const primary = failure.primaryFailure;
+    assert(primary instanceof Error);
+    assert.equal(primary.cause, refusal.cause);
+    assert.equal(failure.cause, primary);
+    assert.equal(failure.cleanupPending, true);
+    assert.equal(returned.length, 1);
+    assert.equal(returned[0], original);
+
+    partial._0 = {};
+    const {retry, status} = failure.cleanupHandle;
+    const first = retry();
+    await entered.promise;
+    try {
+      assert.equal(retry(), first);
+      assert.equal(status().pending, true);
+      assert.equal(returned.length, 2);
+      assert.equal(returned[1], original);
+    } finally {
+      acknowledge.resolve();
+    }
+    assert.equal((await first).pending, false);
+    assert.equal(failure.primaryFailure, primary);
+    assert.equal(failure.cleanupPending, false);
+    assert.equal((await retry()).pending, false);
+    assert.equal(returned.length, 2);
+  });

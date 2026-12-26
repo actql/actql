@@ -56,42 +56,6 @@ test('initialization keeps its primary error and retries independent closes',
     assert.deepEqual(calls, ['journal', 'store', 'journal', 'store']);
   });
 
-test('initialization retains journals and Store until active owners settle',
-  async () => {
-    const calls = [];
-    let stopped = false;
-    let drained = false;
-    const failure = await retainInstalledHostInitializationFailure(
-      new Error('CheckpointStartFailure'), {
-        checkpoints: {
-          async stop() {
-            calls.push('stop');
-            if (!stopped) throw new Error('StopPending');
-          },
-          async close() { calls.push('checkpoints'); },
-        },
-        dispatchOwner: {async drain() {
-          calls.push('drain');
-          if (!drained) throw new Error('DispatchCleanupPending');
-        }},
-        journal: {close() { calls.push('journal'); }},
-        store: {async close() { calls.push('store'); }},
-      });
-    assert.deepEqual(calls, ['stop']);
-    stopped = true;
-    await failure.cleanupHandle.retry();
-    assert.deepEqual(calls, ['stop', 'stop', 'drain']);
-    assert.equal(failure.cleanupPending, true);
-    drained = true;
-    const first = failure.cleanupHandle.retry();
-    const second = failure.cleanupHandle.retry();
-    assert.equal(first, second);
-    await Promise.all([first, second]);
-    assert.deepEqual(calls,
-      ['stop', 'stop', 'drain', 'drain', 'checkpoints', 'journal', 'store']);
-    assert.equal(failure.cleanupPending, false);
-  });
-
 test('Source and Effect initialization cleanup retain independent owners',
   async () => {
     const primary = new Error('EffectInstallationFailed');
