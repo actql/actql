@@ -56,7 +56,7 @@ pub fn installed_effect_catalog_connection(@catalog.CatalogObservationBinding) -
 
 pub fn installed_salesforce_effect_command(@installed_effect.InstalledHttpEffectPublishedSite) -> @client_local_host.InstalledHttpSourceCommandCredential?
 
-pub fn installed_salesforce_effect_declaration(@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+pub fn installed_salesforce_effect_declaration(@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[@installed_effect.InstalledHttpEffectPublishedDeclaration, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn installed_salesforce_effect_mutation(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, @installed_effect.InstalledEffectMutationDeliveryLimits) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 

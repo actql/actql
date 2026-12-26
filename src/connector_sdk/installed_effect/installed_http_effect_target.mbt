@@ -301,6 +301,30 @@ pub(all) struct InstalledHttpEffectPublishedSite {
 }
 
 ///|
+/// The Site check needs the published selector even before an Account has
+/// selected visible resources. Only the projection may enter Program Check.
+pub struct InstalledHttpEffectPublishedDeclaration {
+  connector_id : String
+  catalog_cid : String
+  visible : (@rows.RowDeclaration, Array[String])?
+}
+
+///|
+/// Derive both identities from the same restored declaration. A visible
+/// Command has no Mapping bodies, whereas an invisible resource has no
+/// declaration at all.
+pub fn installed_http_effect_published_declaration(
+  declaration : @rows.RowDeclaration,
+  visible_mappings : Array[String]?,
+) -> InstalledHttpEffectPublishedDeclaration {
+  {
+    connector_id: declaration.connector_id,
+    catalog_cid: declaration.catalog_cid,
+    visible: visible_mappings.map(mappings => (declaration, mappings)),
+  }
+}
+
+///|
 /// Recheck the sealed publication against the same installed environment used
 /// to issue it. The Request's composed environment is checked separately.
 pub type InstalledHttpEffectPublicationEnvironment = (

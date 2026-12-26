@@ -212,12 +212,24 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     publication_environment: (_, _) => Err(InvalidConfiguration),
     fund: (_, _) => true,
   }
-  guard installed_sheets_append_declaration(input, _ => true)
-    is Ok(Some((declared_append, [mapping_body]))) else {
+  let append = installed_sheets_effect_declaration(input, _ => true).unwrap()
+  guard append.visible is Some((declared_append, [mapping_body])) else {
     fail("the adopted publication must restore its original append Mapping")
   }
   assert_eq(declared_append.catalog_cid, original.catalog_cid)
   assert_eq(appearance.mappings, [mapping_body])
+  let hidden = installed_sheets_effect_declaration(input, _ => false).unwrap()
+  assert_true(hidden.visible is None)
+  assert_eq(hidden.connector_id, input.connector_id)
+  assert_eq(hidden.catalog_cid, admitted.published_catalog_cid)
+  assert_eq(append.catalog_cid, hidden.catalog_cid)
+  assert_true(
+    installed_sheets_effect_declaration(
+      { ..input, connector_id: "other-book", },
+      _ => false,
+    )
+    is Err(InvalidConfiguration),
+  )
   let restored_append = restore_installed_sheets_append(
     wire,
     "sheet-book",
@@ -394,11 +406,17 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       publication_bytes: sealed_range.original,
       publication_environment: (_, _) => Err(InvalidConfiguration),
     }
-    let adopted_range = installed_sheets_effect_declaration(range_input, _ => {
-        true
-      })
-      .unwrap()
-      .unwrap()
+    let checked_range = installed_sheets_effect_declaration(range_input, _ => {
+      true
+    }).unwrap()
+    let hidden_range = installed_sheets_effect_declaration(range_input, _ => {
+      false
+    }).unwrap()
+    assert_true(hidden_range.visible is None)
+    assert_eq(hidden_range.connector_id, range_input.connector_id)
+    assert_eq(hidden_range.catalog_cid, final_cid)
+    assert_eq(checked_range.catalog_cid, final_cid)
+    let adopted_range = checked_range.visible.unwrap()
     assert_eq(adopted_range.0.catalog, generation.declaration.catalog)
     assert_true(adopted_range.1.is_empty())
     let range = match

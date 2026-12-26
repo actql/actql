@@ -374,23 +374,6 @@ fn sheets_effect_publication_wire(
 }
 
 ///|
-pub fn installed_sheets_append_declaration(
-  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
-  visible : (String) -> Bool,
-) -> Result[
-  (@local.RowDeclaration, Array[String])?,
-  @installed_effect.InstalledHttpEffectDeclarationIssue,
-] {
-  read_published_sheets_append(input).map(original => {
-    if visible(original.mapping.resource) {
-      Some((original.declaration, [original.mapping.body]))
-    } else {
-      None
-    }
-  })
-}
-
-///|
 pub fn installed_sheets_append_delivery(
   input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
   _environment : @environment.WireEnvironment,

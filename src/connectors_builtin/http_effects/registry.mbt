@@ -32,7 +32,7 @@ pub struct InstalledPublishedMutationRegistration {
     @installed_effect.InstalledHttpEffectPublishedOriginalInput,
     (String) -> Bool,
   ) -> Result[
-    (@rows.RowDeclaration, Array[String])?,
+    @installed_effect.InstalledHttpEffectPublishedDeclaration,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
   delivery : (

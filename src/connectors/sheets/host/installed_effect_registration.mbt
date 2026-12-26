@@ -62,18 +62,31 @@ pub fn installed_sheets_effect_declaration(
   input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
   visible : (String) -> Bool,
 ) -> Result[
-  (@local.RowDeclaration, Array[String])?,
+  @installed_effect.InstalledHttpEffectPublishedDeclaration,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   guard sheets_range_profile_choice(input.writes) is Some(clear) else {
-    return installed_sheets_append_declaration(input, visible)
+    return read_published_sheets_append(input).map(original => {
+      let mapping = original.mapping
+      @installed_effect.installed_http_effect_published_declaration(
+        original.declaration,
+        if visible(mapping.resource) {
+          Some([mapping.body])
+        } else {
+          None
+        },
+      )
+    })
   }
   read_published_sheets_range(input, clear).map(original => {
-    if visible(original.2.resource) {
-      Some((original.1, []))
-    } else {
-      None
-    }
+    @installed_effect.installed_http_effect_published_declaration(
+      original.1,
+      if visible(original.2.resource) {
+        Some([])
+      } else {
+        None
+      },
+    )
   })
 }
 

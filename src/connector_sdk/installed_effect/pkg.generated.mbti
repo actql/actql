@@ -36,6 +36,8 @@ pub fn generated_identity_reply_units(Int32, @source_value.ParseLimits) -> @exec
 
 pub fn installed_binding_capacity(InstalledBindingShape, methods~ : Int32, member_operations? : Int32, row_operations? : Int32, credentials? : Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_http_effect_published_declaration(@client_row_source_host.RowDeclaration, Array[String]?) -> InstalledHttpEffectPublishedDeclaration
+
 pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
 
 pub fn installed_http_effect_value_cid(@json.Json) -> String?
@@ -408,6 +410,12 @@ pub(all) struct InstalledHttpEffectProjectScope {
   managed_root : String
   issuer : String
   signing_key : String
+}
+
+pub struct InstalledHttpEffectPublishedDeclaration {
+  connector_id : String
+  catalog_cid : String
+  visible : (@client_row_source_host.RowDeclaration, Array[String])?
 }
 
 pub(all) struct InstalledHttpEffectPublishedOriginalInput {

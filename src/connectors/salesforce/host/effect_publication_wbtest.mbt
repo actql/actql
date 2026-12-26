@@ -109,8 +109,8 @@ test "published Salesforce Effect restores the installed mapping without provide
     publication_environment: (_, _) => Ok(environment),
     fund: (_, _) => true,
   }
-  guard installed_salesforce_effect_declaration(input, _ => true)
-    is Ok(Some((declaration, [mapping]))) else {
+  let selected_effect = installed_salesforce_effect_declaration(input, _ => true).unwrap()
+  guard selected_effect.visible is Some((declaration, [mapping])) else {
     fail("the selected publication must supply its original Check declaration")
   }
   assert_eq(
@@ -118,8 +118,17 @@ test "published Salesforce Effect restores the installed mapping without provide
     restored.declaration.declaration.catalog_cid,
   )
   assert_eq(mapping, selected.body)
+  let hidden = installed_salesforce_effect_declaration(input, _ => false).unwrap()
+  assert_true(hidden.visible is None)
+  assert_eq(hidden.connector_id, input.connector_id)
+  assert_eq(hidden.catalog_cid, restored.declaration.declaration.catalog_cid)
+  assert_eq(selected_effect.catalog_cid, hidden.catalog_cid)
   assert_true(
-    installed_salesforce_effect_declaration(input, _ => false) is Ok(None),
+    installed_salesforce_effect_declaration(
+      { ..input, publication_environment: (_, _) => Ok("foreign"), },
+      _ => false,
+    )
+    is Err(InvalidConfiguration),
   )
 }
 

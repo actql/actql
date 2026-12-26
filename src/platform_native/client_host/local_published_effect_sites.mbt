@@ -113,8 +113,8 @@ fn NativeLocalJournalCapture::prepare_published_effect_sites(
 }
 
 ///|
-/// The publication reader verifies its restored Environment even when every
-/// Mapping is invisible. Record the Catalog only after that check succeeds.
+/// The registered reader validates the original before selecting visible
+/// resources. Use its selector even when no declaration may enter Check.
 fn NativeLocalPublishedEffectSites::declaration(
   self : Self,
   host : NativeLocalHostConnection,
@@ -129,15 +129,9 @@ fn NativeLocalPublishedEffectSites::declaration(
   visible : (String, String) -> Bool,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[(@rows.RowDeclaration, Array[String])?, NativeLocalAdoptionIssue] {
-  let mut catalog : (String, String)? = None
   let original = match
     adopted_published_effect_original(
-      (declaration, mappings) => {
-        if self is PublishedSites(_, _) {
-          catalog = Some((declaration.connector_id, declaration.catalog_cid))
-        }
-        environment(declaration, mappings)
-      },
+      environment,
       document,
       registration,
       files.0,
@@ -157,23 +151,23 @@ fn NativeLocalPublishedEffectSites::declaration(
     Ok(result) => result
     Err(issue) => return Err(local_effect_declaration_issue(issue))
   }
+  let connector = result.connector_id
+  guard connector == original.input.connector_id else {
+    return Err(CustodyLost)
+  }
   if self is PublishedSites(_, sites) {
-    guard catalog is Some((connector, catalog_cid)) &&
-      connector == original.input.connector_id else {
-      return Err(CustodyLost)
-    }
     let entry : NativeLocalPublishedEffectSite = {
       principal: document.principal,
       registration: document.registration,
       site: original.site,
-      catalog_cid,
+      catalog_cid: result.catalog_cid,
     }
     match sites.get(connector) {
       Some(group) => group.push(entry)
       None => sites[connector] = [entry]
     }
   }
-  Ok(result)
+  Ok(result.visible)
 }
 
 ///|

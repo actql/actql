@@ -644,17 +644,20 @@ pub fn installed_salesforce_effect_declaration(
   input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
   visible : (String) -> Bool,
 ) -> Result[
-  (@rows.RowDeclaration, Array[String])?,
+  @installed_effect.InstalledHttpEffectPublishedDeclaration,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   verified_salesforce_effect_publication(input).map(original => {
     let (restored, declaration) = original
     let mappings = restored.mappings.filter(mapping => visible(mapping.resource))
-    if mappings.is_empty() {
-      None
-    } else {
-      Some((declaration, mappings.map(mapping => mapping.body)))
-    }
+    @installed_effect.installed_http_effect_published_declaration(
+      declaration,
+      if mappings.is_empty() {
+        None
+      } else {
+        Some(mappings.map(mapping => mapping.body))
+      },
+    )
   })
 }
 
