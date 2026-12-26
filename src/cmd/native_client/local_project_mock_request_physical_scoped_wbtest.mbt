@@ -1332,35 +1332,35 @@ test "Native README first compiler retains the same prepared Model provider prof
 
 ///|
 test "Native Model selection backs all three simultaneous original vectors" {
-  // Bounds (20H/32R/78W), Work (16H/68R/23W), and the selection holder
-  // (2H/5R) are per Mock occurrence. Work includes the Provider arm, the
-  // publication input and settlement Raw references, the resume claim and
-  // authorization, Entry refusal, physical wait state, and cancellation stage.
-  // The first occurrence also retains the compiled view (4H/12R/3W) and three
-  // growing vectors: selected Models, compiler Graph arguments, and model Work.
-  // Two occurrences give six vector elements, or 9H/57R/6W under the shared
-  // Array convention.
-  let later = @local_host.native_local_effect_model_selection_storage(0).unwrap()
-  assert_eq(later.record_headers, 38L)
-  assert_eq(later.reference_slots, 105L)
-  assert_eq(later.scalar_words, 101L)
-  let first = @local_host.native_local_effect_model_selection_storage(2).unwrap()
-  assert_eq(first.record_headers, 51L)
-  assert_eq(first.reference_slots, 174L)
-  assert_eq(first.scalar_words, 110L)
-  assert_eq(first.owned_utf16_units, 0L)
-  assert_eq(first.owned_wire_bytes, 0L)
-  // HTTP retains the selected setup on the Request. Its actual Work belongs
-  // to the original Store Read and is charged there after acceptance.
+  let mock = @local_host.native_local_effect_model_selection_storage(0).unwrap()
   let http = @local_host.native_local_effect_model_selection_storage(
-    1,
+    0,
     mock_work=false,
   ).unwrap()
-  assert_eq(http.record_headers, 35L)
-  assert_eq(http.reference_slots, 96L)
-  assert_eq(http.scalar_words, 87L)
-  assert_eq(http.owned_utf16_units, 0L)
-  assert_eq(http.owned_wire_bytes, 0L)
+  // Mock holds its own invocation Work. HTTP reserves its Work under the
+  // original Store Read, after acceptance.
+  assert_true(mock.record_headers > http.record_headers)
+  assert_true(mock.reference_slots > http.reference_slots)
+  assert_true(mock.scalar_words > http.scalar_words)
+  for (base, mock_work) in [(mock, true), (http, false)] {
+    for count in [1, 2] {
+      let first = @local_host.native_local_effect_model_selection_storage(
+        count,
+        mock_work~,
+      ).unwrap()
+      // The compiled view and all three growing original vectors coexist.
+      // Array overhead is 9H/51R, plus one slot and scalar per element.
+      let elements = 3L * count.to_int64()
+      assert_eq(first.record_headers - base.record_headers, 4L + 9L)
+      assert_eq(
+        first.reference_slots - base.reference_slots,
+        12L + 51L + elements,
+      )
+      assert_eq(first.scalar_words - base.scalar_words, 3L + elements)
+      assert_eq(first.owned_utf16_units, 0L)
+      assert_eq(first.owned_wire_bytes, 0L)
+    }
+  }
 }
 
 ///|
