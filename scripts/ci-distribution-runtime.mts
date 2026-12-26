@@ -3,7 +3,6 @@ import {execFileSync} from 'node:child_process';
 import {copyFileSync, mkdirSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {productionRuntimeModules} from '../adapters/workers/moon-runtime.mjs';
 import {linkedRuntimeFile, runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
@@ -16,9 +15,6 @@ function distributionInputs() {
   const files = new Set([
     ...inputs.flatMap(input => input.files),
     ...inputs.flatMap(input => input.sources.map(linkedRuntimeFile)),
-    ...productionRuntimeModules.map(([name]) => `_build/workers/modules/${name}.mjs`),
-    '_build/workers/finite-runtime.mjs',
-    '_build/workers/finite-runtime.metafile.json',
   ]);
   return {files, localOwners: inputs[0].sources};
 }

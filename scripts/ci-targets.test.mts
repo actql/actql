@@ -2675,7 +2675,7 @@ test('push applicability reads only exact authenticated endpoints and keeps dele
 
 test('same-environment duplicate checks retain one explicit owner without weakening platform evidence', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {scripts: Record<string, string>};
-  assert(pkg.scripts['check:retained-boundary'].includes('adapters/store-local/publication-commit-owner.test.mjs'));
+  assert(pkg.scripts['check:retained-boundary'].includes('adapters/local-node/managed-output-custody.test.mjs'));
   assert(pkg.scripts['check:distribution-client'].includes('scripts/owned-scratch.test.mjs'));
   const scratch = jobs.lint.steps.find(step => step.run === 'node --test scripts/owned-scratch.test.mjs');
   for (const profile of ['full', 'maintenance', 'focused-tests']) assert.equal(draftStepEnabled(scratch!, profile), true);
