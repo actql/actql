@@ -449,9 +449,8 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
     let sameResourceMock: {
       caseSha256: string; decisions: Awaited<ReturnType<typeof runNativeSameResourceMockScenarios<CommandRecord>>>;
     } | undefined;
-    let fileCreate: {
-      caseSha256: string; decisions: Awaited<ReturnType<typeof runNativeFileCreateMockScenarios<CommandRecord>>>;
-    } | undefined;
+    let fileCreate: {caseSha256: string} &
+      Awaited<ReturnType<typeof runNativeFileCreateMockScenarios<CommandRecord>>> | undefined;
     let fileNamedResults: Awaited<ReturnType<typeof runNativeFileNamedResults<CommandRecord>>> | undefined;
     let orderedFileMock: {
       caseSha256: string; cases: Awaited<ReturnType<typeof runNativeOrderedFileMockScenarios<CommandRecord>>>;
@@ -478,7 +477,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       fileCreate = await observe('file-create-scenarios', async () => ({
         caseSha256: createHash('sha256').update(await readFile(new URL(
           '../adapters/host-node/fixtures/mock-file-create.fixture.mjs', import.meta.url))).digest('hex'),
-        decisions: await runNativeFileCreateMockScenarios({root, launcherTimings: 'required', run: runScenarioCommand}),
+        ...await runNativeFileCreateMockScenarios({root, launcherTimings: 'required', run: runScenarioCommand}),
       }));
       fileNamedResults = await observe('file-named-results', () => runNativeFileNamedResults({
         root, launcherTimings: 'required', run: runScenarioCommand, pairedRead: true,

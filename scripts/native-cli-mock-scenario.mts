@@ -767,11 +767,16 @@ async function runNativeSharedFileDecisions<Command extends CommandRecord>(
   return results;
 }
 
-export function runNativeFileCreateMockScenarios<Command extends CommandRecord>(
+export async function runNativeFileCreateMockScenarios<Command extends CommandRecord>(
   {root, run, launcherTimings = 'optional'}: SharedMockScenario<Command>) {
   const fixture = fileCreateMockProject();
-  return runNativeSharedFileDecisions({root, run, launcherTimings}, 'native-file-create', fixture,
+  const decisions = await runNativeSharedFileDecisions({root, run, launcherTimings}, 'native-file-create', fixture,
     sharedMockExpectation(fixture, fixture.changes));
+  const sourceFixture = fileCreateMockProject({fromSource: true});
+  const sourceBacked = await runNativeSharedFileMutation({project: join(root, 'native-source-backed-create'),
+    fixture: sourceFixture, expected: sharedMockExpectation(sourceFixture, sourceFixture.changes),
+    decision: 'approve', run, launcherTimings});
+  return {decisions, sourceBacked};
 }
 
 export async function runNativeOrderedFileMockScenarios<Command extends CommandRecord>(
