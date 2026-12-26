@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {contentCid} from './local-account-config.mjs';
+import {contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validInstallationBinding} from './ordinary-source-binding.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';

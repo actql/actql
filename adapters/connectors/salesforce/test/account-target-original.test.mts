@@ -7,7 +7,7 @@ import type {OutgoingHttpHeaders} from 'node:http';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {installSalesforceAuthorization} from '../host/installed-salesforce-site.mjs';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import * as targets from '../site/salesforce-target-observation.mjs';

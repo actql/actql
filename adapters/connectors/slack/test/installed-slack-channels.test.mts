@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {connect} from '@actql/node';
 import {getSubmissionOutcome, type Client} from '@actql/sdk';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {slackListAdoptionFixture, type SlackListResource} from './adopted-slack-list.fixture.mjs';
 

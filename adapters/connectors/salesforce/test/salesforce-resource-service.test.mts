@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {connect as connectLocal} from '@actql/node';
 import type {Client} from '../../../../packages/sdk/index.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {numberProgram, openAdoptedSalesforceHttps, salesforceLocalPackage, salesforceSourceRealization} from
   './adopted-salesforce-source.fixture.mjs';

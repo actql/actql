@@ -6,16 +6,15 @@
 // installs the Missing gate, which denies every protected boundary with
 // `configuration_missing` (runtime code ACTQL_E_ACCOUNT_CONFIG_INVALID); an
 // unreadable or rejected file fails installation with the same runtime code.
-import {createHash} from 'node:crypto';
 import {readFile, stat} from 'node:fs/promises';
 import {openSync, readSync, closeSync, fstatSync} from 'node:fs';
 import {isAbsolute, resolve} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
 import {isAccountConstruction, readAccountOriginal, readAccountCurrent} from './account-construction.mjs';
 
-import type {BinaryLike} from 'node:crypto';
 import type {createAccountConstruction} from './account-construction.mjs';
 import type {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -125,38 +124,20 @@ const fail: (code: string, detail?: unknown) => never = (code, detail) => {
   throw Object.assign(new Error(code, {cause: detail}), {code});
 };
 
-function normalizedText(value: string) {
-  if (typeof value.isWellFormed === 'function' && !value.isWellFormed()) {
-    fail('InvalidCanonicalText');
-  }
-  return value.normalize('NFC');
-}
+type ContentStoragePolicyRuntime = Readonly<{
+  clientProgramLocalCapturedContentStoragePolicy(
+    storeAuthorityCid: string, authorityScopeCid: string, runDefinitionCid: string, expiresAt: string,
+  ): unknown;
+}>;
 
-// Canonical JSON for Host-local identities: sorted keys, no whitespace,
-// NFC text. Used for Host-local records and operator configuration authoring.
-// Admitted Account identities come from Common, not this Host-local writer.
-export function canonicalJson(value: unknown): string {
-  if (value === null || typeof value === 'boolean') return JSON.stringify(value);
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value) || Object.is(value, -0)) fail('InvalidCanonicalNumber');
-    return JSON.stringify(value);
-  }
-  if (typeof value === 'string') return JSON.stringify(normalizedText(value));
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) {
-    fail('InvalidCanonicalValue');
-  }
-  const entries = Object.entries(value)
-    .filter(([, item]) => item !== undefined)
-    .map(([key, item]): [string, unknown] => [normalizedText(key), item]);
-  entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
-  return `{${entries.map(([key, item]) =>
-    `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`;
-}
-
-export function contentCid(value: unknown) {
-  return `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8')
-    .digest('hex')}`;
+export function originalLocalContentStoragePolicy(moon: ContentStoragePolicyRuntime,
+  {storeAuthorityCid, authorityScopeCid, runDefinitionCid, expiresAt}: Readonly<{
+    storeAuthorityCid: string; authorityScopeCid: string; runDefinitionCid: string; expiresAt: string;
+  }>) {
+  const policy = checked(moon.clientProgramLocalCapturedContentStoragePolicy(
+    storeAuthorityCid, authorityScopeCid, runDefinitionCid, expiresAt));
+  return Object.freeze({availabilityEvidenceCid: runtimeField(policy, 0) as string,
+    issuerContractCid: runtimeField(policy, 1) as string});
 }
 
 type ContentStoragePolicyRuntime = Readonly<{

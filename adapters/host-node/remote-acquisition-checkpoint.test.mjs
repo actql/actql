@@ -15,7 +15,7 @@ import {fileURLToPath} from 'node:url';
 import {connect, getSubmissionOutcome} from '../../packages/sdk/index.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {canonicalJson} from '../../scripts/fixtures/configuration-wire.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const fixtureHostCapacityPolicy = Object.freeze(JSON.parse(await readFile(join(repository,

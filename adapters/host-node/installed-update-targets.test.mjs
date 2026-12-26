@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
-import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
 import {installedEffectIdentity, loadInstalledEffect as loadEffect,
   publishInstalledEffectProfile} from './installed-effect.mjs';

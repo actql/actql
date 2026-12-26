@@ -8,7 +8,7 @@ import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';

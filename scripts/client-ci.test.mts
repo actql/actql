@@ -39,7 +39,7 @@ import {configuration as inferConfiguration, canonical as inferCanonical, cid as
 import {selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvironment} from
   '../adapters/host-node/installed-host-policy.mjs';
 import {composeInstalledCheckEnvironment} from '../adapters/host-node/installed-check-environment.mjs';
-import {contentCid} from '../adapters/host-node/local-account-config.mjs';
+import {contentCid} from './fixtures/configuration-wire.mjs';
 import {clientCheckSourceEnvironment} from '../adapters/host-node/fixtures/client-check-source-environment.mjs';
 import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData, packedLocalApprovalFailureData,
   createInferFailureObserver, withEffectFixturePreparationDiagnostic, waitForPackedCompositionCheckpoint}

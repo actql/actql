@@ -7,7 +7,7 @@ import {dirname, join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {gzipSync} from 'node:zlib';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';

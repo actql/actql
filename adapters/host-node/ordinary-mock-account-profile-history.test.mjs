@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
-import {canonicalJson,contentCid} from './local-account-config.mjs';
+import {canonicalJson,contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 
 const previous=Object.freeze({id:'actql-local-mock',version:'0.1',
   cid:'sha256:fe8f88f3465a18456678bf9bf32943dcc4e4a8654b6d449f0c6af174fffd7e3a'});

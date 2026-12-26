@@ -4,7 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import test from 'node:test';
-import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import * as environmentOwner from './installed-check-environment.mjs';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {createInstalledLoaderParent} from './fixtures/installed-loader-parent.fixture.mjs';

@@ -2,7 +2,7 @@
 // neither caller Program input nor an adapter-owned policy override.
 import contract from '../../spec/contracts/actql-capacity-host-policy.json' with {type: 'json'};
 import environmentContract from '../../spec/contracts/actql-check-environment.json' with {type: 'json'};
-import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import type {composeInstalledCheckEnvironment} from './installed-check-environment.mjs';
 import type {HostCapacityPolicy, HostLookupExecutionPolicy} from '../../packages/local-node/host-policy.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';

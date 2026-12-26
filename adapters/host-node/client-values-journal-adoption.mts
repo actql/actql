@@ -3,7 +3,7 @@ import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-r
 import {checked} from '../host-common/runtime-result.mjs';
 import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
-import {bytesCid} from './local-account-config.mjs';
+import {bytesCid} from '../../scripts/fixtures/configuration-wire.mjs';
 
 type File = LocalSqliteFileIdentity & Readonly<{size: bigint}>;
 type JournalAdoption = NonNullable<LocalSqliteStoreProfile['journalAdoption']>;

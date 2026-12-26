@@ -13,7 +13,7 @@ import * as common from '../../../../_build/js/release/build/connectors_builtin_
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 import {checkInstalledGcsEffectProfile} from '../host/installed-gcs-effect.mjs';

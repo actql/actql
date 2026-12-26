@@ -22,7 +22,7 @@ import {retainSalesforceSiteCleanup} from
 import {checkInstalledSalesforceSourceProfile, INSTALLED_SALESFORCE_SOURCE_VERSION,
   publishInstalledSalesforceSource} from
   '../host/installed-salesforce-source.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {createInstalledHostShutdown} from
   '../../../host-node/installed-host-cleanup.mjs';
 import {DEFAULT_SALESFORCE_CATALOG_LIMITS, INSTALLED_SALESFORCE_SITE_VERSION,

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {inspect} from 'node:util';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {canonicalJson, contentCid} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {checkInstalledSheetsSourceProfile, checkInstalledSheetsEffectProfile}
   from '../host/installed-sheets.mjs';

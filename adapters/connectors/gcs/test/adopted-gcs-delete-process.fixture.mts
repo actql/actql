@@ -12,7 +12,7 @@ import tls, {getCACertificates, setDefaultCACertificates, type ConnectionOptions
 import {fileURLToPath} from 'node:url';
 import type {Client, RunReference, RunState} from '@actql/sdk';
 import {stopAfterCommittedEffectReceipt} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import type {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 

@@ -1,5 +1,5 @@
 import {boundConstructionActualFixture} from './fixtures/bound-construction-actual.fixture.mjs';
-import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {installedScope} from '../../scripts/fixtures/host-capacity-policy-scope.mjs';
 import {composeInstalledSourceEnvironment, readInstalledHostEnvironment}
   from './installed-funded-environment.mjs';

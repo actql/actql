@@ -2,7 +2,7 @@
 // Both original Mock Tasks run through the installed Host; this fixture only
 // authors their inputs and answers, never invokes a Model or an Effect itself.
 import {createHash} from 'node:crypto';
-import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
+import {canonicalJson} from './configuration-wire.mjs';
 import {projectTemplateFiles} from '../../packages/native-cli/lib/project-template.mjs';
 
 type ProjectFiles = Readonly<Record<string, string>>;

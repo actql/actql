@@ -31,7 +31,7 @@ import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {withFixtureConnector} from
   '../host-common/connector-manifest.fixture.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {canonicalJson} from '../../scripts/fixtures/configuration-wire.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
 import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {registerSqliteOpenRecorder, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';

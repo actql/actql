@@ -19,7 +19,7 @@ import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {submittedReferenceId} from '../../../host-node/fixtures/submitted-request-id.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, expectedUpdates, expectedOrgAfterSuccess,

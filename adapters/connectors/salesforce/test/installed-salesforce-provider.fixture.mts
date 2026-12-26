@@ -10,7 +10,7 @@ import type * as GeneratedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import type * as GeneratedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {INSTALLED_SALESFORCE_EFFECT_VERSION, checkInstalledSalesforceEffectProfile, loadInstalledSalesforceEffect,
   publishInstalledSalesforceEffect} from
   '../host/installed-salesforce-effect.mjs';

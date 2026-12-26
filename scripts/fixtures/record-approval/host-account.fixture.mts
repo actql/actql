@@ -2,7 +2,7 @@
 // validate it and issue all actual decisions/grants. Reuse the returned SAME
 // wire for their configuration identity; equal provider rules in a different
 // complete configuration cannot authorize a Host Checkpoint's dispatch.
-import type {canonicalJson as originalCanonicalJson} from '../../../adapters/host-node/local-account-config.mjs';
+import type {canonicalJson as originalCanonicalJson} from '../configuration-wire.mjs';
 
 export function recordApprovalFixtureResultNames(resultNames: unknown): readonly string[] {
   if (!Array.isArray(resultNames) || resultNames.length < 1 || resultNames.length > 16 ||

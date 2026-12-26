@@ -9,7 +9,7 @@ import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest}
   from '../../../../scripts/fixtures/native-local-adoption.mjs';

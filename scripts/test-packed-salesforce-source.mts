@@ -20,7 +20,7 @@ import {loadTwoSourceFixtures, installTwoSourceFixtures, canonical} from
 import {compositionExpectations, databaseRows, expectedUpdates, expectedWrites, expectedModelInputs,
   publicFixtureEnvironment, modelConfiguration} from
   './fixtures/composed-infer-effect-input.mjs';
-import {canonicalJson} from '../adapters/host-node/local-account-config.mjs';
+import {canonicalJson} from './fixtures/configuration-wire.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {readTwoSourceJournal} from './fixtures/two-source-public-query.mjs';
 import {graphCompositionExpectations, graphResultDataPolicy,

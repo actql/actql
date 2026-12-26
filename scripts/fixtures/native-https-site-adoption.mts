@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
+import {canonicalJson} from './configuration-wire.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 

@@ -1,7 +1,7 @@
 import {generateKeyPairSync} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {canonicalJson} from '../local-account-config.mjs';
+import {canonicalJson} from '../../../scripts/fixtures/configuration-wire.mjs';
 
 // An unselected row Source must stay inert in a managed Source inventory.
 export async function unusedNotionFixture(directory: string, name = 'unused-notion') {

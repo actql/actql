@@ -21,7 +21,7 @@ import './public-star-replace-order.test.mjs';
 import {installedEffectIdentity} from './installed-effect.mjs';
 import {installedSourceIdentity, loadInstalledSource} from './installed-source.mjs';
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {canonicalJson} from '../../scripts/fixtures/configuration-wire.mjs';
 
 function retainedAuthorization(accountId, resultNames, observe) {
   const keys = generateKeyPairSync('ed25519');

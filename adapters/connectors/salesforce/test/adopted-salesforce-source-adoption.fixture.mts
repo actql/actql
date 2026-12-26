@@ -1,7 +1,7 @@
 import {copyFile, readFile, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 
 // Keep the installed Salesforce page, result and credential limits. Describe
 // has one request and the same adopted resource as the following query.

@@ -9,7 +9,7 @@ import type {TestContext} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {RunState} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';

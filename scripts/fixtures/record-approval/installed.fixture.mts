@@ -15,6 +15,7 @@ import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchan
 import {recordApprovalFixtureResultNames, recordApprovalHostAccountConfiguration} from './host-account.fixture.mjs';
 import {recordUpdateFixtureState, recordUpdateReplyLossFaults} from './cases.mjs';
 import type {RecordApprovalFixtureState, RecordFixtureKind, RecordMutationFixtureSeed} from './cases.mjs';
+import {canonicalJson} from '../configuration-wire.mjs';
 import {readAuthoredCase} from './command.mjs';
 import {recordApprovalReplyLossExpectation} from './workflow.mjs';
 export {recordApprovalReplyLossExpectationFromEnvironment as installedRecordReplyLossExpectation} from './workflow.mjs';
@@ -174,7 +175,6 @@ export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'di
       : {...fixture, faults: recordUpdateReplyLossFaults(provider)});
     const common = await load('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
     const {loadInstalledSource} = await load('adapters/host-node/installed-source.mjs');
-    const {canonicalJson} = await load('adapters/host-node/local-account-config.mjs');
     const {openHostInitializationPreparation, closeHostInitializationPreparation} =
       await load('adapters/local-node/request-preparation-adapter.mjs');
     const {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction} =

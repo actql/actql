@@ -6,7 +6,7 @@ import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {prepareMappedKintoneCreate, projectMappedKintoneCreateOutcome} from '../site/kintone-create-execution.mjs';
 const runtime = process.env.ACTQL_TEST_KINTONE_COMMON_RUNTIME_URL ??
   new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href;

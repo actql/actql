@@ -16,7 +16,7 @@ import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import type {HostLookupExecutionPolicy} from '../../../../packages/local-node/host-policy.js';
 import type {LocalRunObserver} from '@actql/local-node';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
 import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';

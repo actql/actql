@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {publishInstalledEffectProfile} from '../../../host-node/installed-effect.mjs';
 import {publishHttpSourceDeclaration} from '../../../host-node/installed-source-publication.mjs';
 import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';

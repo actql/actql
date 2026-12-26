@@ -8,7 +8,7 @@ import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openSqliteCredentialJournal} from
   '../../../site-node/sqlite-credential-journal.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION, installSalesforceAuthorization,

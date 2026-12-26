@@ -32,7 +32,7 @@ import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
 import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
-import {canonicalJson, contentCid} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,

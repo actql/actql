@@ -11,7 +11,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {pathToFileURL} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {promisify} from 'node:util';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';

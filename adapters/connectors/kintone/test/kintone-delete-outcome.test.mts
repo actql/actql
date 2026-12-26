@@ -7,7 +7,7 @@ import * as runtime from '../../../../_build/js/release/build/connectors_builtin
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {createKintoneDeleteRequestAdapter} from '../host/kintone-delete-request.mjs';
 import {sendMappedKintoneDelete, projectMappedKintoneDeleteOutcome} from '../site/kintone-delete-execution.mjs';
 import {projectKintoneDeleteObservation} from '../site/kintone-record-delete.mjs';

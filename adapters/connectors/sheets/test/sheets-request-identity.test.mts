@@ -5,7 +5,7 @@ import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {prepareSheetsAppend} from '../site/sheets-exchange.mjs';
 import {sheetsRangeReference} from '../host/sheets-range-command.mjs';
-import {contentCid} from '../../../host-node/local-account-config.mjs';
+import {contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 type AppendInput = Parameters<typeof prepareSheetsAppend>[0];
 type Provider = AppendInput['moon'] & Parameters<typeof sheetsRangeReference>[0]['moon'];
 type AppendBaseline = Omit<AppendInput, 'moon'> & Readonly<{body: string; path: string; requestCid: string}>;

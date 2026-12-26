@@ -1,6 +1,6 @@
 // The public-check fixture adds Source facts to the supplied Host policy.
 // This is fixture DATA, never a runtime admission or permission replacement.
-import {contentCid} from '../local-account-config.mjs';
+import {contentCid} from '../../../scripts/fixtures/configuration-wire.mjs';
 
 type FixtureEnvironment = Record<string, unknown> & {evidence_bundle_cid?: string};
 

@@ -27,7 +27,7 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from
 import {residentSourceFixturePermission} from '../../../../scripts/test-native-local-source-result.mjs';
 import {publishInstalledSourceProfile} from
   '../../../host-node/installed-source.mjs';
-import {canonicalJson, contentCid} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source-environment.mjs';
 import {selectInstalledHostEnvironment} from

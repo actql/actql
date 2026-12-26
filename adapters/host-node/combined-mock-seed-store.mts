@@ -1,4 +1,4 @@
-import {bytesCid} from './local-account-config.mjs';
+import {bytesCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
 

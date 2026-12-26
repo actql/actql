@@ -6,7 +6,7 @@ import test from 'node:test';
 import * as runtime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeIsError} from '../../../host-common/compiler-binding.generated.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 
 type Runtime = typeof runtime & {
   clientProgramKintoneDeleteRequest(targets: readonly unknown[], limits: unknown): unknown;

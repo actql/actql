@@ -1,7 +1,7 @@
 // Original Checkpoint connection input validation and the immutable identity
 // projections retained by the installed Host. No operation here grants access.
 import {createHash, createPublicKey} from 'node:crypto';
-import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {MAX_INSTALLED_EFFECT_PROFILES} from './installed-effect-limits.mjs';
 

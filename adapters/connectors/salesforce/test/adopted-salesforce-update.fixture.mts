@@ -18,7 +18,7 @@ import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local
 import {withHttpsSiteSourceFixture} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from '../../../../scripts/test-native-local-source-result.mjs';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import type {publishInstalledSalesforceEffect} from '../host/installed-salesforce-effect.mjs';
 import type {ObservationBinding} from '../host/installed-salesforce-site.mjs';

@@ -10,7 +10,7 @@ import './collection-mapping.test.mjs';
 import './installed-check-environment-original.test.mjs';
 import {withFixtureConnector} from
   '../host-common/connector-manifest.fixture.mjs';
-import {canonicalJson, contentCid} from './local-account-config.mjs';
+import {canonicalJson, contentCid} from '../../scripts/fixtures/configuration-wire.mjs';
 import {installedModelEnvironment} from './installed-model.mjs';
 import {composeInstalledCheckEnvironment,
   verifyInstalledConnectorBindings} from

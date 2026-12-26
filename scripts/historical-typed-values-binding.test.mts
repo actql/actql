@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvironment}
   from '../adapters/host-node/installed-host-policy.mjs';
-import {contentCid} from '../adapters/host-node/local-account-config.mjs';
+import {contentCid} from './fixtures/configuration-wire.mjs';
 
 // Independent policy preimages for the historical recovery inputs. Exercise
 // the actual selectors, without executing private snippets from a fixture or

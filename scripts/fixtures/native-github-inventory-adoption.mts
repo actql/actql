@@ -1,6 +1,6 @@
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {canonicalJson} from '../../adapters/host-node/local-account-config.mjs';
+import {canonicalJson} from './configuration-wire.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {adoptHttpsSiteForTest} from './native-https-site-adoption.mjs';
 import {adoptNativeLocalForTest} from './native-local-adoption.mjs';

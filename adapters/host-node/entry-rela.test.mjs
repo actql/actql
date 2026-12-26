@@ -6,7 +6,7 @@ import test from 'node:test';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node_rela/connectors_builtin_node_rela.js';
 import {runCapturedStrategy} from './entry-rela.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {canonicalJson} from '../../scripts/fixtures/configuration-wire.mjs';
 
 test('RelA-only Node bundle executes a checked Local Program', async () => {
   const fixture = new URL('../../packages/sdk/fixtures/', import.meta.url);

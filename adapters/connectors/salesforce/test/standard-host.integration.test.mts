@@ -24,7 +24,7 @@ import {getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '.
 import {connect as connectLocal} from '@actql/node';
 import {getSubmissionOutcome as getAdoptedSubmissionOutcome} from '@actql/sdk';
 import type {LocalRunObserver} from '@actql/local-node';
-import {canonicalJson} from '../../../host-node/local-account-config.mjs';
+import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {splitSourceAliasProfile} from '../../../host-node/source-alias-publication.mjs';
 import {INSTALLED_SALESFORCE_SITE_VERSION} from
   '../host/installed-salesforce-site.mjs';
