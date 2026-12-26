@@ -5,7 +5,7 @@ import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../ho
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {WireSubmissionEpoch} from '../../packages/client-wire/index.js';
 import {maxEpochTtlMs} from './client-request-journal-format.mjs';
-import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 
 type Runtime = Readonly<{
   clientSubmissionEpochCustodyBodyLimit(): number;
@@ -142,7 +142,10 @@ type EpochIssuerRuntime = Readonly<{
   clientPrepareNodeSubmissionEpochIssue(custody: object, scope: string, nonce: string,
     nowLow: number, nowHigh: number, ttl: number, revisionLow: number, revisionHigh: number): unknown;
 }>;
-type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'epoch' | 'store'>;
+type Journal = Readonly<{
+  epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
+  store: ReturnType<typeof bindLocalSqliteStore>;
+}>;
 type Issuer = Readonly<{fundBody: FundBody; submissionEpochNow(): number; submissionEpochTtlMs: number}>;
 type EpochScope = Readonly<{authorityScopeCid?: unknown; currentAuthorization?: unknown}>;
 

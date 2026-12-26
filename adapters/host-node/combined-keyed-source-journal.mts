@@ -1,8 +1,7 @@
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {WireRunRef} from '../../packages/client-wire/index.d.ts';
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
-import {fail} from './client-request-journal-sql.mjs';
-import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
+import {fail, type ScopedFacts} from './client-request-journal-sql.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
 type Usage = Readonly<{bytes: bigint; objects: bigint}>;

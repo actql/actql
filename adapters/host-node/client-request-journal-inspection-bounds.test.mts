@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import {journalDirectoryEntries, snapshotJournalConfiguration} from './client-request-journal-format.mjs';
+import {journalDirectoryEntries} from './client-request-journal-format.mjs';
 import {openCombinedSqliteTestJournal} from './fixtures/combined-sqlite-journal.fixture.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
 
@@ -45,7 +45,7 @@ test('directory acquisition refuses during the bounded scan without reclassifyin
   await writeFile(join(directory, 'retained-unrelated-original'), 'preserve-original');
   const before = await readdir(directory);
   const database = await readFile(file);
-  assert.throws(() => journalDirectoryEntries(directory, 1, undefined), {code: 'ClientRequestJournalInspectionUnavailable'});
+  assert.throws(() => journalDirectoryEntries(directory, 1), {code: 'ClientRequestJournalInspectionUnavailable'});
   assert.deepEqual(await readdir(directory), before);
   assert.deepEqual(await readFile(file), database);
   scratch.passed();
@@ -56,10 +56,10 @@ test('an exact directory ceiling preserves full-name currentness and unknown ret
   openCombinedSqliteTestJournal(file, policy).close();
   await writeFile(join(directory, 'retained-unrelated-original'), 'preserve-original');
   const entries = await readdir(directory);
-  assert.deepEqual(journalDirectoryEntries(directory, entries.length, undefined), entries.sort());
+  assert.deepEqual(journalDirectoryEntries(directory, entries.length), entries.sort());
   assert.equal(await readFile(join(directory, 'retained-unrelated-original'), 'utf8'), 'preserve-original');
   await writeFile(join(directory, 'one-more-original'), 'also-preserve');
-  assert.throws(() => journalDirectoryEntries(directory, entries.length, undefined), {code: 'ClientRequestJournalInspectionUnavailable'});
+  assert.throws(() => journalDirectoryEntries(directory, entries.length), {code: 'ClientRequestJournalInspectionUnavailable'});
   assert.equal(await readFile(join(directory, 'one-more-original'), 'utf8'), 'also-preserve');
   scratch.passed();
 });
@@ -95,11 +95,11 @@ test('an ordinary directory scan reads one lookahead and retains UTF-16 lexical 
   };
   syncBuiltinESMExports();
   try {
-    assert.deepEqual(journalDirectoryEntries(directory, names.length, undefined), names.sort());
+    assert.deepEqual(journalDirectoryEntries(directory, names.length), names.sort());
     assert.equal(reads, names.length + 1);
     assert.equal(closes, 1);
     reads = 0;
-    assert.throws(() => journalDirectoryEntries(directory, names.length - 1, undefined),
+    assert.throws(() => journalDirectoryEntries(directory, names.length - 1),
       {code: 'ClientRequestJournalInspectionUnavailable'});
     assert.equal(reads, names.length);
     assert.equal(closes, 2);
@@ -135,7 +135,7 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
   };
   syncBuiltinESMExports();
   try{
-    assert.throws(() => journalDirectoryEntries(directory, 16, undefined), failure => {
+    assert.throws(() => journalDirectoryEntries(directory, 16), failure => {
       pending=originalInspectionCleanup(failure);return true;
     });
     assert(pending);
@@ -158,7 +158,7 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
 test('a full-name snapshot still refuses a new unrelated entry added during SQLite inspection', async () => {
   const {directory, file, scratch} = await fixture();
   openCombinedSqliteTestJournal(file, policy).close();
-  const entries = journalDirectoryEntries(directory, 32, undefined);
+  const entries = journalDirectoryEntries(directory, 32);
   const before = await readFile(file);
   const added = join(directory, 'concurrent-original');
   const originalWrite = fs.writeSync;
@@ -175,7 +175,7 @@ test('a full-name snapshot still refuses a new unrelated entry added during SQLi
   try {
     assert.throws(() => inspectSqliteSnapshot(file, database => database.prepare('PRAGMA application_id').get()?.application_id, {
       validateSource() {
-        const observed = journalDirectoryEntries(directory, 32, undefined);
+        const observed = journalDirectoryEntries(directory, 32);
         return observed.length === entries.length && observed.every((name, index) => name === entries[index]);
       },
     }), {code: 'UnknownSqliteJournalFormat'});

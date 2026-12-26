@@ -1,9 +1,6 @@
 import type {Dir, Dirent} from 'node:fs';
 import {lstat, opendir, rm, rmdir, unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {Buffer as OriginalBuffer} from 'node:buffer';
-import {assertHostJournalDirectoryInspector, inspectHostJournalDirectory}
-  from '../host-node/host-journal-directory.mjs';
 import {exactKeys, fail, quantity, readBounded} from './publication-store-io.mjs';
 
 type BootstrapCloseStatus = Readonly<{pending: boolean}>;
@@ -16,16 +13,12 @@ type BootstrapFailure = {
   cleanupError?: unknown;
 };
 
-const originalByteLength = OriginalBuffer.byteLength;
-const originalApply = Reflect.apply;
-
 // One physical opening's acquisition controls, not a capacity Owner/grant.
 // Names and metadata are conservatively kept in this opening's raw footprint
 // until it completes: no earlier Buffer/String/Promise retirement is assumed.
 // The original Host envelope separately funds decode/tree/backing, the one
 // excess Dirent/EOF probe, FD/Dir/cleanup controls and generated Host baseline.
-export function storeBootstrapAcquisition(supplied: unknown, maxMetadataBytes: number,
-  directoryInspection?: unknown) {
+export function storeBootstrapAcquisition(supplied: unknown, maxMetadataBytes: number) {
   if (!exactKeys(supplied, ['maxWireBytes', 'maxDirectoryEntries']) ||
       !quantity(supplied.maxWireBytes) || supplied.maxWireBytes === 0 ||
       !quantity(supplied.maxDirectoryEntries)) {
@@ -33,9 +26,6 @@ export function storeBootstrapAcquisition(supplied: unknown, maxMetadataBytes: n
   }
   // Capture before I/O. A mutated argument never widens this opening.
   const {maxWireBytes, maxDirectoryEntries} = supplied;
-  if (directoryInspection !== undefined) {
-    assertHostJournalDirectoryInspector(directoryInspection, maxDirectoryEntries);
-  }
   let entries = 0, rawBytes = 0;
   const readMetadata = async (path: string) => {
     const bytes = await readBounded(path,
@@ -44,23 +34,6 @@ export function storeBootstrapAcquisition(supplied: unknown, maxMetadataBytes: n
     return bytes;
   };
   const readDirectory = async (path: string) => {
-    if (directoryInspection !== undefined) {
-      // The same Root owns this nominal native view and its cumulative scan
-      // allowance before acquisition. A whole scan's retained names/backing
-      // precedes these Store processing bounds; it is not a stock Dir lease.
-      // Unknown close propagates the view's original cleanup duty unchanged.
-      const names = inspectHostJournalDirectory(directoryInspection, path, maxDirectoryEntries);
-      for (const name of names) {
-        if (entries === maxDirectoryEntries) fail('PublicationStoreBootstrapEntriesLimit');
-        entries++;
-        const bytes = originalApply(originalByteLength, OriginalBuffer, [name, 'utf8']);
-        if (!Number.isSafeInteger(bytes) || bytes < name.length || bytes > maxWireBytes - rawBytes) {
-          fail('PublicationStoreBootstrapWireLimit');
-        }
-        rawBytes += bytes;
-      }
-      return names;
-    }
     // Node supplies raw names for this option; the standard Dir type only exposes string names.
     const directory = await (opendir as unknown as OpenBufferDirectory)(path, {encoding: 'buffer', bufferSize: 1});
     let primary: unknown, failed = false;

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {lstatSync} from 'node:fs';
-import {dirname} from 'node:path';
 import {throwSqliteInitializationFailure} from '../../host-common/sqlite-transaction.mjs';
-import {journalDirectoryEntries, snapshotJournalConfiguration} from '../client-request-journal-format.mjs';
+import {snapshotJournalConfiguration} from '../client-request-journal-format.mjs';
 import {localSqliteCombinedFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 import {createJournalObservationConnection, createJournalPrimaryConnection}
   from '../client-request-journal-sql.mjs';
@@ -16,10 +15,6 @@ export function openCombinedSqliteTestJournal(path: string, selected: CombinedSq
       {primarySchemaSqlSupport: localSqliteCombinedFormat.catalog.map(entry => entry.ddl)})});
   const {maxDatabaseBytes, primarySqlLimits, primaryExecutionLimits, walFrames} = configuration;
   assert(maxDatabaseBytes !== undefined && primarySqlLimits && primaryExecutionLimits && walFrames);
-  const {primaryDirectoryInspection, maxInspectionEntries} = configuration;
-  const directory = dirname(path);
-  const inspectEntries = () => journalDirectoryEntries(directory, maxInspectionEntries, primaryDirectoryInspection);
-  const entries = primaryDirectoryInspection === undefined ? undefined : inspectEntries();
   const primary = createJournalPrimaryConnection(path, configuration.primaryCurrent);
   let store: ReturnType<typeof primary.openStore>;
   try {
@@ -36,11 +31,7 @@ export function openCombinedSqliteTestJournal(path: string, selected: CombinedSq
           maxSourceBytes: configuration.inspectionBytes, schemaReadLimits: configuration.primarySchemaLimits,
           schemaSqlSupport: configuration.primarySchemaSqlSupport,
           temporaryDirectory: configuration.inspectionTemporaryDirectory,
-          validateSource() {
-            if (entries === undefined) return true;
-            const after = inspectEntries();
-            return after.length === entries.length && after.every((name, index) => name === entries[index]);
-          },
+          validateSource: () => true,
           unavailableCode: 'ClientRequestJournalInspectionUnavailable',
         }});
     }

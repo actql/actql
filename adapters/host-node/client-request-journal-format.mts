@@ -2,7 +2,6 @@
 import {closeSync, fsyncSync, openSync} from 'node:fs';
 import {isAbsolute} from 'node:path';
 import {inspectJournalDirectory} from '../host-common/sqlite-format-inspection.mjs';
-import {assertHostJournalDirectoryInspector, inspectHostJournalDirectory} from './host-journal-directory.mjs';
 import {snapshotSqliteSchemaReadLimits, snapshotSqliteSchemaSqlSupport}
   from '../host-common/sqlite-schema-resource-bounds.mjs';
 import {boundedJournalWalFrames, fail, snapshotPrimaryExecutionLimits, snapshotPrimarySqlLimits,
@@ -13,7 +12,7 @@ type JournalConfigurationInput = Readonly<{
   maxDatabaseBytes?: number; maxWalFrames?: number;
   primarySqlLimits?: unknown; primaryExecutionLimits?: unknown;
   primarySchemaLimits?: unknown; primarySchemaSqlSupport?: unknown;
-  primaryCurrent?: Parameters<typeof boundedPrimarySql>[3]; primaryDirectoryInspection?: unknown;
+  primaryCurrent?: Parameters<typeof boundedPrimarySql>[3];
   inspectionTemporaryDirectory?: string;
   maxRunDefinitionWireBytes?: number; submissionEpochTtlMs?: number; submissionEpochNow?: () => number;
   updateOriginalControl?: unknown;
@@ -23,10 +22,7 @@ type JournalConfigurationInput = Readonly<{
 // rule, physical capacity supplier or permission. Never materialize a complete
 // unbounded listing before checking it. Preserve the exact full-name snapshot
 // (including unrelated retained entries) for the existing currentness check.
-export function journalDirectoryEntries(directory: string, maxInspectionEntries: number, primaryDirectoryInspection: unknown) {
-  if (primaryDirectoryInspection !== undefined) {
-    return inspectHostJournalDirectory(primaryDirectoryInspection, directory, maxInspectionEntries);
-  }
+export function journalDirectoryEntries(directory: string, maxInspectionEntries: number) {
   return inspectJournalDirectory(directory, {maxEntries: maxInspectionEntries,
     unavailableCode: 'ClientRequestJournalInspectionUnavailable',
     cleanupCode: 'ClientRequestJournalInspectionCleanupPending'});
@@ -55,7 +51,6 @@ export function snapshotJournalConfiguration(directory: unknown, {
   primarySchemaLimits: rawPrimarySchemaLimits,
   primarySchemaSqlSupport: rawPrimarySchemaSqlSupport,
   primaryCurrent,
-  primaryDirectoryInspection,
   inspectionTemporaryDirectory,
   maxRunDefinitionWireBytes = 65_536,
   submissionEpochTtlMs = maxEpochTtlMs,
@@ -84,11 +79,6 @@ export function snapshotJournalConfiguration(directory: unknown, {
         !isAbsolute(inspectionTemporaryDirectory) || inspectionTemporaryDirectory.includes('\0'))) {
     fail('InvalidClientRequestJournalConfiguration');
   }
-  if (primaryDirectoryInspection !== undefined) {
-    // Validate the same private view and exact selected bound BEFORE any
-    // directory/format/native acquisition. No fallback on selected refusal.
-    assertHostJournalDirectoryInspector(primaryDirectoryInspection, maxInspectionEntries);
-  }
   const primarySqlLimits = snapshotPrimarySqlLimits(rawPrimarySqlLimits);
   const primaryExecutionLimits = snapshotPrimaryExecutionLimits(rawPrimaryExecutionLimits);
   const primarySchemaLimits = snapshotSqliteSchemaReadLimits(rawPrimarySchemaLimits);
@@ -112,7 +102,7 @@ export function snapshotJournalConfiguration(directory: unknown, {
   const walFrames = boundedJournalWalFrames(maxWalFrames, inspectionBytes, maxDatabaseBytes);
   return {maxRecords, maxInspectionEntries, maxInspectionBytes, maxDatabaseBytes,
     primarySqlLimits, primaryExecutionLimits, primarySchemaLimits, primarySchemaSqlSupport,
-    primaryCurrent, primaryDirectoryInspection, inspectionTemporaryDirectory,
+    primaryCurrent, inspectionTemporaryDirectory,
     maxRunDefinitionWireBytes, submissionEpochTtlMs, submissionEpochNow, updateOriginalControl,
     inspectionBytes, walFrames};
 }

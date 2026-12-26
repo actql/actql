@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
+import type {ScopedFacts} from './client-request-journal-sql.mjs';
 
 type ReadRows = Parameters<Parameters<ScopedFacts['read']>[0]>[0];
 type WriteRows = Parameters<Parameters<ScopedFacts['write']>[0]>[0];

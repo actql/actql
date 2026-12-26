@@ -15,6 +15,14 @@ import {localSqliteNativeArguments, type LocalSqliteConnection, type LocalSqlite
   from '../store-local/local-sqlite-record-rows.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
+import type {NodeJournalFactStore} from '../host-common/runtime-result-delivery-control.mjs';
+
+type OpenCombinedStore = ReturnType<typeof bindLocalSqliteStore>;
+type CombinedReadRows = Parameters<Parameters<OpenCombinedStore['read']>[0]>[0];
+type CombinedWriteRows = Parameters<Parameters<OpenCombinedStore['write']>[0]>[0];
+export type ScopedFacts = Pick<NodeJournalFactStore<CombinedReadRows, CombinedWriteRows>,
+  'read' | 'write' | 'recoverConfirmedWrite'> & Readonly<{readSnapshot: OpenCombinedStore['read']}>;
+
 type Current = () => SynchronousRuntimeData;
 type SqlLimits = Readonly<{maxPreparedStatements: number; maxSqlBytes: number; maxTotalSqlBytes: number}>;
 type ExecutionLimits = Readonly<{maxParameters: number; maxParameterBytes: number; maxResultRows: number}>;
