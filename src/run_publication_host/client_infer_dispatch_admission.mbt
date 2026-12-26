@@ -321,6 +321,17 @@ pub fn check_client_infer_dispatch_current(
     Ok(observation) => observation
     Err(issue) => return Err(issue)
   }
+  check_client_infer_dispatch_current_at(value, configuration, at)
+}
+
+///|
+/// Inspect the original dispatch using the requesting Work's current Host
+/// observation. The completed producer has already returned its own Read.
+pub fn check_client_infer_dispatch_current_at(
+  value : ClientInferDispatchAdmission,
+  configuration : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Result[Unit, ClientInferDispatchIssue] {
   if !@publication.run_publication_start_current(
       value.compiled.admission,
       value.definition,

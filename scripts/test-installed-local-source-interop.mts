@@ -1986,7 +1986,11 @@ async function checkOrderedMockFileEffect() {
         const attempts = database.prepare(`SELECT entry.record_key AS attempt, settled.revision,
           json_extract(CAST(settled.body AS TEXT), '$.scope_cid') AS scope,
           json_extract(json_extract(CAST(entry.body AS TEXT), '$.attempt'), '$.model_task_cid') AS task,
-          json_extract(CAST(entry.body AS TEXT), '$.slot') AS slot
+          json_extract(CAST(entry.body AS TEXT), '$.slot') AS slot,
+          json_extract(CAST(entry.body AS TEXT), '$.dependency') AS dependency,
+          (SELECT json_extract(leaf.value, '$.cid')
+            FROM json_each(CAST(settled.body AS TEXT), '$.evidence') AS leaf
+            WHERE json_extract(leaf.value, '$.role') = 'model_capture_bundle') AS bundle
           FROM actql_records AS entry LEFT JOIN actql_records AS settled
             ON settled.namespace = 'client_model_call_settlements' AND settled.record_key = entry.record_key
           WHERE entry.namespace = 'client_model_call_originals'
@@ -1997,6 +2001,21 @@ async function checkOrderedMockFileEffect() {
         assert.equal(new Set(attempts.map(row => row.task)).size, 2);
         assert(attempts.every(row => typeof row.scope === 'string' && typeof row.task === 'string' &&
           row.slot === 0 && row.revision === 0));
+        const first = attempts.find(row => row.dependency === null);
+        const second = attempts.find(row => typeof row.dependency === 'string');
+        assert(first && second && typeof second.dependency === 'string');
+        const proof = JSON.parse(second.dependency);
+        assert.equal(proof.scope_cid, second.scope);
+        assert.deepEqual(proof.producers, [{
+          scope_cid: first.scope,
+          slots: [{attempt_cid: first.attempt, bundle_cid: first.bundle, raw_cid: null, slot: 0}],
+        }]);
+        assert.equal(proof.ports.length, 1);
+        const [port] = proof.ports;
+        assert.deepEqual([port.input, port.stage, port.step, port.producer_scope_cid],
+          [0, 1, 1, first.scope]);
+        assert.match(port.artifact_cid, /^sha256:[0-9a-f]{64}$/u);
+        assert.match(port.manifest_cid, /^sha256:[0-9a-f]{64}$/u);
         const writes = database.prepare(
           "SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_effect_row_receipt'",
         ).get()!.rows;
@@ -2005,6 +2024,13 @@ async function checkOrderedMockFileEffect() {
     };
     child([cli, ...projectInitialAdoptionArguments({configuration, stateDirectory: state})],
       project, environment, 'ordered-mock-adopt-' + entry);
+    const adopted = new DatabaseSync(journal, {readOnly: true});
+    try {
+      const selected = adopted.prepare(`SELECT CAST(body AS TEXT) AS body
+        FROM actql_records WHERE namespace = 'client_local_settings'
+        AND record_key = 'file:upstream-model-outputs.json' AND revision = 0`).get();
+      assert.equal(selected?.body, fixture.files['mock/upstream-model-outputs.json']);
+    } finally { adopted.close(); }
     if (entry === 'sdk-return-refused') {
       const result = sdk('refuse-source-return');
       assert.deepEqual(JSON.parse(result.stdout), {refusedReturns: 1});

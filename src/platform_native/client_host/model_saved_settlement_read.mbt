@@ -350,6 +350,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   self : Self,
   held : @infer.OutputUse,
   maximum_bundle_bytes : Int32,
+  effect_store~ : @publication_store.Store? = None,
 ) -> Result[NativeCompletedModelDependencyOriginal, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
@@ -358,7 +359,11 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     self.active is Some(active) &&
     physical_equal(held.owner, active) &&
     self.scope is Some(scope) &&
-    self.original_model_store() is Some(store) &&
+    (match self.provider_role {
+      PortableHttp(http) => Some(http.store)
+      Mock(_) => effect_store
+    })
+    is Some(store) &&
     self.capture.original_resources is Some(resources) &&
     @infer.stopped_attempt_count(active) is Some(count) &&
     count > 0 &&

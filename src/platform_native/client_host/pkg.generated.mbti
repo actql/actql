@@ -475,6 +475,8 @@ pub fn native_local_terminal_serialization_occurrence(@run_publication_host.Prep
 
 pub fn native_model_http_output_policies_match(NativeLocalJournalCapture, Array[NativeModelHttpInstallation], Array[@run_publication_host.ClientInferPlanGraph]) -> Bool
 
+pub fn native_model_output_policy_valid(Bytes, @check_environment.Limits) -> Bool
+
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
 pub fn native_operator_policy(Bytes) -> Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
@@ -806,6 +808,7 @@ pub(all) struct LocalHostSettings {
   record_limit : Int32
   snapshot_bytes : Int64
   installation_files : Array[String]
+  upstream_model_outputs : String?
   source_file : String?
   source_configurations : Array[String]
   run_file : String?

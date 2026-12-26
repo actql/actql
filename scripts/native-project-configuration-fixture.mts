@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {dirname, join} from 'node:path';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {canonicalJson} from './fixtures/configuration-wire.mjs';
+import {nativeDependentModelOutputPolicy} from './fixtures/native-dependent-model-run.mjs';
 import {mixedDeleteUpdateMockProject, threeWriteMockProject,
   sameResourceMixedMockProject, secondTargetDecisionMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
@@ -40,8 +41,8 @@ export function nativeModelLeadingDeleteFiles() {
   return files;
 }
 
-// The second Mock consumes a real Result from the first Unit. Its authored
-// Model input is independent of the earlier provider's output classification.
+// The second Mock consumes the first Unit under the original policy selected
+// by explicit Project adoption.
 export function nativeOrderedMockModelDeleteFixture() {
   const files = nativeModelLeadingDeleteFiles();
   const firstTask = 'model-task:churn-risk.v1';
@@ -51,6 +52,19 @@ export function nativeOrderedMockModelDeleteFixture() {
   config.mock.answers[secondTask] = './mock/churn-confirm.v1.answers.yaml';
   registry.tasks[secondTask] = './model-tasks/churn-confirm.v1.yaml';
   const wire = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+  // Identities of the same MoonBit-normalized authored Tasks and the shared
+  // installed typed-answer profile and binding.
+  const mockOriginal = {
+    profile: 'sha256:edadf04e63295c8f8212755301ed48e1ee7b060ec91b4d2519dbc512d5905ff7',
+    binding: 'sha256:83ee4689dc8e2955091645d7d2e07dc821ce93fe453dac76ac4a81e37b8decbe',
+    outputSchema: 'sha256:c7e6dd2e3b269a94de71231ced9f3654ae5cc25e71f2f68ef05abae1f7d53005',
+  };
+  const outputPolicyFile = 'mock/upstream-model-outputs.json';
+  config.mock.upstream_model_outputs = './' + outputPolicyFile;
+  files[outputPolicyFile] = wire(nativeDependentModelOutputPolicy(
+    {...mockOriginal, task: 'sha256:a2e6d0fb65739f1a0a9fe6b26c1017e6350e28067d22d170c0bddb1ef0bcb450'},
+    {...mockOriginal, task: 'sha256:cb49368fde554c3c86e777fdbcd8dafe0ac7fd55915da24d6b0504751880c062'},
+  ));
   files['actql.config.json'] = wire(config);
   files['model-tasks.json'] = wire(registry);
   files['model-tasks/churn-confirm.v1.yaml'] =

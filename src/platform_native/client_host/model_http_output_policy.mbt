@@ -1,5 +1,5 @@
 ///|
-priv struct NativeModelHttpPendingEgress {
+priv struct NativeModelPendingEgress {
   selection : @host.ClientInferPendingEgress
   settings : NativeLocalConfigurationSelection
   original : NativeLocalSelectedFile
@@ -9,7 +9,7 @@ priv struct NativeModelHttpPendingEgress {
 ///|
 priv enum NativeModelHttpEgressSelection {
   NativeEgressReady(@host.ClientInferEgressAdmission)
-  NativeEgressPending(NativeModelHttpPendingEgress)
+  NativeEgressPending(NativeModelPendingEgress)
 }
 
 ///|
@@ -20,7 +20,7 @@ fn admit_native_model_http_output_policy(
   original : NativeLocalSelectedFile,
   binding : @publication.RunEvidenceValue,
   response : @environment.ModelResponseProfile,
-) -> NativeModelHttpPendingEgress? {
+) -> NativeModelPendingEgress? {
   let count = @host.client_infer_pending_egress_result_count(pending)
   guard read_native_model_output_policy(cursor, count) is Some(policy) &&
     policy.matches_receiving(
@@ -88,32 +88,19 @@ pub fn native_model_http_output_policies_match(
       !pending.settings.files.any(file => physical_equal(file, pending.original)) {
       return false
     }
-    for declaration in pending.policy.declarations {
-      let mut matched = false
-      for producer_index, producer in plans {
-        let (_, stage, step) = @host.client_infer_occurrence_coordinates(
-          producer.occurrence,
-        )
-        if stage != declaration.stage || step != declaration.step {
-          continue
-        }
-        let upstream = installations[producer_index]
-        if matched ||
-          producer_index >= index ||
-          !@host.client_infer_pending_egress_result_matches(
-            pending.selection,
-            receiving,
-            declaration.input,
-            producer,
-          ) ||
-          !native_model_http_output_declaration_matches(declaration, upstream) {
-          return false
-        }
-        matched = true
-      }
-      if !matched {
-        return false
-      }
+    if !pending.matches_original_producers(
+        receiving,
+        index,
+        plans.length(),
+        producer => plans[producer],
+        (producer, declaration) => {
+          native_model_http_output_declaration_matches(
+            declaration,
+            installations[producer],
+          )
+        },
+      ) {
+      return false
     }
     if capture.check_original_read_lifetime() is Err(_) {
       return false
@@ -246,11 +233,26 @@ priv struct NativeRetainedModelDependencies {
 }
 
 ///|
+fn NativeClientMockModelWork::pending_model_output_policy(
+  self : Self,
+) -> NativeModelPendingEgress? {
+  match self.provider_role {
+    PortableHttp(http) =>
+      if physical_equal(http.installation.capture, self.capture) &&
+        http.installation.run_policy.egress is NativeEgressPending(pending) {
+        Some(pending)
+      } else {
+        None
+      }
+    Mock(_) => self.mock_output_policy
+  }
+}
+
+///|
 fn NativeClientMockModelWork::requires_model_output_dependencies(
   self : Self,
 ) -> Bool {
-  self.provider_role is PortableHttp(http) &&
-  http.installation.run_policy.egress is NativeEgressPending(_)
+  self.pending_model_output_policy() is Some(_)
 }
 
 ///|
@@ -319,13 +321,13 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
   inputs : NativeModelDependencyInputs,
+  effect_store~ : @publication_store.Store? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(pending) &&
+  guard self.pending_model_output_policy() is Some(pending) &&
     !self.advancing &&
-    receiver.dependencies is None &&
+    self.output_dependencies is None &&
     works.length() == completions.length() &&
-    self.model_dependency_boundaries_current(receiver, pending) &&
+    self.model_dependency_boundaries_current(pending) &&
     pending.policy.declarations.length() ==
     @host.client_infer_pending_egress_result_count(pending.selection) else {
     return Err(Egress(ForeignOwner))
@@ -352,7 +354,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   for declaration in pending.policy.declarations {
     guard inputs.at(declaration.input) is Some(input) &&
       self.select_model_output_dependency_original(
-        pending, declaration, receiver, works, completions,
+        pending, declaration, works, completions, effect_store,
       )
       is Some((producer_index, producer, held)) else {
       return Err(Egress(ForeignOwner))
@@ -385,6 +387,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
       port.producer.read_completed_model_dependency_in_original_read(
         port.held,
         limit,
+        effect_store~,
       ) {
       Err(issue) => return Err(issue)
       Ok(original) => staged.producers[port.producer_index] = Some(original)
@@ -394,29 +397,25 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
     Ok(_) => ()
     Err(issue) => return Err(Original(issue))
   }
-  guard self.model_dependency_boundaries_current(receiver, pending) &&
-    receiver.dependencies is None &&
+  guard self.model_dependency_boundaries_current(pending) &&
+    self.output_dependencies is None &&
     native_retained_model_dependencies_match(staged, works, completions, inputs) else {
     return Err(Egress(ForeignOwner))
   }
-  receiver.dependencies = Some(staged)
+  self.output_dependencies = Some(staged)
   Ok(())
 }
 
 ///|
 fn NativeClientMockModelWork::model_dependency_boundaries_current(
   self : Self,
-  receiver : NativeClientModelHttpWork,
-  pending : NativeModelHttpPendingEgress,
+  pending : NativeModelPendingEgress,
 ) -> Bool {
   !self.closing &&
   !self.closed &&
   !self.open_attempted &&
-  self.provider_role is PortableHttp(current) &&
-  physical_equal(current, receiver) &&
-  receiver.installation.run_policy.egress is NativeEgressPending(selected) &&
+  self.pending_model_output_policy() is Some(selected) &&
   physical_equal(selected, pending) &&
-  physical_equal(receiver.installation.capture, self.capture) &&
   physical_equal(self.capture.session.settings, pending.settings) &&
   pending.settings.files.any(file => physical_equal(file, pending.original)) &&
   @host.client_infer_pending_egress_matches(pending.selection, self.graph)
@@ -433,12 +432,11 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
   inputs : NativeModelDependencyInputs,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(pending) &&
-    receiver.dependencies is Some(staged) &&
+  guard self.pending_model_output_policy() is Some(pending) &&
+    self.output_dependencies is Some(staged) &&
     !self.advancing &&
     !staged.finish_started &&
-    self.model_dependency_boundaries_current(receiver, pending) &&
+    self.model_dependency_boundaries_current(pending) &&
     native_retained_model_dependencies_match(staged, works, completions, inputs) else {
     return Err(Egress(ForeignOwner))
   }
@@ -458,8 +456,8 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
     fund(quote) else {
     return Err(Original(ConfigurationLimit))
   }
-  guard self.model_dependency_boundaries_current(receiver, pending) &&
-    receiver.dependencies is Some(current) &&
+  guard self.model_dependency_boundaries_current(pending) &&
+    self.output_dependencies is Some(current) &&
     physical_equal(current, staged) else {
     return Err(Egress(ForeignOwner))
   }
@@ -470,8 +468,8 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
       self.resolve_effect_model_output_dependencies(pending, staged)
   }
   guard resolved is Ok(egress) else { return resolved.map(_ => ()) }
-  guard self.model_dependency_boundaries_current(receiver, pending) &&
-    receiver.dependencies is Some(current) &&
+  guard self.model_dependency_boundaries_current(pending) &&
+    self.output_dependencies is Some(current) &&
     physical_equal(current, staged) &&
     native_retained_model_dependency_readers_current(staged) &&
     native_retained_model_dependencies_match(staged, works, completions, inputs) else {
@@ -484,7 +482,7 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
 ///|
 fn[Proof, Reader] NativeClientMockModelWork::resolve_model_output_dependency_members(
   self : Self,
-  pending : NativeModelHttpPendingEgress,
+  pending : NativeModelPendingEgress,
   staged : NativeRetainedModelDependencies,
   prove~ : (NativeRetainedModelDependencyPort) -> Result[
     Proof,
@@ -504,7 +502,9 @@ fn[Proof, Reader] NativeClientMockModelWork::resolve_model_output_dependency_mem
   for port in staged.ports {
     guard staged.producers.get(port.producer_index) is Some(Some(original)) &&
       physical_equal(original.producer, port.producer) &&
-      physical_equal(original.held, port.held) else {
+      physical_equal(original.held, port.held) &&
+      @publication.model_invocation_scope_provider_cid(original.scope) ==
+      port.declaration.binding else {
       return Err(Egress(ForeignOwner))
     }
     let proof = match prove(port) {
@@ -530,7 +530,7 @@ fn[Proof, Reader] NativeClientMockModelWork::resolve_model_output_dependency_mem
 ///|
 fn NativeClientMockModelWork::resolve_whole_model_output_dependencies(
   self : Self,
-  pending : NativeModelHttpPendingEgress,
+  pending : NativeModelPendingEgress,
   staged : NativeRetainedModelDependencies,
 ) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
   self.resolve_model_output_dependency_members(
@@ -570,7 +570,7 @@ fn NativeClientMockModelWork::resolve_whole_model_output_dependencies(
 ///|
 fn NativeClientMockModelWork::resolve_effect_model_output_dependencies(
   self : Self,
-  pending : NativeModelHttpPendingEgress,
+  pending : NativeModelPendingEgress,
   staged : NativeRetainedModelDependencies,
 ) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
   self.resolve_model_output_dependency_members(
@@ -615,25 +615,30 @@ fn NativeClientMockModelWork::model_output_dependency_issuers_current(
   account : @authorization.AdmittedAccountConfiguration,
   at : String,
 ) -> Bool {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(_) else {
-    return true
-  }
-  guard receiver.dependencies is Some(staged) else { return false }
+  guard self.requires_model_output_dependencies() else { return true }
+  guard self.output_dependencies is Some(staged) else { return false }
   for item in staged.producers {
     guard item is Some(original) else { continue }
     let producer = original.producer
-    guard producer.provider_role is PortableHttp(upstream) &&
-      upstream.registration is Some(registration) &&
-      producer.admission is Some(dispatch) &&
-      @host.client_model_raw_capture_matches(
-        registration,
-        dispatch,
-        original.scope,
-      ) &&
-      @host.check_client_model_raw_capture_at(registration, account, at)
-      is Ok(_) else {
-      return false
+    guard producer.admission is Some(dispatch) else { return false }
+    match producer.provider_role {
+      PortableHttp(upstream) =>
+        if !(upstream.registration is Some(registration) &&
+          @host.client_model_raw_capture_matches(
+            registration,
+            dispatch,
+            original.scope,
+          ) &&
+          @host.check_client_model_raw_capture_at(registration, account, at)
+          is Ok(_)) {
+          return false
+        }
+      Mock(profile) =>
+        if !(@environment.model_mock_profile_current(profile) &&
+          @host.check_client_infer_dispatch_current_at(dispatch, account, at)
+          is Ok(_)) {
+          return false
+        }
     }
   }
   true
@@ -644,8 +649,7 @@ fn NativeClientMockModelWork::model_output_dependency_egress_current(
   self : Self,
   original : NativeRetainedModelDependencies,
 ) -> Bool {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.dependencies is Some(staged) &&
+  guard self.output_dependencies is Some(staged) &&
     physical_equal(staged, original) &&
     staged.egress is Some(_) &&
     self.current_step() is Ok((account, at)) &&
@@ -733,9 +737,7 @@ pub fn NativeClientMockModelWork::model_output_dependency_reader(
   self : Self,
   input : Int32,
 ) -> @host.ClientInferWholeResultReaderOriginal? {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.dependencies is Some(staged) &&
-    staged.egress is Some(_) else {
+  guard self.output_dependencies is Some(staged) && staged.egress is Some(_) else {
     return None
   }
   for port in staged.ports {
@@ -773,15 +775,16 @@ fn NativeClientMockModelWork::bind_model_output_dependency_scope(
   scope : @host.ClientInferCallScope,
   bound : @publication.BoundModelInvocationScope,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(_) else {
-    return Ok(())
-  }
-  guard receiver.dependencies is Some(staged) &&
+  guard self.requires_model_output_dependencies() else { return Ok(()) }
+  guard self.output_dependencies is Some(staged) &&
     staged.egress is Some(_) &&
     staged.scope is None &&
     staged.entry_dependency is None &&
     native_retained_model_dependency_call_scope_matches(staged, scope) else {
+    return Err(Egress(ForeignOwner))
+  }
+  let provider = @publication.model_invocation_scope_provider_cid(bound)
+  if !staged.ports.all(port => port.declaration.receiving_binding == provider) {
     return Err(Egress(ForeignOwner))
   }
   let ports : Array[NativeModelEntryDependencyPort] = Array(
@@ -828,11 +831,8 @@ fn NativeClientMockModelWork::model_entry_dependency(
   self : Self,
   scope_cid : String,
 ) -> Result[NativeModelEntryDependency?, NativeClientRunJournalIssue] {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(_) else {
-    return Ok(None)
-  }
-  guard receiver.dependencies is Some(staged) &&
+  guard self.requires_model_output_dependencies() else { return Ok(None) }
+  guard self.output_dependencies is Some(staged) &&
     staged.scope is Some((_, bound)) &&
     self.scope is Some(original) &&
     physical_equal(original, bound) &&
@@ -849,11 +849,8 @@ fn NativeClientMockModelWork::model_entry_dependency(
 fn NativeClientMockModelWork::model_output_dependency_scope_current(
   self : Self,
 ) -> Bool {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(_) else {
-    return true
-  }
-  receiver.dependencies is Some(staged) &&
+  guard self.requires_model_output_dependencies() else { return true }
+  self.output_dependencies is Some(staged) &&
   staged.scope is Some((scope, bound)) &&
   self.active is Some(active) &&
   @infer.call_scope(active) is Some(actual) &&
@@ -870,15 +867,12 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
   completions : Array[@infer.OutputUse?],
   inputs : NativeWholeModelResultInputs,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  guard self.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(_) else {
-    return Ok(())
-  }
+  guard self.requires_model_output_dependencies() else { return Ok(()) }
   guard !self.closing &&
     !self.closed &&
     !self.open_attempted &&
     !self.advancing &&
-    receiver.dependencies is Some(staged) &&
+    self.output_dependencies is Some(staged) &&
     staged.egress is Some(_) &&
     native_retained_model_dependency_readers_current(staged) &&
     native_retained_model_dependencies_match(
@@ -895,11 +889,11 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
 ///|
 fn NativeClientMockModelWork::select_model_output_dependency_original(
   self : Self,
-  pending : NativeModelHttpPendingEgress,
+  pending : NativeModelPendingEgress,
   declaration : NativeModelOutputDeclaration,
-  receiver : NativeClientModelHttpWork,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
+  effect_store : @publication_store.Store?,
 ) -> (Int32, NativeClientMockModelWork, @infer.OutputUse)? {
   let mut selected = None
   for index, producer in works {
@@ -918,13 +912,8 @@ fn NativeClientMockModelWork::select_model_output_dependency_original(
       physical_equal(producer.request, self.request) &&
       physical_equal(producer.compiled, self.compiled) &&
       physical_equal(producer.definition, self.definition) &&
-      producer.provider_role is PortableHttp(upstream) &&
-      physical_equal(upstream.installation.capture, self.capture) &&
-      physical_equal(upstream.store, receiver.store) &&
-      upstream.output_used &&
-      native_model_http_output_declaration_matches(
-        declaration,
-        upstream.installation,
+      self.model_dependency_producer_matches(
+        producer, declaration, effect_store,
       ) &&
       @host.client_infer_pending_egress_result_matches(
         pending.selection,
@@ -940,6 +929,29 @@ fn NativeClientMockModelWork::select_model_output_dependency_original(
     selected = Some((index, producer, held))
   }
   selected
+}
+
+///|
+fn NativeClientMockModelWork::model_dependency_producer_matches(
+  self : Self,
+  producer : NativeClientMockModelWork,
+  declaration : NativeModelOutputDeclaration,
+  effect_store : @publication_store.Store?,
+) -> Bool {
+  match (self.provider_role, producer.provider_role) {
+    (PortableHttp(receiver), PortableHttp(upstream)) =>
+      physical_equal(upstream.installation.capture, self.capture) &&
+      physical_equal(upstream.store, receiver.store) &&
+      upstream.output_used &&
+      native_model_http_output_declaration_matches(
+        declaration,
+        upstream.installation,
+      )
+    (Mock(_), Mock(profile)) =>
+      effect_store is Some(_) &&
+      producer.mock_output_declaration_matches(profile, declaration)
+    _ => false
+  }
 }
 
 ///|

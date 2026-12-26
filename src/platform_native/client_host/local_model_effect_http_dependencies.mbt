@@ -1,20 +1,26 @@
 ///|
 /// Lend the retained publisher Unit from the same Effect DAG to the receiving
-/// HTTP Model's existing pending admission. Only the Store Read observes saved
-/// raw evidence. The original Request resolves the already authenticated port.
-fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_http_model_dependencies(
+/// Model's existing pending admission. Only the Store Read observes saved
+/// response evidence. The original Request resolves the already authenticated port.
+fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_model_dependencies(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
   captured : @strategy.CapturedEffectRunDAG,
   models : Array[NativeClientMockModelWork],
   work : NativeClientMockModelWork,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
-  guard work.provider_role is PortableHttp(receiver) &&
-    receiver.installation.run_policy.egress is NativeEgressPending(pending) &&
-    work.owns_original_model_store(operation) else {
+  guard work.pending_model_output_policy() is Some(pending) &&
+    physical_equal(operation.receiver.capture, journal) &&
+    operation.sqlite_original() is Ok(original) &&
+    store.matches_original_operation(original) &&
+    (match work.provider_role {
+      PortableHttp(_) => work.owns_original_model_store(operation)
+      Mock(_) => physical_equal(work.capture, journal)
+    }) else {
     refuse_model_effect_input("LocalOriginalModelDependencyUnavailable")
   }
   let fund = quote => {
@@ -77,7 +83,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_effect_http_model_dependencies
   // Read the saved response there before entering the receiving Request turn.
   require_model_effect_step(
     work.read_model_output_dependencies_in_original_read(
-      models, completions, inputs,
+      models,
+      completions,
+      inputs,
+      effect_store=Some(store),
     ),
   )
   ports.with_request(journal, () => {

@@ -10,6 +10,7 @@ struct ClientProjectConfiguration {
   profiles : Map[String, ClientProjectConfiguration]?
   mock_catalog : String?
   mock_data : String?
+  mock_upstream_model_outputs : String?
   mock_answers : Array[(String, String)]
 }
 
@@ -124,6 +125,7 @@ fn project_configuration_profiles(
       (
         entry.mock_catalog is Some(_) ||
         entry.mock_data is Some(_) ||
+        entry.mock_upstream_model_outputs is Some(_) ||
         !entry.mock_answers.is_empty()
       ) {
       return Err(InvalidConfiguration)
@@ -160,13 +162,16 @@ fn project_configuration_locators(
   }
   let mut mock_catalog = None
   let mut mock_data = None
+  let mut mock_upstream_model_outputs = None
   let mock_answers : Array[(String, String)] = []
   match @decode.field(object, "mock") {
     Missing => ()
     ExplicitNull => return Err(InvalidConfiguration)
     Present(value) => {
       let mock = match
-        @decode.closed_object(value, ["catalog", "data", "answers"]) {
+        @decode.closed_object(value, [
+          "catalog", "data", "answers", "upstream_model_outputs",
+        ]) {
         Ok(value) => value
         Err(_) => return Err(InvalidConfiguration)
       }
@@ -176,6 +181,11 @@ fn project_configuration_locators(
         Err(issue) => return Err(issue)
       }
       mock_data = match project_configuration_optional_text(mock, "data") {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      mock_upstream_model_outputs = match
+        project_configuration_optional_text(mock, "upstream_model_outputs") {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -208,6 +218,7 @@ fn project_configuration_locators(
     profiles,
     mock_catalog,
     mock_data,
+    mock_upstream_model_outputs,
     mock_answers,
   })
 }
@@ -250,6 +261,13 @@ pub fn ClientProjectConfiguration::mock_catalog_file(self : Self) -> String? {
 ///|
 pub fn ClientProjectConfiguration::mock_data_file(self : Self) -> String? {
   self.mock_data
+}
+
+///|
+pub fn ClientProjectConfiguration::mock_upstream_model_outputs_file(
+  self : Self,
+) -> String? {
+  self.mock_upstream_model_outputs
 }
 
 ///|

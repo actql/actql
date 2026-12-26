@@ -546,6 +546,8 @@ pub fn model_mock_execution_matches(ModelMockProfile, NormalizedPublicModelTask,
 
 pub fn model_mock_execution_materials(ModelMockProfile, NormalizedPublicModelTask, ModelTaskLimits) -> Result[(String, String, String, String, String, String), ModelTaskIssue]
 
+pub fn model_mock_execution_profile_identity(ModelMockProfile) -> String?
+
 pub fn model_mock_profile_current(ModelMockProfile) -> Bool
 
 pub fn model_mock_profile_originals(ModelMockProfile) -> (String, String, String, String, String, String)?

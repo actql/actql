@@ -8,6 +8,7 @@ priv struct NativeLocalSdkMockModel {
 
 ///|
 priv struct NativeLocalSdkMockProject {
+  explicit_output_policy : Bool
   subjects : @authorization.LocalMockAccountSubjects
   targets : Array[(String, String)]
   sources : Array[LocalProjectMockSourceDeclaration]
@@ -201,6 +202,8 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
       None
     }
     let selected : NativeLocalSdkMockProject = {
+      explicit_output_policy: project.mock_upstream_model_outputs_file()
+      is Some(_),
       subjects: {
         account_id: principal,
         principal,

@@ -571,6 +571,30 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       }
       _ => (None, None, None)
     }
+    let upstream_model_outputs = if self.project is Some(project) &&
+      project.mock_declarations is Some(_) &&
+      project.metadata.mock_upstream_model_outputs_file() is Some(path) {
+      let wire = match local_project_required_declaration(project, Some(path)) {
+        Ok(value) => value
+        Err(_) => stop("LocalOriginalModelOutputPolicyUnavailable")
+      }
+      let extent = @run_host.client_project_model_environment_read_inventory(
+          wire,
+        )
+        .bind(@execution.preparation_representation_cost)
+        .unwrap_or_else(() => stop("LocalOriginalModelOutputPolicyUnavailable"))
+      local_host_metadata_prepare(extent, extent)
+      let body = @utf8.encode(wire)
+      guard @local_host.native_model_output_policy_valid(
+        body,
+        local_project_mock_task_limits().bodies,
+      ) else {
+        stop("InvalidProjectBindings")
+      }
+      Some(body)
+    } else {
+      None
+    }
     let selected = @run_host.client_native_local_finite_product_originals(
       configuration_root,
       runtime.sqlite,
@@ -585,6 +609,7 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       mock~,
       mock_preparation~,
       host_configuration~,
+      upstream_model_outputs~,
       declared_file=self.project
         .bind(project => project.mock_declarations)
         .bind(declarations => {

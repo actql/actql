@@ -57,6 +57,14 @@ selects no catalog file. Explicit null, empty paths and unknown `mock` fields
 are rejected. The locator is retained with the original project and is exposed
 only when the selected profile is `mock`.
 
+Set `mock.upstream_model_outputs` to the project-relative path of an
+`actql-local-model-output-policy/0.1` document when one Mock Model consumes
+another Model's Result. Explicit `actql adopt` retains the selected document in
+the installation. CLI and SDK use that retained policy and the same producer
+and Result verification as HTTP Models. An omitted declaration leaves the
+dependent Model input unclassified. An existing installation cannot change
+the selected policy through a project edit.
+
 ## Host configuration
 
 `~/.config/actql/host.json`, created by `actql init`, or the file named with

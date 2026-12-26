@@ -19,6 +19,31 @@ test "Operator Model authorization selects only an installed original" {
     },
     "LocalModelAuthorizationOriginalNotSelected",
   )
+  assert_true(selected.upstream_model_outputs is None)
+  let configured = wire.replace(
+    old="\"model_authorization_file\":",
+    new="\"upstream_model_outputs\":",
+  )
+  let output = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, configured),
+  )
+  assert_eq(output.upstream_model_outputs, Some("model-authorization.json"))
+  let missing_output = configured.replace(
+    old="[\"model-authorization.json\"]",
+    new="[]",
+  )
+  assert_eq(
+    try {
+      admit_native_local_operator_settings(
+        native_local_operator_settings_cursor(None, missing_output),
+      )
+      |> ignore
+      ""
+    } catch {
+      NativeLocalOperatorSettingsIssue(issue) => issue
+    },
+    "LocalModelOutputPolicyOriginalNotSelected",
+  )
 }
 
 ///|

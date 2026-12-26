@@ -88,6 +88,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     ) {
     require_model_effect_sibling_sources(Err(@host.UnsupportedBindings))
   }
+  require_model_effect_step(
+    journal.select_mock_model_output_policy_in_original_read(models),
+  )
   let captured = ports.with_request(journal, () => {
     self.open_effect_model_source_unit_host(
       run,
@@ -243,8 +246,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
               ports,
             )
             if work.requires_model_output_dependencies() {
-              self.prepare_effect_http_model_dependencies(
-                journal, run, operation, captured, models, work, ports,
+              self.prepare_effect_model_dependencies(
+                journal, run, operation, store, captured, models, work, ports,
               )
             }
             self.prepare_following_effect_model_task(

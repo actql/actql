@@ -1025,6 +1025,11 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
       https is None &&
       source_profile is None &&
       (!require_mock || self.mock_project is Some(_)) => {
+      if self.mock_project is Some(original) && original.explicit_output_policy {
+        // A Project locator cannot add a policy to an existing Host or to
+        // the implicit SDK genesis. Explicit adoption captures the original.
+        return Err(AdoptedSdkObservation(UninstalledBootstrapProfile))
+      }
       guard self.admit_fresh_sdk_installation(issue) else {
         return Err(AdoptedSdkObservation(issue))
       }

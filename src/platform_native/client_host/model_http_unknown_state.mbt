@@ -842,7 +842,7 @@ fn NativeClientMockModelWork::read_closed_dependent_model_entry_locked(
     return Ok(None)
   }
   guard self.http_unknown_observed() &&
-    http.dependencies is Some(staged) &&
+    self.output_dependencies is Some(staged) &&
     staged.entered is Some(original) &&
     self.entry is Some(entry) &&
     physical_equal(entry, original.entry) &&

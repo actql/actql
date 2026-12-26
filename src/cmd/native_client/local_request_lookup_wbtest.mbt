@@ -121,6 +121,7 @@ fn request_lookup_fixture(
     reviewer_file: None,
     initial_host_signing: None,
     model_http_installations: None,
+    upstream_model_outputs: None,
     model_registered_sdk_installations: None,
     model_authorization_file: None,
     source_acquisition_answering_authorities: [],

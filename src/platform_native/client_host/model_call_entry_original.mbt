@@ -391,8 +391,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
       body: @utf8.encode(key),
     }
     let dependent_original = if dependency is Some(_) {
-      guard self.provider_role is PortableHttp(receiver) &&
-        receiver.dependencies is Some(staged) &&
+      guard self.output_dependencies is Some(staged) &&
         staged.scope is Some((_, bound)) &&
         physical_equal(bound, model_scope) else {
         return Err(Journal(ForeignRun))

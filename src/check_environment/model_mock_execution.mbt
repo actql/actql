@@ -8,6 +8,16 @@ fn model_mock_execution_profile_wire() -> String {
 }
 
 ///|
+pub fn model_mock_execution_profile_identity(
+  profile : ModelMockProfile,
+) -> String? {
+  if !model_mock_profile_current(profile) {
+    return None
+  }
+  Some("sha256:" + @sha.hex(@utf8.encode(model_mock_execution_profile_wire())))
+}
+
+///|
 fn model_mock_execution_bounds(
   budget : ModelTaskBudget,
 ) -> Array[(String, Int64)] raise ModelTaskStop {

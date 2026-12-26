@@ -14,6 +14,8 @@ struct NativeClientMockModelWork {
   graph : @host.ClientInferPlanGraph
   provider_role : NativeClientModelWorkProvider
   mut scheduled_mock_store : @publication_store.Store?
+  mut mock_output_policy : NativeModelPendingEgress?
+  mut output_dependencies : NativeRetainedModelDependencies?
   mut effect_model_input : ((Array[@compute_local.ManagedProviderInput]) -> Result[
     @infer.Execution,
     @infer.Issue,
@@ -162,6 +164,8 @@ fn prepare_native_client_model_work(
     graph,
     provider_role,
     scheduled_mock_store: None,
+    mock_output_policy: None,
+    output_dependencies: None,
     effect_model_input: None,
     effect_model_output: None,
     _retained_provider: provider,
@@ -753,6 +757,13 @@ fn NativeClientMockModelWork::open_original_model(
     let task = @environment.model_execution_task(execution)
     let region = @environment.model_task_region_at(task, 0).unwrap_or("")
     let egress = match self.provider_role {
+      Mock(_) if self.mock_output_policy is Some(_) => {
+        guard self.output_dependencies is Some(staged) &&
+          staged.egress is Some(admitted) else {
+          return Err(Egress(UnknownClassification))
+        }
+        admitted
+      }
       Mock(profile) =>
         mock_model_require(
           @host.admit_client_infer_occurrence_egress(
@@ -771,7 +782,7 @@ fn NativeClientMockModelWork::open_original_model(
         let egress = match work.installation.run_policy.egress {
           NativeEgressReady(admission) => admission
           NativeEgressPending(_) => {
-            guard work.dependencies is Some(staged) &&
+            guard self.output_dependencies is Some(staged) &&
               staged.egress is Some(admitted) else {
               return Err(Egress(UnknownClassification))
             }
@@ -899,6 +910,51 @@ fn native_mock_model_invocation_scope(
 }
 
 ///|
+fn NativeClientMockModelWork::mock_provider_binding(
+  self : Self,
+  profile : @environment.ModelMockProfile,
+) -> Result[@publication.RunEvidenceValue, NativeClientMockModelIssue] {
+  guard @environment.model_mock_profile_originals(profile) is Some(originals) else {
+    return Err(ForeignOriginal)
+  }
+  let task = @environment.model_execution_task(
+    @host.client_infer_plan_graph_execution_contract(self.graph),
+  )
+  @host.issue_client_model_provider_binding(
+    @environment.model_task_connector(task),
+    originals.0,
+    originals.2,
+    originals.4,
+  ).map_err(issue => Evidence(issue))
+}
+
+///|
+fn NativeClientMockModelWork::mock_provider_output_identity(
+  self : Self,
+  profile : @environment.ModelMockProfile,
+) -> Result[(String, String, String, String), NativeClientMockModelIssue] {
+  let task = @environment.model_execution_task(
+    @host.client_infer_plan_graph_execution_contract(self.graph),
+  )
+  let (_, _, task_cid) = @environment.model_task_identity(task)
+  let (_, schema) = @environment.model_task_schema_cids(task)
+  guard @environment.model_mock_execution_profile_identity(profile)
+    is Some(profile_cid) else {
+    return Err(ForeignOriginal)
+  }
+  self
+  .mock_provider_binding(profile)
+  .map(binding => {
+    (
+      task_cid,
+      @publication.run_evidence_value_identity(binding),
+      profile_cid,
+      schema,
+    )
+  })
+}
+
+///|
 fn NativeClientMockModelWork::bind_prepared(
   self : Self,
   active : @infer.Execution,
@@ -935,20 +991,7 @@ fn NativeClientMockModelWork::bind_prepared(
       _ => return Err(Account(outcome))
     }
     let provider = match self.provider_role {
-      Mock(profile) => {
-        guard @environment.model_mock_profile_originals(profile)
-          is Some(originals) else {
-          return Err(ForeignOriginal)
-        }
-        mock_model_require(
-          @host.issue_client_model_provider_binding(
-            connection,
-            originals.0,
-            originals.2,
-            originals.4,
-          ).map_err(issue => NativeClientMockModelIssue::Evidence(issue)),
-        )
-      }
+      Mock(profile) => mock_model_require(self.mock_provider_binding(profile))
       PortableHttp(work) => work.installation.binding
     }
     guard @publication.model_provider_binding_configuration_cids(provider)
@@ -1468,15 +1511,16 @@ pub fn NativeClientMockModelWork::save_http_raw_in_original_read(
 }
 
 ///|
-fn NativeClientModelHttpWork::retire_output_dependencies(self : Self) -> Unit {
-  if self.dependencies is Some(staged) {
+fn NativeClientMockModelWork::retire_output_dependencies(self : Self) -> Unit {
+  if self.output_dependencies is Some(staged) {
     // Both the admission callback and the retained entered-call handle can
     // lead back to the original Work. Its durable locator is already owned
     // by the Journal when the original Model acknowledges close.
     staged.entered = None
     staged.egress = None
   }
-  self.dependencies = None
+  self.output_dependencies = None
+  self.mock_output_policy = None
 }
 
 ///|
@@ -1524,9 +1568,7 @@ pub fn NativeClientMockModelWork::close(
     }
     match self.active {
       None => {
-        if self.provider_role is PortableHttp(work) {
-          work.retire_output_dependencies()
-        }
+        self.retire_output_dependencies()
         self.lookup_entries = None
         self.first_start = None
         self.resumption = None
@@ -1607,8 +1649,8 @@ pub fn NativeClientMockModelWork::close(
           // own edge only after the Model confirms retirement. Any pending
           // Store child still owns its exact registration and cleanup.
           work.registration = None
-          work.retire_output_dependencies()
         }
+        self.retire_output_dependencies()
         self.lookup_entries = None
         self.active = None
         self.prepared = None
@@ -1653,7 +1695,7 @@ pub fn native_client_mock_model_work_construction() -> @execution.PreparationRep
     // Include the provider arm, pre-entry refusal, physical wait state and
     // the bound source-free cancellation stage.
     record_headers: 16L,
-    reference_slots: 69L,
+    reference_slots: 71L,
     scalar_words: 23L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

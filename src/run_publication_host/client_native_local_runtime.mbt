@@ -324,6 +324,9 @@ pub fn client_native_local_runtime_original(
 }
 
 ///|
+pub const CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE : String = "upstream-model-outputs.json"
+
+///|
 /// Keep the exact runtime manifest among the existing selected originals.
 /// This is still first-adoption input, not a restoration or permission issuer.
 fn assemble_client_native_local_product_originals(
@@ -342,6 +345,7 @@ fn assemble_client_native_local_product_originals(
   )? = None,
   host_configuration~ : String? = None,
   query_contracts~ : (String, String)? = None,
+  upstream_model_outputs~ : Bytes? = None,
   declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   try {
@@ -415,6 +419,15 @@ fn assemble_client_native_local_product_originals(
       (_, Some(_)) => return Err(UnsupportedAsset)
       _ => None
     }
+    if upstream_model_outputs is Some(body) {
+      guard finite_run_profile &&
+        mock is Some(_) &&
+        body.length() > 0 &&
+        body.length() <= 65536 else {
+        return Err(ConfigurationLimit)
+      }
+      originals.push((CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE, body))
+    }
     for index, (name, bytes) in originals {
       if name == "config.json" {
         let wire = @utf8.decode(bytes) catch {
@@ -458,6 +471,12 @@ fn assemble_client_native_local_product_originals(
             ("catalog", Json::string(catalog.original_wire())),
             ("data_file", Json::string(data_file)),
           ])
+        }
+        if upstream_model_outputs is Some(_) {
+          selected.push(CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE)
+          settings["upstream_model_outputs"] = Json::string(
+            CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE,
+          )
         }
         settings["installation_files"] = product_texts(selected)
         originals[index] = (
@@ -517,6 +536,7 @@ pub fn client_native_local_finite_product_originals(
   )? = None,
   host_configuration~ : String? = None,
   query_contracts~ : (String, String)? = None,
+  upstream_model_outputs~ : Bytes? = None,
   declared_file~ : (ClientProjectConnections, ClientProjectCatalog, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   assemble_client_native_local_product_originals(
@@ -533,5 +553,6 @@ pub fn client_native_local_finite_product_originals(
     host_configuration~,
     query_contracts~,
     declared_file~,
+    upstream_model_outputs~,
   )
 }

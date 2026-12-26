@@ -95,6 +95,8 @@ pub const CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES : Int32 = 3145728
 
 pub const CLIENT_MODEL_RESOURCE_CUT_NAMESPACE : String = "client_model_resource_cut"
 
+pub const CLIENT_NATIVE_LOCAL_UPSTREAM_MODEL_OUTPUTS_FILE : String = "upstream-model-outputs.json"
+
 pub const CLIENT_RELATION_SAMPLE_ADOPTIONS : String = "client_relation_sample_adoptions"
 
 pub const CLIENT_RELATION_SAMPLE_ADOPTION_PREFIX_BYTES : Int32 = 478
@@ -520,6 +522,8 @@ pub fn check_client_effectful_static_plan_view_binding(PreparedClientEffectCompu
 pub fn[E] check_client_first_task_material_slots(String, ArrayView[(String, Bytes)], (String, String) -> Result[Bool, E], E) -> Result[Unit, ClientRunJournalAppendIssue[E]]
 
 pub fn check_client_infer_dispatch_current(ClientInferDispatchAdmission) -> Result[Unit, ClientInferDispatchIssue]
+
+pub fn check_client_infer_dispatch_current_at(ClientInferDispatchAdmission, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[Unit, ClientInferDispatchIssue]
 
 pub fn check_client_infer_egress_current(ClientInferEgressAdmission) -> Result[Unit, ClientInferEgressIssue]
 
@@ -1971,7 +1975,7 @@ pub fn client_model_waiting_originals(ClientModelWaitingOriginal) -> (ClientSave
 
 pub fn client_named_realization_write_decision(@execution_authorization.AdmittedAccountConfiguration, String, String, String) -> @execution_authorization.AccountOutcome
 
-pub fn client_native_local_finite_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?, host_configuration? : String?, query_contracts? : (String, String)?, declared_file? : (ClientProjectConnections, ClientProjectCatalog, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
+pub fn client_native_local_finite_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?, host_configuration? : String?, query_contracts? : (String, String)?, upstream_model_outputs? : Bytes?, declared_file? : (ClientProjectConnections, ClientProjectCatalog, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_native_local_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, query_contracts? : (String, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
@@ -8774,6 +8778,7 @@ pub fn ClientProjectConfiguration::mock_answer_at(Self, Int32) -> (String, Strin
 pub fn ClientProjectConfiguration::mock_answer_count(Self) -> Int32
 pub fn ClientProjectConfiguration::mock_catalog_file(Self) -> String?
 pub fn ClientProjectConfiguration::mock_data_file(Self) -> String?
+pub fn ClientProjectConfiguration::mock_upstream_model_outputs_file(Self) -> String?
 pub fn ClientProjectConfiguration::model_tasks_file(Self) -> String?
 pub fn ClientProjectConfiguration::resolve_named_profile(Self, String?, Int32) -> Result[(Self, String?), ClientProjectProfileIssue]
 pub fn ClientProjectConfiguration::selected_profile(Self) -> String?

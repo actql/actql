@@ -180,6 +180,38 @@ test "project configuration rejects invalid and duplicate catalog locators" {
 }
 
 ///|
+test "project configuration selects an explicit Mock upstream output policy locator" {
+  let configured = admit_client_project_configuration(
+    (
+      #|{"version":"actql-config/0.1","profile":"mock","profiles":{"mock":{"mock":{"upstream_model_outputs":"./private/output-policy.json"}},"dev":{}}}
+    ),
+  ).unwrap()
+  let (mock, _) = configured.resolve_named_profile(None, 100).unwrap()
+  let (dev, _) = configured.resolve_named_profile(Some("dev"), 100).unwrap()
+  assert_eq(
+    mock.mock_upstream_model_outputs_file(),
+    Some("./private/output-policy.json"),
+  )
+  assert_true(dev.mock_upstream_model_outputs_file() is None)
+  for
+    wire in [
+      (
+        #|{"version":"actql-config/0.1","mock":{"upstream_model_outputs":null}}
+      ),
+      (
+        #|{"version":"actql-config/0.1","mock":{"upstream_model_outputs":"a","upstream_model_outputs":"b"}}
+      ),
+      (
+        #|{"version":"actql-config/0.1","profiles":{"dev":{"mock":{"upstream_model_outputs":"a"}}}}
+      ),
+    ] {
+    assert_true(
+      admit_client_project_configuration(wire) is Err(InvalidConfiguration),
+    )
+  }
+}
+
+///|
 test "named profile selection returns only the declared locators" {
   let config = admit_client_project_configuration(
     "{\"version\":\"actql-config/0.1\",\"profile\":\"mock\",\"profiles\":{\"mock\":{\"connectors\":\"mock-connections.json\",\"mock\":{\"data\":\"seed.json\"}},\"dev\":{},\"qa\":{\"connectors\":\"qa.json\",\"state_dir\":\"./qa-state\"}}}",

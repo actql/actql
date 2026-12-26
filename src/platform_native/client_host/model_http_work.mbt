@@ -35,7 +35,6 @@ priv struct NativeClientModelHttpWork {
   cooperative_calls : Array[NativeModelCooperativeCall?]
   output_used : Bool
   mut registration : @host.ClientModelRawCaptureRegistration?
-  mut dependencies : NativeRetainedModelDependencies?
 }
 
 ///|
@@ -362,7 +361,7 @@ fn prepare_owned_native_client_model_http_work(
       {
         ..array,
         record_headers: array.record_headers + 1L,
-        reference_slots: array.reference_slots + 7L,
+        reference_slots: array.reference_slots + 6L,
         scalar_words: array.scalar_words + 1L,
       },
     ])
@@ -400,7 +399,6 @@ fn prepare_owned_native_client_model_http_work(
     })
     .unwrap_or(false),
     registration: None,
-    dependencies: None,
   })
   prepare_native_client_model_work(
     capture,

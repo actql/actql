@@ -294,6 +294,12 @@ test "dependent Model success Journal points select the exact originating slot a
     observation=Some(observation_cid),
     dependency=Some(dependency),
   )
+  let mock_producer = dependency.producers[0]
+  let (slot, attempt, _, bundle) = mock_producer.slots[0]
+  let mock_dependency = {
+    ..dependency,
+    producers: [{ ..mock_producer, slots: [(slot, attempt, None, bundle)], }],
+  }
   let mock = saved_model_journal_rows(
     run,
     store,
@@ -301,6 +307,7 @@ test "dependent Model success Journal points select the exact originating slot a
     4,
     observation=Some(observation_cid),
     retain_raw=false,
+    dependency=Some(mock_dependency),
   )
   for
     (attempt, _, entry, settlement) in [
@@ -532,7 +539,12 @@ test "dependent Model success Journal points select the exact originating slot a
   }
   let bundle = "sha256:" + "c".repeat(64)
   let mock_cap = mock.2.length().to_int64() + mock.3.length().to_int64()
-  let mock_selection = { ..exact, slot: 4, require_raw: false, }
+  let mock_selection = {
+    ..exact,
+    slot: 4,
+    require_raw: false,
+    dependency: Some(mock_dependency),
+  }
   let mock_success = select(
     store,
     DependentSuccess(mock.0, mock_selection),
@@ -563,6 +575,16 @@ test "dependent Model success Journal points select the exact originating slot a
       first_cap,
     )
     is Err(CustodyLost),
+  )
+  let restored_mock = admit_native_saved_dependent_model_entry(
+    reads,
+    run,
+    mock.2,
+    mock.0,
+  ).unwrap()
+  assert_eq(
+    restored_mock.producers[0].slots,
+    mock_dependency.producers[0].slots,
   )
   let original_a = ReferencedSuccess(
     scope_cid,

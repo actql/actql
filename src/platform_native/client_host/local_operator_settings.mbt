@@ -155,6 +155,7 @@ pub(all) struct LocalHostSettings {
   record_limit : Int32
   snapshot_bytes : Int64
   installation_files : Array[String]
+  upstream_model_outputs : String?
   source_file : String?
   source_configurations : Array[String]
   run_file : String?
@@ -875,6 +876,18 @@ fn admit_native_local_operator_with_effect_review_readers(
     record_limit: records,
     snapshot_bytes: snapshot,
     installation_files,
+    upstream_model_outputs: match
+      @decode.field(fields, "upstream_model_outputs") {
+      Missing => None
+      Present(_) => {
+        let file = local_settings_text(fields, "upstream_model_outputs")
+        if file == configuration_name || !installation_files.contains(file) {
+          operator_settings_stop("LocalModelOutputPolicyOriginalNotSelected")
+        }
+        Some(file)
+      }
+      ExplicitNull => operator_settings_stop("InvalidLocalHostConfiguration")
+    },
     calendar_table,
     read_answering_authorities: match
       @decode.lookup(fields, "read_answering_authorities") {

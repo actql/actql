@@ -34,7 +34,6 @@ export function nativeDependentModelOutputPolicy(producer: ModelOriginal, receiv
     }
   }
   assert.notEqual(producer.task, receiver.task);
-  assert.notEqual(producer.binding, receiver.binding);
   return {
     version: 'actql-local-model-output-policy/0.1',
     receiving_profile_cid: receiver.profile,
