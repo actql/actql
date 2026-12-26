@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fileURLToPath} from 'node:url';
-import {sourceEvidenceOriginalAccess} from '../connectors/duckdb/node/source-evidence-original.mjs';
-import {authorizeLocalDatabase, revokeLocalDatabase} from '../connectors/duckdb/node/session.mjs';
 import {createPublicationValidationControls} from '../host-common/runtime-publication-validation-control.mjs';
 
 test('typed validation always cancels its tracked continuation after finish or failed start',async()=>{
@@ -84,52 +81,4 @@ test('Store publication validation rechecks currentness after each yield and can
   });
   await assert.rejects(validating, error => error === closed);
   assert.deepEqual(events, ['current', 'begin', 'current', 'advance', 'current', 'advance', 'current', 'cancel']);
-});
-
-test('DuckDB original evidence transfer retains the same issuer value and rejects pending or retired access', async t => {
-  const original = {}, capture = {}, seen = [];
-  const sourceRef = 'connector://fixture/main/records';
-  const options = {context: {}, identity: {}, logicalInput: {}, authorityScopeCid: 'authority',
-    effectiveDataPolicyCid: 'policy'};
-  let live = true, complete;
-  class Failure extends Error {constructor(code) {super(code); this.code = code;}}
-  const grant = await authorizeLocalDatabase(fileURLToPath(import.meta.url), {sourceRef, authorization: {
-    authorize() {
-      seen.push(sourceRef);
-      return new Promise(resolve => {complete = () => resolve({action: 'dispatch'});});
-    },
-  }});
-  t.after(() => revokeLocalDatabase(grant));
-  const access = sourceEvidenceOriginalAccess(grant,
-    () => {if (!live) throw new Failure('ClosedSourceCapture');},
-    () => capture, held => {assert.equal(held, capture); return sourceRef;},
-    (held, context, identity, logicalInput, authorityScopeCid, effectiveDataPolicyCid) => {
-      assert.equal(held, capture);
-      assert.equal(context, options.context);
-      assert.equal(identity, options.identity);
-      assert.equal(logicalInput, options.logicalInput);
-      assert.equal(authorityScopeCid, options.authorityScopeCid);
-      assert.equal(effectiveDataPolicyCid, options.effectiveDataPolicyCid);
-      return {$tag: 1, _0: original};
-    },
-    () => assert.fail('Original evidence does not request a wire form'));
-  const preparing = access.prepare(options);
-  assert.equal(access.pending(), true);
-  assert.throws(() => access.retire(), {code: 'SourceEvidencePending'});
-  assert.throws(() => access.take(), {code: 'SourceEvidenceUnavailable'});
-  await assert.rejects(access.prepare(options), {code: 'SourceEvidencePending'});
-  complete(); await preparing;
-  assert.equal(access.pending(), false);
-  assert.equal(access.take(), original);
-  assert.throws(() => access.take(), {code: 'SourceEvidenceUnavailable'});
-  const next = access.prepare(options);
-  live = false; complete();
-  await assert.rejects(next, {code: 'ClosedSourceCapture'});
-  assert.throws(() => access.take(), {code: 'ClosedSourceCapture'});
-  // No successful physical retirement was inferred from the failed prepare.
-  live = true;
-  const retained = access.prepare(options); complete(); await retained;
-  access.retire();
-  assert.throws(() => access.take(), {code: 'SourceEvidenceUnavailable'});
-  assert.equal(seen.length, 3);
 });

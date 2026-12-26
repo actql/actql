@@ -15,28 +15,7 @@ import {duckdbOperationReadPolicy, duckdbOperationFetch, duckdbOperationSessionP
 import {assertBoundedVectorRuntime, boundedVectorItem, boundedVectorItemFits} from './bounded-vector.mjs';
 import environmentContract from '../environment-contract.json' with {type: 'json'};
 export { DuckDBTransportError, validateLimits } from './configuration.mjs';
-import {ExecutionAuthorizationError, missingAuthorizationGate} from
-  '../../../host-common/authorization-gate.mjs';
 
-import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
-
-type Authorize = ReturnType<typeof createAuthorizationGate>['authorize'];
-type ReadDecision = Pick<Awaited<ReturnType<Authorize>>, 'action' | 'basis' | 'reason'>;
-type Authorization = {authorize(...args: Parameters<Authorize>): ReadDecision | Promise<ReadDecision>};
-type SourceAccess = Readonly<{
-  authorization?: Authorization;
-  connection?: string;
-  resource?: string;
-  subjectCid?: string;
-  sourceRef?: string;
-}>;
-type SourceGrant = Readonly<{
-  path: string;
-  authorization: Authorization;
-  scope: Parameters<Authorize>[1];
-  subjectCid?: string;
-  sourceRef?: string;
-}>;
 type Limits = Parameters<typeof validateLimits>[0];
 export type ValidatedLimits = Limits & Parameters<typeof boundedTransport>[0] & Readonly<Record<'maxRows' | 'maxCells' | 'maxTransportBytes' |
   'maxSqlBytes' | 'maxParameters' | 'maxColumns' | 'memoryBytes' | 'threads', number>>;
@@ -103,61 +82,11 @@ export function observePhysicalCleanup(handle: Readonly<{status(): {pending: boo
   };
 }
 
-const files = new WeakMap<object, SourceGrant>();
-
-
-// Call only from explicit Host setup, never from Program/source wire decoding.
-// The returned grant cannot be reconstructed by serializing its properties.
-// `access` binds the Host's execution-authorization gate and the Host-declared
-// connection/resource names of this source. The file grant is a technical
-// admission only: every acquisition still needs a dispatch decision for this
-// exact scope before any provider session opens. Without a gate the Host has
-// no account configuration and acquisition is denied (configuration_missing).
-export async function authorizeLocalDatabase(path: unknown, access: SourceAccess = {}) {
-  if (typeof path !== 'string' || !isAbsolute(path)) throw new DuckDBTransportError('InvalidSourcePath');
-  if (access === null || typeof access !== 'object') throw new DuckDBTransportError('InvalidSourceAccess');
-  const authorization = access.authorization ?? missingAuthorizationGate();
-  if (typeof authorization?.authorize !== 'function' ||
-      (access.connection !== undefined && typeof access.connection !== 'string') ||
-      (access.resource !== undefined && typeof access.resource !== 'string') ||
-      (access.subjectCid !== undefined && typeof access.subjectCid !== 'string') ||
-      (access.sourceRef !== undefined && (typeof access.sourceRef !== 'string' ||
-        access.sourceRef.length === 0))) {
-    throw new DuckDBTransportError('InvalidSourceAccess');
-  }
-  const resolved = await resolveLocalSourceFile(path);
-  const grant = Object.freeze({});
-  files.set(grant, Object.freeze({
-    path: resolved,
-    authorization,
-    scope: Object.freeze({
-      connection: access.connection ?? 'local-database',
-      resource: access.resource ?? resolved,
-      operation: 'read',
-    }),
-    subjectCid: access.subjectCid,
-    sourceRef: access.sourceRef,
-  }));
-  return grant;
-}
-
 export async function resolveLocalSourceFile(path: string) {
   if (!isAbsolute(path)) throw new DuckDBTransportError('InvalidSourcePath');
   const resolved = await realpath(path);
   if (!(await stat(resolved)).isFile()) throw new DuckDBTransportError('SourceNotFile');
   return resolved;
-}
-
-// Acquisition boundary shared by every source read (native and broad,
-// metadata/catalog SQL included): no provider session opens without a
-// dispatch decision for this exact scope.
-async function authorizeSourceAccess(source: SourceGrant, signal?: AbortSignal) {
-  const decision = await source.authorization.authorize(
-    'acquisition', source.scope, {subjectCid: source.subjectCid, signal},
-  );
-  if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
-  signal?.throwIfAborted();
-  return decision;
 }
 
 // A caller's cancellation deadline is not native settlement. Keep observing the
@@ -830,14 +759,6 @@ export async function provisionComputeDatabase(suppliedLimits: Limits, accountin
   });
 }
 
-export async function withSourceDatabase<Value>(grant: object, limits: Limits, body: SessionBody<Value>,
-  signal?: AbortSignal, accounting?: Accounting) {
-  const source = files.get(grant);
-  if (!source) throw new DuckDBTransportError('UnauthorizedSource');
-  await authorizeSourceAccess(source, signal);
-  return withAdmittedSourceDatabase(source.path, limits, body, signal, accounting);
-}
-
 // Physical port for a trusted Host that has already admitted the exact Source
 // and claimed its read. The operation observes settlement on this connection.
 export function withAdmittedSourceDatabase<Value>(databasePath: string, limits: Limits,
@@ -862,26 +783,4 @@ export function withCooperativeComputeDatabase(limits: Limits, body: Cooperative
   accounting: Accounting) {
   return cancellationBoundary(fixedLimits => usingSession<void>(':memory:', false, fixedLimits, {run: body},
     signal, accounting), limits, signal, accounting);
-}
-
-// Explicit Host revocation affects both future reads and evidence issuance.
-// It does not report a currently executing native operation as stopped.
-export function revokeLocalDatabase(grant: object) {
-  return files.delete(grant);
-}
-
-// Issuance uses the same opaque file grant and exact configured logical source
-// as acquisition. Recheck after the async authority decision to cover revocation
-// while delegate policy is answering. The body runs synchronously after admission.
-export async function withCurrentSourceEvidenceRead<Value>(grant: object, sourceRef: string, body: () => Value,
-  signal?: AbortSignal) {
-  const source = files.get(grant);
-  if (!source || source.sourceRef !== sourceRef) {
-    throw new DuckDBTransportError('UnauthorizedSourceEvidence');
-  }
-  await authorizeSourceAccess(source, signal);
-  if (files.get(grant) !== source) {
-    throw new DuckDBTransportError('RevokedSourceEvidenceGrant');
-  }
-  return body();
 }

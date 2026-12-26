@@ -6,11 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { fork, spawnSync, type ChildProcess } from 'node:child_process';
 import { DuckDBInstance, DuckDBPreparedStatement, DuckDBConnection } from '@duckdb/node-api';
-import { authorizeLocalDatabase, withSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
+import { withAdmittedSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
 import {bindCooperativeDuckDBCompute} from '../cooperative-compute.mjs';
 import {type DuckDBCapacityRuntime, computePhysicalCapacity} from '../physical-capacity.mjs';
 import {physicalJsonScalarBytes} from '../physical-values.mjs';
-import {fixtureSourceAccess} from './source-access.fixture.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
 import type {SourceAccounting, SourceChunk, SourceLimits, SourceParameters, SourceSession} from '../source-acquisition.mjs';
@@ -53,7 +52,7 @@ test('selected DuckDB Source loads the pinned Session without the Compute Host',
     }});
     const {loadDuckDBSession} = await import(${JSON.stringify(loader)});
     const session = await loadDuckDBSession();
-    assert.equal(typeof session.withSourceDatabase, 'function');
+    assert.equal(typeof session.withAdmittedSourceDatabase, 'function');
     assert.equal(physicalDependency, true);
   `], {encoding: 'utf8', timeout: 30000});
   assert.equal(child.status, 0, child.stdout + child.stderr);
@@ -119,15 +118,14 @@ test('a source vector and its delivered frame fit the admitted container bytes t
         await connection.run('CREATE TABLE source AS SELECT i, i + 10 AS j FROM range(2) t(i)');
       } finally { connection.closeSync(); }
     } finally { database.closeSync(); }
-    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
     const bounded = {...limits, maxChunkRows: 2, maxChunkBytes: 2048};
     // Four cells in the vector, four in its delivered frame, and two fields.
     const exact = 2_560;
-    const read = await withSourceDatabase(grant, {...bounded, maxContainerBytes: exact},
+    const read = await withAdmittedSourceDatabase(path, {...bounded, maxContainerBytes: exact},
       session => rows(session, 'SELECT i, j FROM source ORDER BY i'));
     assert.deepEqual(read.value, [['0', '10'], ['1', '11']]);
     let received = 0;
-    await assert.rejects(withSourceDatabase(grant, {...bounded, maxContainerBytes: exact - 1},
+    await assert.rejects(withAdmittedSourceDatabase(path, {...bounded, maxContainerBytes: exact - 1},
       session => session.command('SELECT i, j FROM source ORDER BY i', [], () => { received++; })),
     hasCode('ContainerCapacity'));
     assert.equal(received, 0);
@@ -141,7 +139,6 @@ test('a large source row travels alone within the original cumulative transport 
   const path = join(directory, 'source.duckdb');
   try {
     (await DuckDBInstance.create(path)).closeSync();
-    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
     const fields = [{name: 'body', type: {id: 'VARCHAR'}}];
     const large = 'x'.repeat(1_000_001);
     const wireBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) + '\n', 'utf8');
@@ -150,16 +147,16 @@ test('a large source row travels alone within the original cumulative transport 
     const bounded = {...limits, maxChunkRows: 128, maxChunkBytes: 1_000_000,
       maxTransportBytes: exact, maxSingleRowBytes: exact, maxContainerBytes: 256_000};
     const sql = "SELECT repeat('x', 1000001) AS body";
-    const accepted = await withSourceDatabase(grant, bounded, session => rows(session, sql));
+    const accepted = await withAdmittedSourceDatabase(path, bounded, session => rows(session, sql));
     assert.equal(accepted.usage.transportBytes, exact);
     assert.deepEqual(accepted.value, [[large]]);
     let delivered = 0;
-    await assert.rejects(withSourceDatabase(grant, {...bounded, maxTransportBytes: exact - 1, maxSingleRowBytes: exact - 1},
+    await assert.rejects(withAdmittedSourceDatabase(path, {...bounded, maxTransportBytes: exact - 1, maxSingleRowBytes: exact - 1},
       session => session.command(sql, [], () => {delivered++;})), hasCode('TransportBytes'));
     assert.equal(delivered, 0);
 
     const frameRows: number[] = [];
-    await withSourceDatabase(grant, {...bounded, maxTransportBytes: limits.maxTransportBytes, maxSingleRowBytes: limits.maxTransportBytes},
+    await withAdmittedSourceDatabase(path, {...bounded, maxTransportBytes: limits.maxTransportBytes, maxSingleRowBytes: limits.maxTransportBytes},
       session => session.command("SELECT repeat('x', CASE WHEN i = 2 THEN 1000001 ELSE 1 END) AS body FROM range(5) t(i)",
         [], frame => {frameRows.push(frame.rowCount);}));
     assert.deepEqual(frameRows, [2, 1, 2]);
@@ -346,7 +343,7 @@ test('single-table filtering and projection preserve duplicate relative order ac
       await connection.run('CREATE TABLE records(id INTEGER, amount INTEGER)');
       await connection.run(`INSERT INTO records VALUES ${expected.map(([id, amount]) => `(${id},${amount ?? 'NULL'})`).join(',')}`);
     } finally { connection.closeSync(); db.closeSync(); }
-    const result = await withSourceDatabase(await authorizeLocalDatabase(path, fixtureSourceAccess), limits, async session => {
+    const result = await withAdmittedSourceDatabase(path, limits, async session => {
       let scanChunks = 0;
       let nativeChunks = 0;
       const scan: PhysicalScalar[][] = [];
@@ -426,7 +423,7 @@ test('chunk transfer has cumulative bounds and immutable column payloads', async
     session => rows(session, 'SELECT 1 WHERE FALSE')), hasCode('TransportBytes'));
 });
 
-test('source grants are opaque; existing file is read-only and isolated from Compute', async () => {
+test('the admitted Source file is read-only and isolated from Compute', async () => {
   const root = fileURLToPath(new URL('../../../../../_build/duckdb-fixtures/', import.meta.url));
   await mkdir(root, { recursive: true });
   const dir = await mkdtemp(join(root, 'source-'));
@@ -440,16 +437,14 @@ test('source grants are opaque; existing file is read-only and isolated from Com
     await conn.run('INSERT INTO input VALUES (3, 1.25), (1, NULL), (3, 2.50)');
     conn.closeSync(); conn = undefined;
     db.closeSync(); db = undefined;
-    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
-    await assert.rejects(withSourceDatabase({ ...grant }, limits, discard), hasCode('UnauthorizedSource'));
-    const read = await withSourceDatabase(grant, limits, session => rows(session, 'SELECT id FROM input WHERE id > 1'));
+    const read = await withAdmittedSourceDatabase(path, limits, session => rows(session, 'SELECT id FROM input WHERE id > 1'));
     assert.deepEqual(read.value, [['3'], ['3']]);
-    await assert.rejects(withSourceDatabase(grant, limits,
+    await assert.rejects(withAdmittedSourceDatabase(path, limits,
       session => session.command('DELETE FROM input', [], discard)),
     error => (error as SessionFailure).code === 'StatementKind' || /read.only/i.test((error as Error).message));
     await assert.rejects(withComputeDatabase(limits,
       session => rows(session, 'SELECT * FROM input')), /does not exist/i);
-    const after = await withSourceDatabase(grant, limits, session => rows(session, 'SELECT id FROM input'));
+    const after = await withAdmittedSourceDatabase(path, limits, session => rows(session, 'SELECT id FROM input'));
     assert.deepEqual(after.value, [['3'], ['1'], ['3']]);
   } finally {
     conn?.closeSync(); db?.closeSync();
@@ -662,7 +657,6 @@ test('another process holding the source lock fails without capture and releases
     const connection = await instance.connect();
     try { await connection.run('CREATE TABLE input AS SELECT 7 AS id'); }
     finally { connection.closeSync(); instance.closeSync(); }
-    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
     child = fork(fileURLToPath(new URL('./fixtures/hold-writer.mjs', import.meta.url)), [path], {
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
@@ -680,12 +674,12 @@ test('another process holding the source lock fails without capture and releases
       exited!.then(() => { clearTimeout(timer); reject(new Error(`lock fixture exited: ${stderr}`)); });
     });
     let entered = false;
-    await assert.rejects(withSourceDatabase(grant, limits, () => { entered = true; }), /lock/i);
+    await assert.rejects(withAdmittedSourceDatabase(path, limits, () => { entered = true; }), /lock/i);
     assert.equal(entered, false);
     child.send('release');
     assert.deepEqual(await exited, { code: 0, signal: null });
     child = undefined;
-    assert.deepEqual((await withSourceDatabase(grant, limits, session => rows(session, 'SELECT id FROM input'))).value, [['7']]);
+    assert.deepEqual((await withAdmittedSourceDatabase(path, limits, session => rows(session, 'SELECT id FROM input'))).value, [['7']]);
   } finally {
     if (child) { child.kill(); await exited; }
     await rm(dir, { recursive: true, force: true });
