@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -83,6 +83,9 @@ for (const mutation of mutations) {
   test(mutation.name, t => {
     const scratch = mkdtempSync(join(tmpdir(), 'actql-if-owner-mutation-'));
     try {
+      mkdirSync(join(scratch, 'node_modules/@actql'), {recursive: true});
+      symlinkSync(new URL('../packages/client-wire/', import.meta.url),
+        join(scratch, 'node_modules/@actql/client-wire'), 'dir');
       const source = readFileSync(new URL(mutation.module, sourceRoot), 'utf8');
       assert.equal(source.split(mutation.before).length, 2, 'Select the exact existing Owner fence');
       writeFileSync(join(scratch, mutation.module), source.replace(mutation.before, mutation.after));
