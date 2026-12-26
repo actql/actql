@@ -45,10 +45,18 @@ test "pinned publication writer survives either Store returning first without an
       @run_host.ClientPublicationClockConfirmation::new(),
     ),
   )
+  let return_refusals = Ref(0)
   let open_store = (writer_lender, root_primitives, entrance) => {
     let original = database
       .managed_store_operation({
-        route: _ => 0,
+        route: tag => {
+          if tag == 3 && return_refusals.val > 0 {
+            return_refusals.val -= 1
+            41
+          } else {
+            0
+          }
+        },
         read_current: () => true,
         pending: () => false,
         cleanup_only: () => false,
@@ -140,6 +148,18 @@ test "pinned publication writer survives either Store returning first without an
   )
   assert_true(foreign.held is None && entrance.held is None)
   assert_true(physical_equal(observed.lock.unwrap(), lock))
+  return_refusals.val = 2
+  assert_true(
+    observed.capacity_usage()
+    is Err(OperationRouting(None, @sqlite.OperationRoutingBefore(41))),
+  )
+  assert_true(
+    observed.close(return_writer_to=Some(entrance))
+    is Err(OperationRouting(None, @sqlite.OperationRoutingBefore(41))),
+  )
+  assert_true(entrance.held is None)
+  assert_true(physical_equal(observed.lock.unwrap(), lock))
+  assert_true(observed.reconcile_original_return().unwrap())
   assert_true(observed.close(return_writer_to=Some(entrance)).unwrap())
   database.return_pinned_store_operation(first).unwrap()
   assert_true(physical_equal(entrance.held.unwrap(), lock))

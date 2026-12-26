@@ -6978,7 +6978,7 @@ pub fn Store::close(
     // replayed while its acknowledgement remains uncertain.
     match original.leave_store() {
       Err(issue) => {
-        if self.closed {
+        if self.closed || return_writer_to is Some(_) {
           return Err(OperationRouting(self.operation_return_primary, issue))
         }
         // A failed NORMAL return cannot pass C's ordinary leave fence. Only
