@@ -881,16 +881,11 @@ test('registered binding startup refuses before credentials, original entry or t
   const evidence = {pid: 21, credentialReads: 0, tlsAttempts: 0, peerConnections: 0, calls: 0,
     modelStarts: 0, modelScopes: 0, modelAttempts: 0, aliveScopedFD0: true, usageCaptures: 0,
     egressChecks: 0, usageAuthorizations: 0};
-  for (const [phase, failure, reachedWork] of [
-    ['registered-foreign-model', {rejected: 'MoonBitHostFailure', bindingIssue: 'ForeignConfiguration', bindingProjections: 1},
-      {bindingProjections: 0}],
-    ['registered-missing-routes', {rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0},
-      {registrationCalls: 1}],
-  ] satisfies readonly (readonly [string, Observation, Observation])[]) {
-    const observation = {...evidence, ...failure, phase};
+  for (const phase of ['registered-foreign-model', 'registered-missing-routes']) {
+    const observation = {...evidence, phase, rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0};
     const check = (value: Observation) => checkPackedProviderObservation({caseId: phase, phase, pid: 21, observation: value});
     check(observation);
-    for (const wrong of [{pid: 22}, reachedWork, {credentialReads: 1}, {modelAttempts: 1},
+    for (const wrong of [{pid: 22}, {registrationCalls: 1}, {credentialReads: 1}, {modelAttempts: 1},
       {peerConnections: 1}, {calls: 1}, {aliveScopedFD0: false}, {rejected: 'UnrelatedRefusal'}]) {
       assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
     }

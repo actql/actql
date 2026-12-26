@@ -246,6 +246,14 @@ test "installed SDK capability retains exact route and refuses non-supported sta
     "supported", "supported", "structured_generate",
   )
   let accepted_binding = issue(accepted_wire)
+  let foreign_wire = accepted_wire.replace(
+    old="physical-model-a",
+    new="foreign-fixture-model",
+  )
+  assert_true(
+    resolve(issue(foreign_wire), foreign_wire, selected)
+    is Err(ForeignConfiguration),
+  )
   let accepted = resolve(accepted_binding, accepted_wire, selected).unwrap()
   assert_true(
     @publication_host.client_model_registered_sdk_structured_support(

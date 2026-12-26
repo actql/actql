@@ -77,18 +77,13 @@ const registeredTerminalFailures = Object.freeze({
   'registered-openai-filter': 'safety_rejected', 'registered-google-recitation': 'safety_rejected',
   'registered-google-blocklist': 'safety_rejected',
 });
-const registeredBindingRefusals: Readonly<Record<string, {
-  rejected: string; bindingIssue?: string; bindingProjections?: number; registrationCalls?: number;
-}>> = Object.freeze({
-  'registered-foreign-model': {rejected: 'MoonBitHostFailure', bindingIssue: 'ForeignConfiguration', bindingProjections: 1},
-  'registered-missing-routes': {rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0},
-});
+const registeredBindingRefusals = Object.freeze(['registered-foreign-model', 'registered-missing-routes']);
 const registeredCredentialRefusals = Object.freeze(['registered-credential-reference', 'registered-credential-header']);
 const registeredStartupRefusals = Object.freeze(['registered-too-late', 'registered-invalid']);
 const registeredRefusalCases = Object.freeze([
   ...registeredStartupRefusals,
   ...registeredCredentialRefusals,
-  ...Object.keys(registeredBindingRefusals),
+  ...registeredBindingRefusals,
 ]);
 const directProviderCases: readonly string[] = adoptedDirectModelCases;
 export const registeredProviderAcceptanceCases = Object.freeze([
@@ -289,10 +284,9 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       aliveScopedFD0: true, usageCaptures: 0});
     return;
   }
-  const bindingRefusal = registeredBindingRefusals[caseId];
-  if (bindingRefusal !== undefined) {
+  if (registeredBindingRefusals.includes(caseId)) {
     assert.equal(phase, caseId);
-    assert.deepEqual(value, {phase, pid, ...bindingRefusal, credentialReads: 0,
+    assert.deepEqual(value, {phase, pid, rejected: 'InvalidInstalledModelSdkInstallation', registrationCalls: 0, credentialReads: 0,
       egressChecks: 0, tlsAttempts: 0, peerConnections: 0, calls: 0, modelStarts: 0, modelScopes: 0,
       modelAttempts: 0, aliveScopedFD0: true, usageAuthorizations: 0, usageCaptures: 0});
     return;
