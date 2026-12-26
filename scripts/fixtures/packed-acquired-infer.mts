@@ -2,13 +2,11 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {appendFileSync, existsSync, readFileSync, renameSync, writeFileSync, writeSync} from 'node:fs';
-import type {IncomingMessage} from 'node:http';
 import {basename, join, resolve} from 'node:path';
-import {setImmediate as nextIoTurn} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect, type Client, type RunReference} from '@actql/node';
 import * as duckdb from '@duckdb/node-api';
-import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {holdModelCancellation, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {expected, instructions, program} from './installed-acquired-infer-fixture.mjs';
 import {withPackedAdoptedHost} from './packed-adopted-source-free.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
@@ -60,20 +58,6 @@ const peer = packedInferHttpPeer(tls, async text => {
   return {id: 'packed-acquired-request', risk: 'high', completionTokens: 2};
 }, {model: 'packed-acquired-risk-model', instructions});
 
-async function holdCancellation(request: IncomingMessage) {
-  if (queuedCancel === undefined || request.method !== 'POST' || request.url !== '/actql/client/0.1/cancel') return;
-  // Queue the ordinary HTTPS cancel with its complete body before releasing the provider.
-  const length = Number(request.headers['content-length']);
-  assert(Number.isSafeInteger(length) && length > 0 && length < request.readableHighWaterMark);
-  while (!request.complete) {
-    assert.equal(request.destroyed, false);
-    await nextIoTurn();
-  }
-  assert.equal(request.readableLength, length);
-  queuedCancel.received.resolve();
-  await queuedCancel.release.promise;
-}
-
 async function setSourceRows(path: string, changed: boolean) {
   const instance = await duckdb.DuckDBInstance.create(path);
   try {
@@ -124,7 +108,7 @@ try {
   try {
     setDefaultCACertificates([...certificates, tls.cert.toString('utf8')]);
     const ingress = transport === 'local' ? {mode: transport} as const
-      : {mode: transport, tls, beforeRequest: holdCancellation} as const;
+      : {mode: transport, tls, beforeRequest: (request: import('node:http').IncomingMessage) => holdModelCancellation(request, queuedCancel)} as const;
     await withPackedAdoptedHost({...ingress, directory, realization: 'duckdb-acquired'}, async options => {
       const client = await connect(options);
       const signal = AbortSignal.timeout(45_000);

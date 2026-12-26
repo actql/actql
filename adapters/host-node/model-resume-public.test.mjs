@@ -960,16 +960,20 @@ test('public Model https: a synchronous provider exception closes once and expos
   }
 
   test(`public Model ${transport}: cancellation after one saved response retains it and prevents later sends`, async t => {
-    const f = await fixture(t, {transport, count: 3});
+    const f = await fixture(t, {transport, count: 3, permitCancellation: true});
     const waiting = f.phase('wait');
     const cancelled = f.phase('approve-cancel-saved');
     assertSameRun(waiting, cancelled);
     assert.equal(cancelled.cancellation?.kind, 'accepted');
     assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.control.physical_stop, 'confirmed');
     assertSends(f, ['alpha']);
     assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
     assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
-    assert.equal(f.phase('resume').status, 'cancelled');
+    const cold = f.phase('resume', {attachOriginal: true});
+    assertSameRun(waiting, cold);
+    assert.equal(cold.status, 'cancelled');
+    assert.equal(cold.control.physical_stop, 'confirmed');
     assertSends(f, ['alpha']);
   });
 

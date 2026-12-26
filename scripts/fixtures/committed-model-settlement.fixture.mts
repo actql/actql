@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import type {IncomingMessage} from 'node:http';
+import {setImmediate as nextIoTurn} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import type {RunState} from '@actql/sdk';
+
+export async function holdModelCancellation(request: IncomingMessage,
+  queuedCancel: {received: PromiseWithResolvers<void>; release: PromiseWithResolvers<void>} | undefined) {
+  if (queuedCancel === undefined || request.method !== 'POST' || request.url !== '/actql/client/0.1/cancel') return;
+  // Queue the ordinary HTTPS cancel with its complete body before releasing the provider.
+  const length = Number(request.headers['content-length']);
+  assert(Number.isSafeInteger(length) && length > 0 && length < request.readableHighWaterMark);
+  while (!request.complete) {
+    assert.equal(request.destroyed, false);
+    await nextIoTurn();
+  }
+  assert.equal(request.readableLength, length);
+  queuedCancel.received.resolve();
+  await queuedCancel.release.promise;
+}
 
 export function readCommittedModelRunState(path: string, runDefinitionCid: string): RunState {
   const database = new DatabaseSync(path, {readOnly: true});

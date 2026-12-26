@@ -19,7 +19,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
 import {cancelPausedModelRun, modelMetadataOnlyPrincipal, modelMetadataReadPermission} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
-import {stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {holdModelCancellation, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {packedInferHttpPeer} from './packed-infer-http-peer.mjs';
 import {instructions as acquiredModelInstructions} from './installed-acquired-infer-fixture.mjs';
 type FixtureArguments = {
@@ -304,7 +304,10 @@ const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openIns
 const {cid} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {root, phase, transport = 'local', count = 1, acquired = false,
   providerRevision = 'public-model-fixture-1'} = options;
-const stopPeer = phase === 'ordinary-model-stop' || phase === 'approve-host-close' ? {
+const queuedCancel = phase === 'approve-cancel-saved' ? {
+  received: Promise.withResolvers<void>(), release: Promise.withResolvers<void>(),
+} : undefined;
+const stopPeer = queuedCancel !== undefined || phase === 'ordinary-model-stop' || phase === 'approve-host-close' ? {
   entered: Promise.withResolvers<number>(), release: Promise.withResolvers<void>(),
   returned: Promise.withResolvers<{finished: boolean; at: number}>(),
 } : undefined;
@@ -744,7 +747,12 @@ const execute = async () => { try {
         },
         observe}});
     opening = false;
-    server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
+    const handler = host.handler;
+    server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))},
+      queuedCancel === undefined ? handler : async (request, response) => {
+        await holdModelCancellation(request, queuedCancel);
+        return handler(request, response);
+      });
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
       endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
@@ -1330,6 +1338,32 @@ const execute = async () => { try {
       await assert.rejects(client!.reviewCheckpoint(summary), {code: 'CheckpointReviewTooLarge'});
       const state = await run!.status();
       output({runId: state.run_id, status: state.status});
+    } else if (queuedCancel !== undefined) {
+      assert.ok(stopPeer);
+      const signal = AbortSignal.timeout(20_000);
+      try {
+        await Promise.race([stopPeer.entered.promise, new Promise<never>((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason), {once: true}))]);
+        const active = await run!.status({signal});
+        assert.equal(active.status, 'resuming');
+        assert.ok(active.control);
+        stopAfterCommittedModelSettlement({execute: originalSqliteExec, stop(_boundary, detail, runId) {
+          assert.equal(runId, active.run_id);
+          assert.equal(detail.slot, 0);
+          queuedCancel.release.resolve();
+        }});
+        const cancelling = run!.cancel({expectedRevision: active.control.revision, signal});
+        await Promise.race([queuedCancel.received.promise, cancelling.then(() =>
+          assert.fail('Cancellation must wait for the committed Model response'))]);
+        stopPeer.release.resolve();
+        const cancellation = await cancelling;
+        assert.equal(cancellation.kind, 'accepted');
+        const state = await run!.wait({until: 'terminal', signal});
+        output({runId: state.run_id, status: state.status, control: state.control, cancellation});
+      } finally {
+        stopPeer.release.resolve();
+        queuedCancel.release.resolve();
+      }
     } else if (phase === 'approve-host-close') {
       assert.ok(stopPeer);
       const signal = AbortSignal.timeout(10_000);
