@@ -12,6 +12,8 @@ pub const CREDENTIAL_MAX_HEADER_VALUE_BYTES : Int32 = 1024
 
 pub const CREDENTIAL_MAX_REQUEST_BYTES : Int32 = 1048576
 
+pub const CREDENTIAL_MAX_REQUEST_HEADER_COUNT : Int32 = 16
+
 pub const CREDENTIAL_MAX_RESPONSE_HEADERS_BYTES : Int32 = 8192
 
 pub fn accepted_credential_http_status(Bool, () -> Double, Bool) -> Bool

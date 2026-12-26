@@ -3,6 +3,7 @@ import type {WireAttachedRun, WireConnection, WireOwnerCursor, WireOwnerObservat
 export declare function clientErrorHttpStatus(code: string): number;
 export declare function clientPublicHttpError(code: string): Readonly<{status: number; code: string}>;
 export declare function validWaitWireFields(until: unknown, since: unknown): boolean;
+export declare function credentialHttpRequestHeaderLimit(): number;
 export declare function ownCredentialResponseHeaderNames(names: unknown,
   validate: ((names: readonly string[]) => boolean) | undefined, reject: () => never): readonly string[];
 export declare function waitAfterHttpReadFollowUp(configuredMs: number,

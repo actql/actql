@@ -40,3 +40,9 @@ pub fn own_credential_response_header_names(
   }
   owned
 }
+
+///|
+#export_name("credentialHttpRequestHeaderLimit")
+pub fn credential_http_request_header_limit() -> Int32 {
+  @http.CREDENTIAL_MAX_REQUEST_HEADER_COUNT
+}

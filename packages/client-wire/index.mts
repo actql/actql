@@ -22,7 +22,7 @@ type SubmissionAttemptFields = Fields<Public.WireSubmissionAttempt>;
 type TextInputFields = Extract<Public.WireClientBodyByOperation['submit'], {kind: 'aql'}>['input'];
 type SnapshotObserver = Parameters<typeof Public.snapshotClientRequest>[1];
 export {acceptedCredentialHttpStatus} from './client-host.generated.js';
-export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix} from './client-host.generated.js';
+export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix, credentialHttpRequestHeaderLimit} from './client-host.generated.js';
 export {checkReasonSchemaCid, checkOutcomeSchemaCid, checkOutcomeProtocol, runStateProtocol} from './client-host.generated.js';
 export * from './interactive-control.generated.js';
 // Structural Client–Host wire admission only. The Host's MoonBit owners decide

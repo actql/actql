@@ -2,6 +2,9 @@
 pub const CREDENTIAL_MAX_REQUEST_BYTES : Int32 = 1048576
 
 ///|
+pub const CREDENTIAL_MAX_REQUEST_HEADER_COUNT : Int32 = 16
+
+///|
 pub const CREDENTIAL_MAX_HEADER_VALUE_BYTES : Int32 = 1024
 
 ///|
@@ -44,7 +47,7 @@ pub fn credential_http_header_counts(
   request_count : Int32,
   response_count : Int32,
 ) -> Result[Unit, CredentialHttpAdmissionIssue] {
-  if request_count < 0 || request_count > 16 {
+  if request_count < 0 || request_count > CREDENTIAL_MAX_REQUEST_HEADER_COUNT {
     Err(RequestHeaders(InvalidRequestHeaders))
   } else if response_count < 0 || response_count > 16 {
     Err(ResponseHeaderNames)

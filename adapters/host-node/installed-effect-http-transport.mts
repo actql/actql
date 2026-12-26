@@ -1,4 +1,4 @@
-import {exchangeLimits} from '../host-common/http-exchange.mjs';
+import {credentialHttpRequestHeaderLimit} from '@actql/client-wire';
 import {
   httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
 } from '../host-common/node-http-request-validation.mjs';
@@ -103,7 +103,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     try {
       const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method, responseLimits,
         requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes,
-          maxHeaders: exchangeLimits.maxRequestHeaders + 3},
+          maxHeaders: credentialHttpRequestHeaderLimit() + 3},
         physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
         certificateAuthority: ca,
       }, controller,

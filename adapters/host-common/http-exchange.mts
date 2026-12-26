@@ -5,7 +5,7 @@
 // and admits only the response headers an installation declared, under fixed
 // caps. No secret passes here: the credential resource attaches it.
 //
-import {ownCredentialResponseHeaderNames} from '@actql/client-wire';
+import {credentialHttpRequestHeaderLimit, ownCredentialResponseHeaderNames} from '@actql/client-wire';
 import {reservedCredentialHeaders} from './credential-http-reserved.generated.mjs';
 
 type UncheckedRequest = {method: unknown; path: unknown; query?: unknown; headers?: unknown; body?: unknown};
@@ -25,7 +25,7 @@ const fail: (code: string) => never = code => {
 };
 
 export const exchangeLimits = Object.freeze({
-  maxRequestHeaders: 16,
+  maxRequestHeaders: credentialHttpRequestHeaderLimit(),
   maxHeaderNameBytes: 64,
   maxHeaderValueBytes: 1024,
   maxQueryPairs: 32,

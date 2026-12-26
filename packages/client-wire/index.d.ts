@@ -19,7 +19,7 @@ import type {ClientHostOperation, WireAdmissionShape, WireCancellationShape,
 import type {WireOwnerRefShape, WireOwnerCursorShape, WireOwnerObservationsShape} from './client-host.generated.js';
 export type {ClientHostOperation} from './client-host.generated.js';
 export {acceptedCredentialHttpStatus} from './client-host.generated.js';
-export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix} from './client-host.generated.js';
+export {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix, credentialHttpRequestHeaderLimit} from './client-host.generated.js';
 export {checkOutcomeProtocol, runStateProtocol} from './client-host.generated.js';
 
 export type WireExplanationNarrative = Readonly<{
