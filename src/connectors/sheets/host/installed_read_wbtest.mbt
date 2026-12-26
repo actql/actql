@@ -269,6 +269,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     adoption.origin,
     "sheet-book",
     selected,
+    31005,
   ).unwrap()
   let row : @installed_effect.InstalledEffectApprovedRow = {
     value_wire: "{\"text\":\"=literal\",\"amount\":12}",
@@ -283,6 +284,9 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
   let delivery = append
     .prepare_delivery(append.binding, row, (_, _) => true)
     .unwrap()
+  assert_eq(append.describe[0].request.max_response_bytes, 2000000)
+  assert_eq(append.recipe.writes[0].max_response_bytes, 31005)
+  assert_eq(delivery.request.max_response_bytes, 31005)
   assert_eq(delivery.original.logical_cid, candidate.logical_cid)
   assert_eq(delivery.original.request_cid, candidate.logical_cid)
   assert_eq(delivery.request.operation, "sheets:cells:append")
@@ -521,6 +525,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       original_range.command,
       original_range.binding_cid,
       clear,
+      17001,
       (_, _) => true,
     ).unwrap()
     let value = if clear {
@@ -541,6 +546,8 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     let request = codec
       .prepare_delivery(codec.binding, selected_row, (_, _) => true)
       .unwrap()
+    assert_eq(codec.recipe.writes[0].max_response_bytes, 17001)
+    assert_eq(request.request.max_response_bytes, 17001)
     let recovered = codec
       .prepare_delivery(
         codec.binding,

@@ -6,7 +6,7 @@ pub fn installed_salesforce_effect_mutation(
   environment : @environment.WireEnvironment,
   kind : String,
   selection : @installed_effect.InstalledEffectMappingSelection,
-  binding_units : Int32,
+  delivery : @installed_effect.InstalledEffectMutationDeliveryLimits,
 ) -> Result[
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
@@ -34,7 +34,7 @@ pub fn installed_salesforce_effect_mutation(
     input.connector_id,
     kind,
     selection,
-    binding_units,
+    delivery.binding_units,
   )
 }
 

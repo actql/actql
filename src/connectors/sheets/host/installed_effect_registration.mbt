@@ -83,14 +83,18 @@ pub fn installed_sheets_effect_delivery(
   environment : @environment.WireEnvironment,
   kind : String,
   selection : @installed_effect.InstalledEffectMappingSelection,
-  binding_units : Int32,
+  delivery : @installed_effect.InstalledEffectMutationDeliveryLimits,
 ) -> Result[
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   guard kind == "command" else {
     return installed_sheets_append_delivery(
-      input, environment, kind, selection, binding_units,
+      input,
+      environment,
+      kind,
+      selection,
+      delivery.max_saved_response_bytes,
     )
   }
   guard sheets_range_profile_choice(input.writes) is Some(clear) &&
@@ -125,6 +129,7 @@ pub fn installed_sheets_effect_delivery(
       command,
       binding_cid,
       clear,
+      delivery.max_saved_response_bytes,
       input.fund,
     )
   })

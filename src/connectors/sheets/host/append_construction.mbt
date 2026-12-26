@@ -107,6 +107,7 @@ pub fn sheets_append_request_construction_profile(
   response_bytes : Int32,
   nodes : Int32,
   depth : Int32,
+  metadata_bytes? : Int32,
 ) -> Array[
   (
     @installed_effect.ExecutionCapacity,
@@ -114,7 +115,9 @@ pub fn sheets_append_request_construction_profile(
     @installed_effect.ParseLimits?,
   ),
 ]? {
-  if schema_bytes < 1 ||
+  let metadata_bytes = metadata_bytes.unwrap_or(response_bytes)
+  if metadata_bytes < 1 ||
+    schema_bytes < 1 ||
     columns < 1 ||
     columns > 64 ||
     input_wire_bytes < 1 ||
@@ -217,12 +220,12 @@ pub fn sheets_append_request_construction_profile(
     )
     is Some(row_input) &&
     @installed_effect.preparation_json_input_units(
-      response_bytes,
+      metadata_bytes,
       nodes,
       depth,
       SourceLiteral,
     )
-    is Some(response_input) &&
+    is Some(metadata_input) &&
     // Only the result String survives each synchronous export. The schema,
     // parser, native tree and writer coexist until that export returns.
     @installed_effect.preparation_workspace_capacity(
@@ -264,7 +267,7 @@ pub fn sheets_append_request_construction_profile(
     sheets_range_response_capacity(response_bytes, nodes, depth) is Some(reply) &&
     @installed_effect.preparation_workspace_capacity(
       @installed_effect.preparation_string_units(refusal.to_int64()),
-      [schema, response_input, target, reply_writer],
+      [schema, metadata_input, target, reply_writer],
     )
     is Some(metadata) else {
     return None

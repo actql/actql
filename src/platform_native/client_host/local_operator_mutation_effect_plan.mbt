@@ -566,13 +566,10 @@ fn registered_published_effect_material(
       } else {
         None
       }
-      (registration.delivery)(
-        original.input,
-        environment,
-        kind,
-        selection,
+      (registration.delivery)(original.input, environment, kind, selection, {
         binding_units,
-      )
+        max_saved_response_bytes: registered_effect_saved_response_limit(),
+      })
       .map_err(local_effect_declaration_issue)
       .bind(codec => {
         let selected = codec.binding.selection

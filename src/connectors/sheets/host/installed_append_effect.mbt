@@ -9,15 +9,17 @@ pub fn installed_sheets_append_codec(
   origin : String,
   connector_id : String,
   selection : @installed_effect.InstalledEffectMappingSelection,
+  max_saved_response_bytes : Int32,
 ) -> Result[
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard selection.resource == "append_rows" else {
+  guard max_saved_response_bytes > 0 && selection.resource == "append_rows" else {
     return Err(InvalidConfiguration)
   }
   let request_bytes = 300000
-  let response_bytes = 2000000
+  let read_bytes = 2000000
+  let response_bytes = Int32::min(max_saved_response_bytes, read_bytes)
   let nodes = 200000
   let depth = 32
   let cells = 6400
@@ -30,12 +32,13 @@ pub fn installed_sheets_append_codec(
   let sheet_id = publication.append_sheet_id
   let columns = publication.columns
   let read_limits : @catalog.Limits = {
-    max_bytes: response_bytes,
+    max_bytes: read_bytes,
     max_nodes: nodes,
     max_depth: depth,
     max_cells: cells,
   }
   let request_limits = { ..read_limits, max_bytes: request_bytes, }
+  let reply_limits = { ..read_limits, max_bytes: response_bytes, }
   guard sheets_append_request_construction_profile(
       @utf8.encode(publication.columns_wire()).length(),
       columns.length(),
@@ -46,6 +49,7 @@ pub fn installed_sheets_append_codec(
       response_bytes,
       nodes,
       depth,
+      metadata_bytes=read_bytes,
     )
     is Some(
       [(request, _, _), (no_target, _, _), (response, _, _), (metadata, _, _)],
@@ -83,7 +87,7 @@ pub fn installed_sheets_append_codec(
       response_headers: [],
       body: b"",
       max_request_bytes: 0,
-      max_response_bytes: response_bytes,
+      max_response_bytes: read_bytes,
     },
     capacity: metadata,
     project: receipt => {
@@ -170,7 +174,7 @@ pub fn installed_sheets_append_codec(
                 reply.status,
                 reply.body,
                 spreadsheet_id,
-                read_limits,
+                reply_limits,
               )
               is Applied else {
               return None
@@ -391,7 +395,7 @@ pub fn installed_sheets_append_delivery(
   _environment : @environment.WireEnvironment,
   kind : String,
   selection : @installed_effect.InstalledEffectMappingSelection,
-  _binding_units : Int32,
+  max_saved_response_bytes : Int32,
 ) -> Result[
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
@@ -409,6 +413,7 @@ pub fn installed_sheets_append_delivery(
       input.site.origin,
       input.connector_id,
       selection,
+      max_saved_response_bytes,
     )
   })
 }

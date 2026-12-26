@@ -35,12 +35,14 @@ pub fn installed_sheets_range_codec(
   selection : @installed_effect.InstalledEffectMappingSelection,
   binding_cid : String,
   clear : Bool,
+  max_saved_response_bytes : Int32,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard selection.resource == "range_target" &&
+  guard max_saved_response_bytes > 0 &&
+    selection.resource == "range_target" &&
     @publication.valid_contract_cid(selection.mapping_cid) &&
     @publication.valid_contract_cid(binding_cid) else {
     return Err(InvalidConfiguration)
@@ -68,19 +70,21 @@ pub fn installed_sheets_range_codec(
     return Err(ConfigurationCapacity)
   }
   let max_request_bytes = 300000
-  let max_response_bytes = 2000000
+  let read_bytes = 2000000
+  let max_response_bytes = Int32::min(max_saved_response_bytes, read_bytes)
   let row_input : @installed_effect.ParseLimits = {
     max_input_bytes: 100000,
     max_nodes: 10000,
     max_depth: 16,
   }
   let limits : @catalog.Limits = {
-    max_bytes: max_response_bytes,
+    max_bytes: read_bytes,
     max_nodes: 200000,
     max_depth: 32,
     max_cells: 6400,
   }
   let request_limits = { ..limits, max_bytes: max_request_bytes, }
+  let reply_limits = { ..limits, max_bytes: max_response_bytes, }
   guard @catalog.range_reference(
       origin,
       spreadsheet_id,
@@ -175,7 +179,7 @@ pub fn installed_sheets_range_codec(
             response.status,
             response.body,
             spreadsheet_id,
-            limits,
+            reply_limits,
           )
           is Applied
         }
@@ -230,7 +234,7 @@ pub fn installed_sheets_range_codec(
             spreadsheet_id,
             publication.range,
             marker,
-            limits,
+            reply_limits,
           )
           is Applied
         }

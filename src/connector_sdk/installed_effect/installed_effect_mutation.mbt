@@ -82,6 +82,14 @@ pub(all) struct InstalledEffectMutationRead {
 }
 
 ///|
+/// The Host lends these bounds for the selected operation. The codec still
+/// declares its own write and read shapes and receives no storage handle.
+pub(all) struct InstalledEffectMutationDeliveryLimits {
+  binding_units : Int32
+  max_saved_response_bytes : Int32
+}
+
+///|
 pub(all) struct InstalledEffectMutationWriteRecipe {
   operation : String
   verb : @http.Method

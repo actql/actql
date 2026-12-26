@@ -40,7 +40,7 @@ pub struct InstalledPublishedMutationRegistration {
     @environment.WireEnvironment,
     String,
     @installed_effect.InstalledEffectMappingSelection,
-    Int32,
+    @installed_effect.InstalledEffectMutationDeliveryLimits,
   ) -> Result[
     @installed_effect.InstalledEffectMutationCodec,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

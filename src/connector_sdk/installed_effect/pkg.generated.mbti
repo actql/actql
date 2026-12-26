@@ -210,6 +210,11 @@ pub(all) struct InstalledEffectMutationDelivery {
   project : (String, @connector_io.Response) -> @json.Json?
 }
 
+pub(all) struct InstalledEffectMutationDeliveryLimits {
+  binding_units : Int32
+  max_saved_response_bytes : Int32
+}
+
 pub(all) struct InstalledEffectMutationRead {
   resource : String
   role : InstalledEffectMutationReadRole

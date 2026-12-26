@@ -1,4 +1,14 @@
 ///|
+/// Only the mutation acknowledgement is inserted as a Journal record.
+/// Metadata and target reads retain their own independent response bounds.
+fn registered_effect_saved_response_limit() -> Int32 {
+  Int32::min(
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    native_client_effect_storage_profile.response_bytes,
+  )
+}
+
+///|
 /// Admit the full reachable history once, before the first unsent row can
 /// revalidate its physical target. Each later Write retains its own fence.
 fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
@@ -11,12 +21,7 @@ fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
   guard self.action is Some(Claimed(claim)) else {
     return Err(HostAttestationUnavailable)
   }
-  // The adopted Journal is opened with this record bound. Saved response
-  // bytes use its ordinary bounded insert, unlike a funded Run row CAS.
-  let response_limit = Int32::min(
-    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
-    native_client_effect_storage_profile.response_bytes,
-  )
+  let response_limit = registered_effect_saved_response_limit()
   if !rows
     .iter()
     .all(row => row.response_bytes > 0 && row.response_bytes <= response_limit) {
