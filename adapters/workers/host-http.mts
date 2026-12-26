@@ -1,0 +1,119 @@
+import {checked} from '../host-common/runtime-result.mjs';
+
+type HttpHost = {
+  clientWorkerdHttp(customCA: boolean, pinnedAddress: boolean, connectDeadline: boolean,
+    responseBound: number): unknown;
+};
+type Authentication = Readonly<{name: string; prefix: string}>;
+
+// The owner calls invoke only after rechecking the original authority.
+// Keep the response borrow until the shared reader releases it or cleanup
+// confirms cancellation, including a stop while fetch is still pending.
+function prepare(request: Request, controller: AbortController, deadline: number, quantum: number) {
+  let invocation: Promise<Response> | undefined;
+  let reader: ReadableStreamBYOBReader | undefined;
+  let response: Response | undefined;
+  let stopping: Promise<boolean> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let finished = false;
+  return {
+    async invoke() {
+      if (invocation || stopping || controller.signal.aborted) throw new Error('OriginalHttpUnavailable');
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('OriginalHttpExpired');
+      timer = setTimeout(() => controller.abort(), remaining);
+      invocation = fetch(request);
+      response = await invocation;
+      if (controller.signal.aborted) throw new Error('OriginalHttpStopped');
+      const {headers, status, body} = response;
+      return {status, headers: {
+        get: (name: string) => headers.get(name),
+        raw(name: string) {
+          const value = headers.get(name);
+          if (value === null) return [];
+          // Workerd folds repeated fields. A combined value cannot prove
+          // occurrence count, including for singleton evidence.
+          if (value.includes(',')) throw new Error('OriginalHeaderOccurrencesUnavailable');
+          return [value];
+        },
+      }, body: {getReader() {
+        if (body === null) finished = true;
+        else reader = body.getReader({mode: 'byob'});
+        return {
+          async read() {
+            if (finished) return {done: true};
+            const chunk = await reader!.read(new Uint8Array(quantum));
+            if (chunk.done) finished = true;
+            return chunk;
+          },
+          releaseLock() {
+            reader?.releaseLock();
+            reader = undefined;
+          },
+        };
+      }}};
+    },
+    cleanup() {
+      return stopping ??= (async () => {
+        clearTimeout(timer);
+        if (!invocation || finished) return true;
+        controller.abort();
+        try {
+          if (reader) {
+            await reader.cancel();
+            reader.releaseLock();
+            reader = undefined;
+          } else {
+            const received = response ?? await invocation.catch(() => undefined);
+            await received?.body?.cancel();
+          }
+          return true;
+        } catch {
+          stopping = undefined;
+          return false;
+        }
+      })();
+    },
+  };
+}
+
+export function workerdHttp(host: HttpHost) {
+  return Object.freeze({
+    async prepareSource(ca: Uint8Array | undefined, responseBound: number, _requestBound: number,
+      origin: string, url: string, credential: Uint8Array, authentication: Authentication,
+      expiresAt: number, timeout: number, method: string, names: readonly string[],
+      values: readonly string[], _observed: readonly string[], body: string) {
+      const quantum = checked(host.clientWorkerdHttp(ca !== undefined, false, false, responseBound)) as number;
+      const endpoint = new URL(url);
+      const deadline = Math.min(expiresAt, Date.now() + timeout);
+      if (!Number.isFinite(deadline) || deadline <= Date.now() ||
+          (method !== 'GET' && method !== 'POST') || (method === 'GET' && body !== '') ||
+          endpoint.protocol !== 'https:' || endpoint.origin !== origin || endpoint.href !== url ||
+          endpoint.hash || endpoint.username || endpoint.password || names.length !== values.length) {
+        throw new Error('InvalidInstalledSourceHttp');
+      }
+      const headers = new Headers();
+      names.forEach((name, index) => headers.append(name, values[index]));
+      if (method === 'POST' && !headers.has('content-type')) headers.set('content-type', 'application/json');
+      const token = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(credential);
+      const value = authentication.prefix + token;
+      if (headers.has(authentication.name)) throw new Error('InvalidInstalledSourceHttp');
+      headers.set(authentication.name, value);
+      if (headers.get(authentication.name) !== value) throw new Error('InvalidInstalledSourceHttp');
+      const controller = new AbortController();
+      const request = new Request(url, {method, headers, body: method === 'GET' ? undefined : body,
+        redirect: 'manual', signal: controller.signal});
+      if (request.url !== url || request.headers.get(authentication.name) !== value) {
+        throw new Error('InvalidInstalledSourceHttp');
+      }
+      return prepare(request, controller, deadline, quantum);
+    },
+    // Installed Model Calls currently always require a separate connect
+    // deadline and the exact CA. No credential or body is lent to fetch.
+    async prepareModel(ca: Uint8Array, connectMs: number, _operationMs: number,
+      _requestBound: number, responseBound: number): Promise<never> {
+      checked(host.clientWorkerdHttp(ca.byteLength > 0, false, connectMs !== undefined, responseBound));
+      throw new Error('InvalidInstalledModelHttp');
+    },
+  });
+}

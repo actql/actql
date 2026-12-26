@@ -11,6 +11,10 @@ pub async fn observe_guarded_js_original_http(@connector_io.Request, String, Int
 
 pub async fn observe_js_original_http(@connector_io.Request, String, Int32, Int32, (String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[JsOriginalHttpTransport]) -> JsOriginalHttpObservation noraise
 
+pub fn source_http_chunk_extent(Int32) -> Int32
+
+pub fn workerd_http_admission(Bool, Bool, Bool) -> Result[Unit, JsOriginalHttpIssue]
+
 // Errors
 
 // Types and methods

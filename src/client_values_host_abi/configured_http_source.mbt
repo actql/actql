@@ -315,7 +315,7 @@ fn configured_http_source_transport(
               @effect.DefinitelyNotSent(@js_http.InvalidOriginalHttpRequest),
             )
           }
-          let quantum = Int32::min(4096, response_bound)
+          let quantum = @js_http.source_http_chunk_extent(response_bound)
           let reads = configured_http_source_body_reads(response_bound)
           let active : Ref[@js_http.JsOriginalHttpTransport?] = Ref(None)
           let dispatch = original_credential_http_exchange(

@@ -985,6 +985,8 @@ pub fn client_values_host_watch_explorer_signals((String, () -> Unit) -> Unit, (
 
 pub fn client_workerd_crypto((Int32) -> Bytes?, (Bytes, Bytes) -> Bool?) -> @signature.LocalCryptoPrimitives
 
+pub fn client_workerd_http(Bool, Bool, Bool, Int32) -> Result[Int32, @js_http_body.JsOriginalHttpIssue]
+
 pub fn execution_authorization_account_json(AuthorizationAccount) -> String
 
 pub fn execution_authorization_admit(String) -> AuthorizationAccount

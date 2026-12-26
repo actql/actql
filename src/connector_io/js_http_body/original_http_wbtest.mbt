@@ -130,3 +130,19 @@ async test "guarded Node HTTP reports zero entries on refusal and keeps the orig
   assert_eq(header.value, "1")
   assert_eq(header.occurrences, 2)
 }
+
+///|
+test "Workerd refuses unsupported physical obligations before transport" {
+  assert_true(workerd_http_admission(false, false, false) is Ok(_))
+  for
+    (ca, address, connect) in [
+      (true, false, false),
+      (false, true, false),
+      (false, false, true),
+    ] {
+    assert_true(
+      workerd_http_admission(ca, address, connect)
+      is Err(InvalidOriginalHttpRequest),
+    )
+  }
+}
