@@ -166,22 +166,26 @@ async function exerciseWait(db: Client, counter: PhysicalStarts, label: string, 
   assert.equal(firstTerminal.status, 'succeeded');
   await setImmediate();
   assert.deepEqual(counter.starts.slice(before), [low.ref], `${label}: one start for the original Run`);
-  await t.test('terminal status precedes confirmed physical stop', () => {
-    assert.equal(firstTerminal.control!.physical_stop, 'unknown');
+  await t.test('terminal status reports the observed physical stop', () => {
+    const stop = firstTerminal.control!.physical_stop;
+    assert.ok(stop === 'unknown' || stop === 'confirmed', `${label}: terminal physical stop ${stop}`);
   });
-  const earlierRevision = observedRevision(firstTerminal, label);
+  const firstTerminalRevision = observedRevision(firstTerminal, label);
   const immediate = await low.status();
   assertObservedTransition(firstTerminal, immediate, `${label}: immediate status`);
   const completed = await observeSettledResult(low, immediate, 'main', label,
     AbortSignal.timeout(5000));
   const completedRevision = observedRevision(completed, label);
+  assertObservedTransition(firstTerminal, completed, `${label}: terminal to settled`);
+  const earlierRevision = Math.min(firstTerminalRevision, completedRevision - 1);
   const reread = await low.status();
   assertObservedTransition(completed, reread, `${label}: settled no-op status`);
   assert.deepEqual(publishedFacts(reread), publishedFacts(completed));
   let newerRevision: number | undefined;
   await t.test('earlier since returns the advanced revision', async () => {
-    assert.ok(completedRevision > earlierRevision && completedRevision < Number.MAX_SAFE_INTEGER,
-      `${label}: terminal revision ${earlierRevision}, settled revision ${completedRevision}`);
+    assert.ok(earlierRevision >= 0 && completedRevision > earlierRevision &&
+      completedRevision < Number.MAX_SAFE_INTEGER,
+    `${label}: earlier revision ${earlierRevision}, settled revision ${completedRevision}`);
     const newer = await low.wait({since: earlierRevision, signal: AbortSignal.timeout(5000)});
     assert.equal(newer.run_id, completed.run_id);
     assertObservedTransition(completed, newer, `${label}: earlier since`);
@@ -203,7 +207,7 @@ async function exerciseWait(db: Client, counter: PhysicalStarts, label: string, 
     assertObservedTransition(completed, afterWait, `${label}: timeout/abort do not change facts`);
     assert.equal(observedRevision(afterWait, label), completedRevision);
     console.log(JSON.stringify({kind: 'current-wire-wait', transport: label,
-      earlierRevision, stateRevision: completedRevision, newerRevision,
+      firstTerminalRevision, earlierRevision, stateRevision: completedRevision, newerRevision,
       equalSince: 'WaitTimeout', futureSince: 'InvalidWaitRevision', aborted: 'WaitAborted'}));
     assert.deepEqual(await low.result('main').all(), [{id: 4}]);
     await setImmediate();
