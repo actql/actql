@@ -697,7 +697,8 @@ fn original_composed_keyed_consumer(
   } else {
     model
   }
-  let shared_plan = if shared_source_producers {
+  let deferred_host = shared && actual_task_inputs
+  let shared_plan = if shared_source_producers || deferred_host {
     Some(
       original_composed_keyed_installed_plan(
         prepared,
@@ -706,7 +707,13 @@ fn original_composed_keyed_consumer(
         installed_model,
         declaration,
         whole_roots=true,
-        effect_stage=(if joined_input_direct { 1 } else { 2 }) +
+        effect_stage=(if !shared_source_producers {
+            0
+          } else if joined_input_direct {
+            1
+          } else {
+            2
+          }) +
           (if following { 1 } else { 0 }),
       ),
     )
@@ -876,8 +883,8 @@ fn original_composed_keyed_consumer(
   ] = Ref([])
   for task in 0..<2 {
     let run = if whole {
-      let capacity = if shared_source_producers {
-        shared_plan.unwrap().whole_sources[task].unwrap().1
+      let capacity = if shared_plan is Some(plan) {
+        plan.whole_sources[task].unwrap().1
       } else {
         let selected = @publication_host.prepare_client_effect_source_acquisition(
           prepared, 0, task,
@@ -1785,9 +1792,9 @@ fn original_composed_keyed_consumer(
         }
         selected.unwrap()
       })
-      if shared_source_producers {
+      if managed is Some((owner, _)) {
         start_installed_original_composed_keyed_input_prefix(
-          managed.unwrap().0,
+          owner,
           scope,
           model.compiled,
           model.definition,
@@ -1924,12 +1931,17 @@ fn original_composed_keyed_consumer(
     )
   }
   let (_, row_inputs, sources) = selected_inputs.unwrap()
-  let named_task = if shared_source_producers && actual_task_inputs {
+  let named_task = if deferred_host {
     let (owner, _) = managed.unwrap()
     let prepared_plan = shared_plan.unwrap()
     let children = []
     let source_results = []
-    for slot, source_capacity in whole_capacities {
+    for
+      slot, source_capacity in (if shared_source_producers {
+        whole_capacities
+      } else {
+        []
+      }) {
       let (task, sequence) = prepared_installed_effect_source_sequence(
         prepared_plan, slot,
       ).unwrap()
@@ -2003,17 +2015,20 @@ fn original_composed_keyed_consumer(
     let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
       model._occurrence,
     )
-    let host = @strategy.open_source_inputs_effect_run_dag(
-      @publication_host.prepared_client_effect_run_graph(bound),
-      graph,
-      sources,
-      ledger,
-      source_results~,
-      deferred_keyed=Some((task, step)),
-    ).unwrap()
+    let open_host = () => {
+      @strategy.open_source_inputs_effect_run_dag(
+        @publication_host.prepared_client_effect_run_graph(bound),
+        graph,
+        sources,
+        ledger,
+        source_results~,
+        deferred_keyed=Some((task, step)),
+      ).unwrap()
+    }
+    let host = open_host()
     // Set the already opened graph as the installed owner's captured graph.
     owner.source_free_captured = Some(@strategy.captured_effect_run_dag(host))
-    Some((host, children))
+    Some((host, children, open_host))
   } else {
     None
   }
@@ -2043,7 +2058,7 @@ fn original_composed_keyed_consumer(
     }
   }
   let original = match
-    (if named_task is Some((host, _)) {
+    (if named_task is Some((host, _, _)) {
       start_installed_original_composed_keyed_host_prefix(
         managed.unwrap().0,
         scope,
@@ -3229,17 +3244,46 @@ fn original_composed_keyed_consumer(
       fail("right completion LookupLimit: " + reason)
     Err(_) => fail("right completion other typed issue")
   }
-  if named_task is Some((host, children)) {
+  if named_task is Some((host, children, open_host)) {
     let owner = managed.unwrap().0
     let dag = @strategy.captured_effect_run_dag(host)
+    // Identical captures and a shared ledger do not grant another Run the
+    // completed lookup. Refusing it must leave the original port usable.
+    if !shared_source_producers {
+      let other = open_host()
+      assert_false(
+        @publication_host.client_composed_keyed_lookup_matches_host(
+          lookup, other,
+        ),
+      )
+      assert_true(
+        bind_installed_effect_managed_keyed_host(owner, other, lookup)
+        is Err(ForeignOriginal),
+      )
+      let other_dag = @strategy.captured_effect_run_dag(other)
+      @strategy.stop_captured_dag(other_dag)
+      assert_true(@strategy.retire_captured_task_outputs(other_dag))
+    }
+    assert_true(
+      @publication_host.client_composed_keyed_lookup_matches_host(lookup, host),
+    )
     bind_installed_effect_managed_keyed_host(owner, host, lookup).unwrap()
     for slot, source in sources {
-      assert_false(
+      assert_eq(
         @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
           lookup,
           model._occurrence,
           slot,
           @query.captured_source_original_input_read(source).unwrap(),
+        ),
+        !shared_source_producers,
+      )
+      assert_false(
+        @publication_host.client_composed_keyed_lookup_source_supplied_read_matches(
+          lookup,
+          model._occurrence,
+          slot,
+          @query.captured_source_original_input_read(sources[1 - slot]).unwrap(),
         ),
       )
     }
@@ -3251,7 +3295,11 @@ fn original_composed_keyed_consumer(
       execution,
       measurement,
       mapping,
-      [0, 1, -1],
+      if shared_source_producers {
+        [0, 1, -1]
+      } else {
+        [-1, -1, -1]
+      },
     )
     @row_source_host.close_accounted_row_run(child).unwrap()
     assert_true(
@@ -4758,6 +4806,16 @@ test "same-stage two Whole Inputs feed actual keyed and Model mapping on one Led
 ///|
 test "same-stage installed Model maps the actual task inputs after the deferred keyed receipt" {
   original_composed_keyed_consumer(whole=true, actual_task_inputs=true)
+}
+
+///|
+#cfg(target="js")
+test "installed keyed prefix reads both direct Whole Sources from the original pending task" {
+  original_composed_keyed_consumer(
+    whole=true,
+    actual_task_inputs=true,
+    prepare_parent=Some(original_keyed_effect_request_parent),
+  )
 }
 
 ///|

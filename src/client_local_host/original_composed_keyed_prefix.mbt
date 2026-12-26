@@ -884,37 +884,22 @@ pub fn start_installed_original_composed_keyed_host_prefix(
       let prefix = serialization_prefix_reservation(ledger, reservation)
       prefix.pending_start = true
       owner.serialization_prefix = Some(prefix)
-      let inputs : Array[(Int32, Int32, @execution.ProducerRead)] = []
-      for position in 0..<@execution.generated_sequence_step_count(sequence) {
-        let step = @execution.generated_sequence_step_index_at(
-          sequence, position,
-        ).unwrap()
-        let node = @lower.node_at(
-          @lower.bound_preparation(
-            @execution.generated_sequence_owner(sequence),
-          ),
-          step,
-        ).unwrap()
-        for port in 0..<@lower.node_input_count(node) {
-          match @lower.node_input_target(node, port) {
-            Some(@pipeline.Input(input)) => {
-              let read = match
-                @strategy.captured_task_input(
-                  run,
-                  task,
-                  execution.rows.operation_entries,
-                  measurement.max_bytes,
-                  input_index=input,
-                ) {
-                Ok(value) => value
-                Err(_) => return Err(Unavailable)
-              }
-              inputs.push((step, port, read))
-            }
-            Some(@pipeline.Step(previous)) if previous < step => ()
-            _ => return Err(Unavailable)
-          }
-        }
+      let inputs = match
+        @publication_host.prepare_client_original_composed_keyed_inputs(
+          scope,
+          compiled,
+          definition,
+          plan,
+          keyed,
+          sources,
+          captures,
+          sequence,
+          execution.rows.operation_entries,
+          measurement.max_bytes,
+          host=Some(host),
+        ) {
+        Ok(inputs) => inputs
+        Err(_) => return Err(Unavailable)
       }
       let host_sources = sources
         .mapi((slot, _) => {

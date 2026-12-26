@@ -1131,7 +1131,15 @@ pub fn client_composed_keyed_lookup_source_supplied_read_matches(
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
     client_infer_occurrence_matches_plan(occurrence, original_plan) &&
     original.sources.get(slot) is Some(source) &&
-    !(original.host is Some(_) && original.completed is Some(_)) &&
+    (if original.host is Some(host) && original.completed is Some(_) {
+      @strategy.source_input_dag_matches_read_at(
+        @strategy.captured_effect_run_dag(host),
+        read,
+        original_plan.task,
+      )
+    } else {
+      true
+    }) &&
     client_composed_keyed_indexed_producer(original.producers, slot) is None &&
     @query.captured_source_original_input_read(source) is Some(expected) &&
     @execution.supplied_relation_read_same_binding(read, expected) &&
@@ -1263,6 +1271,7 @@ pub fn prepare_client_original_composed_keyed_inputs(
   max_entries : Int32,
   max_name_bytes : Int32,
   producers~ : Array[ClientComposedKeyedProducer] = [],
+  host~ : @strategy.CapturedEffectRunDAG? = None,
 ) -> Result[
   Array[(Int32, Int32, @execution.ProducerRead)],
   ClientKeyedRequestIssue,
@@ -1274,7 +1283,23 @@ pub fn prepare_client_original_composed_keyed_inputs(
     physical_equal(@execution.generated_sequence_owner(sequence), keyed.owner) else {
     return Err(ForeignLeft)
   }
-  let graph = plan.owner.graph
+  let graph = match host {
+    None => plan.owner.graph
+    Some(host) => {
+      let run = @strategy.captured_effect_run_dag(host)
+      guard producers.is_empty() &&
+        @strategy.captured_effect_run_matches_preparation(
+          host,
+          run,
+          plan.owner.graph,
+        ) &&
+        physical_equal(@strategy.captured_dag_ledger(run), scope.ledger) &&
+        @strategy.next_captured_task(run) == Some(plan.task) else {
+        return Err(ForeignLeft)
+      }
+      @strategy.captured_dag_graph(run)
+    }
+  }
   guard client_composed_keyed_index_producers(
       producers,
       sources.length(),
@@ -1293,7 +1318,7 @@ pub fn prepare_client_original_composed_keyed_inputs(
       if target is @pipeline.Step(previous) && previous < step {
         continue
       }
-      let mut selected = None
+      let mut edge_index = None
       for index in 0..<@strategy.graph_data_count(graph) {
         let edge = @strategy.graph_data_at(graph, index).unwrap()
         if @strategy.data_edge_consumer(edge) != plan.task {
@@ -1301,12 +1326,35 @@ pub fn prepare_client_original_composed_keyed_inputs(
         }
         let source_input = @strategy.data_edge_input(edge)
         if target == @pipeline.Input(source_input) {
-          if selected is Some(_) {
+          if edge_index is Some(_) {
             return Err(ForeignLeft)
           }
-          selected = Some(@strategy.data_edge_producer(edge))
+          edge_index = Some(index)
         }
       }
+      // An imported Result must come from the pending task's exact edge.
+      // A Whole Source in this task has a supplied port, not a producer edge.
+      if host is Some(host) && edge_index is Some(index) {
+        guard target is @pipeline.Input(input) &&
+          @strategy.captured_task_input(
+            @strategy.captured_effect_run_dag(host),
+            plan.task,
+            max_entries,
+            max_name_bytes,
+            input_index=input,
+            data_index=index,
+          )
+          is Ok(read) else {
+          return Err(ForeignLeft)
+        }
+        inputs.push((step, port, read))
+        continue
+      }
+      let mut selected = edge_index.map(index => {
+        @strategy.data_edge_producer(
+          @strategy.graph_data_at(graph, index).unwrap(),
+        )
+      })
       if target is @pipeline.Input(index) {
         for slot in 0..<sources.length() {
           if @row_host.row_captured_inputs_source_original_at(captures, slot)
@@ -1333,7 +1381,18 @@ pub fn prepare_client_original_composed_keyed_inputs(
           captures, task,
         )
         is Some(_)
-      if !whole && task != inputs.length() {
+      if host is Some(host) {
+        guard whole &&
+          target is @pipeline.Input(input) &&
+          @strategy.captured_source_input_original_matches(
+            @strategy.captured_effect_run_dag(host),
+            plan.task,
+            input,
+            sources[task],
+          ) else {
+          return Err(ForeignLeft)
+        }
+      } else if !whole && task != inputs.length() {
         return Err(ForeignLeft)
       }
       let bound = match
@@ -1393,7 +1452,7 @@ pub fn prepare_client_original_composed_keyed_inputs(
       used.push(task)
     }
   }
-  guard inputs.length() == sources.length() &&
+  guard (host is Some(_) || inputs.length() == sources.length()) &&
     borrow_client_original_composed_keyed_ledger(
       scope, compiled, definition, plan, keyed, sources, captures,
     )
@@ -1572,18 +1631,41 @@ pub fn client_composed_keyed_host_inputs_match(
   originals : Array[@acquisition.SourceAcquisition],
   inputs : Array[(Int32, Int32, @execution.ProducerRead)],
 ) -> Bool {
+  let run = @strategy.captured_effect_run_dag(host)
   !inputs.is_empty() &&
   client_composed_keyed_host_source_inventory_match(
     host, plan, ledger, sources, originals,
   ) &&
   inputs.all(input => {
-    @strategy.captured_effect_keyed_prefix_input_matches(
-      host,
-      plan.task,
-      input.0,
-      input.1,
-      input.2,
-    )
+    let (step, port, read) = input
+    let index = @execution.producer_read_input_index(read)
+    if @strategy.captured_dag_graph(run)
+      .supplied_slots_iter()
+      .any(slot => slot.consumer == plan.task && slot.input == index) {
+      @execution.producer_read_matches_operation_input(
+        read,
+        plan.occurrence.preparation,
+        step,
+        port,
+      ) &&
+      sources.any(source => {
+        @query.captured_source_matches_segment_input(source, read) &&
+        @strategy.captured_source_input_original_matches(
+          run,
+          plan.task,
+          index,
+          source,
+        )
+      })
+    } else {
+      @strategy.captured_effect_keyed_prefix_input_matches(
+        host,
+        plan.task,
+        step,
+        port,
+        read,
+      )
+    }
   })
 }
 
@@ -1622,7 +1704,18 @@ fn client_composed_keyed_host_source_inventory_match(
       ) &&
       @query.captured_source_matches_input_acquisition(source, original) &&
       @query.captured_source_original_input_read(source) is Some(read) &&
-      @strategy.source_input_dag_retains_completed_read_at(run, read, task) else {
+      (if task == plan.task {
+        @acquisition.source_acquisition_input(original) is @pipeline.Input(port) &&
+        @strategy.captured_source_input_original_matches(
+          run,
+          task,
+          port,
+          source,
+          after_completion=@strategy.captured_task_completed(run, task),
+        )
+      } else {
+        @strategy.source_input_dag_retains_completed_read_at(run, read, task)
+      }) else {
       return false
     }
   }
