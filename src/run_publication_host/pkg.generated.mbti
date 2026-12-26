@@ -2069,6 +2069,8 @@ pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @
 
 pub fn client_program_query_syntax_limits(ClientProgramPreparationLimits) -> @query_syntax.QueryLimits
 
+pub fn client_program_requires_staged_direct_sources(@program_check.CheckedProgram) -> Bool
+
 pub fn client_project_catalog_admission_construction_inventory(String) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn client_project_connections_admission_construction_inventory(String) -> @execution_relation.PreparationRepresentationUnits?

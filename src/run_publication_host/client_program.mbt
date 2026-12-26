@@ -2596,6 +2596,44 @@ fn client_program_acquisition_prefix(
 }
 
 ///|
+/// The ordinary local plan acquires its independent Direct inputs before
+/// Compute. A later Direct Source has neither a producer edge nor a supplied
+/// read. Model and serialization plans own their input binding separately.
+pub fn client_program_requires_staged_direct_sources(
+  program : @checked.CheckedProgram,
+) -> Bool {
+  let source_count = @checked.source_execution_count(program)
+  if @checked.checked_program_has_effects(program) || source_count == 0 {
+    return false
+  }
+  let prefix = client_program_acquisition_prefix(program)
+  let mut late_direct = false
+  for index in 0..<source_count {
+    let source = @checked.source_execution_at(program, index).unwrap()
+    if @checked.source_execution_kind(source) is @checked.CarrierResponse {
+      let subject = @checked.source_execution_subject(source)
+      if subject.stage >= prefix && subject.request is @acquisition.Direct(_, _) {
+        late_direct = true
+        break
+      }
+    }
+  }
+  if !late_direct {
+    return false
+  }
+  for stage in 0..<@checked.unit_count(program) {
+    let pipeline = @checked.unit_pipeline(program, stage).unwrap()
+    for step in 0..<@pipeline.step_count(pipeline) {
+      match @pipeline.step_at(pipeline, step).unwrap().operation {
+        @pipeline.Infer(_) | @pipeline.Serialize(_) => return false
+        _ => ()
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Borrow the selected artifact policy from this preparation's SAME checked
 /// owner, including copied Values views. Never substitute a standard profile.
 pub fn prepared_client_artifact_limits(

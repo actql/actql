@@ -135,3 +135,129 @@ test "normal File boundary fixture retains thirty three checked tasks in thirty 
   // component output; do not infer task count from source spelling or rows.
   println("Native File checked coordinates: " + @debug.to_string(coordinates))
 }
+
+///|
+test "a late direct Source differs from the same acquisition staged before the JOIN" {
+  let declaration = @row_source_host.generate_row_declaration(
+    "fixture",
+    "fixture",
+    "fixture/0.1",
+    [
+      {
+        resource: "usage",
+        resource_kind: "table",
+        fields: [{ name: "id", value_type: "string", nullable: false, }],
+      },
+      {
+        resource: "accounts",
+        resource_kind: "table",
+        fields: [{ name: "id", value_type: "string", nullable: false, }],
+      },
+    ],
+    {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_views: 2,
+      max_fields: 2,
+    },
+  ).unwrap()
+  let environment = pure_provider_environment(declaration)
+  let aliases : Array[Json] = declaration.views.map(view => {
+    "name": "fixture." + view.resource,
+    "sourceRef": view.source_ref,
+    "sourceViewContractCid": view.view_cid,
+    "schemaContractCid": view.carrier_schema_cid,
+  })
+  let visibility = (
+    {
+      "environmentCid": @checked.checking_environment_cid(environment),
+      "aliases": aliases,
+    } : Json).stringify()
+  let publication = @source_publication.prepare_published_query_environment(
+    environment, visibility,
+  ).unwrap()
+  let staged_acquisition =
+    #|{"id":"file","inputs":{"a":{"connector":"fixture","resource":"accounts","view":"records"}},"steps":[{"from":"a","select":["id"],"as":"out"}],"results":{"rows":{"from":"out","fields":["id"]}}},
+  let direct_account =
+    #|{"connector":"fixture","resource":"accounts","view":"records"}
+  let imported_account =
+    #|{"result":{"stage":"file","result":"rows"}}
+  for direct in [true, false] {
+    let acquisition = if direct { "" } else { staged_acquisition }
+    let account = if direct { direct_account } else { imported_account }
+    let beginning =
+      #|{"version":"actql/0.1","id":"late-direct-source","stages":[{"id":"read","inputs":{"r":{"connector":"fixture","resource":"usage","view":"records"}},"steps":[{"from":"r","select":["id"],"as":"out"}],"results":{"rows":{"from":"out","fields":["id"]}}},
+    let report_start =
+      #|{"id":"report","inputs":{"usage":{"result":{"stage":"read","result":"rows"}},"account":
+    let report_end =
+      #|},"steps":[{"from":"usage","join":{"with":"account","kind":"inner","max_output_rows":10,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id"]}}}],"results":{"records":{"from":{"stage":"report","result":"rows"}}}}
+    let document = beginning + acquisition + report_start + account + report_end
+    let (owner, input) = native_driver_parent(document)
+    prepare_request_native_document_check(
+      owner,
+      input,
+      document,
+      @frontend.Json,
+      None,
+      None,
+      environment,
+      publication,
+    )
+    let report = project_request_completed_check_outcome(
+        owner,
+        input,
+        visibility,
+        "ctx:" + "a".repeat(64),
+        "program",
+        "rev:" + "b".repeat(64),
+        document.length(),
+        None,
+        0,
+        None,
+        0,
+        "corr:" + "c".repeat(32),
+        None,
+        original_document=Some(document),
+      )
+      .unwrap()
+      .unwrap()
+    guard @json.parse(report) is Object(reply) &&
+      reply.get("report") is Some(Object(report)) else {
+      fail(report)
+    }
+    assert_eq(report["verdict"], "verified")
+    let expected : Json = if direct {
+      { "reasons": [{ "code": "implementation_limit" }], "verdict": "no" }
+    } else {
+      { "reasons": [], "verdict": "yes" }
+    }
+    assert_eq(report["runnable"], expected)
+    abort_request_preparation_after_cleanup(owner).unwrap()
+    let prepared = match
+      @publication_host.prepare_effect_free_client_program(
+        document,
+        Json,
+        environment,
+        None,
+        @publication_host.client_standard_program_preparation_limits(),
+      ) {
+      Ok(value) => value
+      Err(Syntax(issue)) => fail("Syntax " + @debug.to_string(issue))
+      Err(Check(issue)) =>
+        fail("Check " + @debug.to_string(@checked.diagnostic_category(issue)))
+      Err(Graph(issue)) => fail("Graph " + @debug.to_string(issue))
+      Err(_) => fail("Other preparation refusal")
+    }
+    let graph = @publication_host.prepared_client_graph(prepared)
+    assert_eq(
+      @strategy.graph_captured_prefix(graph),
+      if direct {
+        1
+      } else {
+        2
+      },
+    )
+    assert_eq(@strategy.graph_ordered_inputs_complete(graph), !direct)
+  }
+}

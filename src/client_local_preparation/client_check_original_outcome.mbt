@@ -155,6 +155,7 @@ pub fn client_program_project_original_check_outcome(
   } else {
     false
   }
+  let mut runtime_available = true
   let stop = if hidden {
     // Preserve the existing independent unsupported-declaration limitation,
     // while every unresolved private dependency stays protected.
@@ -179,7 +180,12 @@ pub fn client_program_project_original_check_outcome(
     Report
   } else {
     match outcome {
-      @checked.Checked(_) => Report
+      @checked.Checked(checked) => {
+        runtime_available = !@host.client_program_requires_staged_direct_sources(
+          checked,
+        )
+        Report
+      }
       @checked.NeedsInputs(requests) => {
         for index in 0..<@checked.input_request_count(requests) {
           match @checked.input_request_at(requests, index).unwrap().kind {
@@ -219,21 +225,28 @@ pub fn client_program_project_original_check_outcome(
         )
     }
   }
-  check_outcome_json(findings, stop, context_ref, correlation_ref, {
-    scope: BoundInput,
-    structured_program: input_kind == "program",
-    program_pointer: original_pointer,
-    source_revision: input_revision,
-    source_bytes: input_bytes,
-    declarations_revision: if input_kind == "program" {
-      Some(input_revision)
-    } else {
-      declarations_revision
+  check_outcome_json(
+    findings,
+    stop,
+    context_ref,
+    correlation_ref,
+    {
+      scope: BoundInput,
+      structured_program: input_kind == "program",
+      program_pointer: original_pointer,
+      source_revision: input_revision,
+      source_bytes: input_bytes,
+      declarations_revision: if input_kind == "program" {
+        Some(input_revision)
+      } else {
+        declarations_revision
+      },
+      declarations_bytes,
+      parameters_revision,
+      parameters_bytes,
     },
-    declarations_bytes,
-    parameters_revision,
-    parameters_bytes,
-  })
+    runtime_available~,
+  )
 }
 
 ///|
