@@ -365,3 +365,120 @@ test "an altered lookup generation fails authentication without a second write o
     assert_true(store.close().unwrap())
   })
 }
+
+///|
+#cfg(any(target="native", target="js"))
+fn check_lookup_record_limit(
+  store : Store,
+  crypto : @signature.Library,
+  holding : String,
+  plan : @run_host.ClientCapturedContentStoragePlan,
+) -> Unit raise {
+  let original = lookup_store_metadata(store.authority_cid, 1)
+  // 744 bytes of authored metadata plus one 28-byte leaf header give a
+  // 1160-byte envelope. Its 16 escaped quotes and the outer record with
+  // size "14" require 1320 bytes even with one-digit device and inode.
+  assert_eq(
+    @utf8.encode(@publication.publication_contract_json(original)).length(),
+    744,
+  )
+  let protection = store
+    .prepare_lookup_raw_protection(crypto, Bytes::makei(32, i => i.to_byte()))
+    .unwrap()
+  let inventory = store.lookup_raw_custody_construction_inventory(3, original)
+  if store.max_record_bytes == 1319 {
+    for _ in 0..<2 {
+      assert_true(
+        store.prepare_lookup_raw_custody(original, holding, protection)
+        is Err(Database(CapacityExceeded)),
+      )
+      assert_false(store.active_writers.contains(plan.quota_key))
+      assert_true(
+        store.root.inspect_generation(plan.staging_name).unwrap() is None,
+      )
+      assert_true(
+        store.root.inspect_generation(plan.file_name).unwrap() is None,
+      )
+      assert_true(
+        store.with_read(read => {
+          database(read.read(captured_content_namespace, holding))
+        })
+        is Err(Database(NotFound)),
+      )
+      let usage = store.capacity_usage().unwrap()
+      assert_eq((usage.reserved_bytes, usage.reserved_objects), (0L, 0L))
+    }
+    assert_true(inventory is None)
+    return
+  }
+  // The actual exclusive writer owns the generation. A possible minimum
+  // must not be rejected using an estimate of its maximum.
+  assert_true(inventory is Some(_))
+  let child = store
+    .prepare_lookup_raw_custody(original, holding, protection)
+    .unwrap()
+  if store.max_record_bytes == 1358 {
+    child.persist(lookup_store_bytes).unwrap()
+    child.confirm(3).unwrap()
+    assert_true(child.matches_lookup_raw_confirmed(original))
+    let saved = store
+      .with_read(read => {
+        database(read.read(captured_content_namespace, holding))
+      })
+      .unwrap()
+    let generation = store.root
+      .inspect_generation(plan.file_name)
+      .unwrap()
+      .unwrap()
+    let owner : @filesystem.NativeFileOwnership = {
+      device: generation.device,
+      inode: generation.inode,
+    }
+    let extent = lookup_raw_extent(original, 14L).unwrap()
+    let exact = saved.body.length()
+    assert_eq(extent.record_bound(exact, owner~), Some(exact))
+    assert_eq(extent.record_bound(exact - 1, owner~), None)
+    assert_eq((saved.revision, generation.size), (1L, 14L))
+    let usage = store.capacity_usage().unwrap()
+    assert_eq((usage.reserved_bytes, usage.reserved_objects), (14L, 1L))
+  }
+  assert_true(child.retry_cleanup().unwrap())
+}
+
+///|
+#cfg(target="js")
+test "lookup raw refuses an impossible sealed row before consuming the original holding" {
+  let authority = captured_recovery_cid("lookup-raw-store")
+  let holding = captured_recovery_cid("lookup-raw-holding")
+  let directory = writer_loan_test_directory()
+  for limit in [1319L, 1320L, 1358L] {
+    captured_recovery_store(
+      directory,
+      authority,
+      initialize=limit == 1319L,
+      record_bytes=limit,
+      store => {
+        let crypto = @signature.bind_local_crypto(
+          @node_filesystem.node_local_crypto(),
+        ).unwrap()
+        defer crypto.close_checked().unwrap()
+        let plan = @run_host.prepare_client_captured_content_storage(
+          holding,
+          holding,
+          limit.to_int(),
+        ).unwrap()
+        let opens = []
+        let restore = observe_lookup_store_opens(
+          directory,
+          plan.staging_name,
+          plan.file_name,
+          event => opens.push(event),
+        )
+        defer restore()
+        check_lookup_record_limit(store, crypto, holding, plan)
+        assert_eq(opens, if limit == 1358L { ["writer", "reader"] } else { [] })
+        assert_true(store.close().unwrap())
+      },
+    )
+  }
+}

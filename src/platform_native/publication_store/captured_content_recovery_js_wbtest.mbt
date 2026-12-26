@@ -5,6 +5,7 @@ fn captured_recovery_store(
   authority : String,
   initialize~ : Bool,
   payload_bytes~ : Int64 = 64L,
+  record_bytes~ : Int64 = 65536L,
   run : (Store) -> Unit raise,
 ) -> Unit raise {
   let primitives = {
@@ -27,7 +28,11 @@ fn captured_recovery_store(
   let results = parent.inspect_directory("results").unwrap().unwrap()
   let journal = parent.inspect_generation(filename).unwrap().unwrap()
   let database = match
-    @local_journal.open_host_journal(path + "/" + filename, initialize, 65536L) {
+    @local_journal.open_host_journal(
+      path + "/" + filename,
+      initialize,
+      record_bytes,
+    ) {
     Ok(database) => database
     Err(@sqlite.Physical(message)) => fail(message)
     Err(@sqlite.DatabaseClosed) => fail("The selected Journal could not open")
@@ -66,7 +71,7 @@ fn captured_recovery_store(
     authority,
     payload_bytes,
     4L,
-    65536L,
+    record_bytes,
     existing=true,
     root_ownership=Some(results),
     root_primitives=primitives,

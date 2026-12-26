@@ -2,6 +2,10 @@
 test "private evidence retains exact nonce ciphertext and tag wire" {
   let encrypted = b"abcdefghijkl" + b"f" + b"0123456789ABCDEF"
   let wire = "{\"version\":\"actql-private-publication-evidence/0.1\",\"nonce\":\"YWJjZGVmZ2hpamts\",\"tag\":\"MDEyMzQ1Njc4OUFCQ0RFRg==\",\"ciphertext\":\"Zg==\"}"
+  // The 132-byte envelope contains 16 quote characters. Embedding it as
+  // a JSON string also requires its own opening and closing quotes.
+  assert_eq(private_evidence_embedded_record_bytes(1), Some((132, 150L)))
+  assert_eq(private_evidence_embedded_record_bytes(0), None)
   assert_eq(
     encode_private_evidence_envelope(encrypted),
     Some(@utf8.encode(wire)),

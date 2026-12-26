@@ -934,3 +934,35 @@ test "Native unpublished generated Content retires its exact sealed file and quo
   assert_eq(reopened.capacity_usage().unwrap().reserved_objects, 0L)
   assert_true(reopened.close().unwrap())
 }
+
+///|
+test "Native lookup preserves the same holding on either side of the sealed row limit" {
+  let (authority, library, path) = native_payload_test_location(
+    "lookup-record-limit",
+  ).unwrap()
+  let crypto = @signature.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
+  ).unwrap()
+  defer crypto.close_checked().unwrap()
+  let holding = native_payload_cid("lookup-raw-holding")
+  for limit in [1319L, 1320L, 1358L] {
+    let store = open_store_owned_with_custody(
+      StandaloneJournal(library),
+      path,
+      authority,
+      64L,
+      8L,
+      limit,
+      limit != 1319L,
+      diagnostic_ceiling=Some(128),
+    ).unwrap()
+    let plan = @run_host.prepare_client_captured_content_storage(
+      holding,
+      holding,
+      limit.to_int(),
+    ).unwrap()
+    check_lookup_record_limit(store, crypto, holding, plan)
+    assert_true(store.close().unwrap())
+  }
+  assert_true(library.close_checked() is Err(@sqlite.Physical(_)))
+}

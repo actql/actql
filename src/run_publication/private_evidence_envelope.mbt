@@ -19,9 +19,12 @@ fn private_evidence_envelope_text(
 }
 
 ///|
-let private_evidence_envelope_fixed : Int32 = private_evidence_envelope_text(
-    "", "", "",
-  ).length() +
+let private_evidence_empty_envelope : String = private_evidence_envelope_text(
+  "", "", "",
+)
+
+///|
+let private_evidence_envelope_fixed : Int32 = private_evidence_empty_envelope.length() +
   16 +
   24
 
@@ -44,6 +47,27 @@ pub fn private_evidence_record_bytes(
 ) -> Int32? {
   guard plaintext > 0 && plaintext <= extent.limit() else { return None }
   Some(private_evidence_envelope_fixed + 4 * ((plaintext + 2) / 3))
+}
+
+///|
+/// Exact envelope bytes and the bytes of that envelope as a quoted JSON
+/// string. The Base64 fields need no escaping, so only the existing fixed
+/// frame contributes escapes. No ciphertext or placeholder payload is built.
+pub fn private_evidence_embedded_record_bytes(
+  plaintext : Int32,
+  extent~ : PrivateEvidenceExtent = EvidenceLeaf,
+) -> (Int32, Int64)? {
+  guard private_evidence_record_bytes(plaintext, extent~) is Some(bytes) &&
+    @encode.quoted_string_construction_extent(private_evidence_empty_envelope)
+    is Some((quoted, _)) else {
+    return None
+  }
+  Some(
+    (
+      bytes,
+      quoted + (bytes - private_evidence_empty_envelope.length()).to_int64(),
+    ),
+  )
 }
 
 ///|

@@ -31,6 +31,7 @@ priv struct LookupRawExtent {
   metadata : Int32
   descriptor : Int32
   envelope : Int32
+  quoted_envelope : Int64
 }
 
 ///|
@@ -50,10 +51,17 @@ fn lookup_raw_extent(
   }
   let frames = (size + leaf.to_int64() - 1L) / leaf.to_int64()
   let descriptor = metadata + 28 * frames.to_int()
-  guard @publication.private_evidence_record_bytes(descriptor) is Some(envelope) else {
+  guard @publication.private_evidence_embedded_record_bytes(descriptor)
+    is Some((envelope, quoted_envelope)) else {
     return None
   }
-  Some({ content: size.to_int(), metadata, descriptor, envelope, })
+  Some({
+    content: size.to_int(),
+    metadata,
+    descriptor,
+    envelope,
+    quoted_envelope,
+  })
 }
 
 ///|

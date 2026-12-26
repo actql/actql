@@ -75,13 +75,11 @@ fn captured_content_generation(
   max_bytes : Int32,
   raw? : LookupRawCustody,
 ) -> Result[@filesystem.NativeFileGeneration, NativePublicationStoreIssue] {
-  let wire_size = match raw {
-    None => wire.length()
-    Some(lookup) => lookup.extent.envelope
+  let limit = match raw {
+    None => captured_content_record_bound(wire, max_bytes)
+    Some(lookup) => lookup.extent.record_bound(max_bytes)
   }
-  guard captured_content_record_extent(wire_size, max_bytes) is Some(bound) else {
-    return Err(StateCollision)
-  }
+  guard limit is Some(bound) else { return Err(StateCollision) }
   match
     @run_host.read_client_captured_content_record(holding, 1L, body, bound) {
     Some(CapturedContentSealed(observed, device, inode, size)) => {
@@ -209,6 +207,12 @@ pub fn Store::prepare_lookup_raw_custody(
     @publication.lookup_raw_response_content(original) is Some((digest, count)) &&
     lookup_raw_extent(original, count) is Some(extent) else {
     return Err(StateCollision)
+  }
+  if extent.record_bound(self.max_record_bytes) is None {
+    guard @publication.valid_contract_cid(holding) else {
+      return Err(StateCollision)
+    }
+    return Err(Database(CapacityExceeded))
   }
   // Pending and retired records carry only the already public holding key.
   // The terminal gets the authenticated descriptor after the last file leaf.
@@ -444,11 +448,19 @@ fn CapturedContentCustody::persist_in_scope(
   }
   let writer = self.writer.unwrap()
   let wire = match self.original {
-    LookupRaw(raw) =>
+    LookupRaw(raw) => {
+      guard raw.extent.record_bound(
+          self.store.max_record_bytes,
+          owner=writer.ownership(),
+        )
+        is Some(_) else {
+        return Err(Database(CapacityExceeded))
+      }
       match raw.write(writer, bytes) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+    }
     _ =>
       match filesystem(writer.append(bytes, length=count)) {
         Ok(_) => self.wire

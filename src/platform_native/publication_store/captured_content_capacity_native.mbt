@@ -75,11 +75,11 @@ pub fn Store::lookup_raw_custody_construction_inventory(
   guard @publication.lookup_raw_response_content(original) is Some((_, count)) &&
     lookup_raw_extent(original, count) is Some(extent) &&
     private_evidence_custody_construction(extent.descriptor) is Some(cipher) &&
-    cipher.envelope_bytes <= self.max_record_bytes &&
+    cipher.envelope_bytes == extent.envelope &&
     self.captured_payload_construction_inventory(
       chunk_bytes,
       None,
-      envelope=extent.envelope,
+      lookup=extent,
     )
     is Some(custody) else {
     return None
@@ -96,7 +96,7 @@ pub fn Store::lookup_raw_custody_construction_inventory(
     {
       record_headers: 24L,
       reference_slots: 32L,
-      scalar_words: 24L,
+      scalar_words: 25L,
       owned_utf16_units: 512L,
       owned_wire_bytes: extent.descriptor.to_int64() + 5L * leaf + 1024L,
     },
@@ -108,16 +108,15 @@ fn Store::captured_payload_construction_inventory(
   self : Store,
   chunk_bytes : Int32,
   wire : String?,
-  envelope? : Int32,
+  lookup? : LookupRawExtent,
   retiring~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   if self.closed || self.retiring {
     return None
   }
-  let record = match (wire, envelope) {
-    (_, Some(length)) => {
-      guard captured_content_record_extent(length, self.max_record_bytes)
-        is Some(bytes) else {
+  let record = match (wire, lookup) {
+    (_, Some(extent)) => {
+      guard extent.record_bound(self.max_record_bytes) is Some(bytes) else {
         return None
       }
       Some(bytes)
@@ -147,40 +146,58 @@ fn Store::captured_payload_construction_inventory(
 }
 
 ///|
-// The canonical closed record has at most seven Strings. Count array syntax,
-// this exact tag, the validated 71-character holding CID, the longest
-// selected state and three <=20-character generation numbers. A JSON-escaped UTF16
-// unit needs at most six UTF8 bytes. This is an output/parse geometry bound,
-// not another Store policy limit; raw database readback keeps its full bound.
+/// Both captured references and encrypted descriptors use the seven-string
+/// custody record. Exclude the quoted payload and the digits of the three
+/// generation fields. The validated holding is always a 71-byte CID.
+fn captured_content_record_frame_bytes(state : String) -> Int64 {
+  2L +
+  6L +
+  12L +
+  @run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION.length().to_int64() +
+  71L +
+  state.length().to_int64()
+}
+
+///|
+/// A reference can expand to six UTF-8 bytes per UTF-16 unit. This bounds
+/// construction and canonical readback within the original Store limit.
 fn captured_content_record_bound(
   wire : String,
   maximum : Int32,
   retiring~ : Bool = false,
 ) -> Int32? {
-  captured_content_record_extent(wire.length(), maximum, retiring~)
+  guard maximum > 0 else { return None }
+  let state = if retiring { "retiring" } else { "pending" }
+  let fixed = captured_content_record_frame_bytes(state) + 2L + 3L * 20L
+  @execution.checked_preparation_add_product(
+    fixed,
+    wire.length().to_int64(),
+    6L,
+  ).map(bytes => Int64::min(bytes, maximum.to_int64()).to_int())
 }
 
 ///|
-fn captured_content_record_extent(
-  wire_length : Int32,
+/// The ciphertext has a fixed quoted extent before encryption. Only the
+/// device and inode are unknown before exclusive creation. An impossible
+/// minimum cannot be admitted by capping a construction estimate.
+fn LookupRawExtent::record_bound(
+  self : LookupRawExtent,
   maximum : Int32,
-  retiring~ : Bool = false,
+  owner? : @filesystem.NativeFileOwnership,
 ) -> Int32? {
-  if maximum <= 0 {
-    return None
+  let fixed = captured_content_record_frame_bytes("sealed") +
+    self.quoted_envelope +
+    self.content.to_string().length().to_int64()
+  let (least, most) = match owner {
+    None => (2L, 40L)
+    Some(owner) => {
+      let digits = (owner.device.to_string().length() +
+      owner.inode.to_string().length()).to_int64()
+      (digits, digits)
+    }
   }
-  let state = if retiring { "retiring" } else { "pending" }
-  let fixed = 2L +
-    6L +
-    14L +
-    @run_host.CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION.length().to_int64() +
-    71L +
-    state.length().to_int64() +
-    3L * 20L
-  @execution.checked_preparation_add_product(fixed, wire_length.to_int64(), 6L).map(bytes => {
-      Int64::min(bytes, maximum.to_int64()).to_int()
-    },
-  )
+  guard fixed + least <= maximum.to_int64() else { return None }
+  Some(Int64::min(fixed + most, maximum.to_int64()).to_int())
 }
 
 ///|
