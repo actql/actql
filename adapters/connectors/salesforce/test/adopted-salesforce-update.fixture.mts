@@ -16,6 +16,7 @@ import {ClientError, type SignedCheckpointAnswer} from '@actql/sdk';
 import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
   from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import {observeLegacyModelDatabaseOpens} from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
@@ -47,7 +48,7 @@ async function openUpdateHost({directory, key, cert, accountPath, source = false
     resolveEffectSecret: secret, ...(source ? {resolveSourceSecret: secret} : {}),
     ...(requestMemory === undefined ? {} : {requestMemory}),
     authorization: {principal, connection, realization: source ? salesforceSourceRealization : realization,
-      currentAccount: name => name === principal ? account : undefined}}, {key, cert});
+      currentAccount: (name: string) => name === principal ? account : undefined}}, {key, cert});
 }
 
 type Transport = 'local' | 'https';
@@ -101,11 +102,11 @@ type UpdateOptions = Readonly<{
   secondUpdateMapping?: boolean;
   selectedUpdateResource?: string;
   conflictingCatalog?: boolean; conflictingSite?: boolean;
-  withSource?: boolean; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
+  withSource?: boolean; catalogDatabase?: string; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
-async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseWriteReplyOnce, sourceProvider,
+async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catalogDatabase, loseWriteReplyOnce, sourceProvider,
   sourceReadOutcome, independentEffect, sourceResultName, cancellation, conflictingCatalog, conflictingSite,
   requestMemory, storeObjects, secondUpdateMapping = false, selectedUpdateResource = resource, effectFields = ['Name'],
   create = false, upsert = false, commitOutcome = 'delegate', effectReviewReaders}: UpdateOptions) {
@@ -138,9 +139,13 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, loseW
   const runtime = fileURLToPath(new URL('./_build/local-runtime', salesforceLocalPackage));
   const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   const resultName = withSource ? sourceResultName ?? 'updates' : 'answer';
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
-    directory, configuredHttps: true, cancellation, resultName, storeObjects,
-    ...(independentEffect ? {resultNames: ['answer', resultName]} : {})});
+  const source = catalogDatabase === undefined
+    ? await writeFiniteValuesOperatorFixture({artifactDirectory: runtime, artifact,
+      directory, configuredHttps: true, cancellation, resultName, storeObjects,
+      ...(independentEffect ? {resultNames: ['answer', resultName]} : {})})
+    : (await writeNativeDuckDbSources({directory, configuredHttps: true, resultNames: [resultName],
+      sources: [{database: catalogDatabase, schema: 'main', table: 'records'}],
+    }, fileURLToPath(salesforceLocalPackage), undefined, runtime)).configurationDirectory;
   const accountPath = join(source, 'account.json');
   const account = JSON.parse(await readFile(accountPath, 'utf8'));
   account.account_id = 'salesforce-update-rejection';

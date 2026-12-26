@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import {fork} from 'node:child_process';
+import {execFileSync, fork} from 'node:child_process';
 import {once} from 'node:events';
 import {writeFileSync} from 'node:fs';
-import {readFile, readdir, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
@@ -16,6 +18,7 @@ import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
   type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, damageRetainedEffectResult, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
@@ -26,6 +29,7 @@ import {readComputeEffectProgram, storedRecords, fourRecords, expectedBodies, ex
   multiSelectSalesforceUpdateProgram, temporalSalesforceUpdateFields, temporalSalesforceUpdateProgram,
   typedSalesforceUpdateFields, typedSalesforceUpdateProgram}
   from './read-compute-effect.program.fixture.mjs';
+import {salesforceLocalPackage} from './adopted-salesforce-source.fixture.mjs';
 import {numberText, temporalValues, typedSalesforceUpdateRecords} from './salesforce-effect-site.fixture.mjs';
 import {effectProgram, holdAdoptedSalesforceUpdate, installAdoptedSalesforceUpdate, openUpdateClient, openUpdateHost,
   principal, resource, salesforceUpdateSigner, salesforceValuesUpdateDocument, terminalStates, token,
@@ -498,6 +502,93 @@ if (process.argv[2] === 'read-committed-source-update') {
 }
 
 export function registerSalesforceApprovalTests() {
+  test('adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result', async t => {
+    const staging = await mkdtemp(join(tmpdir(), 'actql-effect-query-'));
+    t.after(() => rm(staging, {recursive: true, force: true}));
+    const catalogDatabase = join(staging, 'records.duckdb');
+    const duckdb: typeof import('@duckdb/node-api') = createRequire(import.meta.url)('@duckdb/node-api');
+    const database = await duckdb.DuckDBInstance.create(catalogDatabase);
+    try {
+      const client = await database.connect();
+      try {
+        await client.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+        await client.run('INSERT INTO records VALUES (0, NULL), (1, 10)');
+      } finally {
+        client.closeSync();
+      }
+    } finally {
+      database.closeSync();
+    }
+
+    const {directory, hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {catalogDatabase});
+    const source = JSON.parse(await readFile(new URL(
+      '../../../../scripts/fixtures/native-local-cli/source-program.json', import.meta.url), 'utf8'));
+    const id = 'a00000000000001';
+    const document = JSON.stringify({
+      ...source, id: 'duckdb-signed-effect',
+      stages: [source.stages[0], {
+        id: 'compute',
+        inputs: {rows: {result: {stage: 'acquire', result: 'rows'}}},
+        steps: [{derive: {
+          record_id: "CASE WHEN id = 1 THEN '" + id + "' ELSE 'unexpected' END",
+          next_name: "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END",
+        }, as: 'selected'}],
+        results: {rows: {from: 'selected', fields: ['id', 'record_id', 'next_name']}},
+        effects: {save: {update: {
+          target: `connector://crm-main/${resource}`, mapping: mapping.mappingRef,
+          from: {result: 'rows'}, id: 'record_id', set: {Name: {field: 'next_name'}},
+        }}},
+      }],
+    });
+    const beforeCheck = org.seen.length;
+    const checking = await openUpdateClient(host, 'local');
+    try {
+      const outcome = await checking.client.check(JSON.parse(document),
+        {kind: 'program', scope: 'bound_input'});
+      assert.equal(outcome.outcome, 'completed');
+      assert.equal(outcome.report.verdict, 'verified', JSON.stringify(outcome.report));
+    } finally {
+      await checking.close();
+    }
+    assert.equal(org.seen.length, beforeCheck);
+    const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
+    const original = await runLocalUpdateStep({host, kind: 'submit', document});
+    assert.equal(original.kind, 'submit');
+    assert.deepEqual(writes(), []);
+    const approved = await runLocalUpdateStep({host, kind: 'approve', original});
+    assert.equal(approved.kind, 'approve');
+    assert.deepEqual(writes(), []);
+
+    const resume = () => runLocalUpdateStep({host, kind: 'resume', original, answer: approved.answer});
+    const completed = await resume();
+    assert.equal(completed.kind, 'resume');
+    assert.equal(completed.state.run_id, original.held.run_id);
+    assert.equal(completed.state.control?.physical_stop, 'confirmed');
+    assert.deepEqual(completed.rows, [{id: 1, record_id: id, next_name: 'from-duckdb'}]);
+    assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+      ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: 'from-duckdb'})],
+    ]);
+    const traffic = org.seen.length;
+    assert.deepEqual(await resume(), completed);
+    const submissionFile = join(staging, 'submission.json');
+    const refFile = join(staging, 'run.json');
+    await Promise.all([
+      writeFile(submissionFile, canonicalJson(original.submissionRef)),
+      writeFile(refFile, canonicalJson(original.ref)),
+    ]);
+    const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(cli);
+    const runtime = await nativeLocalAdoptionRuntimeForTest(fileURLToPath(new URL(
+      './_build/local-runtime', salesforceLocalPackage)));
+    const reopened = execFileSync(cli, ['--mode', 'local', '--config-root', join(directory, 'source'),
+      '--config-file', 'config.json', 'read', '--ref-file', refFile, '--submission-ref-file', submissionFile,
+      '--result-name', 'answer', '--attempt-id', 'duckdb-effect-cold', '--purpose', 'inspection',
+      '--format', 'jsonl', '--max-output-bytes', '65536'], {encoding: 'utf8', timeout: 30_000,
+      env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
+    assert.deepEqual(reopened.trimEnd().split('\n').map(row => JSON.parse(row)), completed.rows);
+    assert.equal(org.seen.length, traffic);
+  });
+
   test('adopted Local Salesforce UPDATE is held, approved and applied once across processes', async t => {
     const {hostInput: host, mapping, org} = await installAdoptedSalesforceUpdate(t, {});
     const id = 'a00000000000001';
