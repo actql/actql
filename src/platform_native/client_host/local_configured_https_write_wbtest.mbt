@@ -79,6 +79,7 @@ test "configured HTTPS records a named write only in its authorized original Rea
   )
   let account =
     #|{"version":"actql-execution-account-config/0.1","account_id":"configured-fixture","entries":[{"entry_id":"write","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["actql-remote-host"]},"resource":{"any_of":["selected-realization"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+  let delegated = @utf8.encode(account.replace(old="allow", new="delegate"))
   let account = @utf8.encode(account)
   let filesystem = @node_filesystem.node_local_filesystem()
   let resources = open_fixed_test_read_resources()
@@ -146,6 +147,14 @@ test "configured HTTPS records a named write only in its authorized original Rea
           principal, account,
         )
         is Err(RunReadDenied)
+      guard journal.admit_configured_https_write_in_original_read(
+          principal,
+          () => Some(delegated),
+          "selected-realization",
+        )
+        is Err(ConfiguredHttpsWriteDecision(Delegate(_))) else {
+        abort("delegated realization must not issue submission authority")
+      }
       let did_deny_other = match
         journal.admit_configured_https_write_in_original_read(
           principal,
