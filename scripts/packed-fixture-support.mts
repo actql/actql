@@ -110,7 +110,7 @@ export const packedReadOpeningFixtureInputs = Object.freeze([
 export function rewritePackedFixtureSource(text: string, {repository, path, support, installedHost}: FixtureRewrite) {
   if (path.endsWith('.mjs') && path !== 'scripts/owned-scratch.mjs') {
     if (path === 'adapters/host-node/client-read-opening-installed.fixture.mjs') {
-      for (const relativeModule of ['./client-http.mjs', './in-process-client.mjs', './in-process-result.mjs']) {
+      for (const relativeModule of ['./client-http.mjs', './in-process-result.mjs']) {
         const target = pathToFileURL(resolve(installedHost, 'adapters/host-node', relativeModule)).href;
         text = text.replace("new URL(" + JSON.stringify(relativeModule) + ", import.meta.url)", "new URL(" + JSON.stringify(target) + ")");
         text = text.replace("new URL('" + relativeModule + "', import.meta.url)", "new URL(" + JSON.stringify(target) + ")");

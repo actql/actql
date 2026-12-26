@@ -12,15 +12,12 @@ import {mock} from 'node:test';
 import {inspect, isDeepStrictEqual} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ClientError, explainDeliveryAttempt, explainReadFailure, explainRequestLookup, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
-import {connect} from '../../packages/node/index.mjs';
-import {openInstalledRemoteHttpHost} from '../../packages/local-node/http-host.mjs';
-import {canonicalJson} from '../../packages/sdk/host-port.mjs';
+import {canonicalJson, type connectInProcess, type InProcessHostPort} from '../../packages/sdk/host-port.mjs';
 import {clientHostOperations, validClientBody} from '../../packages/client-wire/index.mjs';
-import type {WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
+import type {WireClientBodyByOperation, WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {createClientHttpHandler} from './client-http.mjs';
 import {readDeliveryRecords, savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 import {holdDeliveryTerminator} from './fixtures/installed-read-observation.mjs';
-import type {createNodeInProcessClientHost} from './in-process-client.mjs';
 import type {authorizedLocalResultFrames} from './in-process-result.mjs';
 
 const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, terminator, reorder, lookupFailures, deliveryObservation, intentConflictPhase, runObservation, queryLanguage, retainedQueryTime, missingRunRecord, invalidOperationInput, unsupportedWrite, output, ref, attemptId, submissionRef, replayFormats} = JSON.parse(process.argv[2]) as {
@@ -33,7 +30,7 @@ const {directory, entrance, phase, completion, failedReadCommitLoss, capacity, t
   missingRunRecord?: true;
   unsupportedWrite?: string;
   replayFormats?: true;
-  invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
+  invalidOperationInput?: {name: string; program: Parameters<Awaited<ReturnType<typeof import('@actql/node').connect>>['start']>[0]; parameters: Record<string, unknown>; validParameters?: Record<string, unknown>};
   output: string; ref?: WireRunRef; attemptId?: string; submissionRef?: WireSubmissionRef;
 };
 const hostDirectory = join(await realpath(directory), 'host');
@@ -161,7 +158,8 @@ DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
 };
 
 if (phase !== undefined || completion !== undefined || failedReadCommitLoss || capacity !== undefined ||
-    terminator !== undefined || lookupFailures || deliveryObservation !== undefined || missingRunRecord) {
+    terminator !== undefined || lookupFailures || deliveryObservation !== undefined || missingRunRecord ||
+    runObservation || queryLanguage || unsupportedWrite !== undefined) {
   const payloads = new Set<number>();
   const {openSync, readSync, closeSync} = fs;
   mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
@@ -197,7 +195,7 @@ let lookupFault: LookupFault | undefined;
 let operations = 0;
 let deniedOperation: string | undefined;
 let dropStatus = false;
-let performLocal: ReturnType<typeof createNodeInProcessClientHost>['perform'] | undefined;
+let performLocal: InProcessHostPort['perform'] | undefined;
 const denyObservation = <Input extends {operation: string}, Result>(
   original: (input: Input) => Result,
 ) => (input: Input): Result | false =>
@@ -215,21 +213,20 @@ function changedLookup(original: unknown) {
   }
 }
 
-const ingressModule = new URL('./in-process-client.mjs', import.meta.url);
+const sdkPortModule = new URL(import.meta.resolve('@actql/sdk/host-port'));
 const framesModule = new URL('./in-process-result.mjs', import.meta.url);
 const httpModule = new URL('./client-http.mjs', import.meta.url);
 // The retained transport modes use the following observer hooks.
 const fixtureKey = Symbol.for('actql.test.combined.delivery.opening');
 const fixture = globalThis as typeof globalThis & {[fixtureKey]?: object};
 fixture[fixtureKey] = {
-  createNodeInProcessClientHost(original: typeof createNodeInProcessClientHost): typeof createNodeInProcessClientHost {
-    return (...args) => {
-      const [options, ...dependencies] = args;
-      const installed = original({...options, authorizeConnection: denyObservation(options.authorizeConnection)}, ...dependencies);
-      if (unsupportedWrite !== undefined) performLocal = installed.perform;
-      return Object.freeze({async perform(...input: Parameters<typeof installed.perform>) {
+  connectInProcess(original: typeof connectInProcess): typeof connectInProcess {
+    return (options, port) => {
+      if (unsupportedWrite !== undefined) performLocal = port.perform;
+      return original(options, {...port, async perform(...input: Parameters<InProcessHostPort['perform']>) {
         operations++;
-        const reply = await installed.perform(...input);
+        if (deniedOperation === input[0]) throw new ClientError('ClientConnectionDenied');
+        const reply = await port.perform(...input);
         if (dropStatus && input[0] === 'status') throw new Error('InjectedRunObservationLoss');
         return reply;
       }});
@@ -274,9 +271,9 @@ function replacement(module: URL, name: string) {
 // transport boundaries. These mappings serve the other installed observations.
 const mapped = new Map<string, string>();
 if ((runObservation || queryLanguage || unsupportedWrite) && entrance === 'local') {
-  mapped.set(ingressModule.href, replacement(ingressModule, 'createNodeInProcessClientHost'));
+  mapped.set(sdkPortModule.href, replacement(sdkPortModule, 'connectInProcess'));
 }
-if (terminator !== undefined && entrance === 'local') {
+if ((terminator !== undefined || reorder) && entrance === 'local') {
   mapped.set(framesModule.href, replacement(framesModule, 'authorizedLocalResultFrames'));
 }
 if ((runObservation || queryLanguage) && entrance === 'https') {
@@ -287,6 +284,10 @@ const hook = mapped.size === 0 ? undefined : registerHooks({resolve(specifier, c
   const url = mapped.get(resolved.url);
   return url === undefined ? resolved : {url, shortCircuit: true};
 }});
+const [{connect}, {openInstalledRemoteHttpHost}] = await Promise.all([
+  import('@actql/node'),
+  import('@actql/local-node/http-host'),
+]);
 async function withWithdrawnReadAccount<T>(operation: () => Promise<T>): Promise<T> {
   if (entrance === 'https') {
     httpsAccountAvailable = false;
@@ -571,8 +572,10 @@ try {
     const intent = {kind: 'program', input: program, parameters: null} as const;
     const intentCid = 'sha256:' + createHash('sha256').update(canonicalJson({
       intent, version: 'actql-submitted-intent/0.1'}, {dataKeys: true})).digest('hex');
-    const mode = entrance === 'local' ? 'local' : 'remote';
-    const body = {...intent, intentCid, submissionRef, connection: {mode, owner: mode, consentRefs: [], runners: []},
+    const connection = entrance === 'local'
+      ? {mode: 'local' as const, owner: 'local' as const, consentRefs: [], runners: []}
+      : {mode: 'remote' as const, owner: 'remote' as const, consentRefs: [], runners: []};
+    const body: WireClientBodyByOperation['submit-intent'] = {...intent, intentCid, submissionRef, connection,
       attemptRef: {operation: 'submit', attemptId: `unexposed-${unsupportedWrite}`}};
     assert.equal(clientHostOperations.includes(unsupportedWrite as never), false);
     assert.equal(validClientBody('submit-intent', body), true);

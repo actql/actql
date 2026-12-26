@@ -43,8 +43,9 @@ test('packed read-opening uses the adopted entrances and retains the shared obse
     assert(!rewrite.support.includes(input));
     assert(rewritten.includes(JSON.stringify(pathToFileURL(join(installedHost, input)).href)));
   }
-  assert.match(rewritten, /^import \{\s*connect\s*\} from '@actql\/node';$/mu);
-  assert.match(rewritten, /^import \{\s*openInstalledRemoteHttpHost\s*\} from '@actql\/local-node\/http-host';$/mu);
+  assert(rewritten.includes("import.meta.resolve('@actql/sdk/host-port')"));
+  assert(rewritten.includes("import('@actql/node')"));
+  assert(rewritten.includes("import('@actql/local-node/http-host')"));
 });
 
 test('packed read-opening excludes standalone request and checkpoint journals', () => {
