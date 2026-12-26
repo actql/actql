@@ -34,7 +34,7 @@ import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectO
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
 import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
-import {nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
+import {nativeLauncherEnvelope, nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -2010,11 +2010,15 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
     const target = join(project, 'mock/data.json');
     const handoff = join(project, 'effect-reference.json');
     const configuration = join(project, 'actql.config.json');
-    const environment: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime,
-      ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1'};
+    const environment: NodeJS.ProcessEnv = {...process.env, HOME: home, ACTQL_NATIVE_LOCAL_RUNTIME: runtime};
+    const observedEnvironment: NodeJS.ProcessEnv = {...environment,
+      ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1'};
     const native = (label: string, args: string[]): ReturnType<typeof child> =>
       child([cli, '--mode', 'local', '--config', configuration, '--state-dir', state, ...args],
-        project, environment, 'ordered-mock-native-' + label);
+        project, label === 'run' || label === 'approve' ? observedEnvironment : environment,
+        'ordered-mock-native-' + label);
+    const nativeObservations = (stderr: string) =>
+      nativeProjectAcceptanceObservations(nativeLauncherEnvelope(stderr, 'required').native);
     const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse-source-return') => child(
       ['--input-type=module', '-e', directFileEffectOperation, project, phase, handoff,
         JSON.stringify({mockModelProject: true, countDelegateReplacements: entry !== 'sdk-return-refused',
@@ -2111,7 +2115,7 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
       assert(display.includes('  Effect: "delete"  Target: "connector://salesforce/Account"'));
       assert(display.includes('    Row: "001Acme"'));
       assert(display.includes('      After: {"state":"absent"}'));
-      const [observed] = nativeProjectAcceptanceObservations(started.stderr);
+      const [observed] = nativeObservations(started.stderr);
       assert.deepEqual(observed.events.map(event => event.tag),
         Array.from({length: modelCount}, () => [0, 1, 2]).flat());
       assert.equal(new Set(observed.events.filter(event => event.tag === 1).map(event => event.identity)).size, modelCount);
@@ -2144,7 +2148,7 @@ async function checkOrderedMockFileEffect(modelCount: 2 | 3) {
     assert.equal(applied.status, 'succeeded');
     assert.equal(applied.run_id, runId);
     if (entry === 'cli') {
-      const [observed] = nativeProjectAcceptanceObservations(approved.stderr);
+      const [observed] = nativeObservations(approved.stderr);
       assert.deepEqual(observed.events.map(event => event.tag), [5, 6, 7, 8, 9, 10, 11]);
     } else {
       assert.equal(response.replacements, 1);
