@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {readCommittedEffectReceipts} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, readFile, realpath, rm, mkdtemp, writeFile} from 'node:fs/promises';
@@ -8,6 +9,7 @@ import test, {type TestContext} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import type {Client, Execution} from '@actql/sdk';
 import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as gcs from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
@@ -16,7 +18,6 @@ import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {gcsSourceFixtureData} from '../../../../scripts/fixtures/gcs-source-environment.mjs';
-import {checkInstalledGcsEffectProfile} from '../host/installed-gcs-effect.mjs';
 import {gcsFixtureReadLimits, restoreGcsSourceDeclaration} from './gcs-source-declaration.fixture.mjs';
 import {prepareGcsObjectBinding} from '../site/gcs-owned-object-request.mjs';
 import {approveDelete, deleteInNewProcess, openGcsHttps, openGcsLocal, providerHostname,
@@ -53,11 +54,13 @@ async function publicationOriginal(siteProfilePath: string, accountConfiguration
   const mapping = JSON.parse(mappingWire);
   assert.equal(mapping.target_ref, target);
   assert.equal(mapping.permission_rules[0].effect_kind, 'delete');
-  const {wire: publication, evidenceCid: publicationEvidenceCid} = rowSourceCheckEnvironment(
-    await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
-    JSON.parse(declarationWire), uploaded ? [uploaded.mapping, mappingWire] : [mappingWire]);
+  const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
+  const declaration = JSON.parse(declarationWire);
+  const {wire: publication, evidenceCid: publicationEvidenceCid} = rowSourceCheckEnvironment(base, declaration, [mappingWire]);
+  const sourceEnvironment = uploaded === undefined ? undefined
+    : rowSourceCheckEnvironment(base, declaration, [uploaded.mapping, mappingWire]);
   assert(Buffer.byteLength(publication) <= 65536);
-  return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref, sourceProfile};
+  return {publication, catalogCid, publicationEvidenceCid, mappingRef: mapping.mapping_ref, sourceProfile, sourceEnvironment};
 }
 
 const nextName = 'in/z.csv';
@@ -95,7 +98,8 @@ async function provider(t: TestContext, lost: boolean, twoObjects = false) {
 }
 
 async function installation(t: TestContext, {withSource = false} = {}) {
-  const [{adoptNativeLocalForTest}, {residentSourceFixturePermission, writeFiniteValuesOperatorFixture}] = await Promise.all([
+  const [{adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest},
+    {residentSourceFixturePermission, writeFiniteValuesOperatorFixture}] = await Promise.all([
     import('../../../../scripts/fixtures/native-local-adoption.mjs'),
     import('../../../../scripts/test-native-local-source-result.mjs'),
   ]);
@@ -152,11 +156,11 @@ async function installation(t: TestContext, {withSource = false} = {}) {
     environment: 'test', namespaceId: 'gcs-delete', journalRoot: join(root, 'credential-journal'),
     tokenEnvironment: alias,
   };
-  const {publication, mappingRef, publicationEvidenceCid, catalogCid, sourceProfile} =
+  const {publication, mappingRef, publicationEvidenceCid, catalogCid, sourceProfile, sourceEnvironment} =
     await publicationOriginal(siteProfilePath, accountConfigurationWire, withSource);
-  const profile = checkInstalledGcsEffectProfile({version: 'actql-installed-gcs-effect/0.1',
+  const profile = {version: 'actql-installed-gcs-effect/0.1',
     connectorId: 'exports', project: 'project', bucket: 'bucket', prefix: 'in/',
-    siteProfilePath, publicationPath, accountConfigurationWire, publicationEvidenceCid, catalogCid});
+    siteProfilePath, publicationPath, accountConfigurationWire, publicationEvidenceCid, catalogCid};
   await Promise.all([
     writeFile(join(source, profileFile), canonicalJson(profile), {mode: 0o600}),
     writeFile(publicationPath, publication, {mode: 0o600}),
@@ -174,10 +178,11 @@ async function installation(t: TestContext, {withSource = false} = {}) {
     publication_file: publicationFile, issuer_file: issuerFile};
   local.initial_host_signing = {principal, connection: clientConnection, resource: attestation};
   if (withSource) {
+    assert(sourceEnvironment);
     local.source_file = 'config.json';
     configuration.native.source = {kind: 'https_site', profile_wire: JSON.stringify(sourceProfile), site_file: siteFile};
-    configuration.native.check_environment.evidence_bundle_cid = publicationEvidenceCid;
-    await writeFile(join(source, 'environment.json'), publication, {mode: 0o600});
+    configuration.native.check_environment.evidence_bundle_cid = sourceEnvironment.evidenceCid;
+    await writeFile(join(source, 'environment.json'), sourceEnvironment.wire, {mode: 0o600});
   }
   local.installation_files = [...local.installation_files, profileFile, siteFile, publicationFile, issuerFile, 'host.json'].sort();
   assert(local.installation_files.length <= 11, JSON.stringify(local.installation_files));
@@ -207,7 +212,24 @@ async function installation(t: TestContext, {withSource = false} = {}) {
       return reviewer;
     }};
   };
-  return {directory, hostInput, mappingRef, openLocal, openHttps, secretUses: () => secretUses};
+  const readNative = async (ref: Execution['ref'], submissionRef: ReturnType<Client['newSubmission']>) => {
+    const binary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
+    assert(binary);
+    assert.equal(createHash('sha256').update(await readFile(binary)).digest('hex'), artifact.binarySha256);
+    await Promise.all([
+      writeFile(join(root, 'original-run.json'), canonicalJson(ref), {mode: 0o600, flag: 'wx'}),
+      writeFile(join(root, 'original-submission.json'), canonicalJson(submissionRef), {mode: 0o600, flag: 'wx'}),
+    ]);
+    const {stdout} = await promisify(execFile)(binary, [
+      '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      'read', '--ref-file', 'original-run.json', '--submission-ref-file', 'original-submission.json',
+      '--result-name', 'answer', '--purpose', 'inspection', '--format', 'jsonl',
+      '--attempt-id', 'gcs-delete-native-cold-read', '--max-output-bytes', '65536',
+    ], {cwd: root, timeout: 15_000,
+      env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)}});
+    return stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  };
+  return {directory, hostInput, mappingRef, openLocal, openHttps, readNative, secretUses: () => secretUses};
 }
 
 function deleteProgram(mapping: string, rows = [{name}]) {
@@ -220,9 +242,10 @@ function deleteProgram(mapping: string, rows = [{name}]) {
 
 async function holdDelete(client: Client, mapping: string, rows?: {name: string}[]) {
   const document = JSON.stringify(deleteProgram(mapping, rows));
-  const execution = await client.startSource(document, {format: 'json', submissionRef: client.newSubmission({nonce: 'gcs-delete'})});
+  const submissionRef = client.newSubmission({nonce: 'gcs-delete'});
+  const execution = await client.startSource(document, {format: 'json', submissionRef});
   const held = await waitForDeleteCheckpoint(execution, AbortSignal.timeout(15_000));
-  return {execution, held};
+  return {execution, held, submissionRef};
 }
 
 async function waitForDeleteCheckpoint(execution: Execution, deadline: AbortSignal) {
@@ -330,7 +353,7 @@ for (const lost of [false, true]) {
     const local = await installed.openLocal();
     assert.deepEqual(physical.seen(), []);
     assert.equal(installed.secretUses(), 0);
-    const {execution, held} = await holdDelete(local, installed.mappingRef);
+    const {execution, held, submissionRef} = await holdDelete(local, installed.mappingRef);
     assert.deepEqual(physical.seen().map(({method, path, authorized}) => [method, path, authorized]), [['GET', path, true]]);
     assert.equal(physical.applied(), false);
     await local.close();
@@ -360,8 +383,9 @@ for (const lost of [false, true]) {
     } else {
       assert.deepEqual(await saved.result('answer').all(), [{name}]);
     }
-    assert.equal(physical.seen().length, 3);
     await cold.close();
+    if (!lost) assert.deepEqual(await installed.readNative(execution.ref, submissionRef), [{name}]);
+    assert.equal(physical.seen().length, 3);
   });
 }
 
