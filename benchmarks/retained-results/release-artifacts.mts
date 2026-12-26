@@ -3,13 +3,13 @@ import {createReadStream} from 'node:fs';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 
-// Generated release modules loaded by the two measured legs, including the
+// Release module identities for both measured legs, including the shared Host,
 // parent/child process and retained-store bridges. Build outputs are ignored
 // by Git, so a clean checkout does not establish their identity.
 const modules = Object.freeze([
   'benchmark_obligations/benchmark_obligations.js',
   'connectors/duckdb/host_node/host_node.js',
-  'connectors_builtin_node/connectors_builtin_node.js',
+  'client_values_host_abi/client_values_host_abi.js',
   'physical_strategy_example/physical_strategy_example.js',
   'physical_task_manifest_example/physical_task_manifest_example.js',
   'process_host_bridge/process_host_bridge.js',

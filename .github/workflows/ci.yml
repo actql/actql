@@ -3482,7 +3482,7 @@ jobs:
         shell: bash
         run: |
           node scripts/stage-node-runtime.mjs benchmark_obligations connectors/duckdb/host_node \
-            connectors_builtin_node physical_strategy_example physical_task_manifest_example \
+            client_values_host_abi physical_strategy_example physical_task_manifest_example \
             process_host_bridge retained_host_bridge
           moon build src/cmd/native_retained_case_probe --target native --release --output-json \
             | tee "$RUNNER_TEMP/native-retained-build.jsonl"

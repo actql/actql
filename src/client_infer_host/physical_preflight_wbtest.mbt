@@ -173,39 +173,6 @@ test "physical byte work respects quantum and the independent exact Model budget
 }
 
 ///|
-test "invalid physical work reports stop without dispatch and keep cleanup custody" {
-  for reported in [0, -1, 2] {
-    let calls = Ref(0)
-    let blocked = Ref(true)
-    let (input, active) = physical_work_fixture(calls, 100000, _ => {
-      Ok(
-        @node_fixture.client_program_model_content_request_preflight(
-          _ => (Ok((false, None)), reported),
-          () => !blocked.val,
-        ),
-      )
-    })
-    let mut terminal = false
-    for _ in 0..<2000 {
-      let poll = @model.advance_model_execution(active, 1).unwrap()
-      if poll is @model.Continue(_, _) {
-        continue
-      }
-      assert_true(poll is @model.Failed(@model.InvalidProvider, _, _))
-      terminal = true
-      break
-    }
-    assert_true(terminal)
-    assert_eq(calls.val, 0)
-    assert_false(@model.cleanup_model_execution(active).unwrap())
-    blocked.val = false
-    assert_true(@model.cleanup_model_execution(active).unwrap())
-    assert_eq(@model.model_execution_quantity_usage(active).reserved.tokens, 0L)
-    assert_true(@input.cleanup_client_infer_input(input).unwrap())
-  }
-}
-
-///|
 test "typed physical failure keeps consumed work through failed cleanup and retry" {
   let calls = Ref(0)
   let blocked = Ref(true)

@@ -67,7 +67,6 @@ test('failed partial controller forwards the same original physical tuple withou
 
 const sources = [
   'scripts/templates/strategy-node.mbt',
-  'src/connectors_builtin_node/bridge.generated.mbt',
   'src/client_values_host_abi/bridge.generated.mbt',
   'src/connectors_workers_async_bridge/bridge.generated.mbt',
 ];
