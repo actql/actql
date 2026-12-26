@@ -869,7 +869,9 @@ async test "registered GET retains the exact query under its path-only Local gra
     is Err(InvalidCredentialGrant),
   )
   let cid = @credential.local_credential_grant_cid(grant)
-  let install = fn(target : String) {
+  let install = fn(target : String, chosen : @credential.LocalCredentialGrant) {
+    let expected = @credential.local_credential_grant_cid(chosen)
+    let bound = @credential.local_credential_grant_scope(chosen)
     @credential_resource.install_native_local_credential_exchange_service(
       database,
       [
@@ -884,15 +886,16 @@ async test "registered GET retains the exact query under its path-only Local gra
           response_headers: None,
         },
       ],
-      auth => auth.grant_cid == cid && auth.scope == scope,
+      auth => auth.grant_cid == expected && auth.scope == bound,
     ).unwrap()
   }
-  let service = install(original)
+  let service = install(original, grant)
   let sends = Ref(0)
   let exchange : @credential_resource.NativeLocalCredentialExchange[String] = (
     physical,
     current,
   ) => {
+    sends.val += 1
     guard current() &&
       physical.grant_cid == cid &&
       physical.local_scope == Some(scope) &&
@@ -903,7 +906,6 @@ async test "registered GET retains the exact query under its path-only Local gra
       physical.body.is_empty() else {
       return Err(@effect.DefinitelyNotSent("changed original"))
     }
-    sends.val += 1
     Ok({ status: 200, body: b"{}", headers: [], })
   }
   let perform = async fn(
@@ -934,13 +936,32 @@ async test "registered GET retains the exact query under its path-only Local gra
     ] {
     assert_true(perform(foreign, original) is Err(@effect.DefinitelyNotSent(_)))
   }
+  // Even a valid grant for a different path must stop before the physical
+  // callback when its query and operation match the registered GET.
+  let elsewhere = { ..scope, request_path: "/elsewhere", }
+  let other = @credential.prepare_local_credential_grant(
+    "local-authority", elsewhere, 2000000000000L, 1,
+  ).unwrap()
+  assert_true(
+    @credential_resource.observe_native_local_credential_exchange(
+      install(original, other),
+      other,
+      request_cid,
+      elsewhere,
+      b"",
+      () => true,
+      exchange,
+      exact_read=selected,
+    )
+    is Err(@effect.DefinitelyNotSent(CredentialExchangeOwner(AccessDenied))),
+  )
   assert_eq(sends.val, 0)
   let response = perform(scope, original).unwrap()
   assert_eq(response.status, 200)
   assert_true(perform(scope, original) is Err(@effect.PossiblySent(_)))
   assert_true(
     @credential_resource.query_native_local_credential_use(
-      install(changed),
+      install(changed, grant),
       grant,
       request_cid,
       scope,
@@ -948,7 +969,7 @@ async test "registered GET retains the exact query under its path-only Local gra
     is Err(Journal(Collision)),
   )
   let restored = @credential_resource.query_native_local_credential_use(
-    install(original),
+    install(original, grant),
     grant,
     request_cid,
     scope,

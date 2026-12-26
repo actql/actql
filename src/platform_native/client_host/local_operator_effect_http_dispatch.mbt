@@ -434,17 +434,10 @@ fn NativeLocalEffectResumeOriginal::prepare_operator_effect_http_use(
   @credential_resource.install_native_local_credential_exchange_service(
     self.host.database,
     [operation],
+    // The credential owner admits the exact target and body before claim.
+    // Its repeated authority checks need only bind this immutable grant.
     authorization => {
-      guard authorization.grant_cid == cid && authorization.scope == scope else {
-        return false
-      }
-      match (exact_read, authorization.request) {
-        (Some(target), Some(request)) =>
-          request.verb is @http.Get &&
-          request.path == target.text() &&
-          request.body == body
-        _ => true
-      }
+      authorization.grant_cid == cid && authorization.scope == scope
     },
     signed_patch=true,
   )
@@ -509,14 +502,8 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
     is Some(_) ||
     prepared.tuple.operation == "read" {
     async fn(request, live) noraise {
-      if prepared.exact_read is Some(target) &&
-        !(request.verb is @http.Get &&
-        request.operation == scope.operation &&
-        request.path == target.text() &&
-        request.url == scope.resource_origin + target.text() &&
-        request.body.is_empty()) {
-        return Err(@effect.DefinitelyNotSent(unsent))
-      }
+      // The credential owner projects the admitted operation and frozen body
+      // directly into this request. Only the live authority may have changed.
       exchange(request, () => {
         live() &&
         (prepared.tuple.operation != "read" || current()) &&

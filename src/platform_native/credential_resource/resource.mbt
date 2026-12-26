@@ -767,11 +767,11 @@ fn prepare_native_credential_resource_owned_scope(
     ExactLocalRead(original) => {
       // This is the original signed Effect check, never a routed read.
       // An exact read has no pagination, path substitution or retry right.
-      guard scope is LocalScope(bound) &&
+      // The common scope check below compares the path, method and body.
+      guard scope is LocalScope(_) &&
         verb is @http.Get &&
         original.text().contains("?") &&
-        original.text() == configured.path &&
-        original.path() == bound.request_path else {
+        original.text() == configured.path else {
         return Err(AccessDenied)
       }
       configured
