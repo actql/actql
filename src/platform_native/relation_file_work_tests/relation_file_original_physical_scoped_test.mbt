@@ -115,6 +115,8 @@ fn relation_initial_open_adoption_issue(
     MockProjectInput(reason) => "MockProjectInput: " + reason.code()
     ProjectSourceConnection(_) =>
       "unexpected during initial open: ProjectSourceConnection"
+    CheckEnvironmentConflict(_) =>
+      "unexpected during initial open: CheckEnvironmentConflict"
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
     SourceOriginalUnavailable => "SourceOriginalUnavailable"

@@ -262,6 +262,7 @@ fn relation_return_adoption_label(
     Configuration(_) => "Adoption.Configuration; original custody retained"
     HttpSourceConfiguration(_) => "Adoption.HttpSourceConfiguration"
     ProjectSourceConnection(_) => "Adoption.ProjectSourceConnection"
+    CheckEnvironmentConflict(_) => "Adoption.CheckEnvironmentConflict"
     AccountChangedInPlace => "AccountChangedInPlace"
     ForeignAccount => "Adoption.ForeignAccount; original custody retained"
     UninstalledBootstrapProfile => "Adoption.UninstalledBootstrapProfile"
