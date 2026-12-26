@@ -133,6 +133,7 @@ async function checkSourceRegistration(client, source, canRead) {
   }
 }
 `;
+const sourceCapacityProblem = {code: 'ACTQL_E_EXECUTION_LIMIT', classification: 'implementation_limit'};
 const sdkOperation = `
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -144,7 +145,7 @@ const [root, action, input, reference, submission, names, sourceCloseProbe, refu
 const delayedSource = sourceCloseProbe ? JSON.parse(sourceCloseProbe) : undefined;
 const delayedClose = delayedSource?.withheld;
 const expectedRefusal = refusalProblem === undefined
-  ? {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}
+  ? ${JSON.stringify(sourceCapacityProblem)}
   : JSON.parse(refusalProblem);
 if (delayedClose) {
   ${delayedSourceClose}
@@ -231,6 +232,8 @@ try {
       await writeFile(reference, JSON.stringify(execution.ref));
       console.log(JSON.stringify({ref: execution.ref, pid: process.pid}));
     }
+  } else if (action === 'lookup-refusal') {
+    console.log(JSON.stringify(await client.lookupSubmission(JSON.parse(await readFile(submission, 'utf8')))));
   } else if (action === 'lookup-failed' || action === 'lookup-ready') {
     const submissionRef = JSON.parse(await readFile(submission, 'utf8'));
     const observed = await client.lookupSubmission(submissionRef);
@@ -654,7 +657,9 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
 }
 
 async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 2) {
-  const {root, sourceDirectory, names, program, runtime, journal} = await fixture(`${producer}-attempts-${attempts}`, {repeatedSourceAttempts: attempts});
+  const installed = await fixture(`${producer}-attempts-${attempts}`,
+    {repeatedSourceAttempts: attempts, https: producer === 'cli' && attempts === 1});
+  const {root, sourceDirectory, names, program, runtime, journal} = installed;
   const allowed = attempts === 2;
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
@@ -667,22 +672,19 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   if (producer === 'sdk') {
     const submit = sdkCall(allowed ? 'submit' : 'refuse');
     assert.notEqual(sdkCall(allowed ? 'lookup-ready' : 'lookup-failed').pid, submit.pid);
+  } else if (!allowed) {
+    await checkCliSourceRefusal(installed, 'over-source-attempt-limit', sourceCapacityProblem);
   } else {
     const original = cliCall('new-submission', ['new-submission', '--request-id', 'over-source-attempt-limit']);
     await writeFile(submission, original.stdout);
     const run = cliCall('cli-run-attempt-limit', ['run', '--format', 'aql-json', '--json', '--program-file', basename(program),
-      '--submission-ref-file', basename(submission), '--operation-attempt-id', 'source-attempt-limit'], allowed ? 0 : 1);
-    if (allowed) assert.equal(JSON.parse(run.stdout).status, 'succeeded');
-    else assert.match(run.stderr, /LocalSourceCaptureCapacityUnavailable/u);
+      '--submission-ref-file', basename(submission), '--operation-attempt-id', 'source-attempt-limit']);
+    assert.equal(JSON.parse(run.stdout).status, 'succeeded');
     const lookup = cliCall('lookup-submission', ['lookup-submission', '--submission-ref-file', basename(submission)]);
     assert.notEqual(lookup.pid, run.pid);
     const observed = JSON.parse(lookup.stdout);
-    assert.equal(observed.phase, allowed ? 'ready' : 'preparation_failed');
-    if (allowed) assert.match(observed.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
-    else {
-      assert.deepEqual(observed.problem, {code: 'ClientProgramUnsupported', classification: 'implementation_limit'});
-      assert.equal(observed.ref, undefined);
-    }
+    assert.equal(observed.phase, 'ready');
+    assert.match(observed.ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
   }
   if (allowed) {
     inspectCommittedSourceRun(journal);
@@ -701,6 +703,43 @@ async function checkRepeatedAcquisitions(producer: 'sdk' | 'cli', attempts: 1 | 
   } finally { database.close(); }
 }
 
+async function checkCliSourceRefusal(installed: Awaited<ReturnType<typeof fixture>>, requestId: string,
+  problem: {code: string; classification: string}) {
+  const {root, sourceDirectory, program, runtime} = installed;
+  const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
+  const local = (label: string, args: string[], status = 0) => child([cli, '--mode', 'local', '--config-root',
+    sourceDirectory, '--config-file', 'config.json', ...args], root, {...env, PATH: ''}, label, status);
+  const original = local('new-submission', ['new-submission', '--request-id', requestId]);
+  const submission = join(sourceDirectory, 'cli-refusal.json');
+  await writeFile(submission, original.stdout);
+  const selector = ['--submission-ref-file', basename(submission)];
+  const submit = (attempt: string) => local(attempt, ['run', '--format', 'aql-json', '--json',
+    '--program-file', basename(program), ...selector, '--operation-attempt-id', attempt], 1);
+  const first = submit('source-attempt-limit');
+  const replay = submit('source-attempt-repeat');
+  assert.notEqual(replay.pid, first.pid);
+  for (const run of [first, replay]) assert.equal(run.stderr.trim(), 'actql-native-client: ' + problem.code);
+  const lookup = local('lookup-submission', ['lookup-submission', ...selector]);
+  assert.notEqual(lookup.pid, first.pid);
+  assert.notEqual(lookup.pid, replay.pid);
+  const saved = JSON.parse(lookup.stdout);
+  assert.equal(saved.phase, 'preparation_failed');
+  assert.deepEqual(saved.submissionRef, JSON.parse(original.stdout));
+  assert.deepEqual(saved.problem, problem);
+  assert.equal(saved.ref, undefined);
+  const sdk = child(['--input-type=module', '-e', sdkOperation, root, 'lookup-refusal', program, '', submission],
+    consumer, env, 'sdk-lookup-refusal');
+  const remote = httpsSourceCaller(installed, env)('lookup-refusal');
+  for (const response of [sdk, remote]) {
+    const observed = JSON.parse(response.stdout);
+    assert.equal(observed.kind, saved.phase);
+    assert.deepEqual(observed.submissionRef, saved.submissionRef);
+    assert.equal(observed.intentCid, saved.intentCid);
+    assert.deepEqual(observed.problem, saved.problem);
+    assert.equal(observed.admission, undefined);
+  }
+}
+
 async function checkSourceAcquisitionRefusals() {
   const cases = [
     ['denied', 'ACTQL_E_ACCOUNT_DENIED', 'operation_failed'],
@@ -708,7 +747,8 @@ async function checkSourceAcquisitionRefusals() {
     ['unsupported', 'ClientProgramUnsupported', 'implementation_limit'],
   ] as const;
   for (const [fault, code, classification] of cases) {
-    const {root, sourceDirectory, names, program, runtime} = await fixture(`source-acquisition-${fault}`);
+    const installed = await fixture(`source-acquisition-${fault}`, {https: fault === 'unsupported'});
+    const {root, sourceDirectory, names, program, runtime} = installed;
     if (fault === 'denied') {
       const accountPath = join(sourceDirectory, 'account.json');
       const account = JSON.parse(await readFile(accountPath, 'utf8'));
@@ -747,6 +787,7 @@ async function checkSourceAcquisitionRefusals() {
     `source-acquisition-${fault}-${action}`);
     const first = call('refuse');
     assert.notEqual(call('lookup-failed').pid, first.pid);
+    if (fault === 'unsupported') await checkCliSourceRefusal(installed, 'unsupported-source', {code, classification});
   }
 }
 
@@ -1003,6 +1044,11 @@ try {
       }
       assert.deepEqual(starts, []);
     }
+  } else if (operation === 'lookup-refusal') {
+    client = await connect(connection);
+    const submission = JSON.parse(await readFile(join(sourceDirectory, 'cli-refusal.json'), 'utf8'));
+    console.log(JSON.stringify(await client.lookupSubmission(submission)));
+    assert.deepEqual(starts, []);
   } else if (operation === 'explain-source') {
     client = await connect(connection);
     const program = JSON.parse(await readFile(input, 'utf8'));
@@ -1237,18 +1283,22 @@ try {
 async function prepareHttpsSourceFixture(name: string, preferBroadForSecond = false) {
   const installed = await fixture(name, {https: true, cancellation: true, residentQueryAlias: true,
     preferBroadForSecond});
-  const {root, sourceDirectory, names, program, runtime, journal} = installed;
+  const {root, sourceDirectory, runtime} = installed;
   const env = {...process.env, HOME: join(root, 'home'), ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
     'adopt', '--json'], root, env, 'https-adopt');
+  return {...installed, env, remote: httpsSourceCaller(installed, env)};
+}
+
+function httpsSourceCaller(installed: Awaited<ReturnType<typeof fixture>>, env: NodeJS.ProcessEnv) {
+  const {root, sourceDirectory, names, program, journal} = installed;
   execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
     '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=IP:127.0.0.1'], {cwd: sourceDirectory, stdio: 'ignore', timeout: 15000});
-  const remote = (phase: string, databases?: Record<string, string>) =>
+  return (phase: string, databases?: Record<string, string>) =>
     child(['--input-type=module', '-e', remoteOperation, root, sourceDirectory, phase, program,
       JSON.stringify(names), journal, ...(databases === undefined ? [] : [JSON.stringify(databases)])],
     consumer, env, 'https-' + phase);
-  return {...installed, env, remote};
 }
 
 async function checkHttpsSourceReplay() {

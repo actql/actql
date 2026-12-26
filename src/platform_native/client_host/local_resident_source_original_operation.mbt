@@ -440,7 +440,7 @@ fn native_local_source_installation_problem(
 ) -> (String, String)? {
   match issue {
     AttemptLimit | HoldingLimit | RetentionLimit | ExecutionLimit =>
-      Some(("ClientProgramUnsupported", "implementation_limit"))
+      Some(("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"))
     _ => None
   }
 }

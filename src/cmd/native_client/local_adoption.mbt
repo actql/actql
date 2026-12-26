@@ -590,7 +590,10 @@ fn local_submission_lookup_reply(
             .unwrap_or_else(() => stop("LocalSubmissionAcceptanceUnknown"))
         }
         AwaitingAdmission => fields.set("phase", Json::string("preparing"))
-        PreparationRefused(code, classification) => {
+        PreparationRefused(stored, category) => {
+          let (code, classification) = @run_host.client_submission_problem_view(
+            stored, category,
+          )
           fields.set(
             "phase",
             Json::string(

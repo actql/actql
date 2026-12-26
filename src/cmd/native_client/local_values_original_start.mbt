@@ -34,10 +34,12 @@ fn local_compiled_run_failure(
       ClientStop("LocalSerializationExecutionUnavailable")
     ResultPolicyUnavailable => ClientStop("LocalValuesResultPolicyNotAdmitted")
     DefinitionUnavailable => ClientStop("LocalRunDefinitionNotReady")
-    SourceInstallationCapacity(_)
-    | SourcePreparationRefused((_, "implementation_limit")) =>
+    SourceInstallationCapacity(_) =>
       ClientStop("LocalSourceCaptureCapacityUnavailable")
-    SourcePreparationRefused((code, _)) => ClientStop(code)
+    SourcePreparationRefused((code, classification)) =>
+      ClientStop(
+        @run_host.client_submission_problem_view(code, classification).0,
+      )
     SourceRefusalAuthority => ClientStop("LocalSubmissionAuthorizationDenied")
     SourceRefusalWrite(issue) => {
       local_report_submission_failure(issue)

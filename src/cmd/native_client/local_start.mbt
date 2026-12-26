@@ -214,14 +214,15 @@ async fn local_submission_start(
       Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
       Ok(ExistingRun(_, retained, None)) => return observe_retained(retained)
       Ok(RefusedPreparation(record, _)) => {
-        if business.model_compilation is Err((issue, code)) &&
-          @local_host.native_local_submission_record_phase(record)
-          is PreparationRefused(saved, _) &&
-          saved == code {
-          business.original.retain_primary(CommandBusinessModelHttp(issue))
-          stop(saved)
+        guard @local_host.native_local_submission_record_phase(record)
+          is PreparationRefused(code, classification) else {
+          stop("LocalSubmissionAcceptanceUnknown")
         }
-        stop(local_preparation_refusal_message(record))
+        if business.model_compilation is Err((issue, original)) &&
+          original == code {
+          business.original.retain_primary(CommandBusinessModelHttp(issue))
+        }
+        stop(@run_host.client_submission_problem_view(code, classification).0)
       }
       Ok(ExistingName(NamedSubmission(_, record))) =>
         match @local_host.native_local_submission_record_phase(record) {
@@ -231,8 +232,10 @@ async fn local_submission_start(
             return observe_retained(
               @local_host.native_client_submitted_intent_reference(record),
             )
-          PreparationRefused(_, _) =>
-            stop(local_preparation_refusal_message(record))
+          PreparationRefused(code, classification) =>
+            stop(
+              @run_host.client_submission_problem_view(code, classification).0,
+            )
           AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
         }
       Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnknown")
@@ -369,17 +372,4 @@ async fn local_submission_start(
       stop(local_run_submission_failure(selection, message, publication~))
     }
   }
-}
-
-///|
-fn local_preparation_refusal_message(
-  record : @local_host.NativeClientSubmittedIntentRecord,
-) -> String {
-  let normalization : @local_host.NativeLocalEffectCompilationIssue = NormalizationProfileNotInstalled
-  guard @local_host.native_local_submission_record_phase(record)
-    is PreparationRefused(code, classification) &&
-    normalization.submission_refusal() == Some((code, classification)) else {
-    return "LocalSubmissionPreparationFailed"
-  }
-  code
 }

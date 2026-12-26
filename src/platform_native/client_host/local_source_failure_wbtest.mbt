@@ -259,3 +259,27 @@ test "Mock File acquisition preserves the CLI refusal without exposing the origi
   let unrelated : NativeClientSourceWorkIssue = AuthorizationDenied
   assert_true(unrelated.file_read_failure() is None)
 }
+
+///|
+test "Source installation limits and unsupported programs retain distinct preparation codes" {
+  let unsupported = NativeLocalEffectCompilationIssue::NormalizationProfileNotInstalled
+  let (code, classification) = unsupported.submission_refusal().unwrap()
+  assert_eq(
+    @host.client_submission_problem_view(code, classification),
+    ("ClientProgramUnsupported", "implementation_limit"),
+  )
+  for
+    issue in [
+      @resources.AttemptLimit,
+      HoldingLimit,
+      RetentionLimit,
+      ExecutionLimit,
+    ] {
+    let (code, classification) = native_local_source_installation_problem(issue).unwrap()
+    assert_eq(
+      @host.client_submission_problem_view(code, classification),
+      ("ACTQL_E_EXECUTION_LIMIT", "implementation_limit"),
+    )
+  }
+  assert_true(native_local_source_installation_problem(ForeignOwner) is None)
+}
