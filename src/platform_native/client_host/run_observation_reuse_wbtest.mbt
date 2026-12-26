@@ -52,8 +52,22 @@ fn run_observation_reuse_fixture(
 
 ///|
 test "returned Source uses the recorded cancellation after the original start" {
-  let name = "placed-returned-source-cancellation"
-  let (database, journal, request, _, compiled, _, reference) = run_observation_reuse_fixture(
+  verify_original_cancelled_return(false)
+}
+
+///|
+test "Values finalization keeps the original failure through cancellation and physical return" {
+  verify_original_cancelled_return(true)
+}
+
+///|
+fn verify_original_cancelled_return(fail_values : Bool) -> Unit raise {
+  let name = if fail_values {
+    "values-cancel-during-return"
+  } else {
+    "placed-returned-source-cancellation"
+  }
+  let (database, journal, request, prepared, compiled, _, reference) = run_observation_reuse_fixture(
     name,
   )
   journal.operation_active = false
@@ -81,19 +95,14 @@ test "returned Source uses the recorded cancellation after the original start" {
   assert_true(observe("foreign-store") is Err(CustodyLost))
   let other = epoch_test_database(name)
   let cancelling = open_native_client_run_journal(other, 8).unwrap()
-  cancelling.accept_fixture_cancellation(
-    cancelling.retained(request).unwrap().unwrap(),
-  )
-  assert_true(observe(binding) is Ok(Cancelled))
-  assert_true(
-    start.require_current(journal, request, () => true)
-    is Err(NeedsOriginalReconciliation),
-  )
-  assert_true(
-    journal.retained_submission(reference).unwrap().unwrap().run_state_original
-    is None,
-  )
-  let saved = journal
+  let cancel = () => {
+    cancelling.accept_fixture_cancellation(
+      cancelling.retained(request).unwrap().unwrap(),
+    )
+  }
+  let returned = Ref(false)
+  let save_stop = () => {
+    journal
     .transaction_with_reads(
       () => {
         let (submitted, run) = journal
@@ -106,39 +115,143 @@ test "returned Source uses the recorded cancellation after the original start" {
         journal
         .confirmed_save_cancellation(run, "namespace-a", operations.reads)
         .unwrap()
-        let wire = @host.prepare_client_save_cancellation_observation(
+        guard @host.prepare_client_save_cancellation_observation(
             {
-              cancellation_requested: true,
+              cancellation_requested: run.cancellation_requested(),
               model_fence_required: false,
               model_fenced: false,
               unresolved_model_calls: false,
               unresolved_effects: false,
               reconciliation_required: false,
               publication_committed: false,
-              physical_stop_confirmed: true,
-              cleanup_confirmed: true,
+              physical_stop_confirmed: returned.val,
+              cleanup_confirmed: returned.val,
               revision_unchanged: true,
             },
             run.definition,
             "2026-12-20T09:00:00.000Z",
             @host.client_compiled_run_result_names(compiled),
-          )
-          .unwrap()
-          .unwrap()
-        journal.retain_run_state_locked(
+          ).unwrap()
+          is Some(wire) else {
+          return Ok(None)
+        }
+        journal
+        .retain_run_state_locked(
           submitted,
           run,
           wire,
           None,
           () => true,
           operations~,
-          control=run.work_control(true),
+          control=run.work_control(returned.val),
           returned_source_credentials=[],
         )
+        .map(state => Some(state))
       },
       reads=Some(operations.reads),
     )
     .unwrap()
+  }
+  if fail_values {
+    let assets = @host.client_local_product_assets()
+    let installed = native_values_work_test_installed_contracts()
+    let requirements = @local.prepare_source_free_local_requirements(
+      prepared,
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+    let ledger = @resources.create_ledger(requirements.maximum_limits()).unwrap()
+    let setup = @local.open_source_free_local_retained_host_on_ledger(
+      prepared,
+      ledger,
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      requirements=Some(requirements),
+    ).unwrap()
+    // Exhaust real finalization after one slice. Hold its original cleanup
+    // across the second connection's accepted cancellation.
+    let ready = Ref(false)
+    let original = @local.execute_source_free_local_tasks_guarded(
+      setup,
+      1,
+      1,
+      () => start.require_current(journal, request, () => true) is Ok(_),
+      cleanup_ready=Some(() => ready.val),
+    ).unwrap_err()
+    let failure = local_values_work_failure(
+      Execution(@local.local_values_execution_failure_issue(original)),
+      cleanup=() => {
+        @local.retry_local_values_execution_failure_cleanup(original)
+      },
+      task=@local.local_values_execution_failure_task(original),
+    )
+    let resident = NativeLocalResidentSourceRun::new()
+    let file = NativeLocalFileRun::new()
+    let close = () => {
+      close_original_local_run_work(
+        resident,
+        file,
+        None,
+        Some(failure),
+        () => (),
+        () => (),
+        () => Ok(()),
+        _ => {
+          returned.val = true
+          Ok(())
+        },
+        (),
+      )
+    }
+    assert_true(failure.issue is Execution(FinalizationLimit))
+    assert_true(close() is Err(_))
+    let pending = @resources.ledger_usage(ledger)
+    assert_eq(pending.attempts, 1)
+    assert_true(@resources.ledger_usage_has_pending_resources(pending))
+    cancel()
+    assert_true(close() is Err(_))
+    assert_false(returned.val)
+    assert_true(save_stop() is None)
+    assert_true(@local.local_values_execution_failure_cleanup_pending(original))
+    assert_eq(@resources.ledger_usage(ledger), pending)
+    assert_true(
+      journal.retained_submission(reference).unwrap().unwrap().run_state_original
+      is None,
+    )
+    ready.val = true
+    close().unwrap()
+    assert_true(returned.val)
+    assert_false(
+      @local.local_values_execution_failure_cleanup_pending(original),
+    )
+    assert_true(failure.issue is Execution(FinalizationLimit))
+    let released = @resources.ledger_usage(ledger)
+    assert_eq(released.attempts, pending.attempts)
+    assert_false(@resources.ledger_usage_has_pending_resources(released))
+  } else {
+    cancel()
+    returned.val = true
+  }
+  assert_true(observe(binding) is Ok(Cancelled))
+  assert_true(
+    start.require_current(journal, request, () => true)
+    is Err(NeedsOriginalReconciliation),
+  )
+  assert_true(
+    journal.retained_submission(reference).unwrap().unwrap().run_state_original
+    is None,
+  )
+  let saved = save_stop().unwrap()
+  assert_true(saved.cancellation_requested())
+  assert_false(saved.has_published_manifest())
+  assert_true(
+    saved.owner_observation()
+    is Some({ status: Cancelled, physical_stop_confirmed: true, .. }),
+  )
   assert_true(saved.is_unpublished_terminal())
   assert_true(observe(binding) is Ok(AlreadyTerminal))
   let other_reads = standalone_journal_access(other).reads
@@ -156,6 +269,7 @@ test "returned Source uses the recorded cancellation after the original start" {
     .unwrap()
   let restored = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
   assert_eq(restored.wire(), saved.wire())
+  assert_false(journal.claim_physical_start(request, true).unwrap())
   other.close_checked().unwrap()
   database.close_checked().unwrap()
 }
