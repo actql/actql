@@ -60,7 +60,7 @@ if (!unionBudgetOnly && ciPart !== 'native' && portableExtras) console.log(run(p
   'scripts/public-query-profiles.test.mjs', 'scripts/packed-query-transports.test.mjs',
   'scripts/graph-argument-check.test.mjs', 'scripts/graph-argument-origin-literals.test.mjs'],
   repository).trimEnd());
-const packages = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
+const packages = ['client-wire', 'sdk', 'local-node', 'node'];
 for (const name of packages) {
   await packedClientPackage({repository, name, destination: root,
     pack: () => run('npm', ['pack', '--pack-destination', root, '--json'],

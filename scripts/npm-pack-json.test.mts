@@ -46,7 +46,7 @@ test('pack JSON parses only the complete value without recovering diagnostic suf
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'normal-pack-json-adapter-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  const names = ['client-wire', 'sdk', 'node', 'run-host-core', 'local-node'];
+  const names = ['client-wire', 'sdk', 'node', 'local-node'];
   const calls: {command: string; args: readonly string[]; cwd: string}[] = [], authored = names.map(name => {
     const filename = `${name}-1.2.3.tgz`, bytes = Buffer.from(`authored archive DATA: ${name}\n`);
     writeFileSync(join(root, filename), bytes);

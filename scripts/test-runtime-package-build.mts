@@ -11,10 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, ['--test', 'scripts/build-runtime-packages.test.mjs'],
   {cwd: root, stdio: 'inherit'});
 const expected: Record<string, readonly string[]> = {
-  'run-host-core': ['dist/client_values_host_abi.js',
-    'dist/checkpoint_runtime_node.js'],
-  'coordinator-core': ['dist/remote_coordinator_abi.js'],
-  'transfer-core': ['dist/remote_transfer_abi.js'],
+  sdk: ['internal/client-observation.generated.mjs'],
   'local-node': localNodePackageInputs(root).runtimeFiles
     .map(path => `_build/js/release/build/${path}`),
 };
@@ -42,4 +39,4 @@ if (shared === undefined) {
 } else {
   await packClientPackages({repository: root, destination, names: [...Object.keys(expected), 'client-wire'], pack});
 }
-console.log('All four runtime packages build and pack without prebuilt bundles.');
+console.log('Local Node and SDK build and pack without prebuilt bundles.');

@@ -12,7 +12,6 @@ original same-source producer artifacts and normal npm lifecycle installation:
 ```sh
 npm install ./actql-client-wire-0.0.0-development.tgz \
   ./actql-sdk-0.0.0-development.tgz \
-  ./actql-run-host-core-0.0.0-development.tgz \
   ./actql-local-node-0.0.0-development.tgz \
   ./actql-node-0.0.0-development.tgz \
   ./actql-provider-ai-sdk-0.0.0-development.tgz

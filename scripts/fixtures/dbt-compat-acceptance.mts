@@ -47,7 +47,7 @@ const [casesPath, compiledPath, resultsPath] = process.argv.slice(2);
 const specification: Specification = JSON.parse(await readFile(casesPath!, 'utf8'));
 // {case name: compiled SQL text exactly as dbt wrote it}
 const compiled: Record<string, string> = JSON.parse(await readFile(compiledPath!, 'utf8'));
-const installed = await Promise.all(['client-wire', 'sdk', 'run-host-core',
+const installed = await Promise.all(['client-wire', 'sdk',
   'local-node', 'node'].map(name => packageIdentity(
   resolve('node_modules', '@actql', name))));
 const module = relative(process.cwd(), fileURLToPath(

@@ -305,8 +305,6 @@
   "packages/provider-http/entry.typecheck.mts": 2,
   "packages/provider-http/original-materials.test.mts": 1,
   "packages/python-local-runtime/native/crypto-component/source.json": 1,
-  "packages/run-host-core/fixtures/completion-free-effect.environment.json": 1,
-  "packages/run-host-core/fixtures/completion-free-update-source.environment.json": 1,
   "src/benchmark_obligations/comparison.mbt": 13,
   "src/benchmark_obligations/moon.pkg": 2,
   "src/benchmark_obligations/stream.mbt": 21,

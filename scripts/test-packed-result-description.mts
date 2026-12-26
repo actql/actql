@@ -20,7 +20,7 @@ await withPackedQueryEvidence({revision: revision.stdout.trim(),
 async ({root, directory, run, recordTarball}) => {
   console.log(`Result description evidence: ${directory}`);
   const env = {...process.env, npm_config_cache: packedNpmCache(root)};
-  const packages = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
+  const packages = ['client-wire', 'sdk', 'local-node', 'node'];
   for (const name of packages) {
     await packedClientPackage({repository, name, destination: root,
       pack: () => run('npm', ['pack', '--pack-destination', root, '--json'], {

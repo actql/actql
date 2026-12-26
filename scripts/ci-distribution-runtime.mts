@@ -8,7 +8,7 @@ import {linkedRuntimeFile, runtimePackageInputs} from './runtime-package-inputs.
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const packages = ['local-node', 'run-host-core', 'sdk'] as const;
+const packages = ['local-node', 'sdk'] as const;
 
 function distributionInputs() {
   const inventory = runtimePackageInputs(repository);

@@ -14,7 +14,7 @@ import type {ExternalLocalNodePackageInputs} from './local-node-package-inputs.m
 import type {checkInterfaceOwners} from './check-interface-owners.mjs';
 
 type PackageInputs = ReturnType<typeof runtimePackageInputs>;
-type RuntimePackage = PackageInputs[keyof PackageInputs] & {args?: readonly string[]};
+type RuntimePackage = PackageInputs[keyof PackageInputs];
 type InterfaceOptions = NonNullable<Parameters<typeof checkInterfaceOwners>[1]>;
 type RuntimeOptions = {jobs?: number; preparedLinkDigest?: string;
   checkInterfaces?: (root: string, options: InterfaceOptions) => unknown | PromiseLike<unknown>};
@@ -133,7 +133,7 @@ if (preparedLinkDigest !== undefined) {
 }
 for (const item of entries) {
   const linked = item.script === sdkRuntimePackage.script ? sdkSource : undefined;
-  execFileSync(process.execPath, [`scripts/${item.script}.mjs`, ...(linked ? ['--stage', linked] : item.args ?? [])],
+  execFileSync(process.execPath, [`scripts/${item.script}.mjs`, ...(linked ? ['--stage', linked] : [])],
     {cwd: root, stdio: 'inherit'});
   // Tracked wrapper copies still have to match their source; preparation must
   // not repair them silently and hide a source/wrapper mismatch from CI.

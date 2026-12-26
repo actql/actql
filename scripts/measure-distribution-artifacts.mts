@@ -21,7 +21,7 @@ type DistributionPackOptions = {repository: string; destination: string; run: Pa
 // Shared normal-prepack adapter. npm owns package versions and filenames.
 export async function packDistributionPackages({repository, destination, run}: DistributionPackOptions) {
   const packages = [];
-  for (const name of ['client-wire', 'sdk', 'node', 'run-host-core', 'local-node']) {
+  for (const name of ['client-wire', 'sdk', 'node', 'local-node']) {
     const result = await run('npm', normalNpmPackJsonArgs(['pack', '--pack-destination', destination, '--json']),
       join(repository, 'packages', name));
     const report = parseNpmPackJson(result.stdout);
@@ -98,42 +98,6 @@ const profiles: Record<string, {
   two_runs_one_session?: ReturnType<typeof measureLocal>;
 }> = {};
 
-// The Run Host compiler is a separate package. Measure its actual import and
-// checked Values compilation without pulling it into the remote SDK.
-const hostInstallation = join(root, 'install-run-host-core');
-await mkdir(hostInstallation);
-await writeFile(join(hostInstallation, 'package.json'),
-  '{"private":true,"type":"module"}\n');
-run('npm', ['install', '--offline', '--ignore-scripts', '--no-save',
-  tarballs['run-host-core'].path], hostInstallation);
-await writeFile(join(hostInstallation, 'values.environment.json'),
-  await readFile(join(repository, 'packages/sdk/fixtures',
-    'values.environment.json')));
-await writeFile(join(hostInstallation, 'values.json'),
-  await readFile(join(repository, 'packages/sdk/fixtures', 'values.json')));
-await writeFile(join(hostInstallation, 'host-probe.mjs'), `
-import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-globalThis.fetch = async () => { throw new Error('NetworkOnHostImport'); };
-const {admitEnvironment, prepare, compileValues,
-  privateCompilationWires} = await import('@actql/run-host-core');
-const body = readFileSync('values.environment.json', 'utf8').trimEnd();
-const environment = admitEnvironment(body,
-  JSON.parse(body).evidence_bundle_cid, {rela: true});
-const prepared = prepare(readFileSync('values.json', 'utf8'), 'json',
-  environment);
-const plan = JSON.parse(privateCompilationWires(
-  compileValues(prepared)).executablePlan);
-assert.equal(plan.version, 'actql-executable-plan/0.1');
-`);
-profiles.run_host_core = {
-  installed_packages: ['run-host-core'],
-  installed_bytes: await bytesUnder(join(hostInstallation, 'node_modules')),
-  scope: 'fresh process import, checked Values compilation and exit',
-  samples: Array.from({length: repetitions}, () =>
-    measure(process.execPath, ['host-probe.mjs'], hostInstallation)),
-};
-
 const probe = `
 import assert from 'node:assert/strict';
 const packageName = process.argv[2];
@@ -164,7 +128,7 @@ for (const name of ['sdk', 'node']) {
   const install = name === 'sdk'
     ? [tarballs['client-wire'].path, tarballs.sdk.path]
     : [tarballs['client-wire'].path, tarballs.sdk.path,
-      tarballs['run-host-core'].path, tarballs['local-node'].path,
+      tarballs['local-node'].path,
       tarballs.node.path];
   run('npm', ['install', ...(name === 'sdk' ? ['--offline'] : []),
     '--ignore-scripts', '--no-save',
@@ -173,7 +137,7 @@ for (const name of ['sdk', 'node']) {
     '@actql'))).sort();
   assert.deepEqual(installed, name === 'sdk'
     ? ['client-wire', 'sdk'] :
-      ['client-wire', 'local-node', 'node', 'run-host-core', 'sdk']);
+      ['client-wire', 'local-node', 'node', 'sdk']);
   await writeFile(join(installation, 'probe.mjs'), probe);
   const packageName = name === 'sdk' ? '@actql/sdk' : '@actql/node';
   profiles[name] = {installed_packages: installed,

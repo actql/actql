@@ -42,14 +42,6 @@ untyped installation, projection and context implementation helpers are no
 longer exported from that public entry. The canonical Host implementation keeps
 those helpers and the same nominal connection identity.
 
-`@actql/run-host-core/result-access` retains all five typed service functions:
-`installResultAccessAuthority`, `installResultAccessService`,
-`deliverAuthorizedResult`, `inspectAuthorizedDeliveryAttempt`, and
-`describeAuthorizedResult`. The previously exposed, untyped `ResultAccessError`
-constructor is no longer a public import. Existing failures retain their original
-class, code, cause and cleanup behavior. Use the typed service entry points;
-these public import changes do not replace current authorization or cleanup.
-
 `@actql/node` includes this package in its standard installation. Embedded
 `connect({mode: 'local', owner: 'local'})` lazily loads the checked MoonBit
 compiler and runtime, and the built-in Local Host adapters.
@@ -134,9 +126,7 @@ and ledger govern approval, unknown outcomes and cleanup. See the
 [installation and recovery evidence](https://github.com/actql/actql/blob/main/docs/reviews/current-product-status.md#source-and-effect-installation).
 
 Preparation, compilation, and Run evidence issuance retain the same checked
-owner in the installed runtime. Local does not load a second Run Host Core
-runtime or recompile the Program to compare CIDs. The separately distributed
-`@actql/run-host-core` keeps its standalone API and private handle custody.
+owner in the installed runtime. The SDK uses that runtime for Result access and delivery.
 
 Ordinary materializing Local uses finite initial Request/Run memory ceilings
 of 512 MiB retained and 512 MiB execution by default. The adopted Run selects both with

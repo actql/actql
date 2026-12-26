@@ -134,7 +134,7 @@ async function selectedBlobs(t: TestContext) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-rest-tar-preflight-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const packages = [];
-  for (const name of ['@actql/client-wire', '@actql/local-node', '@actql/node', '@actql/run-host-core', '@actql/sdk']) {
+  for (const name of ['@actql/client-wire', '@actql/local-node', '@actql/node', '@actql/sdk']) {
     // These are digest fixture bytes, not archives or product software.
     const bytes = Buffer.from('independent digest fixture: ' + name);
     const file = name.slice(7) + '.tgz';
@@ -151,7 +151,7 @@ async function qualifiedArchiveOffer(t: TestContext) {
   t.after(() => rm(root, {recursive: true, force: true}));
   const artifacts = join(root, 'artifacts');await mkdir(artifacts);
   const source = 'a'.repeat(40), tree = 'b'.repeat(40), tarballs = [], expected = [];
-  for (const name of ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node']) {
+  for (const name of ['client-wire', 'sdk', 'local-node', 'node']) {
     const stage = join(root, name), directory = join(stage, 'package');
     await mkdir(directory, {recursive: true});
     const contents = {'index.mjs': 'throw new Error("Synthetic package exports must not execute");\n',

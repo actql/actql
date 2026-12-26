@@ -237,92 +237,12 @@
       "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-publication-payload-record/0.3",
-      "contextSha256": "067e243aacbd2a88f7199af341ea3baf2f5540f0276ed2336fae34b84b88e4f8",
-      "line": 14976,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-publication-payload-record/0.2",
-      "contextSha256": "e6433edbfaf32b94f0a9aed22efd6c9ab4bde7d54484a99d744042c2f46f9d73",
-      "line": 15285,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-publication-payload-record/0.3",
-      "contextSha256": "62c7e4a960eddbeb347bd7aa44e800bf2edf9e4117f88674658cc64cf5b96506",
-      "line": 15641,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-publication-payload-record/0.2",
-      "contextSha256": "5b5095b3475f60e5ad25901724843d267510ed9d1dbcd207d3663a09b3f093e4",
-      "line": 15641,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-remote-managed-output-subject/0.2",
-      "contextSha256": "4c3b0016c1a71cc9193b4c37671d9b280812ffbc3566b6336df4e27f7bf6e091",
-      "line": 19764,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "4df3fe8df1d865715b66f6246c578a1271bac8ffac3777be6c9a49739d6718ff",
-      "line": 20193,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-remote-managed-output-subject/0.2",
-      "contextSha256": "b5d2b0df5186002b804600803dcfce3707a9a8a262788e488a5de6e2babfef60",
-      "line": 21328,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "e00ef3811a251f9fa5283d2d171ac29077f117657268b6994da641b7c527b193",
-      "line": 22166,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/coordinator-core/dist/remote_coordinator_abi.js",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "799ff987ef12d1d5cf9017a491c63944c09f2ba14672b1fc099216d8c29534e2",
-      "line": 23028,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
       "path": "adapters/host-common/remote-payload.test.mts",
       "token": "actql-publication-payload-record/0.3",
       "contextSha256": "161306380d814d1d79bd81b2869c7311ce9f4e00a55333d8a98f2149e7702f1f",
       "line": 81,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "packages/run-host-core/dist/client_values_host_abi.js",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "d0c79fa1a9e09b4ff98b8131875f6d3d1f4578dc7c52af22745bb2237293caf5",
-      "line": 6,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
     },
     {
       "path": "portability/corpus/execution-account-config.json",

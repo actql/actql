@@ -797,7 +797,7 @@ test('summary keeps all samples/range and withholds small-sample formal p95', ()
 });
 test('normal pack adapter uses actual JSON filenames/versions, not a development filename', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-pack-unit-'));
-  const names = ['client-wire', 'sdk', 'node', 'run-host-core', 'local-node']; let calls = 0;
+  const names = ['client-wire', 'sdk', 'node', 'local-node']; let calls = 0;
   const packages = await packDistributionPackages({repository: root, destination: root,
     run: async (cmd, args, cwd) => {
       const name = names[calls++], file = `actual-${name}-1.2.3.tgz`;
@@ -866,7 +866,7 @@ test('Health package install passes the prefetched cache through the Quick comma
   t.after(() => rm(scratch, {recursive: true, force: true}));
   const source = {sha: 'a'.repeat(40), dirty: false};
   const retained = join(scratch, 'ordinary-operation-packages.json');
-  const packages = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'].map(name => ({
+  const packages = ['client-wire', 'sdk', 'local-node', 'node'].map(name => ({
     name: '@actql/' + name, file: name + '.tgz'}));
   await writeFile(retained, JSON.stringify({sourceSha: source.sha, packages}));
   const before = process.env.ACTQL_TEST_NPM_CACHE;

@@ -12,7 +12,7 @@ import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runti
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {prepareCopiedTypeScript} from './copied-typescript-preparation.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
-import {acquireRunHostClientPackages, checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
+import {packedClientPackage, checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stagePreparedMoonCache} from './fixtures/prepared-moon-dependencies.mjs';
@@ -43,7 +43,7 @@ const nativeMembers = [artifact.localRuntime.path,
   ...[...runtime.libraries, ...runtime.assets, ...runtime.licenses].map(member => member.path)];
 const nativePackageFiles = ['artifact.json', ...nativeMembers].map(member => join(nativePackageRuntime, member));
 
-const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
+const names = ['client-wire', 'sdk', 'local-node', 'node'];
 const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex-scratch'),
   prefix: 'packed-installed-connectors-', label: 'fresh packed installed Connectors'});
 const producer = join(scratch.path, 'producer'), application = join(scratch.path, 'application');
@@ -91,7 +91,7 @@ await prepareCopiedTypeScript({source: repository, root: producer, environment,
 // Prepack still checks interfaces and builds and verifies the packaged assets.
 if (process.env.GITHUB_SHA === source.revision) {
   const runtime = runtimePackageInputs(repository);
-  const owners = [...runtime.sdk.sources, ...runtime['run-host-core'].sources, ...runtime['local-node'].sources];
+  const owners = [...runtime.sdk.sources, ...runtime['local-node'].sources];
   const digest = copyPreparedRuntimeLinks(repository, producer, owners);
   if (digest !== undefined) environment.ACTQL_PREPACK_LINK_DIGEST = digest;
 }
@@ -109,13 +109,11 @@ const inputs = localNodePackageInputs(producer);
 const packs = [];
 // The dependency cohort already ran normal prepack on the same commit.
 // The connector-bearing Local Node package still packs from the copied source.
-await acquireRunHostClientPackages({repository, destination: artifacts, run:
-  (command, args, cwd) => run(command, normalNpmPackJsonArgs(args),
-    join(producer, 'packages', basename(cwd)), 180000)});
-for (const name of ['client-wire', 'run-host-core']) {
-  const path = join(artifacts, `actql-${name}-0.0.0-development.tgz`);
-  packs.push({name, path, sha256: createHash('sha256').update(await readFile(path)).digest('hex')});
-}
+await packedClientPackage({repository, name: 'client-wire', destination: artifacts,
+  pack: name => run('npm', normalNpmPackJsonArgs(['pack', '--json', '--pack-destination', artifacts]),
+    join(producer, 'packages', name), 180000)});
+const wire = join(artifacts, 'actql-client-wire-0.0.0-development.tgz');
+packs.push({name: 'client-wire', path: wire, sha256: createHash('sha256').update(await readFile(wire)).digest('hex')});
 for (const name of ['sdk', 'local-node', 'node']) {
   const output = parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--json', '--pack-destination', artifacts]),
     join(producer, 'packages', name), 180000)) as Record<string, PackEntry>;

@@ -30,7 +30,7 @@ function run(command: string, args: string[], cwd = root) {
   return result.stdout;
 }
 
-for (const name of ['client-wire', 'sdk', 'run-host-core', 'local-node',
+for (const name of ['client-wire', 'sdk', 'local-node',
   'node']) {
   await packedClientPackage({repository, name, destination: root,
     pack: () => run('npm', ['pack', '--pack-destination', root, '--json'],
@@ -39,10 +39,10 @@ for (const name of ['client-wire', 'sdk', 'run-host-core', 'local-node',
 await writeFile(join(root, 'package.json'),
   '{"private":true,"type":"module"}\n');
 run('npm', ['install', '--ignore-scripts', '--no-save', '--omit=optional', ...[
-  'client-wire', 'sdk', 'run-host-core', 'local-node', 'node'].map(name =>
+  'client-wire', 'sdk', 'local-node', 'node'].map(name =>
   join(root, `actql-${name}-0.0.0-development.tgz`))]);
 assert.deepEqual((await readdir(join(root, 'node_modules', '@actql'))).sort(),
-  ['client-wire', 'local-node', 'node', 'run-host-core', 'sdk']);
+  ['client-wire', 'local-node', 'node', 'sdk']);
 // The light SDK carries no runtime, DuckDB or Store code.
 const sdkFiles = (await readdir(join(root, 'node_modules/@actql/sdk'))).sort();
 assert.deepEqual(sdkFiles.filter(name => /\.(m?js|json)$/u.test(name)),

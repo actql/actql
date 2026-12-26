@@ -989,12 +989,6 @@ jobs:
       - name: Test durable Remote Site dispatch admission
         if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
         run: npm run test:remote-site-runtime
-      - name: Test packed Remote coordinator
-        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
-        run: node scripts/test-packed-coordinator-core.mjs
-      - name: Test original holder terminal facade
-        if: ${{ !cancelled() && steps.remote-site-preparation.outcome == 'success' }}
-        run: node --test packages/coordinator-core/holder-terminal.test.mjs
       - name: Build runtime packages without prebuilt bundles
         id: cold-runtime-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
@@ -1006,6 +1000,13 @@ jobs:
             adapters/host-common/sqlite-format-inspection.test.mjs \
             adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-node/in-process-result-observation.test.mjs
+      - name: Test the shared Result delivery and clock
+        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
+        run: >-
+          node --test
+          adapters/host-common/result-delivery.test.mjs
+          adapters/host-common/result-access-clock.test.mjs
+          adapters/host-common/publication-action.test.mjs
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' &&
@@ -1046,24 +1047,6 @@ jobs:
       - name: Test native retained task file ownership
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: npm run check:native-retained-task-file
-      - name: Test portable Remote Transfer owner package
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: npm run check:transfer-core
-      - name: Prepare the Run Host runtime
-        id: run-host-preparation
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node scripts/build-runtime-packages.mjs run-host-core coordinator-core
-      - name: Check Run Host types
-        if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
-        run: npm run check:run-host-types
-      - name: Test portable Run Host compilation package
-        if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
-        run: npm run test:run-host-core
-      - name: Test packed Run Host compilation package
-        if: ${{ !cancelled() && steps.run-host-preparation.outcome == 'success' }}
-        env:
-          ACTQL_PACKED_CLIENT_PACKAGES: ${{ steps.cold-runtime-preparation.outcome == 'success' && format('{0}/cold-runtime-packages', runner.temp) || '' }}
-        run: node scripts/test-packed-run-host-core.mjs
       - name: Test Local filesystem admission, Store reads and owner exclusion
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: >-
@@ -1234,7 +1217,6 @@ jobs:
             ${{ runner.temp }}/actql-client-packages/packed-client-packages.json
             ${{ runner.temp }}/actql-client-packages/actql-client-wire-0.0.0-development.tgz
             ${{ runner.temp }}/actql-client-packages/actql-sdk-0.0.0-development.tgz
-            ${{ runner.temp }}/actql-client-packages/actql-run-host-core-0.0.0-development.tgz
             ${{ runner.temp }}/actql-client-packages/actql-local-node-0.0.0-development.tgz
             ${{ runner.temp }}/actql-client-packages/actql-node-0.0.0-development.tgz
             ${{ runner.temp }}/actql-client-packages/optional-provider/packed-client-packages.json

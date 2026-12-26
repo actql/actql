@@ -269,7 +269,7 @@ export async function main(args = process.argv.slice(2)) {
     }
     const methodologyFiles = await fixtureIdentities(parsed.mode);
     report = {format: 'actql-health/0.1', id: randomUUID(), mode: parsed.mode, startedAt: new Date().toISOString(),
-      source: sourceIdentity(), environment: await environmentIdentity(parsed.options), selectedTargets: parsed.mode === 'quick' ? ['remote-sdk', 'node-local', 'run-host-core'] : ['remote-sdk', 'node-local', 'run-host-core', 'native', 'wasm'],
+      source: sourceIdentity(), environment: await environmentIdentity(parsed.options), selectedTargets: parsed.mode === 'quick' ? ['remote-sdk', 'node-local'] : ['remote-sdk', 'node-local', 'native', 'wasm'],
       methodologyFiles, methodologySha256: jsonDigest({policy, fixtureFiles: methodologyFiles}), config: policy,
       metrics: requiredQuickMetrics(), artifacts: [], errors: [], formalAcceptance: false,
       comparison: {available: false, reason: 'Comparison not yet performed'}};

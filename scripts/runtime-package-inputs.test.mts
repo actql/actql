@@ -56,8 +56,7 @@ test('ordinary runtime builder consumes the same side-effect-free input reader',
     assert(item.sources.length && item.files.length);
     for (const name of item.sources) assert(readFileSync(`src/${name}/moon.pkg`, 'utf8').length);
   }
-  assert.equal(inputs['coordinator-core'].files[0],
-    'packages/coordinator-core/dist/remote_coordinator_abi.js');
+  assert.deepEqual(Object.keys(inputs).sort(), ['local-node', 'sdk']);
 });
 
 test('Moon projection preserves typed argument roles without reading function bodies as declarations', () => {
@@ -81,19 +80,9 @@ test('actual ordinary coordinator boundary includes its production MoonBit depen
   assert(result.modules.every(value => !/_(?:test|wbtest|bbtest)\.mbt$/u.test(value.module)));
 });
 
-test('actual coordinator source graph records its generated artifact without pretending it was built', async () => {
-  const result = await sourceInterfaceClosure(process.cwd(), {distributionRoots:
-    npmInterfaceRoots(process.cwd()).filter(value => value.name === '@actql/coordinator-core')});
-  assert.equal(result.qualification, 'source-input-coverage-only');
-  assert(result.modules.some(value => value.module === 'packages/coordinator-core/index.mjs'));
-  assert(result.artifacts.some(value => value.module === 'packages/coordinator-core/dist/remote_coordinator_abi.js'));
-  assert(result.moon.packages.includes('remote_coordinator_abi'));
-  assert(result.types.some(value => value.module === 'packages/coordinator-core/index.d.mts'));
-});
-
 test('Local Host source coverage excludes internal Worker stages', async () => {
   const result = await sourceInterfaceClosure(process.cwd(), {distributionRoots:
-    npmInterfaceRoots(process.cwd()).filter(value => ['@actql/run-host-core', '@actql/local-node'].includes(value.name as string))});
+    npmInterfaceRoots(process.cwd()).filter(value => value.name === '@actql/local-node')});
   assert.equal(result.qualification, 'source-input-coverage-only');
   assert(!result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
   assert(!result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs'));

@@ -193,7 +193,7 @@ export function compatibilityReport({specification, compiled = {},
   const compileEvidenceValid = problems.length === 0;
   requiredCommand('install');
   requiredCommand('acceptance');
-  for (const name of ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node']) {
+  for (const name of ['client-wire', 'sdk', 'local-node', 'node']) {
     const expected = packages.filter(item => item.name === `@actql/${name}`);
     const actual = installed.filter(item => item.name === `@actql/${name}`);
     const packed = expected[0];

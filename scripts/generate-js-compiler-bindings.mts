@@ -6,9 +6,6 @@ import {emitInterfaceTypeScript} from './typescript-interface-emit.mjs';
 // module. These copies have one source and are not separate ABI authorities.
 export const compilerBindingTargets = Object.freeze([
   'adapters/host-common/compiler-binding.generated.mjs',
-  'packages/run-host-core/compiler-binding.generated.mjs',
-  'packages/coordinator-core/compiler-binding.generated.mjs',
-  'packages/transfer-core/compiler-binding.generated.mjs',
   'packages/provider-ai-sdk/_internal/compiler-binding.generated.mjs',
   'packages/provider-http/_internal/compiler-binding.generated.mjs',
 ]);

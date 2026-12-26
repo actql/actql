@@ -98,8 +98,6 @@ export function actionBindingOutputs(root: URL): ReadonlyMap<string, string> {
   return new Map([
     ['adapters/host-common/publication-action.mjs',publication],
     ['adapters/host-common/publication-action.d.mts',publicationTypes],
-    ['packages/run-host-core/publication-action.mjs',publication],
-    ['packages/run-host-core/publication-action.d.mts',publicationTypes],
     ['src/interface_action_probe/codes.generated.mbt',probe],
   ]);
 }

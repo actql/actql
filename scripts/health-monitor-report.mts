@@ -153,7 +153,7 @@ export function measurementProfile(mode: string, environment: Platform = {}): Me
   const size = (id: string, target: string, artifactKind: string) => ({id, target, kind: 'size', artifactKind, unit: 'bytes', required: true});
   const latency = (id: string, cold = false, target = 'node-local') => ({id, target, kind: 'latency', unit: 'ms', required: true,
     temperature: cold ? 'cold' : 'warm', requiredSamples: profilePolicy[mode]?.[cold ? 'coldSamples' : 'warmSamples']});
-  const rows: MetricDefinition[] = [...['client-wire', 'sdk', 'node', 'run-host-core', 'local-node'].map(name => size('tarball:@actql/' + name, '@actql/' + name, 'npm')),
+  const rows: MetricDefinition[] = [...['client-wire', 'sdk', 'node', 'local-node'].map(name => size('tarball:@actql/' + name, '@actql/' + name, 'npm')),
     size('installed:node-local', 'node-local', 'installed'), size('installed:remote-sdk', 'remote-sdk', 'installed'),
     size('browser-raw', 'remote-sdk', 'browser'), size('browser-gzip', 'remote-sdk', 'browser-gzip'),
     {id: 'peak-rss', target: 'node-local', kind: 'rss', unit: 'bytes', required: true}];

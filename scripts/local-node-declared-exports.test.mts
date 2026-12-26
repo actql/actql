@@ -30,7 +30,7 @@ function fixture(t: TestContext) {
     mkdirSync(join(directory, 'src'), {recursive: true});
   }
   const manifests: Record<string, PackageManifest> = {};
-  for (const name of ['local-node', 'sdk', 'client-wire', 'run-host-core']) {
+  for (const name of ['local-node', 'sdk', 'client-wire']) {
     const path = join(core, 'packages', name, 'package.json');
     const original = readFileSync(join(repository, 'packages', name, 'package.json'), 'utf8');
     const manifest = manifests[name] = JSON.parse(original) as PackageManifest;

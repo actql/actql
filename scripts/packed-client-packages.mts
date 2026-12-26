@@ -22,24 +22,9 @@ type SharedManifest = {revision?: unknown; tarballs?: Record<string, unknown>};
 type CheckoutState = {revision: string; clean: boolean};
 
 export const CLIENT_PACKAGES = Object.freeze(['client-wire', 'sdk',
-  'run-host-core', 'local-node', 'node']);
+  'local-node', 'node']);
 const MANIFEST = 'packed-client-packages.json';
 const tarball = (name: string) => `actql-${name}-0.0.0-development.tgz`;
-
-// The Run Host consumer and its refusal controls use this same acquisition
-// recipe. A verified retained package never selects the npm fallback.
-export async function acquireRunHostClientPackages({repository, destination, run}: {
-  repository: string; destination: string;
-  run?: (command: string, args: string[], cwd: string) => unknown;
-}) {
-  for (const name of ['run-host-core', 'client-wire']) {
-    await packedClientPackage({repository, name, destination,
-      pack: selected => run === undefined
-        ? packClientTarball(repository, destination, selected)
-        : run('npm', ['pack', '--pack-destination', destination, '--json'],
-          join(repository, 'packages', selected))});
-  }
-}
 
 // Normal lifecycle-enabled readers need one uncontaminated npm JSON value.
 // Other npm options remain the caller's DATA; npm owns their interpretation.

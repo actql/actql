@@ -27,7 +27,7 @@ await withPackedQueryEvidence({scratch: join(repository, '..', '.codex-scratch')
 async ({root, directory, run, recordTarball}) => {
   console.log(`Packed single INFER evidence: ${directory}`);
   const env = {...process.env, npm_config_cache: packedNpmCache(root)};
-  const packages = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
+  const packages = ['client-wire', 'sdk', 'local-node', 'node'];
   await packClientPackages({repository, destination: root, names: packages,
     pack: async name => {
     await packedClientPackage({repository, name, destination: root,

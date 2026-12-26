@@ -94,7 +94,7 @@ test('row comparison keeps duplicate counts', () => {
 const sql = 'SELECT id, amount FROM orders';
 function evidenceFixture() {
   const source = {revision: 'a'.repeat(40), clean: true};
-  const installed = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node']
+  const installed = ['client-wire', 'sdk', 'local-node', 'node']
     .map(name => ({name: `@actql/${name}`, version: '0.0.0-development',
       files: 2, contentsSha256: 'b'.repeat(64)}));
   return {

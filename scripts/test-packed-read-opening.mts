@@ -15,7 +15,7 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 if (process.argv.length !== 2) throw new Error('Unknown packed read acceptance selection');
 const state = checkoutState(repository);
 if (!state.clean) throw new Error('Build inputs differ from HEAD');
-const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
+const names = ['client-wire', 'sdk', 'local-node', 'node'];
 const tarball = (name: string) => `actql-${name}-0.0.0-development.tgz`;
 const scratch = await createOwnedScratch({parent: join(repository, '..', '.codex-scratch'),
   prefix: 'packed-read-opening-', label: 'packed original Delivery lookup',

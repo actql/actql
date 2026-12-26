@@ -1202,7 +1202,7 @@ test('required normal install enables lifecycle explicitly and preserves origina
     .find(value => value.type === 'ExportNamedDeclaration' &&
       (value.declaration as {id?: {name?: string}} | undefined)?.id?.name === 'prepareHealthPackages') as
       {declaration: {start: number; end: number}}).declaration;
-  const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
+  const names = ['client-wire', 'sdk', 'local-node', 'node'];
   const manifest = {sourceSha: 'a'.repeat(40), packages: names.map(name =>
     ({name: '@actql/' + name, file: name + '.tgz'}))};
   const retained = join(root, 'original-manifest.json');

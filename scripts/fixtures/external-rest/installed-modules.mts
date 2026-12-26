@@ -29,7 +29,7 @@ type CohortOffer = {
 type Producer = {revision: string; tarballs: Record<string, string>};
 
 const ordinaryRestPackages = Object.freeze([
-  '@actql/client-wire', '@actql/local-node', '@actql/node', '@actql/run-host-core', '@actql/sdk',
+  '@actql/client-wire', '@actql/local-node', '@actql/node', '@actql/sdk',
 ]);
 export const externalInstalledPackages = Object.freeze([
   '@actql/client-wire', '@actql/local-node', '@actql/sdk', '@fixture/external-effect', '@fixture/external-read',

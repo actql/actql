@@ -132,7 +132,7 @@ test('FFI, generator, JS bridge and proof inputs keep their explicit non-Moon ow
     ['src/platform_native/sqlite/sqlite_stub.c', 'FFI/platform'],
     ['scripts/generate-credential-scope-binding.mjs', 'generator/build'],
     ['adapters/host-common/runtime-core.mjs', 'JS bridge/distribution'],
-    ['packages/run-host-core/package.json', 'generator/build'],
+    ['packages/local-node/package.json', 'generator/build'],
     ['src/client_values_host_abi/entry.mbt', 'JS bridge/distribution'],
     ['proofs/relation-pipeline/inventory.mts', 'proof inputs'],
   ]) {

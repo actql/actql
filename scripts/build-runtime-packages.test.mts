@@ -14,7 +14,6 @@ import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {httpEffectBindingReference} from './connector-http-effect-operations.mjs';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {stageCoreJsFixtures} from './build-sdk-package.mjs';
-import {finiteRuntimeModules} from '../adapters/workers/artifact.mjs';
 // Keep the deferred-initialization regressions in the ordinary cold-pack gate.
 import './deferred-function-runtime.test.mjs';
 import './runtime-package-pack-json.test.mjs';
@@ -28,7 +27,7 @@ type FixturePackage = {builder: string; args: string[]; sources: string[]; desti
 type Call = {command?: string; args?: string[]; cwd?: string; stdio?: string | string[]; root?: string;
   manifests?: string[]; fixtureInterfacesAdmitted?: boolean; originalInterfaceRefusal?: boolean;
   done?: boolean; normalCli?: boolean};
-type RunOptions = {fail?: string; stalePayload?: string; wrapper?: string; version?: string;
+type RunOptions = {fail?: string; version?: string;
   additionalProvider?: boolean; refuseInterfaces?: boolean; normalCli?: boolean;
   missingInterfaceOwner?: boolean; jobs?: number; commandEntry?: boolean; temporaryParent?: string; preparedSdk?: boolean};
 
@@ -64,18 +63,6 @@ test('Core JS fixtures resolve from the generated test directory to the current 
 });
 
 const packages: Record<string, FixturePackage> = {
-  'run-host-core': {builder: 'build-run-host-core-package', args: ['--runtime-only'],
-    sources: ['client_values_host_abi', 'checkpoint_runtime_node'],
-    destination: 'packages/run-host-core/dist/client_values_host_abi.js',
-    stale: 'StaleRunHostCorePackage'},
-  'coordinator-core': {builder: 'build-remote-coordinator-package', args: [],
-    sources: ['remote_coordinator_abi'],
-    destination: 'packages/coordinator-core/dist/remote_coordinator_abi.js',
-    stale: 'StaleRemoteCoordinatorPackage'},
-  'transfer-core': {builder: 'build-remote-transfer-package', args: [],
-    sources: ['remote_transfer_abi'],
-    destination: 'packages/transfer-core/dist/remote_transfer_abi.js',
-    stale: 'StaleRemoteTransferPackage'},
   'local-node': {builder: 'build-local-node-assets', args: [],
     sources: ['client_values_host_abi', 'platform_node/local_filesystem',
       'connectors/duckdb/host_node',
@@ -96,7 +83,7 @@ function put(directory: string, path: string, contents: string | Uint8Array) {
   writeFileSync(join(directory, path), contents);
 }
 
-function run(t: TestContext, requested: readonly string[], {fail, stalePayload, wrapper, version, additionalProvider = false,
+function run(t: TestContext, requested: readonly string[], {fail, version, additionalProvider = false,
   refuseInterfaces = false, normalCli = false, missingInterfaceOwner = false, jobs, commandEntry = false, temporaryParent = tmpdir(),
   preparedSdk = false}: RunOptions = {}) {
   const directory = realpathSync(mkdtempSync(join(temporaryParent, 'runtime-build-check-')));
@@ -131,12 +118,6 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   copyInput('adapters/host-common/installed-connector-declaration.mjs');
   copyInput('adapters/host-common/http-exchange.mjs');
   copyInput('adapters/host-common/credential-http-reserved.generated.mjs');
-  // Retain the actual source and runtime closure for the original scanner and builders.
-  for (const path of [...finiteRuntimeModules.filter(path => !path.startsWith('_build/')),
-    'adapters/workers/build.mjs', 'adapters/workers/artifact.mjs',
-    'adapters/workers/moon-runtime.mjs']) {
-    copyInput(path);
-  }
   const selection = connectorManifestSelection(root);
   const installations = readHostBundles(root, {selection});
   const declarations = new Map(selection.map(entry => [entry.name, entry]));
@@ -239,27 +220,9 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   }
   return Math.floor(Math.random() * 0x100000000) | 0; // Fallback to Math.random
 };
-function payload() { return ${JSON.stringify(version === 'run-host-core'
+function payload() { return ${JSON.stringify(version === 'local-node'
     ? 'actql-fixture/' + ['0', '2'].join('.') : 'fixture-client_values_host_abi')}; }
 export {payload};\n`);
-  const wrappers = {
-    'result-access.mjs': ["export {value} from '../../packages/client-wire/index.mjs';\n",
-      "export {value} from '@actql/client-wire';\n"],
-    'result-delivery.mjs': ['export const delivery = 1;\n', 'export const delivery = 1;\n'],
-    'result-delivery-store.mjs': [
-      "export const load = () => import('../../_build/js/release/build/actql/actql/client_values_host_abi/client_values_host_abi.js');\n",
-      "export const load = () => import('./dist/client_values_host_abi.js');\n",
-    ],
-    'managed-failure.mjs': [readFileSync(join(root, 'adapters/host-common/managed-failure.mjs'), 'utf8'),
-      readFileSync(join(root, 'adapters/host-common/managed-failure.mjs'), 'utf8')],
-    'publication-action.mjs': [
-      'export const action = 1;\nexport const publicationAction = () => action;\n',
-      'export const action = 1;\nexport const publicationAction = () => action;\n'],
-  };
-  for (const [path, [source, tracked]] of Object.entries(wrappers)) {
-    put(directory, `adapters/host-common/${path}`, source);
-    put(directory, `packages/run-host-core/${path}`, wrapper === path ? 'stale wrapper\n' : tracked);
-  }
   let preparedLinkDigest;
   if (preparedSdk) {
     const prior = join(directory, 'prepared-source');
@@ -286,7 +249,7 @@ childProcess.execFileSync = (command, args, options) => {
   if (command !== process.execPath) throw new Error('Unexpected subprocess');
   if (args[0] === ${JSON.stringify(fail ? `scripts/${packages[fail].builder}.mjs` : null)} &&
       args.includes('--check')) {
-    writeFileSync(${JSON.stringify(fail ? stalePayload ?? packages[fail].destination : '')}, 'stale runtime\\n');
+    writeFileSync(${JSON.stringify(fail ? packages[fail].destination : '')}, 'stale runtime\\n');
   }
   return original(command, args, options);
 };
@@ -345,16 +308,16 @@ function expectedCalls(names: readonly string[], directory: string): Call[] {
 }
 
 test('explicit fixture interface admission is awaited for the physical root and selected manifests', t => {
-  const {result, calls, directory} = run(t, ['coordinator-core', 'transfer-core', 'coordinator-core']);
+  const {result, calls, directory} = run(t, ['local-node', 'sdk', 'local-node']);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(calls, expectedCalls(['coordinator-core', 'transfer-core'], directory));
+  assert.deepEqual(calls, expectedCalls(['local-node', 'sdk'], directory));
   assert.equal(realpathSync(calls[0].root!), directory);
-  const bounded=run(t,['coordinator-core','transfer-core'],{jobs:1,commandEntry:true});
+  const bounded=run(t,['local-node','sdk'],{jobs:1,commandEntry:true});
   assert.equal(bounded.result.status,0,bounded.result.stderr);
   const compiler=bounded.calls.find(call=>call.command==='moon');
   assert.equal(compiler!.args![compiler!.args!.indexOf('-j')+1],'1');
-  assert(compiler!.args!.includes('src/remote_coordinator_abi'));
-  assert(compiler!.args!.includes('src/remote_transfer_abi'));
+  assert(compiler!.args!.includes('src/client_values_host_abi'));
+  assert(compiler!.args!.includes('src/client_sdk/export'));
   assert.equal(bounded.calls[0].command,'fixture-interface-admission');
   assert.equal(bounded.calls[1].fixtureInterfacesAdmitted,true);
   assert.equal(bounded.calls.at(-1)!.done,true);
@@ -375,16 +338,16 @@ test('prepared SDK link keeps interface admission and both prepack asset phases'
 });
 
 test('original interface refusal prevents every compiler and builder call', t => {
-  const {result, calls, directory} = run(t, ['local-node', 'run-host-core'], {refuseInterfaces: true,jobs:1,commandEntry:true});
+  const {result, calls, directory} = run(t, ['local-node', 'sdk'], {refuseInterfaces: true,jobs:1,commandEntry:true});
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Original fixture interface admission refused/u);
-  assert.deepEqual(calls, [expectedCalls(['local-node', 'run-host-core'], directory)[0],
+  assert.deepEqual(calls, [expectedCalls(['local-node', 'sdk'], directory)[0],
     {originalInterfaceRefusal: true}]);
 });
 
 test('normal runtime CLI selects its real interface checker instead of fixture admission', t => {
   for(const jobs of [undefined,1]) {
-  const {result, calls} = run(t, ['transfer-core'], {normalCli: true,jobs});
+  const {result, calls} = run(t, ['local-node'], {normalCli: true,jobs});
   assert.notEqual(result.status, 0);
   // The isolated scheduling fixture deliberately has no real Owner checker
   // or approvals. Normal CLI selection must load that missing dependency.
@@ -392,11 +355,11 @@ test('normal runtime CLI selects its real interface checker instead of fixture a
   assert.match(result.stderr, /scripts\/check-interface-owners\.mjs/u);
   assert.deepEqual(calls, [{normalCli: true}]);
   }
-  const invalid=run(t,['transfer-core'],{normalCli:true,jobs:2});
+  const invalid=run(t,['local-node'],{normalCli:true,jobs:2});
   assert.notEqual(invalid.result.status,0);
   assert.match(invalid.result.stderr,/requires one selected build slot/u);
   assert.deepEqual(invalid.calls,[{normalCli:true}]);
-  for(const requested of [['--moon-jobs'],['--moon-jobs','1','--moon-jobs','1','transfer-core']]) {
+  for(const requested of [['--moon-jobs'],['--moon-jobs','1','--moon-jobs','1','local-node']]) {
     const refused=run(t,requested,{normalCli:true});
     assert.notEqual(refused.result.status,0);
     assert.deepEqual(refused.calls,[{normalCli:true}]);
@@ -412,24 +375,24 @@ test('runtime preparation preserves physical cwd and output through a symlinked 
   mkdirSync(physicalParent);
   symlinkSync(physicalParent, logicalParent, 'dir');
   assert.notEqual(logicalParent, realpathSync(logicalParent));
-  const {result, calls, directory} = run(t, ['transfer-core'], {temporaryParent: logicalParent});
+  const {result, calls, directory} = run(t, ['local-node'], {temporaryParent: logicalParent});
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(calls, expectedCalls(['transfer-core'], directory));
+  assert.deepEqual(calls, expectedCalls(['local-node'], directory));
   assert.equal(dirname(directory), physicalParent);
-  const output = packages['transfer-core'].destination;
+  const output = packages['local-node'].destination;
   const physicalOutput = join(physicalParent, basename(directory), output);
   const logicalOutput = join(logicalParent, basename(directory), output);
   assert.equal(realpathSync(logicalOutput), physicalOutput);
   assert.deepEqual(readFileSync(physicalOutput), readFileSync(logicalOutput));
   const consumer = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import {payload} from ${JSON.stringify(pathToFileURL(physicalOutput).href)};
-     if (payload() !== 'fixture-remote_transfer_abi') throw new Error('Wrong original payload');`],
+     if (payload() !== 'fixture-client_values_host_abi') throw new Error('Wrong original payload');`],
   {encoding: 'utf8', timeout: 30000});
   assert.equal(consumer.status, 0, consumer.stderr);
 });
 
 for (const names of [[], ...Object.keys(packages).map(name => [name]),
-  ['local-node', 'run-host-core'], ['run-host-core', 'coordinator-core'],
+  ['local-node', 'sdk'], ['sdk', 'local-node'],
   ['local-node', 'local-node']]) {
   test(`runtime preparation generates and checks each selected builder exactly once: ${names.join(',') || 'all'}`, t => {
     const {result, calls, directory} = run(t, names);
@@ -449,26 +412,6 @@ for (const name of Object.keys(packages)) {
     assert.deepEqual(calls, expected.slice(0, stop + 1));
   });
 }
-
-for (const wrapper of ['result-access.mjs', 'result-delivery.mjs', 'result-delivery-store.mjs', 'publication-action.mjs', 'managed-failure.mjs']) {
-  test(`runtime-only build refuses the old tracked ${wrapper} without repairing it`, t => {
-    const {result, calls, directory} = run(t, [], {wrapper});
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /StaleRunHostResultAccessService/);
-    assert.deepEqual(calls, expectedCalls(Object.keys(packages), directory).slice(0, 5));
-    assert.equal(readFileSync(join(directory, `packages/run-host-core/${wrapper}`), 'utf8'), 'stale wrapper\n');
-  });
-}
-
-test('run-host-core refuses a stale Checkpoint payload before subsequent work', t => {
-  const {result, calls, directory} = run(t, ['run-host-core', 'coordinator-core'], {
-    fail: 'run-host-core',
-    stalePayload: 'packages/run-host-core/dist/checkpoint_runtime_node.js',
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /StaleRunHostCheckpointPackage/);
-  assert.deepEqual(calls, expectedCalls(['run-host-core', 'coordinator-core'], directory).slice(0, 5));
-});
 
 for (const name of Object.keys(packages)) {
   test(`${name} still rejects a generated nonbaseline contract version`, t => {

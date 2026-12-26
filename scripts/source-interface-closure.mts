@@ -14,7 +14,6 @@ import {javascriptInterface} from './interface-inventory.mjs';
 import {moonInterfaceClosure} from './moon-interface-inventory.mjs';
 import {isConnectorTestFixture} from './check-connector-dispatch-boundary.mjs';
 import {typescriptInterface, typescriptInterfaceClosure} from './typescript-interface-inventory.mjs';
-import {productionRuntimeModules} from '../adapters/workers/moon-runtime.mjs';
 import {pythonModuleInterfaces} from './python-interface-sources.mjs';
 
 import type {Metafile} from 'esbuild';
@@ -69,11 +68,6 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
         build: 'scripts/build-node-directory-native.mjs', package: 'local-node',
         target, qualification: 'native-build-input-reference-only'});
     }
-  }
-  for (const [name, pkg] of productionRuntimeModules) {
-    const module = `_build/workers/modules/${name}.mjs`;
-    artifacts.set(resolve(root, module), {module, sourcePackages: [pkg],
-      build: 'adapters/workers/moon-runtime.mjs', package: 'run-host-core'});
   }
   for (const input of generatedInputs) {
     const path = resolve(root, input.module);
