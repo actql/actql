@@ -6,7 +6,6 @@ pub(all) enum PublicationIssue {
   Limit
   UnsupportedCarrier
   Declarations
-  QueryDeclaration(@parameter_binding.Issue)
   Alias(@source_frontend.AliasIssue)
 }
 
@@ -489,25 +488,34 @@ fn read_source_parameter_declarations(
 }
 
 ///|
+pub(all) enum CapturedQueryDeclarationsIssue {
+  Representation
+  Declaration(@parameter_binding.Issue)
+}
+
+///|
 /// Admit detached native declaration DATA under the same existing limits and
 /// label semantics. The Request retains this original index and typed result;
 /// no document serialization or second declaration admission is required.
 pub fn[T] admit_captured_query_declarations(
   input : T,
   reader : @source.JsonDataReader[T],
-) -> Result[(@decode.Cursor, @parameter_binding.Declarations), PublicationIssue] {
+) -> Result[
+  (@decode.Cursor, @parameter_binding.Declarations),
+  CapturedQueryDeclarationsIssue,
+] {
   let (source_limits, tree_limits) = source_publication_input_limits()
   let source = match @source.admit_captured_json(input, reader, source_limits) {
-    Err(_) => return Err(Declarations)
+    Err(_) => return Err(Representation)
     Ok(value) => value
   }
   let indexed = match @decode.admit(source.node, tree_limits) {
-    Err(_) => return Err(Declarations)
+    Err(_) => return Err(Representation)
     Ok(value) => value
   }
   read_source_parameter_declarations(indexed)
   .map(value => (indexed, value))
-  .map_err(issue => QueryDeclaration(issue))
+  .map_err(issue => Declaration(issue))
 }
 
 ///|
