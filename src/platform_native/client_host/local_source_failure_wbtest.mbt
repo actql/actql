@@ -126,12 +126,17 @@ test "Source Compute retains the confirmed request memory refusal" {
   let failure = original_source_compute_refusal(LocalExecution(Driver(issue))).unwrap()
   let (code, message) = failure.diagnostic()
   assert_eq(code, "ACTQL_E_EXECUTION_LIMIT")
-  assert_true(message.contains(
-    "dimension=execution_bytes; requested_delta=1372; remaining=1152; policy=50331648",
-  ))
-  assert_true(original_source_compute_refusal(
-    LocalExecution(Driver(Execution(Physical(@resources.ForeignOwner)))),
-  ) is None)
+  assert_true(
+    message.contains(
+      "dimension=execution_bytes; requested_delta=1372; remaining=1152; policy=50331648",
+    ),
+  )
+  assert_true(
+    original_source_compute_refusal(
+      LocalExecution(Driver(Execution(Physical(@resources.ForeignOwner)))),
+    )
+    is None,
+  )
 }
 
 ///|
