@@ -46,6 +46,29 @@ pub fn record_write_response_request(
 }
 
 ///|
+/// Correlate a single UPDATE acknowledgement with the retained typed request.
+/// An unclassified response leaves the original mutation outcome unresolved.
+pub fn project_record_update_acknowledgement(
+  request : RecordBatchRequest,
+  status : Int32,
+  bytes : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+) -> Result[String?, RecordWriteResponseIssue] {
+  guard status == 200 &&
+    project_record_write_success(request, status, bytes, max_bytes, max_nodes, max_depth, max_rows)
+    is Ok(response) else {
+    return Ok(None)
+  }
+  match response.results {
+    [{ id, created: false }] => Ok(Some(id))
+    _ => Err(UncorrelatedResult)
+  }
+}
+
+///|
 /// No response-order assumption: updates correlate by record ID; multi-row
 /// creates/upserts require the original trace echoed by the provider. A
 /// one-input response belongs to that one original physical request. A trace,

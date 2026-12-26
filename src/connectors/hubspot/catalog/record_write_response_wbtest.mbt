@@ -74,6 +74,24 @@ test "write acknowledgement correlates updates by exact IDs instead of array ord
 }
 
 ///|
+test "the registered UPDATE acknowledgement keeps the exact large record ID" {
+  let catalog = request_catalog()
+  let target = request_target(catalog, "id", "\"9007199254740993\"")
+  let request = prepare_record_batch_request(
+    catalog, Update, [{ body: request_body(catalog), target: Some(target), trace_id: "original", }],
+    request_limits(),
+  ).unwrap()
+  let good = b"{\"status\":\"COMPLETE\",\"results\":[{\"id\":\"9007199254740993\",\"archived\":false,\"properties\":{}}]}"
+  let foreign = b"{\"status\":\"COMPLETE\",\"results\":[{\"id\":\"9007199254740992\",\"archived\":false,\"properties\":{}}]}"
+  assert_eq(project_record_update_acknowledgement(request, 200, good, 10000, 1000, 20, 1),
+    Ok(Some("9007199254740993")))
+  assert_eq(project_record_update_acknowledgement(request, 200, foreign, 10000, 1000, 20, 1),
+    Ok(None))
+  assert_eq(project_record_update_acknowledgement(request, 503, good, 10000, 1000, 20, 1),
+    Ok(None))
+}
+
+///|
 test "multi-create and upsert correlate traces with exact created state" {
   for operation in [Create, Upsert("external_key")] {
     let request = write_response_request(operation)

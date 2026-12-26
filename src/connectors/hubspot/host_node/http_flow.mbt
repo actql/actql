@@ -218,24 +218,26 @@ pub fn hubspot_project_http_update(
   if status - status != 0.0 || status != status.floor() {
     throw_hubspot_http_error("InvalidHubSpotWriteObservation")
   }
-  let success_status = status == 200.0
-  let provider_status = if success_status { 200 } else { 0 }
-  let projected = @catalog.project_record_write_success(
-    request, provider_status, body, max_bytes, max_nodes, max_depth, max_rows,
+  let projected = @catalog.project_record_update_acknowledgement(
+    request,
+    if status == 200.0 {
+      200
+    } else {
+      0
+    },
+    body,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    max_rows,
   )
-  match @http.classify_write_http_projection(success_status, projected) {
-    Unclassified(_) | UntypedProviderResponse(_) =>
-      hubspot_unclassified_http_update()
-    Classified(response) => {
-      let expected = expected_target()
-      guard @catalog.record_write_response_count(response) == 1 &&
-        @catalog.record_write_response_result(response, 0)
-        is Some({ id, created: false, }) &&
-        hubspot_http_origin_matches(expected, id) else {
-        throw_hubspot_http_error("ForeignHubSpotUpdateResponse")
-        panic()
-      }
+  match projected {
+    Ok(None) => hubspot_unclassified_http_update()
+    Ok(Some(id)) if hubspot_http_origin_matches(expected_target(), id) =>
       hubspot_applied_http_update(id)
+    _ => {
+      throw_hubspot_http_error("ForeignHubSpotUpdateResponse")
+      panic()
     }
   }
 }
