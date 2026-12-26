@@ -13,11 +13,13 @@ test "managed Host crypto uses the original primitives and authenticates exact b
     equal_tag: (left, right) => Ok(test_timing_safe_equal(left, right)),
     verify_ed25519: None,
     ed25519_public_key_raw32: None,
+    generate_ed25519_private_pem: None,
     sign_original_ed25519: None,
     project_original_ed25519: None,
     private_cipher: None,
   }).unwrap()
   assert_eq(library.random_bytes(32).unwrap().length(), 32)
+  assert_true(library.generate_ed25519_key_pair() is Err(UnsupportedTarget))
   assert_true(
     library.seal_private_evidence(
       Bytes::make(32, 0),
@@ -84,6 +86,7 @@ test "managed Ed25519 verifies only the exact canonical signature and original p
         Ok(raw)
       }
     }),
+    generate_ed25519_private_pem: None,
     sign_original_ed25519: None,
     project_original_ed25519: None,
     private_cipher: None,

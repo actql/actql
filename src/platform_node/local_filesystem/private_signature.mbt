@@ -3,6 +3,15 @@
 priv type NodePrivateKey
 
 ///|
+extern "js" fn generate_node_ed25519_private_pem() -> Bytes =
+  #| () => {
+  #|   const {privateKey} = process.getBuiltinModule('node:crypto').generateKeyPairSync('ed25519', {
+  #|     privateKeyEncoding: {format: 'pem', type: 'pkcs8'}
+  #|   });
+  #|   return new TextEncoder().encode(privateKey);
+  #| }
+
+///|
 extern "js" fn open_private_pem(pem : Bytes) -> NodePrivateKey =
   #| pem => {
   #|   if (pem.includes(0)) throw new Error('invalid PEM');

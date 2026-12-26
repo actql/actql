@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {access, readFile, unlink, writeFile} from 'node:fs/promises';
+import {access, readFile, stat, unlink, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import test, {type TestContext} from 'node:test';
@@ -118,7 +118,7 @@ async function restProject() {
       writeFile(join(scratch.path, submissionFile), JSON.stringify(submission), {flag: 'wx'}),
     ]);
     const cold = native('read', '--ref-file', runFile, '--submission-ref-file', submissionFile,
-      '--result-name', 'entries', '--attempt-id', attempt, '--purpose', 'inspection',
+      '--result-name', 'entries', '--attempt-id', attempt, '--purpose', 'cli-read',
       '--format', 'jsonl', '--max-output-bytes', '65536');
     assert(cold.child.pid);
     assert.notEqual(cold.child.pid, pid);
@@ -152,6 +152,51 @@ test('a definition-only REST connection reads two pages through Native CLI and L
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
   assert.deepEqual(await project.readCold(native, 'independent-rest-native-cold'), rows);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets], 'Cold Native Result read issues no additional Source requests');
+  project.scratch.passed();
+});
+
+test('the first SDK installation issues one REST grant key and reuses it on explicit adoption', async t => {
+  const project = await restProject();
+  const provider = await sampleProvider(t, project.scratch.path, 'sdk-first-rest-token', rows);
+  t.after(() => project.scratch.close());
+  await project.select('dock', provider.connection);
+  const source = join(project.scratch.path, 'sample-http.json');
+  const definition = JSON.parse(await readFile(source, 'utf8'));
+  await writeFile(source, JSON.stringify({...definition, transform: 'rows.mjs'}));
+  const inputs: unknown[] = [];
+  const options: RestConnectorOptions = {
+    projectDirectory: project.scratch.path,
+    decodePage: {dock(wire) {
+      const page: typeof rows = JSON.parse(wire);
+      inputs.push(page);
+      return JSON.stringify(page.map(row => ({...row, label: row.label.toUpperCase()})));
+    }},
+  };
+  const key = join(project.directory, 'state', 'local-source-grant-key.pem');
+  const generation = async () => {
+    const file = await stat(key, {bigint: true});
+    assert(file.isFile());
+    assert.equal(file.mode & 0o077n, 0n);
+    return [file.dev, file.ino, file.ctimeNs];
+  };
+  await assert.rejects(access(project.directory), {code: 'ENOENT'});
+  const transformed = rows.map(row => ({...row, label: row.label.toUpperCase()}));
+  const saved = await project.submit(entriesQuery('dock'), 'sdk-first-rest', transformed, options);
+  const original = await generation();
+  assert.deepEqual(inputs, [[rows[0]], [rows[1]]]);
+  assert.deepEqual(provider.targetsSeen(), targets);
+  {
+    await using client = await project.openLocal(options);
+    const reopened = await client.attach(saved.run);
+    assert.deepEqual(await reopened.result('entries').all(), transformed);
+  }
+  assert.deepEqual(await generation(), original);
+  await unlink(key);
+  await assert.rejects(project.openLocal(options), {code: 'InstalledSourceInitializationUnavailable'});
+  await assert.rejects(access(key), {code: 'ENOENT'});
+  await assert.rejects(access(`${key}.stage`), {code: 'ENOENT'});
+  assert.deepEqual(inputs, [[rows[0]], [rows[1]]]);
+  assert.deepEqual(provider.targetsSeen(), targets);
   project.scratch.passed();
 });
 
@@ -206,8 +251,8 @@ test('explicit REST readoption preserves the old Run for a cold CLI and acquires
 
 test('external REST definitions use one adopted original in CLI and SDK and run transforms only during acquisition', async t => {
   const project = await restProject();
-  t.after(() => project.scratch.close());
   const provider = await sampleProvider(t, project.scratch.path, 'external-rest-fixture-token', rows);
+  t.after(() => project.scratch.close());
   const alias = 'dock';
   const source = 'external.json';
   const definitionPath = join(project.scratch.path, 'external-package', 'connector.json');

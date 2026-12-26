@@ -27,12 +27,15 @@ pub fn Library::project_original_ed25519_public_spki(
         InvalidPrivateKey("original private and public keys do not match"),
       )
     }
-    // RFC 8410 Ed25519 SubjectPublicKeyInfo prefix followed by the 32 public bytes.
-    let der = b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00" + raw
-    Ok(
-      "-----BEGIN PUBLIC KEY-----\n" +
-      @base64.encode(der) +
-      "\n-----END PUBLIC KEY-----\n",
-    )
+    Ok(ed25519_public_spki_pem(raw))
   })
+}
+
+///|
+fn ed25519_public_spki_pem(raw : Bytes) -> String {
+  // RFC 8410 Ed25519 SubjectPublicKeyInfo prefix followed by the 32 public bytes.
+  let der = b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00" + raw
+  "-----BEGIN PUBLIC KEY-----\n" +
+  @base64.encode(der) +
+  "\n-----END PUBLIC KEY-----\n"
 }

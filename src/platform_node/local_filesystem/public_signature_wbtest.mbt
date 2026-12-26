@@ -4,6 +4,58 @@ extern "js" fn generate_public_pem(type_ : String) -> String =
   #|   .publicKey.export({ format: 'pem', type: 'spki' })
 
 ///|
+test "Node Local issues a fresh Ed25519 pair from the current Library and its exact writer bytes" {
+  let primitives = node_local_crypto()
+  let calls = Ref(0)
+  let library = @signature.bind_local_crypto({
+    ..primitives,
+    generate_ed25519_private_pem: Some(() => {
+      calls.val += 1
+      primitives.generate_ed25519_private_pem.unwrap()()
+    }),
+  }).unwrap()
+  assert_eq(calls.val, 0)
+  let (pem, public_key) = library.generate_ed25519_key_pair().unwrap()
+  assert_eq(pem.length(), 119)
+  assert_eq(public_key.length(), 113)
+  let raw = library.ed25519_public_key_raw32(public_key).unwrap()
+  let message = b"local-source-grant"
+  let signed = sign_node_original_ed25519(pem, raw, message).unwrap()
+  let signature = @base64.encode(signed, padding=false, url_safe=true)
+  assert_eq(library.verify_ed25519(public_key, message, signature), Ok(true))
+  let (_, other) = library.generate_ed25519_key_pair().unwrap()
+  assert_true(other != public_key)
+  assert_eq(library.verify_ed25519(other, message, signature), Ok(false))
+  assert_true(library.sign_ed25519(pem, message) is Err(UnsupportedTarget))
+  library.close_checked().unwrap()
+  assert_true(library.generate_ed25519_key_pair() is Err(InvalidInput))
+  assert_eq(calls.val, 2)
+}
+
+///|
+test "Node Local refuses a missing projection before generation and malformed private material" {
+  let calls = Ref(0)
+  let primitives = {
+    ..node_local_crypto(),
+    generate_ed25519_private_pem: Some(() => {
+      calls.val += 1
+      Ok(Bytes::make(119, 0))
+    }),
+  }
+  let incomplete = @signature.bind_local_crypto({
+    ..primitives,
+    project_original_ed25519: None,
+  }).unwrap()
+  assert_true(incomplete.generate_ed25519_key_pair() is Err(UnsupportedTarget))
+  incomplete.close_checked().unwrap()
+  assert_eq(calls.val, 0)
+  let library = @signature.bind_local_crypto(primitives).unwrap()
+  assert_true(library.generate_ed25519_key_pair() is Err(InvalidPrivateKey(_)))
+  library.close_checked().unwrap()
+  assert_eq(calls.val, 1)
+}
+
+///|
 test "Node Local verifies and projects the persisted Ed25519 public identity" {
   let library = @signature.bind_local_crypto(node_local_crypto()).unwrap()
   // RFC 8032 section 7.1 test 1.

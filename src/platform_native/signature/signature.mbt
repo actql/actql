@@ -21,6 +21,7 @@ pub(all) struct LocalCryptoPrimitives {
   equal_tag : (Bytes, Bytes) -> Result[Bool, NativeSignatureIssue]
   verify_ed25519 : ((String, Bytes, Bytes) -> Result[Bool, NativeSignatureIssue])?
   ed25519_public_key_raw32 : ((String) -> Result[Bytes, NativeSignatureIssue])?
+  generate_ed25519_private_pem : (() -> Result[Bytes, NativeSignatureIssue])?
   sign_original_ed25519 : ((Bytes, Bytes, Bytes) -> Result[
     Bytes,
     NativeSignatureIssue,

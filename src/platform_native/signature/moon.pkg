@@ -33,7 +33,7 @@ options(
     "key_generation_native.mbt": [ "native" ],
     "keyed_bindings_native.mbt": [ "native" ],
     "key_generation_native_wbtest.mbt": [ "native" ],
-    "key_generation_unsupported.mbt": [ "not", "native" ],
+    "key_generation_unsupported.mbt": [ "wasm" ],
     "signature_native_wbtest.mbt": [ "native" ],
     "original_close_native_wbtest.mbt": [ "native" ],
     "diagnostic_ceiling_native_wbtest.mbt": [ "native" ],

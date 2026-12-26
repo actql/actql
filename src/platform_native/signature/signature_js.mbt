@@ -191,6 +191,33 @@ pub fn Library::verify_ed25519(
 }
 
 ///|
+/// The installation owns the exclusive writer and the decision to issue.
+/// Derive the public identity from the exact PKCS#8 bytes given to that writer.
+pub fn Library::generate_ed25519_key_pair(
+  self : Library,
+) -> Result[(Bytes, String), NativeSignatureIssue] {
+  guard self.require_current() is Ok(_) else { return Err(InvalidInput) }
+  guard self.primitives.generate_ed25519_private_pem is Some(generate) &&
+    self.primitives.project_original_ed25519 is Some(project) else {
+    return Err(UnsupportedTarget)
+  }
+  generate().bind(pem => {
+    guard pem.length() == 119 else {
+      return Err(Signing("Ed25519 key generation unavailable"))
+    }
+    self
+    .require_current()
+    .bind(_ => project(pem))
+    .bind(raw => {
+      guard raw.length() == 32 else {
+        return Err(Verification("public key projection failed"))
+      }
+      self.require_current().map(_ => (pem, ed25519_public_spki_pem(raw)))
+    })
+  })
+}
+
+///|
 pub fn Library::sign_ed25519(
   _self : Library,
   _private_key_pem : Bytes,
