@@ -29,7 +29,7 @@ test('the packed external Compute declaration supplies its original binding vali
   assert.match(generated.source, /\.validate_binding\(installed, driver, registry\)/u);
   // The packed builder copies this shared helper into its foreign runtime and
   // merges the scenario imports. Keep the helper's actual typed dependency.
-  const sharedFixture=readFileSync(join(root,'src/node_host_conformance/fixture.generated.mbt'),'utf8');
+  const sharedFixture=readFileSync(join(root,'src/workers_conformance/fixture.generated.mbt'),'utf8');
   assert.match(sharedFixture,/@pipeline\.Step\(index\)/u);
 });
 

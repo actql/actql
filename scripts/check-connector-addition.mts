@@ -73,7 +73,7 @@ const allowed = (path: string) => path.startsWith('src/connectors/reference_comp
 // product baseline. Keep the Local-only Workers assembly in that baseline.
 const omitted = new Set(['connectors_builtin', 'connectors_builtin_node',
   'query_integration', 'connector_conformance',
-  'workers_conformance', 'node_host_conformance', 'connectors_workers_async', 'connectors_workers_async_bridge']);
+  'workers_conformance', 'connectors_workers_async', 'connectors_workers_async_bridge']);
 cpSync(join(root, 'moon.mod'), join(isolated, 'moon.mod'));
 const dependencies = stagePreparedMoonDependencies(root, isolated, join(isolated, '.mooncakes'));
 const binding = dependencies.find(({namespace}) => namespace === 'actql/sqlite_binding');

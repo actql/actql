@@ -115,7 +115,7 @@ test('product manifests exclude conformance only from production scopes', () => 
   const visit = (directory: string): string[] => readdirSync(directory, {withFileTypes: true})
     .flatMap(entry => entry.isDirectory() ? visit(`${directory}/${entry.name}`)
       : entry.name === 'moon.pkg' ? [`${directory}/${entry.name}`] : []);
-  const testOwners = /^(?:src\/(?:connectors\/duckdb\/conformance|node_host_conformance|query_integration|workers_conformance))\/moon\.pkg$/u;
+  const testOwners = /^(?:src\/(?:connectors\/duckdb\/conformance|query_integration|workers_conformance))\/moon\.pkg$/u;
   for (const path of visit('src')) {
     if (!testOwners.test(path)) {
       assertProductionImports(path, readFileSync(path, 'utf8'), conformanceDependencies);

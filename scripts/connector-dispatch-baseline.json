@@ -421,7 +421,6 @@
   "src/model_execution/openai_chat_projection.generated_wbtest.mbt": 5,
   "src/model_execution/openai_chat_projection_cursor_wbtest.mbt": 6,
   "src/model_execution/portable_generation_http.mbt": 2,
-  "src/node_host_conformance/moon.pkg": 1,
   "src/physical_strategy_application/application.mbt": 15,
   "src/physical_strategy_application/data_profile.mbt": 6,
   "src/physical_strategy_application/data_profile_wbtest.mbt": 4,

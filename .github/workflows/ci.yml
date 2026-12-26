@@ -391,9 +391,6 @@ jobs:
       - name: Test owned scratch without Client runtime preparation
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
         run: node --test scripts/owned-scratch.test.mjs
-      - name: Execute standard module subsets without DuckDB dependencies
-        if: ${{ needs.select-targets.outputs.profile != 'documentation' && (!startsWith(needs.select-targets.outputs.profile, 'draft')) }}
-        run: node scripts/check-node-without-duckdb.mjs
       # Building the runtime emits declarations beside its JavaScript. Run
       # the compiler input audit before creating these checkout-local files.
       - name: Test connector Source profiles and independent request fixtures

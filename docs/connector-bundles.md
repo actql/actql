@@ -275,10 +275,12 @@ reservation, while its synchronous entry accepts only a no-I/O prepared plan.
 The manifest owns both entrypoints; neither the common driver nor the generator
 branches on Local or DuckDB names.
 
-`node scripts/check-node-without-duckdb.mjs` executes Local-only, numeric-only and
-mixed installations through that standard entry in a copied tree without
-`node_modules`. It uses the actual compiled Core and a mock captured-input fixture,
-not a substitute execution driver. Real DuckDB conformance runs separately.
+The packed standard Local check (`scripts/test-packed-local-standard.mts`)
+verifies that the installed package declares the DuckDB dependencies. Its
+consumer also blocks the driver and verifies that adopted Local Values,
+Result reads, and reattachment need no DuckDB load. Explicit cooperative
+DuckDB loading reports the missing dependency. The common strategy-subset
+tests cover Local, reference-only, and mixed placement.
 
 The Local/DuckDB rate and resource profile in `connectors/duckdb/standard_host`
 belongs to the dedicated DuckDB application profile. It returns the generated

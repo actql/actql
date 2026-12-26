@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {productionDependencyClosure, productionPackageImports} from './source-dependency-closure.mjs';
 
 export const concreteDependencies = /^(?:connectors\/|duckdb_)/u;
-export const conformanceDependencies = /^(?:connector_conformance$|connectors\/[^/]+\/conformance(?:\/|$)|node_host_conformance$|workers_conformance$)/u;
+export const conformanceDependencies = /^(?:connector_conformance$|connectors\/[^/]+\/conformance(?:\/|$)|workers_conformance$)/u;
 
 export function assertProductionBoundary(name: string, readManifest: (name: string) => string, forbidden: RegExp) {
   for (const dependency of productionDependencyClosure(name, readManifest)) {

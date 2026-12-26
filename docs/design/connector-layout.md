@@ -93,7 +93,7 @@ Rebuild-time assemblies remain in `src/connectors_builtin*` and
 but do not own Connector behavior.
 
 Cross-component verification remains in packages such as
-`src/query_integration/`, `src/node_host_conformance/`, and the corresponding
+`src/query_integration/`, `src/workers_conformance/`, and the corresponding
 adapter tests. Integration code may depend on Connector implementations;
 common Host and scheduler packages may not.
 

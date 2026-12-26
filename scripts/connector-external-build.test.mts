@@ -22,10 +22,10 @@ type GeneratedConnector = {name: string; revision: string; source?: GeneratedSec
 function copiedFixtureImports(manifest: string) {
   const imports = new Map(manifestImports(manifest).map(({alias, path}) => [alias, path]));
   const original = new Map(manifestImports(readFileSync(
-    new URL('../src/node_host_conformance/moon.pkg', import.meta.url), 'utf8'))
+    new URL('../src/workers_conformance/moon.pkg', import.meta.url), 'utf8'))
     .map(({alias, path}) => [alias, path]));
   const source = tokens(readFileSync(
-    new URL('../src/node_host_conformance/fixture.generated.mbt', import.meta.url), 'utf8'), true);
+    new URL('../src/workers_conformance/fixture.generated.mbt', import.meta.url), 'utf8'), true);
   const missing = new Set();
   for (let index = 0; index < source.length; index++) {
     if (source[index].value !== '@' || source[index + 1]?.kind !== 'word' ||

@@ -91,7 +91,7 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
     assembly: 'compute', bridge: 'runtime', adapter: 'installed'});
   const runtimeRoot = join(hostRoot, 'src/runtime');
   await cp(join(hostRoot, 'src/scenario/scenario.mbt'), join(runtimeRoot, 'scenario.mbt'));
-  await cp(join(coreRoot, 'src/node_host_conformance/fixture.generated.mbt'),
+  await cp(join(coreRoot, 'src/workers_conformance/fixture.generated.mbt'),
     join(runtimeRoot, 'fixture.generated.mbt'));
   const runtimeManifest = join(runtimeRoot, 'moon.pkg');
   const aliases = new Map<string | undefined, string>();
