@@ -1903,6 +1903,7 @@ jobs:
           packages/client-wire/submission-check-observations.test.mjs
           packages/sdk/structured-program-check-observations.test.mjs
           packages/sdk/submission-check-observations.test.mjs
+          packages/sdk/check-protocol-failures.test.mjs
           packages/sdk/effect-uncertainty.test.mjs
           packages/sdk/scoped-authoring-check.test.mjs
           packages/sdk/cancel-identity.test.mjs
