@@ -2880,8 +2880,6 @@ pub fn client_program_installed_effect_dependency_sources_pin(@client_local_host
 
 pub fn client_program_installed_effect_dependency_text_retain(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, String) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_effect_duckdb_source_input_prepare(String, String, String, String, String, @actql/actql/connectors/duckdb/host.ClientQueryReceiveLimits) -> Result[@client_local_host.ClientInstalledEffectSourceInput, @client_local_host.ClientInstalledManagedRunIssue]
-
 pub fn client_program_installed_effect_funded_model_selection_count(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_installed_effect_host_input_capture_recipe_extent_prepare(String, Array[@execution_relation.ExecutionCapacity], Int32, Int32, Int32) -> Result[@client_local_host.ClientInstalledEffectOperationExtent, @client_local_host.ClientInstalledManagedRunIssue]
