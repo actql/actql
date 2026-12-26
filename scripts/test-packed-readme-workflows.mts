@@ -580,7 +580,7 @@ async function runReadmeCases({prepared, root, repository, command, report, fail
           ...options, env: {...(options?.env ?? process.env), ACTQL_TEST_PUBLISHED_EFFECT_INPUT: '1'},
         })
         : command;
-      const adoptProject = template === 'churn-risk-mock' && variant === 'readme'
+      const adoptProject = variant === 'readme'
         ? signedMockReadmeAdopter(command) : undefined;
       await mockWorkflowMetrics({prepared, root, repository, command: workflowCommand,
         counts: {coldSamples: 1}, template, variant, adoptProject,

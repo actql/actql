@@ -1103,7 +1103,7 @@ test('independent normal consumers continue after collection and variant failure
     nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, adoptProject}) {
       calls.push({template, variant});
       const failed = template === 'churn-risk-mock' && variant === 'readme';
-      assert.equal(typeof adoptProject, failed ? 'function' : 'undefined');
+      assert.equal(typeof adoptProject, variant === 'readme' ? 'function' : 'undefined');
       await onMetric({samples: [{completed: !failed, verified: !failed}]});
       if (failed) throw variantFailure;
     }});

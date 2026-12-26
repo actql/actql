@@ -187,7 +187,7 @@ export async function runReleaseReadmeAcceptance(args: Args) {
     for (const template of ['churn-risk-mock', 'deal-review-mock']) {
       const record: WorkflowRecord = {template, variant: 'readme', completed: false}; workflows.push(record);
       try {
-        const adoptProject = template === 'churn-risk-mock' && localRuntime !== undefined
+        const adoptProject = localRuntime !== undefined
           ? signedMockReadmeAdopter(command, localRuntime) : undefined;
         await mockWorkflowMetrics({prepared, root, repository, command, counts: {coldSamples: 1}, template,
           adoptProject, onMetric: async metric => {record.metric = metric;}});

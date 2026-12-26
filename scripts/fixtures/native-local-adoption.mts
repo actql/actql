@@ -33,7 +33,7 @@ export function signedMockReadmeAdopter(command: (executable: string, args: stri
     assert(runtime, 'The Native adopter needs its original Local Runtime');
     await command(executable, [...projectInitialAdoptionArguments({
       configuration: join(project, 'actql.config.json'), stateDirectory: join(project, '.actql'),
-    }), '--json'], {cwd: project, name: 'workflow-churn-risk-mock-readme-adopt', timeout: 30_000,
+    }), '--json'], {cwd: project, name: 'workflow-signed-mock-readme-adopt', timeout: 30_000,
       env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
   };
 }
