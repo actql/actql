@@ -1040,7 +1040,10 @@ try {
       await writeFile('run-' + index + '.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
       if (denied) deniedRef = run.ref;
       else originalRef = run.ref;
-      const waited = await approveRegisteredWork(client, run, 1, enteredCancel ? signal => observeEnteredCancellation({
+      // A second provider request is refused during preparation, before a review can exist.
+      const waited: Awaited<ReturnType<Run['wait']>> = externalDuplicate
+        ? await run.wait({signal: AbortSignal.timeout(15000)})
+        : await approveRegisteredWork(client, run, 1, enteredCancel ? signal => observeEnteredCancellation({
         awaitEntry: () => awaitPeer(enteredRequest.promise, 'OriginalEnteredRequestUnavailable'),
         wait: () => run.wait({until: 'terminal', signal}),
         record: recordEnteredCancellation,
