@@ -81,13 +81,13 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
   @resources.settle_capacity(ledger, reservation).unwrap()
   // Preserve BOTH constructor envelopes, rather than dropping parser scratch.
   let n = Int32::min(body.length(), metadata.max_nodes)
-  let parsed = initialization_decoded_construction(
+  let parsed = @execution.preparation_indexed_json_parse_units(
     body.length(),
     n,
     metadata.max_depth,
     true,
   ).unwrap()
-  let projection = initialization_collection_units(
+  let projection = @execution.preparation_collection_units(
     property_projection_construction_extent(n, metadata.max_properties).unwrap(),
   )
   assert_true(
@@ -125,7 +125,7 @@ test "HubSpot property parser phase remains funded at full response bound" {
     metadata,
     metadata.max_bytes,
   ).unwrap()
-  let largest_parser = initialization_decoded_construction(
+  let largest_parser = @execution.preparation_indexed_json_parse_units(
     metadata.max_bytes,
     metadata.max_nodes,
     metadata.max_depth,

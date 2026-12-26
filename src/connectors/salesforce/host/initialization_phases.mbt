@@ -25,7 +25,7 @@ fn sf_initialization_metadata_retained(
     is Some(metadata) else {
     return None
   }
-  let retained = sf_initialization_collection_units(metadata)
+  let retained = @execution.preparation_collection_units(metadata)
   Some({ ..retained, owned_utf16_units: text, })
 }
 
@@ -49,13 +49,13 @@ fn sf_initialization_observation_capacity(
   if observation_bytes > 2147483647L {
     return None
   }
-  guard sf_initialization_writer_units(
+  guard @execution.preparation_json_writer_units(
       Int64::min(observation_bytes, max_observation_bytes.to_int64()).to_int(),
       (24L + 5L * resources).to_int(),
       4,
     )
     is Some(writer) &&
-    sf_initialization_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       Int32::max(1, observation_units * 3),
       Int32::max(1, observation_units),
       Int32::max(1, observation_units),
@@ -101,7 +101,7 @@ fn sf_initialization_observation_capacity(
       binding_parse,
       binding_parse,
       binding_parse,
-      sf_initialization_collection_units(carriers),
+      @execution.preparation_collection_units(carriers),
       text,
     ] {
     parts.push(part)
@@ -116,7 +116,7 @@ fn sf_initialization_observation_capacity(
       writer,
       hash,
       binding_parse,
-      sf_initialization_collection_units(carriers),
+      @execution.preparation_collection_units(carriers),
       text,
     ] {
     retained.push(part)

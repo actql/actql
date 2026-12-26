@@ -288,7 +288,7 @@ test "restore validators add one whole generated rule per acquisition and option
     geometry.nodes,
     geometry.depth,
   ).unwrap()
-  assert_true(validator == relation_construction_collection_units(original))
+  assert_true(validator == @execution.preparation_collection_units(original))
   assert_true(validator.record_headers >= 530L)
   let schema = saved_relation_view().schema_wire
   let one = relation_restore_test_inventory([schema]).unwrap()

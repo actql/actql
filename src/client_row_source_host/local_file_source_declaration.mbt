@@ -110,7 +110,7 @@ fn local_file_source_specification_peak(
       calls,
     )
     is Some(canonical) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       bytes,
       fixed_nodes,
       depth * calls.to_int(),
@@ -131,7 +131,7 @@ fn local_file_source_specification_peak(
     )
     is Some(carrier_emit) &&
     @execution.compose_preparation_representation([
-      relation_construction_collection_units(tree),
+      @execution.preparation_collection_units(tree),
       canonical,
       writer,
       carrier_parse,

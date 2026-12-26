@@ -75,12 +75,12 @@ pub fn installed_row_read_profile_construction_inventory(
     }
   }
   guard units < 44739242L &&
-    relation_construction_decoded_construction(2048, 32, 2, false)
+    @execution.preparation_indexed_json_parse_units(2048, 32, 2, false)
     is Some(parsed) &&
-    relation_construction_writer_units(2048, 32, 2) is Some(writer) &&
+    @execution.preparation_json_writer_units(2048, 32, 2) is Some(writer) &&
     @encode.hash_writer_construction_inventory(32, 2) is Some(hash) &&
     relation_construction_json_forest(128L) is Some(tree) &&
-    relation_construction_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       (12L * units + 4096L).to_int(),
       (8L * units + 128L).to_int(),
       (units + 32L).to_int(),
@@ -117,7 +117,7 @@ pub fn installed_row_read_profile_construction_inventory(
       owned_utf16_units: hash.owned_utf16_units,
       owned_wire_bytes: hash.owned_wire_bytes,
     },
-    relation_construction_collection_units(tree),
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(tree),
+    @execution.preparation_collection_units(controls),
   ])
 }

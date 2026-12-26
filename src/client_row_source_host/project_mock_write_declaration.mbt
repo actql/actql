@@ -110,7 +110,7 @@ fn project_mock_write_projection_inventory(
       depth: 5,
     })
     is Some(canonical) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       units.to_int(),
       projected_nodes.to_int(),
       5,
@@ -135,7 +135,7 @@ fn project_mock_write_projection_inventory(
     writer,
     extra_writers,
     extra_canonical,
-    relation_construction_collection_units(trees),
+    @execution.preparation_collection_units(trees),
     {
       // Arrays, source descriptors, alias references, capacity-observer
       // call carriers and original write matching; strings are still loans.

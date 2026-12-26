@@ -1,72 +1,4 @@
 ///|
-fn read_initialization_collection_units(
-  value : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-// The preserving metadata parser and normalizing schema parser are distinct
-// original operations. This inventory neither parses nor admits their input.
-fn read_initialization_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-  normalize_keys : Bool,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
-    is Some(index) else {
-    return None
-  }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-fn read_initialization_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 /// One actual SQL API response constructor, before response_root/project_rows.
 /// Wrong headers are detected only AFTER row projection by TableDescription:
 /// therefore VARIANT/OBJECT/ARRAY, numeric and temporal failure prefixes are
@@ -80,12 +12,22 @@ fn read_response_construction(
   let nn = n.to_int64()
   let c = Int32::min(n, limits.max_columns).to_int64()
   let child = @decode.indexed_child_construction_extent()
-  guard read_initialization_decoded_construction(b, n, limits.max_depth, false)
+  guard @execution.preparation_indexed_json_parse_units(
+      b,
+      n,
+      limits.max_depth,
+      false,
+    )
     is Some(parsed) &&
     // All embedded cell text is disjoint within the same original wire B.
     // Json literal/REAL parsers and scalar converted_cursor indices coexist
     // with the outer response. Shared cumulative cell budget bounds N.
-    read_initialization_decoded_construction(b, n, limits.max_depth, false)
+    @execution.preparation_indexed_json_parse_units(
+      b,
+      n,
+      limits.max_depth,
+      false,
+    )
     is Some(literals) &&
     @shape.collection_construction_extent({
       // ResultSet/Partition, root/metadata views, Column/Contract/Options and
@@ -139,8 +81,8 @@ fn read_response_construction(
   @execution.compose_preparation_representation([
     parsed,
     literals,
-    read_initialization_collection_units(response),
-    read_initialization_collection_units(values),
+    @execution.preparation_collection_units(response),
+    @execution.preparation_collection_units(values),
     {
       record_headers: converted.indexed.record_headers,
       reference_slots: converted.indexed.reference_slots,
@@ -169,7 +111,7 @@ fn read_response_construction(
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     },
-    read_initialization_collection_units(issue),
+    @execution.preparation_collection_units(issue),
     {
       record_headers: hash.record_headers,
       reference_slots: hash.reference_slots,
@@ -261,7 +203,7 @@ pub fn read_declaration_construction_capacity(
     is Some(objects) &&
     @contract.checked_emission_construction_extent((f + 1L).to_int())
     is Some(emission) &&
-    read_initialization_writer_units(sb, sn, description.max_depth)
+    @execution.preparation_json_writer_units(sb, sn, description.max_depth)
     is Some(writer) &&
     @rows.single_relation_declaration_construction_inventory(
       sb,
@@ -293,10 +235,10 @@ pub fn read_declaration_construction_capacity(
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
     return None
   }
-  parts.push(read_initialization_collection_units(objects.retained))
-  parts.push(read_initialization_collection_units(objects.scratch))
-  parts.push(read_initialization_collection_units(emission))
-  parts.push(read_initialization_collection_units(projected))
+  parts.push(@execution.preparation_collection_units(objects.retained))
+  parts.push(@execution.preparation_collection_units(objects.scratch))
+  parts.push(@execution.preparation_collection_units(emission))
+  parts.push(@execution.preparation_collection_units(projected))
   parts.push(writer)
   parts.push(common)
   parts.push({
@@ -347,8 +289,9 @@ pub fn managed_read_construction_capacity(
   }
   let columns = description.max_columns
   guard read_response_construction(response.max_bytes, response) is Some(page) &&
-    read_initialization_writer_units(request_bytes, 16, 4) is Some(writer) &&
-    read_initialization_writer_units(
+    @execution.preparation_json_writer_units(request_bytes, 16, 4)
+    is Some(writer) &&
+    @execution.preparation_json_writer_units(
       description.max_schema_bytes,
       description.max_nodes,
       description.max_depth,
@@ -387,9 +330,9 @@ pub fn managed_read_construction_capacity(
       writer,
       schema_writer,
       projection,
-      read_initialization_collection_units(schema.retained),
-      read_initialization_collection_units(schema.scratch),
-      read_initialization_collection_units(emission),
+      @execution.preparation_collection_units(schema.retained),
+      @execution.preparation_collection_units(schema.scratch),
+      @execution.preparation_collection_units(emission),
     ])
     is Some(workspace) else {
     return None

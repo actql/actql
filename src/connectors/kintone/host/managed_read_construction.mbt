@@ -23,7 +23,8 @@ fn managed_record_form_inventory(
   let observed_paths = fields * depth.to_int64() + fields
   guard @catalog.form_construction_geometry(original.catalog) is Some(g) &&
     record_read_form_inventory(b, bounded) is Some(form) &&
-    record_read_decoded_construction(b, nodes, depth, false) is Some(parsed) &&
+    @execution.preparation_indexed_json_parse_units(b, nodes, depth, false)
+    is Some(parsed) &&
     g.path_slots <= 9223372036854775807L - observed_paths - g.fields.to_int64() &&
     @shape.collection_construction_extent({
       // Original paths are copied even when the incoming Form has no fields.
@@ -45,8 +46,8 @@ fn managed_record_form_inventory(
   }
   @execution.compose_preparation_representation([
     parsed,
-    record_read_collection_units(form.representation),
-    record_read_collection_units(original_paths),
+    @execution.preparation_collection_units(form.representation),
+    @execution.preparation_collection_units(original_paths),
     {
       record_headers: 0L,
       reference_slots: 0L,
@@ -109,7 +110,9 @@ fn managed_record_page_inventory(
   if entries > 2147483647L || g.code_units > 9223372036854775807L / 128L {
     return None
   }
-  guard record_read_decoded_construction(b, raw_nodes, depth, false)
+  guard @execution.preparation_indexed_json_parse_units(
+      b, raw_nodes, depth, false,
+    )
     is Some(parsed) &&
     @contract.object_retained_construction_extent(
       entries.to_int(),
@@ -247,16 +250,16 @@ fn managed_record_page_inventory(
   let utf8 = @scalar.utf8_length_admission_construction_units()
   @execution.compose_preparation_representation([
     parsed,
-    record_read_collection_units(objects),
-    record_read_collection_units(object_work.scratch),
-    record_read_collection_units(expected),
-    record_read_collection_units(projection),
-    record_read_collection_units(children),
-    record_read_collection_units(issues),
-    record_read_collection_units(normalized),
-    record_read_collection_units(typed),
-    record_read_collection_units(controls),
-    record_read_collection_units(equality),
+    @execution.preparation_collection_units(objects),
+    @execution.preparation_collection_units(object_work.scratch),
+    @execution.preparation_collection_units(expected),
+    @execution.preparation_collection_units(projection),
+    @execution.preparation_collection_units(children),
+    @execution.preparation_collection_units(issues),
+    @execution.preparation_collection_units(normalized),
+    @execution.preparation_collection_units(typed),
+    @execution.preparation_collection_units(controls),
+    @execution.preparation_collection_units(equality),
     {
       record_headers: index.indexed.record_headers +
       index.keys.record_headers +
@@ -275,7 +278,7 @@ fn managed_record_page_inventory(
     },
     // Reuse the original object-name work for typed key normalization too;
     // its extra sort/map component safely co-counts the sequential alternative.
-    record_read_collection_units(object_work.scratch),
+    @execution.preparation_collection_units(object_work.scratch),
     {
       record_headers: hash.record_headers + utf8.0 + 2L,
       reference_slots: hash.reference_slots + utf8.1 + 1L,

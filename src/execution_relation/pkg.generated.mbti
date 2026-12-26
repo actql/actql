@@ -1281,7 +1281,13 @@ pub fn predicate_expression_remaining(PredicateExpressionExecution) -> Int32
 
 pub fn preparation_array_representation(Int64, Int64, Bool) -> PreparationRepresentationUnits?
 
+pub fn preparation_collection_units(@decode_shape.CollectionConstructionExtent) -> PreparationRepresentationUnits
+
 pub fn preparation_execution_capacity(PreparationExecutionInventory) -> ExecutionCapacity?
+
+pub fn preparation_indexed_json_parse_units(Int32, Int32, Int32, Bool) -> PreparationRepresentationUnits?
+
+pub fn preparation_json_writer_units(Int32, Int32, Int32) -> PreparationRepresentationUnits?
 
 pub fn preparation_representation_cost(PreparationRepresentationUnits) -> Int64?
 

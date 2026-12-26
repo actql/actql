@@ -122,8 +122,8 @@ fn relation_public_projection_canonical(
     return None
   }
   @execution.compose_preparation_representation([
-    relation_construction_collection_units(tree),
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(tree),
+    @execution.preparation_collection_units(controls),
   ])
 }
 
@@ -148,7 +148,7 @@ fn relation_projection_schema_hash_inventory(
     return None
   }
   @execution.compose_preparation_representation([
-    relation_construction_collection_units(hash),
+    @execution.preparation_collection_units(hash),
     {
       // Hex builder old/new/result64 and CID71. Include UTF8 input backing and digest32.
       record_headers: 6L * calls,
@@ -178,15 +178,15 @@ pub fn relation_public_projection_construction_inventory(
     is Some(bodies) &&
     relation_public_projection_canonical(g.output_nodes, g.output_depth + 1, 1L)
     is Some(final_tree) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       g.body_bytes,
       g.input.nodes,
       g.aggregate_depth,
     )
     is Some(body_writer) &&
-    relation_construction_writer_units(0, 1, 0) is Some(fixed_writer) &&
+    @execution.preparation_json_writer_units(0, 1, 0) is Some(fixed_writer) &&
     relation_restore_scale(fixed_writer, n) is Some(body_call_controls) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       g.output_bytes,
       g.output_nodes,
       g.output_depth,
@@ -217,7 +217,7 @@ pub fn relation_public_projection_construction_inventory(
     body_writer,
     body_call_controls,
     final_writer,
-    relation_construction_collection_units(projected),
+    @execution.preparation_collection_units(projected),
     hash,
     {
       // Installed Host prepareNativeInput retains one own-data {wire} carrier.

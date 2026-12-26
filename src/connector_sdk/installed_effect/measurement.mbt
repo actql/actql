@@ -18,6 +18,7 @@ pub using @execution {
   execution_capacity_retained_bytes,
   preparation_execution_capacity,
   preparation_representation_cost,
+  preparation_json_writer_units,
 }
 
 ///|

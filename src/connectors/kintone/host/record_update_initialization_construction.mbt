@@ -161,12 +161,18 @@ fn record_mutation_mapping_construction_capacity(
         is Some(work) else {
         return None
       }
-      record_read_collection_units(work)
+      @execution.preparation_collection_units(work)
     }
   }
-  guard record_read_decoded_construction(bytes, nodes, limits.max_depth, false)
+  guard @execution.preparation_indexed_json_parse_units(
+      bytes,
+      nodes,
+      limits.max_depth,
+      false,
+    )
     is Some(schema_json) &&
-    record_read_writer_units(bytes, nodes, limits.max_depth) is Some(writer) &&
+    @execution.preparation_json_writer_units(bytes, nodes, limits.max_depth)
+    is Some(writer) &&
     @encode.hash_writer_construction_inventory(nodes, limits.max_depth)
     is Some(hash) &&
     @shape.collection_construction_extent({
@@ -196,7 +202,7 @@ fn record_mutation_mapping_construction_capacity(
       writer,
       writer,
       writer,
-      record_read_collection_units(envelopes),
+      @execution.preparation_collection_units(envelopes),
       {
         record_headers: 5L * hash.record_headers,
         reference_slots: 5L * hash.reference_slots,

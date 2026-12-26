@@ -128,7 +128,7 @@ fn relation_restore_shape_validator(
     geometry.nodes,
     geometry.nodes,
     geometry.depth,
-  ).map(relation_construction_collection_units)
+  ).map(@execution.preparation_collection_units)
 }
 
 ///|
@@ -137,7 +137,7 @@ fn relation_restore_source(
   indexed : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   if indexed {
-    return relation_construction_decoded_construction(
+    return @execution.preparation_indexed_json_parse_units(
       Int32::max(1, geometry.bytes),
       geometry.nodes,
       geometry.depth,
@@ -184,8 +184,8 @@ fn relation_restore_raw_json(
     return None
   }
   @execution.compose_preparation_representation([
-    relation_construction_collection_units(tree),
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(tree),
+    @execution.preparation_collection_units(controls),
     {
       record_headers: 2L * geometry.nodes.to_int64(),
       reference_slots: 0L,
@@ -222,8 +222,8 @@ fn relation_restore_canonical(
     return None
   }
   @execution.compose_preparation_representation([
-    relation_construction_collection_units(tree),
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(tree),
+    @execution.preparation_collection_units(controls),
     {
       record_headers: keys.record_headers + geometry.nodes.to_int64(),
       reference_slots: keys.reference_slots,
@@ -244,7 +244,7 @@ fn relation_restore_emission(
   let bytes = Int64::min(bytes, declaration_limits.max_bytes.to_int64()).to_int()
   let nodes = Int64::min(nodes, declaration_limits.max_nodes.to_int64()).to_int()
   let depth = Int32::min(depth, declaration_limits.max_depth)
-  guard relation_construction_writer_units(
+  guard @execution.preparation_json_writer_units(
       Int32::max(0, bytes),
       Int32::max(1, nodes),
       depth,
@@ -509,8 +509,10 @@ fn relation_restore_inputs_inventory(
       is Some(schema_assembly) else {
       return None
     }
-    parts.push(relation_construction_collection_units(schema_assembly.retained))
-    parts.push(relation_construction_collection_units(schema_assembly.scratch))
+    parts.push(
+      @execution.preparation_collection_units(schema_assembly.retained),
+    )
+    parts.push(@execution.preparation_collection_units(schema_assembly.scratch))
     parts.push({
       record_headers: 0L,
       reference_slots: 0L,
@@ -669,7 +671,7 @@ fn relation_restore_inputs_inventory(
     for _ in 0..<2 {
       if !relation_restore_add(
           parts,
-          relation_construction_writer_units(4096, 64, 8),
+          @execution.preparation_json_writer_units(4096, 64, 8),
         ) {
         return None
       }
@@ -751,7 +753,7 @@ fn relation_restore_inputs_inventory(
     // Pinned Json.stringify uses an explicit WriteFrame stack and one
     // StringBuilder, not recursive per-subtree rendered Strings. Add its raw
     // iterator/Some frames to the existing conservative text-writer backing.
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       export_bytes.to_int(),
       export_nodes.to_int(),
       4,
@@ -759,8 +761,8 @@ fn relation_restore_inputs_inventory(
     is Some(export_writer) else {
     return None
   }
-  parts.push(relation_construction_collection_units(assembled))
-  parts.push(relation_construction_collection_units(controls))
+  parts.push(@execution.preparation_collection_units(assembled))
+  parts.push(@execution.preparation_collection_units(controls))
   parts.push(export_writer)
   parts.push({
     record_headers: 24L,
@@ -799,7 +801,7 @@ fn relation_restore_inputs_read_inventory(
   @execution.compose_preparation_representation([
     source,
     raw,
-    relation_construction_collection_units(parsed),
+    @execution.preparation_collection_units(parsed),
   ])
 }
 

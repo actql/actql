@@ -69,7 +69,7 @@ fn record_mutation_proposal_values_inventory(
       original, field_count, max_input_bytes, write, request,
     )
     is Some(native) &&
-    record_read_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       max_input_bytes,
       Int32::min(max_input_bytes, write.max_nodes),
       Int32::min(max_input_bytes, write.max_depth),
@@ -99,8 +99,8 @@ fn record_mutation_proposal_values_inventory(
     })
     is Some(output) &&
     @execution.compose_preparation_representation([
-      record_read_collection_units(values),
-      record_read_collection_units(output),
+      @execution.preparation_collection_units(values),
+      @execution.preparation_collection_units(output),
       {
         ..update_construction_empty(),
         owned_utf16_units: max_input_bytes.to_int64() +
@@ -111,7 +111,7 @@ fn record_mutation_proposal_values_inventory(
     is Some(retained) &&
     @execution.compose_preparation_representation([
       parser,
-      record_read_collection_units(native.representation),
+      @execution.preparation_collection_units(native.representation),
       {
         ..update_construction_empty(),
         owned_utf16_units: native.owned_utf16_units,
@@ -259,7 +259,7 @@ fn record_target_before_construction_inventory(
       map_entries: 0L,
     })
     is Some(output) &&
-    record_read_writer_units(
+    @execution.preparation_json_writer_units(
       before_bytes,
       limits.max_output_nodes,
       limits.max_output_depth,
@@ -269,8 +269,8 @@ fn record_target_before_construction_inventory(
     return None
   }
   guard @execution.compose_preparation_representation([
-      record_read_collection_units(objects),
-      record_read_collection_units(output),
+      @execution.preparation_collection_units(objects),
+      @execution.preparation_collection_units(output),
       {
         record_headers: index.indexed.record_headers + strings.record_headers,
         reference_slots: index.indexed.reference_slots + strings.reference_slots,
@@ -328,7 +328,7 @@ fn record_update_request_construction_inventory(
   limits : @catalog.RecordMutationLimits,
 ) -> RecordUpdateConstructionInventory? {
   let f = field_count.to_int64()
-  guard record_read_writer_units(
+  guard @execution.preparation_json_writer_units(
       limits.max_output_bytes,
       limits.max_output_nodes,
       limits.max_output_depth,
@@ -348,7 +348,7 @@ fn record_update_request_construction_inventory(
     is Some(checks) &&
     @execution.compose_preparation_representation([
       writer,
-      record_read_collection_units(checks),
+      @execution.preparation_collection_units(checks),
     ])
     is Some(workspace) else {
     return None
@@ -467,7 +467,8 @@ fn record_mutation_response_construction_inventory(
     128L +
     32L * extra,
   ).to_int()
-  guard record_read_decoded_construction(b, nodes, depth, false) is Some(parser) &&
+  guard @execution.preparation_indexed_json_parse_units(b, nodes, depth, false)
+    is Some(parser) &&
     @decode.closed_object_field_construction_extent(Some(nodes), 2, 0L)
     is Some(closed) &&
     @decode.issue_construction_extent(depth) is Some(issue) &&
@@ -492,7 +493,7 @@ fn record_mutation_response_construction_inventory(
       map_entries: 0L,
     })
     is Some(controls) &&
-    record_read_writer_units(
+    @execution.preparation_json_writer_units(
       outcome_bytes,
       limits.max_output_nodes,
       limits.max_output_depth,
@@ -502,11 +503,11 @@ fn record_mutation_response_construction_inventory(
     @execution.compose_preparation_representation([
       parser,
       writer,
-      record_read_collection_units(closed),
-      record_read_collection_units(closed),
-      record_read_collection_units(children),
-      record_read_collection_units(issue),
-      record_read_collection_units(controls),
+      @execution.preparation_collection_units(closed),
+      @execution.preparation_collection_units(closed),
+      @execution.preparation_collection_units(children),
+      @execution.preparation_collection_units(issue),
+      @execution.preparation_collection_units(controls),
       {
         record_headers: hash.record_headers,
         reference_slots: hash.reference_slots,

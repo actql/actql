@@ -12,7 +12,7 @@ pub fn record_delete_target_read_construction_capacity(
     mapping.before_fields.length() > Int32::min(max_fields, 998) {
     return None
   }
-  guard record_read_writer_units(
+  guard @execution.preparation_json_writer_units(
       limits.max_output_bytes,
       limits.max_output_nodes,
       limits.max_output_depth,
@@ -103,7 +103,7 @@ pub fn record_delete_target_construction_capacity(
     limits.max_output_bytes.to_int64(),
     limits.max_identity_bytes.to_int64() + envelope.length().to_int64(),
   ).to_int()
-  guard record_read_writer_units(
+  guard @execution.preparation_json_writer_units(
       request_bytes,
       limits.max_output_nodes,
       limits.max_output_depth,
@@ -163,10 +163,13 @@ pub fn record_delete_response_construction_capacity(
     limits.max_output_bytes,
     "{\"result\":{},\"state\":\"applied\"}".length(),
   )
-  guard record_read_decoded_construction(bytes, nodes, depth, false)
+  guard @execution.preparation_indexed_json_parse_units(
+      bytes, nodes, depth, false,
+    )
     is Some(parser) &&
-    record_read_writer_units(target_bytes, 1, 0) is Some(target_writer) &&
-    record_read_writer_units(
+    @execution.preparation_json_writer_units(target_bytes, 1, 0)
+    is Some(target_writer) &&
+    @execution.preparation_json_writer_units(
       outcome_bytes,
       3,
       Int32::min(2, limits.max_output_depth),
@@ -192,8 +195,8 @@ pub fn record_delete_response_construction_capacity(
       parser,
       target_writer,
       outcome_writer,
-      record_read_collection_units(issue),
-      record_read_collection_units(controls),
+      @execution.preparation_collection_units(issue),
+      @execution.preparation_collection_units(controls),
       {
         record_headers: hash.record_headers,
         reference_slots: hash.reference_slots,

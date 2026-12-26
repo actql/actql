@@ -1,72 +1,4 @@
 ///|
-fn read_collection_units(
-  value : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-// The preserving metadata parser and normalizing schema parser are distinct
-// original operations. This inventory neither parses nor admits their input.
-fn read_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-  normalize_keys : Bool,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
-    is Some(index) else {
-    return None
-  }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-fn read_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 /// Before DescribeTable, GenerateReadDeclaration and DeclarationJson. One
 /// BigQuery table produces ONE Relation view, five contract envelopes, one
 /// SourceView, one Catalog and one manifest. Every emitted body has the same
@@ -161,7 +93,12 @@ pub fn read_declaration_construction_capacity(
       map_entries: n.to_int64(),
     })
     is Some(metadata_views) &&
-    read_decoded_construction(b, n, description.max_depth, false)
+    @execution.preparation_indexed_json_parse_units(
+      b,
+      n,
+      description.max_depth,
+      false,
+    )
     is Some(metadata) &&
     @rows.single_relation_declaration_construction_inventory(
       schema_bytes, schema_nodes, f, 2, 1, resource_units, connector_units, revision_units,
@@ -172,7 +109,11 @@ pub fn read_declaration_construction_capacity(
     @contract.object_construction_inventory(f, description.max_name_bytes)
     is Some(object_work) &&
     @contract.checked_emission_construction_extent(2 * f + 1) is Some(emission) &&
-    read_writer_units(schema_bytes, schema_nodes, description.max_depth)
+    @execution.preparation_json_writer_units(
+      schema_bytes,
+      schema_nodes,
+      description.max_depth,
+    )
     is Some(schema_writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash_writer) &&
     @shape.collection_construction_extent({
@@ -216,11 +157,11 @@ pub fn read_declaration_construction_capacity(
   }
   guard @execution.compose_preparation_representation([
       metadata,
-      read_collection_units(metadata_views),
-      read_collection_units(columns),
-      read_collection_units(objects),
-      read_collection_units(object_work.scratch),
-      read_collection_units(emission),
+      @execution.preparation_collection_units(metadata_views),
+      @execution.preparation_collection_units(columns),
+      @execution.preparation_collection_units(objects),
+      @execution.preparation_collection_units(object_work.scratch),
+      @execution.preparation_collection_units(emission),
       schema_writer,
       common,
       {

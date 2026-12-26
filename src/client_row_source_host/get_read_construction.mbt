@@ -73,12 +73,12 @@ pub fn row_source_get_read_construction_inventory(
   let utf8 = @scalar.utf8_length_admission_construction_units()
   @execution.compose_preparation_representation([
     parsed,
-    relation_construction_collection_units(root),
-    relation_construction_collection_units(nested),
-    relation_construction_collection_units(nested),
-    relation_construction_collection_units(refusal),
-    relation_construction_collection_units(issue),
-    relation_construction_collection_units(query),
+    @execution.preparation_collection_units(root),
+    @execution.preparation_collection_units(nested),
+    @execution.preparation_collection_units(nested),
+    @execution.preparation_collection_units(refusal),
+    @execution.preparation_collection_units(issue),
+    @execution.preparation_collection_units(query),
     decoder_reads,
     // Bridge limits record+Some:2H1R8W; retained Read and author-wire
     // tuple/Some:3H11R8W, including the incoming bridge/call frame.
@@ -140,7 +140,7 @@ pub fn row_source_get_page_construction_inventory(
     return None
   }
   @execution.compose_preparation_representation([
-    relation_construction_collection_units(vectors),
+    @execution.preparation_collection_units(vectors),
     {
       record_headers: 0L,
       reference_slots: 0L,
@@ -202,7 +202,7 @@ pub fn row_source_get_definition_construction_capacity(
     owned_wire_bytes: 0L,
   }
   guard @execution.compose_preparation_representation([
-      relation_construction_collection_units(vectors),
+      @execution.preparation_collection_units(vectors),
       units,
     ])
     is Some(total) &&

@@ -92,7 +92,9 @@ test "effect target borrows field metadata and keeps preserving parser failure" 
     @execution.execution_capacity_execution_bytes(many) >
     @execution.execution_capacity_execution_bytes(one),
   )
-  let parser = sf_initialization_decoded_construction(128, 32, 8, false).unwrap()
+  let parser = @execution.preparation_indexed_json_parse_units(
+    128, 32, 8, false,
+  ).unwrap()
   assert_true(
     @execution.execution_capacity_execution_bytes(one) -
     @execution.execution_capacity_retained_bytes(one) >=
@@ -123,7 +125,9 @@ test "effect response retains provider data but borrows declared field metadata"
     @execution.execution_capacity_execution_bytes(many) >
     @execution.execution_capacity_execution_bytes(one),
   )
-  let parser = sf_initialization_decoded_construction(128, 32, 8, false).unwrap()
+  let parser = @execution.preparation_indexed_json_parse_units(
+    128, 32, 8, false,
+  ).unwrap()
   assert_true(
     @execution.execution_capacity_execution_bytes(one) -
     @execution.execution_capacity_retained_bytes(one) >

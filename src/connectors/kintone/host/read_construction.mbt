@@ -1,72 +1,4 @@
 ///|
-fn record_read_collection_units(
-  value : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-// The preserving metadata parser and normalizing schema parser are distinct
-// original operations. This inventory neither parses nor admits their input.
-fn record_read_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-  normalize_keys : Bool,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
-    is Some(index) else {
-    return None
-  }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-fn record_read_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 // Same Form projection family inventoried by mapped-form recheck; no Mapping
 // correspondence is executed here. Its extra comparison carriers co-count.
 fn record_read_form_inventory(
@@ -215,7 +147,7 @@ pub fn record_read_declaration_construction_capacity(
   let sb = Int64::min(declaration.max_bytes.to_int64(), schema_bound).to_int()
   let sn = Int64::min(values.max_nodes.to_int64(), 4L + 12L * f).to_int()
   guard record_read_form_inventory(b, form) is Some(metadata) &&
-    record_read_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       b,
       Int32::min(b, form.max_nodes),
       form.max_depth,
@@ -233,7 +165,8 @@ pub fn record_read_declaration_construction_capacity(
     )
     is Some(object_work) &&
     @contract.checked_emission_construction_extent(c.to_int()) is Some(emission) &&
-    record_read_writer_units(sb, sn, values.max_depth) is Some(writer) &&
+    @execution.preparation_json_writer_units(sb, sn, values.max_depth)
+    is Some(writer) &&
     @rows.single_relation_declaration_construction_inventory(
       sb,
       sn,
@@ -265,11 +198,11 @@ pub fn record_read_declaration_construction_capacity(
   }
   guard @execution.compose_preparation_representation([
       parsed,
-      record_read_collection_units(metadata.representation),
-      record_read_collection_units(objects),
-      record_read_collection_units(object_work.scratch),
-      record_read_collection_units(emission),
-      record_read_collection_units(schema),
+      @execution.preparation_collection_units(metadata.representation),
+      @execution.preparation_collection_units(objects),
+      @execution.preparation_collection_units(object_work.scratch),
+      @execution.preparation_collection_units(emission),
+      @execution.preparation_collection_units(schema),
       writer,
       common,
       {

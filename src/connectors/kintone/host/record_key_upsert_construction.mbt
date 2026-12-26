@@ -98,7 +98,7 @@ pub fn record_key_upsert_proposal_construction_capacity(
     is Some(retained) &&
     @execution.compose_preparation_representation([
       values.workspace,
-      record_read_collection_units(controls),
+      @execution.preparation_collection_units(controls),
       {
         record_headers: writer.record_headers,
         reference_slots: writer.reference_slots,
@@ -211,7 +211,7 @@ pub fn record_key_upsert_before_construction_capacity(
     @execution.compose_preparation_representation([
       base.workspace,
       {
-        ..record_read_collection_units(ctrl),
+        ..@execution.preparation_collection_units(ctrl),
         owned_wire_bytes: 3L * limits.max_identity_bytes.to_int64(),
       },
     ])
@@ -282,7 +282,7 @@ fn record_key_upsert_update_request_capacity(
     is Some(retained) &&
     @execution.compose_preparation_representation([
       update.workspace,
-      record_read_collection_units(checks),
+      @execution.preparation_collection_units(checks),
     ])
     is Some(workspace) else {
     return None
@@ -361,22 +361,22 @@ fn record_key_upsert_create_request_capacity(
     is Some(controls) &&
     record_write_value_construction_extents(mapping.original, write)
     is Some((_, traversal)) &&
-    record_read_writer_units(
+    @execution.preparation_json_writer_units(
       write.max_output_bytes,
       write.max_nodes,
       write.max_depth,
     )
     is Some(value_writer) &&
-    record_read_writer_units(
+    @execution.preparation_json_writer_units(
       limits.max_output_bytes,
       limits.max_output_nodes,
       limits.max_output_depth,
     )
     is Some(request_writer) &&
     @execution.compose_preparation_representation([
-      record_read_collection_units(checks),
-      record_read_collection_units(controls),
-      record_read_collection_units(traversal),
+      @execution.preparation_collection_units(checks),
+      @execution.preparation_collection_units(controls),
+      @execution.preparation_collection_units(traversal),
       value_writer,
       request_writer,
       {

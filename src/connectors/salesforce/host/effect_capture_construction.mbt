@@ -51,7 +51,7 @@ fn sf_effect_catalog_recovery_capacity(
       map_entries: 2L * resources + selected,
     })
     is Some(carriers) &&
-    sf_initialization_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       Int32::min(raw_bytes, list.max_bytes),
       Int32::min(raw_bytes, list.max_nodes),
       list.max_depth,
@@ -72,8 +72,8 @@ fn sf_effect_catalog_recovery_capacity(
     is Some(writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
     @execution.compose_preparation_representation([
-      sf_initialization_collection_units(metadata),
-      sf_initialization_collection_units(carriers),
+      @execution.preparation_collection_units(metadata),
+      @execution.preparation_collection_units(carriers),
       {
         record_headers: 64L + 2L * (3L * fields + references),
         reference_slots: 0L,
@@ -500,7 +500,7 @@ pub fn effect_capture_construction_profile(
     is Some(row) &&
     sf_effect_capacity(
       {
-        ..sf_initialization_collection_units(row),
+        ..@execution.preparation_collection_units(row),
         owned_utf16_units: 4L * 71L,
       },
       {

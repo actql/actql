@@ -22,7 +22,7 @@ fn property_response_staging_capacity() -> @execution.ExecutionCapacity? {
   // The complete digest scratch/view bound is retained before the first body,
   // including later failed growth, and is never silently charged to spare room.
   initialization_capacity([
-    initialization_collection_units(controls),
+    @execution.preparation_collection_units(controls),
     {
       record_headers: hash.record_headers + 1L,
       reference_slots: hash.reference_slots,
@@ -207,7 +207,7 @@ fn property_observation_construction_capacity(
     .unwrap_or(n)
   let f = Int32::min(projection_nodes, limits.max_properties)
   let parsed = match geometry {
-    None => initialization_decoded_construction(b, n, depth, true)
+    None => @execution.preparation_indexed_json_parse_units(b, n, depth, true)
     Some(g) => property_response_observed_construction(g, n, depth)
   }
   guard parsed is Some(parsed) &&
@@ -247,7 +247,7 @@ fn property_observation_construction_capacity(
         limits,
         object_bound?=geometry.map(g => g.objects),
       ),
-      initialization_collection_units(recheck),
+      @execution.preparation_collection_units(recheck),
       {
         record_headers: hash.record_headers,
         reference_slots: hash.reference_slots,
@@ -266,6 +266,6 @@ fn property_observation_construction_capacity(
     return None
   }
   source_normalization_phase_capacity(parsed, key_units, fixed, [
-    initialization_collection_units(metadata),
+    @execution.preparation_collection_units(metadata),
   ])
 }

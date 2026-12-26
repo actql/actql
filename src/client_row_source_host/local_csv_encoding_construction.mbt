@@ -74,7 +74,7 @@ fn local_csv_table_assembly_inventory(
     is Some(assembly) else {
     return None
   }
-  let units = relation_construction_collection_units(assembly)
+  let units = @execution.preparation_collection_units(assembly)
   if key_count == 0 {
     return Some(units)
   }
@@ -83,7 +83,7 @@ fn local_csv_table_assembly_inventory(
   }
   @execution.compose_preparation_representation([
     units,
-    relation_construction_collection_units(columns),
+    @execution.preparation_collection_units(columns),
   ])
 }
 
@@ -181,9 +181,13 @@ pub fn local_csv_table_construction_inventory(
       1L,
     )
     is Some(facts_tree) &&
-    relation_construction_writer_units(geometry.schema_bytes, schema_nodes, 2)
+    @execution.preparation_json_writer_units(
+      geometry.schema_bytes,
+      schema_nodes,
+      2,
+    )
     is Some(schema_writer) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       geometry.facts_bytes,
       facts_nodes,
       facts_depth,

@@ -118,10 +118,10 @@ test "Observed object projection preserves malformed prefixes options and comple
   let wide = property_projection_construction_extent(2, 1, object_fields=1000).unwrap()
   assert_true(
     @execution.preparation_representation_cost(
-      initialization_collection_units(wide),
+      @execution.preparation_collection_units(wide),
     ).unwrap() >
     @execution.preparation_representation_cost(
-      initialization_collection_units(narrow),
+      @execution.preparation_collection_units(narrow),
     ).unwrap(),
   )
   for

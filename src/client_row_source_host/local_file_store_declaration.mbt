@@ -244,7 +244,7 @@ fn local_file_store_construction_inventory(
   guard relation_construction_json_forest(2L * 67L + 8L) is Some(detached) else {
     return None
   }
-  parts.push(relation_construction_collection_units(detached))
+  parts.push(@execution.preparation_collection_units(detached))
   // The target schema is the 14-node, depth-four Mapping subtree. It is
   // hashed directly and does not produce another text or Mapping writer.
   guard @encode.hash_writer_construction_inventory(14, 4) is Some(schema_hash) else {
@@ -392,8 +392,8 @@ pub fn local_file_declaration_export_capacity(
     declaration, command,
   )
   let views = declaration.views.length().to_int64()
-  guard relation_construction_writer_units(bytes, nodes, 4) is Some(outer) &&
-    relation_construction_writer_units(evidence_peak, 9, 2)
+  guard @execution.preparation_json_writer_units(bytes, nodes, 4) is Some(outer) &&
+    @execution.preparation_json_writer_units(evidence_peak, 9, 2)
     is Some(member_writer) &&
     @execution.compose_preparation_representation([
       outer,

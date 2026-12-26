@@ -138,7 +138,7 @@ pub fn declared_file_read_profile_construction_inventory(
   let source_bytes = (6L * source_units + 1L).to_int()
   let source_nodes = (source_units + 1L).to_int()
   let profile_nodes = 40 + fields.items_path.length() + fields.key_path.length()
-  guard relation_construction_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       source_bytes, source_nodes, source_nodes, false,
     )
     is Some(parsed) &&
@@ -148,9 +148,12 @@ pub fn declared_file_read_profile_construction_inventory(
     is Some(contracts) &&
     relation_construction_json_forest(4L * source_nodes.to_int64())
     is Some(forests) &&
-    relation_construction_decoded_construction(bytes, profile_nodes, 5, false)
+    @execution.preparation_indexed_json_parse_units(
+      bytes, profile_nodes, 5, false,
+    )
     is Some(profile) &&
-    relation_construction_writer_units(bytes, profile_nodes, 5) is Some(writer) &&
+    @execution.preparation_json_writer_units(bytes, profile_nodes, 5)
+    is Some(writer) &&
     @encode.hash_writer_construction_inventory(profile_nodes, 5) is Some(hash) &&
     relation_construction_json_forest(4L * profile_nodes.to_int64())
     is Some(profile_forests) &&
@@ -184,11 +187,11 @@ pub fn declared_file_read_profile_construction_inventory(
       owned_wire_bytes: hash.owned_wire_bytes,
     },
     contracts,
-    relation_construction_collection_units(forests),
+    @execution.preparation_collection_units(forests),
     profile,
     writer,
-    relation_construction_collection_units(profile_forests),
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(profile_forests),
+    @execution.preparation_collection_units(controls),
   ])
 }
 

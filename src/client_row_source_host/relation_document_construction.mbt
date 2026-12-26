@@ -127,7 +127,7 @@ pub fn relation_document_mapping_construction_inventory(
   limits : RowPageLimits,
 ) -> @execution.PreparationRepresentationUnits? {
   guard relation_document_construction_limits_valid(limits) &&
-    relation_construction_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       limits.max_bytes,
       limits.max_nodes,
       limits.max_nodes,
@@ -142,7 +142,7 @@ pub fn relation_document_mapping_construction_inventory(
       limits.max_depth,
     )
     is Some(contract) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       limits.max_bytes,
       limits.max_nodes,
       limits.max_depth,
@@ -161,13 +161,13 @@ pub fn relation_document_mapping_construction_inventory(
     @schema.from_object_construction_extent(2) is Some(wrappers) &&
     @execution.compose_preparation_representation([
       decoded,
-      relation_construction_collection_units(forest),
-      relation_construction_collection_units(forest),
+      @execution.preparation_collection_units(forest),
+      @execution.preparation_collection_units(forest),
       contract,
       writer,
-      relation_construction_collection_units(schema.retained),
-      relation_construction_collection_units(schema.scratch),
-      relation_construction_collection_units(wrappers),
+      @execution.preparation_collection_units(schema.retained),
+      @execution.preparation_collection_units(schema.scratch),
+      @execution.preparation_collection_units(wrappers),
       {
         // Same document-consumption original selector (Query or whole Source).
         // One H/R/S remains live across the response-ticket/current boundary.
@@ -184,7 +184,7 @@ pub fn relation_document_mapping_construction_inventory(
     is Some(one) else {
     return None
   }
-  guard relation_construction_decoded_construction(1, 1, 1, true)
+  guard @execution.preparation_indexed_json_parse_units(1, 1, 1, true)
     is Some(reader_minimum) &&
     relation_document_construction_scale(
       reader_minimum,
@@ -220,7 +220,7 @@ pub fn relation_document_key_metadata_construction_inventory(
   guard key_fields >= 2 &&
     key_fields <= limits.max_nodes &&
     relation_document_mapping_construction_inventory(limits) is Some(mapping) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       limits.max_bytes,
       limits.max_nodes,
       limits.max_depth,
@@ -248,7 +248,7 @@ pub fn relation_document_key_metadata_construction_inventory(
   @execution.compose_preparation_representation([
     mapping,
     writer,
-    relation_construction_collection_units(key),
+    @execution.preparation_collection_units(key),
     {
       record_headers: hash.record_headers,
       reference_slots: hash.reference_slots,
@@ -299,8 +299,8 @@ pub fn relation_document_key_metadata_capacity(
     return None
   }
   let parts = [
-    relation_construction_collection_units(schema),
-    relation_construction_collection_units(layout),
+    @execution.preparation_collection_units(schema),
+    @execution.preparation_collection_units(layout),
     {
       record_headers: 0L,
       reference_slots: 0L,
@@ -324,7 +324,7 @@ pub fn relation_document_key_metadata_capacity(
       is Some(original) else {
       return None
     }
-    parts.push(relation_construction_collection_units(original.retained))
+    parts.push(@execution.preparation_collection_units(original.retained))
   }
   guard @execution.compose_preparation_representation(parts) is Some(retained) &&
     @execution.preparation_representation_cost(retained) is Some(r) &&
@@ -374,9 +374,9 @@ fn relation_document_typed_construction(
       // Json, references and any future unaccounted shape refuse.
       return None
     }
-    parts.push(relation_construction_collection_units(value.returned))
+    parts.push(@execution.preparation_collection_units(value.returned))
     if !returned_only {
-      parts.push(relation_construction_collection_units(value.temporary))
+      parts.push(@execution.preparation_collection_units(value.temporary))
     }
     parts.push({
       record_headers: 0L,
@@ -422,7 +422,7 @@ fn relation_document_typed_construction(
     )
     is Some(entry) &&
     @execution.compose_preparation_representation([
-      relation_construction_collection_units(entry.returned),
+      @execution.preparation_collection_units(entry.returned),
       if returned_only {
         @execution.PreparationRepresentationUnits::{
           record_headers: 0L,
@@ -432,7 +432,7 @@ fn relation_document_typed_construction(
           owned_wire_bytes: 0L,
         }
       } else {
-        relation_construction_collection_units(entry.temporary)
+        @execution.preparation_collection_units(entry.temporary)
       },
       {
         record_headers: 0L,
@@ -619,14 +619,14 @@ pub fn relation_document_projection_construction_inventory(
     // Signed64 conversion copies original numeric spelling BEFORE overflow
     // refusal. Successful tokens fit 20 units; failed tokens require the whole
     // input byte bound. Disjoint raw spans sum to at most max_bytes, not N*B.
-    relation_construction_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       limits.max_bytes,
       limits.max_nodes,
       1,
       false,
     )
     is Some(integers) &&
-    relation_construction_decoded_construction(1, 1, 1, false)
+    @execution.preparation_indexed_json_parse_units(1, 1, 1, false)
     is Some(integer_entry) &&
     relation_document_construction_scale(integer_entry, n)
     is Some(integer_entries) &&
@@ -647,7 +647,7 @@ pub fn relation_document_projection_construction_inventory(
     })
     is Some(recheck) &&
     relation_document_construction_scale(
-      relation_construction_collection_units(recheck),
+      @execution.preparation_collection_units(recheck),
       recheck_count,
     )
     is Some(rechecks) &&
@@ -680,7 +680,7 @@ pub fn relation_document_projection_construction_inventory(
   }
   @execution.compose_preparation_representation([
     typed,
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(controls),
     relation_document_construction_scale(
       integers,
       if has_integers {
@@ -951,8 +951,8 @@ pub fn relation_target_key_wire_workspace_inventory(
     )
     is Some(value) &&
     @execution.compose_preparation_representation([
-      relation_construction_collection_units(value.returned),
-      relation_construction_collection_units(value.temporary),
+      @execution.preparation_collection_units(value.returned),
+      @execution.preparation_collection_units(value.temporary),
       {
         record_headers: 0L,
         reference_slots: 0L,
@@ -965,7 +965,7 @@ pub fn relation_target_key_wire_workspace_inventory(
     is Some(entry) &&
     relation_document_construction_scale(entry, width.to_int64())
     is Some(values) &&
-    relation_construction_writer_units(bytes, nodes, 2) is Some(writer) &&
+    @execution.preparation_json_writer_units(bytes, nodes, 2) is Some(writer) &&
     @execution.preparation_array_representation(1L, width.to_int64(), false)
     is Some(tuple) else {
     return None
@@ -1072,7 +1072,7 @@ fn relation_target_insert_workspace_inventory_with_width(
       row_limits,
     )
     is Some(values) &&
-    relation_construction_writer_units(room, physical_nodes, output_depth)
+    @execution.preparation_json_writer_units(room, physical_nodes, output_depth)
     is Some(writer) &&
     @admitted.wire_emit_workspace_construction_inventory(1) is Some(emit) &&
     relation_document_construction_scale(

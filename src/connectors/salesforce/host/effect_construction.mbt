@@ -56,7 +56,7 @@ pub fn effect_driver_construction_capacity() -> @execution.ExecutionCapacity? {
     is Some(owned) else {
     return None
   }
-  sf_initialization_capacity([sf_initialization_collection_units(owned)])
+  sf_initialization_capacity([@execution.preparation_collection_units(owned)])
 }
 
 ///|
@@ -123,7 +123,7 @@ pub fn effect_request_construction_capacity(
   let n = Int32::min(body.max_bytes, body.max_nodes)
   let f = fields.to_int64()
   let t = request.max_target_bytes.to_int64()
-  guard sf_initialization_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       body.max_bytes,
       n,
       body.max_depth,
@@ -248,7 +248,7 @@ pub fn effect_target_construction_capacity(
   let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
   let b = limits.max_bytes.to_int64()
   let identity = limits.max_identity_bytes.to_int64()
-  guard sf_initialization_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       limits.max_bytes,
       nodes,
       limits.max_depth,
@@ -371,7 +371,7 @@ pub fn effect_response_construction_capacity(
   let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
   let n = nodes.to_int64()
   let b = limits.max_bytes.to_int64()
-  guard sf_initialization_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       limits.max_bytes,
       nodes,
       limits.max_depth,
@@ -383,7 +383,9 @@ pub fn effect_response_construction_capacity(
     // validating the existing closed shape. Preserve both original forests
     // and the complete failed prefix; this is not a normalizing DATA parser.
     sf_initialization_forest(n) is Some(canonical) &&
-    sf_initialization_decoded_construction(identity_bytes, 64, 8, false)
+    @execution.preparation_indexed_json_parse_units(
+      identity_bytes, 64, 8, false,
+    )
     is Some(target) &&
     @encode.text_writer_construction_inventory(
       limits.max_bytes,

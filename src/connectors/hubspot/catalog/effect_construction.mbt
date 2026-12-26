@@ -111,7 +111,7 @@ pub fn effect_installation_construction_capacity(
     return None
   }
   guard @execution.compose_preparation_representation([
-      initialization_collection_units(owned),
+      @execution.preparation_collection_units(owned),
       {
         record_headers: 0L,
         reference_slots: 0L,
@@ -204,29 +204,29 @@ pub fn effect_request_construction_capacity(
   )
   let parse_depth = Int32::max(body.max_depth, request.max_body_depth)
   let values = Int32::min(parse_bytes, body.max_value_nodes).to_int64()
-  guard initialization_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       parse_bytes, parse_nodes, parse_depth, false,
     )
     is Some(parsed) &&
-    initialization_writer_units(
+    @execution.preparation_json_writer_units(
       body.max_output_bytes,
       body.max_output_nodes,
       body.max_output_depth,
     )
     is Some(body_writer) &&
-    initialization_writer_units(
+    @execution.preparation_json_writer_units(
       body.max_input_bytes,
       body.max_nodes,
       body.max_depth,
     )
     is Some(marker_writer) &&
-    initialization_writer_units(
+    @execution.preparation_json_writer_units(
       request.max_body_bytes,
       request.max_body_nodes,
       request.max_body_depth,
     )
     is Some(batch_writer) &&
-    initialization_writer_units(
+    @execution.preparation_json_writer_units(
       read.max_request_bytes,
       read.max_request_nodes,
       read.max_request_depth,
@@ -275,10 +275,10 @@ pub fn effect_request_construction_capacity(
       batch_writer,
       batch_writer,
       read_writer,
-      initialization_collection_units(object.retained),
-      initialization_collection_units(object.scratch),
-      initialization_collection_units(emission),
-      initialization_collection_units(controls),
+      @execution.preparation_collection_units(object.retained),
+      @execution.preparation_collection_units(object.scratch),
+      @execution.preparation_collection_units(emission),
+      @execution.preparation_collection_units(controls),
       {
         record_headers: hash.record_headers,
         reference_slots: hash.reference_slots,
@@ -376,14 +376,14 @@ pub fn effect_target_construction_capacity(
     output.max_nodes.to_int64(),
     2L * bytes.to_int64() + 4L * f + 16L,
   )
-  guard initialization_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       bytes,
       nodes,
       limits.max_depth,
       false,
     )
     is Some(parsed) &&
-    initialization_writer_units(
+    @execution.preparation_json_writer_units(
       output_bytes.to_int(),
       output_nodes.to_int(),
       Int32::min(output.max_depth, 6),
@@ -418,7 +418,7 @@ pub fn effect_target_construction_capacity(
       parsed,
       parsed,
       writer,
-      initialization_collection_units(controls),
+      @execution.preparation_collection_units(controls),
       {
         record_headers: hash.record_headers,
         reference_slots: hash.reference_slots,
@@ -454,7 +454,7 @@ pub fn effect_response_construction_capacity(
     return None
   }
   let n = Int32::min(bytes, nodes)
-  guard initialization_decoded_construction(bytes, n, depth, false)
+  guard @execution.preparation_indexed_json_parse_units(bytes, n, depth, false)
     is Some(parsed) &&
     @shape.collection_construction_extent({
       records: 48L + 8L * n.to_int64(),
@@ -481,7 +481,7 @@ pub fn effect_response_construction_capacity(
     },
     [
       parsed,
-      initialization_collection_units(controls),
+      @execution.preparation_collection_units(controls),
       {
         record_headers: hash.record_headers,
         reference_slots: hash.reference_slots,

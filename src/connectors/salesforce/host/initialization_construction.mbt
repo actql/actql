@@ -1,72 +1,4 @@
 ///|
-fn sf_initialization_collection_units(
-  value : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-// The normalizing metadata and schema parsers are distinct original
-// operations. This inventory neither parses nor admits their input.
-fn sf_initialization_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-  normalize_keys : Bool,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
-    is Some(index) else {
-    return None
-  }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-fn sf_initialization_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 fn sf_initialization_capacity(
   parts : Array[@execution.PreparationRepresentationUnits],
 ) -> @execution.ExecutionCapacity? {
@@ -109,7 +41,7 @@ fn sf_initialization_forest(
     is Some(value) else {
     return None
   }
-  Some(sf_initialization_collection_units(value))
+  Some(@execution.preparation_collection_units(value))
 }
 
 ///|
@@ -123,7 +55,8 @@ fn sf_initialization_emit(
   }
   let b = Int64::min(bytes, limits.max_bytes.to_int64()).to_int()
   let n = Int64::min(nodes, limits.max_nodes.to_int64()).to_int()
-  guard sf_initialization_writer_units(b, n, limits.max_depth) is Some(text) &&
+  guard @execution.preparation_json_writer_units(b, n, limits.max_depth)
+    is Some(text) &&
     @encode.hash_writer_construction_inventory(n, limits.max_depth)
     is Some(hash) else {
     return None
@@ -255,7 +188,7 @@ fn sf_initialization_construction_capacity(
     total_names += name
     if fields is None {
       let lookups = 24L * f + 16L + n.to_int64()
-      guard sf_initialization_decoded_construction(
+      guard @execution.preparation_indexed_json_parse_units(
           b,
           n,
           describe.max_depth,
@@ -290,7 +223,7 @@ fn sf_initialization_construction_capacity(
         return None
       }
       parts.push(parsed)
-      parts.push(sf_initialization_collection_units(metadata))
+      parts.push(@execution.preparation_collection_units(metadata))
       // Recovery verifies an optional digest and project_describe hashes the
       // same original. Both SHA workspaces and UTF-8/decimal prefixes coexist.
       for _ in 0..<2 {
@@ -362,9 +295,9 @@ fn sf_initialization_construction_capacity(
       return None
     }
     parts.push(raw)
-    parts.push(sf_initialization_collection_units(declared))
+    parts.push(@execution.preparation_collection_units(declared))
     if fields is Some(_) {
-      retained_parts.push(sf_initialization_collection_units(declared))
+      retained_parts.push(@execution.preparation_collection_units(declared))
     }
     for
       (bytes, nodes) in [
@@ -382,7 +315,8 @@ fn sf_initialization_construction_capacity(
     }
     // Shared evidence emits two independent bounded members per actual view.
     for _ in 0..<2 {
-      guard sf_initialization_writer_units(4096, 64, 8) is Some(evidence) else {
+      guard @execution.preparation_json_writer_units(4096, 64, 8)
+        is Some(evidence) else {
         return None
       }
       parts.push(evidence)
@@ -422,7 +356,7 @@ fn sf_initialization_construction_capacity(
       is Some(snapshot) else {
       return None
     }
-    let snapshot = sf_initialization_collection_units(snapshot)
+    let snapshot = @execution.preparation_collection_units(snapshot)
     parts.push(snapshot)
     retained_parts.push(snapshot)
   }
@@ -462,20 +396,20 @@ fn sf_initialization_construction_capacity(
     is Some(catalog) &&
     sf_initialization_emit(manifest_bytes, 4L, limits) is Some(manifest) &&
     sf_initialization_emit(export_bytes, export_nodes, limits) is Some(exported) &&
-    sf_initialization_writer_units(
+    @execution.preparation_json_writer_units(
       Int64::min(observation_bytes, max_observation_bytes.to_int64()).to_int(),
       (24L + 5L * resources).to_int(),
       4,
     )
     is Some(observation_writer) &&
-    sf_initialization_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       Int32::max(1, observation_units * 3),
       Int32::max(1, observation_units),
       Int32::max(1, observation_units),
       false,
     )
     is Some(observation_parse) &&
-    sf_initialization_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       Int64::min(export_bytes, limits.max_bytes.to_int64()).to_int(),
       Int64::min(export_nodes, limits.max_nodes.to_int64()).to_int(),
       limits.max_depth,
@@ -518,7 +452,7 @@ fn sf_initialization_construction_capacity(
   parts.push(observation_parse)
   parts.push(observation_parse)
   parts.push(export_parse)
-  parts.push(sf_initialization_collection_units(projections))
+  parts.push(@execution.preparation_collection_units(projections))
   let native_text : @execution.PreparationRepresentationUnits = {
     record_headers: 0L,
     reference_slots: 0L,
@@ -541,7 +475,7 @@ fn sf_initialization_construction_capacity(
       part in [
         export_parse,
         observation_parse,
-        sf_initialization_collection_units(projections),
+        @execution.preparation_collection_units(projections),
         native_text,
       ] {
       retained_parts.push(part)
@@ -620,7 +554,7 @@ pub fn execution_mapping_construction_capacity(
     is Some(controls) else {
     return None
   }
-  let parts = [raw, sf_initialization_collection_units(controls)]
+  let parts = [raw, @execution.preparation_collection_units(controls)]
   // request identity, ResourceIdentity, target-schema identity, Mapping seal.
   // Text for the three hash-only families is conservative co-retention.
   for

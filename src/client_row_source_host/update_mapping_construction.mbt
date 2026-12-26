@@ -139,7 +139,7 @@ pub fn row_update_mapping_construction_capacity(
   // written/required/omittable arrays, identity strings and returned metadata
   // coexist. Their borrowed declaration backing stays with its original owner.
   guard relation_construction_json_forest(3L * body_nodes) is Some(trees) &&
-    relation_construction_writer_units(
+    @execution.preparation_json_writer_units(
       Int64::min(body_units, declaration_limits.max_bytes.to_int64()).to_int(),
       Int64::min(body_nodes, declaration_limits.max_nodes.to_int64()).to_int(),
       depth,
@@ -156,7 +156,7 @@ pub fn row_update_mapping_construction_capacity(
     is Some(writer) else {
     return None
   }
-  parts.push(relation_construction_collection_units(trees))
+  parts.push(@execution.preparation_collection_units(trees))
   parts.push(schema_writer)
   parts.push(canonical)
   parts.push(writer)
@@ -177,7 +177,7 @@ pub fn row_update_mapping_construction_capacity(
   guard relation_construction_json_forest(2L * body_nodes) is Some(node_trees) else {
     return None
   }
-  parts.push(relation_construction_collection_units(node_trees))
+  parts.push(@execution.preparation_collection_units(node_trees))
   let retained : @execution.PreparationRepresentationUnits = {
     record_headers: 16L + 2L * sources.nodes.to_int64(),
     reference_slots: 32L + 4L * sources.nodes.to_int64(),

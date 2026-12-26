@@ -61,7 +61,8 @@ pub fn execution_mapping_construction_capacity(
     is Some(object) &&
     @contract.checked_emission_construction_extent(field_count * 2 + 4)
     is Some(emission) &&
-    initialization_writer_units(bytes, nodes, depth) is Some(writer) &&
+    @execution.preparation_json_writer_units(bytes, nodes, depth)
+    is Some(writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
     @shape.collection_construction_extent({
       records: 32L + 16L * f + 12L * s,
@@ -81,10 +82,10 @@ pub fn execution_mapping_construction_capacity(
   // final document writers overlap. Completed output above remains retained;
   // these builders and hashing/UTF-8 scratch end at synchronous return.
   guard @execution.compose_preparation_representation([
-      initialization_collection_units(object.retained),
-      initialization_collection_units(object.scratch),
-      initialization_collection_units(emission),
-      initialization_collection_units(controls),
+      @execution.preparation_collection_units(object.retained),
+      @execution.preparation_collection_units(object.scratch),
+      @execution.preparation_collection_units(emission),
+      @execution.preparation_collection_units(controls),
       writer,
       writer,
       writer,

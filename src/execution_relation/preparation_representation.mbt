@@ -258,3 +258,73 @@ pub fn json_source_preflight_capacity(
     workspace_bytes: 0L,
   })
 }
+
+///|
+/// Project a collection's original construction extent into preparation units.
+pub fn preparation_collection_units(
+  value : @shape.CollectionConstructionExtent,
+) -> PreparationRepresentationUnits {
+  {
+    record_headers: value.record_headers,
+    reference_slots: value.reference_slots,
+    scalar_words: value.scalar_words,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+}
+
+///|
+/// Compose a JSON parser's inventory with the index used for schema or metadata admission.
+/// The caller selects whether the parser normalizes keys.
+pub fn preparation_indexed_json_parse_units(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  normalize_keys : Bool,
+) -> PreparationRepresentationUnits? {
+  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
+    is Some(parsed) &&
+    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
+    is Some(index) else {
+    return None
+  }
+  Some({
+    record_headers: parsed.record_headers +
+    index.indexed.record_headers +
+    index.keys.record_headers +
+    index.ancestry.record_headers +
+    index.controls.record_headers,
+    reference_slots: parsed.reference_slots +
+    index.indexed.reference_slots +
+    index.keys.reference_slots +
+    index.ancestry.reference_slots +
+    index.controls.reference_slots,
+    scalar_words: parsed.scalar_words +
+    index.indexed.scalar_words +
+    index.keys.scalar_words +
+    index.ancestry.scalar_words +
+    index.controls.scalar_words,
+    owned_utf16_units: parsed.owned_utf16_units,
+    owned_wire_bytes: 0L,
+  })
+}
+
+///|
+/// Project the existing bounded UTF-8 JSON writer inventory into preparation units.
+pub fn preparation_json_writer_units(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> PreparationRepresentationUnits? {
+  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
+    is Some(writer) else {
+    return None
+  }
+  Some({
+    record_headers: writer.record_headers,
+    reference_slots: writer.reference_slots,
+    scalar_words: writer.scalar_words,
+    owned_utf16_units: writer.owned_utf16_units,
+    owned_wire_bytes: 0L,
+  })
+}

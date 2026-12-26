@@ -55,7 +55,7 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   // same response, and the existing recovery caller retains only the closed
   // metadata when advancing between these peaks.
   let describe_decode = @execution.preparation_representation_cost(
-    sf_initialization_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       251217,
       describe_nodes,
       describe.max_depth,

@@ -1,72 +1,4 @@
 ///|
-fn relation_construction_collection_units(
-  value : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
-// The preserving metadata parser and normalizing schema parser are distinct
-// original operations. This inventory neither parses nor admits their input.
-fn relation_construction_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-  normalize_keys : Bool,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
-    is Some(index) else {
-    return None
-  }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-fn relation_construction_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 // Raw Json, ordered object assembly and canonical-value forests. Co-count
 // object/array alternatives. A value can retain its tag, optional decimal
 // spelling and key/value pair; original/copy/sort arrays overlap each Map.
@@ -112,8 +44,8 @@ fn relation_construction_contract_units(
       is Some(contract) else {
       return None
     }
-    parts.push(relation_construction_collection_units(contract.retained))
-    parts.push(relation_construction_collection_units(contract.scratch))
+    parts.push(@execution.preparation_collection_units(contract.retained))
+    parts.push(@execution.preparation_collection_units(contract.scratch))
     parts.push({
       record_headers: 0L,
       reference_slots: 0L,
@@ -253,7 +185,7 @@ pub fn single_relation_declaration_construction_inventory(
   if outer > 2147483647L || catalog > 2147483647L {
     return None
   }
-  guard relation_construction_decoded_construction(
+  guard @execution.preparation_indexed_json_parse_units(
       relation_bytes,
       relation_nodes,
       limits.max_depth,
@@ -274,7 +206,7 @@ pub fn single_relation_declaration_construction_inventory(
     // family at limits.max_nodes: a tiny writer limit can fail after assembly.
     relation_construction_json_forest(98L + 29L + field_count.to_int64() + 16L)
     is Some(assembled) &&
-    relation_construction_decoded_construction(
+    @execution.preparation_indexed_json_parse_units(
       acquisition.to_int(),
       12,
       limits.max_depth,
@@ -305,12 +237,12 @@ pub fn single_relation_declaration_construction_inventory(
     acquisition_read,
     // Publication canonical verification and relation measurement each own a
     // raw Json and canonical forest. Defaults are reparsed after stringify.
-    relation_construction_collection_units(input_forest),
-    relation_construction_collection_units(input_forest),
-    relation_construction_collection_units(input_forest),
-    relation_construction_collection_units(input_forest),
-    relation_construction_collection_units(assembled),
-    relation_construction_collection_units(controls),
+    @execution.preparation_collection_units(input_forest),
+    @execution.preparation_collection_units(input_forest),
+    @execution.preparation_collection_units(input_forest),
+    @execution.preparation_collection_units(input_forest),
+    @execution.preparation_collection_units(assembled),
+    @execution.preparation_collection_units(controls),
     {
       record_headers: normalization.record_headers,
       reference_slots: normalization.reference_slots,
@@ -346,7 +278,7 @@ pub fn single_relation_declaration_construction_inventory(
     ] {
     let nb = Int64::min(bytes, limits.max_bytes.to_int64()).to_int()
     let nn = Int64::min(nodes, limits.max_nodes.to_int64()).to_int()
-    guard relation_construction_writer_units(nb, nn, limits.max_depth)
+    guard @execution.preparation_json_writer_units(nb, nn, limits.max_depth)
       is Some(writer) &&
       @encode.hash_writer_construction_inventory(nn, limits.max_depth)
       is Some(hash) else {
@@ -368,7 +300,7 @@ pub fn single_relation_declaration_construction_inventory(
       (4096, 64, 8),
       (outer.to_int(), 29 + field_count, limits.max_depth),
     ] {
-    guard relation_construction_writer_units(bytes, nodes, depth)
+    guard @execution.preparation_json_writer_units(bytes, nodes, depth)
       is Some(writer) else {
       return None
     }

@@ -42,17 +42,7 @@ pub fn sheets_writer_units(
   nodes : Int32,
   depth : Int32,
 ) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
+  @installed_effect.preparation_json_writer_units(bytes, nodes, depth)
 }
 
 ///|

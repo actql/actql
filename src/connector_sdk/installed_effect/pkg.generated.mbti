@@ -46,6 +46,8 @@ pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64,
 
 pub fn preparation_execution_capacity(@execution_relation.PreparationExecutionInventory) -> @execution_relation.ExecutionCapacity?
 
+pub fn preparation_json_writer_units(Int32, Int32, Int32) -> @execution_relation.PreparationRepresentationUnits?
+
 pub fn preparation_representation_cost(@execution_relation.PreparationRepresentationUnits) -> Int64?
 
 // Errors

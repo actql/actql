@@ -1,17 +1,4 @@
 ///|
-fn initialization_collection_units(
-  value : @shape.CollectionConstructionExtent,
-) -> @execution.PreparationRepresentationUnits {
-  {
-    record_headers: value.record_headers,
-    reference_slots: value.reference_slots,
-    scalar_words: value.scalar_words,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
-}
-
-///|
 // Shared native PropertyMetadata/option projection. Source initialization and
 // an already-authorized metadata recheck build the same Catalog family; a row
 // ValueNode limit or row-wire writer does not describe this constructor.
@@ -84,61 +71,6 @@ fn property_catalog_retained_units(
 }
 
 ///|
-// The preserving metadata parser and normalizing schema parser are distinct
-// original operations. This inventory neither parses nor admits their input.
-fn initialization_decoded_construction(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-  normalize_keys : Bool,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
-    is Some(parsed) &&
-    @decode.admission_construction_inventory(nodes, nodes, nodes, nodes, depth)
-    is Some(index) else {
-    return None
-  }
-  Some({
-    record_headers: parsed.record_headers +
-    index.indexed.record_headers +
-    index.keys.record_headers +
-    index.ancestry.record_headers +
-    index.controls.record_headers,
-    reference_slots: parsed.reference_slots +
-    index.indexed.reference_slots +
-    index.keys.reference_slots +
-    index.ancestry.reference_slots +
-    index.controls.reference_slots,
-    scalar_words: parsed.scalar_words +
-    index.indexed.scalar_words +
-    index.keys.scalar_words +
-    index.ancestry.scalar_words +
-    index.controls.scalar_words,
-    owned_utf16_units: parsed.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
-fn initialization_writer_units(
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> @execution.PreparationRepresentationUnits? {
-  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
-    is Some(writer) else {
-    return None
-  }
-  Some({
-    record_headers: writer.record_headers,
-    reference_slots: writer.reference_slots,
-    scalar_words: writer.scalar_words,
-    owned_utf16_units: writer.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  })
-}
-
-///|
 fn initialization_capacity(
   parts : Array[@execution.PreparationRepresentationUnits],
 ) -> @execution.ExecutionCapacity? {
@@ -183,7 +115,7 @@ pub fn account_initialization_construction_capacity(
   }
   let b = Int32::max(1, body_bytes)
   let n = Int32::min(b, max_nodes)
-  guard initialization_decoded_construction(b, n, max_depth, false)
+  guard @execution.preparation_indexed_json_parse_units(b, n, max_depth, false)
     is Some(parsed) &&
     @shape.collection_construction_extent({
       // One account ObjectView/Map, lookup cursor/Options and integer/decimal
@@ -202,12 +134,12 @@ pub fn account_initialization_construction_capacity(
     })
     is Some(account) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
-    initialization_writer_units(256, 8, 3) is Some(exported) else {
+    @execution.preparation_json_writer_units(256, 8, 3) is Some(exported) else {
     return None
   }
   initialization_capacity([
     parsed,
-    initialization_collection_units(account),
+    @execution.preparation_collection_units(account),
     exported,
     {
       record_headers: hash.record_headers,
@@ -336,7 +268,12 @@ fn object_initialization_peak_capacity(
     f.to_int64() * (Int64::max(decimal, array) + 4L),
   ).to_int()
   let sn = Int64::min(max_schema_nodes.to_int64(), 4L + 6L * f.to_int64()).to_int()
-  guard initialization_decoded_construction(b, n, limits.max_depth, true)
+  guard @execution.preparation_indexed_json_parse_units(
+      b,
+      n,
+      limits.max_depth,
+      true,
+    )
     is Some(parsed) &&
     property_projection_construction_extent(n, f) is Some(metadata) &&
     @contract.object_construction_inventory(
@@ -345,7 +282,8 @@ fn object_initialization_peak_capacity(
     )
     is Some(object) &&
     @contract.checked_emission_construction_extent(2 * f + 1) is Some(emission) &&
-    initialization_writer_units(sb, sn, max_schema_depth) is Some(writer) &&
+    @execution.preparation_json_writer_units(sb, sn, max_schema_depth)
+    is Some(writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&
     @shape.collection_construction_extent({
       // Per selected property: primitive/TextLimits, Decimal or Array+item,
@@ -365,11 +303,11 @@ fn object_initialization_peak_capacity(
   }
   initialization_capacity([
     parsed,
-    initialization_collection_units(metadata),
-    initialization_collection_units(object.retained),
-    initialization_collection_units(object.scratch),
-    initialization_collection_units(emission),
-    initialization_collection_units(contracts),
+    @execution.preparation_collection_units(metadata),
+    @execution.preparation_collection_units(object.retained),
+    @execution.preparation_collection_units(object.scratch),
+    @execution.preparation_collection_units(emission),
+    @execution.preparation_collection_units(contracts),
     writer,
     {
       record_headers: hash.record_headers,
