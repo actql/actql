@@ -372,37 +372,7 @@ pub fn effect_response_construction_capacity(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if bytes < 1 || nodes < 1 || depth < 1 {
-    return None
-  }
-  let n = Int32::min(bytes, nodes)
-  guard @execution.preparation_indexed_json_parse_units(bytes, n, depth, false)
-    is Some(parsed) &&
-    @execution.preparation_layout_units(
-      [
-        Records(1L, headers=48L, references=64L, words=32L),
-        Records(n.to_int64(), headers=8L, references=12L, words=8L),
-        ReferenceArrays(1L, arrays=8L, items=24L),
-        ReferenceArrays(n.to_int64(), arrays=0L, items=4L),
-        Maps(1L, maps=4L, entries=0L),
-        Maps(n.to_int64(), maps=0L, entries=2L),
-      ],
-      [OwnedText(bytes.to_int64(), copies=1L)],
-    )
-    is Some(controls) &&
-    @execution.preparation_hash_writer_units(0, 0) is Some(hash) else {
-    return None
-  }
-  @execution.preparation_workspace_capacity(
-    {
-      record_headers: 8L,
-      reference_slots: 16L,
-      scalar_words: 4L,
-      owned_utf16_units: bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    },
-    [parsed, controls, hash],
-  )
+  @installed_effect.indexed_rows_reply_capacity(bytes, nodes, depth)
 }
 
 ///|

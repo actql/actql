@@ -150,64 +150,15 @@ pub fn record_delete_response_construction_capacity(
     body_bytes > limits.max_output_bytes {
     return None
   }
-  let bytes = Int32::max(1, body_bytes)
-  let nodes = Int32::min(bytes, limits.max_output_nodes)
-  let depth = Int32::min(nodes, limits.max_output_depth)
-  guard @execution.preparation_writer_bound(limits.max_output_bytes, [
-      (limits.max_identity_bytes.to_int64(), 1L),
-      (2L, 1L),
-    ])
-    is Some(target_bytes) else {
-    return None
-  }
-  let outcome_bytes = Int32::min(
-    limits.max_output_bytes,
-    "{\"result\":{},\"state\":\"applied\"}".length(),
-  )
-  guard @execution.preparation_indexed_json_parse_units(
-      bytes, nodes, depth, false,
-    )
-    is Some(parser) &&
-    @execution.preparation_json_writer_units(target_bytes, 1, 0)
-    is Some(target_writer) &&
-    @execution.preparation_json_writer_units(
-      outcome_bytes,
-      3,
-      Int32::min(2, limits.max_output_depth),
-    )
-    is Some(outcome_writer) &&
-    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
-    @decode.issue_construction_extent(depth) is Some(issue) &&
-    @shape.collection_layout_extent([
-      // Root view, copied selected-column/target arrays and the fixed
-      // response, ordered-row, identity and encoding Result/Option controls.
-      Records(1L, headers=48L, references=80L, words=48L),
-      ReferenceArrays(1L, arrays=12L, items=16L),
-      ReferenceArrays(
-        mapping.before_fields.length().to_int64(),
-        arrays=0L,
-        items=4L,
-      ),
-    ])
-    is Some(controls) &&
-    @execution.compose_preparation_representation([
-      parser,
-      target_writer,
-      outcome_writer,
-      @execution.preparation_collection_units(issue),
-      @execution.preparation_collection_units(controls),
-      hash,
-    ])
-    is Some(workspace) &&
-    @execution.preparation_layout_units(
-      [Records(1L, headers=8L, references=16L, words=8L)],
-      [
-        OwnedText(64L, copies=1L),
-        OwnedText(outcome_bytes.to_int64(), copies=1L),
-      ],
-    )
-    is Some(retained) else {
-    return None
-  }
-  @execution.preparation_storage_capacity({ retained, workspace, })
+  @installed_effect.record_reply_storage(
+    Removed(outcome_bytes="{\"result\":{},\"state\":\"applied\"}".length()),
+    mapping.before_fields.length(),
+    body_bytes,
+    limits.max_identity_bytes,
+    {
+      max_input_bytes: limits.max_output_bytes,
+      max_nodes: limits.max_output_nodes,
+      max_depth: limits.max_output_depth,
+    },
+  ).bind(@execution.preparation_storage_capacity)
 }

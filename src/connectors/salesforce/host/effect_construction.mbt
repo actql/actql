@@ -257,85 +257,11 @@ pub fn effect_response_construction_capacity(
   identity_bytes : Int32,
   fields : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if limits.max_bytes < 1 ||
-    limits.max_nodes < 1 ||
-    limits.max_depth < 1 ||
-    identity_bytes < 1 ||
-    fields < 1 {
-    return None
-  }
-  let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
-  let n = nodes.to_int64()
-  let b = limits.max_bytes.to_int64()
-  guard @execution.preparation_indexed_json_parse_units(
-      limits.max_bytes,
-      nodes,
-      limits.max_depth,
-      false,
-    )
-    is Some(response) &&
-    // check_effect_preview_row_outcome reparses the emitted outcome with
-    // data_keys=true, converts it to CanonicalValue and re-emits it before
-    // validating the existing closed shape. Preserve both original forests
-    // and the complete failed prefix; this is not a normalizing DATA parser.
-    @execution.preparation_json_forest_units([(n, 1L)]) is Some(canonical) &&
-    @execution.preparation_indexed_json_parse_units(
-      identity_bytes, 64, 8, false,
-    )
-    is Some(target) &&
-    @execution.preparation_json_writer_units(
-      limits.max_bytes,
-      nodes,
-      limits.max_depth,
-      copies=2,
-      retained_outputs=1,
-    )
-    is Some(writer) &&
-    @execution.preparation_hash_writer_units(64, 2) is Some(digest) &&
-    @execution.preparation_layout_units(
-      [
-        // WriteSingleResponse, row/rejection/Some alternatives, returned
-        // projection and error records. Each error/field consumed distinct
-        // response nodes; never errors*independently-full max_nodes vectors.
-        Records(1L, headers=8L + 12L, references=16L, words=8L),
-        Records(n, headers=2L, references=3L, words=1L),
-        ReferenceArrays(1L, arrays=2L, items=0L),
-        ReferenceArrays(n, arrays=1L, items=2L),
-      ],
-      [
-        // Only the outcome wire and digests survive. Published codes and
-        // fields borrow the decoded response.
-        OwnedText(b, copies=2L),
-        OwnedText(64L, copies=1L),
-        OwnedText(71L, copies=8L),
-      ],
-    )
-    is Some(output) &&
-    @execution.preparation_layout_units(
-      [
-        // Current error and published-field selection; validation cursors,
-        // sorted canonical field tuples and failed typed alternatives. The
-        // declared-field vector borrows the original immutable projection.
-        Records(1L, headers=32L, references=48L, words=48L),
-        Records(n, headers=8L, references=8L, words=8L),
-        ReferenceArrays(1L, arrays=6L, items=1L),
-        ReferenceArrays(n, arrays=0L, items=3L),
-        ReferenceArrays(fields.to_int64(), arrays=0L, items=2L),
-        ScalarArrays(1L, arrays=1L, items=1L),
-        ScalarArrays(limits.max_depth.to_int64(), arrays=0L, items=1L),
-      ],
-      [
-        OwnedText(b, copies=2L),
-        OwnedText(identity_bytes.to_int64(), copies=1L),
-        OwnedWire(b, copies=1L),
-        OwnedWire(identity_bytes.to_int64(), copies=1L),
-      ],
-    )
-    is Some(controls) else {
-    return None
-  }
-  @execution.preparation_workspace_capacity(output, [
-    // The response and emitted outcome have separate decoders.
-    response, response, canonical, target, writer, digest, controls,
-  ])
+  @installed_effect.correlated_row_reply_capacity(
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    identity_bytes,
+    fields,
+  )
 }

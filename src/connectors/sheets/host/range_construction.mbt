@@ -326,68 +326,19 @@ pub fn sheets_range_request_capacity(
 }
 
 ///|
-// Both classifiers borrow the private fresh Source tree. Clear opens at most
-// five maps whose fields belong to that one parsed tree; all entries together
-// are bounded by its original nodes. Replies borrow the original Source Array,
-// without a second Array of Cursors or a full decoded/indexed tree.
-fn sheets_range_ack_projection_construction(
-  nodes : Int32,
-) -> @installed_effect.PreparationRepresentationUnits? {
-  guard @shape.collection_layout_extent([
-      // Original map/field/Node/scalar lookup argument and Option carriers.
-      // Include both finite-number/Int32 reader calls and all clear branches.
-      Records(1L, headers=32L, references=64L, words=24L),
-      ReferenceArrays(1L, arrays=5L, items=0L),
-      Maps(1L, maps=5L, entries=0L),
-      Maps(nodes.to_int64(), maps=0L, entries=1L),
-    ])
-    is Some(collections) else {
-    return None
-  }
-  Some(@installed_effect.preparation_collection_units(collections))
-}
-
-///|
 pub fn sheets_range_response_capacity(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
 ) -> @installed_effect.ExecutionCapacity? {
-  if bytes < 1 || nodes < 1 || depth < 1 || depth == 2147483647 {
-    return None
-  }
-  guard @installed_effect.preparation_json_input_units(
-      bytes,
-      nodes,
-      depth,
-      SourceLiteral,
-    )
-    is Some(input) &&
-    sheets_range_ack_projection_construction(nodes) is Some(projection) &&
-    @installed_effect.preparation_json_writer_units(64, 3, 1) is Some(writer) &&
-    // Clear additionally canonicalizes the fixed marker+five-coordinate
-    // object. A36-ASCII marker, Int coordinates and original field syntax
-    // fit256 bytes/eight nodes/depth2. Range safely shares this closed bound.
-    @installed_effect.preparation_native_json_units(256, 8, GrowingJson)
-    is Some(marker) &&
-    @installed_effect.preparation_canonical_json_units(8, 2, objects=2)
-    is Some(marker_projection) &&
-    @installed_effect.preparation_json_writer_units(256, 8, 2)
-    is Some(marker_writer) &&
-    @installed_effect.compose_preparation_representation([
-      input, projection, marker, marker_projection, marker_writer, writer,
-    ])
-    is Some(workspace) else {
-    return None
-  }
-  // Only the Native outcome String escapes this synchronous projection.
-  // The original Source/maps and failure path do not escape. No second full
-  // index or reply-Cursor forest is constructed by either classifier.
-  // Common separately backs its declared64-byte Host output JSON projection.
-  @installed_effect.preparation_storage_capacity({
-    retained: @installed_effect.preparation_string_units(64L),
-    workspace,
-  })
+  // The marker and five coordinates form two objects with eight values.
+  @installed_effect.coordinate_reply_capacity(
+    bytes,
+    nodes,
+    depth,
+    marker_bytes=256,
+    outcome_bytes=64,
+  )
 }
 
 ///|

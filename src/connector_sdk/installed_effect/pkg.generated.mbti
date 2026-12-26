@@ -19,6 +19,14 @@ pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_
 
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
+pub fn conditional_path_capacity(Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn conditional_target_capacity(Int32, Int32, Int32, Int32, Int32, Int32, envelope_nodes~ : Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn coordinate_reply_capacity(Int32, Int32, Int32, marker_bytes~ : Int32, outcome_bytes~ : Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn correlated_row_reply_capacity(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]
 
 pub fn empty_preparation_units() -> @execution_relation.PreparationRepresentationUnits
@@ -26,6 +34,10 @@ pub fn empty_preparation_units() -> @execution_relation.PreparationRepresentatio
 pub fn execution_capacity(Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityItem], Array[@execution_relation.ExecutionCapacityItem], @execution_relation.ExecutionCapacityOverlap) -> @execution_relation.ExecutionCapacity?
+
+pub fn generated_identity_reply_units(Int32, @source_value.ParseLimits) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn indexed_rows_reply_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_binding_capacity(InstalledBindingShape, methods~ : Int32, member_operations? : Int32, row_operations? : Int32, credentials? : Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -78,6 +90,10 @@ pub fn preparation_string_units(Int64) -> @execution_relation.PreparationReprese
 pub fn preparation_workspace_capacity(@execution_relation.PreparationRepresentationUnits, Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.ExecutionCapacity?
 
 pub fn project_preparation_capacity(@execution_relation.ExecutionCapacity, @execution_relation.PreparationCapacityProjection) -> @execution_relation.ExecutionCapacity
+
+pub fn record_reply_storage(InstalledRecordReply, Int32, Int32, Int32, @source_value.ParseLimits) -> @execution_relation.PreparationStorage?
+
+pub fn status_reply_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
 // Errors
 
@@ -413,6 +429,11 @@ pub(all) struct InstalledLinkedEffectSiteReference {
 pub(all) struct InstalledLinkedEffectSourceReference {
   connector_id : String
   source_path : String
+}
+
+pub(all) enum InstalledRecordReply {
+  Written(keyed~ : Bool)
+  Removed(outcome_bytes~ : Int32)
 }
 
 // Type aliases

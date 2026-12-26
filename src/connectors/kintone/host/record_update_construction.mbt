@@ -394,70 +394,17 @@ fn record_mutation_response_construction_inventory(
     body_bytes > limits.max_output_bytes {
     return None
   }
-  let b = Int32::max(1, body_bytes)
-  let nodes = Int32::min(b, limits.max_output_nodes)
-  let depth = Int32::min(nodes, limits.max_output_depth)
-  let extra = if keyed { 1L } else { 0L }
-  guard @execution.preparation_writer_bound(
-      limits.max_output_bytes,
-      [(128L, 1L), (extra, 32L)],
-      escaped_utf16=[(Int32::min(b, limits.max_identity_bytes).to_int64(), 1L)],
-    )
-    is Some(outcome_bytes) else {
-    return None
-  }
-  let child = @decode.indexed_child_construction_extent()
-  guard @execution.preparation_indexed_json_parse_units(b, nodes, depth, false)
-    is Some(parser) &&
-    @decode.closed_object_field_construction_extent(Some(nodes), 2, 0L)
-    is Some(closed) &&
-    @decode.issue_construction_extent(depth) is Some(issue) &&
-    @shape.collection_layout_extent([
-      Instances(1L, child, copies=6L),
-      Instances(extra, child, copies=4L),
-      // Root and row closed views, exact scalar/identity comparison Results,
-      // one-record acknowledgement, SHA/output wrappers and DATA predicates.
-      // Keyed upsert adds its response/branch/outcome wrappers, and the
-      // create codec can hold the separate singleton ID and revision arrays.
-      Records(1L, headers=48L, references=80L, words=48L),
-      Records(extra, headers=16L, references=28L, words=12L),
-      ReferenceArrays(1L, arrays=12L, items=12L),
-      ReferenceArrays(extra, arrays=2L, items=2L),
-      ReferenceArrays(field_count.to_int64(), arrays=0L, items=4L),
-    ])
-    is Some(controls) &&
-    @execution.preparation_json_writer_units(
-      outcome_bytes,
-      limits.max_output_nodes,
-      limits.max_output_depth,
-    )
-    is Some(writer) &&
-    @execution.preparation_hash_writer_units(0, 0) is Some(hash) &&
-    @execution.compose_preparation_representation([
-      parser,
-      writer,
-      @execution.preparation_collection_units(closed),
-      @execution.preparation_collection_units(closed),
-      @execution.preparation_collection_units(issue),
-      @execution.preparation_collection_units(controls),
-      hash,
-    ])
-    is Some(workspace) &&
-    @execution.preparation_layout_units(
-      [
-        Records(1L, headers=16L, references=24L, words=16L),
-        Records(extra, headers=6L, references=12L, words=4L),
-      ],
-      [
-        OwnedText(b.to_int64(), copies=1L),
-        OwnedText(outcome_bytes.to_int64(), copies=1L),
-        OwnedText(64L, copies=1L),
-      ],
-    )
-    is Some(retained) else {
-    return None
-  }
-  Some({ retained, workspace, })
+  @installed_effect.record_reply_storage(
+    Written(keyed~),
+    field_count,
+    body_bytes,
+    limits.max_identity_bytes,
+    {
+      max_input_bytes: limits.max_output_bytes,
+      max_nodes: limits.max_output_nodes,
+      max_depth: limits.max_output_depth,
+    },
+  )
 }
 
 ///|
