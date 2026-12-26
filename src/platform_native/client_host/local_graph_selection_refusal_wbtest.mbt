@@ -72,7 +72,6 @@ test "Graph row selector failures retain typed invalid input diagnostics" {
   }
 }
 
-
 ///|
 test "File declaration preserves the original Graph profile selection" {
   let wire = runtime_operator_fixture(
@@ -103,7 +102,9 @@ test "File declaration preserves the original Graph profile selection" {
     assert_eq(profile.graph, graph)
     assert_eq(profile.operations.sga, graph)
     let (published, _) = native_local_file_source_publication(
-      selected, [source], [],
+      selected,
+      [source],
+      [],
     ).unwrap()
     let (lowered, source_catalog) = @source_publication.lower_prepared_published_query(
       published,
