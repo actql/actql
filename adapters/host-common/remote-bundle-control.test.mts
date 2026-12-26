@@ -1,14 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {runtimeCore} from './runtime-core.mjs';
-import type {remoteBundleControl} from './remote-bundle-control.mjs';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
-
-const control = (runtimeCore(moon) as {remoteBundleControl: ReturnType<typeof remoteBundleControl>})
-  .remoteBundleControl;
+const control = remoteSiteFixtureControl.remoteBundleControl;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 const manifest = (revision: string) => Object.freeze({

@@ -7,17 +7,11 @@ import {DatabaseSync} from 'node:sqlite';
 import type {SQLInputValue} from 'node:sqlite';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {remoteBundleControl} from '../host-common/remote-bundle-control.mjs';
+import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 import {signRemoteRuntimeBundle} from './remote-bundle-signature.mjs';
 import {openRuntimeBundleStore} from './runtime-bundle-store.mjs';
 
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
-
-const control = (runtimeCore(moon) as {remoteBundleControl: ReturnType<typeof remoteBundleControl>})
-  .remoteBundleControl;
+const control = remoteSiteFixtureControl.remoteBundleControl;
 type Store = Awaited<ReturnType<typeof openRuntimeBundleStore>>;
 const targetTriple = 'aarch64-apple-darwin';
 const cid = (character: string) => `sha256:${character.repeat(64)}`;
