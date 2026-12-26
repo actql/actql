@@ -78,7 +78,7 @@ pub fn build_native_local_effect_computation(
   guard proposals.materials is Some(materials) &&
     (
       proposals.acquired is Some(_) ||
-      proposals._retained_combined_source_unit is Some(_) ||
+      !proposals._retained_combined_source_units.is_empty() ||
       values_publication is Some(_)
     ) &&
     preview._retained_dependency_inventory is Some(inventory) &&
@@ -89,7 +89,7 @@ pub fn build_native_local_effect_computation(
   let policy = @host.client_standard_effect_computation_limits()
   let max_nodes = policy.effects.max_admission_nodes
   let max_depth = policy.effects.max_admission_depth
-  let direct = proposals._retained_combined_source_unit is Some(_) ||
+  let direct = !proposals._retained_combined_source_units.is_empty() ||
     values_publication is Some(_)
   if direct {
     // Dependency construction returned its scratch. Re-enter the original
@@ -215,8 +215,8 @@ pub fn build_native_local_effect_computation(
         })
     }
     let (computation, relations, scope, data_policy, authority) = (match
-        (proposals.acquired, proposals._retained_combined_source_unit) {
-        (Some(acquired), None) =>
+        (proposals.acquired, proposals._retained_combined_source_units) {
+        (Some(acquired), []) =>
           @host.client_effect_model_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -226,9 +226,9 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        (None, Some(combined)) if proposals.imports is Some(imported) => {
+        (None, combined) if proposals.imports is Some(imported) => {
           let retention = @host.client_effect_local_result_retention(original)
-          if @host.client_effect_imported_matches_direct_source_unit(
+          if @host.client_effect_imported_matches_direct_source_units(
               imported,
               combined,
               retention,
@@ -242,12 +242,13 @@ pub fn build_native_local_effect_computation(
               preview._retained_invocation,
               preview._retained_observation,
               retention,
+              result=Some((original, index)),
             )
           } else {
             Err(ForeignOwner)
           }
         }
-        (None, Some(combined)) =>
+        (None, [combined]) =>
           @host.client_effect_combined_source_public_result_evidence_refs(
             materials,
             proposals.inputs,
@@ -257,7 +258,7 @@ pub fn build_native_local_effect_computation(
             preview._retained_invocation,
             preview._retained_observation,
           )
-        (None, None) if values_publication is Some(publication) =>
+        (None, []) if values_publication is Some(publication) =>
           native_local_values_effect_result_evidence(
             materials, original, publication, preview,
           )

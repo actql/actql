@@ -53,8 +53,8 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   }
   let prepared = first.materials.prepared
   let limits = @host.client_standard_effect_computation_limits().effects
-  let combined = proposals._retained_combined_source_unit
-  let values_scope = if combined is None {
+  let units = proposals._retained_combined_source_units
+  let values_scope = if units.is_empty() {
     guard first.is_source_free_file_values(plan) &&
       direct._retained_values_publication is Some(publication) &&
       !proposals.members.is_empty() else {
@@ -121,20 +121,28 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     policy_bodies.length().to_int64() +
     (if values_policy is Some(_) { 1L } else { 0L }) +
     2L * direct.identities.length().to_int64() +
-    combined
-    .map(@host.client_effect_combined_source_unit_dependency_body_count)
-    .unwrap_or(1L)
-  let source_stage = combined.map(value => {
-    @host.client_effect_combined_source_unit_catalog_subject(value).1
-  })
+    (if units.is_empty() { 1L } else { 0L })
+  for source in units {
+    entries += @host.client_effect_combined_source_unit_dependency_body_count(
+      source,
+    )
+  }
+  let is_producer = result => {
+    let stage = @strategy.captured_effect_local_result_stage(result)
+    units.any(source => {
+      @host.client_effect_combined_source_unit_catalog_subject(source).1 ==
+      stage
+    })
+  }
   if proposals.imports is Some(_) {
-    guard proposals._retained_direct_source_manifest is Some(_) &&
-      source_stage is Some(stage) &&
-      proposals.import_observations.length() == 1 else {
+    guard !units.is_empty() &&
+      proposals._retained_direct_source_manifests.length() == units.length() &&
+      proposals.import_observations.length() == units.length() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
-    // Producer Manifest, import observation, scope and one derived Relation.
-    entries += 4L
+    // One combined scope plus a Manifest, observation and at most one
+    // derived Relation per checked producer.
+    entries += 1L + 3L * units.length().to_int64()
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
           proposals.inputs,
@@ -143,7 +151,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
         is Some(result) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
-      if @strategy.captured_effect_local_result_stage(result) == stage {
+      if is_producer(result) {
         guard entry._retained_dependency is Some(capture) else {
           raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
         }
@@ -251,14 +259,15 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       schema,
     )
   }
-  if combined is Some(combined) {
+  for combined in units {
     for
       (kind, cid, wire) in @host.client_effect_combined_source_unit_dependency_bodies(
         combined,
       ) {
       append(kind, cid, wire)
     }
-  } else if values_scope is Some(scope) {
+  }
+  if values_scope is Some(scope) {
     append(
       "acquisition_scope",
       @publication.publication_contract_identity(scope),
@@ -266,15 +275,13 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     )
   }
   if proposals.imports is Some(imported) {
-    guard source_stage is Some(stage) else {
-      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    for manifest in proposals._retained_direct_source_manifests {
+      append(
+        "local_manifest",
+        @host.client_effect_local_manifest_cid(manifest),
+        @host.client_effect_local_manifest_json(manifest),
+      )
     }
-    let source_manifest = proposals._retained_direct_source_manifest.unwrap()
-    kinds.push("local_manifest")
-    identities.push(
-      Some(@host.client_effect_local_manifest_cid(source_manifest)),
-    )
-    wires.push(@host.client_effect_local_manifest_json(source_manifest))
     for observed in proposals.import_observations {
       append(
         "result_import_observation",
@@ -298,7 +305,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
         is Some(result) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
-      if @strategy.captured_effect_local_result_stage(result) == stage {
+      if is_producer(result) {
         guard entry.artifact is Some(artifact) &&
           entry._retained_dependency is Some(capture) else {
           raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable

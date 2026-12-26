@@ -334,25 +334,33 @@ pub fn client_effect_imported_result_artifact_construction_geometry(
 }
 
 ///|
-/// The Native one-Source route imports the exact retained producer once.
-/// Neither another manifest from the same Program nor a second capture of
-/// equal rows can lend that producer's execution, scope or retention.
-pub fn client_effect_imported_matches_direct_source_unit(
+/// Producer Units are retained in checked import order. Each observation
+/// must borrow the exact Invocation issued on the same Run and retention.
+pub fn client_effect_imported_matches_direct_source_units(
   imported : ClientEffectImportedEvidence,
-  source : ClientEffectCombinedSourceUnit,
+  sources : Array[ClientEffectCombinedSourceUnit],
   retention : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
 ) -> Bool {
-  source.final_context is Some((original_invocation, original_observation)) &&
-  physical_equal(invocation, original_invocation) &&
-  physical_equal(observation, original_observation) &&
-  source.contributions.length() == 1 &&
-  imported.observations.length() == 1 &&
-  physical_equal(source.original.owner, imported.owner) &&
-  physical_equal(
-    source.invocation,
-    imported.observations[0].artifact.invocation,
-  ) &&
-  physical_equal(source.retention, retention)
+  guard !sources.is_empty() &&
+    sources.length() == imported.observations.length() else {
+    return false
+  }
+  for index, source in sources {
+    guard source.final_context
+      is Some((original_invocation, original_observation)) &&
+      physical_equal(invocation, original_invocation) &&
+      physical_equal(observation, original_observation) &&
+      source.contributions.length() == 1 &&
+      physical_equal(source.original.owner, imported.owner) &&
+      physical_equal(
+        source.invocation,
+        imported.observations[index].artifact.invocation,
+      ) &&
+      physical_equal(source.retention, retention) else {
+      return false
+    }
+  }
+  true
 }

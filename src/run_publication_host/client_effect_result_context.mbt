@@ -10,6 +10,7 @@ pub fn client_effect_imported_result_evidence_refs(
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
   retention : @publication.PublicationContract,
+  result~ : (ClientEffectLocalResultArtifact, Int32)? = None,
 ) -> Result[
   (String, Array[String], String, String, String),
   ClientEffectLocalResultArtifactIssue,
@@ -23,8 +24,18 @@ pub fn client_effect_imported_result_evidence_refs(
     return Err(ForeignOwner)
   }
   let graph = @strategy.checked_effect_computation_graph(owner.graph)
-  guard @strategy.graph_result_count(graph) == 1 &&
-    @strategy.graph_result_task(graph, 0) is Some(task) &&
+  let index = match result {
+    None if @strategy.graph_result_count(graph) == 1 => 0
+    Some((artifact, index)) if physical_equal(
+        artifact.invocation,
+        imported.invocation,
+      ) &&
+      client_effect_local_result_artifact_matches_public_result(
+        owner, inputs, artifact, index,
+      ) => index
+    _ => return Err(ForeignDefinition)
+  }
+  guard @strategy.graph_result_task(graph, index) is Some(task) &&
     @strategy.graph_task_unit_index(graph, task) ==
     Some(imported.invocation.unit) else {
     return Err(ForeignDefinition)

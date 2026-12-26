@@ -356,3 +356,25 @@ test "capture input inventories cancel inside sorting membership and long-name c
     assert_true(check.models.is_empty() && check.keys.is_empty())
   }
 }
+
+///|
+test "receipt keeps ordered Source occurrences even when two aliases share evidence" {
+  let a : RunEvidenceValue = {
+    name: "source_evidence",
+    identity: ordered_inventory_cid("1"),
+    wire: "{}",
+    wire_usage: None,
+    value: stream_fixture_value("{}"),
+  }
+  let b = { ..a, identity: ordered_inventory_cid("2"), }
+  let occurrences = [a, b, a]
+  assert_true(
+    receipt_source_identities(occurrences[:]).unwrap() ==
+    [a.identity, b.identity, a.identity],
+  )
+  occurrences[2] = { ..a, name: "model_invocation_evidence", }
+  assert_true(
+    receipt_source_identities(occurrences[:])
+    is Err(ReceiptIssuanceWrongContract("source_evidence")),
+  )
+}

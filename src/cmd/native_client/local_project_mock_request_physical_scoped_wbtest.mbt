@@ -3499,7 +3499,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
                 Proposal(cause) => @debug.to_string(cause)
                 UnitPublication(Evidence(cause)) => {
                   let frontier = if state.proposals is Some(held) &&
-                    held._retained_combined_source_unit is Some(_) {
+                    !held._retained_combined_source_units.is_empty() {
                     "combined Result Artifact"
                   } else {
                     "combined Source Unit"
@@ -3587,7 +3587,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
           let proposals = state.proposals.unwrap()
           assert_eq(proposals.members.length(), 1)
           assert_eq(proposals.members[0].rows.length(), 1)
-          let source_unit = proposals._retained_combined_source_unit.unwrap()
+          assert_eq(proposals._retained_combined_source_units.length(), 1)
+          let source_unit = proposals._retained_combined_source_units[0]
           let (_, source_stage, source_count) = @run_host.client_effect_combined_source_unit_catalog_subject(
             source_unit,
           )
@@ -3655,7 +3656,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
               _ => fail("Unexpected Result unit in the parameterized Query")
             }
           }
-          let source_manifest = proposals._retained_direct_source_manifest.unwrap()
+          assert_eq(proposals._retained_direct_source_manifests.length(), 1)
+          let source_manifest = proposals._retained_direct_source_manifests[0]
           assert_true(
             @run_host.client_effect_local_manifest_matches(
               source_manifest,

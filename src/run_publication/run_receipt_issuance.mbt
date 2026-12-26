@@ -71,9 +71,9 @@ fn receipt_source_identities(
     if source.name != "source_evidence" {
       return Err(ReceiptIssuanceWrongContract("source_evidence"))
     }
-    if output.contains(source.identity) {
-      return Err(ReceiptIssuanceInventoryMismatch("source_evidence"))
-    }
+    // Source evidence is ordered by occurrence. Aliases may capture the
+    // same content at the same instant. The issuer compares the complete
+    // vector, including repeated CIDs, with the original observation.
     output.push(source.identity)
   }
   Ok(output)

@@ -788,6 +788,16 @@ pub fn prepare_installed_effect_combined_source_unit(
 }
 
 ///|
+pub(all) enum ClientEffectResultProvenance {
+  DirectSource(@publication_host.ClientEffectCombinedSourceUnit)
+  ImportedSources(
+    Array[@publication_host.ClientEffectCombinedSourceUnit],
+    @publication_host.ClientEffectImportedEvidence,
+    @publication.PublicationContract,
+  )
+}
+
+///|
 /// Bind the actual completed producer to the original combined Source Unit.
 /// The same Plan funds the Definition and three artifact bodies before issue.
 pub fn prepare_installed_effect_combined_source_result_artifact(
@@ -797,16 +807,12 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
   publication : @publication_host.ClientEffectDirectSourcesPublication,
   inputs : @strategy.CapturedEffectInputs,
   exported : @strategy.CapturedEffectLocalResultExport,
-  combined : @publication_host.ClientEffectCombinedSourceUnit,
+  provenance : ClientEffectResultProvenance,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  imported~ : (
-    @publication_host.ClientEffectImportedEvidence,
-    @publication.PublicationContract,
-  )? = None,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   ClientEffectUnitPreparationIssue,
@@ -829,9 +835,9 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
   let observation = @publication_host.client_effect_direct_sources_publication_observation(
     publication,
   )
-  if imported is Some((evidence, retention)) &&
-    !@publication_host.client_effect_imported_matches_direct_source_unit(
-      evidence, combined, retention, invocation, observation,
+  if provenance is ImportedSources(sources, evidence, retention) &&
+    !@publication_host.client_effect_imported_matches_direct_source_units(
+      evidence, sources, retention, invocation, observation,
     ) {
     return Err(Run(ForeignOriginal))
   }
@@ -845,9 +851,13 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
     owner.effect_operation_opening = false
   }
   // Four geometry bodies plus the actual Unit's borrowed relation CID vector.
-  let (_, _, parts) = @publication_host.client_effect_combined_source_unit_catalog_subject(
-    combined,
-  )
+  let parts = match provenance {
+    DirectSource(combined) =>
+      @publication_host.client_effect_combined_source_unit_catalog_subject(
+        combined,
+      ).2
+    ImportedSources(sources, _, _) => sources.length()
+  }
   guard parts >= 1 &&
     parts <=
     @publication_host.client_direct_acquisition_occurrence_count(occurrences) else {
@@ -867,12 +877,12 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
   let required = match
     measure_installed_effect_direct_publication(owner, plan, request, control, () => {
       let shapes = match
-        (match imported {
-          None =>
+        (match provenance {
+          DirectSource(combined) =>
             @publication_host.client_effect_source_unit_artifact_construction_geometry(
               combined, name, receipt, admission, max_bytes, max_nodes, max_depth,
             )
-          Some((evidence, retention)) =>
+          ImportedSources(_, evidence, retention) =>
             @publication_host.client_effect_imported_result_artifact_construction_geometry(
               plan.prepared,
               inputs,
@@ -921,8 +931,8 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
     Err(_) => return Err(Artifact(ForeignDefinition))
     Ok(value) => value
   }
-  let artifact = match imported {
-    None =>
+  let artifact = match provenance {
+    DirectSource(combined) =>
       @publication_host.issue_combined_source_client_effect_local_result_artifact(
         plan.prepared,
         inputs,
@@ -938,7 +948,7 @@ pub fn prepare_installed_effect_combined_source_result_artifact(
         max_nodes,
         max_depth,
       )
-    Some((evidence, retention)) =>
+    ImportedSources(_, evidence, retention) =>
       @publication_host.issue_imported_client_effect_local_result_artifact(
         plan.prepared,
         inputs,

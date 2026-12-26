@@ -369,16 +369,18 @@ pub fn native_local_effect_import_construction(
       raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
     })
     results = @results.count(declarations).to_int64()
-    // The Source-only Query route can import a prior completed Source Unit.
-    // Size the full producer Manifest and all its Results beside the Effect
-    // Unit. The actual import proof still has to select that same producer.
-    if imports == 1L &&
-      units == 1L &&
-      @host.client_direct_acquisition_occurrence_at(direct, 0)
-      is Some((source_stage, _, _)) &&
-      source_stage != unit &&
-      @stage_results.stage_at(stages, source_stage) is Some(producer) {
-      results += @results.count(producer).to_int64()
+    // Every imported producer retains its full Manifest, not just the
+    // Result chosen by the consumer. Admission binds one occurrence per stage.
+    if imports > 0L {
+      for index in 0..<units.to_int() {
+        guard @host.client_direct_acquisition_occurrence_at(direct, index)
+          is Some((stage, _, _)) &&
+          stage < unit &&
+          @stage_results.stage_at(stages, stage) is Some(producer) else {
+          raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
+        }
+        results += @results.count(producer).to_int64()
+      }
     }
   } else {
     for index in 0..<units.to_int() {
@@ -417,11 +419,13 @@ pub fn native_local_effect_import_construction(
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   })
+  let direct_vectors = if model is None && imports > 0L { 4L } else { 0L }
   let arrays = @execution.preparation_array_representation(
     // Five additional public-evidence vectors retain borrowed original
     // contracts/schema/codec references; no second bodies or rows are made.
-    3L * units + 8L,
-    units + 8L * results + imports + extra_results,
+    // Producer stages, borrowed captures, retained Units and Manifests.
+    3L * units + 8L + direct_vectors,
+    (1L + direct_vectors) * units + 8L * results + imports + extra_results,
     true,
   ).unwrap_or_else(() => {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
