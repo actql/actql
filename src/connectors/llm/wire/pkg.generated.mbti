@@ -2,16 +2,13 @@
 package "actql/actql/connectors/llm/wire"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/decode_core",
   "actql/actql/encode_core",
 }
 
 // Values
 pub fn anthropic_messages_http_headers() -> ProviderHttpHeaders
-
-pub fn begin_decision_http_questions(@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
-
-pub fn begin_decision_http_request(@encode_core.Writer, String, Int32) -> Int32 raise @encode_core.EncodeFailure
 
 pub fn default_portable_generation_http() -> PortableGenerationHttp
 
@@ -37,11 +34,30 @@ pub fn project_anthropic_messages_response(@decode_core.Cursor) -> StructuredRes
 
 pub fn project_gemini_generate_content_response(@decode_core.Cursor) -> StructuredResponse
 
+pub let registered_sdk_decision_questions : DecisionQuestionCodec
+
 pub fn registered_sdk_response_codec_id(String) -> String
 
 // Errors
 
 // Types and methods
+pub struct DecisionHttpCodec {
+  model_key : String
+  state_key : String
+  questions_key : String
+  questions : DecisionQuestionCodec
+}
+pub fn DecisionHttpCodec::begin_questions(Self, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
+pub fn DecisionHttpCodec::begin_request(Self, @encode_core.Writer, String, Int32) -> Int32 raise @encode_core.EncodeFailure
+
+pub struct DecisionQuestionCodec {
+  boolean_type : String
+  max_choices : Int32
+  max_levels : Int32
+}
+pub fn DecisionQuestionCodec::question_type(Self, String) -> String
+pub fn DecisionQuestionCodec::supports_criteria(Self, String, Int32) -> Bool
+
 pub(all) struct HttpGenerationRequest {
   model : String
   instructions : String
@@ -66,9 +82,9 @@ pub fn IncrementalHttpResponse::usage(Self) -> ReportedTokenUsage
 
 pub struct PortableDecisionHttp {
   route : PortableModelHttpRoute
-  boolean_type : String
+  probability : @check_environment.DecisionProbabilityProfile
+  request : DecisionHttpCodec
 }
-pub fn PortableDecisionHttp::question_type(Self, String) -> String
 
 pub struct PortableGenerationHttp {
   route : PortableModelHttpRoute

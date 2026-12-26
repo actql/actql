@@ -18,6 +18,7 @@ pub struct StructuredModelCapability {
   priv binding : @publication.RunEvidenceValue
   priv profile : @environment.ModelResponseProfile
   priv resolved : ResolvedStructuredModel
+  priv http : PortableModelHttp?
   priv adapter_supports : Bool
   priv model_supports : Bool
 }
@@ -67,7 +68,22 @@ pub fn register_structured_model_capability(
     ) {
     return Err(ForeignConfiguration)
   }
-  Ok({ provider, binding, profile, resolved, adapter_supports, model_supports, })
+  let http = if resolved.adapter_kind == "portable-http" &&
+    portable_model_http_profile_mode(profile) is Some(mode) &&
+    mode.route().api_mode == resolved.api_mode {
+    Some(mode)
+  } else {
+    None
+  }
+  Ok({
+    provider,
+    binding,
+    profile,
+    resolved,
+    http,
+    adapter_supports,
+    model_supports,
+  })
 }
 
 ///|
@@ -96,7 +112,15 @@ pub fn register_installed_sdk_structured_model_capability(
     is Some((adapter_supports, model_supports)) else {
     return Err(ForeignConfiguration)
   }
-  Ok({ provider, binding, profile, resolved, adapter_supports, model_supports, })
+  Ok({
+    provider,
+    binding,
+    profile,
+    resolved,
+    http: None,
+    adapter_supports,
+    model_supports,
+  })
 }
 
 ///|
@@ -157,21 +181,13 @@ pub fn bind_admitted_structured_model_provider(
 }
 
 ///|
-let portable_decision_probability : @environment.DecisionProbabilityProfile = @environment.initial_jev_decision_profile()
-
-///|
 fn StructuredModelCapability::decision_probability(
   capability : Self,
 ) -> @environment.DecisionProbabilityProfile? {
-  let selected = capability.resolved
-  guard selected.adapter_kind == "portable-http" &&
-    portable_model_http_mode(selected.api_mode) is Some(mode) &&
-    mode.decision() is Some(_) &&
-    mode.route().codec_id ==
-    @environment.model_response_profile_codec_id(capability.profile) else {
-    return None
+  match capability.http {
+    Some(Decision(definition)) => Some(definition.probability)
+    _ => None
   }
-  Some(portable_decision_probability)
 }
 
 ///|

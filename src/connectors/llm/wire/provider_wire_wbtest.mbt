@@ -317,6 +317,34 @@ test "Structured provider codecs preserve checked Int64 token options" {
 }
 
 ///|
+test "installed HTTP protocols bind their Project provider and response envelope" {
+  for
+    (api_mode, kind, codec, basis) in [
+      (
+        "chat-completions", "openai", "actql/openai-chat-envelope", "generation_finish",
+      ),
+      (
+        "responses", "openai", "actql/openai-responses-envelope", "generation_finish",
+      ),
+      (
+        "anthropic-messages", "anthropic", "actql/anthropic-messages-envelope", "generation_finish",
+      ),
+      (
+        "gemini-generate-content", "google", "actql/gemini-generate-content-envelope",
+        "generation_finish",
+      ),
+      (
+        "typesafe-decision", "typesafe", "actql/typesafe-decision-envelope", "native_decision",
+      ),
+    ] {
+    let provider = portable_model_http_by_mode(api_mode).unwrap()
+    assert_eq(provider.route().project_provider_kind, kind)
+    assert_eq(provider.route().codec_id, codec)
+    assert_eq(provider.completion_basis(), basis)
+  }
+}
+
+///|
 test "portable provider registrations own unique modes and codecs" {
   let modes : Set[String] = Set([])
   let codecs : Set[String] = Set([])

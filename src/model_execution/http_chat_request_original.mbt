@@ -72,11 +72,7 @@ pub fn model_http_chat_installation_matches(
   installation : @environment.ModelResponseProfileInstallation,
 ) -> Bool {
   let selected = provider.capability
-  guard portable_model_http_mode(selected.resolved.api_mode) is Some(mode) else {
-    return false
-  }
-  selected.resolved.adapter_kind == "portable-http" &&
-  portable_model_http_profile_mode(selected.profile) == Some(mode) &&
+  guard selected.http is Some(mode) else { return false }
   installation.codec_id == mode.route().codec_id &&
   installation.sdk is None &&
   installation.http_method == "POST" &&
@@ -131,9 +127,7 @@ pub fn start_model_http_chat_request_projection(
     return Err(ForeignRequest)
   }
   let bounds = @environment.model_response_profile_limits(selected.profile)
-  guard portable_model_http_mode(selected.resolved.api_mode) is Some(mode) else {
-    return Err(Unsupported)
-  }
+  guard selected.http is Some(mode) else { return Err(Unsupported) }
   if mode.decision() is Some(protocol) {
     return start_decision_projection(
         provider.original,
@@ -143,7 +137,7 @@ pub fn start_model_http_chat_request_projection(
         bounds.parse_depth,
         max_frames,
         bounds.parse_work,
-        Some((protocol, selected.resolved.model_id)),
+        Some((protocol.request, selected.resolved.model_id)),
       )
       .map(cursor => { provider, cursor: Decide(cursor), })
       .map_err(decision_projection_issue)
@@ -282,8 +276,7 @@ fn model_http_original_credential(
   configuration_wire : String,
 ) -> @publication_host.ClientModelHttpCredential? {
   let selected = provider.capability
-  if selected.resolved.adapter_kind != "portable-http" ||
-    portable_model_http_mode(selected.resolved.api_mode) is None {
+  if selected.http is None {
     return None
   }
   @publication_host.select_client_model_http_credential(

@@ -36,41 +36,30 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   assert_eq(installed.http_method, "POST")
   assert_false(installed.streaming)
   assert_eq(installed.completion_basis, "generation_finish")
-  assert_eq(installed.codec_id, "actql/openai-chat-envelope")
-  for
-    (mode, codec) in [
-      (
-        @model.portable_model_http_mode("responses").unwrap(),
-        "actql/openai-responses-envelope",
-      ),
-      (
-        @model.portable_model_http_mode("anthropic-messages").unwrap(),
-        "actql/anthropic-messages-envelope",
-      ),
-      (
-        @model.portable_model_http_mode("gemini-generate-content").unwrap(),
-        "actql/gemini-generate-content-envelope",
-      ),
-    ] {
+  for mode in @model.portable_model_http_providers() {
     let selected = native_model_http_installation_profile(
       manifest,
       route.endpoint,
       mode,
     )
-    assert_eq(selected.codec_id, codec)
-    assert_eq(selected.validator_id, codec)
+    assert_eq(selected.codec_id, mode.route().codec_id)
+    assert_eq(selected.validator_id, mode.route().codec_id)
+    assert_eq(selected.builder_id, mode.route().builder_id)
     assert_eq(selected.build_artifact_cid, installed.build_artifact_cid)
+    assert_eq(selected.validator_artifact_cid, installed.validator_artifact_cid)
     assert_eq(selected.endpoint, installed.endpoint)
+    assert_true(selected.sdk is None)
+    assert_eq(selected.http_method, "POST")
+    assert_false(selected.streaming)
+    assert_eq(
+      selected.completion_basis,
+      if mode.decision() is Some(_) {
+        "native_decision"
+      } else {
+        "generation_finish"
+      },
+    )
   }
-  let decision = native_model_http_installation_profile(
-    manifest,
-    "https://models.example/systemone",
-    @model.portable_model_http_mode("typesafe-decision").unwrap(),
-  )
-  assert_eq(decision.codec_id, "actql/typesafe-decision-envelope")
-  assert_eq(decision.validator_id, decision.codec_id)
-  assert_eq(decision.completion_basis, "native_decision")
-  assert_true(decision.sdk is None)
   let replaced = native_model_http_installation_profile(
     "b".repeat(64),
     route.endpoint,
@@ -84,22 +73,22 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
 
 ///|
 test "Native Model HTTP requires the Project provider to match the installed mode" {
-  for
-    (mode, expected) in [
-      ("chat-completions", "openai"),
-      ("responses", "openai"),
-      ("typesafe-decision", "typesafe"),
-      ("anthropic-messages", "anthropic"),
-      ("gemini-generate-content", "google"),
-    ] {
-    for kind in ["openai", "anthropic", "google", "typesafe", "mock"] {
+  let kinds : Set[String] = Set(["mock"])
+  for mode in @model.portable_model_http_providers() {
+    kinds.insert(mode.route().project_provider_kind)
+  }
+  for mode in @model.portable_model_http_providers() {
+    let route = mode.route()
+    for kind in kinds {
       assert_eq(
-        native_model_http_provider_matches(mode, kind),
-        kind == expected,
+        native_model_http_provider_matches(route.api_mode, kind),
+        kind == route.project_provider_kind,
       )
     }
   }
-  assert_false(native_model_http_provider_matches("unsupported", "openai"))
+  for kind in kinds {
+    assert_false(native_model_http_provider_matches("unsupported", kind))
+  }
 }
 
 ///|

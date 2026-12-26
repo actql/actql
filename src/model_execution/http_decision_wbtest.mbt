@@ -56,6 +56,12 @@ test "Decision HTTP preserves native options, binds the prepared bytes and decod
   assert_true(@environment.model_task_generation_config(request.task) is None)
   let mode = portable_model_http_mode("typesafe-decision").unwrap()
   assert_true(mode.generation() is None)
+  assert_true(
+    physical_equal(
+      provider.decision_probability().unwrap(),
+      mode.decision().unwrap().probability,
+    ),
+  )
   assert_eq(mode.route().headers.credential_name(), "authorization")
   assert_eq(mode.route().headers.credential_prefix(), "Bearer ")
   assert_true(
@@ -147,6 +153,43 @@ test "Decision HTTP preserves native options, binds the prepared bytes and decod
 }
 
 ///|
+test "a Decision contract cannot lend its probability to a different mode or adapter" {
+  let (provider, _, installation, calls) = decision_http_fixture()
+  let selected = provider.capability
+  for
+    (adapter_kind, api_mode) in [
+      ("portable-http", "responses"),
+      ("portable-http", "fixture-judgment"),
+      ("fixture-sdk", selected.resolved.api_mode),
+    ] {
+    let configuration =
+      $|{"adapter_kind":"\{adapter_kind}","api_mode":"\{api_mode}","endpoint":"https://fixture.invalid/systemone","model_id":"\{selected.resolved.model_id}","provider_id":"models/fixture","selector":"fixture-native"}
+    let binding = @publication_host.issue_client_model_provider_binding(
+      "models/fixture", "{}", "{}", configuration,
+    ).unwrap()
+    let alternate = register_structured_model_capability(
+      selected.provider,
+      binding,
+      configuration,
+      { ..selected.resolved, adapter_kind, api_mode, },
+      selected.profile,
+      true,
+      true,
+    ).unwrap()
+    assert_true(alternate.decision_probability() is None)
+    assert_true(
+      bind_admitted_structured_model_provider(
+        alternate,
+        provider.original,
+        installation,
+      )
+      is Err(UnsupportedAdapter),
+    )
+  }
+  assert_eq(calls(), 0)
+}
+
+///|
 test "Decision HTTP shares one bounded writer and requires the complete installation before projection" {
   let (provider, request, installation, calls) = decision_http_fixture()
   for
@@ -155,7 +198,11 @@ test "Decision HTTP shares one bounded writer and requires the complete installa
       { ..installation, completion_basis: "generation_finish", },
       { ..installation, streaming: true, },
       { ..installation, endpoint: "https://foreign.invalid/systemone", },
-      { ..installation, codec_id: "actql/openai-responses-envelope", },
+      { ..installation, codec_id: "fixture/foreign-decision", },
+      {
+        ..installation,
+        codec_id: portable_model_http_mode("responses").unwrap().route().codec_id,
+      },
     ] {
     assert_false(model_http_chat_installation_matches(provider, foreign))
     assert_true(
@@ -184,7 +231,7 @@ test "Decision HTTP shares one bounded writer and requires the complete installa
       depth,
       100,
       work,
-      Some((mode, "jev-latest")),
+      Some((mode.request, "jev-latest")),
     ).unwrap()
   }
   let cursor = start(1024, 256, 16, 8192)

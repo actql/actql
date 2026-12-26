@@ -38,7 +38,7 @@ pub fn prepare_model_original_http_use(
   raw : @publication_host.ClientModelRawCaptureRegistration,
 ) -> Result[ModelOriginalHttpUse, ModelPhysicalDispatchReadIssue] {
   let capability = original.provider.capability
-  guard portable_model_http_mode(capability.resolved.api_mode) is Some(mode) else {
+  guard capability.http is Some(mode) else {
     return Err(Dispatch(CallEntryRefused))
   }
   take_prepared_model_http_chat_dispatch_entry(call, original, raw).map(entry => {

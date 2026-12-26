@@ -1,9 +1,8 @@
 ///|
-/// The Host streams the checked Decision state and positional questions
-/// directly into this envelope. No text generation settings are implied.
-pub struct PortableDecisionHttp {
-  route : PortableModelHttpRoute
-  boolean_type : String
+let typesafe_questions : DecisionQuestionCodec = {
+  boolean_type: "noul",
+  max_choices: 255,
+  max_levels: 10,
 }
 
 ///|
@@ -15,42 +14,18 @@ let typesafe_decision_http : PortableDecisionHttp = {
     builder_id: "actql/native-portable-http",
     headers: bearer_http_headers,
   },
-  boolean_type: "noul",
+  probability: @environment.initial_jev_decision_profile(),
+  request: {
+    model_key: "model",
+    state_key: "state",
+    questions_key: "questions",
+    questions: typesafe_questions,
+  },
 }
 
 ///|
-pub fn PortableDecisionHttp::question_type(
-  self : Self,
-  kind : String,
-) -> String {
-  if kind == "boolean" {
-    self.boolean_type
-  } else {
-    kind
-  }
-}
-
-///|
-/// Prepay the model scan and the envelope operations. State and question
-/// steps consume the same writer and the remainder of the original budget.
-pub fn begin_decision_http_request(
-  writer : @encode.Writer,
-  model : String,
-  remaining : Int32,
-) -> Int32 raise @encode.EncodeFailure {
-  if model.length() > remaining - 8 {
-    raise @encode.OutputLimit
-  }
-  @encode.begin_object(writer)
-  @encode.key(writer, "model")
-  @encode.string_value(writer, model)
-  @encode.key(writer, "state")
-  model.length() + 8
-}
-
-///|
-pub fn begin_decision_http_questions(
-  writer : @encode.Writer,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.key(writer, "questions")
+/// SDK options retain the logical Boolean spelling and the same physical bounds.
+pub let registered_sdk_decision_questions : DecisionQuestionCodec = {
+  ..typesafe_questions,
+  boolean_type: "boolean",
 }

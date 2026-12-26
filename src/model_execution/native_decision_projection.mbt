@@ -54,7 +54,7 @@ struct NativeDecisionProjection {
   max_work : Int32
   mut work : Int32
   mut state_nodes : Int32
-  http : (@llm_wire.PortableDecisionHttp, String)?
+  http : (DecisionHttpCodec, String)?
   state_frames : Array[NativeStateFrame]
   question_frames : Array[NativeQuestionFrame]
   mut phase : NativeDecisionProjectionPhase
@@ -139,7 +139,7 @@ fn start_decision_projection(
   max_depth : Int32,
   max_frames : Int32,
   max_work : Int32,
-  http : (@llm_wire.PortableDecisionHttp, String)?,
+  http : (DecisionHttpCodec, String)?,
 ) -> Result[NativeDecisionProjection, NativeDecisionProjectionIssue] {
   let task = @environment.model_execution_task(provider.execution)
   let prompt = @environment.single_attempt_model_prompt(provider.dependencies)
@@ -383,8 +383,8 @@ pub fn advance_native_decision_projection(
             cursor.max_nodes,
             cursor.max_depth,
           )
-          if cursor.http is Some((_, model)) {
-            cursor.work += @llm_wire.begin_decision_http_request(
+          if cursor.http is Some((codec, model)) {
+            cursor.work += codec.begin_request(
               writer,
               model,
               cursor.max_work - cursor.work,
@@ -446,8 +446,9 @@ pub fn advance_native_decision_projection(
           return native_decision_projection_fail(cursor, Limit)
         }
         if @admitted.advance_wire_emit(emission) {
-          let (state_wire, questions_writer) = if cursor.http is Some(_) {
-            @llm_wire.begin_decision_http_questions(writer)
+          let (state_wire, questions_writer) = if cursor.http
+            is Some((codec, _)) {
+            codec.begin_questions(writer)
             (None, writer)
           } else {
             (
@@ -497,11 +498,11 @@ pub fn advance_native_decision_projection(
               }
               cursor.question_frames.push(Question(index + 1))
               cursor.question_frames.push(EndObject)
-              let wire_kind = match cursor.http {
-                Some((protocol, _)) => protocol.question_type(kind)
-                None => kind
+              let codec = match cursor.http {
+                Some((request, _)) => request.questions
+                None => registered_sdk_decision_questions
               }
-              cursor.question_frames.push(TextStart(wire_kind))
+              cursor.question_frames.push(TextStart(codec.question_type(kind)))
               cursor.question_frames.push(KeyStart("type"))
               cursor.question_frames.push(TextStart(instructions))
               cursor.question_frames.push(KeyStart("instructions"))
@@ -515,9 +516,7 @@ pub fn advance_native_decision_projection(
                   },
                 ).unwrap()
                 let count = @decode.array_length(items).unwrap()
-                // Selected TypeSafe profile limits; never a common language ban.
-                if (kind == "choice" && count > 255) ||
-                  (kind == "score" && count > 10) {
+                if !codec.supports_criteria(kind, count) {
                   return native_decision_projection_fail(cursor, Unsupported)
                 }
                 cursor.question_frames.push(
