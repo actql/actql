@@ -13,6 +13,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
+import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
 const acceptance = packedInputs === undefined ? {
   runtime: {
@@ -79,7 +80,7 @@ async function fixture(t, settings = {}) {
       assert.ok(report, `Missing independent process report: ${phase}`);
       if (expectedCode === undefined) assert.equal(report.error, undefined, JSON.stringify(report));
       else assert.equal(report.error?.code, expectedCode, JSON.stringify(report));
-      if (options.combined && expectedExit === 77 && report.ref === undefined) {
+      if ((options.combined || options.immediate) && expectedExit === 77 && report.ref === undefined) {
         // The physical call can commit before start() returns its public handle.
         return {...report, ref: committedModelReference(root, read('submission-ref.json'))};
       }
@@ -258,32 +259,17 @@ function combinedModelEvidence(f, ordinal, role) {
   } finally {key.fill(0); database.close();}
 }
 
-function combinedModelCalls(f, count) {
-  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
-  const evidenceKey = readFileSync(modelEvidenceKeyPath(f));
-  try {
-    const rows = database.prepare(`SELECT ordinal.record_key AS slot, original.record_key AS entered,
-      settlement.body AS settled FROM actql_records ordinal
-      LEFT JOIN actql_records original ON original.namespace = 'client_model_call_originals'
-        AND original.record_key = CAST(ordinal.body AS TEXT)
-      LEFT JOIN actql_records settlement ON settlement.namespace = 'client_model_call_settlements'
-        AND settlement.record_key = original.record_key
-      WHERE ordinal.namespace = 'client_model_call_ordinals'`).all();
-    const slots = Array(count).fill('Unsent');
-    for (const {slot, entered, settled} of rows) {
-      const ordinal = Number(slot.slice(slot.lastIndexOf(':') + 1));
-      assert.ok(Number.isInteger(ordinal) && ordinal >= 0 && ordinal < count);
-      assert.equal(slots[ordinal], 'Unsent');
-      assert.ok(entered, 'the ordinal must name a committed Entry');
-      if (settled === null) {
-        slots[ordinal] = 'EnteredUnknown';
-        continue;
-      }
-      const capture = combinedModelSettlementEvidence(database, evidenceKey, settled, 'model_slot_capture');
-      slots[ordinal] = capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
-    }
-    return slots;
-  } finally {evidenceKey.fill(0); database.close();}
+function combinedModelCalls(f, count, withoutCapturedInput = false) {
+  const path = join(f.root, 'host', 'state', 'client.sqlite3');
+  const {run_definition_cid} = JSON.parse(readCombinedModelRun(f).run_definition);
+  // A bare Run CID indexes the initial call scope, not an entered slot.
+  const {calls} = readOriginalModelCalls(path, run_definition_cid, count, withoutCapturedInput);
+  return calls.map((call, ordinal) => {
+    if (call.kind === 'unsent') return 'Unsent';
+    if (call.kind === 'unknown') return 'EnteredUnknown';
+    const capture = combinedModelEvidence(f, ordinal, 'model_slot_capture');
+    return capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
+  });
 }
 
 function savedCombinedModelContinuation(f, ref) {
@@ -1007,7 +993,7 @@ test('public Model https: a synchronous provider exception closes once and expos
       const original = {ref: entered.ref, runId: JSON.parse(readCombinedModelRun(f).run_definition).run_id};
       assert.equal(typeof original.runId, 'string');
       assertSends(f, ['alpha']);
-      assert.deepEqual(combinedModelCalls(f, 1), ['EnteredUnknown']);
+      assert.deepEqual(combinedModelCalls(f, 1, true), ['EnteredUnknown']);
       const lost = f.phase('cancel-commit-loss', {providerReplyLoss: 'crash'});
       assertSameRun(original, lost);
       assert.equal(lost.status, 'needs_reconciliation', 'unresolved call cannot become cancelled');
@@ -1021,7 +1007,7 @@ test('public Model https: a synchronous provider exception closes once and expos
       assert.equal(Boolean(snapshot.head), commitLoss === 'after');
       assert.equal(snapshot.rows.filter(row => row.namespace === 'client_cancellations').length,
         commitLoss === 'after' ? 1 : 0);
-      assert.deepEqual(combinedModelCalls(f, 1), ['EnteredUnknown']);
+      assert.deepEqual(combinedModelCalls(f, 1, true), ['EnteredUnknown']);
       const lookup = f.phase('lookup-cancel-commit-loss', {expectedModelUnknown: true});
       assertSameRun(original, lookup);
       assert.equal(lookup.status, 'needs_reconciliation');
@@ -1532,7 +1518,7 @@ test('public Model: a durable terminal contract violation fails the Run without 
     assert.ok(stored.evidence.some(leaf => leaf.role === 'model_attempt_outcome'));
     assert.ok(stored.evidence.every(leaf => leaf.role !== 'model_slot_capture'));
     const entered = database.prepare(`SELECT count(*) AS count FROM actql_records
-      WHERE namespace = 'client_model_call_ordinals'`).get();
+      WHERE namespace = 'client_model_call_originals'`).get();
     assert.equal(entered.count, 1, 'the remaining slots were never entered');
   } finally {database.close();}
   const replay = f.phase('resume');
