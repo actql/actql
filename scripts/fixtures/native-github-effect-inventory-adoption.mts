@@ -11,12 +11,12 @@ export type EffectInventoryReviewer = Readonly<{principal: string; keyId: string
   publicKey: string; mayResolve: boolean}>;
 export type EffectInventoryAdoption = Readonly<{directory: string; artifactDirectory: string;
   sites: readonly EffectInventoryOriginal[]; reviewer?: EffectInventoryReviewer;
-  reviewReaders?: readonly string[]; metadataReadPrincipals?: readonly string[]; reorder?: 'original' | 'reverse'}>;
+  reviewReaders?: readonly string[]; metadataReadPrincipals?: readonly string[]; reopen?: true}>;
 export type EffectInventoryAdopted = Readonly<{operatorHome: string; directory: string; principal: string;
   connection: string; accountPath: string; selectedFiles: readonly string[]}>;
 
 async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactDirectory, reviewer, reviewReaders,
-  metadataReadPrincipals, reorder}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
+  metadataReadPrincipals, reopen}: EffectInventoryAdoption): Promise<EffectInventoryAdopted> {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const cli = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(cli, 'Supply the Native adopter from the selected Local runtime');
@@ -25,20 +25,13 @@ async function adoptNativeGitHubEffectInventorySite({directory, sites, artifactD
   const operatorHome = join(directory, 'operator');
   const principal = 'operator', connection = 'cli';
   const directoryForHost = join(directory, 'adopted');
-  if (reorder !== undefined) {
+  if (reopen) {
     assert.equal(sites.length, 2);
     const source = join(directoryForHost, 'source'), configPath = join(source, 'config.json');
     const config = JSON.parse(await readFile(configPath, 'utf8'));
     const effects = config.native.local.effect_http_installation;
     assert(Array.isArray(effects));
-    const byProfile = new Map(effects.map(effect => [effect.profile_file, effect]));
-    const ordered = reorder === 'reverse' ? [...sites].reverse() : sites;
-    config.native.local.effect_http_installation = ordered.map(site => {
-      const effect = byProfile.get(site.name + '-effect.json');
-      assert.ok(effect);
-      return effect;
-    });
-    await writeFile(configPath, canonicalJson(config));
+    assert.deepEqual(effects.map(effect => effect.profile_file), sites.map(site => site.name + '-effect.json'));
     await adoptNativeLocalForTest({runtime: artifactDirectory, directory: directoryForHost,
       configurationDirectory: source, environment: {...process.env, HOME: operatorHome}});
     return {operatorHome, directory: directoryForHost, principal, connection, accountPath: join(source, 'account.json'),

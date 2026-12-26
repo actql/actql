@@ -7,6 +7,7 @@ import {mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile} from 'node:fs/p
 import {createServer} from 'node:https';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -113,7 +114,8 @@ type Site = Omit<Awaited<ReturnType<typeof openInventoryProvider>>, 'api' | 'ori
   withClient<Value>(use: (client: Client, connection: CliConnection) => Promise<Value>): Promise<Value>;
   signer: Omit<Signer, 'authorityScopeCid'>;
   reviewer?: Omit<Signer, 'authorityScopeCid'>;
-  reverseOrder(): Promise<void>;
+  reopenOriginal(): Promise<void>;
+  suspendAfterApproval(checkpoint: CheckpointSummary): void;
   starts(): readonly RunReference[];
   setReviewerResolveCurrent(allowed: boolean): void;
 };
@@ -166,7 +168,7 @@ async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffe
     const mapping: Mapping = {target: published.target, mappingRef: published.mappingRef};
     const mappingCid: string = published.mappingCid;
     assert.deepEqual(observation(), {requests: 1, secrets: 1, sends: 0});
-    const journal = await stat(join(journalRoot, 'credential-journal.sqlite3'));
+    const journal = await stat(join(journalRoot, 'connector-publication.sqlite3'));
     const assertSend = (offset: number, body: string) => {
       const sent = commentSends(api).slice(offset).map(request => request.variables);
       assert.equal(sent.length, 1);
@@ -188,7 +190,9 @@ async function openInventoryProvider(publishEffect: AcceptancePorts['publishEffe
 
 async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, publishEffect, setup, program}: AcceptancePorts,
   root: string, providers: readonly Provider[], tls: Awaited<ReturnType<typeof fixtureCertificates>>,
-  loseReply: boolean, review: boolean, plural: boolean, runSites: (sites: readonly Site[], selectedFiles: readonly string[]) => Promise<Value>) {
+  loseReply: boolean, review: boolean, plural: boolean,
+  runSites: (sites: readonly Site[], selectedFiles: readonly string[],
+    oppositeOrder: () => Promise<readonly Site[]>) => Promise<Value>) {
   const opened: Awaited<ReturnType<typeof openInventoryProvider>>[] = [];
   const priorHome = process.env.HOME;
   try {
@@ -206,80 +210,111 @@ async function withInventorySites<Value>({connect, openInstalledRemoteHttpHost, 
     const installed = plural ? opened : opened.filter(site => site.provider === alpha);
     const reviewReaders = metadataMode ? [metadataReader, deniedReader] : review ? [foreignReviewer] : undefined;
     const metadataReadPrincipals = metadataMode ? [metadataReader, outsider] : undefined;
-    const input: EffectInventoryAdoption = {directory: root, sites: installed.map(site => site.originals),
-      artifactDirectory, reviewer: reviewerOriginal, reviewReaders, metadataReadPrincipals};
-    const selected = await nativeAdoption(setup, input);
-    let reversed = false;
-    async function reverseOrder() {
-      if (!plural) return;
-      reversed = !reversed;
-      const reordered = await nativeAdoption(setup, {...input, reorder: reversed ? 'reverse' : 'original'});
-      assert.deepEqual(reordered, selected, 'Restaging order preserves the original installation and owner');
-    }
-    const starts: RunReference[] = [];
-    process.env.HOME = selected.operatorHome;
-    const account = await readFile(selected.accountPath);
-    const readOnlyAccount = JSON.parse(account.toString('utf8'));
-    const reviewerAccess = readOnlyAccount.entries.find((entry: {entry_id: string}) => entry.entry_id === 'inventory-reviewer-run');
-    if (reviewerAccess) reviewerAccess.operation.any_of = ['read'];
-    const revokedReviewerAccount = Buffer.from(canonical(readOnlyAccount));
-    let reviewerResolveCurrent = true;
-    const key = createPrivateKey(await readFile(join(selected.directory, 'state', 'local-signing-key.pem')));
-    const rawKey = createPublicKey(key).export({type: 'spki', format: 'der'}).subarray(-32);
-    const keyId = 'sha256:' + createHash('sha256').update(canonical({algorithm: 'ed25519', public_key: rawKey.toString('base64'),
-      version: 'actql-local-signing-public-key/0.1'})).digest('hex');
-    const signer = {keyId, reviewerId: selected.principal, sign: (bytes: Uint8Array) => sign(null, bytes, key)};
-    const reviewer = reviewerKeys && reviewerOriginal ? {keyId: reviewerOriginal.keyId,
-      reviewerId: reviewerOriginal.reviewerId, sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)} : undefined;
-    const resolveEffectSecret: ResolveEffectSecret = scope => {
-      const original = installed.find(site => scope.siteKey === `site-${site.provider.name}`);
-      assert.ok(original, 'the credential request selects an installed Site');
-      return original.resolveEffectSecret(scope);
-    };
-    async function withClient<T>(use: (client: Client, connection: CliConnection) => Promise<T>) {
-      const beforeOpen = opened.map(site => site.observation());
-      const accountSubjects = [selected.principal, ...(review ? [foreignReviewer] : []),
-        ...(metadataMode ? [metadataReader, outsider, deniedReader] : [])];
-      const host = await openInstalledRemoteHttpHost({directory: selected.directory, resolveEffectSecret,
-        authenticate(header) {
-          if (header === `Bearer ${ownerToken}`) return selected.principal;
-          if (header === `Bearer ${reviewerToken}`) return foreignReviewer;
-          if (metadataMode && header?.startsWith('Bearer ')) {
-            const peer = header.slice('Bearer '.length);
-            if (accountSubjects.includes(peer) && peer !== selected.principal && peer !== foreignReviewer) return peer;
-          }
-        }, authorization: {principal: selected.principal, connection: selected.connection,
-          realization: 'source-free-values',
-          currentAccount: subject => accountSubjects.includes(subject)
-            ? subject === foreignReviewer && !reviewerResolveCurrent ? revokedReviewerAccount : account
-            : undefined,
-          observe(operation, {ref}) { if (operation === 'physical_start_reserved') starts.push(ref); }}});
-      const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
-      try {
-        await new Promise<void>((resolve, reject) => {
-          server.once('error', reject);
-          server.listen(0, '127.0.0.1', resolve);
-        });
-        const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        const client = await connect({mode: 'remote', durability: 'durable', token: ownerToken, endpoint});
-        try {
-          assert.deepEqual(opened.map(site => site.observation()), beforeOpen);
-          return await use(client, {endpoint, caPath: tls.caPath, token: ownerToken});
-        } finally { await client.close(); }
-      } finally {
-        try {
-          if (server.listening) {
-            server.closeAllConnections();
-            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-          }
-        } finally { await host.close(); }
+    async function install(directory: string, ordered: typeof installed) {
+      const input: EffectInventoryAdoption = {directory, sites: ordered.map(site => site.originals),
+        artifactDirectory, reviewer: reviewerOriginal, reviewReaders, metadataReadPrincipals};
+      const selected = await nativeAdoption(setup, input);
+      async function reopenOriginal() {
+        if (!plural) return;
+        const reopened = await nativeAdoption(setup, {...input, reopen: true});
+        assert.deepEqual(reopened, selected, 'Cold adoption retains the original installation and owner');
       }
+      const starts: RunReference[] = [];
+      process.env.HOME = selected.operatorHome;
+      const account = await readFile(selected.accountPath);
+      const readOnlyAccount = JSON.parse(account.toString('utf8'));
+      const reviewerAccess = readOnlyAccount.entries.find((entry: {entry_id: string}) => entry.entry_id === 'inventory-reviewer-run');
+      if (reviewerAccess) reviewerAccess.operation.any_of = ['read'];
+      const revokedReviewerAccount = Buffer.from(canonical(readOnlyAccount));
+      let reviewerResolveCurrent = true;
+      const key = createPrivateKey(await readFile(join(selected.directory, 'state', 'local-signing-key.pem')));
+      const rawKey = createPublicKey(key).export({type: 'spki', format: 'der'}).subarray(-32);
+      const keyId = 'sha256:' + createHash('sha256').update(canonical({algorithm: 'ed25519', public_key: rawKey.toString('base64'),
+        version: 'actql-local-signing-public-key/0.1'})).digest('hex');
+      const signer = {keyId, reviewerId: selected.principal, sign: (bytes: Uint8Array) => sign(null, bytes, key)};
+      const reviewer = reviewerKeys && reviewerOriginal ? {keyId: reviewerOriginal.keyId,
+        reviewerId: reviewerOriginal.reviewerId, sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)} : undefined;
+      const resolveEffectSecret: ResolveEffectSecret = scope => {
+        const original = ordered.find(site => scope.siteKey === `site-${site.provider.name}`);
+        assert.ok(original, 'the credential request selects an installed Site');
+        return original.resolveEffectSecret(scope);
+      };
+      let suspendAfter: string | undefined;
+      function suspendAfterApproval(checkpoint: CheckpointSummary) {
+        suspendAfter = checkpoint.checkpointCid;
+      }
+      function approvedOriginal() {
+        if (!suspendAfter) return false;
+        // A second read sees only the committed approval. Withhold the current
+        // account for subsequent Work until this Host has returned its lease.
+        const journal = new DatabaseSync(join(selected.directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          return journal.prepare(`SELECT 1 FROM actql_records
+            WHERE namespace = 'client_runs'
+              AND json_extract(json_extract(json_extract(CAST(body AS TEXT), '$.checkpoint'), '$.checkpoint'),
+                '$.checkpoint_cid') = ?
+              AND json_extract(json_extract(CAST(body AS TEXT), '$.checkpoint'), '$.resolution_cid') IS NOT NULL`
+          ).get(suspendAfter) !== undefined;
+        } finally { journal.close(); }
+      }
+      async function withClient<T>(use: (client: Client, connection: CliConnection) => Promise<T>) {
+        const beforeOpen = opened.map(site => site.observation());
+        const accountSubjects = [selected.principal, ...(review ? [foreignReviewer] : []),
+          ...(metadataMode ? [metadataReader, outsider, deniedReader] : [])];
+        const host = await openInstalledRemoteHttpHost({directory: selected.directory, resolveEffectSecret,
+          authenticate(header) {
+            if (header === `Bearer ${ownerToken}`) return selected.principal;
+            if (header === `Bearer ${reviewerToken}`) return foreignReviewer;
+            if (metadataMode && header?.startsWith('Bearer ')) {
+              const peer = header.slice('Bearer '.length);
+              if (accountSubjects.includes(peer) && peer !== selected.principal && peer !== foreignReviewer) return peer;
+            }
+          }, authorization: {principal: selected.principal, connection: selected.connection,
+            realization: 'source-free-values',
+            currentAccount: subject => accountSubjects.includes(subject) && !approvedOriginal()
+              ? subject === foreignReviewer && !reviewerResolveCurrent ? revokedReviewerAccount : account
+              : undefined,
+            observe(operation, {ref}) { if (operation === 'physical_start_reserved') starts.push(ref); }}});
+        const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            server.once('error', reject);
+            server.listen(0, '127.0.0.1', resolve);
+          });
+          const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+          const client = await connect({mode: 'remote', durability: 'durable', token: ownerToken, endpoint});
+          try {
+            assert.deepEqual(opened.map(site => site.observation()), beforeOpen);
+            return await use(client, {endpoint, caPath: tls.caPath, token: ownerToken});
+          } finally { await client.close(); }
+        } finally {
+          try {
+            if (server.listening) {
+              server.closeAllConnections();
+              await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+            }
+          } finally {
+            await host.close();
+            suspendAfter = undefined;
+          }
+        }
+      }
+      const sites = opened.map(({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults}) =>
+        ({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults, signer, reviewer,
+          withClient, reopenOriginal, suspendAfterApproval, starts: () => starts.slice(),
+          setReviewerResolveCurrent(allowed: boolean) {reviewerResolveCurrent = allowed;}}));
+      return {sites, selectedFiles: selected.selectedFiles};
     }
-    const sites = opened.map(({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults}) =>
-      ({provider, mapping, mappingCid, journalIdentity, observation, assertSend, unconsumedFaults, signer, reviewer,
-        withClient, reverseOrder, starts: () => starts.slice(),
-        setReviewerResolveCurrent(allowed: boolean) {reviewerResolveCurrent = allowed;}}));
-    return await runSites(sites, selected.selectedFiles);
+
+    const initial = await install(root, installed);
+    return await runSites(initial.sites, initial.selectedFiles, async () => {
+      // Each adoption pins config.json. Exercise the other order with the same
+      // published Sites under a separate signed installation.
+      assert.ok(plural);
+      const opposite = await install(join(root, 'reverse'), [...installed].reverse());
+      assert.deepEqual(opposite.selectedFiles, initial.selectedFiles);
+      return opposite.sites;
+    });
   } finally {
     if (priorHome === undefined) delete process.env.HOME;
     else process.env.HOME = priorHome;
@@ -336,7 +371,7 @@ async function cancelled(site: Site) {
   });
   const after = site.observation();
   assert.equal(after.sends, sentBefore);
-  await site.reverseOrder();
+  await site.reopenOriginal();
   await site.withClient(async client => {
     const run = await original(client, saved);
     const state = await run.status();
@@ -421,7 +456,7 @@ async function approved(site: Site, body: string, lost: boolean,
   const saved = await begin(site, lost ? 'lost-beta-response' : 'approved-' + body.replaceAll(' ', '-'), rows, cli !== undefined);
   const beforeApproval = site.observation();
   const expectedStatus = lost ? 'needs_reconciliation' : 'succeeded';
-  await site.reverseOrder();
+  await site.reopenOriginal();
   const cliReceipt = await site.withClient(async (client, connection) => {
     const run = await original(client, saved);
     const waiting = await waitingEffect(run, cli !== undefined);
@@ -439,6 +474,7 @@ async function approved(site: Site, body: string, lost: boolean,
     if (cli === undefined) {
       const checkpoint = await checkpointFor(client);
       const signer = {...site.signer, authorityScopeCid: saved.runRef.authorityScopeCid};
+      site.suspendAfterApproval(checkpoint);
       const reply = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
       assert.deepEqual(reply.results.map(item => item.status), ['committed']);
       return undefined;
@@ -492,7 +528,18 @@ async function approved(site: Site, body: string, lost: boolean,
 
   const readOriginal = (wait: boolean) => site.withClient(async (client, connection) => {
     const run = await original(client, saved);
-    const state = wait ? await run.wait({until: 'terminal', signal: AbortSignal.timeout(15_000)}) : await run.status();
+    const signal = AbortSignal.timeout(15_000);
+    if (wait) {
+      const resumed = await run.status({signal});
+      assert.equal(resumed.status, 'resuming', JSON.stringify(resumed));
+      assert.equal(resumed.run_id, saved.runId);
+      assert.deepEqual(site.observation(), beforeApproval);
+      // Status and wait are read-only. Let the authorized cold Host claim the
+      // already approved intent through its public reconciliation operation.
+      const continued = await run.reconcile({signal});
+      assert.equal(continued.run_id, saved.runId);
+    }
+    const state = wait ? await run.wait({until: 'terminal', signal}) : await run.status();
     assert.equal(state.run_id, saved.runId);
     assert.equal(state.status, expectedStatus, JSON.stringify(state));
     if (lost) {
@@ -503,12 +550,12 @@ async function approved(site: Site, body: string, lost: boolean,
   });
   if (cli === undefined) {
     assert.equal(site.observation().sends, sentBefore, 'Persisting approval before cold execution sends nothing');
-    await site.reverseOrder();
+    await site.reopenOriginal();
     await readOriginal(true);
   }
   const occurrenceMarker = site.assertSend(sentBefore, body);
   const completed = site.observation();
-  await site.reverseOrder();
+  await site.reopenOriginal();
   await readOriginal(false);
   assert.deepEqual(site.observation(), completed, 'Cold reread never replays the original Effect or borrows credentials');
   return {...saved, rows, occurrenceMarker, sends: completed.sends - sentBefore, coldProviderRequests: 0, ...cliReceipt};
@@ -530,7 +577,7 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
     const providers = name.endsWith('-refusal') || name === 'waiting-cancellation' ||
       name === 'lost-reply' ? [beta, alpha] : [alpha, beta];
     const result = await withInventorySites(ports, root, providers, tls, name === 'lost-reply', cli !== undefined || metadata, plural,
-      async (sites, selectedFiles) => {
+      async (sites, selectedFiles, oppositeOrder) => {
         const selectedProvider = name === 'beta-both-positions' || name === 'lost-reply' ? beta : alpha;
         const site = sites.find(candidate => candidate.provider === selectedProvider);
         assert.ok(site);
@@ -546,9 +593,11 @@ export async function runInstalledEffectInventoryAcceptance(ports: AcceptancePor
             name === 'singular-control' ? 'alpha singular' : selectedProvider.name + ' forward';
           runs.push(await approved(site, body, name === 'lost-reply', cli, ports.connect));
           if (name.endsWith('-both-positions')) {
-            // The preceding cold read has the opposite order. Use those same
-            // two Site originals again, with the selected Site in its other slot.
-            runs.push(await approved(site, selectedProvider.name + ' reverse', false));
+            const reversed = (await oppositeOrder()).find(candidate => candidate.provider === selectedProvider);
+            assert.ok(reversed);
+            assert.equal(reversed.mappingCid, site.mappingCid);
+            assert.equal(reversed.journalIdentity, site.journalIdentity);
+            runs.push(await approved(reversed, selectedProvider.name + ' reverse', false));
             assert.notDeepEqual(runs[0].runRef, runs[1].runRef);
             assert.notEqual(runs[0].occurrenceMarker, runs[1].occurrenceMarker);
           }
