@@ -470,17 +470,6 @@ test('run-host-core refuses a stale Checkpoint payload before subsequent work', 
   assert.deepEqual(calls, expectedCalls(['run-host-core', 'coordinator-core'], directory).slice(0, 5));
 });
 
-for (const file of ['workers_finite.js', 'workers_finite_payload.js']) {
-  test(`run-host-core refuses stale finite Worker ${file} before subsequent work`, t => {
-    const {result, calls, directory} = run(t, ['run-host-core', 'coordinator-core'], {
-      fail: 'run-host-core', stalePayload: `packages/run-host-core/dist/${file}`,
-    });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /StaleRunHostWorkersFinitePackage/);
-    assert.deepEqual(calls, expectedCalls(['run-host-core', 'coordinator-core'], directory).slice(0, 5));
-  });
-}
-
 for (const name of Object.keys(packages)) {
   test(`${name} still rejects a generated nonbaseline contract version`, t => {
     const {result, calls} = run(t, [name], {version: name});

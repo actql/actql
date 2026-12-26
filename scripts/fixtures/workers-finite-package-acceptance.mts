@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type {createWorkersFiniteRuntime, WorkersFiniteConfiguration} from '../../packages/run-host-core/workers-finite.js';
+import type {createWorkersFiniteRuntime, WorkersFiniteConfiguration} from '../../adapters/workers/workers-finite.js';
 import type {outputExportControl} from '../../adapters/host-common/output-export-control.mjs';
 
 interface FinitePackageInput {

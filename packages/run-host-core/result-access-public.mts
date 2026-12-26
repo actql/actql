@@ -1,15 +1,7 @@
 import * as original from './result-access.mjs';
 
-declare const resultAuthorityBrand: unique symbol;
-declare const resultServiceBrand: unique symbol;
-
-export interface ResultAccessAuthority {
-  readonly [resultAuthorityBrand]: true;
-}
-
-export interface ResultAccessService {
-  readonly [resultServiceBrand]: true;
-}
+export type ResultAccessAuthority = ReturnType<typeof original.installResultAccessAuthority>;
+export type ResultAccessService = ReturnType<typeof original.installResultAccessService>;
 
 export interface ResultAccessKey {
   readonly namespaceId: string;

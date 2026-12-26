@@ -23,16 +23,22 @@ pub fn finite_fixture_original(
   prepared : @publication_host.PreparedClientProgram,
   compilation : WorkersFiniteCompilation,
 ) -> @publication_host.ClientCompiledRun {
-  guard compilation.original is Values(values) else {
-    abort("expected the single-task Values compilation")
-  }
-  @publication_host.issue_client_values_compiled_run(
+  @publication_host.issue_client_local_compiled_run(
     prepared,
-    values,
+    compilation.original,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
+}
+
+///|
+#export_name("workersFiniteFixtureShape")
+pub fn finite_fixture_shape(
+  prepared : @publication_host.PreparedClientProgram,
+) -> FixedArray[Int32] {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  [@strategy.graph_task_count(graph), @strategy.graph_captured_prefix(graph)]
 }
 
 ///|
@@ -128,26 +134,40 @@ pub fn finite_fixture_materials(
   environment_wire : String,
   environment_cid : String,
   document : String,
+  numeric_profile_cid : String?,
 ) -> String {
-  guard compilation.original is Values(values) else {
-    abort("expected the single-task Values compilation")
-  }
   let environment = @publication_host.admit_client_check_environment(
     environment_wire,
     environment_cid,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    numeric_profile_cid~,
   ).unwrap()
-  @publication_host.issue_client_values_run_materials(
-    prepared,
-    values,
-    admission,
-    definition,
-    environment,
-    environment_wire,
-    document,
-    None,
-  ).unwrap()
+  match compilation.original {
+    Values(values) =>
+      @publication_host.issue_client_values_run_materials(
+        prepared,
+        values,
+        admission,
+        definition,
+        environment,
+        environment_wire,
+        document,
+        None,
+      ).unwrap()
+    Tasks(tasks) =>
+      @publication_host.issue_client_task_run_materials(
+        prepared,
+        tasks,
+        admission,
+        definition,
+        environment,
+        environment_wire,
+        document,
+        None,
+      ).unwrap()
+    Effects(_) => abort("expected source-free Worker compilation")
+  }
 }
 
 ///|

@@ -1,10 +1,10 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {canonicalText} from '../../../scripts/check-canonical-json.mjs';
-import {admitEnvironment, prepare, compileValues, issueAllowedRun,
-  issueSourceFreeRunDefinition, issueSourceFreeRunMaterials, privateRunDefinition} from '../index.mjs';
+import {finiteOriginalMaterials} from '../finite-runtime-fixture.mjs';
+import type {bindWorkersFiniteHost} from '../finite.mjs';
 
-import type {WorkersFiniteConfiguration} from '../workers-finite.js';
+type WorkersFiniteConfiguration = Parameters<typeof bindWorkersFiniteHost>[1];
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8').trimEnd();
 const contract = JSON.parse(read('spec/contracts/actql-aoa.json'));
@@ -54,18 +54,7 @@ export function finiteExpressionConfiguration() {
 
 export function finiteExpressionInput(document: string,
   configuration: WorkersFiniteConfiguration = finiteExpressionConfiguration()) {
-  const environment = admitEnvironment(environmentWire, environmentCid, {rela: true,
-    ...(Object.hasOwn(configuration.environment, 'numeric_profile_cid') ?
-      {numericProfileCid: configuration.environment.numeric_profile_cid} : {})});
-  const prepared = prepare(document, 'json', environment), compilation = compileValues(prepared);
-  const allowed = issueAllowedRun(prepared, compilation,
-    {executionContextCid: 'sha256:' + 'a'.repeat(64), hostPolicyCid: 'sha256:' + 'b'.repeat(64),
-      expiresAt: '2099-01-01T00:00:00.000Z'});
-  const definition = issueSourceFreeRunDefinition(prepared, compilation, allowed.admission,
-    'finite-expression', 'original', '2026-10-01T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
-  return {configuration, runDefinitionCid: privateRunDefinition(definition).cid,
-    wire: issueSourceFreeRunMaterials(prepared, compilation, allowed.admission, definition,
-      {document, format: 'json', environment, environmentWire})};
+  return finiteOriginalMaterials({document, installation: configuration});
 }
 
 export function finiteCountDocument() {

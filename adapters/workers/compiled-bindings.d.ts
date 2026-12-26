@@ -3,6 +3,11 @@ declare module '*_build/workers/modules/bridge.mjs' {
   export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): import('./finite.mjs').WorkersRuntime;
 }
 
+declare module '*_build/workers/finite-test-runtime.mjs' {
+  export const createWorkersFiniteRuntime: typeof import('./finite-runtime.mjs').createWorkersFiniteRuntime;
+  export const workersFiniteArtifact: Readonly<{componentCid: string; componentBytes: number}>;
+}
+
 declare module '*_build/workers/modules/fixture.mjs' {
   type Runtime = import('./finite.mjs').WorkersRuntime;
   type Finite = typeof import('./finite.mjs').bindWorkersFiniteHost;
@@ -35,12 +40,14 @@ declare module '*_build/workers/modules/fixture.mjs' {
     workersFiniteFixtureContracts(): unknown;
     workersFiniteFixtureExecution(): Parameters<Finite>[1]['execution'];
     workersFiniteFixtureOriginal(program: Open[0], compilation: Open[1]): Handle<'fixture-run'>;
+    workersFiniteFixtureShape(program: Open[0]): [number, number];
     workersFiniteFixtureAdmission(original: Handle<'fixture-run'>): Open[2];
     workersFiniteFixtureDefinition(original: Handle<'fixture-run'>): Open[3];
     workersFiniteFixtureUsage(ledger: Open[9]): bigint[];
     workersFiniteFixtureOutput(output: Handle<'output'>): [string, string];
     workersFiniteFixtureMaterials(program: Open[0], compilation: Open[1], admission: Open[2],
-      definition: Open[3], environmentWire: string, environmentCid: string, document: string): string;
+      definition: Open[3], environmentWire: string, environmentCid: string, document: string,
+      numericProfileCid?: string): string;
     strategyHostFinished(setup: Setup): boolean;
     strategyHostStop(setup: Setup): void;
     strategyHostCloseOutputs(setup: Setup): void;

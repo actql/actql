@@ -1,4 +1,5 @@
 import {build} from 'esbuild';
+import {createHash} from 'node:crypto';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {gzipSync} from 'node:zlib';
@@ -27,8 +28,17 @@ export const buildFiniteConformance = () => buildProfile('adapters/workers/finit
   'finite-conformance', finiteConformanceModules);
 export const buildCoreConformance = () => buildProfile('adapters/workers/core-conformance-fixture.mjs',
   'core-conformance', ['adapters/workers/core-conformance-fixture.mjs', '_build/workers/modules/fixture.mjs']);
-export const buildFiniteRuntime = () => buildProfile(finiteRuntimeEntry,
-  'finite-runtime', finiteRuntimeModules);
+export async function buildFiniteRuntime() {
+  const artifact = await buildProfile(finiteRuntimeEntry, 'finite-runtime', finiteRuntimeModules);
+  const metadata = {
+    componentCid: 'sha256:' + createHash('sha256').update(artifact.source).digest('hex'),
+    componentBytes: artifact.bytes,
+  };
+  writeFileSync(new URL('../../_build/workers/finite-test-runtime.mjs', import.meta.url),
+    "export {createWorkersFiniteRuntime} from './finite-runtime.mjs';\n" +
+    `export const workersFiniteArtifact = Object.freeze(${JSON.stringify(metadata)});\n`);
+  return artifact;
+}
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [profile, build] of [['finite-runtime',buildFiniteRuntime],['finite-conformance',buildFiniteConformance],

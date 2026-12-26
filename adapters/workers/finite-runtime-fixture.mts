@@ -87,17 +87,20 @@ const refusal = (action: () => unknown) => {
   try { action(); return null; } catch (error) { return (error as {message?: string}).message; }
 };
 
-export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}], nullable = false}: Pick<CaseInput, 'hashSeed' | 'rows' | 'nullable'> = {}) {
-  const moon = instantiate({hashSeed}), selected = configuration(moon, 100);
+export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}], nullable = false,
+  document = finiteDocument(rows, nullable), installation}:
+  Pick<CaseInput, 'hashSeed' | 'rows' | 'nullable'> & {document?: string; installation?: Configuration} = {}) {
+  const moon = instantiate({hashSeed}), selected = installation ?? configuration(moon, 100);
   const host = bindWorkersFiniteHost(moon, selected);
-  const document = finiteDocument(rows, nullable);
   const preparation = host.prepare(document) as Prepared;
   const original = moon.workersFiniteFixtureOriginal(preparation.program, preparation.compilation);
   const admission = moon.workersFiniteFixtureAdmission(original);
   const definition = moon.workersFiniteFixtureDefinition(original);
   return Object.freeze({configuration: selected,
     wire: moon.workersFiniteFixtureMaterials(preparation.program, preparation.compilation,
-      admission, definition, environmentWire, environmentCid, document),
+      admission, definition, selected.environment.wire, selected.environment.cid, document,
+      selected.environment.numeric_profile_cid),
+    shape: moon.workersFiniteFixtureShape(preparation.program),
     runDefinitionCid: moon.strategyPublicationContractIdentity(definition)});
 }
 

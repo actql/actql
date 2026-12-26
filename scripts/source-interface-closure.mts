@@ -140,11 +140,6 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
       } else dataEntrances.push(entrance);
     }
   }
-  for (const plan of Object.values(plans)) {
-    if (plan.files.some(file => artifactReferences.has(resolve(root, file)))) {
-      sourceEntrances.push(...(plan as Partial<Pick<ReturnType<typeof runtimePackageInputs>['run-host-core'], 'embeddedSources'>>).embeddedSources ?? []);
-    }
-  }
   const runtimeBindings: {module: string; sourceSha256: string; reference: RuntimeReference; targets: string[]}[] = [], extraEntrances = new Set<string>();
   const parsed = new Map<string, SourceModule>(), assetMap = new Map<string, SourceAsset>();
   let graph: {metafile: Pick<Metafile, 'inputs'>};

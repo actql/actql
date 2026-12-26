@@ -96,13 +96,13 @@ The test-only `conformance.mjs` prepares fixtures; product callers do not import
 
 ### Finite source-free entry
 
-The production npm subpath `@actql/run-host-core/workers-finite` exposes
+The repository test stage `_build/workers/finite-test-runtime.mjs` exposes
 `createWorkersFiniteRuntime(hashSeed, configuration)`. It links the finite
 preparation/material owner, common Host controls and Account gate into one
 runtime and returns `{host, core, createAuthorizationGate}`. `core` is the exact
 control object used by `host`; copying the runtime into another control facade
 would split wrapper custody. The physical hash seed is explicit and confers no
-identity or authority. The production payload excludes conformance fixtures.
+identity or authority. The staged payload excludes conformance fixtures.
 
 Create this assembly within the invocation driving one original Run. Do not
 cache the returned Host/runtime in module globals or a long-lived Durable Object

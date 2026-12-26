@@ -1,6 +1,6 @@
-import {createWorkersFiniteRuntime, workersFiniteArtifact,
-  type WorkersFiniteConfiguration, type WorkersFiniteCore,
-  type WorkersFiniteOriginal, type WorkersFiniteAuthorization} from '@actql/run-host-core/workers-finite';
+import {createWorkersFiniteRuntime, workersFiniteArtifact} from '../../_build/workers/finite-test-runtime.mjs';
+import type {WorkersFiniteConfiguration, WorkersFiniteCore, WorkersFiniteOriginal,
+  WorkersFiniteAuthorization} from './workers-finite.js';
 
 declare const configuration: WorkersFiniteConfiguration;
 declare const original: WorkersFiniteOriginal;

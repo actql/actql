@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createWorkersFiniteRuntime} from '@actql/run-host-core/workers-finite';
+import {createWorkersFiniteRuntime} from '../../_build/workers/finite-test-runtime.mjs';
 import {exerciseWorkersFinitePackage} from '../../scripts/fixtures/workers-finite-package-acceptance.mjs';
 import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocument, finiteNumericProfileCid} from './fixtures/finite-expression.mjs';
 
@@ -8,7 +8,7 @@ type Configuration = ReturnType<typeof finiteExpressionConfiguration>;
 
 const expected = [{region: 'east', order_count: 2}, {region: 'west', order_count: 1}];
 
-test('finite package executes filter and derive before COUNT through the original Run', async () => {
+test('finite runtime executes filter and derive before COUNT through the original Run', async () => {
   const input = finiteExpressionInput(finiteCountDocument());
   const result = await exerciseWorkersFinitePackage(createWorkersFiniteRuntime, input, 128);
   assert.deepEqual(result.rows, expected);
@@ -30,7 +30,7 @@ test('the original 100-row filter and COUNT shape preserves every input row', as
   assert.deepEqual(result.rows, expected);
 });
 
-test('finite package executes SUM after filter and derive with the explicit numeric contract', async () => {
+test('finite runtime executes SUM after filter and derive with the explicit numeric contract', async () => {
   const configuration = finiteExpressionConfiguration();
   (configuration.environment as Configuration['environment'] & {numeric_profile_cid?: string})
     .numeric_profile_cid = finiteNumericProfileCid;

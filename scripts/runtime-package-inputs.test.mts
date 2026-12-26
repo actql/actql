@@ -91,13 +91,12 @@ test('actual coordinator source graph records its generated artifact without pre
   assert(result.types.some(value => value.module === 'packages/coordinator-core/index.d.mts'));
 });
 
-test('ordinary bundled Workers sources and local Host assets remain in source coverage', async () => {
+test('Local Host source coverage excludes internal Worker stages', async () => {
   const result = await sourceInterfaceClosure(process.cwd(), {distributionRoots:
     npmInterfaceRoots(process.cwd()).filter(value => ['@actql/run-host-core', '@actql/local-node'].includes(value.name as string))});
   assert.equal(result.qualification, 'source-input-coverage-only');
-  assert(result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
-  assert(result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs' &&
-    value.sourcePackages.includes('client_values_host_abi')));
+  assert(!result.modules.some(value => value.module === 'adapters/workers/finite-runtime.mjs'));
+  assert(!result.artifacts.some(value => value.module === '_build/workers/modules/bridge.mjs'));
   assert(result.moon.packages.includes('platform_native/client_host'));
   assert(!result.moon.packages.includes('platform_native/executor_slot'));
   const ordinary = new Set(finiteRuntimeModules);

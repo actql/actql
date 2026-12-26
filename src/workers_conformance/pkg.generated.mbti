@@ -1683,13 +1683,15 @@ pub fn finite_fixture_execution() -> @execution_relation.SequenceExecutionLimits
 
 pub fn finite_fixture_ledger() -> @physical_resources.Ledger
 
-pub fn finite_fixture_materials(@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, String, String, String) -> String
+pub fn finite_fixture_materials(@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, String, String, String, String?) -> String
 
 pub fn finite_fixture_original(@run_publication_host.PreparedClientProgram, WorkersFiniteCompilation) -> @run_publication_host.ClientCompiledRun
 
 pub fn finite_fixture_output(@execution_relation.CompletedOutput) -> Array[String]
 
 pub fn finite_fixture_output__js(@execution_relation.CompletedOutput) -> FixedArray[String]
+
+pub fn finite_fixture_shape(@run_publication_host.PreparedClientProgram) -> FixedArray[Int32]
 
 pub fn finite_fixture_usage(@physical_resources.Ledger) -> Array[Int64]
 

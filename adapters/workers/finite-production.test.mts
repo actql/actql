@@ -8,9 +8,7 @@ import {finiteOriginalMaterials} from './finite-runtime-fixture.mjs';
 import type {createWorkersFiniteRuntime} from './finite-runtime.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocument,
-  finiteNumericProfileCid} from '../../packages/run-host-core/fixtures/finite-expression.mjs';
-import {admitEnvironment, compileTasks, issueAllowedTaskRun, issueTaskRunDefinition,
-  issueTaskRunMaterials, prepare, privateRunDefinition, taskExecutionShape} from '../../packages/run-host-core/index.mjs';
+  finiteNumericProfileCid} from './fixtures/finite-expression.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
   groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows,
   valuesDeriveDocument, valuesDeriveLogicalResultCid, valuesDeriveRows} from '../../scripts/fixtures/native-workerd-relations.mjs';
@@ -137,33 +135,19 @@ test('production finite artifact executes the explicitly selected numeric expres
 
 async function consumeProductionTasks(name: string, document: string, taskCount: number) {
   const installation = finiteExpressionConfiguration();
-  const {wire: environmentWire, cid} = installation.environment;
-  const environment = admitEnvironment(environmentWire, cid, {rela: true});
-  const prepared = prepare(document, 'json', environment);
-  const compilation = compileTasks(prepared);
-  const shape = taskExecutionShape(prepared, compilation);
-  assert.deepEqual(shape, {taskCount, acquisitionCount: 0});
   // The installation funds one planning revision for each ready task.
-  const configuration = {...installation, search: {...installation.search, max_revisions: shape.taskCount}};
-  const {admission} = issueAllowedTaskRun(prepared, compilation, {
-    executionContextCid: 'sha256:' + 'a'.repeat(64), hostPolicyCid: 'sha256:' + 'b'.repeat(64),
-    expiresAt: '2099-01-01T00:00:00.000Z',
-  });
-  const definition = issueTaskRunDefinition(prepared, compilation, admission,
-    name, 'original', '2026-10-01T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
-  const input = {configuration, document, runDefinitionCid: privateRunDefinition(definition).cid,
-    wire: issueTaskRunMaterials(prepared, compilation, admission, definition,
-      {document, format: 'json', environment, environmentWire})};
-  return consumeProductionInput(name, input);
+  const configuration = {...installation, search: {...installation.search, max_revisions: taskCount}};
+  const input = finiteExpressionInput(document, configuration);
+  assert.deepEqual(input.shape, [taskCount, 0]);
+  return consumeProductionInput(name, {...input, document});
 }
 
 async function consumeProductionInput(name: string,
   input: OriginalMaterials & Readonly<{document: string}>) {
   const root = new URL('../../', import.meta.url).pathname;
-  const packageRoot = new URL('../../packages/run-host-core/', import.meta.url).pathname;
   const sourcefile = `production-${name}.mjs`;
   const wrapper = await build({stdin: {contents: `
-    import {createWorkersFiniteRuntime} from '@actql/run-host-core/workers-finite';
+    import {createWorkersFiniteRuntime} from './_build/workers/finite-test-runtime.mjs';
     const consume = ${consumeOriginal.toString()};
     export default { async fetch(request) {
       const input = JSON.parse(await request.text(), (_, value) =>
@@ -175,14 +159,14 @@ async function consumeProductionInput(name: string,
       return Response.json({rows: result.rows, logicalResultCid: result.identity.logicalRelationCid,
         completedTasks: result.completedTasks});
     }};
-  `, resolveDir: packageRoot, sourcefile},
+  `, resolveDir: root, sourcefile},
     absWorkingDir: root, bundle: true, platform: 'browser', format: 'esm',
     target: 'es2022', write: false, metafile: true});
   const source = wrapper.outputFiles[0].text;
   checkWorkersArtifact(wrapper.metafile, source, [
-    'packages/run-host-core/dist/workers_finite.js',
-    'packages/run-host-core/dist/workers_finite_payload.js',
-    `packages/run-host-core/${sourcefile}`,
+    '_build/workers/finite-test-runtime.mjs',
+    '_build/workers/finite-runtime.mjs',
+    sourcefile,
   ]);
   const runtime = createTestRuntime(source);
   try {

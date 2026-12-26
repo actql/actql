@@ -25,10 +25,6 @@
     "./explanation-narrative": {
       "types": "./explanation-narrative.d.ts",
       "default": "./explanation-narrative.mjs"
-    },
-    "./workers-finite": {
-      "types": "./workers-finite.d.ts",
-      "default": "./dist/workers_finite.js"
     }
   },
   "dependencies": {"@actql/client-wire": "0.0.0-development"},
@@ -36,7 +32,6 @@
     "result-access-public.d.mts", "result-delivery.mjs", "result-delivery-store.mjs", "managed-failure.mjs",
     "observation.mjs", "observation.d.ts",
     "checkpoints.mjs", "checkpoints.d.ts", "explanation-narrative.mjs", "explanation-narrative.d.ts",
-    "workers-finite.d.ts", "dist/workers_finite.js", "dist/workers_finite_payload.js",
     "dist/client_values_host_abi.js", "dist/checkpoint_runtime_node.js"],
   "scripts": {
     "prepack": "node ../../scripts/build-runtime-packages.mjs run-host-core"
