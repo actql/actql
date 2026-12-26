@@ -240,6 +240,20 @@ pub fn object_delete_effect_target_json(
   if max_bytes < 1 {
     return Err(CapacityExceeded)
   }
+  mutation_json(
+    {
+      "identity": Json(request.original.fields.name),
+      "versionCid": Json("sha256:" + request.original.response_sha256),
+      "before": object_delete_effect_before(request),
+      "requestCid": Json(request.cid),
+    },
+    max_bytes,
+    binding.limits.metadata,
+  )
+}
+
+///|
+fn object_delete_effect_before(request : ObjectMutationRequest) -> Json {
   let fields = object_metadata_fields(request.original)
   let metadata : Json = match fields.metadata {
     None => Json::null()
@@ -251,20 +265,11 @@ pub fn object_delete_effect_target_json(
       { "$json": Json::object(values) }
     }
   }
-  mutation_json(
-    {
-      "identity": Json(fields.name),
-      "versionCid": Json("sha256:" + request.original.response_sha256),
-      "before": {
-        "name": Json(fields.name),
-        "content_type": fields.content_type
-        .map(value => Json(value))
-        .unwrap_or(Json::null()),
-        "metadata": metadata,
-      },
-      "requestCid": Json(request.cid),
-    },
-    max_bytes,
-    binding.limits.metadata,
-  )
+  {
+    "name": Json(fields.name),
+    "content_type": fields.content_type
+    .map(value => Json(value))
+    .unwrap_or(Json::null()),
+    "metadata": metadata,
+  }
 }

@@ -19,6 +19,8 @@ pub fn admit_gcs_content_metadata(Bytes, String, String, String, Int64, ObjectMe
 
 pub fn admit_gcs_file_listing_page(@decode_core.Cursor, String, String, Int32, (String) -> @json.Json?, exact_timestamp? : Bool) -> Result[@connector_read.FileListingPage, ObjectMetadataIssue]
 
+pub fn admit_gcs_installed_delete_original(@decode_core.ObjectView, Bytes, String, String, @installed_effect.InstalledEffectMappingSelection, (Int64, Int64) -> Bool) -> Result[GcsInstalledDeleteOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
 pub fn admit_gcs_registered_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_gcs_saved_effect(@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(@installed_effect.InstalledHttpEffectSavedTarget) -> Bool, @installed_effect.InstalledHttpEffectDeclarationIssue]
@@ -243,6 +245,19 @@ pub struct GcsContentMetadata {
   md5 : String?
 }
 pub fn GcsContentMetadata::check_media_response(Self, @connector_io.Receipt) -> Result[Unit, GcsStoredResponseIssue]
+
+pub struct GcsInstalledDeleteOriginal {
+  // private fields
+}
+pub fn GcsInstalledDeleteOriginal::observe_target(Self, String, @connector_io.Response) -> Result[GcsInstalledDeleteTarget, ObjectRequestIssue]
+pub fn GcsInstalledDeleteOriginal::restore_target(Self, String, String) -> Result[ObjectMutationRequest, ObjectRequestIssue]
+pub fn GcsInstalledDeleteOriginal::target_request(Self, String) -> Result[@connector_io.Request, ObjectTargetReadIssue]
+
+pub struct GcsInstalledDeleteTarget {
+  before_wire : String
+  version_cid : String
+  recovery_wire : String
+}
 
 pub struct GcsInstalledEffectMember {
   kind : ObjectMutationKind

@@ -103,6 +103,60 @@ test "selected GCS DELETE Mapping owns its exact target GET and bodyless conditi
     @gcs.object_mutation_path(restored),
     @gcs.object_mutation_path(request),
   )
+
+  let original_profile = gcs_effect_original_profile(profile)
+  let selection : @installed_effect.InstalledEffectMappingSelection = {
+    resource: "objects",
+    mapping_ref: mapping.mapping_ref,
+    mapping_cid: mapping.mapping_cid,
+  }
+  let open = (selected, installation_cid) => {
+    @gcs.admit_gcs_installed_delete_original(
+      original_profile,
+      publication,
+      installation_cid,
+      mapping.target,
+      selected,
+      (_, _) => true,
+    )
+  }
+  let installed = open(selection, installation).unwrap()
+  let get = installed.target_request(name).unwrap()
+  assert_eq(get.path, path)
+  assert_eq(get.operation, "gcs:file:read")
+  assert_true(installed.target_request("other/file") is Err(InvalidName))
+  let receipt : @http.Response = {
+    accepted: true,
+    status: 200,
+    headers,
+    body: bytes,
+  }
+  let target = installed.observe_target(name, receipt).unwrap()
+  assert_eq(target.version_cid, "sha256:" + @sha.hex(bytes))
+  let reopened = open(selection, installation).unwrap()
+  let request = reopened.restore_target(name, target.recovery_wire).unwrap()
+  assert_eq(@gcs.object_mutation_cid(request), cid)
+  let no_target = { ..receipt, accepted: false, status: 404, }
+  assert_true(installed.observe_target(name, no_target) is Err(_))
+  let changed_header = { ..receipt, headers: [("x-goog-metageneration", "3")], }
+  assert_true(installed.observe_target(name, changed_header) is Err(_))
+  assert_true(
+    reopened.restore_target("in/different.csv", target.recovery_wire)
+    is Err(ForeignBinding),
+  )
+  let replaced = target.recovery_wire.replace(
+    old=@sha.hex(bytes),
+    new="0".repeat(64),
+  )
+  assert_true(reopened.restore_target(name, replaced) is Err(StaleObservation))
+  let foreign_site = open(selection, "sha256:" + "b".repeat(64)).unwrap()
+  assert_true(foreign_site.restore_target(name, target.recovery_wire) is Err(_))
+  let patch_selection = {
+    ..selection,
+    mapping_ref: patch.mapping_ref,
+    mapping_cid: patch.mapping_cid,
+  }
+  assert_true(open(patch_selection, installation) is Err(InvalidConfiguration))
 }
 
 ///|
