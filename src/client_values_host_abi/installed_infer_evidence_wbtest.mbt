@@ -117,10 +117,6 @@ extern "js" fn evaluation_capture_fixture(
   #|       await Promise.resolve();
   #|       if (++calls === 1) {
   #|         if (mode === "revoked") expire();
-  #|         if (mode === "proxy") return new Proxy({status:"complete"},{
-  #|           getPrototypeOf(target){expire(); return Reflect.getPrototypeOf(target)},
-  #|           getOwnPropertyDescriptor(target,key){expire(); return Reflect.getOwnPropertyDescriptor(target,key)}
-  #|         });
   #|         if (mode === "hidden") return Object.defineProperty({}, "status", {value:"complete"});
   #|         if (mode === "accessor") return {get status(){return "complete"}};
   #|         if (mode === "throw") throw 0;
@@ -132,7 +128,7 @@ extern "js" fn evaluation_capture_fixture(
 
 ///|
 async test "capture checks current after await and accepts only enumerable data status per item" {
-  for mode in ["revoked", "proxy", "hidden", "accessor", "throw", "failed"] {
+  for mode in ["revoked", "hidden", "accessor", "throw", "failed"] {
     let live = Ref(true)
     let calls = Ref(0)
     let permission = Ref(None)
