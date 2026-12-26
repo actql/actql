@@ -211,15 +211,16 @@ pipePivotSuccesses.push(
     propertyResult, expressionColumns,
     {parameterDeclarations: objectDeclarations, parameters: objectParameters}),
 );
-for (const [name, text] of [
+for (const [name, text, expectedCode = 'ClientProgramInvalidInput'] of [
   ['consumed-column', expressionHead + " |> PIVOT(SUM(amount + 1) FOR axis IN('A')) |> SELECT amount"],
   ['old-range-after-pivot', expressionHead + " |> AS old |> PIVOT(SUM(old.amount + 1) FOR axis IN('A')) |> SELECT old.product"],
   ['unknown-expression-column', expressionHead + " |> PIVOT(SUM(missing + 1) FOR axis IN('A'))"],
-  ['unregistered-parameter', expressionHead + " |> PIVOT(SUM(amount + @offset) FOR axis IN('A'))"],
+  ['unregistered-parameter', expressionHead + " |> PIVOT(SUM(amount + @offset) FOR axis IN('A'))",
+    'ClientProgramParameterUndeclared'],
   ['nested-aggregate', expressionHead + " |> PIVOT(SUM(MAX(amount) + 1) FOR axis IN('A'))"],
   ['wrong-expression-type', expressionHead + " |> PIVOT(SUM(axis || 'B') FOR axis IN('A'))"],
 ]) pipePivotRefusals.push({name: 'pipe-pivot-refusal-argument-expression-' + name,
-  format: 'aql-text', text, expectedCode: 'ClientProgramInvalidInput'});
+  format: 'aql-text', text, expectedCode});
 
 pipePivotSuccesses.push(
   success('argument-expression-empty-global',
