@@ -85,6 +85,14 @@ pub(all) struct InstalledHttpEffectOriginals {
   publication_matches : (InstalledHttpEffectCreateSite, @decode_core.Cursor) -> Bool
 }
 
+pub(all) struct InstalledHttpEffectPublishedOriginalInput {
+  connector_id : String
+  writes : @decode_core.Cursor
+  site : InstalledHttpEffectPublishedSite
+  publication : @decode_core.Cursor
+  fund : (Int64, Int64) -> Bool
+}
+
 pub(all) struct InstalledHttpEffectPublishedSite {
   namespace_id : String
   principal : String

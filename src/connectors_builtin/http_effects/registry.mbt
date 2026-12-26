@@ -26,6 +26,13 @@ pub struct InstalledCreateRegistration {
 pub struct InstalledPublishedMutationRegistration {
   source_profile : String
   admits_writes : (@decode.Cursor) -> Bool
+  declaration : (
+    @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+    (String) -> Bool,
+  ) -> Result[
+    (@rows.RowDeclaration, Array[String])?,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

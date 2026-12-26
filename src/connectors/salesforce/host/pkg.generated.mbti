@@ -54,6 +54,8 @@ pub fn initialization_original_construction_capacity(Array[String?], Int32, Arra
 
 pub fn installed_effect_catalog_connection(@catalog.CatalogObservationBinding) -> String?
 
+pub fn installed_salesforce_effect_declaration(@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
 pub fn installed_salesforce_peek_codec(InstalledSalesforceSite, String, @catalog.DescribeLimits, Int32, @client_local_host.InstalledDiscoveryQueryRequest, @client_local_host.InstalledDiscoveryQuerySubject) -> Result[@client_local_host.InstalledDiscoveryQueryCodec, @client_local_host.InstalledDiscoveryQueryCodecIssue]
 
 pub fn installed_salesforce_query_preparation(InstalledSalesforceDeclaration, InstalledSalesforceQueryRoutes, @client_local_host.InstalledHttpSourceReadSelection, String, @catalog.DescribeLimits, Int32) -> Result[@client_local_host.InstalledHttpListPreparation, @client_local_host.InstalledHttpSourceCodecIssue]

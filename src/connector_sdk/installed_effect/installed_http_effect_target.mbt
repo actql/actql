@@ -261,6 +261,18 @@ pub(all) struct InstalledHttpEffectPublishedSite {
 }
 
 ///|
+/// Original declaration inputs selected from the adopted Effect profile,
+/// Site and publication. A connector can only project the declaration already
+/// present in these originals.
+pub(all) struct InstalledHttpEffectPublishedOriginalInput {
+  connector_id : String
+  writes : @decode.Cursor
+  site : InstalledHttpEffectPublishedSite
+  publication : @decode.Cursor
+  fund : (Int64, Int64) -> Bool
+}
+
+///|
 /// Check the provider's publication and the same admitted Program before
 /// lending a target read from the original Member and Operation.
 pub(all) struct InstalledHttpEffectPublishedTargetInput {

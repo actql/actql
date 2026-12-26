@@ -578,12 +578,41 @@ fn restore_salesforce_effect_publication(
 }
 
 ///|
-/// Restore the installed publication before authorizing the provider-specific
-/// check for an absent Upsert target.
-pub fn admit_installed_salesforce_effect_target(
-  input : @installed_effect.InstalledHttpEffectPublishedTargetInput,
+/// Lend the original declaration for Check after restoring its existing
+/// provider publication. The caller supplies the Account visibility test.
+pub fn installed_salesforce_effect_declaration(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+  visible : (String) -> Bool,
 ) -> Result[
-  @installed_effect.InstalledHttpEffectMissingTarget?,
+  (@rows.RowDeclaration, Array[String])?,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  guard @decode.lookup_original_field(input.publication, "environment_cid").bind(value => {
+        @decode.text(value).to_option()
+      },
+    )
+    is Some(environment_cid) else {
+    return Err(InvalidConfiguration)
+  }
+  admit_salesforce_effect_publication(input, environment_cid).bind(restored => {
+    let mappings = restored.mappings.filter(mapping => visible(mapping.resource))
+    if mappings.is_empty() {
+      return Ok(None)
+    }
+    installed_salesforce_row_declaration(restored.declaration)
+    .map(declaration => {
+      Some((declaration, mappings.map(mapping => mapping.body)))
+    })
+    .map_err(_ => InvalidConfiguration)
+  })
+}
+
+///|
+fn admit_salesforce_effect_publication(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+  environment_cid : String,
+) -> Result[
+  SalesforceEffectPublication,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   let original = input.site
@@ -611,7 +640,7 @@ pub fn admit_installed_salesforce_effect_target(
     input.connector_id,
     input.writes,
     input.publication,
-    input.environment_cid,
+    environment_cid,
     { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
     { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
     quote => {
@@ -623,6 +652,32 @@ pub fn admit_installed_salesforce_effect_target(
   ) catch {
     SalesforceEffectPublicationCapacity => return Err(ConfigurationCapacity)
     _ => return Err(InvalidConfiguration)
+  }
+  Ok(restored)
+}
+
+///|
+/// Restore the installed publication before authorizing the provider-specific
+/// check for an absent Upsert target.
+pub fn admit_installed_salesforce_effect_target(
+  input : @installed_effect.InstalledHttpEffectPublishedTargetInput,
+) -> Result[
+  @installed_effect.InstalledHttpEffectMissingTarget?,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  let restored = match
+    admit_salesforce_effect_publication(
+      {
+        connector_id: input.connector_id,
+        writes: input.writes,
+        site: input.site,
+        publication: input.publication,
+        fund: input.fund,
+      },
+      input.environment_cid,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   guard restored.matches_environment(input.environment) &&
     (input.members_match)((kind, reference, cid) => {

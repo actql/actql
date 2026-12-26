@@ -73,6 +73,43 @@ test "published Salesforce Effect restores the installed mapping without provide
   }
   assert_eq(selected.resource, "Test_Record__c")
   assert_eq(selected.fields, ["Name"])
+  let original = test_publication_site(1)
+  let fields = test_effect_publication_cursor(
+    (
+      #| {"orgId":"00D000000000001EAA","connectionRevision":"connection-revision-a","apiVersion":"v61.0"}
+    ),
+  )
+  let input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+    connector_id: "salesforce",
+    writes: test_effect_publication_writes(test_effect_publication_profile),
+    site: {
+      namespace_id: original.namespace_id,
+      principal: original.principal,
+      environment: original.environment,
+      site_key: original.site_key,
+      site_generation: original.site_generation,
+      origin: original.resource_origin,
+      fields: Map(
+        ["orgId", "connectionRevision", "apiVersion"].map(name => {
+          (name, @decode.lookup_original_field(fields, name).unwrap())
+        }),
+      ),
+    },
+    publication: test_effect_publication_cursor(test_effect_publication),
+    fund: (_, _) => true,
+  }
+  guard installed_salesforce_effect_declaration(input, _ => true)
+    is Ok(Some((declaration, [mapping]))) else {
+    fail("the selected publication must supply its original Check declaration")
+  }
+  assert_eq(
+    declaration.catalog_cid,
+    restored.declaration.declaration.catalog_cid,
+  )
+  assert_eq(mapping, selected.body)
+  assert_true(
+    installed_salesforce_effect_declaration(input, _ => false) is Ok(None),
+  )
 }
 
 ///|
