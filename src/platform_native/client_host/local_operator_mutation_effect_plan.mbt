@@ -283,6 +283,7 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
           }
           PublishedMutation(registration) =>
             registered_published_effect_material(
+              self,
               document,
               registration,
               environment,
@@ -455,6 +456,7 @@ fn registered_linked_effect_material(
 
 ///|
 fn registered_published_effect_material(
+  capture : NativeLocalJournalCapture,
   installation : NativeLocalAdoptedHttpsEffectDocuments,
   registration : @http_effects.InstalledPublishedMutationRegistration,
   environment : @environment.WireEnvironment,
@@ -470,7 +472,7 @@ fn registered_published_effect_material(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   adopted_published_effect_original(
-    installation, registration, profile, site, publication, account, managed_root,
+    capture, installation, registration, profile, site, publication, account, managed_root,
     fund,
   ).bind(original => {
     guard registration.supports_kind.map_or(true, supports => {

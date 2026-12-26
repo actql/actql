@@ -515,7 +515,7 @@ fn restore_salesforce_effect_publication(
   connector_id : String,
   writes : @decode.Cursor,
   publication : @decode.Cursor,
-  expected_environment : String,
+  expected_environment : String?,
   declaration_limits : @catalog.DeclarationLimits,
   mapping_limits : @catalog.DeclarationLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
@@ -529,7 +529,7 @@ fn restore_salesforce_effect_publication(
   guard effect_publication_text(record, "version") ==
     "actql-salesforce-effect-publication/0.1" &&
     @publication.valid_contract_cid(environment_cid) &&
-    environment_cid == expected_environment else {
+    expected_environment.map_or(true, cid => environment_cid == cid) else {
     raise ForeignSalesforceEffectPublication
   }
   let writes = require_effect_publication(@decode.elements(writes))
@@ -647,32 +647,24 @@ pub fn installed_salesforce_effect_declaration(
   (@rows.RowDeclaration, Array[String])?,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  guard @decode.lookup_original_field(input.publication, "environment_cid").bind(value => {
-        @decode.text(value).to_option()
-      },
-    )
-    is Some(environment_cid) else {
-    return Err(InvalidConfiguration)
-  }
-  admit_salesforce_effect_publication(input, environment_cid).bind(restored => {
+  verified_salesforce_effect_publication(input).map(original => {
+    let (restored, declaration) = original
     let mappings = restored.mappings.filter(mapping => visible(mapping.resource))
     if mappings.is_empty() {
-      return Ok(None)
-    }
-    installed_salesforce_row_declaration(restored.declaration)
-    .map(declaration => {
+      None
+    } else {
       Some((declaration, mappings.map(mapping => mapping.body)))
-    })
-    .map_err(_ => InvalidConfiguration)
+    }
   })
 }
 
 ///|
-fn admit_salesforce_effect_publication(
+/// Restore the original once, then check its full issued Environment before
+/// lending the declaration or any individual Mapping to a composed Run.
+fn verified_salesforce_effect_publication(
   input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
-  environment_cid : String,
 ) -> Result[
-  SalesforceEffectPublication,
+  (SalesforceEffectPublication, @rows.RowDeclaration),
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   guard installed_salesforce_published_effect_site(input.site) is Some(site) &&
@@ -687,7 +679,7 @@ fn admit_salesforce_effect_publication(
     input.connector_id,
     input.writes,
     input.publication,
-    environment_cid,
+    None,
     { max_bytes: 4000000, max_nodes: 400000, max_depth: 64, },
     { max_bytes: 400000, max_nodes: 40000, max_depth: 64, },
     quote => {
@@ -700,7 +692,20 @@ fn admit_salesforce_effect_publication(
     SalesforceEffectPublicationCapacity => return Err(ConfigurationCapacity)
     _ => return Err(InvalidConfiguration)
   }
-  Ok(restored)
+  guard installed_salesforce_row_declaration(restored.declaration)
+    is Ok(declaration) else {
+    return Err(InvalidConfiguration)
+  }
+  (input.publication_environment)(
+    declaration,
+    restored.mappings.map(mapping => mapping.body),
+  ).bind(cid => {
+    if cid == restored.environment_cid {
+      Ok((restored, declaration))
+    } else {
+      Err(InvalidConfiguration)
+    }
+  })
 }
 
 ///|
@@ -752,25 +757,32 @@ pub fn admit_installed_salesforce_effect_target(
   @installed_effect.InstalledHttpEffectMissingTarget?,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  let restored = match
-    admit_salesforce_effect_publication(
-      {
-        connector_id: input.connector_id,
-        writes: input.writes,
-        site: input.site,
-        publication: input.publication,
-        publication_bytes: input.publication_bytes,
-        project_scope: None,
-        fund: input.fund,
-      },
-      input.environment_cid,
-    ) {
+  let (restored, _) = match
+    verified_salesforce_effect_publication({
+      connector_id: input.connector_id,
+      writes: input.writes,
+      site: input.site,
+      publication: input.publication,
+      publication_bytes: input.publication_bytes,
+      publication_environment: input.publication_environment,
+      project_scope: None,
+      fund: input.fund,
+    }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard restored.matches_environment(input.environment) &&
+  guard effect_environment_contains(
+      input.environment,
+      @environment.ConnectorCatalogs,
+      restored.declaration.declaration.catalog,
+    ) &&
     (input.members_match)((kind, reference, cid) => {
-      guard restored.mapping(reference, cid) is Some(mapping) else {
+      guard restored.mapping(reference, cid) is Some(mapping) &&
+        effect_environment_contains(
+          input.environment,
+          @environment.MappingContracts,
+          mapping.body,
+        ) else {
         return false
       }
       match (kind, mapping.operation) {

@@ -207,6 +207,7 @@ priv struct NativeRegisteredPublishedOriginal {
 
 ///|
 fn adopted_published_effect_original(
+  capture : NativeLocalJournalCapture,
   documents : NativeLocalAdoptedHttpsEffectDocuments,
   registration : @http_effects.InstalledPublishedMutationRegistration,
   profile : NativeLocalSelectedFile,
@@ -255,6 +256,9 @@ fn adopted_published_effect_original(
           },
           publication: published,
           publication_bytes: publication.body,
+          publication_environment: capture.published_effect_environment_in_original_read(
+            fund,
+          ),
           project_scope: managed_root.map(root => {
             managed_root: root,
             issuer: credential.issuer,
@@ -364,6 +368,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           )
           is Some(registration) {
           let declared = adopted_published_effect_original(
+            self,
             document,
             registration,
             profile,
@@ -500,4 +505,72 @@ pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_origi
     }
     { ..context, environment: effect.environment, }
   })
+}
+
+///|
+/// The sealed Runtime supplies the same base as the publisher. The adopted
+/// Request environment can add Query and Model declarations independently.
+fn NativeLocalJournalCapture::published_effect_environment_in_original_read(
+  self : Self,
+  fund : (Int64, Int64) -> Bool,
+) -> @installed_effect.InstalledHttpEffectPublicationEnvironment {
+  (declaration, mappings) => {
+    guard self.opening is JournalAcquired(host) &&
+      host.packaged_runtime is Some(runtime) else {
+      return Err(InvalidConfiguration)
+    }
+    let original = runtime.installed_assets.0.environment
+    let mut units = original.length().to_int64() +
+      declaration.catalog.length().to_int64() +
+      declaration.manifest_entry.length().to_int64()
+    for bodies in [declaration.contracts, declaration.view_bodies, mappings] {
+      for body in bodies {
+        units += body.length().to_int64()
+      }
+    }
+    // The two generated evidence members use the existing RowDeclaration
+    // writers (4,096 bytes each). They are live with the composed Environment.
+    let bounds = Int64::min(
+      local_project_mock_relation_wire_bytes.to_int64(),
+      3L * units + 8192L * declaration.views.length().to_int64(),
+    )
+    let bytes = bounds.to_int()
+    let nodes = Int32::min(local_project_mock_relation_wire_nodes, bytes)
+    guard @environment.installed_effect_environment_projection_extent(
+        bytes,
+        nodes,
+        local_project_mock_relation_wire_depth,
+        manifest_merge=true,
+      )
+      is Some(writer) &&
+      native_model_http_configuration_parse(
+        bytes,
+        4000000,
+        nodes,
+        64,
+        normalize_keys=true,
+      )
+      is Some(parser) &&
+      @execution.compose_preparation_representation([
+        native_model_http_metadata_units(writer),
+        parser,
+      ]).bind(@execution.preparation_representation_cost)
+      is Some(working) &&
+      fund(0L, working) else {
+      return Err(ConfigurationCapacity)
+    }
+    let document = @json.parse(original) catch {
+      _ => return Err(InvalidConfiguration)
+    }
+    guard document is Object(fields) &&
+      fields.get("evidence_bundle_cid") is Some(String(evidence)) &&
+      admit_native_local_check_environment(original, evidence) is Some(base) &&
+      native_local_effect_publication_environment_cid(
+        base, declaration, mappings,
+      )
+      is Some(cid) else {
+      return Err(InvalidConfiguration)
+    }
+    Ok(cid)
+  }
 }

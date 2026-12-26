@@ -252,6 +252,7 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
         }
         ProfileDocuments =>
           validate_registered_effect_profile(
+            self,
             registered.saved_member,
             approval.materials.prepared,
             row,
@@ -386,6 +387,7 @@ fn registered_effect_original_mapping(
 
 ///|
 fn validate_registered_effect_profile(
+  capture : NativeLocalJournalCapture,
   saved_member : NativeRegisteredEffectRecoveryMember,
   prepared : @host.PreparedClientEffectComputation,
   row : NativeRegisteredEffectHttpRow,
@@ -504,8 +506,8 @@ fn validate_registered_effect_profile(
               publication_bytes: publication.body,
               operation: row.operation.operation,
               path: row.operation.path,
-              environment_cid: @host.prepared_client_effect_computation_environment_cid(
-                prepared,
+              publication_environment: capture.published_effect_environment_in_original_read(
+                fund,
               ),
               environment,
               members_match: matches => {

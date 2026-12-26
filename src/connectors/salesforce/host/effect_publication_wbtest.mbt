@@ -54,7 +54,7 @@ fn test_restore_effect_publication(
     "salesforce",
     test_effect_publication_writes(test_effect_publication_profile),
     test_effect_publication_cursor(wire),
-    environment,
+    Some(environment),
     test_publication_declaration_limits,
     test_publication_declaration_limits,
     fund,
@@ -106,6 +106,7 @@ test "published Salesforce Effect restores the installed mapping without provide
     site: test_published_effect_site(),
     publication: test_effect_publication_cursor(test_effect_publication),
     publication_bytes: @utf8.encode(test_effect_publication),
+    publication_environment: (_, _) => Ok(environment),
     fund: (_, _) => true,
   }
   guard installed_salesforce_effect_declaration(input, _ => true)
@@ -685,5 +686,79 @@ test "published Salesforce UPDATE lends the checked request and rechecks the exa
       "result": { "created": false, "record_id": "a00000000000001AAA" },
       "state": "applied",
     }),
+  )
+}
+
+///|
+test "Salesforce keeps the issued Environment and the selected Run Mapping separate" {
+  let issued = "sha256:59ae7459c6010194fc38eee67ff7398c2a741f16df1b21ce31c7e39a94d1697d"
+  let original = test_restore_effect_publication(
+    test_effect_publication, 1, issued,
+  )
+  let mapping = original.mappings[0]
+  let selection : @installed_effect.InstalledEffectMappingSelection = {
+    resource: mapping.resource,
+    mapping_ref: mapping.mapping_ref,
+    mapping_cid: mapping.mapping_cid,
+  }
+  let environment = visible => {
+    let prefix = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[" +
+      original.declaration.declaration.catalog +
+      "],\"contract_registry\":[],"
+    let suffix = "\"host_policy_profile\":{},\"mapping_contracts\":[" +
+      (if visible { mapping.body } else { "" }) +
+      "],\"model_task_contracts\":[],\"schema_snapshots\":[],\"source_views\":[],\"version\":\"actql-check-environment/0.1\"}"
+    let cid = "sha256:" + @sha.hex(@utf8.encode(prefix + suffix))
+    @environment.read(
+      @utf8.encode(prefix + "\"evidence_bundle_cid\":\"" + cid + "\"," + suffix),
+      cid,
+      { max_bytes: 100000, max_nodes: 10000, max_depth: 64, max_members: 100, },
+    ).unwrap()
+  }
+  let visible = environment(true)
+  let hidden = environment(false)
+  assert_true(@environment.cid(visible) != issued)
+  let check_calls = Ref(0)
+  let input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+    project_scope: None,
+    connector_id: "salesforce",
+    writes: test_effect_publication_writes(test_effect_publication_profile),
+    site: test_published_effect_site(),
+    publication: test_effect_publication_cursor(test_effect_publication),
+    publication_bytes: @utf8.encode(test_effect_publication),
+    publication_environment: (declaration, mappings) => {
+      check_calls.val += 1
+      if declaration.catalog == original.declaration.declaration.catalog &&
+        mappings == [mapping.body] {
+        Ok(issued)
+      } else {
+        Err(InvalidConfiguration)
+      }
+    },
+    fund: (_, _) => true,
+  }
+  guard installed_salesforce_effect_mutation(
+      input, visible, "update", selection, 200,
+    )
+    is Ok(codec) else {
+    fail("the issued Mapping must remain usable in the composed Environment")
+  }
+  assert_true(codec.binding.selection == selection)
+  assert_eq(check_calls.val, 1)
+  assert_true(
+    installed_salesforce_effect_mutation(
+      input, hidden, "update", selection, 200,
+    )
+    is Err(InvalidConfiguration),
+  )
+  let changed = {
+    ..input,
+    publication_environment: (_, _) => Ok(@environment.cid(visible)),
+  }
+  assert_true(
+    installed_salesforce_effect_mutation(
+      changed, visible, "update", selection, 200,
+    )
+    is Err(InvalidConfiguration),
   )
 }

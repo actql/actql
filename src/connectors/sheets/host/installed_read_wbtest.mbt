@@ -209,6 +209,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     writes: sources_cursor,
     publication: sheets_adoption_cursor(original_bytes),
     publication_bytes: saved.original,
+    publication_environment: (_, _) => Err(InvalidConfiguration),
     fund: (_, _) => true,
   }
   guard installed_sheets_append_declaration(input, _ => true)
@@ -386,6 +387,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       writes: sheets_adoption_cursor(option.stringify()),
       publication: sheets_adoption_cursor(sealed_original),
       publication_bytes: sealed_range.original,
+      publication_environment: (_, _) => Err(InvalidConfiguration),
     }
     let adopted_range = installed_sheets_effect_declaration(range_input, _ => {
         true

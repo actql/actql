@@ -5,6 +5,7 @@ import {
   "actql/actql/canonical_json",
   "actql/actql/check_environment",
   "actql/actql/checkpoint_runtime",
+  "actql/actql/client_row_source_host",
   "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/decode_shape",
@@ -390,6 +391,7 @@ pub(all) struct InstalledHttpEffectPublishedOriginalInput {
   site : InstalledHttpEffectPublishedSite
   publication : @decode_core.Cursor
   publication_bytes : Bytes
+  publication_environment : (@client_row_source_host.RowDeclaration, Array[String]) -> Result[String, InstalledHttpEffectDeclarationIssue]
   project_scope : InstalledHttpEffectProjectScope?
   fund : (Int64, Int64) -> Bool
 }
@@ -410,9 +412,9 @@ pub(all) struct InstalledHttpEffectPublishedTargetInput {
   site : InstalledHttpEffectPublishedSite
   publication : @decode_core.Cursor
   publication_bytes : Bytes
+  publication_environment : (@client_row_source_host.RowDeclaration, Array[String]) -> Result[String, InstalledHttpEffectDeclarationIssue]
   operation : String
   path : String
-  environment_cid : String
   environment : @check_environment.WireEnvironment
   members_match : ((String, String, String) -> Bool) -> Bool
   fund : (Int64, Int64) -> Bool
@@ -504,6 +506,8 @@ pub using @execution_relation {type ExecutionCapacityUnit}
 pub type InstalledHttpEffectCreateAdmitter = (InstalledHttpEffectCreateInput) -> (Map[String, @json.Json], InstalledHttpEffectCreate)?
 
 pub type InstalledHttpEffectOriginalsAdmitter = (@decode_core.Cursor) -> InstalledHttpEffectOriginals?
+
+pub type InstalledHttpEffectPublicationEnvironment = (@client_row_source_host.RowDeclaration, Array[String]) -> Result[String, InstalledHttpEffectDeclarationIssue]
 
 pub type InstalledHttpEffectSavedOriginalAdmitter = (@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(InstalledHttpEffectSavedTarget) -> Bool, InstalledHttpEffectDeclarationIssue]
 

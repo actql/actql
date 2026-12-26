@@ -11,12 +11,22 @@ pub fn installed_salesforce_effect_mutation(
   @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  let restored = match
-    admit_salesforce_effect_publication(input, @environment.cid(environment)) {
+  let (restored, _) = match verified_salesforce_effect_publication(input) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard restored.matches_environment(environment) else {
+  guard restored.mapping(selection.mapping_ref, selection.mapping_cid)
+    is Some(mapping) &&
+    effect_environment_contains(
+      environment,
+      @environment.ConnectorCatalogs,
+      restored.declaration.declaration.catalog,
+    ) &&
+    effect_environment_contains(
+      environment,
+      @environment.MappingContracts,
+      mapping.body,
+    ) else {
     return Err(InvalidConfiguration)
   }
   restored.write_mutation_codec(

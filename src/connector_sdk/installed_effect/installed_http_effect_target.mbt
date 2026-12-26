@@ -298,6 +298,14 @@ pub(all) struct InstalledHttpEffectPublishedSite {
 }
 
 ///|
+/// Recheck the sealed publication against the same installed environment used
+/// to issue it. The Request's composed environment is checked separately.
+pub type InstalledHttpEffectPublicationEnvironment = (
+  @rows.RowDeclaration,
+  Array[String],
+) -> Result[String, InstalledHttpEffectDeclarationIssue]
+
+///|
 /// Original declaration inputs selected from the adopted Effect profile,
 /// Site and publication. A connector can only project the declaration already
 /// present in these originals.
@@ -307,6 +315,7 @@ pub(all) struct InstalledHttpEffectPublishedOriginalInput {
   site : InstalledHttpEffectPublishedSite
   publication : @decode.Cursor
   publication_bytes : Bytes
+  publication_environment : InstalledHttpEffectPublicationEnvironment
   project_scope : InstalledHttpEffectProjectScope?
   fund : (Int64, Int64) -> Bool
 }
@@ -328,9 +337,9 @@ pub(all) struct InstalledHttpEffectPublishedTargetInput {
   site : InstalledHttpEffectPublishedSite
   publication : @decode.Cursor
   publication_bytes : Bytes
+  publication_environment : InstalledHttpEffectPublicationEnvironment
   operation : String
   path : String
-  environment_cid : String
   environment : @environment.WireEnvironment
   members_match : ((String, String, String) -> Bool) -> Bool
   fund : (Int64, Int64) -> Bool

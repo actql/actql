@@ -485,18 +485,33 @@ fn NativeLocalPreparedConnectorPublication::observe_publication(
         let cid = match base {
           None => None
           Some(base) => {
-            guard native_local_file_check_environment(base, [], None, linked=[
-                (generation.declaration, generation.mappings),
-              ])
-              is Ok(environment) else {
+            guard native_local_effect_publication_environment_cid(
+                base,
+                generation.declaration,
+                generation.mappings,
+              )
+              is Some(cid) else {
               return Err("InstalledEffectPublicationEnvironmentUnavailable")
             }
-            Some(
-              @environment.cid(@checked.checking_environment_wire(environment)),
-            )
+            Some(cid)
           }
         }
         (generation.seal)(cid)
       })
   }
+}
+
+///|
+fn native_local_effect_publication_environment_cid(
+  base : @checked.CheckEnvironment,
+  declaration : @rows.RowDeclaration,
+  mappings : Array[String],
+) -> String? {
+  native_local_file_check_environment(base, [], None, linked=[
+    (declaration, mappings),
+  ])
+  .to_option()
+  .map(environment => {
+    @environment.cid(@checked.checking_environment_wire(environment))
+  })
 }
