@@ -2,24 +2,22 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
-import {admitEnvironment as admitStandaloneEnvironment,
-  prepare as prepareStandalone,
-  compileTasks as compileStandaloneTasks, taskResultSchema,
-  privateTaskCompilationWires} from '../../packages/run-host-core/index.mjs';
+import {admitFixtureEnvironment, host} from '../../scripts/fixtures/source-program.fixture.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
+async function compileFixture(file) {
+  const document = await read(file);
+  const body = JSON.parse(await read('../../packages/sdk/fixtures/values.environment.json'));
+  const environment = admitFixtureEnvironment({wire: canonicalText(body), evidenceCid: body.evidence_bundle_cid});
+  const program = checked(host.clientValuesHostPrepare(document, 'json', environment, undefined, undefined));
+  const tasks = checked(host.clientValuesHostCompileTasks(program));
+  return {program, tasks, plan: JSON.parse(host.clientValuesHostTaskPlanWire(tasks))};
+}
+
 test('compiled task Plan binds an internal filtered JOIN edge', async () => {
-  const document = await read('./fixtures/segmented-join-program.json');
-  const environmentWire = await read(
-    '../../packages/sdk/fixtures/values.environment.json');
-  const environmentBody = JSON.parse(environmentWire);
-  const environment = admitStandaloneEnvironment(
-    canonicalText(environmentBody), environmentBody.evidence_bundle_cid,
-    {rela: true});
-  const owner = prepareStandalone(document, 'json', environment);
-  const compiled = compileStandaloneTasks(owner);
-  const plan = JSON.parse(privateTaskCompilationWires(compiled).executablePlan);
+  const {plan} = await compileFixture('./fixtures/segmented-join-program.json');
   const filtered = plan.nodes.find(node => node.pipeline.steps.some(step =>
     step.op === 'REL.where'));
   const joined = plan.nodes.find(node => node.pipeline.steps.some(step =>
@@ -46,20 +44,15 @@ test('compiled task Plan binds an internal filtered JOIN edge', async () => {
 
 test('each segmented Result root uses its own physical task schema',
   async () => {
-    const document = await read('./fixtures/segmented-results-program.json');
-    const environmentBody = JSON.parse(await read(
-      '../../packages/sdk/fixtures/values.environment.json'));
-    const environment = admitStandaloneEnvironment(
-      canonicalText(environmentBody), environmentBody.evidence_bundle_cid,
-      {rela: true});
-    const owner = prepareStandalone(document, 'json', environment);
-    const compiled = compileStandaloneTasks(owner);
-    assert.deepEqual(taskResultSchema(owner, compiled, 'answer').fields,
-      ['a', 'd']);
-    assert.deepEqual(taskResultSchema(owner, compiled, 'last').fields,
-      ['a']);
-    const plan = JSON.parse(privateTaskCompilationWires(compiled)
-      .executablePlan);
+    const {program, tasks, plan} = await compileFixture('./fixtures/segmented-results-program.json');
+    const names = host.clientValuesHostTaskResultNames(tasks);
+    assert.deepEqual(names, ['answer', 'last']);
+    for (const [index, name] of names.entries()) {
+      const [cid, wire, ...fields] = checked(host.clientValuesHostTaskResultSchema(program, index));
+      assert.match(cid, /^sha256:[0-9a-f]{64}$/);
+      assert.deepEqual(Object.keys(JSON.parse(wire)).sort(), fields);
+      assert.deepEqual(fields, name === 'answer' ? ['a', 'd'] : ['a']);
+    }
     const roots = Object.fromEntries(plan.root_refs.map(root =>
       [root.name, root.ref]));
     assert.deepEqual(Object.keys(roots), ['answer', 'last']);

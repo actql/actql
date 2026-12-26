@@ -1509,7 +1509,7 @@ verification: try {
     ], {cwd: new URL('../', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}),
     preparation: focus?.startsWith('resident-review-') ? null : process.env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION
   });
-  const moonModule: typeof import('../packages/run-host-core/dist/client_values_host_abi.js') &
+  const moonModule: import('./fixtures/source-program.fixture.mjs').FixtureTaskIssuer &
     Parameters<typeof remoteBundleControl>[0] & Parameters<typeof remoteCredentialControl>[0] &
     Parameters<typeof bindRemoteSiteControl>[0] & Parameters<typeof remoteTransferControl>[0] =
     await import(pathToFileURL(portableCorePath).href);
