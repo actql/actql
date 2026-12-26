@@ -1,4 +1,4 @@
-/* Included once in the existing filesystem stub, before allocation macros. */
+/* Executables link one copy of this process-local diagnostic implementation. */
 #include "native_timings.h"
 #include <errno.h>
 #include <inttypes.h>

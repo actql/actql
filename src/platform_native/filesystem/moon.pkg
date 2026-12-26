@@ -38,7 +38,10 @@ import {
 } for "wbtest"
 
 options(
-  "native-stub": [ "filesystem_stub.c" ],
+  "native-stub": [ "filesystem_stub.c", "native_timings.c" ],
+  link: {
+    "native": { "stub-cc-flags": "-DACTQL_ARCHIVED_NATIVE_TIMINGS" },
+  },
   targets: {
     "writer_custody_native.mbt": [ "native" ],
     "writer_custody_unsupported.mbt": [ "not", "native" ],

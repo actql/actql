@@ -21,7 +21,7 @@ import {
 }
 
 options(
-  "native-stub": [ "sqlite_stub.c" ],
+  "native-stub": [ "sqlite_stub.c", "native_timings.c" ],
   targets: {
     "sqlite_native.mbt": [ "native" ],
     "submission_name_inventory_native.mbt": [ "native" ],

@@ -3,7 +3,11 @@
 
 #include "moonbit.h"
 #include "private_file_projection.h"
+#ifdef ACTQL_ARCHIVED_NATIVE_TIMINGS
+#include "native_timings.h"
+#else
 #include "native_timings.inc"
+#endif
 
 #include <errno.h>
 #include <dirent.h>
