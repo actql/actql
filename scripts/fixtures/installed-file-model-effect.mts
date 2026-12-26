@@ -128,7 +128,9 @@ const answerFile = handoff + '.answer';
 let host, server, client, currentAccount, deniedAccount;
 try {
   if (mode === 'local') {
-    client = await connect({mode, installation: {directory, authorization}});
+    client = await connect({mode,
+      ...(input.mockModelProject && phase === 'submit' ? {profile: 'mock'} : {}),
+      installation: {directory, authorization}});
   } else {
     assert.equal(mode, 'remote');
     const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');

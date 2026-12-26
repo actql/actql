@@ -189,6 +189,9 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   self
   .prepare_installation(journal, runtime, installation, principal, environment)
   .bind(environment => {
+    journal.admit_selected_mock_model_tasks(environment, principal)
+  })
+  .bind(environment => {
     native_local_request_source_publication(
       environment,
       self.declared_sources(),
@@ -276,18 +279,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     return declarations
       .prepare_check_environment(context.environment)
       .bind(environment => {
-        if mock.models.is_empty() {
-          Ok(environment)
-        } else {
-          journal
-          .admit_mock_model_task_environment_in_original_read(
-            environment,
-            principal,
-            mock.models.length(),
-            index => mock.models.get(index).bind(model => model.installation),
-          )
-          .map_err(issue => Authority(issue))
-        }
+        journal.admit_selected_mock_model_tasks(environment, principal)
       })
       .bind(environment => {
         native_local_request_source_publication(

@@ -345,6 +345,29 @@ pub fn NativeLocalJournalCapture::sdk_mock_project_selected(
 }
 
 ///|
+/// Lend the tasks owned by the selected Mock project after Source declarations
+/// have selected the final checker wire in the original Read.
+fn NativeLocalJournalCapture::admit_selected_mock_model_tasks(
+  self : Self,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
+  guard self.original_resources is Some(resources) &&
+    resources.mock_project is Some(project) &&
+    !project.models.is_empty() else {
+    return Ok(environment)
+  }
+  self
+  .admit_mock_model_task_environment_in_original_read(
+    environment,
+    principal,
+    project.models.length(),
+    index => project.models.get(index).bind(model => model.installation),
+  )
+  .map_err(issue => Authority(issue))
+}
+
+///|
 /// Join the checked Task to the same opening-owned Mock installation that
 /// published it. The actual Model Work still makes the current Account and
 /// physical start decisions on its own original Run.
