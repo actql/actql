@@ -191,6 +191,17 @@ export function sameResourceMixedMockProject() {
     rows: Object.freeze([Object.freeze({id: 'a2', delete_id: 'a1', before: 'A2-old', next: 'A2-new'})])});
 }
 
+// The disjoint UPDATE/DELETE control above changes only its DELETE key.
+export function overlappingResourceMockProject() {
+  const {files, before, programFile} = sameResourceMixedMockProject();
+  const program = JSON.parse(files[programFile]);
+  const [filter, derive] = program.stages[0].steps;
+  assert.equal(filter.filter.eq[1].literal, 'a2');
+  assert.equal(derive.derive.delete_id.literal, 'a1');
+  derive.derive.delete_id.literal = 'a2';
+  return {files: {...files, [programFile]: json(program)}, before, programFile};
+}
+
 export const multipleTargetMockWriteCount = 2;
 export function checkMultipleTargetMockRows(rows: unknown) {
   assert.deepEqual(rows, [{account_id: 'a1', contact_id: 'c1', account_before: 'A-old',

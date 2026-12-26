@@ -4855,6 +4855,7 @@ pub(all) enum ClientCapturedEffectPreviewIssue {
   Identity(ClientEffectLocalIdentityIssue)
   Preview(@run_publication.EffectPreviewIdentityIssue)
   Run(@effect_program_binding.EffectProgramRunPreviewIssue)
+  Footprint(@effect_application.EffectFootprintIssue)
   Capture(@physical_strategy_host.RunIssue)
 }
 

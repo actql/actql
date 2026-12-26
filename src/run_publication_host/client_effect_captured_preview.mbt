@@ -14,6 +14,7 @@ pub(all) enum ClientCapturedEffectPreviewIssue {
   Identity(ClientEffectLocalIdentityIssue)
   Preview(@publication.EffectPreviewIdentityIssue)
   Run(@effect_binding.EffectProgramRunPreviewIssue)
+  Footprint(@effect.EffectFootprintIssue)
   Capture(@strategy.RunIssue)
 }
 
@@ -154,6 +155,18 @@ fn bind_checked_captured_client_effect_preview(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Run(issue))
+  }
+  // Use the admitted inventory before it can lend a Review or a direct
+  // dispatch. Every target consumes at least one unit of the same work bound.
+  match
+    @effect_binding.check_effect_program_run_preview_footprints(
+      checked,
+      @publication.effect_preview_member_count(preview),
+      max_work,
+      max_work,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Footprint(issue))
   }
   @strategy.bind_captured_effect_preview_inputs(run, inputs, checked, max_work).map_err(issue => {
       Capture(issue)

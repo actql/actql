@@ -27,10 +27,11 @@ import {projectInitialAdoptionArguments} from '../packages/native-cli/lib/projec
 import {after as effectAfter, before as effectBefore, definition as effectDefinition, files as effectFiles}
   from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
 import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
+import {overlappingResourceMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
 import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
-import {observeInstalledModel} from './native-cli-model-scenario.mjs';
+import {effectTargetSnapshot, observeInstalledModel} from './native-cli-model-scenario.mjs';
 import {nativeOrderedMockModelDeleteFixture} from './native-project-configuration-fixture.mjs';
 import {nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {observeSiblingResultReaders, observeTwoSourceProvider} from './fixtures/public-query-input.mjs';
@@ -2118,7 +2119,7 @@ async function checkOrderedMockFileEffect() {
 
 async function checkDirectFileEffect(mode: 'local' | 'remote',
   approval: 'sdk' | 'cli' | 'crash' | 'source-failure' | 'cancel-request' | 'cancel-run'
-    | 'cancel-prepared' = 'sdk', decision?: 'permit' | 'reject',
+    | 'cancel-prepared' | 'overlap' = 'sdk', decision?: 'permit' | 'reject',
   createFromSource?: ReturnType<typeof fileCreateMockProject>) {
   const name = createFromSource ? 'create-from-source-' + mode : decision === undefined
     ? approval === 'sdk' ? mode : approval + '-' + mode
@@ -2126,7 +2127,8 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const project = join(scratch.path, 'direct-file-effect-' + name);
   const home = join(project, 'home');
   await mkdir(home, {recursive: true, mode: 0o700});
-  for (const [file, body] of Object.entries(createFromSource?.files ?? effectFiles)) {
+  const overlap = approval === 'overlap' ? overlappingResourceMockProject() : undefined;
+  for (const [file, body] of Object.entries(overlap?.files ?? createFromSource?.files ?? effectFiles)) {
     const destination = join(project, file);
     await mkdir(dirname(destination), {recursive: true, mode: 0o700});
     await writeFile(destination, body, {flag: 'wx'});
@@ -2148,7 +2150,9 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
   const handoffName = 'effect-reference.json';
   const handoff = join(project, handoffName);
   const cancellation = approval === 'cancel-request' || approval === 'cancel-run';
-  const effectInput = createFromSource ? {
+  const effectInput = overlap ? {
+    documentPath: overlap.programFile, format: 'json', resultName: 'updates', overlappingTargets: true,
+  } : createFromSource ? {
     documentPath: createFromSource.programFile, format: 'aql-json',
     resultName: createFromSource.resultName, expectedRows: createFromSource.rows,
   } : {...effectDefinition.effect, decision, cancelRequestName: cancellation ? 'paused-file-effect' : undefined};
@@ -2175,6 +2179,18 @@ async function checkDirectFileEffect(mode: 'local' | 'remote',
     assert.notEqual(cold.pid, cancelled.pid);
     assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(cancelled.stdout));
     assert.equal(await readFile(target, 'utf8'), effectBefore);
+    return;
+  }
+  if (overlap) {
+    const before = await effectTargetSnapshot(target);
+    assert.equal(before.bytes, overlap.before);
+    const first = step('submit');
+    assert.deepEqual(await effectTargetSnapshot(target), before);
+    const cold = step('cold-failed');
+    assert.notEqual(cold.pid, first.pid);
+    assert.deepEqual(JSON.parse(cold.stdout), JSON.parse(first.stdout));
+    assert.deepEqual(await effectTargetSnapshot(target), before);
+    await assert.rejects(stat(target + '.actql-write.lock'), {code: 'ENOENT'});
     return;
   }
   if (approval === 'source-failure') {
@@ -2825,6 +2841,7 @@ async function checkInstalledSourceInterop() {
     checkDirectFileEffect('local', 'cli'), checkDirectFileEffect('local', 'crash'),
     checkDirectFileEffect('local', 'cli', undefined, fileCreateMockProject({fromSource: true})),
     checkDirectFileEffect('local', 'source-failure'), checkDirectFileEffect('remote', 'source-failure'),
+    checkDirectFileEffect('local', 'overlap'),
     checkDirectFileEffect('local', 'cancel-run'), checkDirectFileEffect('remote', 'cancel-request'),
     checkDirectFileEffect('local', 'cancel-prepared'), checkDirectFileEffect('remote', 'cancel-prepared'),
   ]);

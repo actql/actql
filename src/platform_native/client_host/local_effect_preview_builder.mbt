@@ -1024,7 +1024,8 @@ fn build_native_local_effect_preview(
     )
     .map_err(issue => NativeLocalEffectProposalIssue::PreviewKeys(issue))
     .require_native_local_preview_proposal(report)
-  let preview = @host.bind_admitted_captured_client_effect_preview(
+  let preview = match
+    @host.bind_admitted_captured_client_effect_preview(
       materials,
       captured,
       proposals.inputs,
@@ -1043,9 +1044,17 @@ fn build_native_local_effect_preview(
         max_nodes,
         max_depth,
       },
-    )
-    .map_err(issue => NativeLocalEffectProposalIssue::PreviewBinding(issue))
-    .require_native_local_preview_proposal(report)
+    ) {
+    Ok(preview) => preview
+    Err(Footprint(OverlappingTarget | UnprovenIndependence)) =>
+      raise NativeLocalFileEffectTargetIssue::RejectedTarget
+    Err(Footprint(CapacityExceeded)) =>
+      raise NativeLocalFileEffectTargetIssue::Managed(Ledger(ExecutionLimit))
+    Err(issue) => {
+      report(NativeLocalEffectProposalIssue::PreviewBinding(issue))
+      raise NativeLocalEffectPreviewIssue::ProposalUnavailable
+    }
+  }
   if measured_preview {
     // Keep the eventual geometry reference on this same Preview record.
     construction

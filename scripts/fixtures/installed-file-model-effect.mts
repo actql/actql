@@ -131,6 +131,16 @@ const authorization = {observe(name, detail) {
 const directory = modeled && !input.mockModelProject ? project : join(project, '.actql');
 const answerFile = handoff + '.answer';
 let host, server, client, currentAccount, deniedAccount;
+async function checkFailedRun(run, state) {
+  assert.equal(state.status, 'failed');
+  if (input.overlappingTargets) {
+    assert.equal(state.terminal_error.code, 'ACTQL_E_EFFECT_TARGET_REFUSED');
+    assert.equal(state.result_available, false);
+    assert.equal((await client.checkpoints()).items.length, 0);
+  }
+  assert.equal(state.control.physical_stop, 'confirmed');
+  await assert.rejects(run.result(input.resultName).all());
+}
 try {
   if (mode === 'local') {
     client = await connect({mode,
@@ -252,16 +262,14 @@ try {
       await assert.rejects(run.result(input.resultName).all());
       assert.equal(decisions, 1);
       console.log(JSON.stringify(run.ref));
-    } else if (failSource) {
+    } else if (failSource || input.overlappingTargets) {
       const run = await submit;
       const {submissionRef} = identity;
       const lookup = await client.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
       assert.deepEqual(lookup.admission.ref, run.ref);
-      const state = await run.status();
-      assert.equal(state.status, 'failed');
-      assert.equal(state.control.physical_stop, 'confirmed');
-      await assert.rejects(run.result(input.resultName).all());
+      const state = input.overlappingTargets ? await run.wait() : await run.status();
+      await checkFailedRun(run, state);
       assert.deepEqual(starts, [run.ref]);
       await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref}), {flag: 'wx'});
       console.log(JSON.stringify(run.ref));
@@ -423,9 +431,7 @@ try {
       assert.deepEqual(await client.checkpoints({checkpointId: checkpoint}), {items: []});
       await assert.rejects(run.result(input.resultName).all());
     } else if (phase === 'cold-failed') {
-      assert.equal(state.status, 'failed');
-      assert.equal(state.control.physical_stop, 'confirmed');
-      await assert.rejects(run.result(input.resultName).all());
+      await checkFailedRun(run, state);
     } else {
       assert.equal(state.status, 'succeeded');
       rows = await run.result(input.resultName).all();
