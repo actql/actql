@@ -66,6 +66,7 @@ type HandlerPorts = Readonly<{
   cancelRequest?: Handler<'cancel-request'>;
   reconcile?: Handler<'reconcile', WireRunState>;
   deliveryAttempt?: Handler<'delivery-attempt'>;
+  check?(request: Parameters<Handler<'check'>>[0], traceparent?: string): ReturnType<Handler<'check'>>;
   checkpoints?: Handler<'checkpoints'>;
   checkpointReview?: Handler<'checkpoint-review'>;
   resolve?: Handler<'resolve'>;
@@ -110,7 +111,6 @@ type HttpInstallation = HandlerPorts & Readonly<{
   observe?: unknown;
   captureResultObservation?: (ref: WireRunRef) => (() => unknown) | undefined;
   negotiate?: Handler<'connect'>;
-  check?(request: Parameters<Handler<'check'>>[0], traceparent?: string): ReturnType<Handler<'check'>>;
   maxRequestBytes?: number;
   observeOperation?: InstalledOperationObservation;
   loopbackHttp?: boolean;

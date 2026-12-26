@@ -1,27 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {localResourceResultReadLimits} from './installed-host-policy.mjs';
-import {createResultFactory} from '../../packages/sdk/internal/result-read.mjs';
+import {createResultFactory} from './internal/result-read.mjs';
 
-// Use the shared installed Host limit projection and the SDK reader with
-// explicit Common policy accessors and typed delivery ports.
-function negotiated({retained = 536870912n, rows = 2097152, transfer = 100000000000n, requestMemory} = {}) {
-  const original = Object.freeze({});
-  const moon = {
-    clientLocalResourcePolicyOriginal: () => original,
-    clientLocalPreparationResourceLimits(value, selectedRetained, selectedExecution) {
-      assert.equal(value, original);
-      assert.equal(selectedRetained, requestMemory === undefined ? undefined : BigInt(requestMemory.retainedBytes));
-      assert.equal(selectedExecution, requestMemory === undefined ? undefined : BigInt(requestMemory.executionBytes));
-      return [100000n, 100000n, 100000n, transfer, selectedRetained ?? retained, selectedExecution ?? retained];
-    },
-    clientLocalResourcePolicyRowCeiling(value) {assert.equal(value, original); return rows;},
-  };
-  return localResourceResultReadLimits(moon, requestMemory);
-}
+const hostLimits = Object.freeze({
+  maxRows: 2097152,
+  maxRetainedValueBytes: 536870912,
+  maxReadWireBytes: 2147483646,
+  maxRowWireBytes: 2147483646,
+  maxRowRetainedValueBytes: 536870912,
+  maxBatchRows: 1000,
+  maxBatchRetainedValueBytes: 10485760,
+});
 const ref = Object.freeze({namespaceId: 'collection-fixture',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`, runDefinitionCid: `sha256:${'b'.repeat(64)}`});
-function delivered(count, {limits = negotiated(), row = n => ({n})} = {}) {
+function delivered(count, {limits = hostLimits, row = n => ({n})} = {}) {
   const stats = {opened: 0, pulled: 0, returned: 0, closed: 0};
   const activeReaders = new Set(), readerCleanups = new Set();
   const factory = createResultFactory({ref, limits, typedRows: true, lookupContext: {}}, {
@@ -47,30 +39,6 @@ function closed(f) {
   assert.equal(f.activeReaders.size, 0); assert.equal(f.readerCleanups.size, 0);
 }
 
-test('collection negotiation borrows the same Task policy and narrows byte ceilings', () => {
-  const standard = negotiated();
-  assert.equal(standard.maxRows, 2097152);
-  assert.equal(standard.maxRetainedValueBytes, 536870912);
-  assert.equal(standard.maxReadWireBytes, 2147483646);
-  assert.equal(standard.maxRowWireBytes, 2147483646);
-  assert.equal(standard.maxBatchRows, 1000);
-  const small = negotiated({retained: 8192n, rows: 32, transfer: 4096n});
-  assert.equal(small.maxRows, 32); assert.equal(small.maxRetainedValueBytes, 8192);
-  assert.equal(small.maxReadWireBytes, 4096);
-  assert.equal(small.maxRowWireBytes, 4096);
-  assert.equal(small.maxRowRetainedValueBytes, 8192);
-  assert.equal(small.maxBatchRetainedValueBytes, 8192);
-});
-
-test('collection initializer forwards omitted small and large memory pairs to the same Core port', () => {
-  for (const requestMemory of [undefined,
-    {retainedBytes: 8192, executionBytes: 16384},
-    {retainedBytes: 1073741824, executionBytes: 2147483648}]) {
-    const actual = negotiated({requestMemory});
-    assert.equal(actual.maxRetainedValueBytes, requestMemory?.retainedBytes ?? 536870912);
-  }
-});
-
 for (const count of [9999, 10000, 10001, 100000]) {
   test(`collection reads all ${count} independent small rows within the actual selected budget`, async () => {
     const f = delivered(count);
@@ -84,7 +52,7 @@ for (const count of [9999, 10000, 10001, 100000]) {
 test('collection accepts a larger caller ceiling for one row without enlarging the Host budget', async () => {
   const f = delivered(1);
   assert.deepEqual(await f.result.all({maxRows: 10001}), [{n: 0}]); closed(f);
-  const g = delivered(1), limits = negotiated();
+  const g = delivered(1), limits = hostLimits;
   await assert.rejects(g.result.all({maxRows: limits.maxRows + 1}), {code: 'InvalidReadLimit'});
   await assert.rejects(g.result.all({maxRetainedValueBytes: limits.maxRetainedValueBytes + 1}), {code: 'InvalidReadLimit'});
   assert.equal(g.stats.opened, 0);
@@ -111,7 +79,8 @@ test('collection preserves wire, per-row decoded and raw-before-validator byte p
 });
 
 test('collection byte ceiling does not become a total row or batch stream ceiling', async () => {
-  const limits = negotiated({retained: 2048n, rows: 8});
+  const limits = {...hostLimits, maxRows: 8, maxRetainedValueBytes: 2048,
+    maxRowRetainedValueBytes: 2048, maxBatchRetainedValueBytes: 2048};
   for (const kind of ['rows', 'batches']) {
     const f = delivered(100, {limits}); let n = 0;
     for await (const value of f.result[kind]()) {

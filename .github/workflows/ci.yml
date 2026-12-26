@@ -299,7 +299,7 @@ jobs:
         run: node --test scripts/ci-targets.test.mjs scripts/ci-main-base.test.mjs
       - name: Test collection budget and required packed README selection
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test adapters/host-node/client-result-collection-policy.test.mjs adapters/host-node/request-memory-policy.test.mjs adapters/local-node/managed-advance-diagnostic.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
+        run: node --test packages/sdk/result-collection-policy.test.mjs adapters/host-node/request-memory-policy.test.mjs adapters/local-node/managed-advance-diagnostic.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
       - name: Prepare the small Node SQLite scope for original transaction tests
         if: needs.select-targets.outputs.profile != 'documentation'
         run: npm run prepare:node-sqlite-scope
