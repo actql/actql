@@ -1038,8 +1038,10 @@ test('Native physical consumers retain scoped file/index identities and exclude 
   const captureNames = [...captureSource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
   const fileCapacity = 'local_effect_file_capacity_wbtest.mbt';
   const fileCapacitySource = readFileSync(new URL('../src/platform_native/client_host/' + fileCapacity, import.meta.url), 'utf8');
-  assert.deepEqual([...fileCapacitySource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]), [
+  const fileCapacityNames = [...fileCapacitySource.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
+  assert.deepEqual(fileCapacityNames, [
     'Native serial capture retains every row and one original constructor workspace',
+    'direct Source evidence funds the checked census before narrowing copy counts',
   ]);
   assert.deepEqual(captureNames, [
     'Native Work capture exposes the original owner method without a supplied journal',
@@ -1064,7 +1066,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     ['src/platform_native/installed_arena_control', 'publication_read_construction_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
     ['src/cmd/native_client', 'local_project_mock_request_physical_scoped_wbtest.mbt', 2, 'runtime-values'],
     ['src/cmd/native_client', captureFile, captureNames.length, 'runtime-values'],
-    ['src/platform_native/client_host', fileCapacity, 1, 'runtime-values'],
+    ['src/platform_native/client_host', fileCapacity, fileCapacityNames.length, 'runtime-values'],
     ['src/cmd/native_client', 'local_project_mock_content_physical_scoped_wbtest.mbt', 4, 'runtime-values'],
     ['src/platform_native/row_source', 'target_io_physical_scoped_wbtest.mbt', 4, 'scoped-review-values'],
     ['src/platform_native/row_source', 'target_io_lineage_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
