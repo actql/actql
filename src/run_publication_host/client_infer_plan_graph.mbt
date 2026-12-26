@@ -23,7 +23,10 @@ pub struct ClientInferPlanGraph {
   // Same issuer-owned component arrays and completed writer facts. They are
   // never exposed as caller-mutable DATA or reconstructed from saved wire.
   priv keyed : ClientKeyedPlanComponent?
-  priv direct_occurrences : ClientDirectAcquisitionOccurrences?
+  priv mut direct_occurrences : Result[
+    ClientDirectAcquisitionOccurrences,
+    ClientDirectAcquisitionOccurrenceIssue,
+  ]?
   priv original_graph : ClientTaskPlanGraph
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
@@ -1123,12 +1126,9 @@ fn issue_client_infer_plan_graph_for_occurrence(
       result_producers: producers,
       serialization,
       keyed,
-      direct_occurrences: if keyed is Some(_) ||
-        @strategy.graph_captured_prefix(value.graph) > 0 {
-        select_client_direct_acquisition_occurrences(value, 1000000).to_option()
-      } else {
-        None
-      },
+      direct_occurrences: keyed.map(_ => {
+        select_client_direct_acquisition_occurrences(value, 1000000)
+      }),
       original_graph,
       graph_nodes: nodes,
       graph_edges: edges,
@@ -1184,7 +1184,14 @@ pub fn client_model_recovery_execution_contract(
 fn ClientInferPlanGraph::direct_sources(
   self : Self,
 ) -> ClientDirectAcquisitionOccurrences? {
-  guard self.direct_occurrences is Some(direct) &&
+  // A generic plan can supply a keyed prefix without a Native profile.
+  // Defer its selection until that use and retain even a typed refusal.
+  if self.direct_occurrences is None {
+    self.direct_occurrences = Some(
+      select_client_direct_acquisition_occurrences(self.owner, 1000000),
+    )
+  }
+  guard self.direct_occurrences is Some(Ok(direct)) &&
     client_direct_acquisition_occurrences_match_program(direct, self.owner) else {
     return None
   }

@@ -1026,6 +1026,8 @@ fn combined_source_unit_completed_fixture(
         }
         assert_eq(captures.length(), 2)
         assert_eq(input_slots.length(), 1)
+        assert_true(infers[0].keyed is None)
+        assert_true(infers[0].direct_occurrences is None)
         assert_false(
           client_composed_keyed_host_inputs_match(
             run,
