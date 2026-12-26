@@ -7,6 +7,7 @@ import {
   "actql/actql/checkpoint_runtime",
   "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
+  "actql/actql/client_local_preparation",
   "actql/actql/client_local_run",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
@@ -336,7 +337,7 @@ pub fn native_local_adoption_roots_registrar() -> (() -> Unit)?
 
 pub fn native_local_check_environment_selection(String) -> (String, String) raise NativeLocalOperatorSettingsIssue
 
-pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String, create_mappings? : Array[String]) -> @client_local_host.LocalBoundCheckObservation?
+pub fn native_local_check_observation(@signature.Library, Bytes, String, String, @program_check.CheckEnvironment, NativeLocalCheckDocuments, String, registered_mappings? : @client_local_preparation.RegisteredEffectCheckMappings) -> @client_local_host.LocalBoundCheckObservation?
 
 pub fn native_local_compute_row_limit_diagnostic() -> (String, String)
 
@@ -398,7 +399,7 @@ pub fn native_local_effect_unit_result(Int32) -> NativeLocalEffectUnitResult
 
 pub fn native_local_effect_write_value_refusal(String, String, String) -> NativeLocalFileEffectTargetIssue
 
-pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit, registered? : Array[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])], linked? : Array[(@client_row_source_host.RowDeclaration, Array[String])]) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
+pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit, registered? : Array[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])], linked? : Array[(@client_row_source_host.RowDeclaration, Array[String])], observe_linked_mapping? : ((String) -> Unit)?) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
 pub fn native_local_file_effect_model_occurrences(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, Bool, file_keyed? : Bool) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalFileEffectModelPlanIssue]
 
@@ -3382,7 +3383,7 @@ pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read
 pub fn[Failure] NativeLocalJournalCapture::recover_unpublished_effect_stop_in_original_read(Self, String, String, String, String, String, NativeLocalCancelledSaveRecovery[Failure], pending_only? : Bool) -> Result[NativeClientSavedRunState?, Failure]
 pub fn NativeLocalJournalCapture::recover_unselected_expired_reviews_in_original_read(Self, @publication_store.Store, String, Int64, model_policy? : NativeLocalRunPolicyBinding?, pending_effect? : (NativeLocalStoreOperation, (String, Bytes)?)?) -> Unit
 pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(Self, @program_check.CheckEnvironment, (String, String) -> Bool, observing? : Bool) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_original_read(Self, NativeLocalAdoptedRequestEnvironment, (String, String) -> Bool, observe_creates? : ((Array[String]) -> Unit)?) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue]
+pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_original_read(Self, NativeLocalAdoptedRequestEnvironment, (String, String) -> Bool, observe_mappings? : ((@client_local_preparation.RegisteredEffectCheckMappings) -> Unit)?) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, String, String, String, String, () -> Bool, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_effect_start_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, String, String, () -> Bool, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::require_effect_work_progress_in_original_read(Self, NativeClientWorkFirstStart, @run_publication_host.ClientRequestIdentity, () -> Bool) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue]
@@ -3933,9 +3934,9 @@ pub fn[T] NativeLocalReadTransfer::with_original_read(Self, NativeLocalJournalCa
 
 pub struct NativeLocalRegisteredEffectCheck {
   environment : @program_check.CheckEnvironment
-  create_mappings : Array[String]
+  registered_mappings : @client_local_preparation.RegisteredEffectCheckMappings
 }
-pub fn NativeLocalRegisteredEffectCheck::without_creates(@program_check.CheckEnvironment) -> Self
+pub fn NativeLocalRegisteredEffectCheck::without_mappings(@program_check.CheckEnvironment) -> Self
 
 pub(all) struct NativeLocalRegisteredEffectPorts {
   target : NativeLocalRegisteredEffectTarget

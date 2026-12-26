@@ -131,14 +131,17 @@ pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(
 ///|
 pub struct NativeLocalRegisteredEffectCheck {
   environment : @checked.CheckEnvironment
-  create_mappings : Array[String]
+  registered_mappings : @local_input.RegisteredEffectCheckMappings
 }
 
 ///|
-pub fn NativeLocalRegisteredEffectCheck::without_creates(
+pub fn NativeLocalRegisteredEffectCheck::without_mappings(
   environment : @checked.CheckEnvironment,
 ) -> Self {
-  { environment, create_mappings: [], }
+  {
+    environment,
+    registered_mappings: @local_input.RegisteredEffectCheckMappings::empty(),
+  }
 }
 
 ///|
@@ -280,7 +283,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect,
     )
     if documents.is_empty() {
-      return Ok(NativeLocalRegisteredEffectCheck::without_creates(environment))
+      return Ok(NativeLocalRegisteredEffectCheck::without_mappings(environment))
     }
     self.with_current_adoption_material_in_original_read((host, _, operations) => {
       guard operations.reads.http_effect_original_funding() is Some(fund) else {
@@ -421,30 +424,44 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       if declarations.is_empty() && mutation_declarations.is_empty() {
         return Ok(
-          NativeLocalRegisteredEffectCheck::without_creates(adopted_environment),
+          NativeLocalRegisteredEffectCheck::without_mappings(
+            adopted_environment,
+          ),
         )
       }
-      let create_mappings = if observing {
-        let mut count = 0L
+      let registered_mappings : @local_input.RegisteredEffectCheckMappings = if observing {
+        let mut create_count = 0L
+        let mut mutation_count = 0L
         for (_, mappings) in declarations {
-          count += mappings.length().to_int64()
+          create_count += mappings.length().to_int64()
         }
-        guard @execution.preparation_array_representation(1L, count, false).bind(
-            @execution.preparation_representation_cost,
+        for (_, mappings) in mutation_declarations {
+          mutation_count += mappings.length().to_int64()
+        }
+        guard @execution.preparation_array_representation(
+            2L,
+            create_count + mutation_count,
+            false,
           )
+          is Some(arrays) &&
+          @execution.preparation_representation_cost({
+            ..arrays,
+            record_headers: arrays.record_headers + 1L,
+            reference_slots: arrays.reference_slots + 2L,
+          })
           is Some(bytes) &&
           fund(bytes, bytes) else {
           return Err(ConfigurationLimit)
         }
-        let cids = Array(capacity=count.to_int())
+        let creates = Array(capacity=create_count.to_int())
         for (_, mappings) in declarations {
           for mapping in mappings {
-            cids.push(mapping.mapping_cid)
+            creates.push(mapping.mapping_cid)
           }
         }
-        cids
+        { creates, mutations: Array(capacity=mutation_count.to_int()), }
       } else {
-        []
+        @local_input.RegisteredEffectCheckMappings::empty()
       }
       native_local_file_check_environment(
         adopted_environment,
@@ -452,8 +469,13 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         None,
         registered=declarations,
         linked=mutation_declarations,
+        observe_linked_mapping=if observing {
+          Some(cid => registered_mappings.mutations.push(cid))
+        } else {
+          None
+        },
       )
-      .map(environment => { environment, create_mappings, })
+      .map(environment => { environment, registered_mappings, })
       .map_err(_ => CustodyLost)
     })
   })
@@ -464,17 +486,17 @@ pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_origi
   self : Self,
   context : NativeLocalAdoptedRequestEnvironment,
   visible : (String, String) -> Bool,
-  observe_creates~ : ((Array[String]) -> Unit)? = None,
+  observe_mappings~ : ((@local_input.RegisteredEffectCheckMappings) -> Unit)? = None,
 ) -> Result[NativeLocalAdoptedRequestEnvironment, NativeLocalAdoptionIssue] {
   self
   .registered_effect_check_in_original_read(
     context.environment,
     visible,
-    observing=observe_creates is Some(_),
+    observing=observe_mappings is Some(_),
   )
   .map(effect => {
-    if observe_creates is Some(observe) {
-      observe(effect.create_mappings)
+    if observe_mappings is Some(observe) {
+      observe(effect.registered_mappings)
     }
     { ..context, environment: effect.environment, }
   })

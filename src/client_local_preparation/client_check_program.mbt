@@ -711,6 +711,18 @@ fn check_program_public_text(
 }
 
 ///|
+/// Mapping identities disclosed by the same adopted Read as the Check.
+pub(all) struct RegisteredEffectCheckMappings {
+  creates : Array[String]
+  mutations : Array[String]
+}
+
+///|
+pub fn RegisteredEffectCheckMappings::empty() -> Self {
+  { creates: [], mutations: [], }
+}
+
+///|
 /// Bounded report DATA from the SAME completed static Effect call. The
 /// Request retains the candidate, publication and actual result through this
 /// writer. This does not parse/check/compile again or issue an Effect permit.
@@ -732,7 +744,7 @@ pub fn client_program_project_original_static_effect_check(
   parameters_revision : String?,
   parameters_bytes : Int32,
   correlation_ref : String,
-  create_mappings~ : Array[String] = [],
+  registered_mappings~ : RegisteredEffectCheckMappings = RegisteredEffectCheckMappings::empty(),
 ) -> String {
   let findings : Array[CheckFinding] = []
   if !physical_equal(
@@ -767,7 +779,7 @@ pub fn client_program_project_original_static_effect_check(
     let header = @syntax.effect_header_at(headers, index).unwrap()
     let kind = @syntax.effect_header_kind(header)
     let mapping = match result {
-      Ok(complete) if kind == "delete" || kind == "create" => {
+      Ok(complete) if kind == "delete" || kind == "create" || kind == "update" => {
         // Use the completed rule for this exact retained Effect header.
         let rules = @effect_results.effect_static_candidate_mapping_rules(
           @checked.effect_program_static_effects(complete),
@@ -800,7 +812,14 @@ pub fn client_program_project_original_static_effect_check(
     }
     let visible_create = kind == "create" &&
       matched &&
-      mapping.map(cid => create_mappings.contains(cid)).unwrap_or(false)
+      mapping
+      .map(cid => registered_mappings.creates.contains(cid))
+      .unwrap_or(false)
+    let visible_update = kind == "update" &&
+      matched &&
+      mapping
+      .map(cid => registered_mappings.mutations.contains(cid))
+      .unwrap_or(false)
     if kind != "update" &&
       !(kind == "delete" && mapping is Some(_)) &&
       !visible_create {
@@ -823,6 +842,7 @@ pub fn client_program_project_original_static_effect_check(
       continue
     }
     let visible = visible_create ||
+      visible_update ||
       (match update {
         None => false
         Some(update) => {
@@ -837,6 +857,7 @@ pub fn client_program_project_original_static_effect_check(
               effect_kind=kind,
               match_tuple=@decode.lookup(body, "match_tuple") is Some(_),
             ) {
+            Ok(_) if kind == "update" => true
             Ok(resolved) =>
               mapping
               .map(expected => {

@@ -192,3 +192,78 @@ test "static UPDATE check retains the original Mapping literal type refusal" {
   )
   assert_true(structured.contains("\"verdict\":\"invalid\""), msg=structured)
 }
+
+///|
+test "bound Check discloses UPDATE through the adopted Mapping CID" {
+  let environment = source_bridge_effect_environment()
+  let publication = @publication.prepare_published_query_environment(
+    environment,
+    source_bridge_effect_publication(environment),
+  ).unwrap()
+  let text = "SELECT 'original-id' AS id, 1 AS value |> RESULT out |> EFFECT UPDATE salesforce.Account ID id SET (Name = 1)"
+  let (lowered, _) = @publication.lower_prepared_published_query(
+    publication,
+    environment,
+    text,
+    @frontend.Text,
+    None,
+    public_primary=true,
+  ).unwrap()
+  let visible = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}"
+  let publication = @publication.prepare_published_query_environment(
+    environment, visible,
+  ).unwrap()
+  let limits = @host.client_standard_effect_computation_limits()
+  let candidate = @checked.prepare_effect_computation_candidate(
+    lowered.program.unwrap(),
+    environment,
+    None,
+    [],
+    limits.program.checking,
+    limits.max_members,
+    limits.max_header_work,
+  ).unwrap()
+  let mappings = @checked.check_effect_computation_mappings(
+    candidate,
+    limits.mapping,
+    limits.max_mapping_work,
+  ).unwrap()
+  let result = @checked.close_effect_computation_static(
+    candidate,
+    mappings,
+    limits.effects,
+  ).map_err(issue => @host.ClientEffectComputationIssue::Static(issue))
+  assert_true(result is Ok(_))
+  let cid = @environment.mapping_shape_cid(
+    @environment.mapping_shape_at(mappings, 0).unwrap(),
+  )
+  let projections : Array[RegisteredEffectCheckMappings] = [
+    { creates: [cid], mutations: [], },
+    { creates: [], mutations: ["sha256:" + "f".repeat(64)], },
+    { creates: [], mutations: [cid], },
+  ]
+  for registered_mappings in projections {
+    let report = client_program_project_original_static_effect_check(
+      candidate,
+      result,
+      environment,
+      publication,
+      visible,
+      "ctx:registered-update",
+      "program",
+      "rev:" + "b".repeat(64),
+      lowered.document.length(),
+      None,
+      0,
+      None,
+      0,
+      "corr:registered-update",
+      registered_mappings~,
+    )
+    let allowed = registered_mappings.mutations.contains(cid)
+    assert_eq(report.contains("\"verdict\":\"verified\""), allowed, msg=report)
+    assert_eq(report.contains("unresolved_protected"), !allowed, msg=report)
+  }
+}

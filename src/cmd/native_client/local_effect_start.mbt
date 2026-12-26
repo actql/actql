@@ -303,7 +303,7 @@ fn local_command_registered_effect_check(
   preparing~ : @local_host.NativeLocalRunPolicyBinding? = None,
 ) -> @local_host.NativeLocalRegisteredEffectCheck raise ClientStop {
   guard capture is Some(original) else {
-    return @local_host.NativeLocalRegisteredEffectCheck::without_creates(
+    return @local_host.NativeLocalRegisteredEffectCheck::without_mappings(
       environment,
     )
   }

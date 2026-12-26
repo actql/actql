@@ -86,6 +86,7 @@ pub fn native_local_file_check_environment(
   before_admit~ : () -> Unit = () => (),
   registered~ : Array[(@rows.RowDeclaration, Array[@rows.RowMapping])] = [],
   linked~ : Array[(@rows.RowDeclaration, Array[String])] = [],
+  observe_linked_mapping~ : ((String) -> Unit)? = None,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
   try {
     let writer = @encode.writer(4000000, 400000, 64)
@@ -207,7 +208,13 @@ pub fn native_local_file_check_environment(
     for (declaration, writes) in linked {
       append_declaration(declaration, value => value)
       for wire in writes {
-        mappings.push(native_local_file_environment_json(wire))
+        let mapping = native_local_file_environment_json(wire)
+        if observe_linked_mapping is Some(observe) &&
+          mapping is Object(fields) &&
+          fields.get("mapping_contract_cid") is Some(String(cid)) {
+          observe(cid)
+        }
+        mappings.push(mapping)
       }
     }
     for

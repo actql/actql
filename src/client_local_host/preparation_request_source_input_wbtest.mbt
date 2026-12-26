@@ -506,7 +506,7 @@ test "bound Source refusal projects the original qualifier issue with declared a
       declarations_revision: Some("rev:" + "c".repeat(64)),
       parameters_revision: Some("rev:" + "d".repeat(64)),
       correlation: "corr:" + "e".repeat(32),
-      create_mappings: [],
+      registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
     },
   ).unwrap()
   assert_true(wire.contains("unknown_reference"))

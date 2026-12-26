@@ -6,7 +6,7 @@ pub(all) struct LocalBoundCheckObservation {
   declarations_revision : String?
   parameters_revision : String?
   correlation : String
-  create_mappings : Array[String]
+  registered_mappings : @local_preparation.RegisteredEffectCheckMappings
 }
 
 ///|
@@ -172,7 +172,7 @@ pub fn[I] project_local_bound_check(
     declarations_revision,
     parameters_revision,
     correlation,
-    create_mappings,
+    registered_mappings,
   } = observation
   let kind = if format == @frontend.Json || format == @frontend.Yaml {
     "program"
@@ -200,7 +200,7 @@ pub fn[I] project_local_bound_check(
         parameter_bytes,
         correlation,
         None,
-        create_mappings~,
+        registered_mappings~,
         original_parameters=parameters,
         original_document=if kind == "program" { Some(document) } else { None },
         document_format=if format == @frontend.Yaml {
@@ -282,7 +282,7 @@ pub fn[I] project_local_bound_check(
             parameter_bytes,
             correlation,
             None,
-            create_mappings~,
+            registered_mappings~,
             original_parameters=parameters,
             original_document=if kind == "program" {
               Some(document)

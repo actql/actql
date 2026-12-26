@@ -151,7 +151,7 @@ fn InstalledLocalRuntime::check_observation(
   scope : String,
   environment : @checked.CheckEnvironment,
   publication_wire : String,
-  create_mappings~ : Array[String] = [],
+  registered_mappings~ : @local.RegisteredEffectCheckMappings = @local.RegisteredEffectCheckMappings::empty(),
 ) -> @client.LocalBoundCheckObservation? {
   if self.check_context_key is None {
     self.check_context_key = self.crypto.random_bytes(32).to_option()
@@ -170,7 +170,7 @@ fn InstalledLocalRuntime::check_observation(
       parameters: input.parameters,
     },
     publication_wire,
-    create_mappings~,
+    registered_mappings~,
   )
 }
 
@@ -313,7 +313,7 @@ fn InstalledLocalCheckWork::run(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   publication_wire : String,
   static_read~ : InstalledLocalStaticRead? = None,
-  create_mappings~ : Array[String] = [],
+  registered_mappings~ : @local.RegisteredEffectCheckMappings = @local.RegisteredEffectCheckMappings::empty(),
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
   let limits = original.request_limits
@@ -449,7 +449,7 @@ fn InstalledLocalCheckWork::run(
       scope,
       environment,
       publication_wire,
-      create_mappings~,
+      registered_mappings~,
     )
     is Some(observation) else {
     return Err("ClientHostFailure")
@@ -743,7 +743,7 @@ fn InstalledLocalRuntime::check_installed_request(
       entered: false,
     }
     original.static_check = Some(check)
-    let create_mappings = Ref([])
+    let registered_mappings = Ref(@local.RegisteredEffectCheckMappings::empty())
     let visible = https_visibility.unwrap_or(
       policy.source_diagnostic_visibility(journal),
     )
@@ -751,8 +751,8 @@ fn InstalledLocalRuntime::check_installed_request(
       .registered_effect_request_environment_in_original_read(
         context,
         visible,
-        observe_creates=if static_read is None {
-          Some(mappings => create_mappings.val = mappings)
+        observe_mappings=if static_read is None {
+          Some(mappings => registered_mappings.val = mappings)
         } else {
           None
         },
@@ -829,7 +829,7 @@ fn InstalledLocalRuntime::check_installed_request(
       publication,
       publication_wire,
       static_read~,
-      create_mappings=create_mappings.val,
+      registered_mappings=registered_mappings.val,
     )
     let cleanup = original.return_static_check(check)
     let returned = journal.resume_original_read_after_preparation()

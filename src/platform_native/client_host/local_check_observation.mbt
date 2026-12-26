@@ -42,7 +42,7 @@ pub fn native_local_check_observation(
   environment : @checked.CheckEnvironment,
   input : NativeLocalCheckDocuments,
   publication_wire : String,
-  create_mappings~ : Array[String] = [],
+  registered_mappings~ : @local_input.RegisteredEffectCheckMappings = @local_input.RegisteredEffectCheckMappings::empty(),
 ) -> @local.LocalBoundCheckObservation? {
   let program = input.format is (@frontend.Json | @frontend.Yaml)
   let role = if program { "program" } else { "source" }
@@ -97,10 +97,17 @@ pub fn native_local_check_observation(
       .unwrap_or(Json::null()),
       "parameters": parameters.map(Json::string).unwrap_or(Json::null()),
     }
-    if identity is Object(fields) && !create_mappings.is_empty() {
-      fields["registered_create_mappings"] = Json::array(
-        create_mappings.map(Json::string),
-      )
+    if identity is Object(fields) {
+      if !registered_mappings.creates.is_empty() {
+        fields["registered_create_mappings"] = Json::array(
+          registered_mappings.creates.map(Json::string),
+        )
+      }
+      if !registered_mappings.mutations.is_empty() {
+        fields["registered_mutation_mappings"] = Json::array(
+          registered_mappings.mutations.map(Json::string),
+        )
+      }
     }
     let writer = @encode.writer(1048576, 8192, 32)
     @encode.emit_json(identity, writer)
@@ -119,6 +126,6 @@ pub fn native_local_check_observation(
     },
     parameters_revision: parameters,
     correlation: "corr:" + @sha.hex_bytes(correlation),
-    create_mappings,
+    registered_mappings,
   })
 }

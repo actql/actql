@@ -64,7 +64,7 @@ pub fn client_program_project_original_input_issue(ClientCheckOriginalInputIssue
 
 pub fn client_program_project_original_query_issue(@source_frontend.Issue, @program_check.CheckEnvironment?, @client_source_publication.PreparedPublishedQueryEnvironment?, String, String, String, Int32, String?, Int32, String?, Int32, String, ClientCheckSourceNamespace?, query_original? : @query_syntax.Query?, binding_original? : @parameter_binding.BindingReadInput?, binding_declarations? : @parameter_binding.Declarations?, binding_supplied? : @decode_core.Cursor?, binding_limits? : @value_admission.Limits?, original_parameters? : String?, parameter_limit? : Bool) -> String
 
-pub fn client_program_project_original_static_effect_check(@program_check.EffectComputationCandidate, Result[@program_check.EffectProgramStaticCandidate, @run_publication_host.ClientEffectComputationIssue], @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, String, String, Int32, String?, Int32, String?, Int32, String, create_mappings? : Array[String]) -> String
+pub fn client_program_project_original_static_effect_check(@program_check.EffectComputationCandidate, Result[@program_check.EffectProgramStaticCandidate, @run_publication_host.ClientEffectComputationIssue], @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String, String, String, String, Int32, String?, Int32, String?, Int32, String, registered_mappings? : RegisteredEffectCheckMappings) -> String
 
 pub fn client_query_frontend_issue_code(@source_frontend.Issue) -> String
 
@@ -190,6 +190,12 @@ pub struct LocalSubmittedPreparation {
   intent : @run_publication_host.ClientSubmittedIntent
   input : LocalPreparedInput
 }
+
+pub(all) struct RegisteredEffectCheckMappings {
+  creates : Array[String]
+  mutations : Array[String]
+}
+pub fn RegisteredEffectCheckMappings::empty() -> Self
 
 // Type aliases
 pub using @run_publication_host {type ClientSourcePreparation as LocalSourceComputation}
