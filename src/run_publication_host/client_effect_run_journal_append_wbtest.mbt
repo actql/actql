@@ -2186,10 +2186,6 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     Ok(())
   })
   assert_true(
-    prepare_effect_ledger_entries(scope_cid, preview, claims, fund)
-    is Err(Encoding(CapacityExceeded)),
-  )
-  assert_true(
     prepare_effect_ledger_entries(
       scope_cid,
       preview,
@@ -2198,9 +2194,8 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     )
     is Err(ForeignOriginal),
   )
-  let bounded = FixedArray::makei(200, index => claims[index])
   assert_true(
-    prepare_effect_ledger_entries(scope_cid, "another-preview", bounded, fund)
+    prepare_effect_ledger_entries(scope_cid, "another-preview", claims, fund)
     is Err(ForeignOriginal),
   )
   assert_eq(quoted, [])
@@ -2242,9 +2237,9 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     different_members[1].logical_item_locator_cid,
   )
   let (entries, extent) = prepare_effect_ledger_entries(
-    scope_cid, preview, bounded, fund,
+    scope_cid, preview, claims, fund,
   ).unwrap()
-  assert_eq(entries.length(), 200)
+  assert_eq(entries.length(), 201)
   assert_eq(quoted, [extent])
   assert_eq(
     extent,
@@ -2259,8 +2254,14 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     prepare_effect_ledger_entries(
       scope_cid,
       preview,
-      bounded,
-      Some((_, _, _, _) => Err(CapacityExceeded)),
+      claims,
+      Some((required, _, _, _) => {
+        if required > extent - 1 {
+          Err(CapacityExceeded)
+        } else {
+          Ok(())
+        }
+      }),
     )
     is Err(Encoding(CapacityExceeded)),
   )

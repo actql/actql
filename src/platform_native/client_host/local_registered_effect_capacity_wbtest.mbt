@@ -1,6 +1,6 @@
 ///|
 #cfg(target="native")
-test "registered Effect ledger preflight refuses the full plan without entering its original Write" {
+test "registered Effect preflight admits 201 rows and rejects an underfunded Read before any Write" {
   let database = epoch_test_database("registered-effect-ledger-preflight")
   defer database.close_checked().unwrap()
   let (journal, request, _) = resume_test_approved(database)
@@ -45,7 +45,7 @@ test "registered Effect ledger preflight refuses the full plan without entering 
   let ledger_before = database.read("client_effect_custody", key).unwrap()
   let operations = standalone_journal_access(database)
   let quotes : Array[Int64] = []
-  let check = (count : Int32) => {
+  let check = (count : Int32, maximum : Int64) => {
     database.transaction_step(@sqlite.BeginDeferred).unwrap()
     defer database.transaction_step(@sqlite.Rollback).unwrap()
     journal.check_registered_effect_ledger_extent(
@@ -57,14 +57,21 @@ test "registered Effect ledger preflight refuses the full plan without entering 
       operations,
       (_, execution, _) => {
         quotes.push(execution)
-        Ok(())
+        if execution > maximum {
+          Err(CapacityExceeded)
+        } else {
+          Ok(())
+        }
       },
     )
   }
-  assert_true(check(201) is Err(CapacityExceeded))
-  assert_eq(quotes.length(), 0)
-  assert_true(check(1) is Ok(_))
+  assert_true(check(201, 9223372036854775807L) is Ok(_))
   assert_true(!quotes.is_empty())
+  let peak = quotes.iter().fold(init=0L, Int64::max)
+  assert_true(peak > 0L)
+  assert_true(check(201, peak - 1L) is Err(CapacityExceeded))
+  assert_true(check(201, peak) is Ok(_))
+  assert_true(check(1, peak) is Ok(_))
   let successor = database.read("client_runs", key).unwrap()
   assert_eq(successor.body, run_before.body)
   assert_eq(successor.revision, run_before.revision)

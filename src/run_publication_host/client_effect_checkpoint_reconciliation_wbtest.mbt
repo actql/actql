@@ -373,10 +373,13 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let base = @utf8.decode(
     client_effect_ledger_base_witness(run.request, run.definition, checkpoint).unwrap(),
   )
-  let witness_suffix = client_effect_response_witness_fragment(
-    dispatch.cid,
-    @sha.hex(response_wire),
-  )
+  let witness_suffix = "\nsha256:" +
+    @sha.text_hex(
+      "actql-effect-ledger-evidence/0.1\nresponse\n" +
+      dispatch.cid +
+      "\n" +
+      @sha.hex(response_wire),
+    ).unwrap()
   let records : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow] = Map([])
   records[{ namespace_name: "client_runs", key: run_key, }] = run_row
   records[{ namespace_name: "client_effect_custody", key: run_key, }] = inventory_row(

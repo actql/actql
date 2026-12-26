@@ -283,9 +283,12 @@ test "Native original Effect response preserves exact bytes and original attempt
   assert_eq(
     @utf8.decode(saved_witness.body),
     @utf8.decode(prior_witness.body) +
-    "\nresponse\n" +
-    dispatch.dispatching.cid +
-    "\n33dbd5bffad21c7ae85a45adda2f59ac44b63faa1b91eaa7359994c2dc7dc82f",
+    "\nsha256:" +
+    @sha.text_hex(
+      "actql-effect-ledger-evidence/0.1\nresponse\n" +
+      dispatch.dispatching.cid +
+      "\n33dbd5bffad21c7ae85a45adda2f59ac44b63faa1b91eaa7359994c2dc7dc82f",
+    ).unwrap(),
   )
   guard journal.lookup(request, true) is Ok(Retained(saved)) else {
     fail("Run missing")

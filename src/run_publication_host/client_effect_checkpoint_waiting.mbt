@@ -131,17 +131,20 @@ fn stage_client_waiting_checkpoint_record(
   body
   .bind(body => {
     let decoded = if companion {
-      let entries = effect_ledger.iter()
+      let mut index = 0
       decode_client_checkpoint_journal_companion_row(
         body,
         definition,
         ClientCheckpointJournalIssue::InvalidMaterial,
-        (checkpoint, cid) => {
-          match entries.next() {
-            Some(entry) if entry.cid == cid &&
-              checkpoint == artifact.checkpoint_cid => Ok(entry)
-            _ => Err(ClientCheckpointJournalIssue::InvalidMaterial)
+        (checkpoint, previous) => {
+          guard checkpoint == artifact.checkpoint_cid &&
+            effect_ledger.get(index) is Some(entry) &&
+            client_effect_ledger_slot(checkpoint, effect_ledger, index) ==
+            previous else {
+            return Err(ClientCheckpointJournalIssue::InvalidMaterial)
           }
+          index += 1
+          Ok(entry)
         },
       )
     } else {

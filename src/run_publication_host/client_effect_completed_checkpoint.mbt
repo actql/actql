@@ -21,7 +21,7 @@ fn[E] confirm_client_completed_file_effect(
     is Some(base) else {
     return Err(invalid)
   }
-  let mut witness = @utf8.decode(base) catch { _ => return Err(invalid) }
+  let mut evidence = ""
   fn stored(table, identity) {
     read(table, identity).bind(candidate => {
       guard candidate is Some(cell) &&
@@ -102,20 +102,19 @@ fn[E] confirm_client_completed_file_effect(
       ) else {
       return Err(invalid)
     }
-    witness += "\nresponse\n" +
-      dispatch.cid +
-      "\n" +
-      @sha.hex(meta) +
-      "\nreceipt\n" +
-      terminal.cid +
-      "\n" +
-      receipt_cid
+    evidence = client_effect_file_evidence(
+      evidence,
+      dispatch.cid,
+      meta,
+      terminal.cid,
+      receipt_cid,
+    )
   }
   match read("client_effect_custody", key) {
     Err(issue) => Err(issue)
     Ok(Some(original)) if original.key == key &&
       original.revision == entries.length().to_int64() &&
-      original.body == @utf8.encode(witness) => Ok(())
+      original.body == base + @utf8.encode(evidence) => Ok(())
     Ok(_) => Err(invalid)
   }
 }

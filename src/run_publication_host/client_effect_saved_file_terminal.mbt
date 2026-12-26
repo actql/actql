@@ -130,17 +130,14 @@ pub fn ClientEffectSavedFileResponse::prepare_terminal(
     current() else {
     return Err(Encoding)
   }
-  let text = @utf8.decode(base) catch { _ => return Err(Encoding) }
-  let evidence = dispatch.earlier_evidence +
-    "\nresponse\n" +
-    dispatch.dispatching.cid +
-    "\n" +
-    @sha.hex(metadata) +
-    "\nreceipt\n" +
-    terminal.cid +
-    "\n" +
-    receipt_cid
-  let witness = @utf8.encode(text + evidence)
+  let evidence = client_effect_file_evidence(
+    dispatch.earlier_evidence,
+    dispatch.dispatching.cid,
+    metadata,
+    terminal.cid,
+    receipt_cid,
+  )
+  let witness = base + @utf8.encode(evidence)
   let writes : Array[ClientEffectFileJournalWrite] = [
     {
       table: "client_runs",

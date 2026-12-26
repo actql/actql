@@ -13,7 +13,7 @@
   {"name":"client_run_id_index_coverage","role":"Control","key":"Authority scope CID","owner":"Native Run ID index coverage"},
   {"name":"client_run_reference_index","role":"Control","key":"SHA-256 hex of namespace ID + NUL + authority scope CID + NUL + Run Definition CID","owner":"Saved Run Reference locator","formatBinding":"RunReferenceIndex"},
   {"name":"client_effect_custody","role":"Run","key":"Logical request scope CID","owner":"Effect Checkpoint and ledger"},
-  {"name":"client_effect_ledger_entries","role":"Run","key":"Logical request scope CID / Checkpoint CID / Effect entry CID","owner":"Effect ledger companion","formatBinding":"EffectLedgerEntries"},
+  {"name":"client_effect_ledger_entries","role":"Run","key":"Logical request scope CID / Effect owner CID / previous ledger head CID (initially the owner CID)","owner":"Effect ledger companion","formatBinding":"EffectLedgerEntries"},
   {"name":"client_effect_response_meta","role":"Run","key":"Dispatch entry CID","owner":"Effect response writer"},
   {"name":"client_effect_response_bytes","role":"Run","key":"Logical request scope CID / response SHA-256 for HTTP; dispatch entry CID for File","owner":"Effect response writer"},
   {"name":"client_effect_row_receipt","role":"Run","key":"Effect receipt CID","owner":"Effect dispatch outcome writer"},

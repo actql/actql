@@ -1,6 +1,7 @@
 ///|
 /// Check the compact Checkpoint and its quoted Run envelope using their
-/// original writers. Only the added CID list is projected as a byte delta.
+/// original writers. Only the decimal width changes as the bundle grows.
+/// The projected CIDs are sizing material and never enter a transaction.
 pub fn check_client_effect_companion_extent(
   run : ClientRunJournalEncoding,
   checkpoint : ClientCheckpointJournalRecord,
@@ -12,10 +13,21 @@ pub fn check_client_effect_companion_extent(
     ClientJournalEncodingIssue,
   ],
 ) -> Result[Unit, ClientJournalEncodingIssue] {
-  let entries = checkpoint.effect_ledger.length()
-  guard growth >= 0 &&
-    growth <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS - entries else {
+  let count = checkpoint.effect_ledger.length().to_int64() + growth.to_int64()
+  guard growth >= 0 && client_effect_history_work_fits(count) else {
     return Err(CapacityExceeded)
+  }
+  let cid = checkpoint.artifact.checkpoint_cid
+  let ledger = if count == 0L {
+    None
+  } else {
+    let frame : ClientEffectLedgerBundle = {
+      count: count.to_int(),
+      first: cid,
+      head: cid,
+      cid,
+    }
+    Some(frame.wire())
   }
   let request = match client_request_identity_record_wire(run.request) {
     Ok(value) => value
@@ -28,21 +40,13 @@ pub fn check_client_effect_companion_extent(
       CLIENT_EFFECT_LEDGER_COMPANION_NODES,
       4,
     )
-    write_client_checkpoint_journal(checkpoint, meter, true)
+    write_client_checkpoint_journal(checkpoint, meter, ledger)
     let (compact_bytes, nodes, depth) = @encode.finish_measurement_usage(meter)
-    let first_separator = if entries == 0 && growth > 0 { 1L } else { 0L }
-    let added = growth.to_int64()
-    if compact_bytes.to_int64() + 74L * added - first_separator > 262144L ||
-      nodes + growth > CLIENT_EFFECT_LEDGER_COMPANION_NODES {
-      return Err(CapacityExceeded)
-    }
     if before_compact_encode(compact_bytes, nodes, depth) is Err(issue) {
       return Err(issue)
     }
-    // An empty companion is used only as a size origin. No bytes from this
-    // calculation are submitted to a Journal or offered to a reader.
     let writer = @encode.writer(compact_bytes, nodes, depth)
-    write_client_checkpoint_journal(checkpoint, writer, true)
+    write_client_checkpoint_journal(checkpoint, writer, ledger)
     let compact = @encode.finish(writer)
     let meter = @encode.measuring_writer(limit, 32, 4)
     match
@@ -63,7 +67,6 @@ pub fn check_client_effect_companion_extent(
       Err(issue) => return Err(issue)
     }
     let bytes = @encode.finish_measurement(meter).to_int64()
-    // Two extra backslashes per reference appear in the outer JSON string.
     // A later accepted cancellation may add its exact bounded head (64-byte
     // key and at most ten digits). Its cleanup remains the existing writer's.
     let cancellation = if run.cancellation_head is None {
@@ -74,7 +77,7 @@ pub fn check_client_effect_companion_extent(
     } else {
       0L
     }
-    if bytes + 76L * added - first_separator + cancellation > limit.to_int64() {
+    if bytes + cancellation > limit.to_int64() {
       return Err(CapacityExceeded)
     }
     Ok(())

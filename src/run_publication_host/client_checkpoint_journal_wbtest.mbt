@@ -619,8 +619,8 @@ test "single Effect dispatch checks approval for absent and Prepared rows only" 
 }
 
 ///|
-async test "Effect reservation plans all 200 rows or leaves every row untouched" {
-  let (checkpoint, _) = checkpoint_journal_test_original()
+async test "Effect reservation plans 201 rows and preserves the original after a refused dispatch" {
+  let (checkpoint, definition) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request
   fn cid(digit : String) {
     "sha256:" + digit.repeat(64)
@@ -628,7 +628,7 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
   fn claim(index : Int32) {
     checkpoint_journal_dispatch_claim(request, checkpoint, index, "f")
   }
-  let claims = FixedArray::makei(200, claim)
+  let claims = FixedArray::makei(201, claim)
   let limits = client_effect_ledger_wire_limits()
   let prepared_entries = claims
     .iter()
@@ -642,11 +642,33 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
     })
     .collect()
   let prepared = { ..checkpoint, effect_ledger: prepared_entries, }
-  guard plan_prepared_effect_dispatch_batch(request, prepared, claims)
+  let prepared_body = client_checkpoint_journal_companion_row_body(prepared).unwrap()
+  let mut reads = 0
+  let reloaded = decode_client_checkpoint_journal_companion_row(
+    prepared_body,
+    definition,
+    ClientCheckpointJournalIssue::InvalidMaterial,
+    (owner, previous) => {
+      let expected = if reads == 0 {
+        checkpoint.artifact.checkpoint_cid
+      } else {
+        prepared_entries[reads - 1].cid
+      }
+      if owner != checkpoint.artifact.checkpoint_cid ||
+        reads >= 201 ||
+        previous != expected {
+        return Err(InvalidMaterial)
+      }
+      reads += 1
+      Ok(prepared_entries[reads - 1])
+    },
+  ).unwrap()
+  assert_eq(reads, 201)
+  guard plan_prepared_effect_dispatch_batch(request, reloaded, claims)
     is Ok(AppendEffectDispatchBatch(entries, dispatching, actions)) else {
-    fail("all 200 existing Prepared rows must be admitted")
+    fail("all 201 existing Prepared rows must be admitted")
   }
-  assert_eq(entries.length(), 200)
+  assert_eq(entries.length(), 201)
   for index in 0..<claims.length() {
     let dispatch = dispatching[index]
     assert_true(actions[index] is @effect.ClaimPrepared)
@@ -664,9 +686,9 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
     plan_prepared_effect_dispatch_batch(
       request,
       prepared,
-      FixedArray::makei(201, claim),
+      FixedArray::makei(202, claim),
     )
-    is Err(EffectDispatchCapacity),
+    is Err(InvalidEffectDispatch),
   )
   // Once the first row's dispatch is committed, neither a second start of
   // that row nor a start of a different Prepared row gains a send permit.
@@ -730,11 +752,11 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
     completed.push(unknown)
     completed.push(outcome)
   }
-  assert_eq(completed.length(), 800)
-  let last = claims[199]
+  assert_eq(completed.length(), 804)
+  let last = claims[200]
   let room_for_last = {
     ..checkpoint,
-    effect_ledger: completed[:796].to_owned(),
+    effect_ledger: completed[:800].to_owned(),
   }
   assert_true(
     client_plan_effect_row_dispatch(
@@ -746,13 +768,13 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
       () => true,
     )
     is Ok(AppendEffectDispatch(entries, _)) &&
-    entries.length() == 798,
+    entries.length() == 802,
   )
   let last_prepared = {
     ..checkpoint,
-    effect_ledger: completed[:797].to_owned(),
+    effect_ledger: completed[:801].to_owned(),
   }
-  let extra = claim(200)
+  let extra = claim(201)
   assert_true(
     client_plan_effect_row_dispatch(
       request,
@@ -762,7 +784,8 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
       extra.basis,
       () => true,
     )
-    is Err(EffectDispatchCapacity),
+    is Ok(AppendEffectDispatch(entries, _)) &&
+    entries.length() == 803,
   )
   assert_true(
     client_plan_effect_row_dispatch(
@@ -774,7 +797,7 @@ async test "Effect reservation plans all 200 rows or leaves every row untouched"
       () => true,
     )
     is Ok(AppendEffectDispatch(entries, _)) &&
-    entries.length() == 798,
+    entries.length() == 802,
   )
   let retained = { ..checkpoint, effect_ledger: completed, }
   assert_true(

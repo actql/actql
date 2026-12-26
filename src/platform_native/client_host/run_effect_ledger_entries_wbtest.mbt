@@ -109,10 +109,10 @@ test "Native companion refuses missing changed and underfunded entry custody" {
     is Ok(DispatchRecorded(dispatch)) else {
     fail("original dispatch missing")
   }
-  let entry = @effect.effect_ledger_entry_cid(dispatch.dispatching)
+  let previous = dispatch.dispatching.prior_entry_cid.unwrap()
   let scope = @host.client_request_scope_cid(request)
   let checkpoint = dispatch.checkpoint_cid
-  let key = native_effect_ledger_entry_key(scope, checkpoint, entry)
+  let key = @host.client_effect_ledger_entry_key(scope, checkpoint, previous)
   let physical = database.read(effect_ledger_entry_table, key).unwrap()
   let geometry = native_effect_ledger_entry_admission_quote(
     physical.body.length(),
@@ -136,7 +136,7 @@ test "Native companion refuses missing changed and underfunded entry custody" {
       database,
       scope,
       checkpoint,
-      entry,
+      previous,
       Some(reads),
     )
     assert_eq(requests.length(), 2)
@@ -203,12 +203,14 @@ test "Native companion upgrades an inline Effect history only on its next author
   .compare_exchange("client_runs", scope, first.revision, legacy)
   .unwrap()
   |> ignore
+  let mut previous = checkpoint.artifact.checkpoint_cid
   for entry in checkpoint.effect_ledger {
-    let key = native_effect_ledger_entry_key(
+    let key = @host.client_effect_ledger_entry_key(
       scope,
       checkpoint.artifact.checkpoint_cid,
-      @effect.effect_ledger_entry_cid(entry),
+      previous,
     )
+    previous = entry.cid
     let stored = database.read(effect_ledger_entry_table, key).unwrap()
     database
     .remove_exact(effect_ledger_entry_table, key, stored.revision, stored.body)
@@ -405,10 +407,10 @@ test "Native companion audits authenticated entries with headers only" {
   )
   database.commit().unwrap()
 
-  let key = native_effect_ledger_entry_key(
+  let key = @host.client_effect_ledger_entry_key(
     @host.client_request_scope_cid(request),
     dispatch.checkpoint_cid,
-    @effect.effect_ledger_entry_cid(dispatch.dispatching),
+    dispatch.dispatching.prior_entry_cid.unwrap(),
   )
   let original = database.read(effect_ledger_entry_table, key).unwrap()
   database.begin_immediate().unwrap()

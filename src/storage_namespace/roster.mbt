@@ -175,7 +175,7 @@ fn native_bootstrap() -> Array[Namespace] {
     namespace_row(
       "client_effect_ledger_entries",
       Run,
-      "Logical request scope CID / Checkpoint CID / Effect entry CID",
+      "Logical request scope CID / Effect owner CID / previous ledger head CID (initially the owner CID)",
       "Effect ledger companion",
       format_binding="EffectLedgerEntries",
     ),

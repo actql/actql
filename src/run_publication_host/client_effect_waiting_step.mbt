@@ -593,8 +593,8 @@ fn prepare_effect_ledger_entries(
   let locators : Set[String] = Set([])
   let member_keys : Set[(String, String, String, String)] = Set([])
   let limits = client_effect_ledger_wire_limits()
-  let mut bytes = 0
-  let mut nodes = 0
+  let mut bytes = 0L
+  let mut nodes = 0L
   let mut depth = 0
   for claim in claims {
     // A dispatch key identifies a row in the Preview. Different Effect
@@ -622,12 +622,16 @@ fn prepare_effect_ledger_entries(
       is Ok((extent, count, nesting)) else {
       return Err(Encoding(CapacityExceeded))
     }
-    // The physical key joins the Run, Checkpoint and entry CIDs.
-    bytes += extent + 3 * 71 + 2
-    nodes += count
+    // The physical key joins the Run, owner and previous head CIDs.
+    bytes += extent.to_int64() + 3L * 71L + 2L
+    nodes += count.to_int64()
+    if bytes > 2147483647L || nodes > 2147483647L {
+      return Err(Encoding(CapacityExceeded))
+    }
     depth = Int32::max(depth, nesting)
   }
-  if fund is Some(quote) && quote(bytes, nodes, depth, 0) is Err(issue) {
+  if fund is Some(quote) &&
+    quote(bytes.to_int(), nodes.to_int(), depth, 0) is Err(issue) {
     return Err(Encoding(issue))
   }
   let entries = Array(capacity=claims.length())
@@ -643,7 +647,7 @@ fn prepare_effect_ledger_entries(
     }
     entries.push(entry)
   }
-  Ok((entries, bytes))
+  Ok((entries, bytes.to_int()))
 }
 
 ///|
@@ -702,9 +706,9 @@ fn client_waiting_checkpoint_write_plan(
       expected_revision: None,
       body: row.body,
     })
-    for entry in entries {
+    for index in 0..<entries.length() {
       mutations.push(
-        client_effect_ledger_entry_mutation(run.key, checkpoint, entry),
+        client_effect_ledger_entry_mutation(run.key, checkpoint, entries, index),
       )
     }
   }

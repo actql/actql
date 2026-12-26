@@ -3,6 +3,10 @@
 pub const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
 
 ///|
+// Owner, Definition, scope, four bundle fields and optional evidence CID.
+const CLIENT_EFFECT_LEDGER_WITNESS_FIELDS : Int32 = 8
+
+///|
 /// Separate Effect members can address the same primary key in different
 /// resources. Their row idempotency keys may coincide in one Preview.
 pub(all) struct ClientRegisteredEffectLedgerRow {
@@ -34,40 +38,21 @@ fn client_effect_remaining_entries(head : @effect.EffectRowState?) -> Int64 {
 }
 
 ///|
-fn client_effect_ledger_history_fits(count : Int64, projected : Int64) -> Bool {
-  guard count >= 0L &&
-    count <= projected &&
-    projected <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() else {
-    return false
-  }
-  // The three base fields have width 71 plus their newlines. Each entry
-  // contributes another CID and separator. The two possible suffixes use
-  // exactly the same ASCII delimiters and identities as the witness writers.
-  let suffix_bytes : Int64 = "\nresponse\n".length().to_int64() +
-    71L +
-    1L +
-    64L +
-    "\nreceipt\n".length().to_int64() +
-    71L +
-    1L +
-    71L
-  let bytes = 216L +
-    projected * 72L -
-    (if projected > 0L { 1L } else { 0L }) +
-    count * suffix_bytes
-  bytes <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES
+// Each history visit consumes one unit of the existing Effect work
+// allowance. The actual row bodies still need their original Read and
+// Write reservations. No Checkpoint or witness slot count is involved.
+pub fn client_effect_history_work_fits(count : Int64) -> Bool {
+  count >= 0L &&
+  count <=
+  client_standard_effect_computation_limits().effects.max_work.to_int64()
 }
 
 ///|
 /// Before any physical target read or first dispatch, fund every possible
 /// successor for the complete set, including independent member rows.
 pub fn client_fresh_effect_ledger_fits(count : Int64) -> Bool {
-  count >= 0L &&
-  count <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() &&
-  client_effect_ledger_history_fits(
-    count,
-    count * client_effect_remaining_entries(None),
-  )
+  client_effect_history_work_fits(count) &&
+  client_effect_history_work_fits(count * client_effect_remaining_entries(None))
 }
 
 ///|
@@ -81,9 +66,9 @@ pub fn client_registered_effect_projected_ledger_entries(
 ) -> Result[Int32, ClientEffectRowDispatchIssue] {
   let mut growth = 0L
   let mut count = 0L
-  let mut covered = 0
+  let mut covered = 0L
   for row in rows {
-    if count >= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS.to_int64() {
+    if !client_effect_history_work_fits(count + 1L) {
       return Err(EffectDispatchCapacity)
     }
     let mut head = None
@@ -92,18 +77,18 @@ pub fn client_registered_effect_projected_ledger_entries(
         if entry.canonical_request_cid != row.canonical_request_cid {
           return Err(InvalidEffectDispatch)
         }
-        covered += 1
+        covered += 1L
         head = Some(entry.state)
       }
     }
     count += 1L
     growth += client_effect_remaining_entries(head)
   }
-  if covered != entries.length() {
+  if covered != entries.length().to_int64() {
     return Err(InvalidEffectDispatch)
   }
   let projected = entries.length().to_int64() + growth
-  if !client_effect_ledger_history_fits(count, projected) {
+  if !client_effect_history_work_fits(projected) {
     return Err(EffectDispatchCapacity)
   }
   Ok(growth.to_int())
@@ -126,8 +111,8 @@ fn client_effect_receipt_witness_fragment(
 }
 
 ///|
-/// Original physical framing shared with the journal writer. A dispatched
-/// ledger still needs its independent response and receipt suffixes.
+/// The journal and custody share the same ordered commitment. The custody
+/// additionally binds the original response and receipt evidence.
 pub fn client_effect_ledger_base_witness(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
@@ -159,8 +144,14 @@ fn client_effect_ledger_base_text_for_owner(
   definition : @publication.PublicationContract,
   entries : Array[@effect.EffectLedgerEntry],
 ) -> String? {
-  guard entries.length() <= CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
-    return None
+  let bundle = if entries.is_empty() {
+    ""
+  } else {
+    guard client_effect_ledger_bundle(owner.companion_cid(), entries)
+      is Some(bundle) else {
+      return None
+    }
+    bundle.wire()
   }
   Some(
     owner.witness_header() +
@@ -169,7 +160,38 @@ fn client_effect_ledger_base_text_for_owner(
     "\n" +
     client_request_scope_cid(request) +
     "\n" +
-    entries.map(@effect.effect_ledger_entry_cid).join("\n"),
+    bundle,
+  )
+}
+
+///|
+// Bind the exact response metadata digest or terminal receipt to its entry.
+// Restore in ledger order, even when a batch persisted replies out of order.
+// The empty prefix is the unsent witness. Each later prefix is one CID.
+fn extend_client_effect_evidence(
+  previous : String,
+  fragment : String,
+) -> String {
+  "\nsha256:" +
+  @sha.hex(
+    @utf8.encode("actql-effect-ledger-evidence/0.1" + previous + fragment),
+  )
+}
+
+///|
+fn client_effect_file_evidence(
+  previous : String,
+  dispatch : String,
+  metadata : Bytes,
+  terminal : String,
+  receipt : String,
+) -> String {
+  extend_client_effect_evidence(
+    extend_client_effect_evidence(
+      previous,
+      client_effect_response_witness_fragment(dispatch, @sha.hex(metadata)),
+    ),
+    client_effect_receipt_witness_fragment(terminal, receipt),
   )
 }
 
@@ -243,10 +265,10 @@ fn[E] client_effect_ledger_original_suffix(
   if entries.is_empty() {
     return Ok(("", 0L))
   }
-  let body = StringBuilder()
+  let mut body = ""
   fn observe(entry : @effect.EffectLedgerEntry, fragment : String?) {
     if fragment is Some(fragment) {
-      body.write_string(fragment)
+      body = extend_client_effect_evidence(body, fragment)
     }
     if visit is Some(visit) {
       visit(entry, fragment)
@@ -299,8 +321,9 @@ fn[E] client_effect_ledger_original_suffix(
       @effect.Unknown => ()
     }
   }
-  let revision = entries.length() - prepared + responses.length()
-  Ok((body.to_string(), revision.to_int64()))
+  let revision = (entries.length() - prepared).to_int64() +
+    responses.length().to_int64()
+  Ok((body, revision))
 }
 
 ///|

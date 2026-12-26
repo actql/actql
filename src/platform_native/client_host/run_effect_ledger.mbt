@@ -24,8 +24,9 @@ fn native_effect_witness_checkpoint(
   record : NativeClientRunRecord,
 ) -> @host.ClientCheckpointJournalRecord? {
   guard record.checkpoint is Some(checkpoint) &&
-    checkpoint.effect_ledger.length() <=
-    @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS else {
+    @host.client_effect_history_work_fits(
+      checkpoint.effect_ledger.length().to_int64(),
+    ) else {
     return None
   }
   Some(checkpoint)
@@ -426,7 +427,9 @@ fn NativeClientRunJournal::record_effect_row_unknown_with_operations(
       }
     }
     if unknown.cid != head.cid {
-      if entries.length() >= @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS {
+      if !@host.client_effect_history_work_fits(
+          entries.length().to_int64() + 1L,
+        ) {
         return Err(CapacityExceeded)
       }
       let retained = entries.copy()

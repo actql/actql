@@ -362,9 +362,9 @@ fn read_run_record_in_mode(
           wire,
           definition,
           NativeClientRunJournalIssue::CustodyLost,
-          (checkpoint, entry) => {
+          (checkpoint, previous) => {
             read_native_client_effect_ledger_entry(
-              database, scope, checkpoint, entry, reads,
+              database, scope, checkpoint, previous, reads,
             )
           },
         ) {

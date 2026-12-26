@@ -772,12 +772,15 @@ test "Native row dispatch distinguishes precommit failure from lost committed re
         )
         is Err(_),
       )
-      for entry in restored.checkpoint.unwrap().effect_ledger {
-        let key = native_effect_ledger_entry_key(
+      let checkpoint = restored.checkpoint.unwrap()
+      let mut previous = checkpoint.artifact.checkpoint_cid
+      for entry in checkpoint.effect_ledger {
+        let key = @host.client_effect_ledger_entry_key(
           @host.client_request_scope_cid(request),
-          restored.checkpoint.unwrap().artifact.checkpoint_cid,
-          @effect.effect_ledger_entry_cid(entry),
+          checkpoint.artifact.checkpoint_cid,
+          previous,
         )
+        previous = entry.cid
         let stored = reopened.read(effect_ledger_entry_table, key).unwrap()
         assert_eq(stored.revision, 0L)
         assert_eq(
@@ -1057,13 +1060,35 @@ test "Native row storage capacity refusal leaves both original history and custo
     is Ok(DispatchRecorded(_)),
   )
   let scope = @host.client_request_scope_cid(request)
+  // A replacement of an equal-width head must fit at the original bound.
+  // The next decimal digit (eight entries to ten) costs exactly one byte.
+  let initial = database.read("client_effect_custody", scope).unwrap()
+  for row in ["row-3", "row-4", "row-5"] {
+    let (locator, key, basis) = effect_row_test_binding(request, row~)
+    assert_true(
+      journal.record_effect_row_dispatch_with_operations(
+        claim,
+        locator,
+        key,
+        basis,
+        () => true,
+        () => 1001L,
+        operations,
+      )
+      is Ok(DispatchRecorded(_)),
+    )
+  }
   let witness = database.read("client_effect_custody", scope).unwrap()
+  assert_eq(witness.body.length(), initial.body.length())
+  assert_true(witness.body != initial.body)
   let run = database.read("client_runs", scope).unwrap()
   let max_witness_bytes = witness.body.length()
+  let refused_bytes = Ref(0)
   let bounded = {
     ..operations,
     compare_exchange: (table, key, revision, body) => {
       if table == "client_effect_custody" && body.length() > max_witness_bytes {
+        refused_bytes.val = body.length()
         Err(@sqlite.BodyTooLarge)
       } else {
         (operations.compare_exchange)(table, key, revision, body)
@@ -1091,6 +1116,7 @@ test "Native row storage capacity refusal leaves both original history and custo
     is Err(Physical(@sqlite.BodyTooLarge)),
   )
   assert_true(staged.val)
+  assert_eq(refused_bytes.val, max_witness_bytes + 1)
   assert_true(
     journal.lookup_effect_row(request, locator, () => true) is Ok(None),
   )

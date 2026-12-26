@@ -84,13 +84,15 @@ pub fn ClientEffectSavedFileDispatch::prepare_response(
   let metadata = @utf8.encode(
     @publication.effect_file_operation_receipt_wire(response),
   )
-  let witness_prefix = @utf8.decode(self.next_witness) catch {
-    _ => return Err(Encoding)
-  }
   let dispatch = self.dispatching.cid
-  let witness = @utf8.encode(
-    witness_prefix + "\nresponse\n" + dispatch + "\n" + @sha.hex(metadata),
+  // next_witness ends in the exact ASCII evidence from the predecessor.
+  // Keep the same bundle while replacing just that evidence commitment.
+  let prefix = self.next_witness.length() - self.earlier_evidence.length()
+  let evidence = extend_client_effect_evidence(
+    self.earlier_evidence,
+    client_effect_response_witness_fragment(dispatch, @sha.hex(metadata)),
   )
+  let witness = self.next_witness[:prefix].to_owned() + @utf8.encode(evidence)
   let run : ClientJournalPhysicalRow = {
     key: self.before_run.key,
     revision: self.before_run.revision + 1L,

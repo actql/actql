@@ -156,8 +156,10 @@ fn prepare_direct_effect_ledger_for_run(
     },
   ]
   let owner_cid = owner.companion_cid()
-  for entry in entries {
-    mutations.push(client_effect_ledger_entry_mutation(scope, owner_cid, entry))
+  for index in 0..<entries.length() {
+    mutations.push(
+      client_effect_ledger_entry_mutation(scope, owner_cid, entries, index),
+    )
   }
   Ok({
     anchor_cid: owner_cid,
@@ -414,14 +416,26 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
   responses~ : Int64 = 0L,
 ) -> Result[ClientDirectEffectLedgerPlan, ClientEffectRowDispatchIssue] {
   let scope = self.run_row.key
-  let all = self.entries + entries
-  let limit = CLIENT_EFFECT_LEDGER_WITNESS_BYTES.to_int()
-  let witness_bytes = 216 + 72 * all.length() + suffix.length()
-  if all.length() > CLIENT_EFFECT_LEDGER_COMPANION_RECORDS ||
-    witness_bytes > limit {
+  guard client_effect_history_work_fits(
+    self.entries.length().to_int64() + entries.length().to_int64(),
+  ) else {
     return Err(EffectDispatchCapacity)
   }
-  let mut extent = witness_bytes
+  let all = self.entries + entries
+  let limit = CLIENT_EFFECT_LEDGER_WITNESS_BYTES.to_int()
+  guard client_effect_ledger_base_text_for_owner(
+      self.owner,
+      self.run.request,
+      self.run.definition,
+      all,
+    )
+    is Some(base) else {
+    return Err(EffectDispatchCapacity)
+  }
+  let mut extent = base.length() + suffix.length()
+  if extent > limit {
+    return Err(EffectDispatchCapacity)
+  }
   for entry in entries {
     // Entry bodies are already admitted and contain the bounded wire.
     guard @scalar.admit_utf8_length(
@@ -431,17 +445,13 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
       is Ok(bytes) else {
       return Err(EffectDispatchCapacity)
     }
-    extent += bytes + 3 * 71 + 2
+    let added = bytes + 3 * 71 + 2
+    if added > 2147483647 - extent {
+      return Err(EffectDispatchCapacity)
+    }
+    extent += added
   }
-  guard before_encode(extent, 4 * entries.length() + 4, 4) is Ok(_) &&
-    client_effect_ledger_base_text_for_owner(
-      self.owner,
-      self.run.request,
-      self.run.definition,
-      all,
-    )
-    is Some(base) &&
-    @scalar.utf8_length_within(base + suffix, limit) is Some(_) else {
+  guard before_encode(extent, 4 * entries.length() + 4, 4) is Ok(_) else {
     return Err(EffectDispatchCapacity)
   }
   let witness : ClientJournalPhysicalRow = {
@@ -460,7 +470,8 @@ fn ClientDirectEffectLedgerPlan::stage_entries(
         client_effect_ledger_entry_mutation(
           scope,
           self.anchor_cid,
-          entries[index],
+          all,
+          self.entries.length() + index,
         )
       }),
       exact_replacement: Some({
@@ -887,8 +898,7 @@ fn[E] read_direct_effect_ledger_witness(
   let scope = client_request_scope_cid(run.request)
   guard witness.key == scope &&
     witness.body.length().to_int64() <= CLIENT_EFFECT_LEDGER_WITNESS_BYTES &&
-    fund(witness.body.length(), CLIENT_EFFECT_LEDGER_COMPANION_RECORDS, 2)
-    is Ok(_) else {
+    fund(witness.body.length(), CLIENT_EFFECT_LEDGER_WITNESS_FIELDS, 2) is Ok(_) else {
     return Err(invalid)
   }
   let text = @utf8.decode(witness.body) catch { _ => return Err(invalid) }
@@ -900,54 +910,44 @@ fn[E] read_direct_effect_ledger_witness(
     return Err(invalid)
   }
   let anchor_cid = owner.companion_cid()
-  let entries : Array[@effect.EffectLedgerEntry] = []
-  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  let limits = client_effect_ledger_wire_limits()
-  let mut expected_preview = file_preview.map(
-    @publication.effect_preview_semantic_identity,
-  )
-  for line in lines {
-    if line == "response" || line == "receipt" {
-      break
-    }
-    let cid = line.to_owned()
-    guard entries.length() < CLIENT_EFFECT_LEDGER_COMPANION_RECORDS &&
-      valid_client_request_cid(cid) else {
-      return Err(invalid)
-    }
-    let key = client_effect_ledger_entry_key(scope, anchor_cid, cid)
-    let row = match
-      read(
-        CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
-        key,
-        limits.max_wire_bytes.to_int64(),
-      ) {
-      Ok(row) => row
-      Err(issue) => return Err(DispatchRead(issue))
-    }
-    guard row is Some(row) &&
-      row.key == key &&
-      row.revision == 0L &&
-      row.body.length() <= limits.max_wire_bytes &&
-      fund(row.body.length() * 3, limits.max_nodes, limits.max_depth) is Ok(_) &&
-      admit_client_effect_ledger_entry_original(row.body, scope, cid)
-      is Some(entry) &&
-      @effect.effect_ledger_entry_follows(
-        heads.get(entry.logical_item_locator_cid),
-        entry,
-      ) else {
-      return Err(invalid)
-    }
-    match expected_preview {
-      None => expected_preview = Some(entry.effect_preview_cid)
-      Some(cid) if cid != entry.effect_preview_cid => return Err(invalid)
-      Some(_) => ()
-    }
-    entries.push(entry)
-    heads[entry.logical_item_locator_cid] = entry
-  }
-  if entries.is_empty() {
+  guard lines.next().map(StringView::to_owned) is Some(header) &&
+    read_client_effect_ledger_bundle(header) is Some(bundle) else {
     return Err(invalid)
+  }
+  let limits = client_effect_ledger_wire_limits()
+  let (entries, heads) = match
+    read_client_effect_ledger_history(
+      anchor_cid,
+      Some(bundle),
+      bundle.count,
+      file_preview.map(@publication.effect_preview_semantic_identity),
+      (_, previous) => {
+        let key = client_effect_ledger_entry_key(scope, anchor_cid, previous)
+        let row = match
+          read(
+            CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
+            key,
+            limits.max_wire_bytes.to_int64(),
+          ) {
+          Ok(row) => row
+          Err(issue) => return Err(DispatchRead(issue))
+        }
+        guard row is Some(row) &&
+          row.key == key &&
+          row.revision == 0L &&
+          row.body.length() <= limits.max_wire_bytes &&
+          fund(row.body.length() * 3, limits.max_nodes, limits.max_depth)
+          is Ok(_) &&
+          admit_client_effect_ledger_entry_original(row.body, scope)
+          is Some(entry) else {
+          return Err(invalid)
+        }
+        Ok(entry)
+      },
+      invalid,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let read = (table, key, bound) => {
     if table == "client_effect_custody" && key == scope {
@@ -1284,19 +1284,20 @@ fn[E] read_direct_effect_capture_identity(
   guard lines.next().map(StringView::to_owned) ==
     Some(@publication.publication_contract_identity(run.definition)) &&
     lines.next().map(StringView::to_owned) == Some(scope) &&
-    lines.next().map(StringView::to_owned) is Some(entry_cid) &&
-    valid_client_request_cid(entry_cid) else {
+    lines.next().map(StringView::to_owned) is Some(header) &&
+    read_client_effect_ledger_bundle(header) is Some(bundle) else {
     return Err(changed)
   }
-  let key = client_effect_ledger_entry_key(scope, anchor, entry_cid)
+  let key = client_effect_ledger_entry_key(scope, anchor, anchor)
   let limit = client_effect_ledger_wire_limits().max_wire_bytes.to_int64()
   read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key, limit).bind(value => {
     guard value is Some(entry) &&
       entry.key == key &&
       entry.revision == 0L &&
       entry.body.length().to_int64() <= limit &&
-      admit_client_effect_ledger_entry_original(entry.body, scope, entry_cid)
+      admit_client_effect_ledger_entry_original(entry.body, scope)
       is Some(original) &&
+      original.cid == bundle.first &&
       original.state is @effect.Prepared else {
       return Err(changed)
     }

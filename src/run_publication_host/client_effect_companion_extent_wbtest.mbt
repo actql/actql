@@ -1,15 +1,15 @@
 ///|
-test "fresh Effect admission reserves every successor and independent witness suffix" {
+test "fresh Effect admission reserves every successor in the original work limit" {
+  let work = client_standard_effect_computation_limits().effects.max_work.to_int64()
   assert_true(client_fresh_effect_ledger_fits(0L))
   assert_true(client_fresh_effect_ledger_fits(200L))
-  assert_false(client_fresh_effect_ledger_fits(201L))
+  assert_true(client_fresh_effect_ledger_fits(201L))
+  assert_true(client_fresh_effect_ledger_fits(work / 4L))
+  assert_false(client_fresh_effect_ledger_fits(work / 4L + 1L))
   assert_false(client_fresh_effect_ledger_fits(-1L))
   assert_false(client_fresh_effect_ledger_fits(9223372036854775807L))
-  // The same number of rows may be retained after clean completion. At
-  // 201 rows, the witness, not the ordered CID list, rules out entry 796.
-  assert_true(client_effect_ledger_history_fits(201L, 795L))
-  assert_false(client_effect_ledger_history_fits(201L, 796L))
-  assert_false(client_effect_ledger_history_fits(200L, 801L))
+  assert_true(client_effect_history_work_fits(work))
+  assert_false(client_effect_history_work_fits(work + 1L))
 }
 
 ///|
@@ -31,9 +31,9 @@ test "registered Effect preflight counts possible successors for every row" {
     ).unwrap(),
     800,
   )
-  assert_true(
-    client_registered_effect_projected_ledger_entries([], selection.iter())
-    is Err(EffectDispatchCapacity),
+  assert_eq(
+    client_registered_effect_projected_ledger_entries([], selection.iter()).unwrap(),
+    804,
   )
   let limits = client_effect_ledger_wire_limits()
   let prepared = @effect.issue_prepared_effect_ledger_entry(
@@ -125,14 +125,14 @@ test "registered Effect preflight counts possible successors for every row" {
     clean.push(dispatching)
     clean.push(terminal)
   }
-  // Four completed rows leave 800 entries, but their responses and
-  // receipts still put the projected witness above its independent bound.
-  assert_true(
+  // Earlier replies and receipts are bound in one fixed-width evidence
+  // commitment. Only the remaining reachable entries need new work.
+  assert_eq(
     client_registered_effect_projected_ledger_entries(
       clean[:12].to_owned(),
       selection.iter(),
-    )
-    is Err(EffectDispatchCapacity),
+    ).unwrap(),
+    197 * 4,
   )
   assert_eq(
     client_registered_effect_projected_ledger_entries(clean, selection.iter()).unwrap(),
@@ -177,8 +177,19 @@ test "registered Effect preflight checks the quoted outer Run before capacity is
       checkpoint,
       None,
       observation,
-      600,
+      804,
       admit,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    check_client_effect_companion_extent(
+      run,
+      checkpoint,
+      None,
+      observation,
+      804,
+      (_, _, _) => Err(CapacityExceeded),
     )
     is Err(CapacityExceeded),
   )
@@ -272,4 +283,101 @@ test "registered Effect companion quote reaches the same byte limit as the Run w
       is Err(CapacityExceeded),
     )
   }
+}
+
+///|
+test "Checkpoint and custody commit the same ordered bundle, including middle heads" {
+  let (waiting, definition) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let scope = client_request_scope_cid(request)
+  let owner = waiting.artifact.checkpoint_cid
+  let entries = Array::makei(4, index => {
+    let basis = checkpoint_journal_dispatch_claim(request, waiting, index, "f").basis
+    @effect.issue_prepared_effect_ledger_entry(basis, 4096, 128, 16).unwrap()
+  })
+  let checkpoint = { ..waiting, effect_ledger: entries, }
+  let wire = client_checkpoint_journal_companion_row_body(checkpoint).unwrap()
+  let ids = entries.map(entry => entry.cid)
+  let digest = @sha.text_hex(
+    "actql-effect-ledger-bundle/0.1\n" + owner + "\n" + ids.join("\n"),
+  ).unwrap()
+  let frame = "4 " + ids[0] + " " + ids[3] + " sha256:" + digest
+  assert_true(wire.contains("\"effect_ledger\":\"" + frame + "\""))
+  assert_false(wire.contains(ids[1]))
+  assert_false(wire.contains(ids[2]))
+  let witness = client_effect_ledger_base_witness(
+    request, definition, checkpoint,
+  ).unwrap()
+  assert_eq(
+    @utf8.decode(witness),
+    [
+      owner,
+      @publication.publication_contract_identity(definition),
+      scope,
+      frame,
+    ].join("\n"),
+  )
+  // Independent immutable slots, including the owner at position zero.
+  fn restore(body : String, saved : Array[@effect.EffectLedgerEntry]) {
+    let slots : Map[String, ClientJournalPhysicalRow] = Map([])
+    let mut previous = owner
+    for entry in saved {
+      let key = scope + "/" + owner + "/" + previous
+      slots[key] = { key, revision: 0L, body: @utf8.encode(entry.wire), }
+      previous = entry.cid
+    }
+    let invalid = ClientCheckpointJournalIssue::InvalidMaterial
+    decode_client_checkpoint_journal_companion_row(
+      body,
+      definition,
+      invalid,
+      client_effect_checkpoint_entry_reader(
+        scope,
+        (table, key) => {
+          if table == CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE {
+            Ok(slots.get(key))
+          } else {
+            Err(invalid)
+          }
+        },
+        (_, _, _) => Ok(()),
+        invalid,
+      ),
+    )
+  }
+  assert_eq(
+    restore(wire, entries).unwrap().effect_ledger.map(entry => entry.cid),
+    ids,
+  )
+  let swapped = [entries[0], entries[2], entries[1], entries[3]]
+  assert_true(restore(wire, swapped) is Err(InvalidMaterial))
+  assert_true(restore(wire, entries[:3].to_owned()) is Err(InvalidMaterial))
+  let other = @effect.issue_prepared_effect_ledger_entry(
+    checkpoint_journal_dispatch_claim(request, waiting, 1, "a").basis,
+    4096,
+    128,
+    16,
+  ).unwrap()
+  assert_true(
+    restore(wire, [entries[0], other, entries[2], entries[3]])
+    is Err(InvalidMaterial),
+  )
+  for
+    changed in [
+      "04 " + ids[0] + " " + ids[3] + " sha256:" + digest,
+      "4 " + ids[2] + " " + ids[3] + " sha256:" + digest,
+      "4 " + ids[0] + " " + ids[1] + " sha256:" + digest,
+      "4 " + ids[0] + " " + ids[3] + " " + ids[1],
+      "2147483648 " + ids[0] + " " + ids[3] + " sha256:" + digest,
+    ] {
+    assert_true(
+      restore(wire.replace(old=frame, new=changed), entries)
+      is Err(InvalidMaterial),
+    )
+  }
+  let legacy = wire.replace(
+    old="\"" + frame + "\"",
+    new="[\"" + ids.join("\",\"") + "\"]",
+  )
+  assert_true(restore(legacy, entries) is Err(InvalidMaterial))
 }

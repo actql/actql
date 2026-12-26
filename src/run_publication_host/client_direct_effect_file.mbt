@@ -127,9 +127,13 @@ pub fn ClientDirectEffectLedgerPlan::prepare_file_outcome(
     @publication.effect_file_operation_receipt_wire(saved),
   )
   let wire = @publication.publication_contract_json(receipt)
-  let suffix = self.suffix +
-    client_effect_response_witness_fragment(dispatch.cid, @sha.hex(metadata)) +
-    client_effect_receipt_witness_fragment(terminal.cid, receipt_cid)
+  let suffix = client_effect_file_evidence(
+    self.suffix,
+    dispatch.cid,
+    metadata,
+    terminal.cid,
+    receipt_cid,
+  )
   self
   .stage_entries([terminal], suffix, before_encode, responses=1L)
   .map(next => {

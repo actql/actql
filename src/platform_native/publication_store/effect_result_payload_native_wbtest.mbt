@@ -56,8 +56,16 @@ test "private direct Effect Result recovery keeps the original Run witness after
   let entry_cid = @effect.effect_ledger_entry_cid(entry)
   let digest = @sha.text_hex("direct-capture").unwrap()
   let anchor = "sha256:" + digest
+  let bundle = "1 " +
+    entry_cid +
+    " " +
+    entry_cid +
+    " sha256:" +
+    @sha.text_hex(
+      "actql-effect-ledger-bundle/0.1\n" + anchor + "\n" + entry_cid,
+    ).unwrap()
   let witness = @utf8.encode(
-    ["direct:" + digest, definition_cid, run_key, entry_cid].join("\n"),
+    ["direct:" + digest, definition_cid, run_key, bundle].join("\n"),
   )
   let run_wire = @run_host.client_run_journal_row_body({
     request,
@@ -104,7 +112,7 @@ test "private direct Effect Result recovery keeps the original Run witness after
     write
     .insert(
       @run_host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
-      @run_host.client_effect_ledger_entry_key(run_key, anchor, entry_cid),
+      @run_host.client_effect_ledger_entry_key(run_key, anchor, anchor),
       @utf8.encode(@effect.effect_ledger_entry_wire(entry)),
     )
     .unwrap()
@@ -134,7 +142,7 @@ test "private direct Effect Result recovery keeps the original Run witness after
 
   let foreign = native_payload_cid("foreign-direct-capture")
   let foreign_body = @utf8.encode(
-    ["direct:" + foreign[7:].to_owned(), definition_cid, run_key, entry_cid].join(
+    ["direct:" + foreign[7:].to_owned(), definition_cid, run_key, bundle].join(
       "\n",
     ),
   )

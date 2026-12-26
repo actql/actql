@@ -2,17 +2,6 @@
 let effect_ledger_entry_table = "client_effect_ledger_entries"
 
 ///|
-// All components are admitted same-Run SHA-256 CIDs. The ordered entry CIDs
-// live in the Checkpoint body and are independently confirmed by custody.
-fn native_effect_ledger_entry_key(
-  scope : String,
-  checkpoint : String,
-  entry : String,
-) -> String {
-  scope + "/" + checkpoint + "/" + entry
-}
-
-///|
 fn prepare_native_effect_ledger_entry_key(
   reserve : ((Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue])?,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
@@ -52,14 +41,18 @@ fn native_effect_ledger_entry_admission_quote(
     is Some(tree) &&
     @encode.text_writer_construction_inventory(bytes, n, d) is Some(text) &&
     @encode.hash_writer_construction_inventory(n, d) is Some(hash) &&
-    @execution.preparation_representation_cost({
-      record_headers: 23L,
-      reference_slots: 20L,
-      scalar_words: 4L,
-      owned_utf16_units: 2L * bytes.to_int64(),
-      owned_wire_bytes: 0L,
-    })
-    is Some(retained) &&
+    // Admit the reference and logical-head map slot alongside this
+    // actual entry. The compact Checkpoint contains no row-sized array.
+    @execution.preparation_layout_units(
+      [
+        Records(1L, headers=23L, references=20L, words=4L),
+        ReferenceArrays(1L, arrays=0L, items=1L),
+        Maps(1L, maps=0L, entries=1L),
+      ],
+      [OwnedText(bytes.to_int64(), copies=2L)],
+    )
+    is Some(entry) &&
+    @execution.preparation_representation_cost(entry) is Some(retained) &&
     @execution.preparation_representation_cost({
       record_headers: parser.record_headers +
       tree.retained.record_headers +
@@ -110,7 +103,7 @@ fn read_native_client_effect_ledger_entry(
   database : @sqlite.Database,
   scope : String,
   checkpoint : String,
-  entry : String,
+  previous : String,
   reads : NativeClientJournalReadAccess?,
 ) -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
   let reserve = run_metadata_construction(database, reads)
@@ -118,7 +111,7 @@ fn read_native_client_effect_ledger_entry(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let key = native_effect_ledger_entry_key(scope, checkpoint, entry)
+  let key = @host.client_effect_ledger_entry_key(scope, checkpoint, previous)
   let limits = native_client_effect_ledger_limits()
   let stored = match reads {
     None => {
@@ -151,18 +144,9 @@ fn read_native_client_effect_ledger_entry(
       Err(issue) => return Err(issue)
     }
   }
-  let wire = @utf8.decode(body) catch { _ => return Err(CustodyLost) }
-  match
-    @effect.admit_effect_ledger_entry(
-      wire,
-      // Canonical equality cannot require more than this exact input.
-      body.length(),
-      limits.max_nodes,
-      limits.max_depth,
-    ) {
-    Ok(original) if @effect.effect_ledger_entry_cid(original) == entry &&
-      @effect.effect_ledger_entry_scope_cid(original) == scope => Ok(original)
-    _ => Err(CustodyLost)
+  match @host.admit_client_effect_ledger_entry_original(body, scope) {
+    Some(original) => Ok(original)
+    None => Err(CustodyLost)
   }
 }
 
@@ -258,7 +242,7 @@ fn persist_native_client_effect_ledger_entries(
   let entries = checkpoint.effect_ledger
   let scope = @host.client_request_scope_cid(next.request)
   let checkpoint_cid = checkpoint.artifact.checkpoint_cid
-  if entries.length() > @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS ||
+  if !@host.client_effect_history_work_fits(entries.length().to_int64()) ||
     scope != @host.client_request_scope_cid(before.request) ||
     @publication.publication_contract_identity(next.definition) !=
     @publication.publication_contract_identity(before.definition) {
@@ -306,10 +290,10 @@ fn persist_native_client_effect_ledger_entries(
         Err(issue) => return Err(issue)
       }
     }
-    let key = native_effect_ledger_entry_key(
+    let key = @host.client_effect_ledger_entry_key(
       scope,
       checkpoint_cid,
-      @effect.effect_ledger_entry_cid(original),
+      @host.client_effect_ledger_slot(checkpoint_cid, entries, index),
     )
     match
       insert_client_journal_value(

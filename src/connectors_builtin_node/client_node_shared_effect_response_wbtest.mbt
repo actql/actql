@@ -320,12 +320,14 @@ fn shared_effect_response_fixture(
     @publication_host.client_checkpoint_locator_body(request, artifact, 0L).unwrap(),
   )
   advance_original_model_state_test_revision(database, "client_runs", run_key)
+  let mut previous = artifact.checkpoint_cid
   for entry in checkpoint.effect_ledger {
     let key = @publication_host.client_effect_ledger_entry_key(
       run_key,
       artifact.checkpoint_cid,
-      entry.cid,
+      previous,
     )
+    previous = entry.cid
     add_original_model_state_test_row(
       database,
       "client_effect_ledger_entries",

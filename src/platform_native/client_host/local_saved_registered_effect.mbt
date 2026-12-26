@@ -177,7 +177,9 @@ fn registered_effect_set_row_count(
     }
     // Each row needs at least one original entry. On recovery, the actual
     // retained history determines the remaining suffix before any new send.
-    if keys.length() > @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS - total {
+    if !@host.client_effect_history_work_fits(
+        keys.length().to_int64() + total.to_int64(),
+      ) {
       return Err(CapacityExceeded)
     }
     total += keys.length()
@@ -956,12 +958,10 @@ fn registered_progress_issue(
 fn registered_http_set_progress(
   progress : Array[@effect.EffectMemberProgress],
 ) -> Result[@effect.EffectSetProgress, NativeLocalSavedEffectAnswerIssue] {
-  @effect.prepare_effect_set_progress(
-    progress,
-    progress.length(),
-    @host.CLIENT_EFFECT_LEDGER_COMPANION_RECORDS,
-    @host.client_standard_effect_computation_limits().effects.max_work,
-  ).map_err(registered_progress_issue)
+  let work = @host.client_standard_effect_computation_limits().effects.max_work
+  @effect.prepare_effect_set_progress(progress, progress.length(), work, work).map_err(
+    registered_progress_issue,
+  )
 }
 
 ///|

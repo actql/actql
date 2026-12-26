@@ -482,8 +482,7 @@ fn[E] prepare_effect_ledger_outcomes(
   let terminals : Array[@effect.EffectLedgerEntry] = []
   let appended : Array[@effect.EffectLedgerEntry] = []
   let receipts : Array[ClientJournalPhysicalMutation] = []
-  let next_suffix = StringBuilder()
-  next_suffix.write_string(suffix)
+  let mut next_suffix = suffix
   for outcome in outcomes {
     let original = outcome.dispatch
     guard history.get(original.logical_item_locator_cid) is Some(entries) &&
@@ -530,7 +529,8 @@ fn[E] prepare_effect_ledger_outcomes(
         expected_revision: None,
         body: @utf8.encode(receipt_wire),
       })
-      next_suffix.write_string(
+      next_suffix = extend_client_effect_evidence(
+        next_suffix,
         client_effect_receipt_witness_fragment(terminal.cid, receipt_cid),
       )
     }
@@ -540,7 +540,7 @@ fn[E] prepare_effect_ledger_outcomes(
     appended,
     receipts,
     witness,
-    suffix: next_suffix.to_string(),
+    suffix: next_suffix,
   })
 }
 

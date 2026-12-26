@@ -409,7 +409,7 @@ pub fn client_checkpoint_journal_row_body(
 
 ///|
 /// Private physical Checkpoint body. The caller must commit the exact entry
-/// originals together with the referring Run. The CID list grants no access.
+/// originals together with the referring Run. The bundle grants no access.
 pub fn client_checkpoint_journal_companion_row_body(
   record : ClientCheckpointJournalRecord,
 ) -> Result[String, ClientCheckpointJournalIssue] {
@@ -421,21 +421,27 @@ fn client_checkpoint_journal_row_body_in_format(
   record : ClientCheckpointJournalRecord,
   companion : Bool,
 ) -> Result[String, ClientCheckpointJournalIssue] {
-  let maximum = if companion {
-    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
-  } else {
-    128
-  }
   if record.declared_results.length() > 128 ||
     record.unknown_effects.length() > 128 ||
-    record.effect_ledger.length() > maximum ||
-    (companion && record.effect_ledger.is_empty()) ||
+    (!companion && record.effect_ledger.length() > 128) ||
     !source_read_entry_matches(
       record.artifact,
       record.resume_intent,
       record.source_read_entered_generation,
     ) {
     return Err(InvalidMaterial)
+  }
+  let ledger = if companion {
+    guard client_effect_ledger_bundle(
+        record.artifact.checkpoint_cid,
+        record.effect_ledger,
+      )
+      is Some(bundle) else {
+      return Err(InvalidMaterial)
+    }
+    Some(bundle.wire())
+  } else {
+    None
   }
   try {
     let nodes = if companion {
@@ -444,7 +450,7 @@ fn client_checkpoint_journal_row_body_in_format(
       1024
     }
     let writer = @encode.writer(262144, nodes, 4)
-    write_client_checkpoint_journal(record, writer, companion)
+    write_client_checkpoint_journal(record, writer, ledger)
     Ok(@encode.finish(writer))
   } catch {
     _ => Err(InvalidMaterial)
@@ -455,7 +461,7 @@ fn client_checkpoint_journal_row_body_in_format(
 fn write_client_checkpoint_journal(
   record : ClientCheckpointJournalRecord,
   writer : @encode.Writer,
-  companion : Bool,
+  ledger : String?,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "authorization_context_cid")
@@ -475,16 +481,16 @@ fn write_client_checkpoint_journal(
   @encode.key(writer, "environment_binding_cid")
   @encode.string_value(writer, record.binding.environment_binding_cid)
   @encode.key(writer, "effect_ledger")
-  @encode.begin_array(writer)
-  for entry in record.effect_ledger {
-    let value = if companion {
-      @effect.effect_ledger_entry_cid(entry)
-    } else {
-      @effect.effect_ledger_entry_wire(entry)
+  match ledger {
+    Some(bundle) => @encode.string_value(writer, bundle)
+    None => {
+      @encode.begin_array(writer)
+      for entry in record.effect_ledger {
+        @encode.string_value(writer, @effect.effect_ledger_entry_wire(entry))
+      }
+      @encode.end_array(writer)
     }
-    @encode.string_value(writer, value)
   }
-  @encode.end_array(writer)
   for
     (key, value) in [
       ("resolution_cid", record.resolution_cid),
@@ -524,7 +530,7 @@ fn write_client_checkpoint_journal(
   @encode.key(writer, "version")
   @encode.string_value(
     writer,
-    if companion {
+    if ledger is Some(_) {
       "actql-native-client-checkpoint-row-with-effect-ledger/0.1"
     } else {
       "actql-native-client-checkpoint-row/0.1"
@@ -574,8 +580,8 @@ fn decode_client_checkpoint_journal_row_and_approval(
 
 ///|
 /// Read the private Checkpoint form through its original transaction. The
-/// callback may only provide the retained entry for the exact Checkpoint/CID
-/// occurrence. The same transition, canonical wire and Definition checks
+/// callback provides the entry immediately after the requested global head.
+/// The same transition, canonical wire, ordered bundle and Definition checks
 /// still run, independently of physical custody.
 pub fn[E] decode_client_checkpoint_journal_companion_row(
   wire : String,
@@ -600,8 +606,8 @@ fn[E] client_effect_checkpoint_entry_reader(
   invalid : E,
 ) -> (String, String) -> Result[@effect.EffectLedgerEntry, E] {
   let limits = client_effect_ledger_wire_limits()
-  (checkpoint, cid) => {
-    let key = client_effect_ledger_entry_key(scope, checkpoint, cid)
+  (checkpoint, previous) => {
+    let key = client_effect_ledger_entry_key(scope, checkpoint, previous)
     read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key).bind(original => {
       guard original is Some(original) &&
         original.key == key &&
@@ -611,7 +617,7 @@ fn[E] client_effect_checkpoint_entry_reader(
       }
       fund(original.body.length() * 3, limits.max_nodes, limits.max_depth).bind(_ => {
           match
-            admit_client_effect_ledger_entry_original(original.body, scope, cid) {
+            admit_client_effect_ledger_entry_original(original.body, scope) {
             Some(entry) => Ok(entry)
             None => Err(invalid)
           }
@@ -632,11 +638,6 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   cancelled_review~ : (() -> Bool)? = None,
 ) -> Result[(ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?), E] {
   let companion = load_entry is Some(_)
-  let maximum = if companion {
-    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
-  } else {
-    128
-  }
   guard client_checkpoint_cursor(wire, companion~) is Some(cursor) &&
     @decode.closed_object(cursor, [
       "version", "checkpoint", "declared_results", "unknown_effects", "state", "updated_at",
@@ -662,11 +663,25 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Some(environment_binding_cid) &&
     client_checkpoint_texts(object, "declared_results")
     is Some(declared_results) &&
-    client_checkpoint_texts(object, "unknown_effects") is Some(unknown_effects) &&
-    client_checkpoint_texts(object, "effect_ledger", maximum~)
-    is Some(ledger_wires) else {
+    client_checkpoint_texts(object, "unknown_effects") is Some(unknown_effects) else {
     return Err(invalid)
   }
+  let (bundle, ledger_wires) = if companion {
+    guard client_checkpoint_text(object, "effect_ledger") is Some(wire) &&
+      read_client_effect_ledger_bundle(wire) is Some(bundle) else {
+      return Err(invalid)
+    }
+    (Some(bundle), [])
+  } else {
+    guard client_checkpoint_texts(object, "effect_ledger") is Some(entries) else {
+      return Err(invalid)
+    }
+    (None, entries)
+  }
+  let entry_count = bundle
+    .map(item => item.count)
+    .unwrap_or(ledger_wires.length())
+  let empty_ledger = entry_count == 0
   let configured_model = @decode.lookup(object, "model_authorization")
     is Some(_)
   let limits = if configured_model {
@@ -700,7 +715,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   let retained_unknown_effect = companion_effect &&
     state.status == NeedsReconciliation &&
     !unknown_effects.is_empty() &&
-    !ledger_wires.is_empty()
+    !empty_ledger
   let target_read = artifact.checkpoint.kind == @checkpoint.ReadAccess &&
     effect_authorization is Some(_)
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
@@ -721,7 +736,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     state.status == Failed &&
     !refused_effect_revalidation &&
     unknown_effects.is_empty() &&
-    !ledger_wires.is_empty()
+    !empty_ledger
   let retained_cancelled_effect = effect_set &&
     effect_authorization is None &&
     state.status == Cancelled &&
@@ -795,7 +810,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     (
       companion ||
       settlement_only ||
-      !ledger_wires.is_empty() ||
+      !empty_ledger ||
       !unknown_effects.is_empty()
     ) {
     return Err(invalid)
@@ -820,7 +835,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
             target_read
           ) &&
-          ledger_wires.is_empty()
+          empty_ledger
         )
       ) &&
       state.status == Cancelled &&
@@ -840,7 +855,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       effect_authorization is None &&
       !companion &&
       !settlement_only &&
-      ledger_wires.is_empty() &&
+      empty_ledger &&
       artifact.checkpoint.kind == @checkpoint.EffectSet &&
       (state.status == Cancelled || state.status == NeedsReconciliation) &&
       (
@@ -881,11 +896,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
         source_read_entered_generation is None &&
         (
           companion_effect ||
-          (
-            ledger_wires.is_empty() &&
-            cancelled_review is Some(confirm) &&
-            confirm()
-          )
+          (empty_ledger && cancelled_review is Some(confirm) && confirm())
         )
       } else {
         effect_authorization is Some(_) &&
@@ -911,7 +922,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           } else if state.status == Cancelled &&
             cancelled_approval &&
             !settlement_only &&
-            (ledger_wires.is_empty() || companion_effect) &&
+            (empty_ledger || companion_effect) &&
             unknown_effects.is_empty() {
             @checkpoint.issue_waiting_exit_run_state(
               run_id,
@@ -926,7 +937,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               target_read
             ) &&
             !settlement_only &&
-            ledger_wires.is_empty() &&
+            empty_ledger &&
             unknown_effects.is_empty() {
             guard client_resume_reconciliation_wire(
                 run_id, updated_at, declared_results, limits,
@@ -953,12 +964,12 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             ) &&
             !settlement_only &&
             unknown_effects.is_empty() &&
-            (companion || ledger_wires.is_empty()) {
+            (companion || empty_ledger) {
             if refused_effect_revalidation ||
               (
                 (
                   artifact.checkpoint.kind == @checkpoint.ModelInvocation ||
-                  (target_read && ledger_wires.is_empty())
+                  (target_read && empty_ledger)
                 ) &&
                 client_checkpoint_is_revalidation_failure(
                   state, updated_at, declared_results, limits,
@@ -1007,44 +1018,28 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   if expected != Ok(state_wire) {
     return Err(invalid)
   }
-  let effect_ledger : Array[@effect.EffectLedgerEntry] = []
-  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
-  for stored in ledger_wires {
-    let entry = match load_entry {
-      Some(load) => {
-        if !valid_client_request_cid(stored) {
-          return Err(invalid)
+  let (effect_ledger, heads) = match
+    read_client_effect_ledger_history(
+      artifact.checkpoint_cid,
+      bundle,
+      entry_count,
+      Some(artifact.checkpoint.required_artifact_cid),
+      (index, previous) => {
+        match load_entry {
+          Some(load) => load(artifact.checkpoint_cid, previous)
+          None =>
+            @effect.admit_effect_ledger_entry(
+              ledger_wires[index],
+              ledger_limits.max_wire_bytes,
+              ledger_limits.max_nodes,
+              ledger_limits.max_depth,
+            ).map_err(_ => invalid)
         }
-        let entry = match load(artifact.checkpoint_cid, stored) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        if @effect.effect_ledger_entry_cid(entry) != stored {
-          return Err(invalid)
-        }
-        entry
-      }
-      None =>
-        match
-          @effect.admit_effect_ledger_entry(
-            stored,
-            ledger_limits.max_wire_bytes,
-            ledger_limits.max_nodes,
-            ledger_limits.max_depth,
-          ) {
-          Ok(value) => value
-          Err(_) => return Err(invalid)
-        }
-    }
-    if entry.effect_preview_cid != artifact.checkpoint.required_artifact_cid {
-      return Err(invalid)
-    }
-    let prior = heads.get(entry.logical_item_locator_cid)
-    if !@effect.effect_ledger_entry_follows(prior, entry) {
-      return Err(invalid)
-    }
-    effect_ledger.push(entry)
-    heads[entry.logical_item_locator_cid] = entry
+      },
+      invalid,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if companion_effect &&
     state.status == Cancelled &&
@@ -1140,6 +1135,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Err(_) {
     return Err(invalid)
   }
+  // Re-encoding recomputes the complete ordered bundle, including every
+  // intermediate identity. No loaded head is exposed before exact equality.
   match client_checkpoint_journal_row_body_in_format(record, companion) {
     Ok(expected) if expected == wire => Ok((record, approval))
     _ => Err(invalid)

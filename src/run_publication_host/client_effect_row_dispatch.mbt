@@ -87,8 +87,9 @@ pub fn client_plan_effect_row_dispatch(
       let persist_prepared = action is @effect.PersistPrepared
       let count = if persist_prepared { 2 } else { 1 }
       // A new dispatch must leave room for Unknown and its eventual receipt.
-      if checkpoint.effect_ledger.length() + count + 2 >
-        CLIENT_EFFECT_LEDGER_COMPANION_RECORDS {
+      if !client_effect_history_work_fits(
+          checkpoint.effect_ledger.length().to_int64() + count.to_int64() + 2L,
+        ) {
         return Err(EffectDispatchCapacity)
       }
       let entries = checkpoint.effect_ledger.copy()
@@ -275,7 +276,7 @@ fn plan_prepared_effect_ledger_batch(
   for _, head in heads {
     projected += client_effect_remaining_entries(Some(head.state))
   }
-  if !client_effect_ledger_history_fits(heads.length().to_int64(), projected) {
+  if !client_effect_history_work_fits(projected) {
     return Err(EffectDispatchCapacity)
   }
   Ok(
@@ -374,7 +375,11 @@ fn[E] stage_effect_dispatch_entries(
       is Ok(bytes) else {
       return Err(capacity)
     }
-    extent += bytes + 3 * 71 + 2
+    let added = bytes + 3 * 71 + 2
+    if added > 2147483647 - extent {
+      return Err(capacity)
+    }
+    extent += added
   }
   if before_encode(extent, 4 * entries.length() + 4, 4) is Err(_) {
     return Err(capacity)
@@ -410,9 +415,9 @@ fn[E] stage_effect_dispatch_entries(
       body,
     },
   ]
-  for entry in entries {
+  for index in checkpoint.effect_ledger.length()..<history.length() {
     mutations.push(
-      client_effect_ledger_entry_mutation(scope, checkpoint_cid, entry),
+      client_effect_ledger_entry_mutation(scope, checkpoint_cid, history, index),
     )
   }
   let plan : ClientJournalPhysicalWritePlan = {

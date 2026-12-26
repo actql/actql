@@ -219,7 +219,7 @@ fn[E] prepare_effect_ledger_batch_response(
   let wire = metadata.wire()
   let digest = @sha.hex(wire)
   let body_key = client_effect_http_response_key(row.key, metadata)
-  let output = StringBuilder()
+  let mut suffix = ""
   let pending : Array[String] = []
   let mut matched = 0
   let mut invalid = false
@@ -254,9 +254,12 @@ fn[E] prepare_effect_ledger_batch_response(
               None => pending.push(entry.cid)
               Some(fragment) => invalid = invalid || fragment != expected
             }
-            output.write_string(expected)
+            suffix = extend_client_effect_evidence(suffix, expected)
           }
-          _ => if old is Some(fragment) { output.write_string(fragment) }
+          _ =>
+            if old is Some(fragment) {
+              suffix = extend_client_effect_evidence(suffix, fragment)
+            }
         }
       }),
     ) {
@@ -270,15 +273,13 @@ fn[E] prepare_effect_ledger_batch_response(
   if pending.length() != matched {
     return Err(changed)
   }
-  let suffix = output.to_string()
   let extent = base.length() + suffix.length()
+  let bytes = extent.to_int64() +
+    body.length().to_int64() +
+    wire.length().to_int64() * pending.length().to_int64()
   if extent.to_int64() > CLIENT_EFFECT_LEDGER_WITNESS_BYTES ||
-    before_encode(
-      extent + body.length() + wire.length() * pending.length(),
-      4 * pending.length() + 12,
-      4,
-    )
-    is Err(_) {
+    bytes > 2147483647L ||
+    before_encode(bytes.to_int(), 4 * pending.length() + 12, 4) is Err(_) {
     return Err(capacity)
   }
   let run_original : ClientJournalPhysicalExactRow = {
