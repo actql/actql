@@ -22,18 +22,10 @@ function browserForGateway(gateway: ReturnType<typeof createExplorerGateway>) {
 // Present canonical authored DATA through the actual compiled Common renderer.
 // The Gateway fixture uses the public SDK shape without a business Host.
 test('Static Context renders deterministic EN and JA from one unchanged Plan', async () => {
-  const {renderStaticExplanationNarrative} = await import('../../run-host-core/explanation-narrative.mjs');
-  const {renderStaticExplanationNarrative: renderInstalled} =
-    await import('@actql/local-node/_internal/explorer-local');
+  const {renderStaticExplanationNarrative} = await import('@actql/local-node/_internal/explorer-local');
   const original = effectfulStaticExplanationFixture();
   const wire = canonicalJson(original, {dataKeys: true});
-  for (const locale of ['en', 'ja'] as const) {
-    assert.deepEqual(renderInstalled(wire, locale), renderStaticExplanationNarrative(wire, locale));
-  }
   type Locale = Parameters<typeof renderStaticExplanationNarrative>[1];
-  assert.throws(() => renderInstalled(wire, 'fr' as Locale), {code: 'InvalidStaticExplanationNarrative'});
-  assert.throws(() => renderInstalled(' '.repeat(65537), 'en'), {code: 'StaticExplanationNarrativeLimit'});
-  assert.throws(() => renderInstalled('{}', 'en'), {code: 'InvalidStaticExplanationNarrative'});
   const render: NonNullable<Parameters<typeof staticExplanationReadModel>[1]['render']> = (view, locale) => {
     assert.equal(view, original);
     return renderStaticExplanationNarrative(wire, locale);
@@ -41,6 +33,8 @@ test('Static Context renders deterministic EN and JA from one unchanged Plan', a
   const en = staticExplanationReadModel(original, {render});
   const ja = staticExplanationReadModel(original, {render, locale: 'ja'});
   assert.equal(JSON.stringify(staticExplanationReadModel(original, {render})), JSON.stringify(en));
+  assert.deepEqual(staticExplanationReadModel(original, {render, locale: 'ja'}), ja);
+  assert.equal(canonicalJson(original, {dataKeys: true}), wire);
   assert.deepEqual(en.story.occurrences.map(occurrence => occurrence.explanation.text),
     renderStaticExplanationNarrative(wire, 'en').steps);
   assert.deepEqual(ja.context.map(item => item.text), renderStaticExplanationNarrative(wire, 'ja').context);

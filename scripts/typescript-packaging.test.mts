@@ -51,9 +51,8 @@ test('tooling resolves workspace package roots from TypeScript after declaration
   assert(parsed);
   assert.deepEqual(parsed.errors, []);
   for (const [name, file] of [
-    ['coordinator-core', 'packages/coordinator-core/bundle-retention.test.mts'],
     ['otel-node', 'scripts/fixtures/model-resume-public-process.mts'],
-    ['run-host-core', 'packages/run-host-core/effect-run.test.mts'],
+    ['sdk', 'packages/explorer/test/static-explanation.actual.test.mts'],
   ]) {
     const entry = join(root, 'packages', name, 'index.mts');
     const declaration = join(root, 'packages', name, 'index.d.mts');
