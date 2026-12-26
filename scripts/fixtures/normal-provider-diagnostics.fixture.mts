@@ -135,10 +135,11 @@ export async function observeEnteredCancellation<Value>({awaitEntry, wait, cance
   let waitFailure: {cause: unknown} | undefined;
   const waiting = wait().then(value => {
     record('wait_returned');
-    return value;
+    return {value};
   }, failure => {
     waitFailure = {cause: failure};
     record('wait_failed');
+    return waitFailure;
   });
   record('wait_started');
   try { await cancel(); }
@@ -147,8 +148,8 @@ export async function observeEnteredCancellation<Value>({awaitEntry, wait, cance
     throw waitFailure === undefined ? failure : waitFailure.cause;
   }
   const result = await waiting;
-  if (waitFailure !== undefined) throw waitFailure.cause;
-  return result;
+  if ('cause' in result) throw result.cause;
+  return result.value;
 }
 
 export function normalProviderDiagnostics<Snapshot extends {complete?: boolean}>({phase, work, write}: {

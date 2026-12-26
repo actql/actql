@@ -753,7 +753,8 @@ async function checkRegisteredProgram(client: Client, selected: Parameters<Clien
   assert.deepEqual([calls, projectTlsConnects], previousIo);
 }
 
-async function approveRegisteredWork(client: Client, run: Run, count: number) {
+async function approveRegisteredWork(client: Client, run: Run, count: number,
+  observeEntry?: (signal: AbortSignal) => ReturnType<Run['wait']>) {
   const keyId = 'registered-model-reviewer-key', reviewerId = 'registered-model-reviewer';
   const key = await readFile(resolve('.state/source', keyId + '.pem'));
   const seen = new Set<string>();
@@ -786,13 +787,19 @@ async function approveRegisteredWork(client: Client, run: Run, count: number) {
       assert.deepEqual([calls, projectTlsConnects], previousIo);
       assert.equal((await run.status()).status, 'waiting_checkpoint');
     }
-    const approval = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
-      {signer: {keyId, reviewerId, sign: bytes => sign(null, bytes, key)}});
+    // The signed resolution can drive the original Work before its reply.
+    // Observe the actual provider entry while that resolution is in flight.
+    const [approval, entered] = await Promise.all([
+      client.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+        {signer: {keyId, reviewerId, sign: bytes => sign(null, bytes, key)}}),
+      index === count - 1 ? observeEntry?.(signal) : undefined,
+    ]);
     assert.deepEqual(approval.results.map(item => item.status), ['committed']);
     assert.equal(approval.signed.length, 1);
     const signed = JSON.parse(approval.signed[0].resolutionWire);
     assert.deepEqual([signed.checkpoint_id, signed.checkpoint_cid, signed.run_definition_cid, signed.run_id],
       [id, checkpoint.checkpointCid, run.ref.runDefinitionCid, checkpoint.subject.runId]);
+    if (entered !== undefined) return entered;
   }
   return run.wait({until: 'terminal', signal});
 }
@@ -1037,10 +1044,9 @@ try {
       await writeFile('run-' + index + '.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
       if (denied) deniedRef = run.ref;
       else originalRef = run.ref;
-      const wait = (): ReturnType<Run['wait']> => interruption === undefined ? run.wait() : run.wait({signal: AbortSignal.timeout(15000)});
-      const waited = (adoptedRegistered ? await approveRegisteredWork(client, run, 1) : enteredCancel ? await observeEnteredCancellation({
+      const waited = await approveRegisteredWork(client, run, 1, enteredCancel ? signal => observeEnteredCancellation({
         awaitEntry: () => awaitPeer(enteredRequest.promise, 'OriginalEnteredRequestUnavailable'),
-        wait,
+        wait: () => run.wait({until: 'terminal', signal}),
         record: recordEnteredCancellation,
         async cancel() {
           const before = await run.status();
@@ -1057,7 +1063,7 @@ try {
           recordEnteredCancellation('receipt_confirmed');
           await writeFile('entered-cancellation.json', JSON.stringify(cancellation), {flag: 'wx', mode: 0o600});
         },
-      }) : await wait()) as Awaited<ReturnType<Run['wait']>>;
+      }) : undefined);
       await diagnostic.terminal(index, waited);
       originalTerminalStatus = waited.status;
       assert.equal(waited.status, missingKey || externalDuplicate || denied ? 'failed'
