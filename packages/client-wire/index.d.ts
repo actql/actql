@@ -127,9 +127,9 @@ export type WireClientBodyByOperation = Readonly<{
     parameterDeclarations?: Record<string, unknown>;
   }>}> | Readonly<{kind: 'program'; input: object}>);
   'submit-intent': Omit<WireClientBodyByOperation['submit'], 'requestId'> & Readonly<{
-    submissionRef: WireSubmissionRef; intentCid: string}>;
+    submissionRef: WireSubmissionRef; intentCid: string; attemptRef: WireOperationAttemptRef}>;
   'submit-named-intent': WireClientBodyByOperation['submit-intent'] & Readonly<{
-    requestName: WireSubmissionName; attemptRef: WireOperationAttemptRef;
+    requestName: WireSubmissionName;
     stopBefore?: 'commit'; readOnly?: true}>;
   'restart-intent': WireClientBodyByOperation['submit-intent'] & Readonly<{
     unresolvedHistory: WireSubmissionRestart}>;
