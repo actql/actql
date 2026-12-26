@@ -5,51 +5,34 @@ import {bindHostDecision} from './authorization-gate.mjs';
 const subject = {
   account_id: 'source-account', configuration_cid: 'sha256:' + '1'.repeat(64),
   entry_id: 'selected-read', principal: 'operator', connection: 'remote',
-  resource: 'connector://crm/main/r#v', operation: 'read', boundary: 'acquisition',
+  resource: 'connector://crm/main/r#v', operation: 'read', boundary: 'acquisition' as const,
   subject_cid: 'sha256:' + '2'.repeat(64), context_cid: 'sha256:' + '3'.repeat(64),
 };
-const request = JSON.stringify({
-  ok: true, subject, answering_authorities: ['host-policy'], required_claims: [],
+const view = Object.freeze({
+  boundary: subject.boundary,
+  tuple: Object.freeze({principal: subject.principal, connection: subject.connection,
+    resource: subject.resource, operation: subject.operation}),
+  subject: Object.freeze(subject), answeringAuthorities: Object.freeze(['host-policy']),
+  requiredClaims: Object.freeze([]), subjectArtifactCid: subject.subject_cid,
+  decisionSubjectCid: 'sha256:' + '4'.repeat(64),
 });
 
-test('the adopted Source transport presents the existing Decide view and forwards only an answer', async () => {
-  const {signal} = new AbortController();
-  const decide = bindHostDecision((view, options) => {
-    assert.equal(options.signal, signal);
-    assert.deepEqual(view.subject, subject);
-    assert.deepEqual(view.tuple, {principal: subject.principal, connection: subject.connection,
-      resource: subject.resource, operation: subject.operation});
-    assert.deepEqual(view.answeringAuthorities, ['host-policy']);
-    assert.equal(view.subjectArtifactCid, subject.subject_cid);
-    return {decision: 'permit', subject: view.subject, authority: 'host-policy',
-      decisionSubjectCid: view.decisionSubjectCid};
-  }, signal);
-  const answers: unknown[] = [];
-  assert.equal(await decide(request, (...args) => { answers.push(args); }), true);
-  assert.deepEqual(answers, [['permit', Object.values(subject), 'host-policy', [], '']]);
+test('the adopted Source lends the exact callback view, signal and answer to the Host', async () => {
+  const controller = new AbortController();
+  const original = Object.freeze({decision: 'permit', subject, authority: 'host-policy'});
+  const loan = bindHostDecision(async (received, {signal}) => {
+    assert.equal(received, view);
+    assert.equal(signal, controller.signal);
+    return original;
+  }, controller.signal);
+  assert.equal(loan.cancelled(), false);
+  assert.equal(await loan.invoke(view), original);
+  controller.abort();
+  assert.equal(loan.cancelled(), true);
 });
 
-test('the adopted Source transport refuses a foreign artifact or a late answer', async () => {
-  const abort = new AbortController();
-  const deliver: unknown[] = [];
-  const foreign = bindHostDecision(view => ({
-    decision: 'permit', subject: view.subject, authority: 'host-policy',
-    subjectArtifactCid: 'sha256:' + '4'.repeat(64),
-  }), abort.signal);
-  assert.equal(await foreign(request, (...args) => { deliver.push(args); }), true);
-  assert.deepEqual(deliver, [['failure', [], '', [], 'malformed_answer']]);
-  const late = bindHostDecision(view => {
-    abort.abort();
-    return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
-  }, abort.signal);
-  assert.equal(await late(request, () => assert.fail('Aborted reply reached the runtime')), false);
-});
-
-test('the adopted Source transport forwards existing technical callback failure details', async () => {
-  const decide = bindHostDecision(() => {
-    throw Object.assign(new Error('decision failed'), {code: 'DecisionUnavailable'});
-  }, new AbortController().signal);
-  const answers: unknown[] = [];
-  assert.equal(await decide(request, (...args) => { answers.push(args); }), true);
-  assert.deepEqual(answers, [['failure', [], '', [], 'DecisionUnavailable']]);
+test('the adopted Source callback preserves the original technical failure for the Host', async () => {
+  const cause = Object.assign(new Error('decision failed'), {code: 'DecisionUnavailable'});
+  const loan = bindHostDecision(async () => {throw cause;}, new AbortController().signal);
+  await assert.rejects(async () => loan.invoke(view), issue => issue === cause);
 });

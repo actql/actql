@@ -399,42 +399,15 @@ function answerFailureDetail(answer: Answer): string {
   return String(error?.code ?? error?.message ?? 'adapter_error');
 }
 
-type ReceiveHostAnswer = (kind: Answer['kind'], subject: readonly string[],
-  authority: string, claims: readonly string[], failure: string) => void;
-
-// The adopted runtime supplies its own opaque, scoped DecisionRequest projection.
-// Only normalize the same callback answer here. Admission belongs to MoonBit.
+// Lend the callback and its original cancellation signal to the installed Host.
 export function bindHostDecision(
   decide: (view: HostView & {boundary: 'acquisition' | 'activation' | 'effect_commit'}, options: Readonly<{signal: AbortSignal}>) => Awaitable<unknown>,
   signal: AbortSignal,
 ) {
-  return async (wire: string, receive: ReceiveHostAnswer): Promise<boolean> => {
-    let answer: Answer;
-    try {
-      signal.throwIfAborted();
-      const bound: BoundRequest = JSON.parse(wire);
-      if (bound.ok !== true) return false;
-      const {boundary, principal, connection, resource, operation, subject_cid} = bound.subject;
-      if (boundary !== 'acquisition' && boundary !== 'activation' && boundary !== 'effect_commit') return false;
-      const view = Object.freeze({
-        boundary,
-        tuple: Object.freeze({principal, connection, resource, operation}),
-        subject: Object.freeze({...bound.subject}),
-        subjectArtifactCid: subject_cid,
-        decisionSubjectCid: await decisionSubjectCid(bound.subject),
-        answeringAuthorities: Object.freeze([...bound.answering_authorities]),
-        requiredClaims: Object.freeze([...bound.required_claims]),
-      });
-      signal.throwIfAborted();
-      answer = immediateBinding(answerOf(await decide(view, {signal})), view);
-    } catch (error) {
-      answer = {kind: 'failure', failure: 'adapter_error', error};
-    }
-    if (signal.aborted) return false;
-    receive(answer.kind, answer.subject ?? [], answer.authority ?? '', answer.claims ?? [],
-      answerFailureDetail(answer));
-    return true;
-  };
+  return Object.freeze({
+    cancelled: () => signal.aborted,
+    invoke: (view: Parameters<typeof decide>[0]) => decide(view, {signal}),
+  });
 }
 
 function requireRuntime(runtime: Runtime | undefined): Runtime {
