@@ -588,7 +588,8 @@ test "Native row claim checks current resume fence Preview and original logical 
 #cfg(target="native")
 test "Native row dispatch checks approval expiry after acquiring the Write" {
   let database = epoch_test_database("client-row-approval-expiry")
-  let (journal, request, _) = resume_test_approved(database)
+  let (journal, request, approved) = resume_test_approved(database)
+  let artifact = approved.checkpoint.unwrap().artifact.checkpoint
   let claim = effect_row_test_claim(journal, request)
   // The signed Effect Set fixture carries no expiry. Use the parser's
   // run-scope evidence shape to exercise its expiring permission at the CAS.
@@ -604,6 +605,7 @@ test "Native row dispatch checks approval expiry after acquiring the Write" {
     "approval_evidence": {
       "kind": "run_scope",
       "compatibility_approval": {
+        "prepared_invocation_cid": Json::string(artifact.required_artifact_cid),
         "claim": "invocation_scope_approved",
         "expires_at": "1970-01-01T00:00:01.002Z",
       },
@@ -613,10 +615,17 @@ test "Native row dispatch checks approval expiry after acquiring the Write" {
   envelope["verified_resolution_cid"] = Json::string(
     @canonical.cid_value(body, 4096, 64, 8),
   )
-  let approval = @checkpoint.resumed_approval(
-    Json::object(envelope).stringify(),
-    native_checkpoint_limits(),
-  ).unwrap()
+  guard @checkpoint.resumed_approval(
+      Json::object(envelope).stringify(),
+      native_checkpoint_limits(),
+    )
+    is Ok(approval) else {
+    fail("the expiring run-scope permission was not admitted")
+  }
+  assert_eq(
+    approval.prepared_invocation_cid,
+    Some(artifact.required_artifact_cid),
+  )
   let claim = { ..claim, approval, }
   let operations = standalone_journal_access(database)
   let (sent_locator, sent_key, sent_basis) = effect_row_test_binding(request)
