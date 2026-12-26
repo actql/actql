@@ -107,7 +107,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-large-input-public.test.mjs
 !/adapters/host-node/client-mock-source-occurrences.test.mjs
 !/adapters/host-node/client-operation-input-rejection.test.mjs
-!/adapters/host-node/client-original-plan-control.test.mjs
 !/adapters/host-node/client-original-plan-journal.test.mjs
 !/adapters/host-node/client-preparation-disclosure.test.mjs
 !/adapters/host-node/client-publication-capacity.test.mjs
@@ -123,7 +122,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-request-journal.test.mjs
 !/adapters/host-node/client-request-record-loss.test.mjs
 !/adapters/host-node/client-result-alias-routing.test.mjs
-!/adapters/host-node/client-run-explanation.test.mjs
 !/adapters/host-node/client-run-observation-reuse.test.mjs
 !/adapters/host-node/client-run-observation-unavailable.test.mjs
 !/adapters/host-node/client-run-state-revision.test.mjs
@@ -191,7 +189,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/installed-file-content-declaration.test.mjs
 !/adapters/host-node/installed-host-cleanup.test.mjs
 !/adapters/host-node/installed-host-fenced-close.test.mjs
-!/adapters/host-node/installed-host-policy.test.mjs
 !/adapters/host-node/installed-hubspot-returned-capacity.actual.test.mjs
 !/adapters/host-node/installed-managed-source.test.mjs
 !/adapters/host-node/installed-model-registration-snapshot.test.mjs

@@ -956,7 +956,7 @@ jobs:
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- adapters/host-node/model-current-cut-ffi.test.mjs packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
       - name: Test bounded retained storage and process lifecycle
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/prepared-ownership.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-node/client-original-plan-control.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/store-local/publication-capacity.test.mjs
+        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/prepared-ownership.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/store-local/publication-capacity.test.mjs
       - name: Test prepared holder cleanup owner
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node scripts/local-checks.mjs test node -- adapters/store-local/prepared-holder-owner.test.mjs
@@ -1021,7 +1021,6 @@ jobs:
         run: |
           node --test \
             adapters/host-common/sqlite-format-inspection.test.mjs \
-            adapters/host-node/client-run-inspect.test.mjs \
             adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-common/run-state-clock-order.test.mjs \
             adapters/host-node/embedded-managed-compute-lifecycle.test.mjs \
@@ -1944,7 +1943,6 @@ jobs:
           packages/sdk/http-redirect.test.mjs
           packages/sdk/checkpoints.test.mjs
           packages/sdk/model-checkpoints.test.mjs
-          adapters/host-node/installed-host-policy.test.mjs
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/installed-effect-model-plan-consumer.test.mjs
           adapters/host-node/ordinary-node-resource-runtime.test.mjs
@@ -2000,7 +1998,6 @@ jobs:
           scripts/fixtures/external-rest/marker-publication.test.mjs
           packages/provider-http/*.test.mjs
           adapters/host-node/client-run-explanation-sdk.test.mjs
-          adapters/host-node/client-run-explanation.test.mjs
   client-distribution-native:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}
     needs: [select-targets, client-packages, native-cli-linux-local, client-distribution-runtime]

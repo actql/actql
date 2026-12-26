@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync, readdirSync} from 'node:fs';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, pinnedDuckDBPackage} from './packed-client-packages.mjs';
@@ -53,14 +53,14 @@ for (const receiver of initialControlPolicyModules) {
     linkInitialControlReceiver(readFileSync(join(repository, receiver)), startupSource),
     `the installed receiver ${receiver} contains the exact linked MoonBit policy`);
 }
-for (const name of localNodePackageInputs(repository).runtimeFiles) {
-  assert((await readFile(join(moduleRoot, '_build/js/release/build',
-    name))).byteLength > 0);
-}
-for (const name of ['connectors_builtin_node', 'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node']) {
-  await assert.rejects(readFile(join(moduleRoot, '_build/js/release/build', name, name + '.js')),
-    {code: 'ENOENT'});
-}
+const runtimeRoot = join(moduleRoot, '_build/js/release/build');
+const runtimeFiles = localNodePackageInputs(repository).runtimeFiles;
+const packedFiles = readdirSync(runtimeRoot, {recursive: true, withFileTypes: true})
+  .filter(entry => !entry.isDirectory())
+  .map(entry => relative(runtimeRoot, join(entry.parentPath, entry.name)).split(sep).join('/'));
+assert.deepEqual(packedFiles.sort(), [...runtimeFiles].sort(),
+  'the installed Local runtime contains exactly the selected Host, platform and provider modules');
+for (const name of runtimeFiles) assert((await readFile(join(runtimeRoot, name))).byteLength > 0);
 await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(root, 'values.json'));
 await writeFile(join(root, 'smoke.mjs'), `
 import assert from 'node:assert/strict';

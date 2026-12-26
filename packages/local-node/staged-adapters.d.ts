@@ -89,8 +89,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
   export function clientEffectRequestFactsAdmit(kind: string, facts: unknown): boolean;
   export const clientCompleteEffectRunPublication: import('../../adapters/host-node/effect-run-completion.mjs').NodeEffectRunPublication;
-  export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
-  export function clientNodeInspectProjection(): import('../../adapters/host-node/client-run-inspect.mjs').InspectProjection;
   export const clientLocalResourcePolicyOriginal: Initialization['clientLocalResourcePolicyOriginal'];
   export const clientLocalPreparationResourceLimits: Initialization['clientLocalPreparationResourceLimits'];
   export const clientProgramPrepareLocalPreparationAdmission: Initialization['clientProgramPrepareLocalPreparationAdmission'];

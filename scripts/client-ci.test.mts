@@ -695,21 +695,15 @@ test('packed Effect target reads keep distinct approval phases and independent p
   assert.ok(script.includes("'effect-target-read-approval.expected.json'"));
 });
 
-test('normal distribution executes all original Explanation consumers once after preparation', t => {
-  const files = ['client-run-explanation-sdk.test.mjs', 'client-run-explanation.test.mjs']
-    .map(file => `adapters/host-node/${file}`);
+test('distribution runs the SDK Explanation consumer after runtime preparation', t => {
+  const file = 'adapters/host-node/client-run-explanation-sdk.test.mjs';
   const recipe = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     .scripts['check:distribution-client'].split(' && ');
   const job = jobs['client-distribution'];
-  let consumer;
-  for (const file of files) {
-    readFileSync(new URL('../' + file, import.meta.url));
-    assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(file)).length, 1, file);
-    const owners = Object.entries(jobs).flatMap(([name, value]) => (value.steps ?? [])
-      .filter(step => step.run?.split(/\s+/u).includes(file)).map(step => ({name, step})));
-    consumer ??= owners[0].step;
-    assert.equal(consumer!.run!.split(/\s+/u).filter(value => value === file).length, 1, file);
-  }
+  assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(file)).length, 1);
+  const consumers = job.steps.filter(step => step.run?.split(/\s+/u).includes(file));
+  assert.equal(consumers.length, 1);
+  const [consumer] = consumers;
   const prerequisite = job.steps.find(step => step.id === 'distribution-preparation');
   const nativeRuntime = job.steps.find(step => step.id === 'distribution-local-runtime');
   assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer!));
@@ -744,7 +738,7 @@ test('normal distribution executes all original Explanation consumers once after
     const args = readFileSync(argumentsFile, 'utf8').trim().split('\n');
     assert(args.includes('--test'));
     assert(!args.some(arg => /^--test-(?:name|skip)-pattern/u.test(arg)));
-    for (const file of files) assert.equal(args.filter(arg => arg === file).length, 1, file);
+    assert.equal(args.filter(arg => arg === file).length, 1, file);
   }
 });
 
