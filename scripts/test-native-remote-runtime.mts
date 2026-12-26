@@ -1,4 +1,5 @@
 import {copyNativePreparationTools} from './native-preparation-lanes.mjs';
+import {linkedMoonArtifact} from './build-sdk-package.mjs';
 import {nativeResidentPortableCoreBuildArgs, prepareNativeResidentPortableCore} from './native-resident-portable-preparation.mjs';
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {assertTestExecution} from './test-execution.mjs';
@@ -15,11 +16,6 @@ import {delimiter, dirname, isAbsolute, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control.mjs';
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
-import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
-import {startHttpsDirectTransferReceiver} from
-  '../adapters/site-node/https-direct-transfer.fixture.mjs';
-import {openSqliteTransferJournal} from
-  '../adapters/site-node/sqlite-transfer-journal.mjs';
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 
@@ -117,15 +113,32 @@ function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string
   });
 }
 
-// The alternate peer is selected only with both same-cohort Native tools.
-// Leave the legacy fixture selectable until its write and loss oracles agree.
-async function openNativeValuesDestination(tls: SiteCertificates, peer: string,
-  environment: NodeJS.ProcessEnv) {
+function nativeValuesDestinationTools(environment: NodeJS.ProcessEnv) {
   const executable = environment.ACTQL_TEST_NATIVE_VALUES_DIRECT_SITE_EXECUTABLE;
   const receiver = environment.ACTQL_TEST_NATIVE_VALUES_TRANSFER_RECEIVE_EXECUTABLE;
-  if (executable === undefined && receiver === undefined) return undefined;
-  assert(executable && receiver && isAbsolute(executable) && isAbsolute(receiver),
-    'Select both absolute Native destination executables');
+  if (executable !== undefined || receiver !== undefined) {
+    assert(executable && receiver && isAbsolute(executable) && isAbsolute(receiver),
+      'Select both absolute Native destination executables');
+    return {executable, receiver};
+  }
+  const build = (name: string) => {
+    const owner = `cmd/${name}`;
+    const output = execFileSync(moon, ['build', `src/${owner}`,
+      '--target', 'native', '--strip', '--output-json', ...nativeTargetArguments,
+      ...(valuesHttpsOnly ? [] : ['--frozen', '-j', '2']),
+    ], {cwd: repositoryRoot, env: nativeEnvironment(environment),
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']});
+    return linkedMoonArtifact(output, owner, 'native');
+  };
+  return {
+    executable: build('native_direct_transfer_site'),
+    receiver: build('native_remote_transfer_receive'),
+  };
+}
+
+async function openNativeValuesDestination(tls: SiteCertificates, peer: string,
+  environment: NodeJS.ProcessEnv) {
+  const {executable, receiver} = nativeValuesDestinationTools(environment);
   assert(environment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY);
   const sqlite = environment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY;
   const host = '127.0.0.1';
@@ -260,51 +273,6 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     environment.ACTQL_TEST_NATIVE_VALUES_TRANSFER_RECEIVE_EXECUTABLE !== undefined;
   assert(!nativePeerSelected || (externalDriver === undefined && externalDestinationDriver === undefined),
     'Choose either the Native destination or the separate external driver');
-  const destinationAttempts: Array<{phase: string; peer: {sourceSite: string; sourceSiteGeneration: number}; requestCid: string}> = [];
-  const destinationStore = externalDriver === undefined && !nativePeerSelected ?
-    await createLocalRetainedStore({
-      parentDirectory: root, capacityBytes: 1048576,
-      maxFrameBytes: 1048576, maxEntries: 4, maxReadersPerBody: 2,
-    }) : undefined;
-  const destinationJournal = destinationStore === undefined ? undefined :
-    openSqliteTransferJournal(join(root, 'values-direct-journal'), {
-      destinationSiteKey: 'values-store', destinationSiteGeneration: 1,
-      maxChunks: 4, maxManifestBytes: 10000,
-      maxReferencedBytes: 1048576n,
-    });
-  const destination = destinationStore === undefined ||
-    destinationJournal === undefined ? undefined :
-    await startHttpsDirectTransferReceiver({
-      key: await readFile(join(root, 'server.key')),
-      cert: await readFile(join(root, 'server.crt')),
-      ca: tls.ca,
-      sourceAuthorities: new Map([[tls.peer, {
-        siteKey: 'native-values-site', siteGeneration: 1,
-      }]]),
-      destinationSiteKey: 'values-store',
-      destinationSiteGeneration: 1,
-      control: transferControl,
-      journal: destinationJournal,
-      store: destinationStore,
-      authorize: ({request, peer, phase}) => {
-        destinationAttempts.push({phase, peer,
-          requestCid: transferControl.identity(request)});
-        const projection = transferControl.requestProjection(request);
-        return peer.sourceSite === 'native-values-site' &&
-          peer.sourceSiteGeneration === 1 &&
-          projection[10] === evidenceCid('values-source-grant') &&
-          projection[11] === evidenceCid('values-destination-grant') &&
-          projection[12] === evidenceCid('values-route-capability');
-      },
-      maxControlBytes: 131072, maxManifestBytes: 10000,
-      maxChunks: 4, maxReferencedBytes: 1048576n,
-      maxFrameBytes: 1048576,
-    });
-  if (destination !== undefined) {
-    const probe = await sendValuesSiteRequest(tls, destination.port,
-      '/v1/ready', '{}', 'probe');
-    assert.equal(probe.status, 404);
-  }
   // Build before an external driver accepts work. Compilation latency must
   // not be mistaken for an unavailable Site during its first observation.
   timedRemotePhase('values-build', () => execFileSync(moon, ['test',
@@ -312,7 +280,8 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     '--target', 'native', '--strip', '--build-only', ...nativeTargetArguments], {
     cwd: repositoryRoot, env: nativeEnvironment(environment), stdio: 'inherit',
   }));
-  const nativeDestination = await openNativeValuesDestination(tls, tls.peer, environment);
+  const nativeDestination = externalDriver === undefined ?
+    await openNativeValuesDestination(tls, tls.peer, environment) : undefined;
   let destinationChild: ChildProcess | undefined;
   let destinationExited: Promise<ChildExit> | undefined;
   let externalDestinationOrigin: string | undefined;
@@ -396,14 +365,14 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
   const child = spawn(moon, [
     'test', 'src/native_values_integration/values_fixture_wbtest.mbt',
     '--target', 'native', '--strip', ...nativeTargetArguments,
-  ], {cwd: repositoryRoot, env: nativeEnvironment(destination === undefined &&
+  ], {cwd: repositoryRoot, env: nativeEnvironment(
     nativeDestination === undefined && externalDestinationOrigin === undefined ? environment : {
     ...environment,
     ...acceptedRunEnvironment,
     ...(Object.keys(acceptedRunEnvironment).length === 0 ? {} :
       {ACTQL_TEST_NATIVE_VALUES_HTTP_REQUESTS: '16'}),
     ACTQL_TEST_NATIVE_VALUES_DIRECT_ORIGIN:
-      nativeDestination?.origin ?? destination?.origin ?? externalDestinationOrigin,
+      nativeDestination?.origin ?? externalDestinationOrigin,
     ACTQL_TEST_NATIVE_VALUES_TLS_CLIENT_CERT:
       join(root, 'coordinator.crt'),
     ACTQL_TEST_NATIVE_VALUES_TLS_CLIENT_KEY:
@@ -513,14 +482,11 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
     assert.equal(planned.version, 'actql-remote-output-plan/0.1');
     assert.equal(planned.dispatch_request_cid, cid);
     assert.equal(planned.subject_cid, status.subject.cid);
+    assert(nativeDestination);
     const sent = await sendValuesSiteRequest(tls, port,
-      `${path}/outputs/execute`, outputPlan, cid, {
-        loseReply: nativeDestination !== undefined,
-      });
+      `${path}/outputs/execute`, outputPlan, cid, {loseReply: true});
     if (sent.status !== 200) {
-      throw new Error(`Site direct output failed: ${sent.body}; ` +
-        `destination attempts: ${JSON.stringify(destinationAttempts)}; ` +
-        `store: ${JSON.stringify(destinationStore?.status())}`);
+      throw new Error(`Site direct output failed with HTTP ${sent.status}`);
     }
     const transfer = transferControl.admitJson(
       planned.transfer_request_json, planned.physical_manifest_json,
@@ -528,53 +494,26 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
       {maxChunks: 4, maxManifestBytes: 10000,
         maxReferencedBytes: 1048576n},
     );
-    if (nativeDestination !== undefined) {
-      assert.equal(sent.body, '');
-      const retained = await nativeDestination.retainRequest(
-        planned.transfer_request_json, planned.physical_manifest_json,
-        planned.transfer_request_cid, planned.physical_manifest_cid,
-      );
-      const originalAck = retained.receive();
-      const committed = transferControl.admitReplyJson(originalAck, transfer);
-      assert.equal(transferControl.recordIsDestinationCommitted(committed), true);
-      const original = await retained.snapshot();
-      assert.equal(Buffer.concat(original.map(value => value.raw)).toString('utf8'),
-        '[{"id":1},{"id":2}]');
-      const replayed = await sendValuesSiteRequest(tls, port,
-        `${path}/outputs/execute`, outputPlan, cid);
-      assert.equal(replayed.status, 200);
-      assert.equal(replayed.body, originalAck);
-      assert.equal(retained.receive(), originalAck);
-      assert.deepEqual(await retained.snapshot(), original);
-      await retained.reclaim();
-      await exited;
-      nativeExpectedChunks = original.length;
-      return;
-    }
-    const committed = transferControl.admitReplyJson(sent.body, transfer);
+    assert.equal(sent.body, '');
+    const retained = await nativeDestination.retainRequest(
+      planned.transfer_request_json, planned.physical_manifest_json,
+      planned.transfer_request_cid, planned.physical_manifest_cid,
+    );
+    const originalAck = retained.receive();
+    const committed = transferControl.admitReplyJson(originalAck, transfer);
     assert.equal(transferControl.recordIsDestinationCommitted(committed), true);
-    assert.equal(destinationStore!.status().holdings, 2);
-    const writes = destinationAttempts.filter(value =>
-      value.phase === 'write').length;
-    assert.ok(writes > 0);
+    const original = await retained.snapshot();
+    assert.equal(Buffer.concat(original.map(value => value.raw)).toString('utf8'),
+      '[{"id":1},{"id":2}]');
     const replayed = await sendValuesSiteRequest(tls, port,
       `${path}/outputs/execute`, outputPlan, cid);
     assert.equal(replayed.status, 200);
-    assert.equal(replayed.body, sent.body);
-    assert.equal(destinationStore!.status().holdings, 2);
-    assert.equal(destinationAttempts.filter(value =>
-      value.phase === 'write').length, writes);
-    const transferred: Buffer[][] = [];
-    const claim = await destination!.consume(planned.transfer_request_cid,
-      () => true, async (index, frame) => {
-        (transferred[index] ??= []).push(Buffer.from(frame));
-      });
-    assert.equal(claim.destinationReceiptCid.startsWith('sha256:'), true);
-    assert.equal(Buffer.concat(transferred.flat()).toString('utf8'),
-      '[{"id":1},{"id":2}]');
-    assert.equal(await destination!.release(planned.transfer_request_cid), true);
+    assert.equal(replayed.body, originalAck);
+    assert.equal(retained.receive(), originalAck);
+    assert.deepEqual(await retained.snapshot(), original);
+    await retained.reclaim();
     await exited;
-    process.stdout.write('Native Values mTLS dispatch and direct output passed.\n');
+    nativeExpectedChunks = original.length;
   } catch (error) {
     if (child.exitCode === null) child.kill('SIGTERM');
     try { await exited; } catch {}
@@ -595,15 +534,6 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
         process.stdout.write('Native Values mTLS and direct Native destination replay passed.\n');
       }
     }
-    if (destination !== undefined) {
-      try { await destination.close(); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException | null)?.code !== 'RemoteTransferCleanupPending') throw error;
-      }
-    }
-    destinationJournal?.close();
-    destinationStore?.close();
-    if (destinationStore !== undefined) await destinationStore.cleanup();
   }
 }
 
