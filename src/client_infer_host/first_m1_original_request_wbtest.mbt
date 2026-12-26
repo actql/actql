@@ -153,10 +153,14 @@ fn first_m1_original_request_check(
       request.inputs.length() == 1 &&
       request.inputs[0].0 == "text" &&
       @admitted.canonical_scalar_text(request.inputs[0].1, 100) == Some("hello") &&
-      @environment.model_task_model_selector(request.task) == "fixture-risk-model" &&
-      @environment.model_task_generation_config(request.task) is Some(generation) &&
-      generation.temperature == 0.0 && generation.top_p == 1.0 &&
-      generation.max_output_tokens == 32L && generation.seed_requested == Some(-7L)
+      @environment.model_task_model_selector(request.task) ==
+      "fixture-risk-model" &&
+      @environment.model_task_generation_config(request.task)
+      is Some(generation) &&
+      generation.temperature == 0.0 &&
+      generation.top_p == 1.0 &&
+      generation.max_output_tokens == 32L &&
+      generation.seed_requested == Some(-7L)
     let cursor = @model.start_chat_projection(
       admitted, request, 10000, 1000, 40, 100, projection_work,
     ).unwrap()

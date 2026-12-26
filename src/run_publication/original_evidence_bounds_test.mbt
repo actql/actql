@@ -18,7 +18,10 @@ test "original INFER evidence preserves exact byte node and depth envelopes" {
   let exact_bytes = infer_original_bound_fixture(
     "\"" + "a".repeat(98781) + "\"",
   )
-  assert_eq(@run_publication.run_evidence_value_json(exact_bytes).length(), 100000)
+  assert_eq(
+    @run_publication.run_evidence_value_json(exact_bytes).length(),
+    100000,
+  )
   let extra_byte = infer_original_bound_fixture("\"" + "a".repeat(98782) + "\"")
   // The closed envelope contains 23 nodes with a scalar checkpoint.
   // Replacing it with an array of N scalar children adds exactly N nodes.

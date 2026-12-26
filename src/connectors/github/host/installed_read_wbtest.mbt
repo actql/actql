@@ -99,7 +99,8 @@ test "GitHub comment publication binds its write permission and fields to the ad
     github_read_fixture_cursor(wire)
   }
   let mappings = @catalog.publish_installed_comment_mappings(
-    profile("gh-hello"), declaration,
+    profile("gh-hello"),
+    declaration,
   ).unwrap()
   assert_eq(mappings.length(), 1)
   let mapping = mappings[0]

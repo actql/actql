@@ -43,7 +43,11 @@ pub fn fixture_gcs_object_data_wire(
   }
   let page_wire = "{\"kind\":\"storage#objects\",\"items\":[" + row_wire + "]}"
   guard @gcs_catalog.admit_object_metadata_page(
-      @utf8.encode(page_wire), "bucket", "in/", 1, limits,
+      @utf8.encode(page_wire),
+      "bucket",
+      "in/",
+      1,
+      limits,
     )
     is Ok(page) &&
     @gcs_catalog.object_metadata_page_row_json(page, 0, 32768, limits)

@@ -1,5 +1,7 @@
 ///|
-fn publication_test_bytes(value : @run_publication.PublicationContract) -> Int {
+fn publication_test_bytes(
+  value : @run_publication.PublicationContract,
+) -> Int32 {
   @utf8.encode(@run_publication.publication_contract_json(value)).length()
 }
 
@@ -9,7 +11,11 @@ test "occurrence ceilings cover the issued evidence, binding and input CID list"
   let schema = "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"
   let bytes = @utf8.encode(schema).length()
   let bounds = @run_publication.result_publication_contract_byte_bounds(
-    [], bytes, 65536, 4096, 32,
+    [],
+    bytes,
+    65536,
+    4096,
+    32,
   )
   assert_eq(bounds.length(), 4)
   for i, position in [9, 10, 11, 13] {
@@ -18,7 +24,11 @@ test "occurrence ceilings cover the issued evidence, binding and input CID list"
   }
   let cid = ordering_test_cid("0")
   let two = @run_publication.result_publication_contract_byte_bounds(
-    [cid, cid], bytes, 65536, 4096, 32,
+    [cid, cid],
+    bytes,
+    65536,
+    4096,
+    32,
   )
   // Two quoted 71-byte identities and the separating comma.
   assert_eq(two[1] - bounds[1], 147)
@@ -63,8 +73,15 @@ test "ordinary publication funds the full manifest, receipt and both competing t
   assert_true(receipt < 65536)
   let observed = "2026-09-18T00:00:03.000Z"
   let loser = @run_publication.issue_publication_attempt(
-    request, originals[0], "other", ordering_test_cid("7"), None, observed,
-    65536, 4096, 32,
+    request,
+    originals[0],
+    "other",
+    ordering_test_cid("7"),
+    None,
+    observed,
+    65536,
+    4096,
+    32,
   ).unwrap()
   let mut total = 0
   for pair in [(loser, false), (originals[6], true)] {
@@ -75,7 +92,17 @@ test "ordinary publication funds the full manifest, receipt and both competing t
         break
       }
       let record = @run_publication.issue_publication_record(
-        attempt, prior, state, observed, None, None, [], false, 65536, 4096, 32,
+        attempt,
+        prior,
+        state,
+        observed,
+        None,
+        None,
+        [],
+        false,
+        65536,
+        4096,
+        32,
       ).unwrap()
       if !winner {
         let size = publication_test_bytes(record)
@@ -87,9 +114,17 @@ test "ordinary publication funds the full manifest, receipt and both competing t
     let terminal = @run_publication.issue_publication_record(
       attempt,
       prior,
-      if winner { "succeeded" } else { "cancelled" },
+      if winner {
+        "succeeded"
+      } else {
+        "cancelled"
+      },
       observed,
-      if winner { Some(originals[7]) } else { None },
+      if winner {
+        Some(originals[7])
+      } else {
+        None
+      },
       None,
       [],
       !winner,
@@ -102,7 +137,9 @@ test "ordinary publication funds the full manifest, receipt and both competing t
     total += size
   }
   assert_eq(bounds[4], bounds[5])
-  assert_true(total <= bounds[1] + bounds[2] + bounds[3] + bounds[4] + bounds[5])
+  assert_true(
+    total <= bounds[1] + bounds[2] + bounds[3] + bounds[4] + bounds[5],
+  )
 }
 
 ///|
@@ -119,7 +156,11 @@ test "a different inventory has no projection and exhausted measurement keeps th
   }
   assert_eq(
     @run_publication.ordinary_publication_frontier_byte_bounds(
-      originals[6], 1, 65536, 4096, 32,
+      originals[6],
+      1,
+      65536,
+      4096,
+      32,
     ),
     [],
   )
@@ -130,7 +171,9 @@ test "a different inventory has no projection and exhausted measurement keeps th
     [1, 1, 1, 1, 1, 1],
   )
   assert_eq(
-    @run_publication.ordinary_publication_manifest_byte_bound(request, 1, 4096, 32),
+    @run_publication.ordinary_publication_manifest_byte_bound(
+      request, 1, 4096, 32,
+    ),
     1,
   )
 }

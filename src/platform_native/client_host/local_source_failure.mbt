@@ -48,7 +48,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
     FileFilesystem =>
-      ("ACTQL_E_SOURCE_READ_UNAVAILABLE", native_local_file_filesystem_refusal())
+      (
+        "ACTQL_E_SOURCE_READ_UNAVAILABLE",
+        native_local_file_filesystem_refusal(),
+      )
     FileCapacity(refusal) => {
       let dimension = if refusal.dimension is RetentionLimit {
         "retained_bytes"

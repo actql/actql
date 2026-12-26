@@ -855,20 +855,27 @@ fn prepare_ordinary_product_test_input(
 ///|
 test "Local analytics require each admitted ceiling without losing ordinary queries" {
   let installed = @host.client_local_product_assets().environment
-  let query = expression =>
+  let query = expression => {
     "WITH t AS (SELECT 1 AS id, 3 AS v UNION ALL SELECT 2 AS id, 5 AS v) " +
-    "SELECT id, " + expression + " AS total FROM t"
+    "SELECT id, " +
+    expression +
+    " AS total FROM t"
+  }
   let rank = query("ROW_NUMBER() OVER (ORDER BY id)")
   let running = query(
     "SUM(v) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
   )
   for text in [rank, running] {
-    assert_true(prepare_ordinary_product_test_input(text, installed, local_profiles=true) is Ok(_))
+    assert_true(
+      prepare_ordinary_product_test_input(text, installed, local_profiles=true)
+      is Ok(_),
+    )
   }
-  for field in [
-    "max_analytic_input_wire_bytes", "max_analytic_output_wire_bytes",
-    "max_analytic_partition_wire_bytes", "max_analytic_frame_memberships",
-  ] {
+  for
+    field in [
+      "max_analytic_input_wire_bytes", "max_analytic_output_wire_bytes", "max_analytic_partition_wire_bytes",
+      "max_analytic_frame_memberships",
+    ] {
     let source = @json.parse(installed)
     guard source is Object(fields) &&
       fields.get("host_policy_profile") is Some(Object(policy)) &&
@@ -884,19 +891,34 @@ test "Local analytics require each admitted ceiling without losing ordinary quer
     )
     let environment = @identity.stringify_value(
       @identity.from_json(source, 100000, 100, 1000000),
-      1000000, 100000, 100,
+      1000000,
+      100000,
+      100,
     )
-    guard prepare_ordinary_product_test_input(rank, environment, local_profiles=true)
+    guard prepare_ordinary_product_test_input(
+        rank,
+        environment,
+        local_profiles=true,
+      )
       is Err(Preparation(Check(diagnostic))) else {
       fail("expected a checker refusal for " + field)
     }
-    assert_true(@checked.diagnostic_category(diagnostic) is InvalidConfiguration)
+    assert_true(
+      @checked.diagnostic_category(diagnostic) is InvalidConfiguration,
+    )
     guard @checked.diagnostic_cause(diagnostic)
       is Closure(Operations(Index(MissingAnalyticCeiling(_, actual)))) else {
       fail("expected a missing analytic ceiling for " + field)
     }
     assert_eq(actual, field)
-    assert_true(prepare_ordinary_product_test_input("SELECT 9 AS healthy", environment, local_profiles=true) is Ok(_))
+    assert_true(
+      prepare_ordinary_product_test_input(
+        "SELECT 9 AS healthy",
+        environment,
+        local_profiles=true,
+      )
+      is Ok(_),
+    )
   }
 }
 
