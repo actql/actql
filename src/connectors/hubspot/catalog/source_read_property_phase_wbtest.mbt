@@ -15,10 +15,10 @@ fn source_property_recheck_capacity_with_geometry(
   bytes : Int32,
   geometry : @source.JsonSourceGeometry?,
 ) -> @execution.ExecutionCapacity? {
-  property_observation_construction_capacity(
+  @installed_effect.option_observation_capacity(
     bytes,
     limits.max_name_units,
-    limits,
+    limits.catalog_limits(),
     geometry,
   )
 }
@@ -88,7 +88,7 @@ test "HubSpot property recheck bounds sequential key scratch before native metad
     true,
   ).unwrap()
   let projection = @execution.preparation_collection_units(
-    property_projection_construction_extent(n, metadata.max_properties).unwrap(),
+    @installed_effect.option_catalog_projection(n, metadata.max_properties).unwrap(),
   )
   assert_true(
     retained >= @execution.preparation_representation_cost(parsed).unwrap(),

@@ -19,6 +19,8 @@ pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_
 
 pub fn batch_record_request_capacity(@source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, name_bytes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn borrowed_index_capacity(Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn conditional_path_capacity(Int32) -> @execution_relation.ExecutionCapacity?
@@ -58,6 +60,20 @@ pub fn installed_opaque_row_effect_footprint(String, String, String, String, Str
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
 
 pub fn marked_batch_capacity(@execution_relation.ExecutionCapacity, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn numeric_identity_capacity(Int32, Int32, Int32, Int32, Int32, Int32, retain_identity~ : Bool) -> @execution_relation.ExecutionCapacity?
+
+pub fn option_catalog_projection(Int32, Int32, object_fields? : Int32) -> @decode_shape.CollectionConstructionExtent?
+
+pub fn option_catalog_retained(Int32, Int32, CatalogLimits, object_bound? : Int32) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn option_observation_capacity(Int32, Int32, CatalogLimits, @source_value.JsonSourceGeometry?) -> @execution_relation.ExecutionCapacity?
+
+pub fn option_recheck_capacity(Int32, Int32, CatalogLimits, @source_value.JsonSourceGeometry?) -> @execution_relation.ExecutionCapacity?
+
+pub fn option_schema_capacity(Int32, Int32, Int32, CatalogLimits, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn option_schema_peak(Int32, Int32, Int32, CatalogLimits, Int32, Int32, Int32, Int32, Int32) -> (@execution_relation.ExecutionCapacity, Int32)?
 
 pub fn path_record_request_capacity(@source_value.ParseLimits, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -103,11 +119,23 @@ pub fn project_preparation_capacity(@execution_relation.ExecutionCapacity, @exec
 
 pub fn record_reply_storage(InstalledRecordReply, Int32, Int32, Int32, @source_value.ParseLimits) -> @execution_relation.PreparationStorage?
 
+pub fn retired_reader_capacity() -> @execution_relation.ExecutionCapacity?
+
+pub fn selected_fields_mapping_capacity(Int32, Int32, Int64, Int32, @source_value.ParseLimits) -> @execution_relation.ExecutionCapacity?
+
 pub fn status_reply_capacity(Int32) -> @execution_relation.ExecutionCapacity?
 
 // Errors
 
 // Types and methods
+pub(all) struct CatalogLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_units : Int32
+}
+
 pub(all) enum InstalledBindingShape {
   OperationFamilies(kinds~ : Int32)
   OrderedFields(fields~ : Int32, input_units~ : Int32, retained_units~ : Int32, key_lookups~ : Int32)

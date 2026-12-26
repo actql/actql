@@ -114,8 +114,16 @@ test "Observed object projection preserves malformed prefixes options and comple
   }
   // ObjectView Map width is independent of its number of object wrappers.
   // Unknown scalar keys remain funded even when there are few objects.
-  let narrow = property_projection_construction_extent(2, 1, object_fields=4).unwrap()
-  let wide = property_projection_construction_extent(2, 1, object_fields=1000).unwrap()
+  let narrow = @installed_effect.option_catalog_projection(
+    2,
+    1,
+    object_fields=4,
+  ).unwrap()
+  let wide = @installed_effect.option_catalog_projection(
+    2,
+    1,
+    object_fields=1000,
+  ).unwrap()
   assert_true(
     @execution.preparation_representation_cost(
       @execution.preparation_collection_units(wide),
@@ -170,11 +178,15 @@ test "Observed Catalog retention bounds returned objects and keeps complete sour
   }
   // Current diagnostic exposes only sizing scalars; no retained provider body
   // or business state is used. Full text and all other quantities are unchanged.
-  let full = property_catalog_retained_units(361489, 9, limits).unwrap()
-  let selected = property_catalog_retained_units(
+  let full = @installed_effect.option_catalog_retained(
     361489,
     9,
-    limits,
+    limits.catalog_limits(),
+  ).unwrap()
+  let selected = @installed_effect.option_catalog_retained(
+    361489,
+    9,
+    limits.catalog_limits(),
     object_bound=3031,
   ).unwrap()
   assert_eq(selected.owned_utf16_units, full.owned_utf16_units)
@@ -189,10 +201,10 @@ test "Observed Catalog retention bounds returned objects and keeps complete sour
     body, "/properties", "companies", limits,
   )
   let geometry = property_response_source_geometry(source).unwrap()
-  let units = property_catalog_retained_units(
+  let units = @installed_effect.option_catalog_retained(
     body.length(),
     9,
-    limits,
+    limits.catalog_limits(),
     object_bound=geometry.objects,
   ).unwrap()
   let output = consume_property_response_source(source, "/properties", body).unwrap()

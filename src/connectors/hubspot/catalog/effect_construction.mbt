@@ -8,22 +8,7 @@
 pub fn effect_catalog_recheck_construction_capacity(
   max_properties : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if max_properties < 1 {
-    return None
-  }
-  guard @shape.map_construction_extent(1L, max_properties.to_int64())
-    is Some(workspace) else {
-    return None
-  }
-  @execution.preparation_storage_capacity({
-    retained: @execution.empty_preparation_units(),
-    workspace: {
-      ..@execution.empty_preparation_units(),
-      record_headers: workspace.record_headers,
-      reference_slots: workspace.reference_slots,
-      scalar_words: workspace.scalar_words,
-    },
-  })
+  @installed_effect.borrowed_index_capacity(max_properties)
 }
 
 ///|
@@ -215,24 +200,15 @@ pub fn effect_account_construction_capacity(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard account_initialization_construction_capacity(
-      body_bytes, 0, portal_units, max_bytes, max_nodes, max_depth,
-    )
-    is Some(peak) &&
-    @execution.preparation_layout_units(
-      [Records(1L, headers=4L, references=8L, words=2L)],
-      [OwnedText(portal_units.to_int64(), copies=1L), OwnedText(64L, copies=1L)],
-    )
-    is Some(account) &&
-    @execution.preparation_retained_capacity([account]) is Some(retained) &&
-    @execution.add_execution_capacity(
-      retained,
-      @execution.project_preparation_capacity(peak, PeakAsWorkspace),
-    )
-    is Some(result) else {
-    return None
-  }
-  Some(result)
+  @installed_effect.numeric_identity_capacity(
+    body_bytes,
+    0,
+    portal_units,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    retain_identity=true,
+  )
 }
 
 ///|
@@ -245,7 +221,12 @@ pub fn effect_metadata_construction_capacity(
   object_units : Int32,
   limits : PropertyLimits,
 ) -> @execution.ExecutionCapacity? {
-  effect_metadata_capacity_with_geometry(body_bytes, object_units, limits, None)
+  @installed_effect.option_recheck_capacity(
+    body_bytes,
+    object_units,
+    limits.catalog_limits(),
+    None,
+  )
 }
 
 ///|
@@ -260,59 +241,12 @@ pub fn effect_metadata_observed_construction_capacity(
   guard property_response_geometry_data(data, body_bytes) is Some(geometry) else {
     return None
   }
-  effect_metadata_capacity_with_geometry(
-    body_bytes, object_units, limits, geometry,
+  @installed_effect.option_recheck_capacity(
+    body_bytes,
+    object_units,
+    limits.catalog_limits(),
+    geometry,
   )
-}
-
-///|
-fn effect_metadata_capacity_with_geometry(
-  body_bytes : Int32,
-  object_units : Int32,
-  limits : PropertyLimits,
-  geometry : @source.JsonSourceGeometry?,
-) -> @execution.ExecutionCapacity? {
-  guard property_observation_construction_capacity(
-      body_bytes, object_units, limits, geometry,
-    )
-    is Some(peak) &&
-    property_catalog_retained_units(
-      body_bytes,
-      object_units,
-      limits,
-      object_bound?=geometry.map(g => g.objects),
-    )
-    is Some(output) &&
-    @execution.preparation_retained_capacity([output]) is Some(catalog) &&
-    property_response_staging_capacity() is Some(staging) &&
-    @execution.json_source_preflight_capacity(limits.max_bytes)
-    is Some(preflight) &&
-    effect_metadata_disposed_construction_capacity() is Some(host) &&
-    @execution.add_execution_capacity(staging, host) is Some(staging) else {
-    return None
-  }
-  // The initial byte-zero extent prepays the bounded text/preflight before
-  // actual response sizing. That SAME cursor's grammar/projection follows;
-  // the two workspace alternatives do not overlap. All failed prefixes stay
-  // on this original token and its completed projection alone returns scratch.
-  // During projection the Catalog borrows value Strings from the SAME
-  // parsed/admitted tree (decode.text returns Text(value) directly). The
-  // parser quote already owns that full text envelope. Catalog headers,
-  // references, final digest and the separately decoded input String remain
-  // coheld, but those borrowed values are not another body-sized copy.
-  // Keep the complete eventual Catalog retention above and Source Reader's
-  // independent failed-prefix envelope unchanged; refine only this Effect
-  // constructor's simultaneous execution peak, using the shared unit owner.
-  guard @execution.preparation_borrowed_text_capacity(
-      catalog,
-      preflight,
-      peak,
-      body_bytes.to_int64(),
-    )
-    is Some(complete) else {
-    return None
-  }
-  @execution.add_execution_capacity(complete, staging)
 }
 
 ///|
@@ -320,14 +254,5 @@ fn effect_metadata_capacity_with_geometry(
 /// still borrow the small project/prepare/retire closures until they return.
 /// Preserve those carriers; only Catalog/parser/staging material is disposed.
 pub fn effect_metadata_disposed_construction_capacity() -> @execution.ExecutionCapacity? {
-  @execution.preparation_workspace_capacity(
-    {
-      record_headers: 8L,
-      reference_slots: 32L,
-      scalar_words: 4L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-    [],
-  )
+  @installed_effect.retired_reader_capacity()
 }

@@ -110,8 +110,16 @@ test "HubSpot metadata quotes only native Property role while Account keeps its 
     max_properties: 100,
     max_name_units: 256,
   }
-  let (old, _) = object_initialization_peak_capacity(
-    512, 0, 9, property_limits, 100, 256, 8192, 2000, 24,
+  let (old, _) = @installed_effect.option_schema_peak(
+    512,
+    0,
+    9,
+    property_limits.catalog_limits(),
+    100,
+    256,
+    8192,
+    2000,
+    24,
   ).unwrap()
   let selected = effect_metadata_construction_capacity(512, 9, property_limits).unwrap()
   assert_true(

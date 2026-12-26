@@ -51,10 +51,10 @@ test "Effect shared Catalog text retains full output and real same-token one-sho
     property_response_source_geometry_data(staged),
   ).unwrap()
   let full_output = @execution.preparation_representation_cost(
-    property_catalog_retained_units(
+    @installed_effect.option_catalog_retained(
       body.length(),
       9,
-      limits,
+      limits.catalog_limits(),
       object_bound=geometry.objects,
     ).unwrap(),
   ).unwrap()

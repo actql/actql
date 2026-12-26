@@ -10,4 +10,5 @@ import {
   "actql/actql/execution_relation" @execution,
   "actql/actql/run_publication" @publication,
   "actql/actql/value_contract" @contract,
+  "actql/actql/decode_shape" @shape,
 }

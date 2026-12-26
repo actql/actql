@@ -3,6 +3,7 @@
 // text while an indexed document owns its tree and admission index.
 priv enum CodecRead {
   Indexed(Int32, Int32, Int32)
+  Normalized(Int32, Int32, Int32)
   Literal(Int32, Int32, Int32)
   Preserving(Int32, Int32, Int32)
 }
@@ -29,6 +30,10 @@ fn codec_workspace(
       Indexed(bytes, nodes, depth) =>
         @execution.preparation_indexed_json_parse_units(
           bytes, nodes, depth, false,
+        )
+      Normalized(bytes, nodes, depth) =>
+        @execution.preparation_indexed_json_parse_units(
+          bytes, nodes, depth, true,
         )
       Literal(bytes, nodes, depth) =>
         @execution.preparation_json_input_units(
@@ -108,5 +113,40 @@ fn codec_object_fields(
       Instances(1L, emitter, copies=1L),
     ],
     [OwnedText(object.scratch_utf16_units, copies=1L)],
+  )
+}
+
+///|
+// An atomic codec may have to hold its entire working set for a caller
+// which has no earlier cut at which to release its upper bound.
+fn codec_peak(
+  receive~ : Array[CodecRead] = [],
+  transform~ : Array[@execution.PreparationRepresentationUnits] = [],
+  write~ : Array[CodecWrite] = [],
+) -> @execution.ExecutionCapacity? {
+  guard codec_workspace(receive~, transform~, write~) is Some(peak) else {
+    return None
+  }
+  @execution.preparation_retained_capacity([peak])
+}
+
+///|
+/// A borrowed catalog needs one independent lookup table for comparison.
+/// The caller owns the original names and values through the check.
+pub fn borrowed_index_capacity(
+  entries : Int32,
+) -> @execution.ExecutionCapacity? {
+  if entries < 1 {
+    return None
+  }
+  guard @execution.preparation_layout_units(
+      [Maps(1L, maps=1L, entries=entries.to_int64())],
+      [],
+    )
+    is Some(index) else {
+    return None
+  }
+  codec_storage(@execution.empty_preparation_units(), transform=[index]).bind(
+    @execution.preparation_storage_capacity,
   )
 }
