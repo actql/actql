@@ -221,6 +221,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     limits,
   }
   let at = "2026-09-18T00:30:00.000Z"
+  let records : Array[String] = []
   let refused = Ref(false)
   let lose_attempt_return = Ref(mode is LoseTerminalReturn)
   fn journal_for(
@@ -339,6 +340,21 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
         }
         guard store.apply_result_write(plan) else {
           return Conflict(SavedResultOriginalMismatch)
+        }
+        for change in plan.mutations {
+          if change.target.namespace_name ==
+            @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE {
+            let row = store.rows.get(change.target).unwrap()
+            let wire = @utf8.decode(row.body) catch {
+              _ => abort("Invalid committed delivery record")
+            }
+            let record = @publication.admit_publication_contract(
+              "delivery_record", wire, 65536, 4096, 32,
+            ).unwrap()
+            records.push(
+              @publication.project_delivery_record(record).unwrap().state,
+            )
+          }
         }
         if (start && mode is LoseStart) ||
           (!start && mode is (LoseTerminal | LoseTerminalReturn)) {
@@ -620,6 +636,7 @@ async fn workers_saved_result(mode : WorkersResultCase) -> String {
     Map::from_array([
       ("reply", Json::string(reply)),
       ("record", record),
+      ("records", Json::array(records.map(Json::string))),
       ("usage", usage),
       ("output", Json::string(output.join(""))),
       ("trace", Json::array(store.trace.map(Json::string))),
