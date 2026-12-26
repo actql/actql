@@ -10,9 +10,7 @@ import type {AddressInfo} from 'node:net';
 import type {TLSSocket} from 'node:tls';
 import type {OutgoingHttpHeaders} from 'node:http';
 import test, {type TestContext} from 'node:test';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import {
   bindDirectTransferHttps,
@@ -23,7 +21,7 @@ import {createRemoteStandardDirectExecution} from
   './remote-standard-direct-execution.mjs';
 import {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';
 
-const control = runtimeCore(moon).remoteTransferControl;
+const control = remoteSiteFixtureControl.remoteTransferControl;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const digest = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 

@@ -4,17 +4,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
-import type {remoteTransferControl} from '../host-common/remote-transfer-control.mjs';
 import {openSqliteTransferStoreJournal} from
   './sqlite-transfer-store-journal.mjs';
+import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
-
-const control = (runtimeCore(moon) as {remoteTransferControl: ReturnType<typeof remoteTransferControl>})
-  .remoteTransferControl;
+const control = remoteSiteFixtureControl.remoteTransferControl;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
 function request(attempt = 'transfer-a') {
