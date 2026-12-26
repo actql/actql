@@ -1,3 +1,4 @@
+import {credentialTokenFits} from '@actql/client-wire';
 import {Client, buildConnector} from 'undici';
 import type {Dispatcher} from 'undici';
 import {lookup as platformLookup} from 'node:dns';
@@ -248,7 +249,7 @@ function snapshotRegisteredCredential(value: unknown, endpoint: string, protocol
       ['connection', 'content-length', 'expect', 'host', 'proxy-authorization', 'proxy-connection',
         'te', 'trailer', 'transfer-encoding', 'upgrade'].includes(header) ||
       typeof prefix !== 'string' || prefix !== '' && !/^[A-Za-z][A-Za-z0-9_-]{0,15} $/u.test(prefix) ||
-      typeof placeholder !== 'string' || !/^[\x21-\x7e]{1,64}$/u.test(placeholder) ||
+      typeof placeholder !== 'string' || !credentialTokenFits(placeholder, 64) ||
       !positive(maxBytes) || maxBytes > 4096) throw issue('RegisteredSdkCredentialUnavailable');
   return Object.freeze({reference, header, prefix, marker: prefix + placeholder, maxBytes,
     missing: 'ModelProjectCredentialUnavailable', unavailable: 'ModelProjectCredentialPreparationUnavailable'});
@@ -520,10 +521,9 @@ function prepareOriginalUndiciTransport(original: OriginalTransportSelection, in
     // The SDK has already supplied the exact placeholder in its selected
     // header. The suspended SDK never sees the value read for this Call.
     const key = process.env[credential!.reference];
-    if (typeof key !== 'string' || key.length === 0 || key.length > credential!.maxBytes ||
+    if (typeof key !== 'string' || !credentialTokenFits(key, credential!.maxBytes) ||
         credentialHeader.headerBytes - credential!.marker.length + credential!.prefix.length + key.length >
-          credentialHeader.maxHeaderBytes ||
-        !/^[\x21-\x7e]+$/u.test(key)) {
+          credentialHeader.maxHeaderBytes) {
       throw issue(credential!.missing);
     }
     headers[credentialHeader.index] = credential!.prefix + key;

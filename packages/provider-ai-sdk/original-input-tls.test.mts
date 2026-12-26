@@ -173,7 +173,7 @@ async function registeredCredentialWitness() {
       assert.ok(address && typeof address !== 'string');
       const endpoint = 'https://127.0.0.1:' + address.port + path;
       const registeredCredential = {endpoint, reference: 'ACTQL_TEST_REGISTERED_MODEL_KEY',
-        header, prefix, placeholder: 'unbound-test-marker', maxBytes: 32};
+        header, prefix, placeholder: 'unbound-test-marker', maxBytes: 'fixture-key'.length};
       assert.throws(() => createOriginalUndiciFetch({...factory, endpoint: endpoint + '/foreign', registeredCredential}),
         {code: 'RegisteredSdkCredentialUnavailable'});
       assert.throws(() => createOriginalUndiciFetch({...factory, endpoint,
@@ -196,6 +196,19 @@ async function registeredCredentialWitness() {
         assert.equal(requests.length, requestCount);
       } finally {
         assert.equal(await call.cleanup(), true);
+      }
+      for (const key of ['fixture key', 'fixture雪', 'key\n', 'fixture-key!']) {
+        const refused = prepareOriginalUndiciFetch(fetch, endpoint, init, responseLimits);
+        assert.ok(refused?.bindCredential);
+        try {
+          process.env.ACTQL_TEST_REGISTERED_MODEL_KEY = key;
+          assert.throws(() => refused.bindCredential!(), {code: 'ModelProjectCredentialUnavailable'});
+          assert.throws(() => refused.invoke(), {code: 'ModelProjectCredentialPreparationUnavailable'});
+          assert.equal(requests.length, requestCount);
+        } finally {
+          delete process.env.ACTQL_TEST_REGISTERED_MODEL_KEY;
+          assert.equal(await refused.cleanup(), true);
+        }
       }
       const admitted = prepareOriginalUndiciFetch(fetch, endpoint, init, responseLimits);
       assert.ok(admitted?.bindCredential);

@@ -3,6 +3,8 @@ import {createHash} from 'node:crypto';
 import {mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {registeredExternalPackageImages} from '../../../scripts/initial-control-package-images.mjs';
 
 type ImageFact = Readonly<{path: string; bytes: number; sha256: string}>;
 type Dependency = Readonly<{name: string; package?: number; local?: boolean}>;
@@ -16,13 +18,18 @@ const fact = (path: string, bytes: Uint8Array): ImageFact => ({path, bytes: byte
 
 export function admitFixtureUndici({directory, root}: Readonly<{directory: string; root: string}>,
   {preserveExports = false}: {preserveExports?: boolean} = {}) {
-  const packagePath = createRequire(import.meta.url).resolve('undici/package.json');
+  const require = createRequire(import.meta.url);
+  const packagePath = require.resolve('undici/package.json');
   const original = dirname(packagePath), packageBytes = readFileSync(packagePath);
+  const wireName = '@actql/client-wire', wireRoot = dirname(require.resolve(wireName));
+  const wirePackages = registeredExternalPackageImages(fileURLToPath(new URL('../../../', import.meta.url)), wireName);
+  assert.equal(wirePackages.length, 1);
+  const [wire] = wirePackages;
   const {version} = JSON.parse(packageBytes.toString('utf8')) as {version: string};
   assert.equal(version, '7.30.0');
   const localManifestPath = join(root, 'package.json');
   const manifest = JSON.parse(readFileSync(localManifestPath, 'utf8'));
-  manifest.dependencies = {undici: version};
+  manifest.dependencies = {undici: version, [wireName]: wire.version};
   const transportPath = 'adapters/host-node/original-model-http-transport.mjs';
   manifest.exports = {'.': './index.mjs', ...(preserveExports ? manifest.exports : {}),
     './_internal/model-http-transport': './' + transportPath};
@@ -31,6 +38,7 @@ export function admitFixtureUndici({directory, root}: Readonly<{directory: strin
   mkdirSync(join(directory, 'node_modules'), {recursive: true});
   symlinkSync(original, join(directory, 'node_modules/undici'));
   mkdirSync(join(directory, 'node_modules/@actql'), {recursive: true});
+  symlinkSync(wireRoot, join(directory, 'node_modules', wireName));
   const local = join(directory, 'node_modules/@actql/local-node');
   if (root !== local) symlinkSync(root, local);
   const transportImages = [transportPath, 'adapters/host-common/model-response-reader.mjs'].map(path => {
@@ -49,7 +57,8 @@ export function admitFixtureUndici({directory, root}: Readonly<{directory: strin
     data.images = data.images.map(image => image.path === 'package.json' ? fact('package.json', localBytes) : image);
     data.images.push(...transportImages);
     const index = data.packages.push({name: 'undici', version, images: [...images], dependencies: []}) - 1;
-    data.dependencies.push({name: 'undici', package: index});
+    const wireIndex = data.packages.push(wire) - 1;
+    data.dependencies.push({name: 'undici', package: index}, {name: wireName, package: wireIndex});
     return index;
   }
   return {original, version, include};
