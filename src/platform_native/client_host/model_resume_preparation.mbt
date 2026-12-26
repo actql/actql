@@ -926,9 +926,38 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_recovery_approval_in_origina
         .adopted_operator_environment_in_original_read()
         .map_err(issue => ModelAuthorizationAdoption(issue))
         .bind(environment => {
-          self.source_free_model_approval_in_original_read(
-            settings, authorization, environment,
-          )
+          let selected = match
+            self.project_source_selection_in_original_read() {
+            Ok(value) => value
+            Err(issue) => return Err(ModelAuthorizationAdoption(issue))
+          }
+          let check = match selected {
+            Some(selection) =>
+              self
+              .prepare_selected_project_file_check(
+                selection,
+                environment,
+                settings.principal,
+              )
+              .map(project => project.map(value => value.0))
+            None =>
+              self
+              .prepare_project_listing_check(
+                environment,
+                settings.principal,
+                None,
+              )
+              .map(project => project.map(value => value.check.environment))
+          }
+          check
+          .map_err(_ => ModelAuthorizationBindingUnavailable)
+          .bind(project => {
+            self.source_free_model_approval_in_original_read(
+              settings,
+              authorization,
+              project.unwrap_or(environment),
+            )
+          })
         })
     }
     self

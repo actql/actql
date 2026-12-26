@@ -103,9 +103,10 @@ priv struct NativeLocalProjectListingCatalog {
 }
 
 ///|
-priv struct NativeLocalProjectListings {
+priv struct NativeLocalProjectListingCheck {
   check : @host.ClientProjectLocalFileCheck
-  site : NativeLocalSiteSources
+  catalogs : Array[NativeLocalProjectListingCatalog]
+  current : () -> Bool
 }
 
 ///|
@@ -190,15 +191,23 @@ fn NativeLocalJournalCapture::read_project_connections_in_original_read(
 }
 
 ///|
-fn NativeLocalJournalCapture::prepare_project_listings(
+// The approval binding uses the same visible Catalog as initial admission.
+// Construct the physical Site only for the original Source execution.
+fn NativeLocalJournalCapture::prepare_project_listing_check(
   journal : Self,
-  original : NativeLocalProjectFiles,
   environment : @checked.CheckEnvironment,
   principal : String,
-  scope : String,
-  visible : (String, String) -> Bool,
-  physical_workspace~ : Int64 = 0L,
-) -> Result[NativeLocalProjectListings?, NativeLocalFilePreparationIssue] {
+  visibility : ((String, String) -> Bool)?,
+) -> Result[NativeLocalProjectListingCheck?, NativeLocalFilePreparationIssue] {
+  let visible = visibility.unwrap_or((connection, resource) => {
+    journal.authorize_in_original_read({
+      principal,
+      connection,
+      resource,
+      operation: "read",
+    })
+    is Ok(@authorization.Allow(_))
+  })
   let fund_metadata = (units, retain_output) => {
     journal.fund_project_read_construction(units, retain_output)
   }
@@ -239,24 +248,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     },
   )
   .map_err(_ => Environment)
-  .bind(check => {
-    let primitives = if journal.opening is JournalAcquired(host) {
-      host.session.root_primitives
-    } else {
-      None
-    }
-    native_project_listing_sources(
-      original,
-      catalogs,
-      journal,
-      scope,
-      current,
-      physical_workspace,
-      primitives~,
-    )
-    .map_err(_ => Environment)
-    .map(site => Some({ check, site, }))
-  })
+  .map(check => Some({ check, catalogs, current, }))
 }
 
 ///|
@@ -893,32 +885,24 @@ pub fn NativeLocalFileRun::prepare_project_directory(
       Some((check.environment, check.prepared, check.publication))
     })
   }
-  let visible = visibility.unwrap_or((connection, resource) => {
-    journal.authorize_in_original_read({
-      principal,
-      connection,
-      resource,
-      operation: "read",
-    })
-    is Ok(@authorization.Allow(_))
-  })
   journal
-  .prepare_project_listings(
-    open_directory,
-    environment,
-    principal,
-    scope,
-    visible,
-    physical_workspace~,
-  )
-  .map(result => {
-    result.map(prepared => {
-      self.project_site = Some(prepared.site)
-      (
-        prepared.check.environment,
-        prepared.check.prepared,
-        prepared.check.publication,
-      )
+  .prepare_project_listing_check(environment, principal, visibility)
+  .bind(prepared => {
+    guard prepared is Some(project) else { return Ok(None) }
+    native_project_listing_sources(
+      open_directory,
+      project.catalogs,
+      journal,
+      scope,
+      project.current,
+      physical_workspace,
+      primitives=host.session.root_primitives,
+    )
+    .map_err(_ => Environment)
+    .map(site => {
+      self.project_site = Some(site)
+      let check = project.check
+      Some((check.environment, check.prepared, check.publication))
     })
   })
 }
