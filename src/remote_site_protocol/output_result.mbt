@@ -1,4 +1,7 @@
 ///|
+let output_result_version = "actql-remote-output-result/0.1"
+
+///|
 /// Canonical physical result of one retained-output operation. This record is
 /// a Site observation, not publication commit authority and not permission to
 /// release the source output.
@@ -110,7 +113,7 @@ fn emit_remote_output_result(
     @encode.key(writer, "transfer_request_cid")
     @encode.string_value(writer, transfer_request_cid)
     @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-remote-output-result/0.1")
+    @encode.string_value(writer, output_result_version)
     @encode.end_object(writer)
   } catch {
     _ => return Err(InvalidDispatch)
@@ -200,7 +203,7 @@ pub fn admit_remote_output_result_json(
       "dispatch_request_cid", "intent_cid", "payload_physical_digest", "payload_request_cid",
       "transfer_reply_json", "transfer_request_cid", "version",
     ])
-    if evidence_text(object, "version") != "actql-remote-output-result/0.1" ||
+    if evidence_text(object, "version") != output_result_version ||
       evidence_text(object, "dispatch_request_cid") !=
       dispatch_request_identity(output.request) ||
       evidence_text(object, "intent_cid") !=

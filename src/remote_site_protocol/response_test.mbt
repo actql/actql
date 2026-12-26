@@ -81,6 +81,59 @@ test "remote dispatch status encoder round trips an evidence-free record" {
   assert_false(
     @remote_site_protocol.remote_dispatch_response_is_acceptance(response),
   )
+  let candidates : Array[
+    (
+      Int32,
+      @remote_site_protocol.GatewayOperation,
+      @remote_site_protocol.DispatchRequest,
+    ),
+  ] = [
+    (0, SendDispatch(true), request),
+    (1, ReleaseDispatch, request),
+    (2, QueryDispatch, request),
+  ]
+  assert_true(
+    @remote_site_protocol.correlate_gateway_reply(body, candidates)
+    is Observe(1, ReleaseDispatch, _),
+  )
+  assert_true(
+    @remote_site_protocol.correlate_gateway_reply(
+      @remote_site_protocol.remote_dispatch_reply_json(record).unwrap(),
+      candidates,
+    )
+    is Observe(0, SendDispatch(true), _),
+  )
+  assert_true(
+    @remote_site_protocol.correlate_gateway_reply(
+      @remote_site_protocol.remote_poll_not_seen_json(request).unwrap(),
+      candidates,
+    )
+    is NotSeen(2),
+  )
+  assert_true(
+    @remote_site_protocol.gateway_delivery(SendDispatch(false), accepted, None)
+    is AwaitExecution,
+  )
+  assert_true(
+    @remote_site_protocol.gateway_delivery(SendDispatch(true), response, None)
+    is CompleteDelivery,
+  )
+  assert_true(
+    @remote_site_protocol.gateway_delivery(
+      ReleaseDispatch,
+      response,
+      Some(_ => false),
+    )
+    is RetainDelivery,
+  )
+  assert_true(
+    @remote_site_protocol.gateway_delivery(
+      CancelDispatch,
+      response,
+      Some(op => op is CancelDispatch),
+    )
+    is CompleteDelivery,
+  )
 }
 
 ///|
@@ -259,5 +312,22 @@ test "remote response rejects foreign identity and partial evidence" {
       StatusReply,
     )
     is Err(InvalidDispatch),
+  )
+}
+
+///|
+test "gateway replay only acknowledges an output with its report ACK" {
+  let output = "actql-remote-output-result/0.1"
+  assert_true(
+    @remote_site_protocol.gateway_replay_ack(output, false) is MissingOutputAck,
+  )
+  assert_true(
+    @remote_site_protocol.gateway_replay_ack(output, true) is SendOutputAck,
+  )
+  assert_true(
+    @remote_site_protocol.gateway_replay_ack(
+      "actql-remote-dispatch-response/0.1", false,
+    )
+    is ConfirmObservation,
   )
 }

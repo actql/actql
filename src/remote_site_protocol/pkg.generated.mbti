@@ -236,6 +236,8 @@ pub fn coordinator_output_transition_projection(CoordinatorOutputTransition) -> 
 
 pub fn coordinator_redelivery_eligible(CoordinatorDispatchIntentRecord, DispatchRequest, String, String, String, Int32, Bool, Bool) -> Result[Bool, DispatchIssue]
 
+pub fn correlate_gateway_reply(String, Array[(Int32, GatewayOperation, DispatchRequest)]) -> GatewayReply
+
 pub fn create_coordinator_dispatch_journal(String) -> Result[CoordinatorDispatchJournal, DispatchIssue]
 
 pub fn create_remote_runtime_custody() -> RemoteRuntimeCustody
@@ -359,6 +361,10 @@ pub fn force_loss_journal_key(ForceLossTransition) -> Array[String]
 pub fn force_loss_projection(ForceLossTransition) -> Array[String]
 
 pub fn force_loss_transition(ForceLossTransition) -> DispatchTransition
+
+pub fn gateway_delivery(GatewayOperation, RemoteDispatchResponse, ((GatewayOperation) -> Bool)?) -> GatewayDelivery
+
+pub fn gateway_replay_ack(String, Bool) -> GatewayReplayAck
 
 pub fn issue_remote_execution_evidence(RemoteEvidenceIssuer, DispatchRecord, String) -> Result[RemoteExecutionEvidence, DispatchIssue]
 
@@ -1024,6 +1030,31 @@ pub fn DurableCoordinatorOutputRecord::same_plan(Self, Self) -> Bool
 type DurableDispatchRecord
 
 type ForceLossTransition
+
+pub(all) enum GatewayDelivery {
+  AwaitExecution
+  RetainDelivery
+  CompleteDelivery
+}
+
+pub(all) enum GatewayOperation {
+  SendDispatch(Bool)
+  QueryDispatch
+  CancelDispatch
+  ReleaseDispatch
+}
+
+pub(all) enum GatewayReplayAck {
+  SendOutputAck
+  MissingOutputAck
+  ConfirmObservation
+}
+
+pub(all) enum GatewayReply {
+  Unmatched
+  NotSeen(Int32)
+  Observe(Int32, GatewayOperation, RemoteDispatchResponse)
+}
 
 pub(all) enum RemoteBundleCustodyObservationReply {
   Accepted

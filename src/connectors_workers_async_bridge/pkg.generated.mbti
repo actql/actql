@@ -743,13 +743,9 @@ pub fn strategy_remote_admission_json(@remote_site_protocol.DispatchAdmission) -
 
 pub fn strategy_remote_admission_prepare(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchAdmission raise NodeHostFailure
 
-pub fn strategy_remote_budget_admit(Int64, Int64, String) -> @remote_site_protocol.RemoteDispatchBudget raise NodeHostFailure
-
 pub fn strategy_remote_budget_capacity(@remote_site_protocol.RemoteDispatchBudget) -> (Int64, Int64)
 
 pub fn strategy_remote_budget_identity(@remote_site_protocol.RemoteDispatchBudget) -> String
-
-pub fn strategy_remote_budget_json(@remote_site_protocol.RemoteDispatchBudget) -> String raise NodeHostFailure
 
 pub fn strategy_remote_budget_prepare(Int64, Int64) -> @remote_site_protocol.RemoteDispatchBudget raise NodeHostFailure
 
@@ -1079,11 +1075,7 @@ pub fn strategy_remote_dispatch_response_admit_json(String, @remote_site_protoco
 
 pub fn strategy_remote_dispatch_response_can_retire_cancellation_delivery(@remote_site_protocol.RemoteDispatchResponse) -> Bool
 
-pub fn strategy_remote_dispatch_response_can_retire_release_delivery(@remote_site_protocol.RemoteDispatchResponse) -> Bool
-
 pub fn strategy_remote_dispatch_response_evidence(@remote_site_protocol.RemoteDispatchResponse) -> @remote_site_protocol.RemoteExecutionEvidence?
-
-pub fn strategy_remote_dispatch_response_is_acceptance(@remote_site_protocol.RemoteDispatchResponse) -> Bool
 
 pub fn strategy_remote_dispatch_response_measurement(@remote_site_protocol.RemoteDispatchResponse) -> @remote_site_protocol.RemoteManagedOutputMeasurement?
 
@@ -1109,19 +1101,11 @@ pub fn strategy_remote_durable_record_restore(@remote_site_protocol.SiteDispatch
 
 pub fn strategy_remote_durable_record_revision(@remote_site_protocol.DurableDispatchRecord) -> Int32
 
-pub fn strategy_remote_execution_capability_scope(@remote_site_protocol.RemoteExecutionCapability) -> Array[String]
-
-pub fn strategy_remote_execution_capability_scope__js(@remote_site_protocol.RemoteExecutionCapability) -> FixedArray[String]
-
-pub fn strategy_remote_execution_evidence_admit(String, String, String, String, String, String, String, String, String, String, Int32, String, String, String) -> @remote_site_protocol.RemoteExecutionEvidence raise NodeHostFailure
-
 pub fn strategy_remote_execution_evidence_admit_json(String, String, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.RemoteExecutionEvidence raise NodeHostFailure
 
 pub fn strategy_remote_execution_evidence_identity(@remote_site_protocol.RemoteExecutionEvidence) -> String
 
 pub fn strategy_remote_execution_evidence_json(@remote_site_protocol.RemoteExecutionEvidence) -> String raise NodeHostFailure
-
-pub fn strategy_remote_execution_evidence_matches_dispatch(@remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.DispatchRequest) -> Bool
 
 pub fn strategy_remote_force_loss_commit(@remote_site_protocol.ForceLossTransition, Bool) -> Unit raise NodeHostFailure
 
@@ -1132,6 +1116,12 @@ pub fn strategy_remote_force_loss_key__js(@remote_site_protocol.ForceLossTransit
 pub fn strategy_remote_force_loss_projection(@remote_site_protocol.ForceLossTransition) -> Array[String]
 
 pub fn strategy_remote_force_loss_projection__js(@remote_site_protocol.ForceLossTransition) -> FixedArray[String]
+
+pub fn strategy_remote_gateway_delivery(@remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool, (String) -> Bool) -> String
+
+pub fn strategy_remote_gateway_replay_ack(String, Bool) -> String
+
+pub fn strategy_remote_gateway_reply(String, Int32, (Int32) -> String, (Int32) -> @remote_site_protocol.DispatchRequest, (Int32) -> Bool, (Int32, @remote_site_protocol.GatewayOperation, @remote_site_protocol.RemoteDispatchResponse, Bool) -> Unit, (Int32) -> Unit) -> Unit
 
 pub fn strategy_remote_historical_restore(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.DispatchRecord raise NodeHostFailure
 
@@ -1151,10 +1141,6 @@ pub fn strategy_remote_journal_create(@execution_site.ExecutionSite) -> @remote_
 
 pub fn strategy_remote_managed_output_evidence_kind() -> String
 
-pub fn strategy_remote_managed_output_measurement_admit(Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], String) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
-
-pub fn strategy_remote_managed_output_measurement_admit__js(Int32, Int32, Int32, Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], String) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
-
 pub fn strategy_remote_managed_output_measurement_admit_json(String, String) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
 
 pub fn strategy_remote_managed_output_measurement_identity(@remote_site_protocol.RemoteManagedOutputMeasurement) -> String
@@ -1164,12 +1150,6 @@ pub fn strategy_remote_managed_output_measurement_json(@remote_site_protocol.Rem
 pub fn strategy_remote_managed_output_measurement_prepare(Int32, Int32, Int32, Int32, Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32], Array[Int32]) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
 
 pub fn strategy_remote_managed_output_measurement_prepare__js(Int32, Int32, Int32, Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> @remote_site_protocol.RemoteManagedOutputMeasurement raise NodeHostFailure
-
-pub fn strategy_remote_managed_output_measurement_projection(@remote_site_protocol.RemoteManagedOutputMeasurement) -> Array[Array[Int32]]
-
-pub fn strategy_remote_managed_output_measurement_projection__js(@remote_site_protocol.RemoteManagedOutputMeasurement) -> FixedArray[FixedArray[Int32]]
-
-pub fn strategy_remote_managed_output_subject_admit(String, String, String, String, String, String, String, String, String, Int32, Int64, String) -> @remote_site_protocol.RemoteManagedOutputSubject raise NodeHostFailure
 
 pub fn strategy_remote_managed_output_subject_admit_json(String, String, @remote_site_protocol.DispatchRequest) -> @remote_site_protocol.RemoteManagedOutputSubject raise NodeHostFailure
 
@@ -1195,15 +1175,11 @@ pub fn strategy_remote_output_expected_identity(@publication_payload.Publication
 
 pub fn strategy_remote_output_holding_evidence_identity(@remote_site_protocol.DispatchRequest, String, Int64) -> String raise NodeHostFailure
 
-pub fn strategy_remote_output_intent_identity(@remote_site_protocol.RemoteOutputIntent) -> String
-
 pub fn strategy_remote_output_intent_prepare(@remote_site_protocol.DispatchRequest, String, String, String, String, String, String, Int32, String, Int32, Int64, Int64, String, String, String, String) -> @remote_site_protocol.RemoteOutputIntent raise NodeHostFailure
 
 pub fn strategy_remote_output_intent_projection(@remote_site_protocol.RemoteOutputIntent) -> (@remote_site_protocol.RemoteOutputIntentProjection, String)
 
 pub fn strategy_remote_output_plan_admit(String, @remote_site_protocol.RemotePollOutput, @remote_site_protocol.RemoteManagedOutputSubject, Int32, Int32, Int64) -> @remote_site_protocol.RemoteOutputPlan raise NodeHostFailure
-
-pub fn strategy_remote_output_plan_identity(@remote_site_protocol.RemoteOutputPlan) -> String
 
 pub fn strategy_remote_output_plan_json(@remote_site_protocol.RemoteOutputPlan) -> String raise NodeHostFailure
 
@@ -1217,11 +1193,7 @@ pub fn strategy_remote_output_report_reply_admit(String, @remote_site_protocol.R
 
 pub fn strategy_remote_output_result_admit(String, @remote_site_protocol.RemotePollOutput, @publication_payload.PublicationPayloadRequest, @remote_transfer.RemoteTransferRequest) -> @remote_site_protocol.RemoteOutputResult raise NodeHostFailure
 
-pub fn strategy_remote_output_result_identity(@remote_site_protocol.RemoteOutputResult) -> String
-
 pub fn strategy_remote_output_result_json(@remote_site_protocol.RemoteOutputResult) -> String raise NodeHostFailure
-
-pub fn strategy_remote_output_result_prepare(@remote_site_protocol.RemotePollOutput, @publication_payload.PublicationPayloadRequest, String, @remote_transfer.RemoteTransferRecord) -> @remote_site_protocol.RemoteOutputResult raise NodeHostFailure
 
 pub fn strategy_remote_output_result_projection(@remote_site_protocol.RemoteOutputResult, @remote_transfer.RemoteTransferRequest) -> Array[String] raise NodeHostFailure
 
@@ -1261,11 +1233,7 @@ pub fn strategy_remote_prepare_cancelled(@remote_site_protocol.DispatchRecord) -
 
 pub fn strategy_remote_prepare_evidence(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
-pub fn strategy_remote_prepare_evidence_rejection(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
-
 pub fn strategy_remote_prepare_execution(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
-
-pub fn strategy_remote_prepare_failed(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
 pub fn strategy_remote_prepare_force_loss(@remote_site_protocol.SiteDispatchJournal, @remote_site_protocol.DispatchRecord, Bool) -> @remote_site_protocol.ForceLossTransition raise NodeHostFailure
 
@@ -1274,8 +1242,6 @@ pub fn strategy_remote_prepare_loss_recovery(@remote_site_protocol.DispatchRecor
 pub fn strategy_remote_prepare_managed_provisioning(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionCapability, @remote_site_protocol.RemoteEvidenceIssuer) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
 pub fn strategy_remote_prepare_provisioning(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionCapability) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
-
-pub fn strategy_remote_prepare_reconciled_cancellation(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
 pub fn strategy_remote_prepare_reconciled_failure(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
@@ -1290,10 +1256,6 @@ pub fn strategy_remote_prepare_retained(@remote_site_protocol.DispatchRecord, St
 pub fn strategy_remote_prepare_settled(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
 
 pub fn strategy_remote_prepare_unknown(@remote_site_protocol.DispatchRecord) -> @remote_site_protocol.DispatchTransition raise NodeHostFailure
-
-pub fn strategy_remote_publication_payload_admit_json(String, String) -> @publication_payload.PublicationPayloadRequest raise NodeHostFailure
-
-pub fn strategy_remote_publication_payload_json(@publication_payload.PublicationPayloadRequest) -> String raise NodeHostFailure
 
 pub fn strategy_remote_publication_payload_prepare(String, String, String, String, String, String, String, String, Int64, Int64) -> @publication_payload.PublicationPayloadRequest raise NodeHostFailure
 
@@ -1325,8 +1287,6 @@ pub fn strategy_remote_restart_metadata__js(@remote_site_protocol.SiteRestartTra
 
 pub fn strategy_remote_runtime_admission(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Int32
 
-pub fn strategy_remote_runtime_cleanup_plan(@remote_site_protocol.DispatchRecord, Bool, Bool, Bool) -> @remote_site_protocol.RemoteRuntimeStep raise NodeHostFailure
-
 pub fn strategy_remote_runtime_custody_acquire_bundle(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
 pub fn strategy_remote_runtime_custody_acquire_holding(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
@@ -1335,19 +1295,13 @@ pub fn strategy_remote_runtime_custody_acquire_operation(@remote_site_protocol.R
 
 pub fn strategy_remote_runtime_custody_acquire_output(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
-pub fn strategy_remote_runtime_custody_bundle_acquired(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
-
 pub fn strategy_remote_runtime_custody_bundle_released(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
 pub fn strategy_remote_runtime_custody_confirm_stop(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
 pub fn strategy_remote_runtime_custody_create() -> @remote_site_protocol.RemoteRuntimeCustody
 
-pub fn strategy_remote_runtime_custody_holding_acquired(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
-
 pub fn strategy_remote_runtime_custody_holding_released(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
-
-pub fn strategy_remote_runtime_custody_operation_acquired(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
 pub fn strategy_remote_runtime_custody_operation_settled(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
@@ -1368,8 +1322,6 @@ pub fn strategy_remote_runtime_custody_resources_reclaimed(@remote_site_protocol
 pub fn strategy_remote_runtime_custody_settle_operation(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
 
 pub fn strategy_remote_runtime_custody_stop_pending(@remote_site_protocol.RemoteRuntimeCustody) -> Bool
-
-pub fn strategy_remote_runtime_failure_plan(@remote_site_protocol.DispatchRecord, Bool, Bool) -> @remote_site_protocol.RemoteRuntimeStep raise NodeHostFailure
 
 pub fn strategy_remote_runtime_owned_cleanup_plan(@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteRuntimeCustody) -> @remote_site_protocol.RemoteRuntimeStep raise NodeHostFailure
 

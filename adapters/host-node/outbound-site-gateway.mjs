@@ -7,7 +7,6 @@ const fail = (code, cause) => {
   throw Object.assign(new Error(code, {cause}), {code});
 };
 const text = value => typeof value === 'string' && value.length > 0;
-const genericResponseOperations = new Set(['dispatch', 'query', 'cancel', 'release']);
 
 async function readBoundedBytes(request, maxBytes) {
   const announced = request.headers['content-length'];
@@ -334,9 +333,9 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       typeof control.admitOutputResult !== 'function' ||
       typeof control.outputResultProjection !== 'function' ||
       typeof control.outputExpectedIdentity !== 'function' ||
-      typeof control.admitPollNotSeen !== 'function' ||
-      typeof control.admitResponseJson !== 'function' ||
-      typeof control.responseIsAcceptance !== 'function' ||
+      typeof control.gatewayReply !== 'function' ||
+      typeof control.gatewayDelivery !== 'function' ||
+      typeof control.gatewayReplayAck !== 'function' ||
       (receiveObservation !== undefined && typeof receiveObservation !== 'function') ||
       (retainedInput !== undefined &&
         (retainedInput === null || typeof retainedInput !== 'object' ||
@@ -740,7 +739,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       }
       let admitted;
       let matched;
-      let statusReply = false;
       for (const entry of pending.values()) {
         if (entry.binding !== binding ||
             !['retained-plan', 'retained-transfer', 'retained-current'].includes(entry.operation)) {
@@ -845,90 +843,36 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         replyCanonical(response, receipt.outputAckWire);
         return;
       }
-      // Defer only dispatch waiters with an explicit query for that exact
-      // request. Preserve registration order among queries and releases: a
-      // later, unoffered query must not steal an earlier release's status.
-      // If query admission rejects an acceptance reply, the deferred dispatch
-      // still gets its ordinary exact-request/reply-kind admission attempt.
-      const candidates = [...pending.values()];
-      const responseEntries = [
-        ...candidates.filter(entry => !queryPreemptsDispatch(entry)),
-        ...candidates.filter(queryPreemptsDispatch),
-      ];
-      for (const entry of responseEntries) {
-        if (entry.binding !== binding ||
-            !genericResponseOperations.has(entry.operation)) {
-          continue;
-        }
-        try {
-          statusReply = entry.operation === 'query' ||
-            entry.operation === 'cancel' ||
-            entry.operation === 'release' || entry.acceptanceObserved;
-          try {
-            admitted = control.admitResponseJson(body, entry.dispatch, statusReply);
-          } catch (error) {
-            // A native Site reports the same dispatch again after acceptance,
-            // including its later execution state. Acceptance does not change
-            // that reply's typed wire kind into a query/status response.
-            if (entry.operation !== 'dispatch' || !entry.acceptanceObserved) {
-              throw error;
-            }
-            admitted = control.admitResponseJson(body, entry.dispatch, false);
-            statusReply = false;
-          }
-          matched = entry;
-          break;
-        } catch {}
-      }
-      if (matched === undefined) {
-        for (const entry of pending.values()) {
-          if (entry.binding !== binding || entry.operation !== 'query') {
-            continue;
-          }
-          try {
-            control.admitPollNotSeen(body, entry.dispatch);
-            matched = entry;
-            break;
-          } catch {}
-        }
-        if (matched !== undefined) {
-          const error = Object.assign(
-            new Error('RemoteDispatchNotSeen'),
-            {code: 'RemoteDispatchNotSeen', notSeenBody: body},
-          );
-          settle(matched, 'reject', error);
-          replyJson(response, 200, {accepted: true});
-          return;
-        }
-      }
-      if (matched === undefined) {
-        if (receiveObservation !== undefined) {
-          // No pending waiter is needed for a durably admitted replay or an
-          // allowed evidence supplement. The existing Coordinator owns both.
-          observationAdmissionAttempted = true;
-          const receipt = await receiveObservation(Object.freeze({body, binding}));
-          let noWaiterHint;
-          try { noWaiterHint = JSON.parse(body); } catch {}
-          if (typeof receipt?.outputAckWire === 'string') {
-            replyCanonical(response, receipt.outputAckWire);
-          } else if (noWaiterHint?.version === 'actql-remote-output-result/0.1') {
-            // Output reports have a typed, report-bound acknowledgement.  A
-            // legacy {accepted:true} body is never evidence that the durable
-            // report was accepted, including after Coordinator recovery.
-            fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
-          } else {
-            replyJson(response, 200, {accepted: true});
-          }
-          return;
-        }
-        replyJson(response, 404, {error: 'not_found'});
+      const candidates = [...pending.values()].filter(entry => entry.binding === binding);
+      const next = control.gatewayReply(body, candidates);
+      if (next.action === 'not_seen') {
+        const error = Object.assign(new Error('RemoteDispatchNotSeen'),
+          {code: 'RemoteDispatchNotSeen', notSeenBody: body});
+        settle(candidates[next.index], 'reject', error);
+        replyJson(response, 200, {accepted: true});
         return;
       }
+      if (next.action === 'unmatched') {
+        if (receiveObservation === undefined) {
+          replyJson(response, 404, {error: 'not_found'});
+          return;
+        }
+        observationAdmissionAttempted = true;
+        const receipt = await receiveObservation(Object.freeze({body, binding}));
+        const ack = receipt?.outputAckWire;
+        switch (control.gatewayReplayAck(body, ack)) {
+          case 'output': return replyCanonical(response, ack);
+          case 'confirm': return replyJson(response, 200, {accepted: true});
+          default: fail('RemoteCoordinatorOutputAcceptanceUnconfirmed');
+        }
+      }
+      matched = candidates[next.index];
+      admitted = next.response;
       const projected = projectRemoteDispatchResponse(
         control,
         matched.dispatch,
         admitted,
-        {statusReply},
+        {statusReply: next.statusReply},
       );
       let observationReceipt;
       let originalObservation;
@@ -949,42 +893,14 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         receiveObservation !== undefined;
       const cleanupReceipt = matched.receiveOriginalObservation === undefined
         ? observationReceipt : originalObservation;
-      if (matched.operation === 'dispatch' && control.responseIsAcceptance(admitted)) {
+      const delivery = control.gatewayDelivery(next.operation, admitted, hasDurableOwner,
+        method => typeof cleanupReceipt?.[method] === 'function' && cleanupReceipt[method]() === true);
+      if (delivery === 'await_execution') {
         matched.acceptanceObserved = true;
-        replyJson(response, 200, {accepted: true});
-        return;
+      } else if (delivery === 'complete') {
+        settle(matched, 'resolve', Object.freeze({...projected, response: admitted,
+          ...(matched.receiveOriginalObservation === undefined ? {} : {originalObservation})}));
       }
-      if (matched.operation === 'release' &&
-          !(hasDurableOwner
-            ? typeof cleanupReceipt?.canRetireReleaseDelivery === 'function' &&
-              cleanupReceipt.canRetireReleaseDelivery() === true
-            : control.responseCanRetireReleaseDelivery(admitted))) {
-        // A delayed query or a release-in-progress reply cannot discard the
-        // exact Release offer. A durable receiver must project its current
-        // committed owner, including any later loss or quarantine. A gateway
-        // without a receiver observes release in the admitted response independently
-        // of the execution outcome.
-        replyJson(response, 200, {accepted: true});
-        return;
-      }
-      if (matched.operation === 'cancel' &&
-          !(hasDurableOwner
-            ? typeof cleanupReceipt?.canRetireCancellationDelivery === 'function' &&
-              cleanupReceipt.canRetireCancellationDelivery() === true
-            : control.responseCanRetireCancellationDelivery(admitted))) {
-        // With a durable receiver, only its latest committed projection may
-        // retire delivery; a known old released reply is not current evidence.
-        // The receiver-free gateway retains its transport-only contract.
-        // Ordinary status (even after an offer) cannot prove that the Site
-        // saved Cancel. Admit the observation, but keep offering the exact
-        // cancellation until the common owner admits terminal execution and
-        // released cleanup with no retained material or quarantine obligation.
-        // Unknown execution is not terminal cancellation evidence.
-        replyJson(response, 200, {accepted: true});
-        return;
-      }
-      settle(matched, 'resolve', Object.freeze({...projected, response: admitted,
-        ...(matched.receiveOriginalObservation === undefined ? {} : {originalObservation})}));
       replyJson(response, 200, {accepted: true});
     } catch (error) {
       if (!response.headersSent) {
