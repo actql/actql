@@ -33,7 +33,12 @@ fn claim_original_owned_credential_use(
       // Verify the retained original without constructing a replacement use.
       // Missing/corrupt custody is a typed refusal, never a fresh send right.
       let original_use = match
-        read_owned_credential_use_record(database, grant, use_id) {
+        read_owned_credential_use_record(
+          database,
+          grant,
+          use_id,
+          target=if target is ExactLocalRead(_) { Some(target) } else { None },
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -61,6 +66,7 @@ fn claim_original_owned_credential_use(
   let use_cid = owned_credential_use_cid(credential_use)
   let target_suffix = match target {
     InstalledPath | FixedPath(_) => ""
+    ExactLocalRead(original) => "\n" + original.text()
     DeclaredReadTarget(path) => "\n" + path.target.text()
   }
   let use_body = match owned_credential_use_json(credential_use) {

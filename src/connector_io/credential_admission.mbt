@@ -67,6 +67,13 @@ pub fn CredentialRequestTarget::text(self : CredentialRequestTarget) -> String {
 }
 
 ///|
+/// The signed Local GET scope contains only the original path. Keep encoded
+/// delimiters in it and retain the full origin-form target for the request.
+pub fn CredentialRequestTarget::path(self : CredentialRequestTarget) -> String {
+  self.text.split("?").next().unwrap().to_owned()
+}
+
+///|
 pub(all) enum CredentialReadRoute {
   ExactPath
   ChildPath
@@ -100,7 +107,7 @@ pub fn CredentialReadTarget::matches_path(
       } else {
         installed + "/"
       }
-      let path = request.split("?").next().unwrap().to_owned()
+      let path = self.target.path()
       guard path.has_prefix(prefix) else { return false }
       let segment = path.unsafe_substring(
         start=prefix.length(),

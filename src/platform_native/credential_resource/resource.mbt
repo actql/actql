@@ -95,6 +95,7 @@ pub(all) struct NativeCredentialUseStatus {
 priv enum NativeCredentialTargetSelection {
   InstalledPath
   FixedPath(String)
+  ExactLocalRead(@io.CredentialRequestTarget)
   DeclaredReadTarget(@io.CredentialReadTarget)
 }
 
@@ -763,6 +764,18 @@ fn prepare_native_credential_resource_owned_scope(
       guard path == configured.path else { return Err(AccessDenied) }
       configured
     }
+    ExactLocalRead(original) => {
+      // This is the original signed Effect check, never a routed read.
+      // An exact read has no pagination, path substitution or retry right.
+      guard scope is LocalScope(bound) &&
+        verb is @http.Get &&
+        original.text().contains("?") &&
+        original.text() == configured.path &&
+        original.path() == bound.request_path else {
+        return Err(AccessDenied)
+      }
+      configured
+    }
     DeclaredReadTarget(target) => {
       guard scope is RemoteScope(_) &&
         (verb is @http.Get || verb is @http.Post) &&
@@ -807,7 +820,11 @@ fn prepare_native_credential_resource_owned_scope(
   }
   // Isolate the bytes from caller mutation during authorization callbacks.
   let saved_body = Bytes::from_array(body.to_array())
-  if !owned_request_matches_scope(scope, verb, operation.path, saved_body) {
+  let scope_path = match target {
+    ExactLocalRead(original) => original.path()
+    _ => operation.path
+  }
+  if !owned_request_matches_scope(scope, verb, scope_path, saved_body) {
     return Err(AccessDenied)
   }
   let request : NativeCredentialRequest = {
@@ -1196,7 +1213,7 @@ fn query_native_owned_credential_use(
   use_id : String,
   scope : NativeOwnedCredentialScope,
 ) -> Result[NativeCredentialUseStatus, NativeCredentialResourceIssue] {
-  guard owned_operation_for(service, scope) is Some(_) &&
+  guard owned_operation_for(service, scope) is Some(operation) &&
     owned_grant_matches_scope(grant, scope) is Some(_) &&
     !use_id.is_empty() &&
     use_id.length() <= 256 else {
@@ -1211,7 +1228,20 @@ fn query_native_owned_credential_use(
     }) {
     return Err(AccessDenied)
   }
-  let admitted_use = match read_owned_credential_use(service, grant, use_id) {
+  let target = if scope is LocalScope(bound) &&
+    operation.verb is @http.Get &&
+    operation.path.contains("?") {
+    guard @io.credential_request_target(operation.path) is Some(original) &&
+      bound.request_method == "GET" &&
+      original.path() == bound.request_path else {
+      return Err(AccessDenied)
+    }
+    Some(NativeCredentialTargetSelection::ExactLocalRead(original))
+  } else {
+    None
+  }
+  let admitted_use = match
+    read_owned_credential_use(service, grant, use_id, target~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -1322,6 +1352,9 @@ fn admit_owned_credential_use_record(
     .collect()
   let (use_cid, use_json) = match (fields, target) {
     ([cid, json], None | Some(InstalledPath | FixedPath(_))) => (cid, json)
+    ([cid, json, path], Some(ExactLocalRead(original))) if grant
+      is LocalGrant(_) &&
+      original.text() == path => (cid, json)
     ([cid, json, path], None) if grant is RemoteGrant(_) &&
       @io.credential_request_target(path) is Some(_) => (cid, json)
     ([cid, json, path], Some(DeclaredReadTarget(expected))) if grant

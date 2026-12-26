@@ -176,6 +176,7 @@ pub async fn[Cause] observe_native_local_credential_exchange(
   body : Bytes,
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
+  exact_read? : @io.CredentialRequestTarget,
   allow_missing_target~ : Bool = false,
 ) -> Result[
   NativeCredentialResponse,
@@ -186,7 +187,10 @@ pub async fn[Cause] observe_native_local_credential_exchange(
     LocalGrant(grant),
     use_id,
     LocalScope(scope),
-    FixedPath(scope.request_path),
+    match exact_read {
+      Some(original) => ExactLocalRead(original)
+      None => FixedPath(scope.request_path)
+    },
     body,
     current,
     exchange,

@@ -233,6 +233,7 @@ type CredentialRequestHeaders
 pub fn CredentialRequestHeaders::entries(Self) -> Array[(String, String)]
 
 type CredentialRequestTarget
+pub fn CredentialRequestTarget::path(Self) -> String
 pub fn CredentialRequestTarget::text(Self) -> String
 
 type CredentialResponseHeaderCapture

@@ -799,3 +799,161 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
     )
   }
 }
+
+///|
+async test "registered GET retains the exact query under its path-only Local grant" {
+  let (database, cleanup) = open_test_pinned_journal("registered-read-query")
+  defer cleanup()
+  let cid = "sha256:" + "a".repeat(64)
+  let origin = "https://provider.test"
+  let path = "/v1/files/source%3Fitem"
+  let original = path + "?fields=title%2Crows&alt=json"
+  let changed = path + "?fields=title%2Crows&alt=media"
+  let selected = @connector_io.credential_request_target(original).unwrap()
+  assert_eq(selected.path(), path)
+  let body_cid = @credential.local_credential_request_body_cid(b"").unwrap()
+  let request : NativeOperatorEffectHttpRequest = {
+    operation: "fixture:grid:read",
+    verb: "GET",
+    path: original,
+    body: "",
+  }
+  let check = fn(target : String) {
+    registered_effect_check_request_cid(
+      cid,
+      "original-host",
+      1L,
+      cid,
+      origin,
+      { ..request, path: target, },
+      body_cid,
+      MemberCheck(0),
+    ).unwrap()
+  }
+  let request_cid = check(original)
+  assert_not_eq(request_cid, check(changed))
+  assert_not_eq(request_cid, check(path))
+  let scope : @credential.LocalCredentialScope = {
+    account_configuration_cid: cid,
+    account_id: "operator",
+    attempt_id: request_cid,
+    authority_scope_cid: cid,
+    connector_registration: "fixture",
+    connector_revision: "fixture/0.1",
+    fence_claimant: "original-host",
+    fence_generation: 1L,
+    fence_intent_cid: cid,
+    host_adoption_cid: cid,
+    operation: request.operation,
+    operation_occurrence_cid: request_cid,
+    principal: "operator",
+    request_body_cid: body_cid,
+    request_cid,
+    request_method: "GET",
+    request_path: path,
+    resource_origin: origin,
+    run_invocation_cid: cid,
+    submission_scope_cid: cid,
+    unit_definition_cid: cid,
+  }
+  let grant = @credential.prepare_local_credential_grant(
+    "local-authority", scope, 2000000000000L, 1,
+  ).unwrap()
+  assert_true(
+    @credential.prepare_local_credential_grant(
+      "local-authority",
+      { ..scope, request_path: original, },
+      2000000000000L,
+      1,
+    )
+    is Err(InvalidCredentialGrant),
+  )
+  let cid = @credential.local_credential_grant_cid(grant)
+  let install = fn(target : String) {
+    @credential_resource.install_native_local_credential_exchange_service(
+      database,
+      [
+        {
+          resource_origin: origin,
+          operation: request.operation,
+          path: target,
+          credential: SecretFile("installed-token"),
+          verb: @http.Get,
+          max_request_bytes: 0,
+          request_headers: None,
+          response_headers: None,
+        },
+      ],
+      auth => auth.grant_cid == cid && auth.scope == scope,
+    ).unwrap()
+  }
+  let service = install(original)
+  let sends = Ref(0)
+  let exchange : @credential_resource.NativeLocalCredentialExchange[String] = (
+    physical,
+    current,
+  ) => {
+    guard current() &&
+      physical.grant_cid == cid &&
+      physical.local_scope == Some(scope) &&
+      physical.operation == request.operation &&
+      physical.verb is @http.Get &&
+      physical.url == origin + original &&
+      physical.bounded_http_request(128).path == original &&
+      physical.body.is_empty() else {
+      return Err(@effect.DefinitelyNotSent("changed original"))
+    }
+    sends.val += 1
+    Ok({ status: 200, body: b"{}", headers: [], })
+  }
+  let perform = async fn(
+    next : @credential.LocalCredentialScope,
+    target : String,
+  ) noraise {
+    @credential_resource.observe_native_local_credential_exchange(
+      service,
+      grant,
+      request_cid,
+      next,
+      b"",
+      () => true,
+      exchange,
+      exact_read=@connector_io.credential_request_target(target).unwrap(),
+    )
+  }
+  for
+    target in [path, changed, original + "&alt=json", "/elsewhere?fields=title"] {
+    assert_true(perform(scope, target) is Err(@effect.DefinitelyNotSent(_)))
+  }
+  for
+    foreign in [
+      { ..scope, resource_origin: "https://foreign.test", },
+      { ..scope, request_path: "/elsewhere", },
+      { ..scope, operation: "another:read", },
+      { ..scope, request_cid: check(changed), },
+    ] {
+    assert_true(perform(foreign, original) is Err(@effect.DefinitelyNotSent(_)))
+  }
+  assert_eq(sends.val, 0)
+  let response = perform(scope, original).unwrap()
+  assert_eq(response.status, 200)
+  assert_true(perform(scope, original) is Err(@effect.PossiblySent(_)))
+  assert_true(
+    @credential_resource.query_native_local_credential_use(
+      install(changed),
+      grant,
+      request_cid,
+      scope,
+    )
+    is Err(Journal(Collision)),
+  )
+  let restored = @credential_resource.query_native_local_credential_use(
+    install(original),
+    grant,
+    request_cid,
+    scope,
+  ).unwrap()
+  assert_eq(restored.use_cid, response.use_cid)
+  assert_eq(restored.outcome, "succeeded")
+  assert_eq(sends.val, 1)
+}

@@ -33,6 +33,7 @@ type Custody = Readonly<{
   diagnostic?: (message: string) => void; preserveScratch?: boolean;
 }>;
 type ConnectedLocal = Readonly<{
+  directory: string;
   client: Client;
   signer: Omit<NonNullable<NonNullable<Parameters<Client['resolveCheckpoints']>[1]>['signer']>, 'authorityScopeCid'>;
   as?: never; close?: never;
@@ -327,7 +328,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
   async function openEffect(local = false): Promise<Connection> {
     if (!local) return openRemote(true);
     const {client, directory} = await openLocal(true);
-    return {client, signer: await sheetsLocalSigner(directory)};
+    return {client, directory, signer: await sheetsLocalSigner(directory)};
   }
 
   async function openRead(local: boolean) {
@@ -616,6 +617,8 @@ test('Sheets range Command retains an unknown acknowledgement across process res
   // Deliberately retain this original Unknown/DB/key custody after test closure.
 });
 
+const metadataTarget = '/v4/spreadsheets/book?fields=spreadsheetId%2Csheets(properties(sheetId%2CsheetType%2CgridProperties(rowCount%2CcolumnCount)))';
+
 test('Sheets Profile publication binds each grant to the original connection and metadata query', async t => {
   const setup = await installation(t);
   const source = join(setup.root, 'source.json');
@@ -628,9 +631,8 @@ test('Sheets Profile publication binds each grant to the original connection and
   await writeFile(source, original);
   const published = await setup.publish(true);
   assert.equal(published.mappings?.length, 1);
-  const target = '/v4/spreadsheets/book?fields=spreadsheetId%2Csheets(properties(sheetId%2CsheetType%2CgridProperties(rowCount%2CcolumnCount)))';
   assert.deepEqual(setup.api.seen().map(({method, path, authorized}) => [method, path, authorized]),
-    [['GET', target, true], ['GET', target, true]]);
+    [['GET', metadataTarget, true], ['GET', metadataTarget, true]]);
   const journal = new DatabaseSync(join(setup.root, 'credential-journal', 'connector-publication.sqlite3'),
     {readOnly: true});
   try {
@@ -645,7 +647,7 @@ test('Sheets Profile publication binds each grant to the original connection and
       assert.equal(grant.resource_origin, setup.api.origin);
       assert.equal(grant.operation, 'sheets:grid:read');
       assert.equal(grant.max_uses, 1);
-      assert.equal(String(use_wire).split('\n').at(-1), target);
+      assert.equal(String(use_wire).split('\n').at(-1), metadataTarget);
     }
   } finally { journal.close(); }
 });
@@ -722,6 +724,7 @@ test('Sheets Local append approves a complete Set and retains equal rows as sepa
   const {first, execution, state} = await preparedAppend(setup, [row, row], {local: true});
   assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
   assert.equal(setup.state.appended.length, 0);
+  const beforeApproval = setup.api.seen().length;
   await approve(first, execution);
   // This executing Host resumes its committed answer through the existing Owner.
   // reconcile observes the original Run; it does not start a disabled continuation.
@@ -730,12 +733,41 @@ test('Sheets Local append approves a complete Set and retains equal rows as sepa
   assert.equal(done.status, 'succeeded', JSON.stringify(done));
   assert.deepEqual(await execution.result('answer').all(), [row, row]);
   assert.equal(setup.state.appended.length, 2);
+  const reads = setup.api.seen().slice(beforeApproval).filter(({method}) => method === 'GET');
+  assert.ok(reads.length > 0);
+  for (const read of reads) {
+    assert.equal(read.path, metadataTarget);
+    assert.equal(read.authorized, true);
+  }
+  const completedRequests = setup.api.seen().length;
   await first.client.close();
+  const saved = new DatabaseSync(join(first.directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const grants = saved.prepare(`
+      SELECT json_extract(CAST(body AS TEXT), '$.grant') AS wire FROM actql_records
+      WHERE namespace = 'client_local_grant_originals'
+        AND json_extract(json_extract(CAST(body AS TEXT), '$.grant'), '$.request_method') = 'GET'`).all();
+    assert.equal(grants.length, reads.length);
+    for (const {wire} of grants) {
+      const grant = JSON.parse(String(wire));
+      assert.equal(grant.operation, 'sheets:grid:read');
+      assert.equal(grant.resource_origin, setup.api.origin);
+      assert.equal(grant.request_path, '/v4/spreadsheets/book');
+      assert.equal(grant.operation_occurrence_cid, grant.request_cid);
+      const namespace = 'native-credential-use:sha256:' + createHash('sha256').update(String(wire)).digest('hex');
+      const uses = saved.prepare('SELECT CAST(body AS TEXT) AS original FROM actql_records WHERE namespace = ?')
+        .all(namespace);
+      assert.equal(uses.length, 1);
+      assert.equal(String(uses[0].original).split('\n').at(-1), metadataTarget);
+    }
+  } finally { saved.close(); }
+  await setup.replayInNewProcess(execution.ref, 'succeeded', [row, row]);
   const reopened = await setup.openEffect(true);
   const replay = await reopened.client.attach(execution.ref);
   assert.equal((await replay.status()).status, 'succeeded');
   assert.deepEqual(await replay.result('answer').all(), [row, row]);
   assert.equal(setup.state.appended.length, 2);
+  assert.equal(setup.api.seen().length, completedRequests);
 });
 
 for (const [name, faults, cancel, applied] of [

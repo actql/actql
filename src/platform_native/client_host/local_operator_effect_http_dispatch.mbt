@@ -157,7 +157,12 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   operations : NativeClientJournalOperationAccess,
   purpose : NativeOperatorEffectHttpPurpose,
 ) -> Result[
-  (@credential.LocalCredentialGrant, Bytes, @authorization.AccessTuple),
+  (
+    @credential.LocalCredentialGrant,
+    Bytes,
+    @authorization.AccessTuple,
+    @connector_io.CredentialRequestTarget?,
+  ),
   NativeClientRunJournalIssue,
 ] {
   guard self.saved_effect_application_subject() is Some(read) &&
@@ -320,6 +325,19 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
       (cid, cid, cid)
     }
   }
+  // The request CID above commits to the complete selected GET, including
+  // its encoded query. Only the path belongs in the Local credential scope.
+  let exact_read = if tuple.operation == "read" &&
+    request.verb == "GET" &&
+    request.path.contains("?") {
+    guard @connector_io.credential_request_target(request.path)
+      is Some(original) else {
+      return Err(AuthorizationDenied)
+    }
+    Some(original)
+  } else {
+    None
+  }
   guard @credential.prepare_local_credential_grant(
       target.authority,
       {
@@ -339,7 +357,9 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
         request_body_cid: body_cid,
         request_cid,
         request_method: request.verb,
-        request_path: request.path,
+        request_path: exact_read.map_or(request.path, original => {
+          original.path()
+        }),
         resource_origin: target.origin,
         run_invocation_cid: self.invocation_cid,
         submission_scope_cid: request_scope,
@@ -383,7 +403,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
     capture=Some(capture),
     scoped_resume=self.registered_grant_accounting_open,
   )
-  .map(_ => (grant, body, tuple))
+  .map(_ => (grant, body, tuple, exact_read))
 }
 
 ///|
@@ -392,6 +412,7 @@ priv struct NativeOperatorEffectHttpUse {
   service : @credential_resource.NativeCredentialResourceService
   body : Bytes
   tuple : @authorization.AccessTuple
+  exact_read : @connector_io.CredentialRequestTarget?
 }
 
 ///|
@@ -401,22 +422,32 @@ fn NativeLocalEffectResumeOriginal::prepare_operator_effect_http_use(
     @credential.LocalCredentialGrant,
     Bytes,
     @authorization.AccessTuple,
+    @connector_io.CredentialRequestTarget?,
   ),
   operation : @credential_resource.NativeCredentialOperation,
 ) -> Result[NativeOperatorEffectHttpUse, NativeClientRunJournalIssue] {
-  let (grant, body, tuple) = original
+  let (grant, body, tuple, exact_read) = original
   let scope = @credential.local_credential_grant_scope(grant)
   let cid = @credential.local_credential_grant_cid(grant)
   @credential_resource.install_native_local_credential_exchange_service(
     self.host.database,
     [operation],
     authorization => {
-      authorization.grant_cid == cid && authorization.scope == scope
+      guard authorization.grant_cid == cid && authorization.scope == scope else {
+        return false
+      }
+      match (exact_read, authorization.request) {
+        (Some(target), Some(request)) =>
+          request.verb is @http.Get &&
+          request.path == target.text() &&
+          request.body == body
+        _ => true
+      }
     },
     signed_patch=true,
   )
   .map_err(_ => NativeClientRunJournalIssue::AuthorizationDenied)
-  .map(service => { grant, service, body, tuple, })
+  .map(service => { grant, service, body, tuple, exact_read, })
 }
 
 ///|
@@ -476,6 +507,14 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
     is Some(_) ||
     prepared.tuple.operation == "read" {
     async fn(request, live) noraise {
+      if prepared.exact_read is Some(target) &&
+        !(request.verb is @http.Get &&
+        request.operation == scope.operation &&
+        request.path == target.text() &&
+        request.url == scope.resource_origin + target.text() &&
+        request.body.is_empty()) {
+        return Err(@effect.DefinitelyNotSent(unsent))
+      }
       exchange(request, () => {
         live() &&
         (prepared.tuple.operation != "read" || current()) &&
@@ -497,6 +536,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::observe_operator_effect_http_us
     prepared.body,
     current,
     send,
+    exact_read?=prepared.exact_read,
     allow_missing_target~,
   )
 }
