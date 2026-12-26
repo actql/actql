@@ -84,6 +84,22 @@ extern "js" fn js_return_failed_source_credential(
 ) -> @js_async.Promise[Bool] = "(result) => result.close()"
 
 ///|
+/// Return the original resolver before synchronous RowRun cleanup. A pending
+/// return remains owned by the transport and cannot confirm a physical stop.
+async fn return_failed_source_credential(
+  pending : Ref[JsInstalledSourceCredentialResolution?],
+) -> Bool noraise {
+  guard pending.val is Some(resolution) else { return true }
+  guard (js_return_failed_source_credential(resolution).wait() catch {
+    _ => false
+  }) else {
+    return false
+  }
+  pending.val = None
+  true
+}
+
+///|
 extern "js" fn js_clear_source_credential(bytes : Bytes) -> Unit = "(bytes) => { bytes.fill(0) }"
 
 ///|
@@ -232,13 +248,8 @@ fn configured_http_source_transport(
     )
     let return_physical = () => {
       @js_async.Promise::from_async(() => {
-        if failed_credential.val is Some(resolution) {
-          if !(js_return_failed_source_credential(resolution).wait() catch {
-              _ => false
-            }) {
-            return false
-          }
-          failed_credential.val = None
+        if !return_failed_source_credential(failed_credential) {
+          return false
         }
         match pending.val {
           None => true
@@ -280,10 +291,10 @@ fn configured_http_source_transport(
           error => return Err(@js_http.OriginalHttpTransport(error))
         }
         guard js_source_credential_bytes(acquired) is Some(bytes) else {
+          let issue = js_source_credential_error(acquired)
           failed_credential.val = Some(acquired)
-          return Err(
-            @js_http.OriginalHttpTransport(js_source_credential_error(acquired)),
-          )
+          ignore(return_failed_source_credential(failed_credential))
+          return Err(@js_http.OriginalHttpTransport(issue))
         }
         let expiry = js_source_credential_expiry(acquired)
         Ok(@installed_host.NativeLocalHttpSourceToken::{

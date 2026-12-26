@@ -67,3 +67,28 @@ async test "configured Source HTTP accepts short fragments at its exact body bou
     }
   }
 }
+
+///|
+extern "js" fn refused_source_credential(
+  close : () -> Bool,
+) -> JsInstalledSourceCredentialResolution =
+  #| close => ({kind:'refused', close: async () => close()})
+
+///|
+async test "a refused Source resolver stays owned until its original close confirms" {
+  let calls = Ref(0)
+  let pending = Ref(
+    Some(
+      refused_source_credential(() => {
+        calls.val += 1
+        calls.val == 2
+      }),
+    ),
+  )
+  assert_false(return_failed_source_credential(pending))
+  assert_true(pending.val is Some(_))
+  assert_true(return_failed_source_credential(pending))
+  assert_true(pending.val is None)
+  assert_true(return_failed_source_credential(pending))
+  assert_eq(calls.val, 2)
+}

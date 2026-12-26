@@ -318,6 +318,41 @@ for (const refusal of rejected) {
   });
 }
 
+test('Adopted Kintone returns the failed Run for an unresolved credential on first submission', async t => {
+  const {scratch, directory, configuration, observed} = await adopt(t, 'exact');
+  assert.equal(process.env[tokenEnvironment], undefined);
+  const client = await connect({mode: 'local', durability: 'durable', installation: {directory}});
+  const submissionRef = client.newSubmission({nonce: 'kintone-unresolved-credential'});
+  let original: import('@actql/sdk').RunReference;
+  try {
+    const execution = await client.startSource(sql, {format: 'sql', submissionRef});
+    original = execution.ref;
+    const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30000)});
+    assert.equal(state.status, 'failed');
+    assert.equal(state.terminal_error?.code, 'ACTQL_E_SOURCE_CREDENTIAL_DENIED');
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    assert.equal(state.result_available, false);
+    const repeated = await client.startSource(sql, {format: 'sql', submissionRef});
+    assert.deepEqual(repeated.ref, execution.ref);
+    assert.deepEqual(await repeated.status(), state);
+    await writeFile(join(configuration, 'submission.json'), JSON.stringify(submissionRef), {flag: 'wx'});
+    await writeFile(join(configuration, 'run.json'), JSON.stringify(execution.ref), {flag: 'wx'});
+  } finally {
+    await client.close();
+  }
+  const cold = native(configuration, 'status', '--ref-file', 'run.json', '--submission-ref-file', 'submission.json', '--json');
+  assert.notEqual(cold.child.pid, process.pid);
+  const {ref, submissionRef: retained, state: saved} = JSON.parse((await cold).stdout);
+  assert.deepEqual(ref, original);
+  assert.deepEqual(retained, submissionRef);
+  assert.equal(saved.status, 'failed');
+  assert.equal(saved.terminal_error?.code, 'ACTQL_E_SOURCE_CREDENTIAL_DENIED');
+  assert.equal(saved.control?.physical_stop, 'confirmed');
+  assert.equal(saved.result_available, false);
+  assert.deepEqual(observed(), []);
+  scratch.passed();
+});
+
 test('Adopted Kintone refuses missing Records permission before Run admission', async t => {
   const {scratch, directory, configuration, observed} = await adopt(t, 'records-denied');
   const client = await openSdk(directory);
