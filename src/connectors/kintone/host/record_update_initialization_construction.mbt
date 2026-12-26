@@ -257,50 +257,21 @@ fn record_mutation_installation_construction_capacity(
   retained_text_units : Int32,
   keyed : Bool,
 ) -> @execution.ExecutionCapacity? {
-  if fields < 1 || text_units < 1 || retained_text_units < 0 {
-    return None
+  let (member_operations, row_operations, credentials, key_lookups) = if keyed {
+    (2, 13, 11, 1)
+  } else {
+    (5, 12, 13, 0)
   }
-  let f = fields.to_int64()
-  let extra = if keyed { 1L } else { 0L }
-  let slots = if keyed { 2L + 13L + 11L } else { 5L + 12L + 13L }
-  guard @execution.preparation_layout_units(
-      [
-        // The keyed adapter captures additional lookup, branch and saved
-        // codec method closures, and keeps its two write slots distinct.
-        Records(
-          1L,
-          headers=2L * 192L + 96L,
-          references=14L * 192L + 768L,
-          words=256L,
-        ),
-        Records(extra, headers=24L, references=96L, words=16L),
-        Records(f, headers=0L, references=8L, words=8L),
-        ReferenceArrays(1L, arrays=64L, items=1024L),
-        ReferenceArrays(extra, arrays=8L, items=32L),
-        ReferenceArrays(slots, arrays=0L, items=1L),
-        ReferenceArrays(f, arrays=0L, items=8L),
-        ScalarArrays(1L, arrays=16L, items=512L),
-        Maps(1L, maps=8L, entries=2L),
-      ],
-      [
-        // Borrow the configuration and metadata. Count only new connection,
-        // path and CID spellings here.
-        OwnedText(retained_text_units.to_int64(), copies=1L),
-      ],
-    )
-    is Some(retained) &&
-    @execution.preparation_layout_units(
-      [
-        Records(1L, headers=256L, references=2048L, words=256L),
-        Records(f, headers=0L, references=16L, words=0L),
-      ],
-      [
-        OwnedText(text_units.to_int64(), copies=24L),
-        OwnedWire(text_units.to_int64(), copies=12L),
-      ],
-    )
-    is Some(workspace) else {
-    return None
-  }
-  @execution.preparation_storage_capacity({ retained, workspace, })
+  @installed_effect.installed_binding_capacity(
+    OrderedFields(
+      fields~,
+      input_units=text_units,
+      retained_units=retained_text_units,
+      key_lookups~,
+    ),
+    methods=192,
+    member_operations~,
+    row_operations~,
+    credentials~,
+  )
 }

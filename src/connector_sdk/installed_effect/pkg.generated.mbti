@@ -27,6 +27,8 @@ pub fn execution_capacity(Int64, Int64) -> @execution_relation.ExecutionCapacity
 
 pub fn execution_capacity_inventory(Array[@execution_relation.ExecutionCapacityItem], Array[@execution_relation.ExecutionCapacityItem], @execution_relation.ExecutionCapacityOverlap) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_binding_capacity(InstalledBindingShape, methods~ : Int32, member_operations? : Int32, row_operations? : Int32, credentials? : Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn installed_http_effect_site_context_cid(String, String, String) -> String?
 
 pub fn installed_http_effect_value_cid(@json.Json) -> String?
@@ -80,6 +82,12 @@ pub fn project_preparation_capacity(@execution_relation.ExecutionCapacity, @exec
 // Errors
 
 // Types and methods
+pub(all) enum InstalledBindingShape {
+  OperationFamilies(kinds~ : Int32)
+  OrderedFields(fields~ : Int32, input_units~ : Int32, retained_units~ : Int32, key_lookups~ : Int32)
+  MappingIndex(mappings~ : Int32, fields~ : Int32, resources~ : Int32, input_units~ : Int32, operation_units~ : Int32, observed_reads~ : Int32)
+}
+
 pub(all) struct InstalledEffectApprovedRow {
   value_wire : String
   selector_wire : String

@@ -38,71 +38,20 @@ pub fn effect_installation_construction_capacity(
   resources : Int32,
   text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if mappings < 1 || fields < mappings || resources < mappings || text_units < 1 {
-    return None
-  }
-  let m = mappings.to_int64()
-  let f = fields.to_int64()
-  let r = resources.to_int64()
-  // Each captured method has an original receiver/callable pair and closure
-  // view. Cover driver/request/observation (96), Plan/extent/response (96),
-  // and installing lookup/target/current callbacks (16). Capture vectors and
-  // returned records are distinct from those closure views. The fixed
-  // footprint method capture/capacity/extent/operation/descriptor add8H24R10W
-  // and one shared operation-name String; no original binding is copied.
-  guard @execution.preparation_layout_units(
-      [
-        // One extra same-Common recheck quote has two scalar fields; the
-        // existing driver closure retains its reference, not another Catalog.
-        // Three schema-after slots retain a fixed capacity carrier, initial/max
-        // Some wrappers and borrowed extent/closure references for the original
-        // Unit-projection remainder. Include their full logical representation
-        // even on a backend that unboxes reference Options; no body copy.
-        // Eighteen reads bind initial/max empty-header policy on36 extents:
-        // each new extent/tuple/Some is3H9R5W; two new method captures4H14R.
-        Records(
-          1L,
-          headers=2L * (96L + 96L + 16L) + 72L + 1L + 9L + 108L + 4L,
-          references=14L * (96L + 96L + 16L) + 536L + 1L + 15L + 324L + 14L,
-          words=138L + 2L + 12L + 180L,
-        ),
-        Records(m, headers=5L, references=24L, words=12L),
-        Records(f, headers=0L, references=2L, words=0L),
-        ReferenceArrays(1L, arrays=48L, items=512L + 9L + 15L + 19L),
-        ReferenceArrays(m, arrays=2L, items=0L),
-        ReferenceArrays(f, arrays=0L, items=2L),
-        ScalarArrays(1L, arrays=12L, items=256L),
-        Maps(1L, maps=8L, entries=0L),
-        Maps(m, maps=0L, entries=1L),
-      ],
-      [
-        // Only binding and installation-generation digests escape with
-        // the footprint operation name. Their preimages are temporary.
-        OwnedText(71L, copies=2L),
-        OwnedText(
-          "hubspot:objects:batch-update.footprint".length().to_int64(),
-          copies=1L,
-        ),
-      ],
-    )
-    is Some(retained) &&
-    @execution.preparation_layout_units(
-      [
-        // Canonical metadata traverses all declared resources, including those
-        // not selected for this write. No second decoded Catalog is made.
-        Records(1L, headers=32L, references=128L, words=32L),
-        Records(r, headers=6L, references=24L, words=4L),
-        Records(m, headers=6L, references=24L, words=4L),
-      ],
-      [
-        OwnedText(text_units.to_int64(), copies=6L),
-        OwnedWire(text_units.to_int64(), copies=6L),
-      ],
-    )
-    is Some(workspace) else {
-    return None
-  }
-  @execution.preparation_storage_capacity({ retained, workspace, })
+  @installed_effect.installed_binding_capacity(
+    MappingIndex(
+      mappings~,
+      fields~,
+      resources~,
+      input_units=text_units,
+      operation_units="hubspot:objects:batch-update.footprint".length(),
+      observed_reads=18,
+    ),
+    methods=208,
+    member_operations=9,
+    row_operations=15,
+    credentials=19,
+  )
 }
 
 ///|

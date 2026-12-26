@@ -4,44 +4,11 @@
 /// Site, namespace functions and limits are borrowed from this SAME parent.
 /// This does not fund later per-Run callbacks or infer a managed recipe.
 pub fn effect_driver_construction_capacity() -> @execution.ExecutionCapacity? {
-  guard @shape.collection_layout_extent([
-      // Six private helpers, twelve original method closures, plus installing
-      // mapping/occurrence callbacks. Include each closure's captured view;
-      // shared engine environment representation is conservatively co-held.
-      // Three closed kind recipes: eight returned capacities, nine possible
-      // typed operation extents, seven credential selections, nine JS
-      // operation entries, root/selectors and their original typed carriers.
-      // Staging keeps both initial/maximum capacity sets, eight extra extent
-      // alternatives/four Some maxima, and four original callback/context
-      // pairs per kind. Six added captured native methods share one owner.
-      // The current-body projector adds the same 2H14R original-method view.
-      // Two warm selectors per kind each retain their original extent and
-      // closure context (2H14R); request selection adds one recipe reference.
-      // Its equal-bound request stage adds the real extent (1H8R2W),
-      // maximum Some (1H1R) and constructor Result (1H1R) before selection.
-      // The three original immutable kind labels borrow module Strings.
-      Records(
-        1L,
-        headers=2L * 26L +
-          3L +
-          3L * (24L + 17L + 7L + 9L + 3L + 16L + 4L + 8L + 4L + 3L),
-        references=26L * 14L +
-          19L +
-          3L * (17L * 8L + 7L * 3L + 9L * 2L + 48L + 4L + 4L * 14L + 29L + 10L),
-        words=1L + 3L * (24L * 2L + 17L * 4L + 7L * 3L + 32L + 4L + 2L),
-      ),
-      ReferenceArrays(
-        1L,
-        arrays=4L + 3L * 9L,
-        items=3L + 22L + 8L + 6L + 3L * (24L + 4L + 5L + 7L + 4L + 24L),
-      ),
-    ])
-    is Some(owned) else {
-    return None
-  }
-  @execution.preparation_retained_capacity([
-    @execution.preparation_collection_units(owned),
-  ])
+  // Six helpers, twelve public callbacks and eight installation views.
+  @installed_effect.installed_binding_capacity(
+    OperationFamilies(kinds=3),
+    methods=26,
+  )
 }
 
 ///|
