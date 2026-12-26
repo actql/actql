@@ -181,6 +181,79 @@ fn source_relation_keys_run(
 }
 
 ///|
+test "explicit unkeyed Source captures identical strings verbatim or refuses the whole page" {
+  let declaration = @row_host.generate_row_declaration(
+    "crm/main",
+    "fixture",
+    "fixture/0.1",
+    [
+      {
+        resource: "r",
+        resource_kind: "table",
+        fields: [
+          { name: "id", value_type: "number", nullable: false, },
+          { name: "payload", value_type: "string", nullable: false, },
+        ],
+      },
+    ],
+    {
+      max_bytes: 200000,
+      max_nodes: 20000,
+      max_depth: 32,
+      max_views: 1,
+      max_fields: 2,
+    },
+  ).unwrap()
+  let requirement = source_relation_keys_requirement(
+    declaration,
+    drop_key=true,
+    keys=false,
+  )
+  let (query, evidence) = query_evidence_test_bodies()
+  let acquisition = @row_host.prepare_row_acquisition(
+    declaration,
+    requirement,
+    @identity.stringify_value(query, 100000, 10000, 100),
+    @identity.stringify_value(evidence, 100000, 10000, 100),
+  ).unwrap()
+  assert_eq(@row_host.row_acquisition_request_wire(acquisition).unwrap(), "{}")
+  let row =
+    #|{"id":3,"payload":"é\r\n"}
+  let page = @utf8.encode("[" + row + "," + row + "]")
+  for ceiling in [1, 2] {
+    let run = @row_host.start_row_acquisition(
+      acquisition,
+      "explicit-" + ceiling.to_string(),
+      _ => true,
+    ).unwrap()
+    @row_host.begin_row_run(run, page.length(), 2, ceiling).unwrap()
+    if ceiling == 1 {
+      assert_true(
+        @row_host.accept_row_run_page(run, page)
+        is Err(Source(Capture(CaptureLimit))),
+      )
+      assert_true(@row_host.finish_row_run(run) is Err(_))
+      assert_true(@row_host.capture_row_run(run) is Err(_))
+    } else {
+      assert_eq(@row_host.accept_row_run_page(run, page).unwrap(), 2)
+      @row_host.finish_row_run(run).unwrap()
+      let capture = @row_host.capture_row_run(run).unwrap()
+      let source = @row_host.row_capture_source(capture).unwrap()
+      let exported = @client_local_host.export_client_source_capture(
+        source, requirement, "independent-source/original/task-0/input-0",
+      ).unwrap()
+      let projected =
+        #|{"value":"é\r\n"}
+      assert_eq(
+        @client_local_host.client_source_capture_export_rows(exported),
+        [projected, projected],
+      )
+    }
+    @row_host.close_row_run(run)
+  }
+}
+
+///|
 test "SourceView declared key validates the complete two-page acquisition before capture" {
   for bounded in [false, true] {
     let (run, ledger) = source_relation_keys_run(

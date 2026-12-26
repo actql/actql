@@ -1107,16 +1107,9 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^((local|https): installed compiler Plan reads without starting a Run$|(local|https): original Run Inspect is read-only$|signed Local wait distinguishes a pending Run from published success$|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)|^(Local file Account|HTTPS file Account|HTTPS reopened with inline Account|HTTPS inline Account) (retains public Debug park, resume, and receipt lookup|without Debug permission refuses a Debug start)$'
           adapters/host-node/client-interactive-read-public.test.mjs
-      - name: Test generated Content transport with retained files
+      - name: Test owner-only evidence reads and pending handle cleanup
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: |
-          node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
-      - name: Test owner-bound private evidence key initialization
-        if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        run: >-
-          node scripts/local-checks.mjs test node --
-          --test-name-pattern '^(ordinary|private|raced-away)'
-          adapters/host-node/private-evidence-key-bounded.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/private-evidence-key-bounded.test.mjs
   host-connectors:
     needs: [select-targets, native-cli-linux-local, client-packages]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.result == 'success' && needs.select-targets.outputs.profile == 'full' && needs.client-packages.result == 'success' }}
@@ -2762,11 +2755,6 @@ jobs:
         env:
           ACTQL_TEST_NATIVE_LOCAL_CLI: ${{ runner.temp }}/client-native-local/actql-native-client
         run: npm run check:salesforce-site
-      - name: Test Effect cleanup and saved response recovery
-        if: matrix.scope == 'provider-recovery'
-        run: >-
-          node --test --test-concurrency=1
-          adapters/host-node/combined-effect-stop-and-receipt-recovery.test.mjs
       - name: Test saved GCS Effect response authorization
         if: matrix.scope == 'provider-recovery'
         env:

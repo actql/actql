@@ -89,16 +89,13 @@ test "Content reopens only the independent key of its original logical Store" {
     select_client_content_evidence_key(original, ReopenContentKey, files)
     is Err(ContentKeyMaterialChanged),
   )
-  key.val = Some(Bytes::make(33, b'\x00'))
-  assert_true(
-    select_client_content_evidence_key(original, ReopenContentKey, files)
-    is Err(ContentKeySize),
-  )
-  key.val = Some(b"")
-  assert_true(
-    select_client_content_evidence_key(original, ReopenContentKey, files)
-    is Err(ContentKeySize),
-  )
+  for size in [0, 31, 33] {
+    key.val = Some(Bytes::make(size, b'\x00'))
+    assert_true(
+      select_client_content_evidence_key(original, ReopenContentKey, files)
+      is Err(ContentKeySize),
+    )
+  }
   key.val = Some(material)
   binding.val = Some(binding.val.unwrap()[:71].to_owned())
   read.clear()

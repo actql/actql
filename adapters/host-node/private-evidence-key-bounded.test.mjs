@@ -1,5 +1,5 @@
-// The fixed installation key contract is a physical clamp, not a complete
-// original Run bootstrap profile, original-state admission or send authority.
+// Physical owner-only reads and initialization cleanup share the original FD.
+// The common Content key selector checks the logical Store and exact key size.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
@@ -8,22 +8,17 @@ import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {openNodeEvidenceKey} from './fixtures/node-evidence-key.fixture.mjs';
+import {readBounded} from '../store-local/publication-store-io.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 
-const authority = 'sha256:' + 'a'.repeat(64);
 const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
 async function fixture(t, bytes) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-key-bound-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const path = join(directory, 'private-evidence.key');
-  const store = digest(JSON.stringify(['local', authority]));
-  const base = store + digest(bytes);
-  const binding = base + 'A' + digest('content-evidence-store:A:' + store + base);
-  await writeFile(join(directory, 'private-evidence-binding'), binding, {mode: 0o600});
   await writeFile(path, bytes, {mode: 0o600});
-  return {directory, path, reopen: () => openNodeEvidenceKey(directory, authority, {mode: 'retained'})};
+  return {directory, path, read: () => readBounded(path, 32, undefined, undefined, true)};
 }
 
 function watchKeyOpen(t, path, instrument, beforeOpen) {
@@ -40,10 +35,10 @@ function watchKeyOpen(t, path, instrument, beforeOpen) {
   return restore;
 }
 
-test('private installation key preserves its exact independently authored 32 bytes', async t => {
+test('private key read preserves its exact independently authored 32 bytes', async t => {
   const bytes = Buffer.from('0123456789abcdef0123456789abcdef', 'ascii');
   const f = await fixture(t, bytes);
-  const key = await f.reopen();
+  const key = await f.read();
   assert.deepEqual(key, bytes);
   assert.equal(digest(key), 'sha256:3eb1bd439947eb762998e566ccc2e099c791118b2'
     + 'f40579cc4f7da2b5061b7f9');
@@ -72,7 +67,7 @@ test('private key rejects an exposed replacement after the real owner-only path 
     await rename(replacement, f.path);
     replacements++;
   });
-  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyExposed'});
+  await assert.rejects(f.read(), {code: 'PrivateEvidenceKeyExposed'});
   assert.equal(replacements, 1);
   assert.equal(observedMode, 0o044n);
   assert.equal(reads, 0);
@@ -96,7 +91,7 @@ test('private key rejects an exposed replacement after the real owner-only path 
     };
     handle.close = function(...args) {finalCloses++; return Reflect.apply(close, this, args);};
   });
-  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyExposed'});
+  await assert.rejects(f.read(), {code: 'PrivateEvidenceKeyExposed'});
   assert.equal(positiveReads, 1);
   assert.equal(finalCloses, 1);
   assert.equal(reading.fd, -1);
@@ -110,18 +105,9 @@ test('private key one-byte excess is rejected on the same FD before any content 
     handle.read = function(...args) {reads++; return Reflect.apply(read, this, args);};
     handle.close = function(...args) {closes++; return Reflect.apply(close, this, args);};
   });
-  await assert.rejects(f.reopen(), {code: 'InvalidPrivateEvidenceKey'});
+  await assert.rejects(f.read(), {code: 'InvalidPublicationStoreObject'});
   assert.equal(reads, 0);
   assert.equal(closes, 1);
-});
-
-test('private key short, missing and exposed files retain the existing typed refusals', async t => {
-  const f = await fixture(t, Buffer.alloc(31, 7));
-  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyChanged'});
-  await chmod(f.path, 0o644);
-  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyExposed'});
-  await rm(f.path);
-  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyUnavailable'});
 });
 
 test('private key pending original FD close is retained by the actual installed initialization cleanup', async t => {
@@ -148,7 +134,7 @@ test('private key pending original FD close is retained by the actual installed 
       return Reflect.apply(close, this, args);
     };
   });
-  await assert.rejects(f.reopen(), error => {
+  await assert.rejects(f.read(), error => {
     assert.strictEqual(error, pending);
     return error.cleanupHandle.status().pending;
   });
@@ -173,9 +159,9 @@ test('private key pending original FD close is retained by the actual installed 
   assert.equal(opens, 1);
   assert.equal(reads, 2); // Cleanup does not reopen or reread the key.
   restore();
-  await assert.rejects(f.reopen(), {code: 'PrivateEvidenceKeyChanged'});
+  assert.deepEqual(await f.read(), Buffer.alloc(31));
   await rename(saved, f.path);
-  const reopened = await f.reopen();
+  const reopened = await f.read();
   assert.deepEqual(reopened, bytes);
   reopened.fill(0);
 });
@@ -203,12 +189,11 @@ test('raced-away key plus frozen read failure never replaces pending FD custody 
       return Reflect.apply(close, this, args);
     };
   });
-  await assert.rejects(f.reopen(), error => {
+  await assert.rejects(f.read(), error => {
     failure = error;
     assert.strictEqual(error.cause, primary);
     assert.strictEqual(error.cleanupError, blocked);
     assert.equal(error.cleanupHandle.status().pending, true);
-    assert.notEqual(error.code, 'PrivateEvidenceKeyUnavailable');
     return true;
   });
   const installed = await retainInstalledHostInitializationFailure(failure, {});

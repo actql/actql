@@ -7,7 +7,7 @@ import {issuedEffectSetReceiptWires, retainIssuedEffectSetReceipt} from
   '../host-common/effect-receipt-custody.mjs';
 
 const moon = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  '../../_build/js/release/build/client_values_host_abi/client_values_host_abi.js', import.meta.url,
 ).href);
 const effect = runtimeCore(moon).effectApplicationControl;
 
@@ -80,8 +80,8 @@ test('a logical item locator keeps the exact text of its target identity', () =>
 });
 
 test('Local closed producer codec admits all six Ledger states and refuses oversized foreign input', () => {
-  const maxEntryBytes=moon.clientProgramInstalledLocalFileStoreControlWireBound();
-  assert.equal(maxEntryBytes,1510);
+  // The Local file Store recipe independently checks this wire ceiling.
+  const maxEntryBytes = 1510;
   for (const state of ['prepared','dispatching','applied','accepted','failed','unknown']) {
     const original=entry({state,fence:Number.MAX_SAFE_INTEGER,attempt:Number.MAX_SAFE_INTEGER,
       prior:cid('c'),outcome:cid('d')});

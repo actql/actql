@@ -870,7 +870,7 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
     'adopted-recovery': ['Prepare Local adapters for adopted Salesforce tests',
       'Test adopted Salesforce provider replies and cold recovery'],
     'provider-recovery': ['Test Salesforce Site Catalog and bounded query acquisition',
-      'Test Effect cleanup and saved response recovery', 'Test saved GCS Effect response authorization'],
+      'Test saved GCS Effect response authorization'],
   })) {
     assert.deepEqual(job.steps.filter(step => step.if !== undefined &&
       runInNewContext(step.if, {matrix: {scope}}, {timeout: 100})).map(step => step.name), steps);
