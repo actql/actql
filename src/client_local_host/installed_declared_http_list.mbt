@@ -240,24 +240,8 @@ pub fn[B] admit_installed_declared_http_list(
   if followup is Some(detail) {
     operations.push(operation(detail.request_operation, ChildPath))
   }
-  let transform_capacity = if transform is Some(_) {
-    guard followup is None &&
-      installed_source_response_workspace(
-        limits.response_bytes,
-        limits.response_nodes,
-        limits.response_depth,
-      ).bind(@execution.preparation_representation_cost)
-      is Some(workspace) &&
-      @execution.execution_capacity(
-        0L,
-        workspace + limits.response_bytes.to_int64(),
-      )
-      is Some(capacity) else {
-      return Err(Limits)
-    }
-    Some(capacity)
-  } else {
-    None
+  if transform is Some(_) && followup is Some(_) {
+    return Err(Limits)
   }
   Ok({
     connector_id,
@@ -296,7 +280,7 @@ pub fn[B] admit_installed_declared_http_list(
           columns.length(),
           size.request_bytes,
           followup,
-          transform_capacity~,
+          transforms_rows=transform is Some(_),
         )
       })
     }),
@@ -311,7 +295,7 @@ fn[B] account_installed_declared_http_list(
   columns : Int32,
   request_bytes : Int32,
   followup : @list.HttpDetailRead?,
-  transform_capacity~ : @execution.ExecutionCapacity? = None,
+  transforms_rows~ : Bool = false,
 ) -> Result[
   InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
   InstalledHttpSourceCodecIssue,
@@ -337,9 +321,26 @@ fn[B] account_installed_declared_http_list(
       columns,
       request_bytes,
       (reply, structure) => {
-        guard fixed_target is Some(fixed_target) else {
-          return Ok(transform_capacity)
+        if transforms_rows {
+          // The callback borrows only the rows text. Hold that slice, the
+          // largest admissible returned string and its UTF-8 encoding before
+          // entering it. The preflight scanner is shared with the envelope.
+          // Include the row decoder, its funding callback and their references.
+          let output = limits.response_bytes.to_int64()
+          guard @execution.preparation_representation_cost({
+              record_headers: 3L + 2L,
+              reference_slots: 4L,
+              scalar_words: 0L,
+              owned_utf16_units: reply.body().length().max(2).to_int64() +
+              output,
+              owned_wire_bytes: output,
+            }).bind(cost => @execution.execution_capacity(0L, cost))
+            is Some(buffers) else {
+            return Err(ResponseCapacity)
+          }
+          return Ok(Some(buffers))
         }
+        guard fixed_target is Some(fixed_target) else { return Ok(None) }
         let children = Int64::min(
           limits.max_rows.to_int64(),
           structure.prefix_nodes,
@@ -435,7 +436,7 @@ fn[B] installed_declared_http_list_codec(
             columns,
             reply.body(),
             provider_page_limit=definition.max_page_size,
-            transform~,
+            transform=transform.map(decode => (decode, reply.fund_workspace)),
           ).map(page => TypedRows(page))
         Some(detail) =>
           installed_declared_http_followup_page(
@@ -514,7 +515,7 @@ fn[B] installed_declared_http_list_page(
   seek~ : @list.OrderedSeek? = None,
   value_depth~ : Int32? = None,
   wire_limits~ : @list.ListWireProjectionLimits? = None,
-  transform~ : @list.RestPageTransform? = None,
+  transform~ : (@list.RestPageTransform, (@execution.ExecutionCapacity) -> Bool)? = None,
 ) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
@@ -527,7 +528,11 @@ fn[B] installed_declared_http_list_page(
     seek~,
     value_depth~,
     wire_limits~,
-    transform~,
+    transform=transform.map(pair => pair.0),
+    fund_transformed_rows=transform.map(pair => {
+      let (_, fund) = pair
+      rows => fund_installed_rest_rows(rows, limits, fund)
+    }),
   )
   .bind(page => {
     let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => {
@@ -541,6 +546,31 @@ fn[B] installed_declared_http_list_page(
     })
   })
   .map_err(declared_http_list_issue)
+}
+
+///|
+fn fund_installed_rest_rows(
+  rows : Bytes,
+  limits : InstalledJsonSourceReaderLimits,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+) -> Bool {
+  let structure = empty_projected_response_structure.observe(
+    rows,
+    limits.response_nodes,
+    limits.response_depth,
+  )
+  guard structure
+    .workspace(
+      rows.length().max(1),
+      structure.largest_nodes.max(1),
+      limits.response_depth,
+    )
+    .bind(@execution.preparation_representation_cost)
+    .bind(cost => @execution.execution_capacity(0L, cost))
+    is Some(workspace) else {
+    return false
+  }
+  fund(workspace)
 }
 
 ///|

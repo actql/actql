@@ -589,6 +589,7 @@ pub struct InstalledHttpSourceAcceptedReply {
   receipt : @http.Receipt
   priv decoded_body : Bytes?
   priv followup_key : String?
+  priv fund_workspace : (@execution.ExecutionCapacity) -> Bool
   remaining_requests : Int32
   received_bytes : Int64
   received_responses : Int32
@@ -1167,9 +1168,31 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+      let mut workspace_base : @execution.ExecutionCapacity? = None
+      let mut funding_issue = None
       let reply : InstalledHttpSourceAcceptedReply = {
         receipt,
         decoded_body,
+        // A second decoder may need the output of the first to price its
+        // workspace. Grow the same live charge once, including all original
+        // buffers, credentials and progress. This port expires after consume.
+        fund_workspace: extra => {
+          guard workspace_base is Some(base) else { return false }
+          workspace_base = None
+          guard @execution.add_execution_capacity(base, extra) is Some(total) else {
+            return false
+          }
+          match fund(total, retained_keys, retained_cursors) {
+            Ok(_) => {
+              provider_capacity = Some(total)
+              true
+            }
+            Err(issue) => {
+              funding_issue = Some(issue)
+              false
+            }
+          }
+        },
         followup_key: position.followup_key,
         remaining_requests: remaining,
         received_bytes,
@@ -1197,6 +1220,7 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
           Err(issue) => return Err(issue)
         }
         provider_capacity = Some(required)
+        workspace_base = Some(working)
       }
       let consumed = match driver {
         AsyncQuery(job) =>
@@ -1214,6 +1238,10 @@ async fn[CodecIssue, ExchangeIssue] drive_installed_http_source_pages(
               Codec(issue)
             },
           )
+      }
+      workspace_base = None
+      if funding_issue is Some(issue) {
+        return Err(issue)
       }
       consumed.bind(consumed => {
         let projected = consumed.projection

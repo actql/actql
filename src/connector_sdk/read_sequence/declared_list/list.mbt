@@ -548,6 +548,7 @@ pub fn[B] read_page(
   value_depth~ : Int32? = None,
   wire_limits~ : ListWireProjectionLimits? = None,
   transform~ : RestPageTransform? = None,
+  fund_transformed_rows~ : ((Bytes) -> Bool)? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -607,6 +608,11 @@ pub fn[B] read_page(
         return Err(BudgetExceeded)
       }
       let bytes = @utf8.encode(rows_wire)
+      // The Host can now measure the exact returned bytes. Keep the original
+      // envelope live and reserve the second parser before constructing it.
+      if fund_transformed_rows is Some(fund) && !fund(bytes) {
+        return Err(BudgetExceeded)
+      }
       let cursor = match
         admit_response_value(
           bytes,
@@ -741,6 +747,7 @@ pub fn[B] read_response(
   value_depth~ : Int32? = None,
   wire_limits~ : ListWireProjectionLimits? = None,
   transform~ : RestPageTransform? = None,
+  fund_transformed_rows~ : ((Bytes) -> Bool)? = None,
 ) -> Result[Page, ListIssue] {
   admit_response(
     body,
@@ -760,6 +767,7 @@ pub fn[B] read_response(
       value_depth~,
       wire_limits~,
       transform~,
+      fund_transformed_rows~,
     )
   })
 }

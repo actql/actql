@@ -10,6 +10,7 @@ fn accepted_list_fixture(
     },
     followup_key,
     decoded_body: None,
+    fund_workspace: _ => true,
     remaining_requests: 1,
     received_bytes: body.length().to_int64(),
     received_responses: 1,
