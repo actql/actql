@@ -270,6 +270,55 @@ async function installation(t: TestContext, {readable = ['Test_Record__c'], adop
     connection, adopt, openAdopted, openAdoptedHttps};
 }
 
+test('published Salesforce observations and query aliases are checked before provider access', async t => {
+  for (const change of ['unknown field', 'unpublished alias target', 'duplicate alias across publications', 'changed observation'] as const) {
+    await t.test(change, async t => {
+      const setup = await installation(t, change === 'duplicate alias across publications'
+        ? {secondInstallation: true, readable: ['Test_Record__c', 'Other_Record__c'],
+          writableObjects: ['Other_Record__c'], recordsByResource: {Other_Record__c: otherViewRecords}} : {});
+      await setup.publish();
+      const requests = setup.org.seen.length;
+      const profile = JSON.parse(await readFile(setup.profilePath, 'utf8'));
+      const [alias] = profile.queryAliases;
+      if (change === 'changed observation') {
+        const generation = JSON.parse(await readFile(profile.publicationPath, 'utf8'));
+        generation.observation_cid = 'sha256:' + '0'.repeat(64);
+        await writeFile(profile.publicationPath, JSON.stringify(generation));
+      } else {
+        if (change === 'unknown field') profile.unexpected = true;
+        if (change === 'unpublished alias target') alias.sourceRef = 'connector://crm-main/Unpublished__c#records';
+        if (change === 'duplicate alias across publications') {
+          const second = JSON.parse(await readFile(join(setup.root, 'source-profile-other.json'), 'utf8'));
+          alias.name = second.queryAliases[0].name;
+        }
+        await writeFile(setup.profilePath, JSON.stringify(profile));
+      }
+      if (change === 'unknown field') {
+        await assert.rejects(setup.adopt(), /LocalCommandPreparationUnavailable:adoption-open:adoption/u);
+      } else if (change === 'changed observation') {
+        await assert.rejects(setup.openAdopted('local'), {code: 'InvalidInstalledSourceProfile'});
+      } else {
+        // HTTP installations resolve the visible aliases when Check borrows the
+        // current Account. Neither input may select a provider at this boundary.
+        const {client} = await setup.openAdopted('local');
+        const check = () => client.check(`SELECT Id FROM ${alias.name}`,
+          {kind: 'text', scope: 'bound_input', format: 'aql-text'});
+        if (change === 'duplicate alias across publications') {
+          await assert.rejects(check(), {code: 'ClientHostFailure'});
+        } else {
+          const checked = await check();
+          assert(checked.outcome === 'completed');
+          assert.equal(checked.report.verdict, 'undetermined');
+          assert.deepEqual(checked.report.coverage.unresolved,
+            [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
+          assert.deepEqual(checked.report.runnable, {verdict: 'no', reasons: [{code: 'unresolved_protected'}]});
+        }
+      }
+      assert.equal(setup.org.seen.length, requests);
+    });
+  }
+});
+
 testAdoptedSource('a missing Salesforce publication refuses Host startup without provider I/O',
   async (t, transport) => {
     const setup = await installation(t);
