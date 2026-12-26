@@ -261,7 +261,10 @@ export async function adoptTwoSourceFixture({directory, mode, fixture, installat
     capacity: installation.hostCapacityPolicy,
     searchLimits: {max_offers: null, max_strategies: null, max_work: null, max_revisions: null},
     resultNames, cancellation,
-    configuredHttps: mode === 'https', ...(delegatedSource === undefined ? {} : {delegatedSource})};
+    configuredHttps: mode === 'https',
+    // Delegated catalog reads use the resident dispatcher. Explicitly adopt
+    // its compute engine alongside the source for both permit and denial.
+    ...(delegatedSource === undefined ? {} : {delegatedSource, selectDuckDbCompute: true})};
   execFileSync(process.execPath, [adopter, JSON.stringify(request), duckdbPackage], {timeout: 30_000});
   return {
     left: await realpath(resolve(directory, basename(sources[0].database))),
