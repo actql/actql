@@ -279,8 +279,9 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   environment : @checked.CheckEnvironment,
   visible : (String, String) -> Bool,
   observing~ : Bool = false,
-  collect_source_bindings~ : Bool = false,
+  source_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue] {
+  let collect_source_bindings = source_runtime is Some(_)
   let mut selected_sites : NativeLocalPublishedEffectSites = NoPublishedSites
   if collect_source_bindings {
     self.read_published_sites = None
@@ -302,13 +303,14 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       guard operations.reads.http_effect_original_funding() is Some(fund) else {
         return Err(ConfigurationLimit)
       }
-      if collect_source_bindings {
-        selected_sites = match
-          prepare_published_effect_sites(documents, material, fund) {
-          Ok(sites) => sites
-          Err(issue) => return Err(issue)
-        }
+      let (sites, publication_environment) = match
+        self.prepare_published_effect_sites(
+          documents, host, material, source_runtime, fund,
+        ) {
+        Ok(prepared) => prepared
+        Err(issue) => return Err(issue)
       }
+      selected_sites = sites
       let declarations = Array(capacity=documents.length())
       let mutation_declarations = Array(capacity=documents.length())
       let linked_targets : Map[Int32, NativeLocalLinkedTargets] = Map([])
@@ -402,12 +404,12 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
             document.registration,
           )
           is Some(registration) {
-          let declared = selected_sites.declaration(
+          let declared = sites.declaration(
             host,
             document,
             registration,
             (profile, site, publication),
-            self.published_effect_environment_in_original_read(fund),
+            publication_environment,
             visible,
             fund,
           )

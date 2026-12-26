@@ -18,11 +18,30 @@ priv enum NativeLocalPublishedEffectSites {
 }
 
 ///|
-fn prepare_published_effect_sites(
+/// Static Check borrows the selected Runtime's installed data before there
+/// is a Run binding. Neither path below creates a physical port or a grant.
+fn NativeLocalJournalCapture::prepare_published_effect_sites(
+  self : Self,
   documents : Array[NativeLocalAdoptedHttpsEffectDocuments],
+  host : NativeLocalHostConnection,
   material : NativeLocalAdoptionMaterial,
+  selected : NativeLocalPackagedRuntime?,
   fund : (Int64, Int64) -> Bool,
-) -> Result[NativeLocalPublishedEffectSites, NativeLocalAdoptionIssue] {
+) -> Result[
+  (
+    NativeLocalPublishedEffectSites,
+    @installed_effect.InstalledHttpEffectPublicationEnvironment,
+  ),
+  NativeLocalAdoptionIssue,
+] {
+  guard selected is Some(runtime) else {
+    return Ok(
+      (
+        NoPublishedSites,
+        self.published_effect_environment_in_original_read(fund),
+      ),
+    )
+  }
   let count = documents.fold(init=0L, (n, document) => {
     if document.linked_source is None &&
       @http_effects.installed_published_effect_mutation(document.registration)
@@ -33,7 +52,12 @@ fn prepare_published_effect_sites(
     }
   })
   if count == 0L {
-    return Ok(NoPublishedSites)
+    return Ok(
+      (
+        NoPublishedSites,
+        self.published_effect_environment_in_original_read(fund),
+      ),
+    )
   }
   // One index, at most one bucket and one borrowed Site per document.
   // The registered reader has already charged its parsed strings and fields.
@@ -44,7 +68,22 @@ fn prepare_published_effect_sites(
     fund(bytes, bytes) else {
     return Err(ConfigurationLimit)
   }
-  Ok(PublishedSites(material, Map([])))
+  if host.packaged_runtime is Some(bound) &&
+    !physical_equal(bound.current, runtime) {
+    return Err(CustodyLost)
+  }
+  guard runtime.installed_assets() is Ok((assets, _)) else {
+    return Err(CustodyLost)
+  }
+  let restore = (declaration, mappings) => {
+    native_local_published_effect_environment(
+      assets.environment,
+      fund,
+      declaration,
+      mappings,
+    )
+  }
+  Ok((PublishedSites(material, Map([])), restore))
 }
 
 ///|
@@ -130,22 +169,17 @@ fn NativeLocalJournalCapture::installation_published_effect_sites(
     guard operations.reads.http_effect_original_funding() is Some(fund) else {
       return Err(ConfigurationLimit)
     }
-    let sites = match
-      prepare_published_effect_sites(documents, material, fund) {
-      Err(issue) => return Err(issue)
-      Ok(NoPublishedSites) => return Ok(NoPublishedSites)
-      Ok(sites) => sites
-    }
-    guard runtime.installed_assets() is Ok((assets, _)) else {
-      return Err(CustodyLost)
-    }
-    let environment = (declaration, mappings) => {
-      native_local_published_effect_environment(
-        assets.environment,
+    let (sites, environment) = match
+      self.prepare_published_effect_sites(
+        documents,
+        host,
+        material,
+        Some(runtime),
         fund,
-        declaration,
-        mappings,
-      )
+      ) {
+      Err(issue) => return Err(issue)
+      Ok((NoPublishedSites, _)) => return Ok(NoPublishedSites)
+      Ok(prepared) => prepared
     }
     for document in documents {
       guard document.linked_source is None &&

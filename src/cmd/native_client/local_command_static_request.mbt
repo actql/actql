@@ -26,8 +26,11 @@ fn LocalCommandPreparationOriginal::check_original_request(
 ) -> String raise ClientStop {
   // Bind the installed metadata before checking. Provider payloads still
   // belong to the execution path.
+  let runtime = self.runtime.unwrap_or_else(() => {
+    stop("LocalBusinessOriginalUnavailable")
+  })
   self.bind_project_mock_runtime(
-    self.runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
+    runtime,
     capture,
     configuration.settings.principal,
   )
@@ -37,6 +40,7 @@ fn LocalCommandPreparationOriginal::check_original_request(
     configuration.configuration_name,
     capture=Some(capture),
     configuration=Some(configuration),
+    runtime=Some(runtime),
   )
   let input = self.prepare_static_request(capture, root, child, configuration)
   let wire = context.project_request(self, capture, input, false, configuration)
@@ -77,17 +81,17 @@ fn LocalCommandPreparationOriginal::explain_original_request(
   } else {
     None
   }
-  self.bind_project_mock_runtime(
-    self.runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
-    capture,
-    settings.principal,
-  )
+  let runtime = self.runtime.unwrap_or_else(() => {
+    stop("LocalBusinessOriginalUnavailable")
+  })
+  self.bind_project_mock_runtime(runtime, capture, settings.principal)
   let context = local_check_context(
     host,
     crypto,
     configuration.configuration_name,
     capture=Some(capture),
     configuration=Some(configuration),
+    runtime=Some(runtime),
   )
   let input = self.prepare_static_request(capture, root, child, configuration)
   context.project_request(

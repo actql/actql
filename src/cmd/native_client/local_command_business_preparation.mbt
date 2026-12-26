@@ -171,6 +171,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     settings,
     environment,
     preparing=configuration.adopted_sdk().map(value => value.policy),
+    runtime=Some(runtime.physical),
   )
   let http_ports = match http_context {
     Some(context) => {

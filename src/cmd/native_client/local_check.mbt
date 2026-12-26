@@ -40,6 +40,7 @@ fn local_check_context(
   configuration_name : String,
   capture~ : @local_host.NativeLocalJournalCapture? = None,
   configuration~ : LocalCommandConfiguration? = None,
+  runtime~ : @local_host.NativeLocalPackagedRuntime? = None,
 ) -> LocalCheckContext raise ClientStop {
   let selected = fn(name : String) {
     match capture {
@@ -102,6 +103,7 @@ fn local_check_context(
     settings,
     local_command_project_environment(environment, capture, settings),
     observing=true,
+    runtime~,
   )
   let context : LocalCheckContext = {
     host,
