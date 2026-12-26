@@ -350,36 +350,3 @@ pub fn prepare_query_read_response(
     }
   }
 }
-
-///|
-/// Pure constructor DATA from this original checked projection. Multipicklist
-/// decoding may create one Value per separator, including rejected prefixes;
-/// ordinary scalar/compound fields do not turn string length into node count.
-pub fn query_read_response_value_node_bound(
-  read : QueryRead,
-  geometry : @source.JsonSourceGeometry,
-) -> Int32 {
-  let extra = if read.plan.fields.any(field => {
-      field.native_type == "multipicklist"
-    }) {
-    geometry.quoted_raw_utf16_units.to_int64()
-  } else {
-    0L
-  }
-  let (components, _) = address_component_role_bounds()
-  // A malformed/missing nullable field can construct a Null not present in
-  // the wire. Bound all such fields and compound roles for every observed
-  // Object, without claiming that any Object is a valid query record.
-  let missing = geometry.objects.to_int64() *
-    read.plan.fields.length().to_int64() *
-    (components.to_int64() + 1L)
-  Int64::min(
-    read.page_limits.max_nodes.to_int64(),
-    geometry.node_upper.to_int64() + missing + extra,
-  ).to_int()
-}
-
-///|
-pub fn query_read_response_columns(read : QueryRead) -> Int32 {
-  read.plan.fields.length()
-}

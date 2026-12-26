@@ -233,22 +233,6 @@ fn record_key_upsert_request_checks(
 }
 
 ///|
-/// Quote the revision-checked PUT selected by this proposal's original Before.
-/// The retained proposal cells, lookup and observed target stay with their
-/// existing owners. Absent Before requires the separate create inventory.
-pub fn record_key_upsert_update_construction_capacity(
-  proposal : RecordKeyUpsertProposal,
-  before : RecordKeyUpsertBefore,
-  limits : @catalog.RecordMutationLimits,
-) -> @execution.ExecutionCapacity? {
-  guard record_key_upsert_has_original_before(proposal, before) &&
-    before.target is Some(_) else {
-    return None
-  }
-  record_key_upsert_update_request_capacity(proposal.mapping, limits)
-}
-
-///|
 fn record_key_upsert_update_request_capacity(
   mapping : RecordKeyUpsertMapping,
   limits : @catalog.RecordMutationLimits,
@@ -278,23 +262,6 @@ fn record_key_upsert_update_request_capacity(
     return None
   }
   @execution.preparation_storage_capacity({ retained, workspace, })
-}
-
-///|
-/// Quote CREATE from the original complete absence. The source cells are
-/// already checked and retained. Only the appended key carrier, the new
-/// checked-cell vector and the two native documents outlive construction.
-pub fn record_key_upsert_create_construction_capacity(
-  proposal : RecordKeyUpsertProposal,
-  before : RecordKeyUpsertBefore,
-  write : @catalog.RecordWriteLimits,
-  limits : @catalog.RecordMutationLimits,
-) -> @execution.ExecutionCapacity? {
-  guard record_key_upsert_has_original_before(proposal, before) &&
-    before.target is None else {
-    return None
-  }
-  record_key_upsert_create_request_capacity(proposal.mapping, write, limits)
 }
 
 ///|

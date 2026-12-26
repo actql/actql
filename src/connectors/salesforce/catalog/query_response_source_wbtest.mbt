@@ -144,10 +144,6 @@ test "long response constructor uses observed query geometry and prior metadata 
     "\"}]}",
   )
   let geometry = prepare_query_read_response(read, path, bytes).unwrap()
-  let query : QueryPageLimits = {
-    ..read.page_limits,
-    max_bytes: geometry.input_bytes,
-  }
   let metadata : DescribeLimits = {
     max_bytes: 557,
     max_nodes: 557,
@@ -155,38 +151,64 @@ test "long response constructor uses observed query geometry and prior metadata 
     max_fields: 1000,
     max_name_units: 200000,
   }
-  let actual = @salesforce_host.native_read_construction_capacity(
-    metadata,
-    query,
-    8000000,
-    306,
-    14,
-    query_read_response_columns(read),
-    10,
-    5,
-    4096,
-    query_geometry=Some(geometry),
-    value_nodes=Some(query_read_response_value_node_bound(read, geometry)),
+  // The prior Describe and this response have distinct originals. Exercise
+  // the live named metadata and preserving parser constructors directly.
+  let prior = @salesforce_host.named_describe_construction_capacity(
+    metadata, 8000000, 306, 14,
   ).unwrap()
-  let old = @salesforce_host.native_read_construction_capacity(
+  fn quote_page(bytes, nodes) {
+    let parsed = @execution.preparation_json_input_units(
+      bytes,
+      nodes,
+      read.page_limits.max_depth,
+      PreservingAdmission,
+    ).unwrap()
+    @execution.preparation_workspace_capacity(
+      @execution.empty_preparation_units(),
+      [parsed],
+    ).unwrap()
+  }
+  let page = quote_page(geometry.input_bytes, geometry.node_upper)
+  let actual = @execution.preparation_sequence_capacity([prior, page]).unwrap()
+  let unobserved = quote_page(
+    read.page_limits.max_bytes,
+    read.page_limits.max_nodes,
+  )
+  let expanded = @salesforce_host.named_describe_construction_capacity(
     {
       ..metadata,
       max_bytes: geometry.input_bytes,
       max_nodes: geometry.input_bytes,
     },
-    query,
     8000000,
     306,
     14,
-    100,
-    10,
-    5,
-    4096,
   ).unwrap()
+  let old = @execution.preparation_sequence_capacity([expanded, unobserved]).unwrap()
   assert_true(@execution.execution_capacity_execution_bytes(old) > 536870912L)
   assert_true(@execution.execution_capacity_execution_bytes(actual) < 16777216L)
   // Numeric constructor DATA is not grammar success or a page ACK.
   assert_false(query_read_complete(read))
   assert_eq(query_read_next_path(read), Ok(None))
   assert_true(interrupt_query_read(read))
+}
+
+///|
+test "a full received query page is checked before total row refusal and grants no ACK" {
+  let read = begin_query_read(
+    query_test_plan(),
+    "v62.0",
+    { ..query_test_limits(), max_rows: 2, },
+    2,
+    1L,
+  ).unwrap()
+  let path = query_read_next_path(read).unwrap().unwrap()
+  let page = b"{\"totalSize\":2,\"done\":true,\"records\":[{\"Id\":\"001A\"},{\"Id\":\"001B\"}]}"
+  let geometry = prepare_query_read_response(read, path, page).unwrap()
+  assert_eq(geometry.input_bytes, page.length())
+  assert_true(query_read_accept_page(read, path, page) is Err(RowLimit))
+  assert_false(query_read_complete(read))
+  assert_eq(query_read_page_count(read), 0)
+  assert_eq(query_read_row_count(read), 0L)
+  assert_true(query_read_next_path(read) is Err(Interrupted))
 }

@@ -76,8 +76,6 @@ pub fn named_describe_construction_capacity(@catalog.DescribeLimits, Int32, Int3
 
 pub fn named_describe_response_geometry(Bytes, @catalog.DescribeLimits) -> @source_value.JsonSourceGeometry?
 
-pub fn native_read_construction_capacity(@catalog.DescribeLimits, @catalog.QueryPageLimits, Int32, Int32, Int32, Int32, Int32, Int32, Int32, query_geometry? : @source_value.JsonSourceGeometry?, describe_geometry? : @source_value.JsonSourceGeometry?, value_nodes? : Int32?) -> @execution_relation.ExecutionCapacity?
-
 pub fn prepare_installed_salesforce_declared_row_acquisition(InstalledSalesforceDeclaration, @query_planning.QueryRequirement, String, String) -> Result[@client_row_source_host.RowAcquisition, InstalledSalesforceIssue]
 
 pub fn prepare_installed_salesforce_row_acquisition(InstalledSalesforceDeclaration, @query_planning.QueryRequirement, @catalog.CatalogObservation, String, String, Int32) -> Result[(@catalog.ReadProjection, @client_row_source_host.RowAcquisition), InstalledSalesforceIssue]

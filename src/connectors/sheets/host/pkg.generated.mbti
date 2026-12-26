@@ -74,8 +74,6 @@ pub fn sheets_range_declaration_construction_capacity(Int32, Int32, Int32, Int32
 
 pub fn sheets_range_installation_construction_capacity(Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn sheets_range_read_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn sheets_range_recovery_metadata_text_units(@catalog.RangeConstructionMetadata) -> Int64?
 
 pub fn sheets_range_reference_construction_capacity(Int32, Int32) -> @execution_relation.ExecutionCapacity?

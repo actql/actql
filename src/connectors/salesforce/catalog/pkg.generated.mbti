@@ -16,8 +16,6 @@ pub fn accept_catalog_http_describe(CatalogSync, String, Bool, Int32, Bytes, Des
 
 pub fn acknowledge_query_page(QueryRead, QueryPage) -> Result[Unit, QueryReadIssue]
 
-pub fn address_component_role_bounds() -> (Int32, Int32)
-
 pub fn admit_salesforce_preparation_selection(String) -> Result[SalesforcePreparationSelection, SalesforcePreparationSelectionIssue]
 
 pub fn authorize_collection_write_http(WriteCollectionRequest, CatalogObservation, String, SalesforceHttpScope, Int32) -> Result[SalesforceHttpRequest, SalesforceHttpAdmissionIssue]
@@ -225,10 +223,6 @@ pub fn query_read_initial_path(ReadProjection, String) -> Result[String, QueryRe
 pub fn query_read_next_path(QueryRead) -> Result[String?, QueryReadIssue]
 
 pub fn query_read_page_count(QueryRead) -> Int32
-
-pub fn query_read_response_columns(QueryRead) -> Int32
-
-pub fn query_read_response_value_node_bound(QueryRead, @source_value.JsonSourceGeometry) -> Int32
 
 pub fn query_read_row_count(QueryRead) -> Int64
 

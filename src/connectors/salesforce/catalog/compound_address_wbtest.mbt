@@ -452,3 +452,24 @@ test "compound Address writes retain component mapping and refuse the parent" {
     "{\"Address__CountryCode__s\":\"JP\",\"Address__StateCode__s\":\"13\"}",
   )
 }
+
+///|
+test "standard and custom names select the same ten REST address roles" {
+  for
+    (suffix, expected) in [
+      ("City", "city"),
+      ("Country", "country"),
+      ("CountryCode", "countryCode"),
+      ("GeocodeAccuracy", "geocodeAccuracy"),
+      ("Latitude", "latitude"),
+      ("Longitude", "longitude"),
+      ("PostalCode", "postalCode"),
+      ("State", "state"),
+      ("StateCode", "stateCode"),
+      ("Street", "street"),
+    ] {
+    assert_eq(address_component_role("Billing" + suffix), Some(expected))
+    assert_eq(address_component_role("HQ__" + suffix + "__s"), Some(expected))
+  }
+  assert_true(address_component_role("HQ__Road__s") is None)
+}

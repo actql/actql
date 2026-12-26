@@ -449,21 +449,11 @@ test "mapped UPSERT proposal binds both outcomes to its exact original lookup an
     assert_true(record_key_upsert_before_matches(before, original, observed))
     if present {
       assert_true(record_key_upsert_before_version_cid(before) is Some(_))
-      assert_true(
-        record_key_upsert_create_construction_capacity(
-          proposal, before, write_limits, mutation,
-        )
-        is None,
-      )
       let expected = "{\"app\":\"12\",\"records\":[{\"id\":\"9007199254740993\",\"record\":{\"memo\":{\"value\":\"next\"}},\"revision\":\"9007199254740994\"}],\"upsert\":false}"
       let exact = { ..mutation, max_output_bytes: expected.length(), }
       let short = { ..exact, max_output_bytes: expected.length() - 1, }
-      let quote = record_key_upsert_update_construction_capacity(
-        proposal, before, exact,
-      ).unwrap()
-      let smaller = record_key_upsert_update_construction_capacity(
-        proposal, before, short,
-      ).unwrap()
+      let quote = record_key_upsert_update_request_capacity(selected, exact).unwrap()
+      let smaller = record_key_upsert_update_request_capacity(selected, short).unwrap()
       assert_true(
         @execution.execution_capacity_retained_bytes(quote) >
         @execution.execution_capacity_retained_bytes(smaller),
@@ -475,6 +465,7 @@ test "mapped UPSERT proposal binds both outcomes to its exact original lookup an
       let bounded = prepare_record_key_upsert_request_from_before(
         proposal, before, write_limits, exact,
       ).unwrap()
+      assert_true(@catalog.record_key_upsert_create_request(bounded) is None)
       assert_eq(
         @catalog.record_update_request_body(
           @catalog.record_key_upsert_update_request(bounded).unwrap(),
@@ -489,22 +480,16 @@ test "mapped UPSERT proposal binds both outcomes to its exact original lookup an
       )
     } else {
       assert_true(record_key_upsert_before_version_cid(before) is None)
-      assert_true(
-        record_key_upsert_update_construction_capacity(
-          proposal, before, mutation,
-        )
-        is None,
-      )
       let expected = "{\"app\":\"12\",\"records\":[{\"memo\":{\"value\":\"next\"},\"customer_code\":{\"value\":\"original-key\"}}]}"
       let value_body = "{\"memo\":{\"value\":\"next\"},\"customer_code\":{\"value\":\"original-key\"}}"
       let write = { ..write_limits, max_output_bytes: value_body.length(), }
       let exact = { ..mutation, max_output_bytes: expected.length(), }
       let short = { ..exact, max_output_bytes: expected.length() - 1, }
-      let quote = record_key_upsert_create_construction_capacity(
-        proposal, before, write, exact,
+      let quote = record_key_upsert_create_request_capacity(
+        selected, write, exact,
       ).unwrap()
-      let smaller = record_key_upsert_create_construction_capacity(
-        proposal, before, write, short,
+      let smaller = record_key_upsert_create_request_capacity(
+        selected, write, short,
       ).unwrap()
       assert_true(
         @execution.execution_capacity_retained_bytes(quote) >
@@ -517,6 +502,7 @@ test "mapped UPSERT proposal binds both outcomes to its exact original lookup an
       let request = prepare_record_key_upsert_request_from_before(
         proposal, before, write, exact,
       ).unwrap()
+      assert_true(@catalog.record_key_upsert_update_request(request) is None)
       assert_eq(
         @catalog.record_create_request_body(
           @catalog.record_key_upsert_create_request(request).unwrap(),
@@ -550,18 +536,6 @@ test "mapped UPSERT proposal binds both outcomes to its exact original lookup an
         mutation,
       )
       is Err(Lookup(ForeignRequest)),
-    )
-    assert_true(
-      record_key_upsert_update_construction_capacity(
-        different, before, mutation,
-      )
-      is None,
-    )
-    assert_true(
-      record_key_upsert_create_construction_capacity(
-        different, before, write_limits, mutation,
-      )
-      is None,
     )
     assert_true(
       prepare_record_key_upsert_request_from_before(
@@ -914,12 +888,18 @@ test "UPSERT plan budgets either final write and all co-held cold native outputs
       request,
     ).unwrap(),
   )
-  let insert = record_key_upsert_create_construction_capacity(
+  let created = prepare_record_key_upsert_request_from_before(
     proposal, none, write, request,
   ).unwrap()
-  let update = record_key_upsert_update_construction_capacity(
-    proposal, some, request,
+  let updated = prepare_record_key_upsert_request_from_before(
+    proposal, some, write, request,
   ).unwrap()
+  assert_true(@catalog.record_key_upsert_create_request(created) is Some(_))
+  assert_true(@catalog.record_key_upsert_update_request(updated) is Some(_))
+  let insert = record_key_upsert_create_request_capacity(
+    mapping, write, request,
+  ).unwrap()
+  let update = record_key_upsert_update_request_capacity(mapping, request).unwrap()
   let finalization = record_key_upsert_finalization_construction_capacity(
     mapping, write, request,
   ).unwrap()

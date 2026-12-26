@@ -182,8 +182,6 @@ pub fn record_key_upsert_before_version_cid(RecordKeyUpsertBefore) -> String?
 
 pub fn record_key_upsert_before_wire(RecordKeyUpsertBefore) -> String?
 
-pub fn record_key_upsert_create_construction_capacity(RecordKeyUpsertProposal, RecordKeyUpsertBefore, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
-
 pub fn record_key_upsert_execution_matches(RecordKeyUpsertProposal, RecordKeyUpsertBefore, @catalog.RecordKeyUpsertRequest) -> Bool
 
 pub fn record_key_upsert_finalization_construction_capacity(RecordKeyUpsertMapping, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
@@ -209,8 +207,6 @@ pub fn record_key_upsert_proposal_value_wire(RecordKeyUpsertProposal) -> String
 pub fn record_key_upsert_recovery_construction_capacity(RecordKeyUpsertMapping, Int32, Int32, @catalog.RecordLookupLimits, @catalog.RecordPageLimits, @catalog.RecordValueLimits, @catalog.RecordWriteLimits, @catalog.RecordMutationLimits, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn record_key_upsert_response_construction_capacity(RecordKeyUpsertMapping, Int32, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
-
-pub fn record_key_upsert_update_construction_capacity(RecordKeyUpsertProposal, RecordKeyUpsertBefore, @catalog.RecordMutationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn record_page_next_cursor(RecordRead, String?, Int32) -> Result[String?, RecordReadIssue]
 

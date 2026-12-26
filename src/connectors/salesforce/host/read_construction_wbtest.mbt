@@ -111,98 +111,45 @@ test "named read metadata rejects invalid constructor bounds without parsing" {
 }
 
 ///|
-test "native query inventory keeps the full failed page before total-row refusal" {
-  let limits : @catalog.QueryPageLimits = {
-    max_bytes: 128,
-    max_nodes: 32,
+test "observed named metadata narrows its parser without discarding the retained catalog" {
+  let limits : @catalog.DescribeLimits = {
+    max_bytes: 4096,
+    max_nodes: 4096,
     max_depth: 8,
-    max_rows: 2,
-    max_locator_units: 64,
+    max_fields: 2,
+    max_name_units: 64,
   }
-  // Existing v0.1 endpoint, not another provider acceptance rule. The pricing
-  // prototype is private DATA; real query values keep their original contracts.
-  assert_true(@contract.decimal_contract(38, 0, nullable=false) is Some(_))
-  assert_true(@contract.decimal_contract(39, 0, nullable=false) is None)
-  assert_eq(@catalog.address_component_role_bounds(), (10, 15))
-  let current = sf_read_query_construction_inventory(limits, 2, 2, 5, 64).unwrap()
-  let larger = sf_read_query_construction_inventory(
-    { ..limits, max_rows: 3, },
-    2,
-    2,
-    5,
-    64,
+  let body = b"{\"fields\":[]}"
+  let geometry = named_describe_response_geometry(body, limits).unwrap()
+  let complete = named_describe_construction_capacity(limits, 4096, 10, 4).unwrap()
+  let observed = named_describe_construction_capacity(
+    limits,
+    4096,
+    10,
+    4,
+    source_geometry=Some(geometry),
   ).unwrap()
-  // Independent one-row conversion envelope:13H/67R/10W=824B for width2.
-  // The Value node ceiling and returned prefix remain identical. No smaller
-  // successful capture row bound enters the current-page constructor quote.
-  assert_true(current.retained == larger.retained)
   assert_eq(
-    @execution.preparation_representation_cost(larger.workspace).unwrap() -
-    @execution.preparation_representation_cost(current.workspace).unwrap(),
-    824L,
+    @execution.execution_capacity_retained_bytes(observed),
+    @execution.execution_capacity_retained_bytes(complete),
   )
   assert_true(
-    sf_read_query_construction_inventory(
-      { ..limits, max_rows: 2147483647, },
-      2147483647,
-      2,
-      5,
-      64,
-    )
+    @execution.execution_capacity_execution_bytes(observed) <
+    @execution.execution_capacity_execution_bytes(complete),
+  )
+  assert_true(
+    named_describe_response_geometry(body, {
+      ..limits,
+      max_bytes: body.length() - 1,
+    })
     is None,
   )
 }
 
 ///|
-test "native read capacity composes returned originals and serial constructor peaks" {
-  let describe : @catalog.DescribeLimits = {
-    max_bytes: 128,
-    max_nodes: 32,
-    max_depth: 8,
-    max_fields: 2,
-    max_name_units: 64,
-  }
-  let query : @catalog.QueryPageLimits = {
-    max_bytes: 128,
-    max_nodes: 32,
-    max_depth: 8,
-    max_rows: 2,
-    max_locator_units: 64,
-  }
-  let combined = native_read_construction_capacity(
-    describe, query, 4096, 10, 4, 2, 2, 5, 64,
-  ).unwrap()
-  let metadata = sf_read_observation_construction_inventory(
-    describe, 4096, 10, 4,
-  ).unwrap()
-  let reading = sf_read_query_construction_inventory(query, 2, 2, 5, 64).unwrap()
-  let retained = @execution.preparation_representation_cost(metadata.retained).unwrap() +
-    @execution.preparation_representation_cost(reading.retained).unwrap()
-  let metadata_workspace = @execution.preparation_representation_cost(
-    metadata.workspace,
-  ).unwrap()
-  let query_workspace = @execution.preparation_representation_cost(
-    reading.workspace,
-  ).unwrap()
-  assert_eq(@execution.execution_capacity_retained_bytes(combined), retained)
-  assert_eq(
-    @execution.execution_capacity_execution_bytes(combined),
-    retained + Int64::max(metadata_workspace, query_workspace),
-  )
-  assert_true(
-    native_read_construction_capacity(
-      describe,
-      { ..query, max_nodes: 2147483647, },
-      4096,
-      10,
-      4,
-      2,
-      2,
-      5,
-      64,
-    )
-    is None,
-  )
+test "query decimal precision includes its inclusive upper endpoint" {
+  assert_true(@contract.decimal_contract(38, 0, nullable=false) is Some(_))
+  assert_true(@contract.decimal_contract(39, 0, nullable=false) is None)
 }
 
 ///|

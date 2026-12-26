@@ -265,8 +265,8 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]
-  let request_quote = @sheets_host.sheets_range_read_construction_capacity(
-    149, 3, 7, 2, 4, 1, 4, 200000, 32,
+  let request_quote = @sheets_host.sheets_grid_read_construction_capacity(
+    149, 3, 7, 2, 4, 1, 4,
   )
   let request_capacity = request_quote.unwrap()
   let common_reader = @client_host.installed_preserving_json_source_reader_capacity_with_request(
@@ -644,8 +644,8 @@ test "authored clear Program quotes original empty input Command and installed S
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]
-  let request_quote = @sheets_host.sheets_range_read_construction_capacity(
-    149, 3, 7, 2, 4, 1, 4, 200000, 32,
+  let request_quote = @sheets_host.sheets_grid_read_construction_capacity(
+    149, 3, 7, 2, 4, 1, 4,
   )
   let request_capacity = request_quote.unwrap()
   let common_reader = @client_host.installed_preserving_json_source_reader_capacity_with_request(

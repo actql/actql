@@ -27,21 +27,15 @@ test "range and clear native constructor quote composes onto original Source wit
 }
 
 ///|
-test "range Source Reference constructor keeps a distinct Source lifetime from its Reader alternatives" {
+test "range Source Reference is retained independently of the grid request workspace" {
   let source = @sheets_host.sheets_range_reference_construction_capacity(32, 4).unwrap()
   assert_true(@execution.execution_capacity_execution_bytes(source) > 0L)
   let grid = @sheets_host.sheets_grid_read_construction_capacity(
     100, 1, 0, 0, 1, 0, 1,
   ).unwrap()
-  let reader = @sheets_host.sheets_range_read_construction_capacity(
-    100, 1, 0, 0, 1, 0, 1, 200000, 32,
-  ).unwrap()
+
   assert_true(
-    @execution.execution_capacity_execution_bytes(reader) >=
-    @execution.execution_capacity_execution_bytes(grid),
-  )
-  assert_true(
-    @execution.execution_capacity_retained_bytes(reader) >=
+    @execution.execution_capacity_execution_bytes(grid) >
     @execution.execution_capacity_retained_bytes(grid),
   )
   let original = @execution.execution_capacity(11L, 13L).unwrap()
@@ -56,12 +50,7 @@ test "range Source Reference constructor keeps a distinct Source lifetime from i
   assert_true(
     @sheets_host.sheets_range_reference_construction_capacity(0, 4) is None,
   )
-  assert_true(
-    @sheets_host.sheets_range_read_construction_capacity(
-      100, 1, 0, 0, 1, 0, 1, 0, 32,
-    )
-    is None,
-  )
+  assert_true(@sheets_host.sheets_range_response_capacity(100, 0, 32) is None)
 }
 
 ///|
@@ -685,16 +674,12 @@ test "range returned holding follows the original closed rectangle while arbitra
 }
 
 ///|
-test "range Source reader keeps native metadata scratch out of its returned material" {
-  let narrow = @sheets_host.sheets_range_read_construction_capacity(
-    147, 3, 7, 2, 4, 0, 3, 1000, 32,
-  ).unwrap()
-  let wide = @sheets_host.sheets_range_read_construction_capacity(
-    147, 3, 7, 2, 4, 0, 3, 200000, 32,
-  ).unwrap()
+test "range response scratch grows with the input and stays out of the returned material" {
+  let narrow = @sheets_host.sheets_range_response_capacity(2000000, 1000, 32).unwrap()
+  let wide = @sheets_host.sheets_range_response_capacity(2000000, 200000, 32).unwrap()
   let retained = @execution.execution_capacity_retained_bytes(wide)
   let execution = @execution.execution_capacity_execution_bytes(wide)
-  println("READER_NATIVE retained=\{retained} execution=\{execution}")
+  println("RANGE_RESPONSE retained=\{retained} execution=\{execution}")
   assert_true(retained < execution)
   assert_eq(retained, @execution.execution_capacity_retained_bytes(narrow))
   assert_true(execution > @execution.execution_capacity_execution_bytes(narrow))
