@@ -908,3 +908,84 @@ fn installed_pending_query_fixture(
   )
   installed_pending_query_capture_capacity(requirement, retained, execution).unwrap()
 }
+
+///|
+test "Effect Plan keeps the registered Query and its downstream Model on one Request" {
+  let (environment, _) = effect_model_plan_source()
+  let document =
+    #|{"version":"actql/0.1","id":"catalog-model-effect","stages":[
+    #|{"id":"acquire","inputs":{"records":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},
+    #|{"id":"classify","inputs":{"records":{"result":{"stage":"acquire","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["id"]},"as":"items"},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"assess"}}},"as":"assessment"},{"join":{"with":"items","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"id":"right.id"}},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"},"id":"id","set":{"Name":{"field":"id"}}}}}}],"results":{"rows":{"from":{"stage":"classify","result":"rows"}}}}
+  let checked = @publication_host.prepare_client_effect_computation(
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    @publication_host.client_standard_effect_computation_limits(),
+  ).unwrap()
+  let (prepared, request, contracts, model) = effect_model_plan_for_prepared(
+    checked,
+    acquired=true,
+  )
+  guard select_installed_effect_source_input(prepared, request, 0, 0)
+    is Ok(@sourceviews.QueryRoute(query)) &&
+    @planning.query_acquisition_source_evidence_facts(query) is Some(facts) else {
+    fail("the filtered acquisition must retain its checked Query route")
+  }
+  let extent = prepare_installed_effect_operation_extent(
+    "operation",
+    @execution.execution_capacity(3L, 5L).unwrap(),
+    7L,
+    true,
+  ).unwrap()
+  let operation = prepare_installed_effect_operation_demand(
+    prepared,
+    1,
+    "save",
+    [extent],
+    [extent],
+  ).unwrap()
+  let loader = publication_test_loader(publication_test_url())
+  let native = prepare_installed_effect_registered_query_source_input(
+    registered_query_source_fixture(
+      facts.source_ref,
+      capture_parent_contract(loader, "actql-query-acquisition.json"),
+      capture_parent_contract(loader, "actql-query-process-evidence.json"),
+    ),
+  ).unwrap()
+  let plan = prepare_installed_effect_managed_source_plan(
+    prepared,
+    request,
+    [native],
+    original_row_query_contract_fixture,
+    original_row_evidence_contract_fixture,
+    [0L],
+    [0L],
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    [operation],
+    model=Some(model),
+    provider_factory=capacity => {
+      [
+        @local.managed_provider(_ => true, _ => Some(capacity), (_, _, _, _, _) => {
+          Err(@connector.ComputeUnsupported)
+        }),
+      ]
+    },
+  ).unwrap()
+  assert_true(plan.model is Some(original) && physical_equal(original, model))
+  assert_true(physical_equal(plan.request, request))
+  assert_true(physical_equal(plan.prepared, checked))
+  assert_eq(plan.declarations.length(), 0)
+  assert_eq(plan.captures.length(), 1)
+  let requirement = prepared_installed_effect_managed_query_requirement(plan, 0).unwrap()
+  assert_true(physical_equal(requirement, plan.captures[0].requirement))
+  assert_true(
+    @publication_host.client_query_requirement_matches_effect_program(
+      prepared, 0, 0, requirement,
+    ),
+  )
+}
