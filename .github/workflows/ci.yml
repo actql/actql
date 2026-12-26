@@ -1327,6 +1327,7 @@ jobs:
           ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER: ${{ runner.temp }}/phase2-source-consumer
         run: node scripts/check-connector-addition.mjs --public-rest
       - name: Exercise installed Source Runs through the CLI, SDK, and HTTPS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \

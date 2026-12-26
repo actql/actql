@@ -1756,6 +1756,9 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(rest[0]!.if?.includes("steps.install.outcome == 'success'"));
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
+  const interop = phase2.steps.find(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
+  assert(interop);
+  assert.equal(interop.if, rest[0]!.if);
   const shell = workflowCommands(t, ['node', 'npm', 'moon']);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
