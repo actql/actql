@@ -963,21 +963,26 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
   const interrupt = `
     import {DatabaseSync, StatementSync} from 'node:sqlite';
     const {connect} = await import(process.argv[1]);
-    const {options, ref, revision, after, debugProgram, submission} = JSON.parse(process.argv[2]);
+    const {options, ref, revision, after, debugProgram, submission, binding} = JSON.parse(process.argv[2]);
     const client = await connect(options);
     const namespace = submission ? 'client_runs' : 'client_run_control_receipts';
     const write = StatementSync.prototype.run, execute = DatabaseSync.prototype.exec;
-    let inserted = false;
+    let written = false;
     StatementSync.prototype.run = function(...args) {
       const result = Reflect.apply(write, this, args);
       const values = typeof args[0] === 'object' ? Object.values(args[0]) : args;
-      if (values[0] === namespace && /INSERT/iu.test(this.sourceSQL)) inserted = true;
+      if (values[0] === namespace && (binding ? /UPDATE/iu : /INSERT/iu).test(this.sourceSQL)) written = true;
       return result;
     };
     DatabaseSync.prototype.exec = function(sql) {
-      if (inserted && /^COMMIT\\s*;?$/iu.test(sql.trim())) {
+      if (written && /^COMMIT\\s*;?$/iu.test(sql.trim())) {
+        if (binding) {
+          written = false;
+          const row = this.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").get();
+          if (JSON.parse(row.wire).publication_binding === null) return execute.call(this, sql);
+        }
         if (after) execute.call(this, sql);
-        process.exit(submission ? 80 : after ? 82 : 81);
+        process.exit(binding ? 83 : submission ? 80 : after ? 82 : 81);
       }
       return execute.call(this, sql);
     };
@@ -994,10 +999,10 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
   const interruptWrite = (input: object) => spawnSync(process.execPath, ['--input-type=module', '--eval', interrupt,
     new URL('../../packages/node/index.mjs', import.meta.url).href,
     JSON.stringify({options, ...input})], {encoding: 'utf8', timeout: 45000});
-  const interrupted = interruptWrite({debugProgram, submission, after: true});
-  assert.equal(interrupted.status, 80, interrupted.error?.message ?? interrupted.stderr);
-  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
-  const original = (() => {
+  function interruptAdmission(binding: boolean) {
+    const child = interruptWrite({debugProgram, submission, after: true, binding});
+    assert.equal(child.status, binding ? 83 : 80, child.error?.message ?? child.stderr);
+    const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
     try {
       const rows = journal.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").all();
       assert.equal(rows.length, 1);
@@ -1005,9 +1010,16 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
       assert.equal(body.dispatch_reserved, false);
       assert.equal(body.physical_start_claimed, false);
       assert.equal(Object.hasOwn(body, 'debug_park'), false);
-      return JSON.parse(body.run_definition).run_definition_cid;
+      if (binding) assert.equal(typeof body.publication_binding, 'string');
+      else assert.equal(body.publication_binding, null);
+      return body;
     } finally {journal.close();}
-  })();
+  }
+  const accepted = interruptAdmission(false);
+  const bound = interruptAdmission(true);
+  assert.equal(bound.request, accepted.request);
+  assert.equal(bound.run_definition, accepted.run_definition);
+  const original = JSON.parse(accepted.run_definition).run_definition_cid;
   const client = await connect(options);
   const {ref, revision} = await (async () => {
     try {
@@ -1033,6 +1045,7 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
       assert.equal(runs.length, 1);
       const body = JSON.parse(String(runs[0].wire));
       assert.equal(JSON.parse(body.run_definition).run_definition_cid, ref.runDefinitionCid);
+      assert.equal(body.publication_binding, bound.publication_binding);
       assert.equal(runs[0].revision, after ? revision + 2 : revision);
       assert.equal(body.physical_start_claimed, after);
       assert.equal(Object.hasOwn(body, 'debug_park'), !after);

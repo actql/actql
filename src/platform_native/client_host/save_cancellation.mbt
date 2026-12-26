@@ -495,11 +495,11 @@ fn NativeClientSubmittedIntentRecord::can_replay_unstarted_run(
   !run.cancellation_requested() &&
   run.checkpoint is None &&
   run.debug_park is None &&
-  // Entry and its reservation commit together. A Debug retry can only
-  // finish the original acceptance before that first reservation.
+  // Binding the publisher may commit before entry. Re-entry checks the
+  // saved binding against the original Store before reserving dispatch.
   (
     @host.client_submitted_intent_execution_profile(self.intent) != Debug ||
-    (!run.dispatch_reserved && run.publication_binding is None)
+    !run.dispatch_reserved
   ) &&
   run.effect_material_originals is None &&
   self.run_state_original is None &&
