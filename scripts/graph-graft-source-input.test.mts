@@ -27,7 +27,7 @@ test('graft public fixtures reach the normal and narrow packed harness', async (
     assert.ok(fixture.includes(`scopeInputs.${kind}.push(...${group})`));
   }
   assert.ok(fixture.match(/const scopeOnly = ([^;]+);/u)?.[1].split(' || ').includes('graphGraftOnly'));
-  assert.ok(fixture.includes('graphGraftOnly ? {successes: graphGraftSourceSuccesses'));
+  assert.match(fixture, /graphGraftOnly \? \{\s*successes: graphGraftSourceSuccesses/u);
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_GRAFT_ONLY = '1'"));
   assert.ok(driver.includes("['scripts/fixtures/graph-graft-source-input.mjs', 'graph-graft-source-input.mjs']"));
   const restart = driver.indexOf("await exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'});");

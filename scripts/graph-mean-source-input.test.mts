@@ -31,16 +31,15 @@ test('Mean public acceptance reuses the existing fresh-process retained cohort r
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   const corpus = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_MEAN_ONLY = '1'"));
-  assert.ok(corpus.includes('graphMeanOnly ? {successes: graphMeanSourceOracles, refusals: graphMeanSourceRefusals}'));
+  assert.match(corpus, /graphMeanOnly \? \{\s*successes: graphMeanSourceOracles, refusals: graphMeanSourceRefusals\s*\}/u);
   assert.ok(corpus.includes('scopeInputs.successes.push(...graphMeanSourceOracles)'));
   assert.ok(corpus.includes('scopeInputs.refusals.push(...graphMeanSourceRefusals)'));
   const runner = driver.indexOf('async function exerciseRetainedQueryRestart(');
   assert.ok(runner >= 0);
-  const start = driver.indexOf("if (process.argv.includes('--time-series-primary-only') ||", runner);
+  const start = driver.indexOf("process.argv.includes('--graph-mean-only')", runner);
   assert.ok(start > runner);
   const end = driver.indexOf('return;', start);
   assert.ok(end > start);
-  assert.ok(driver.slice(start, end).includes("process.argv.includes('--graph-mean-only')"));
   assert.ok(driver.slice(start, end).includes("exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'})"));
 });
 

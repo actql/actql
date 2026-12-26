@@ -25,7 +25,7 @@ test('normal packed corpus retains union cases and narrow selection shares its d
     assert.ok(fixture.includes(`scopeInputs.${kind}.push(...${group})`));
   }
   assert.ok(fixture.match(/const scopeOnly = ([^;]+);/u)?.[1].split(' || ').includes('graphUnionOnly'));
-  assert.ok(fixture.includes('graphUnionOnly ? {successes: graphUnionSourceSuccesses'));
+  assert.match(fixture, /graphUnionOnly \? \{\s*successes: graphUnionSourceSuccesses/u);
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_UNION_ONLY = '1'"));
   assert.ok(driver.includes("['scripts/fixtures/graph-union-source-input.mjs', 'graph-union-source-input.mjs']"));
   const end = driver.slice(driver.indexOf('if (plannerSelectionOnly || twoSourceExampleOnly ||'));
