@@ -871,8 +871,8 @@ setCorrespondingSuccesses.push(
   pureTail('typed-empty', 'SELECT 0 AS a, 0 AS b, 0 AS c WHERE FALSE UNION ALL (FROM records '
     + '|> SELECT id AS kept, -id |> EXTEND kept + 10 AS extra |> AS r) ORDER BY a, b, c', {sourceRows: [], expected: []}),
 );
-const refusePureTail = (name: string, text: string) => ({name: 'set-corresponding-refuse-pure-tail-' + name,
-  format: 'sql', text, expectedCode: 'ClientProgramInvalidInput'});
+const refusePureTail = (name: string, text: string, expectedCode = 'ClientProgramInvalidInput') => ({
+  name: 'set-corresponding-refuse-pure-tail-' + name, format: 'sql', text, expectedCode});
 setCorrespondingRefusals.push(
   ...['aql_set_anonymous_4 + 1 AS extra', '`AQL_SET_ANONYMOUS_4` + 1 AS extra'].map((value, index) =>
     refusePureTail('extend-private-' + index, pureExtendHead + value + ') ORDER BY a, b, c')),
@@ -894,7 +894,8 @@ setCorrespondingRefusals.push(
   ...['WHERE r.v > 0', 'EXTEND r.v + 1 AS extra |> DROP extra'].map((tail, index) =>
     refusePureTail('as-ambiguous-' + index, 'SELECT 0 AS a, 0 AS b UNION ALL (FROM records '
       + '|> SELECT id AS v, -id AS `V` |> AS r |> ' + tail + ') ORDER BY a, b')),
-  refusePureTail('undeclared-parameter', pureExtendHead + 'kept + @missing AS extra) ORDER BY a, b, c'),
+  refusePureTail('undeclared-parameter', pureExtendHead + 'kept + @missing AS extra) ORDER BY a, b, c',
+    'ClientProgramParameterUndeclared'),
 );
 
 // A hidden ORDER window consumes the current projected snapshot, not discarded input.

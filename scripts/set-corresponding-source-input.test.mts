@@ -4,8 +4,9 @@ import {readFileSync} from 'node:fs';
 import {setCorrespondingSuccesses, setCorrespondingRefusals, setCorrespondingProgram, positionalAggregateProgram, positionalWindowProgram, positionalOrderLimitProgram, positionalStarProgram, positionalFilterProgram, positionalExclusionProgram, positionalReplacementProgram, positionalWindowReplacementProgram, positionalDropProgram, positionalRenameProgram, positionalExtendProgram, positionalAsProgram, positionalOrderWindowProgram, positionalDistinctProgram, positionalUnnestProgram, positionalUnpivotProgram, positionalUnpivotCollisionProgram, positionalAssertProgram, positionalPivotProgram, setCorrespondingExecutionFailures} from './fixtures/set-corresponding-source-input.mjs';
 
 test('CORRESPONDING matching has independent row, type, scope and multiplicity controls', () => {
-  assert.equal(setCorrespondingSuccesses.length, 196);
-  assert.equal(setCorrespondingRefusals.length, 133);
+  const cases = [...setCorrespondingSuccesses, ...setCorrespondingRefusals];
+  assert.equal(cases.length, 329);
+  assert.equal(new Set(cases.map(item => item.name)).size, cases.length);
   const union = setCorrespondingSuccesses.find(x => x.name === 'set-corresponding-sql-default');
   assert.deepEqual(union!.expected, [{id: 2, amount: 20}, {id: 2, amount: 20},
     {id: 3, amount: 30}, {id: 3, amount: 30}, {id: 1, amount: null}]);
@@ -111,7 +112,7 @@ test('positional duplicate controls retain both values, types and scope', () => 
 
 test('CORRESPONDING matching participates in both normal and narrow packed acceptance', () => {
   const driver = readFileSync(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  const corpus = readFileSync(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const corpus = readFileSync(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   assert.ok(driver.includes("['scripts/fixtures/set-corresponding-source-input.mjs', 'set-corresponding-source-input.mjs']"));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_SET_CORRESPONDING_ONLY = '1'"));
   assert.ok(corpus.includes('setCorrespondingOnly ? {successes: [...setCorrespondingSuccesses, ...setJoinSuccesses], refusals: [...setCorrespondingRefusals, ...setJoinRefusals], executionFailures: setCorrespondingExecutionFailures}'));
@@ -121,7 +122,13 @@ test('CORRESPONDING matching participates in both normal and narrow packed accep
 
 
 test('parenthesized operands preserve independent ordinal values and private scopes', () => {
-  const normals = setCorrespondingSuccesses.filter(x => x.name.startsWith('set-corresponding-positional-parenthesized-'));
+  const cases = setCorrespondingSuccesses.filter(x => x.name.startsWith('set-corresponding-positional-parenthesized-'));
+  const cte = cases.find(x => x.name.endsWith('-authored-cte'));
+  assert.ok(cte);
+  assert.equal(cte.sourceReadSessionCount, 0);
+  assert.deepEqual(cte.results, {main: {rows: [{a: 0}, {a: 1}],
+    columns: [{name: 'a', contract: {type: 'number', nullable: false}}], unordered: true}});
+  const normals = cases.filter(x => x !== cte);
   assert.equal(normals.length, 6);
   for (const f of normals.filter(x => !x.name.endsWith('anonymous-aggregate'))) assert.deepEqual(f.columns, [{name: 'a', contract: {type: 'number', nullable: false}},
     {name: 'b', contract: {type: 'number', nullable: false}}]);
@@ -141,7 +148,8 @@ test('parenthesized operands preserve independent ordinal values and private sco
   assert.equal(source!.sourceReadSessionCount, 1);
   assert.equal(source!.format, 'sql');
   assert.deepEqual(normals.find(x => x.name.endsWith('typed-empty'))!.expected, []);
-  assert.equal(setCorrespondingRefusals.filter(x => x.name.includes('refuse-parenthesized-')).length, 3);
+  assert.deepEqual(setCorrespondingRefusals.filter(x => x.name.includes('refuse-parenthesized-')).map(x => x.name),
+    ['set-corresponding-refuse-parenthesized-by-name', 'set-corresponding-refuse-parenthesized-private-qualify']);
 });
 
 test('positional inner ORDER LIMIT has independent values and opposite alias controls', () => {
@@ -401,7 +409,11 @@ test('pure Pipe tails retain ordinal values and only expose authored range names
   assert.ok(normals.every(x => x.sourceReadSessionCount === (x.format === 'json' ? 0 : 1)));
   const refusals = setCorrespondingRefusals.filter(x => x.name.startsWith('set-corresponding-refuse-pure-tail-'));
   assert.equal(refusals.length, 15);
-  assert.ok(refusals.every(x => x.expectedCode === 'ClientProgramInvalidInput'));
+  const missing = refusals.find(x => x.name.endsWith('-undeclared-parameter'));
+  assert.ok(missing);
+  assert.match(missing.text, /@missing\b/u);
+  assert.equal(missing.expectedCode, 'ClientProgramParameterUndeclared');
+  assert.ok(refusals.every(x => x === missing || x.expectedCode === 'ClientProgramInvalidInput'));
 });
 
 
