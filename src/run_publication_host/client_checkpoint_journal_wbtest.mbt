@@ -843,7 +843,7 @@ async test "Effect reservation plans 201 rows and preserves the original after a
 }
 
 ///|
-test "one Checkpoint locator codec admits current and archived originals at their exact revisions" {
+test "one Checkpoint locator codec admits current and archived references at their exact revisions" {
   let (record, _) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request
   let artifact = record.artifact
@@ -868,7 +868,7 @@ test "one Checkpoint locator codec admits current and archived originals at thei
     ) &&
     checkpoint_cid == artifact.checkpoint_cid,
   )
-  let archived_wire = "{\"previous\":\"承認\"}"
+  let archive_cid = artifact.checkpoint_cid
   let closed : ClientJournalPhysicalRow = {
     key,
     revision: 1L,
@@ -876,16 +876,15 @@ test "one Checkpoint locator codec admits current and archived originals at thei
       request,
       artifact,
       3L,
-      ArchivedCheckpointLocator(archived_wire),
+      CheckpointArchiveReference(archive_cid),
     ).unwrap(),
   }
   assert_true(
     decode_client_checkpoint_locator(closed)
-    is Ok({ state: ArchivedCheckpointLocator(retained), .. }) &&
-    retained == archived_wire,
+    is Ok({ state: CheckpointArchiveReference(retained), .. }) &&
+    retained == archive_cid,
   )
   let legacy_body = @utf8.decode(active.body)
-    .replace_all(old="\"archived_checkpoint\":null,", new="")
     .replace_all(old=",\"state\":\"current\"", new="")
     .replace_all(old=",\"waiting_revision\":\"3\"", new="")
   for
@@ -970,42 +969,6 @@ test "Checkpoint replacement binds the Run archive to its Control locator" {
       _,
       _,
     ) => false)
-    is Err(CheckpointLocatorCapacityExceeded),
-  )
-}
-
-///|
-test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
-  let request = journal_encoding_original().request
-  let artifact = checkpoint_journal_test_original().0.artifact
-  let envelope = encode_client_checkpoint_locator(
-    request,
-    artifact,
-    3L,
-    ArchivedCheckpointLocator(""),
-  ).unwrap()
-  let remaining = CLIENT_CHECKPOINT_LOCATOR_BYTES - envelope.length() - 2
-  let wire = "é".repeat(remaining / 2) + "x".repeat(remaining % 2) + "\""
-  assert_eq(
-    encode_client_checkpoint_locator(
-      request,
-      artifact,
-      3L,
-      ArchivedCheckpointLocator(wire),
-      fund=Some((_, _, _) => true),
-    )
-    .unwrap()
-    .length(),
-    CLIENT_CHECKPOINT_LOCATOR_BYTES,
-  )
-  assert_true(
-    encode_client_checkpoint_locator(
-      request,
-      artifact,
-      3L,
-      ArchivedCheckpointLocator(wire + "x"),
-      fund=Some((_, _, _) => true),
-    )
     is Err(CheckpointLocatorCapacityExceeded),
   )
 }

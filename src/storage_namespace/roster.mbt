@@ -134,9 +134,7 @@ fn native_bootstrap() -> Array[Namespace] {
     ),
     namespace_row(
       "client_checkpoint_id_index",
-      BothByRow(
-        "Checkpoint ID locator or Run archive reference for cross-Run routing", "Legacy inline archive read from an existing Journal",
-      ),
+      Control,
       "SHA-256 hex of authority scope CID + NUL + Checkpoint ID",
       "Checkpoint locator writer",
     ),

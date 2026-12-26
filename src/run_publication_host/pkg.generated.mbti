@@ -5065,7 +5065,6 @@ pub(all) enum ClientCheckpointLocatorIssue {
 
 pub(all) enum ClientCheckpointLocatorState {
   ActiveCheckpointLocator
-  ArchivedCheckpointLocator(String)
   CheckpointArchiveReference(String)
   PreparationCheckpointLocator(String)
 }

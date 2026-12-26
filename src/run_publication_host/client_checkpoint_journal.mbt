@@ -1356,7 +1356,6 @@ pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
 ///|
 pub(all) enum ClientCheckpointLocatorState {
   ActiveCheckpointLocator
-  ArchivedCheckpointLocator(String)
   CheckpointArchiveReference(String)
   // Preparations have no Run row. The Submission pins this original.
   PreparationCheckpointLocator(String)
@@ -1452,24 +1451,10 @@ fn write_client_checkpoint_locator(
     @encode.key(writer, "archive_cid")
     @encode.string_value(writer, cid)
   }
-  @encode.key(writer, "archived_checkpoint")
   let status = match state {
-    ActiveCheckpointLocator => {
-      @encode.null_value(writer)
-      "current"
-    }
-    PreparationCheckpointLocator(_) => {
-      @encode.null_value(writer)
-      "preparation"
-    }
-    CheckpointArchiveReference(_) => {
-      @encode.null_value(writer)
-      "archived"
-    }
-    ArchivedCheckpointLocator(wire) => {
-      @encode.string_value(writer, wire)
-      "closed"
-    }
+    ActiveCheckpointLocator => "current"
+    PreparationCheckpointLocator(_) => "preparation"
+    CheckpointArchiveReference(_) => "archived"
   }
   @encode.key(writer, "checkpoint_cid")
   @encode.string_value(writer, checkpoint.checkpoint_cid)
@@ -1494,7 +1479,7 @@ pub fn decode_client_checkpoint_locator(
 ) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue] {
   guard client_checkpoint_bytes_cursor(row.body, true) is Some(cursor) &&
     @decode.closed_object(cursor, [
-      "archive_cid", "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "preparation_checkpoint",
+      "archive_cid", "checkpoint_cid", "checkpoint_id", "preparation_checkpoint",
       "request", "state", "waiting_revision",
     ])
     is Ok(object) else {
@@ -1510,9 +1495,7 @@ pub fn decode_client_checkpoint_locator(
     client_checkpoint_locator_key(
       client_request_authority_scope_cid(request),
       id,
-    ) &&
-    client_checkpoint_optional_text(object, "archived_checkpoint")
-    is Ok(archived) else {
+    ) else {
     return Err(InvalidMaterial)
   }
   let waiting_revision = @string.parse_int64(revision) catch {
@@ -1524,21 +1507,18 @@ pub fn decode_client_checkpoint_locator(
   let state = match
     (
       client_checkpoint_text(object, "state"),
-      archived,
       row.revision,
       @decode.lookup(object, "preparation_checkpoint"),
       @decode.lookup(object, "archive_cid"),
     ) {
-    (Some("preparation"), None, version, Some(value), None) if version >= 0L => {
+    (Some("preparation"), version, Some(value), None) if version >= 0L => {
       guard @decode.text(value) is Ok(wire) && !wire.is_empty() else {
         return Err(InvalidMaterial)
       }
       PreparationCheckpointLocator(wire)
     }
-    (Some("current"), None, 0L, None, None) => ActiveCheckpointLocator
-    (Some("closed"), Some(wire), 1L, None, None) if !wire.is_empty() =>
-      ArchivedCheckpointLocator(wire)
-    (Some("archived"), None, 1L, None, Some(value)) => {
+    (Some("current"), 0L, None, None) => ActiveCheckpointLocator
+    (Some("archived"), 1L, None, Some(value)) => {
       guard @decode.text(value) is Ok(cid) && valid_client_request_cid(cid) else {
         return Err(InvalidMaterial)
       }
@@ -1557,7 +1537,7 @@ pub fn decode_client_checkpoint_locator(
 
 ///|
 pub fn ClientCheckpointLocator::is_archived(self : Self) -> Bool {
-  self.state is (ArchivedCheckpointLocator(_) | CheckpointArchiveReference(_))
+  self.state is CheckpointArchiveReference(_)
 }
 
 ///|
@@ -1637,8 +1617,7 @@ fn prepare_client_checkpoint_archive(
 }
 
 ///|
-/// Past Journals keep their original inline archive. A reference always
-/// requires its exact immutable Run row in the caller's current Journal Read.
+/// The reference requires its exact immutable Run row in the current Journal Read.
 pub fn[E] read_client_checkpoint_archive(
   location : ClientCheckpointLocator,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
@@ -1646,7 +1625,6 @@ pub fn[E] read_client_checkpoint_archive(
   custody_lost : E,
 ) -> Result[String, E] {
   match location.state {
-    ArchivedCheckpointLocator(wire) => Ok(wire)
     CheckpointArchiveReference(cid) => {
       let key = client_checkpoint_archive_key(
         location.request,

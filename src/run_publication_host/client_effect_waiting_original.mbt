@@ -783,7 +783,7 @@ fn[E] read_closed_client_checkpoint(
   let (checkpoint_wire, current) = match state {
     ActiveCheckpointLocator =>
       (run.checkpoint, Some((row, (run, policy, observation))))
-    ArchivedCheckpointLocator(_) | CheckpointArchiveReference(_) =>
+    CheckpointArchiveReference(_) =>
       match read_client_checkpoint_archive(location, read, fund, custody_lost) {
         Ok(wire) => (Some(wire), None)
         Err(issue) => return Err(issue)

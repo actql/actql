@@ -53,8 +53,7 @@ fn NativeLocalHostConnection::expire_answered_model_review(
           value
         }
         @host.PreparationCheckpointLocator(_) => return Err(CustodyLost)
-        @host.ArchivedCheckpointLocator(_)
-        | @host.CheckpointArchiveReference(_) => {
+        @host.CheckpointArchiveReference(_) => {
           let wire = match
             @host.read_client_checkpoint_archive(
               location,

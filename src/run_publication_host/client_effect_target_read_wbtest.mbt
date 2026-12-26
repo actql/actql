@@ -544,16 +544,48 @@ test "claimed read atomically archives the signed original before another target
       assert_eq(row.revision, expected.revision)
       assert_eq(row.body, expected.body)
     }
-    let archive = decode_client_checkpoint_locator({
+    let locator_mutation = plan.mutations
+      .iter()
+      .find_first(row => {
+        row.target.namespace_name == "client_checkpoint_id_index" &&
+        row.target.key == locator.key
+      })
+      .unwrap()
+    assert_eq(locator_mutation.expected_revision, Some(locator.revision))
+    let location = decode_client_checkpoint_locator({
       key: locator.key,
       revision: 1L,
-      body: plan.mutations[0].body,
+      body: locator_mutation.body,
     }).unwrap()
-    assert_eq(archive.waiting_revision, replacement.prior_waiting_revision)
-    assert_true(
-      archive.state is ArchivedCheckpointLocator(stored) && stored == prior,
+    assert_eq(location.waiting_revision, replacement.prior_waiting_revision)
+    let stored = read_client_checkpoint_archive(
+      location,
+      (table, key) => {
+        Ok(
+          plan.mutations
+          .iter()
+          .find_first(row => {
+            row.target.namespace_name == table && row.target.key == key
+          })
+          .map(row => {
+            key,
+            revision: row.successor_revision(),
+            body: row.body,
+          }),
+        )
+      },
+      (_, _, _) => Ok(()),
+      "missing archive",
     )
-    assert_eq(plan.mutations[1].expected_revision, Some(before.revision))
+    assert_eq(stored, Ok(prior))
+    let run_mutation = plan.mutations
+      .iter()
+      .find_first(row => {
+        row.target.namespace_name == "client_runs" &&
+        row.target.key == before.key
+      })
+      .unwrap()
+    assert_eq(run_mutation.expected_revision, Some(before.revision))
     assert_eq(
       plan.mutations
       .iter()
