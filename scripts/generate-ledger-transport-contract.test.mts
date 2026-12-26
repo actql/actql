@@ -7,12 +7,6 @@ import test from 'node:test';
 import {projectCoreLedger, renderLedgerTransportContract, renderLedgerTransportDeclaration, projectLedgerUsageSpentFields, renderLedgerUsageDiagnostic, renderLedgerAccountingValues} from './generate-ledger-transport-contract.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
-type UncheckedFixtureCodec = {
-  emptyProcessUsage(): object;
-  encodeProcessUsage(value: object): unknown;
-  decodeProcessUsage(wire: unknown): unknown;
-};
-
 const core = readFileSync(new URL('../src/physical_resources/ledger.mbt', import.meta.url), 'utf8') + '\n' +
   readFileSync(new URL('../src/physical_resources/ledger_usage_pending.mbt', import.meta.url), 'utf8');
 
@@ -34,12 +28,9 @@ test('adding a Core field mechanically reaches the generated transport without a
   const changed = core.replace('pub(all) struct LedgerUsage {', 'pub(all) struct LedgerUsage {\n  future_count : Int');
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-ledger-contract-', label: 'Core ledger contract projection'});
   mkdirSync(join(scratch.path, 'host-common'));
-  mkdirSync(join(scratch.path, 'host-node'));
   writeFileSync(join(scratch.path, 'host-common/ledger-contract.generated.mjs'), renderLedgerTransportContract(changed));
-  // The exact production consumer imports the independently changed Core
-  // projection. No handwritten replacement codec or field schema is supplied.
-  writeFileSync(join(scratch.path, 'host-node/process-accounting.mjs'), readFileSync(
-    new URL('../adapters/host-node/process-accounting.mjs', import.meta.url)));
+  writeFileSync(join(scratch.path, 'host-common/ledger-usage.mjs'), readFileSync(
+    new URL('../adapters/host-common/ledger-usage.mjs', import.meta.url)));
   const module = await import(pathToFileURL(join(scratch.path, 'host-common/ledger-contract.generated.mjs')).href) as {
     ledgerUsageFields: readonly unknown[]; ledgerResourceObservationAttributes: readonly string[];
   };
@@ -49,10 +40,15 @@ test('adding a Core field mechanically reaches the generated transport without a
   assert.equal(module.ledgerResourceObservationAttributes[7], 'actql.resource.usage.future_count');
   assert(Object.isFrozen(module.ledgerUsageFields));
   assert(module.ledgerUsageFields.every(Object.isFrozen));
-  const codec = await import(pathToFileURL(join(scratch.path, 'host-node/process-accounting.mjs')).href) as UncheckedFixtureCodec;
-  const usage = {...codec.emptyProcessUsage(), future_count: 7};
+  const {ledgerUsageSnapshot} = await import(
+    pathToFileURL(join(scratch.path, 'host-common/ledger-usage.mjs')).href) as
+    typeof import('../adapters/host-common/ledger-usage.mjs');
+  const counts = [7n, ...Array<bigint>(13).fill(0n)];
+  const usage = ledgerUsageSnapshot(counts);
   assert.equal(Object.keys(usage).length, 14);
-  assert.deepEqual(codec.decodeProcessUsage(codec.encodeProcessUsage(usage)), usage);
+  assert.equal(Object.entries(usage)[0][0], 'futureCount');
+  assert.equal(Object.entries(usage)[0][1], 7n);
+  assert.throws(() => ledgerUsageSnapshot(counts.slice(1)), /InvalidStrategyLedgerUsage/u);
   scratch.passed();
 });
 

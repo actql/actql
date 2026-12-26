@@ -932,7 +932,6 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package process_host_bridge
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -954,9 +953,9 @@ jobs:
           npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
           node scripts/build-local-node-adapters.mjs --stage-host-model-http-test
           node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
-      - name: Test bounded retained storage and process lifecycle
+      - name: Test bounded retained storage and publication
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs
+        run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs
       - name: Test bounded metadata reader custody
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/bounded-close-custody.test.mjs adapters/store-local/bounded-reader-close-ack.test.mjs
@@ -980,9 +979,9 @@ jobs:
       - name: Test retained experiment fixtures and timing assessment
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test benchmarks/retained-results/*.test.mjs
-      - name: Test control-side process admission without DuckDB
+      - name: Test the shared ledger transport contract
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: npm run check:process-capacity
+        run: npm run check:ledger-transport-contract
       - name: Prepare the Remote Site runtime
         id: remote-site-preparation
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
