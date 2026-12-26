@@ -862,10 +862,14 @@ const calendarModelProgram = {version: 'actql/0.1', id: 'calendar-classified-mod
 }], results: {answer: {from: {stage: 'infer', result: 'answers'}}}};
 const calendarModelRows = rows.map(({id}) => ({id, outcome: 'ok', value: {reason: null, risk: 'high'}}));
 
-function assertCalendarModelResult(state: RunState) {
+function assertCalendarModelSucceeded(state: RunState) {
   assert.equal(state.status, 'succeeded');
   assert.equal(state.terminal_error, undefined);
   assert.equal(state.checkpoint, undefined);
+}
+
+function assertCalendarModelResult(state: RunState) {
+  assertCalendarModelSucceeded(state);
   assert.equal(state.result_availability?.answer?.reason, 'confirmed_present');
 }
 
@@ -1050,7 +1054,20 @@ async function testNativeCalendarModel(t: TestContext) {
   const observed = JSON.parse((await native('status', '--ref-file', 'calendar-model-run.json', ...refArgs, '--json')).stdout);
   assert.equal(observed.kind, 'local_saved_run_state');
   assert.deepEqual(observed.ref, ref);
-  assertCalendarModelResult(observed.state);
+  const saved: RunState = observed.state;
+  assertCalendarModelSucceeded(saved);
+  const availability = saved.result_availability?.answer;
+  assert(availability);
+  // The Native status reads the saved observation. The cold SDK read below
+  // confirms availability and checks all Result rows in a separate process.
+  if (availability.reason === 'verification_pending') {
+    assert.equal(availability.state, 'unknown');
+    assert.equal(saved.result_available, false);
+  } else {
+    assert.equal(availability.reason, 'confirmed_present');
+    assert.equal(availability.state, 'available');
+    assert.equal(saved.result_available, true);
+  }
   assert.deepEqual(requests(), expectedRequests);
   assert.deepEqual(modelPeer.texts, rows.map(row => row.summary));
   const before = modelPeer.counts();
