@@ -182,15 +182,16 @@ function postWithLostAck(origin, path, material, body) {
   });
 }
 
+const retainedInputHookNames = ['retainedInputIntentFacts', 'retainedInputPlanEnvelope',
+  'admitRetainedInputPlan', 'retainedInputPlanFacts',
+  'retainedInputTransferEnvelope', 'admitRetainedInputResult'];
+
 test('retained-input transport requires every admission and custody hook', async () => {
-  const names = ['retainedInputIntentFacts', 'retainedInputPlanEnvelope',
-    'admitRetainedInputPlan', 'retainedInputPlanFacts',
-    'retainedInputTransferEnvelope', 'admitRetainedInputResult'];
-  const owner = Object.fromEntries(names.map(name => [name, () => {}]));
+  const owner = Object.fromEntries(retainedInputHookNames.map(name => [name, () => {}]));
   const material = {key: 'unused', cert: 'unused', ca: 'unused',
     peers: [{fingerprint: 'unused', site_key: 'site-a', site_generation: 1}]};
   const options = {control, retainedInput: owner, receiveRetainedInput: async () => {}};
-  for (const name of names) {
+  for (const name of retainedInputHookNames) {
     const incomplete = {...owner};
     delete incomplete[name];
     await assert.rejects(startAdoptedHttpsOutboundSiteGateway(material, {...options, retainedInput: incomplete}),
@@ -2066,12 +2067,15 @@ test('placed consumer current follows its original Work across status waiters',
     const sourceTls = {ca: material.ca, cert: material.siteCertificate, key: material.siteKey};
     const consumerTls = {ca: material.ca, cert: material.foreignCertificate,
       key: material.foreignKey};
-    const custody = [];
+    const legacyCalls = [];
+    const unusedRetainedInput = Object.fromEntries(retainedInputHookNames.map(name => [
+      name, () => { legacyCalls.push(name); assert.fail(name); },
+    ]));
     const gateway = await startAdoptedHttpsOutboundSiteGateway(gatewayMaterial(material, [
       {fingerprint: outboundSiteCertificateFingerprint(material.foreignCertificate.toString()),
         site_key: 'site-b', site_generation: 7},
-    ]), {control, retainedInput: await import('../../packages/run-host-core/index.mjs'),
-      receiveRetainedInput: report => custody.push(report.saved.wire)});
+    ]), {control, retainedInput: unusedRetainedInput,
+      receiveRetainedInput: () => { legacyCalls.push('receiveRetainedInput'); }});
     t.after(() => gateway.close());
     const ok = value => ({$tag: 1, _0: value});
     const reads = [];
@@ -2180,7 +2184,7 @@ test('placed consumer current follows its original Work across status waiters',
       assert.equal((await post(gateway.origin, route, consumerTls, '{}', headers(identity))).status, 404);
       assert.equal(gateway.pending(), 0);
     }
-    assert.deepEqual(custody, []);
+    assert.deepEqual(legacyCalls, []);
     assert.deepEqual(reads, ['dispatch', 'dispatch', 'query', 'close']);
     assert.equal(observations.length, 2);
   });
