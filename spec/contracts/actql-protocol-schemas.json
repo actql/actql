@@ -17439,7 +17439,7 @@
       }
     }
   },
-  "artifact_registry_cid": "sha256:726d18ef4c76499ccc3a91aa4ea1a809af55c6f7b1e80540c1a7cf61359dcb61",
+  "artifact_registry_cid": "sha256:c45d8ff273579e9732d3e7438b11045470f965d1090c48b55ea9ca237317bb76",
   "artifact_schema_cids": {
     "authoring_context": "sha256:930efa0eff6819f19378cc397c0f268de71d9fcbb5f1543aa0ac4be30f676398",
     "parameter_values": "sha256:cf421ba9a3d602be0bf53fc646eb822c0fa96151a2c5cf72a2f271cc7c3a6d77",
@@ -17516,7 +17516,7 @@
     "openai_chat_prompt": "sha256:c785e9b1efaefbf6a0c74c52bc103dd2e67eb774a9c2f860642007bce1e81a9a",
     "explanation": "sha256:785c6c2f4ae5ab75803f6316fee6eaf00c4010857020960633c7b40b4fb52d8c",
     "installation_publication_storage_binding": "sha256:99aa1c53014df8cb2bbaeef9768d461d55a7fcf0e765f8cc1d7c0ee496565b0d",
-    "effect_local_operation_receipt": "sha256:d3b5cddcf6c48beba73b64981011288c01284b1a5e4746bf2af5e3e123fcc3e0"
+    "effect_local_operation_receipt": "sha256:a572a0080786abd3d9664cd8616e743338dfdf51cfb2447960642632d5707dcd"
   },
   "artifact_schemas": {
     "authoring_context": {
@@ -111187,7 +111187,6 @@
             "canonical_request_cid",
             "dispatch_entry_cid",
             "authorization_context_cid",
-            "resolution_cid",
             "typed_outcome_cid",
             "receipt_cid",
             "backend_kind",
@@ -111234,15 +111233,19 @@
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
-            "resolution_cid": {
-              "type": "string",
-              "pattern": "^sha256:[0-9a-f]{64}$"
-            },
             "typed_outcome_cid": {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
             "receipt_cid": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "resolution_cid": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "account_configuration_cid": {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$"
             },
@@ -111310,6 +111313,18 @@
               }
             }
           },
+          "oneOf": [
+            {
+              "required": [
+                "resolution_cid"
+              ]
+            },
+            {
+              "required": [
+                "account_configuration_cid"
+              ]
+            }
+          ],
           "if": {
             "required": [
               "operation_kind"

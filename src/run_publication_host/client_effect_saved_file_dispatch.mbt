@@ -117,7 +117,7 @@ pub fn ClientEffectSavedFileRow::prepare_dispatch(
       self.request_cid,
       dispatching.cid,
       client_request_authority_scope_cid(run.request),
-      resolution,
+      FileResolution(resolution),
       self.version,
     )
     is Ok(operation) else {

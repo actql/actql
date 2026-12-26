@@ -8,10 +8,18 @@ test "file operation original binds exact physical bytes and generation" {
     20000, 2000, 32,
   ).unwrap()
   let operation = prepare_effect_file_operation(
-    original, 0, 0, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb", "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-    "sha256:4444444444444444444444444444444444444444444444444444444444444444", "sha256:7777777777777777777777777777777777777777777777777777777777777777",
-    "sha256:6666666666666666666666666666666666666666666666666666666666666666", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    original,
+    0,
+    0,
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb",
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    FileResolution(
+      "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   ).unwrap()
   let evidence = admit_effect_file_replacement_evidence(
     @utf8.encode(
@@ -76,10 +84,18 @@ test "file operation original refuses foreign uncertain and HTTP evidence" {
     20000, 2000, 32,
   ).unwrap()
   let operation = prepare_effect_file_operation(
-    original, 0, 0, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb", "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-    "sha256:4444444444444444444444444444444444444444444444444444444444444444", "sha256:7777777777777777777777777777777777777777777777777777777777777777",
-    "sha256:6666666666666666666666666666666666666666666666666666666666666666", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    original,
+    0,
+    0,
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb",
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    FileResolution(
+      "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   ).unwrap()
   let evidence = admit_effect_file_replacement_evidence(
     @utf8.encode(
@@ -300,10 +316,18 @@ test "file operation evidence refuses noncanonical generation sizes and unobserv
     20000, 2000, 32,
   ).unwrap()
   let operation = prepare_effect_file_operation(
-    original, 0, 0, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb", "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-    "sha256:4444444444444444444444444444444444444444444444444444444444444444", "sha256:7777777777777777777777777777777777777777777777777777777777777777",
-    "sha256:6666666666666666666666666666666666666666666666666666666666666666", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    original,
+    0,
+    0,
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb",
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    FileResolution(
+      "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   ).unwrap()
   let evidence = admit_effect_file_replacement_evidence(
     @utf8.encode(
@@ -425,6 +449,135 @@ test "file operation evidence refuses noncanonical generation sizes and unobserv
 }
 
 ///|
+test "file Allow binds exactly the original account and no signed Resolution" {
+  let original = admit_effect_preview_identity(
+    "{\"authoring_context\":{\"annotations\":[],\"authoring_context_cid\":\"sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a\",\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-authoring-context/0.1\"},\"barrier_provenance_cids\":[],\"check_environment_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"compiled_plan_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"effects\":[{\"approval\":\"required\",\"authority_scope_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"capability_evidence_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"changes\":[{\"after\":{\"state\":\"present\",\"value\":{\"Name\":\"After\"}},\"before\":{\"state\":\"present\",\"value\":{\"Name\":\"Before\"}},\"intended_changes\":{\"state\":\"present\",\"value\":{\"Name\":\"After\"}},\"row_idempotency_key\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"target_row_identity\":\"001000000000001\"}],\"count\":1,\"effect_id\":\"WriteOne\",\"effect_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_kind\":\"update\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"executed\":false,\"mapping\":\"mapping:fixture\",\"max_items\":1,\"on_item_failure\":\"halt\",\"preview_strength\":\"full_diff\",\"required_permissions\":[\"write\"],\"resolved_mapping_contract_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"row_order\":[\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\"],\"source_binding_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"target\":\"Object\",\"write_footprint\":{\"kind\":\"exact_targets\",\"provider_boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"provider_namespace\":\"fixture\",\"provider_object_identity_cids\":[\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"resource_identity_scheme_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"resource_kind\":\"file\"}}],\"encryption_required\":true,\"executed\":false,\"invocation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"model_derived\":false,\"model_invocation_evidence_cids\":[],\"model_response_artifact_cids\":[],\"model_task_contract_cids\":[],\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"program_semantics_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"retention_class\":\"authority-evidence\",\"run_identity_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sensitivity\":\"private\",\"version\":\"actql-effect-preview/0.1\"}",
+    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a",
+    20000, 2000, 32,
+  ).unwrap()
+  let operation = prepare_effect_file_operation(
+    original,
+    0,
+    0,
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb",
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    FileAccountAllow(
+      "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    ),
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  ).unwrap()
+  let evidence = admit_effect_file_replacement_evidence(
+    @utf8.encode(
+      " {\"items\":[{\"Id\":3,\"e\\u0301\":\"raw\\r\\n\",\"é\":null}],\"keep\":true}\n",
+    ),
+    "16777234",
+    "18446744073709551615",
+    64L,
+    4096,
+  ).unwrap()
+  let response = prepare_effect_file_operation_receipt(
+    operation, evidence, "{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"}",
+    20000, 2000, 32,
+  ).unwrap()
+  assert_eq(
+    effect_file_operation_receipt_wire(response),
+    "{\"account_configuration_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+  )
+  assert_eq(
+    effect_file_operation_receipt_cid(response),
+    "sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32",
+  )
+  let bytes = @utf8.encode(
+    " {\"items\":[{\"Id\":3,\"e\\u0301\":\"raw\\r\\n\",\"é\":null}],\"keep\":true}\n",
+  )
+  let saved = admit_saved_effect_file_operation_receipt(
+    "{\"account_configuration_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+    bytes, 4096, 20000, 2000, 32,
+  ).unwrap()
+  assert_true(
+    saved.operation.authority ==
+    FileAccountAllow(
+      "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    ),
+  )
+  let row = issue_effect_row_outcome_receipt_from_file(
+    original, 0, 0, "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    saved, 20000, 2000, 32,
+  ).unwrap()
+  assert_eq(
+    publication_contract_json(row),
+    "{\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"local_operation_receipt_cid\":\"sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32\",\"receipt_cid\":\"sha256:ac5c73600dbdc34bbc16c27b03e2a213c5413962bbae88f097244635ba99c786\",\"response_byte_count\":1581,\"response_kind\":\"local_operation\",\"response_physical_sha256\":\"e1a89692aade732e57fad62ac9a314e46f766f93a684a045e38fc9e5b48993f9\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-effect-row-outcome-receipt/0.1\"}",
+  )
+  assert_eq(
+    publication_contract_identity(row),
+    "sha256:ac5c73600dbdc34bbc16c27b03e2a213c5413962bbae88f097244635ba99c786",
+  )
+  assert_true(
+    admit_effect_file_operation_receipt(
+      operation, evidence, "{\"account_configuration_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+      20000, 2000, 32,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    admit_effect_file_operation_receipt(
+      operation, evidence, "{\"account_configuration_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:61e72b67e406fc0ed5fcbbcd177aff1fbea944c3d84509a0d21acf8bda96878e\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+      20000, 2000, 32,
+    )
+    is Err(ForeignResponse),
+  )
+  assert_true(
+    admit_effect_file_operation_receipt(
+      operation, evidence, "{\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:ae05fde44750b3abaabeb0d6b7aab96fa19a2f457fd8e19d2e15aad85796e1f1\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"resolution_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+      20000, 2000, 32,
+    )
+    is Err(ForeignResponse),
+  )
+  for
+    invalid in [
+      "{\"account_configuration_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:361d2ecbe321949353fc7eb320e403f58eec45f731b6880a9ca46b7c3bfce47e\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"resolution_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+      "{\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:be7754682ab4d57b55ccf9fd165ab533b990c1a1fe278e41b39f0040f210c2c7\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+    ] {
+    assert_true(
+      admit_publication_contract(
+        "effect_local_operation_receipt", invalid, 20000, 2000, 32,
+      )
+      is Err(_),
+    )
+    assert_true(
+      admit_saved_effect_file_operation_receipt(
+        invalid, bytes, 4096, 20000, 2000, 32,
+      )
+      is Err(_),
+    )
+  }
+  let delegated = admit_saved_effect_file_operation_receipt(
+    "{\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:ae05fde44750b3abaabeb0d6b7aab96fa19a2f457fd8e19d2e15aad85796e1f1\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"resolution_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+    bytes, 4096, 20000, 2000, 32,
+  ).unwrap()
+  assert_true(
+    delegated.operation.authority ==
+    FileResolution(
+      "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+  )
+  assert_true(
+    admit_effect_file_operation_receipt(
+      delegated.operation,
+      evidence,
+      "{\"account_configuration_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"authorization_context_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"backend_kind\":\"json_file\",\"canonical_request_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"dispatch_entry_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"effect_member_preview_cid\":\"sha256:6d695f925df3fb3e7def1c1b31318d37f50b0a7189de0b5b78eb2901d80b8584\",\"effect_preview_cid\":\"sha256:3a14d7c0b9f2621348576dce89999b1603d11cd68555242a0b7c5fd9be5f0968\",\"installation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"operation_kind\":\"update\",\"receipt_cid\":\"sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32\",\"replacement_byte_count\":64,\"replacement_generation\":{\"device\":\"16777234\",\"inode\":\"18446744073709551615\",\"size\":\"64\"},\"replacement_physical_sha256\":\"e64f47a0258db63ce7b5f85121d4a4fd22679ec1fecc2c60bfde30d2a3eb3fdf\",\"replacement_status\":\"acknowledged\",\"row_preview_cid\":\"sha256:4531682e916a81a555998f41de7fef4c505a841b83d794d09d95db899d6e55c8\",\"target_cid\":\"sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb\",\"target_version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"typed_outcome\":{\"result\":{\"Id\":3,\"é\":\"raw\\r\\n\",\"é\":null},\"state\":\"applied\"},\"typed_outcome_cid\":\"sha256:ddf4274a393f4610550c660e8a06f971530b3e11813047f0ec5ba1e99bd50969\",\"version\":\"actql-local-effect-operation-receipt/0.1\"}",
+      20000,
+      2000,
+      32,
+    )
+    is Err(ForeignResponse),
+  )
+}
+
+///|
 test "file delete receipt binds the original Preview operation at issuance and restore" {
   let original = admit_effect_preview_identity(
     "{\"authoring_context\":{\"annotations\":[],\"authoring_context_cid\":\"sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a\",\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-authoring-context/0.1\"},\"barrier_provenance_cids\":[],\"check_environment_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"compiled_plan_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_preview_cid\":\"sha256:659029ecef5390fd48510b20e7799ab0c0340d7fce85425083fdca80029f1820\",\"effects\":[{\"approval\":\"required\",\"authority_scope_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"capability_evidence_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"changes\":[{\"after\":{\"state\":\"absent\"},\"before\":{\"state\":\"present\",\"value\":{\"Name\":\"Before\"}},\"intended_changes\":{\"state\":\"not_applicable\"},\"row_idempotency_key\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"row_preview_cid\":\"sha256:e7525f0b1a0337097ced5dad50bdfa86876a5b311b871a364596b5be093d837f\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"target_row_identity\":\"001000000000001\"}],\"count\":1,\"effect_id\":\"WriteOne\",\"effect_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_kind\":\"delete\",\"effect_member_preview_cid\":\"sha256:e1ca830a92b62610acae96633b3e2e2996e7ff6e0956bf848f913bdd38fb3d7d\",\"executed\":false,\"mapping\":\"mapping:fixture\",\"max_items\":1,\"on_item_failure\":\"halt\",\"preview_strength\":\"full_diff\",\"required_permissions\":[\"write\"],\"resolved_mapping_contract_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"row_order\":[\"sha256:e7525f0b1a0337097ced5dad50bdfa86876a5b311b871a364596b5be093d837f\"],\"source_binding_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"target\":\"Object\",\"write_footprint\":{\"kind\":\"exact_targets\",\"provider_boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"provider_namespace\":\"fixture\",\"provider_object_identity_cids\":[\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"resource_identity_scheme_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"resource_kind\":\"file\"}}],\"encryption_required\":true,\"executed\":false,\"invocation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"model_derived\":false,\"model_invocation_evidence_cids\":[],\"model_response_artifact_cids\":[],\"model_task_contract_cids\":[],\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"program_semantics_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"retention_class\":\"authority-evidence\",\"run_identity_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sensitivity\":\"private\",\"version\":\"actql-effect-preview/0.1\"}",
@@ -432,10 +585,18 @@ test "file delete receipt binds the original Preview operation at issuance and r
     20000, 2000, 32,
   ).unwrap()
   let operation = prepare_effect_file_operation(
-    original, 0, 0, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb", "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-    "sha256:4444444444444444444444444444444444444444444444444444444444444444", "sha256:7777777777777777777777777777777777777777777777777777777777777777",
-    "sha256:6666666666666666666666666666666666666666666666666666666666666666", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    original,
+    0,
+    0,
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb",
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    FileResolution(
+      "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   ).unwrap()
   assert_eq(operation.kind, "delete")
   let bytes = @utf8.encode(" {\"items\":[],\"keep\":true}\n")

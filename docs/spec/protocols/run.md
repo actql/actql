@@ -923,7 +923,7 @@ closure only after its typed correspondence and authority have been admitted.
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_preview sha256:89431281f4a73819ec46d763ebd79f0a50ea45231e5ad6907a848257f73bb813
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_source_artifact sha256:58e2c6121d2089cc025f14a863664ab9bbc64f219b594f6416b16fd83c685bdc
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_row_outcome_receipt sha256:4e06c2c095a26263cf8ebf85089872567d1a8d22e0cf19d07cefcb8bd96cbe6c
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_local_operation_receipt sha256:d3b5cddcf6c48beba73b64981011288c01284b1a5e4746bf2af5e3e123fcc3e0
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_local_operation_receipt sha256:a572a0080786abd3d9664cd8616e743338dfdf51cfb2447960642632d5707dcd
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/review_projection sha256:bef9adb109bbaf0afba3e72929b93e27a26cc156896f2ca21adbe006ccbbe338
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/approval_attestation sha256:482ee09bcbed57fd19edd49e01d81882a3bbeb398ea9176c09e1717883a21ba9
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_apply_receipt sha256:4f4aabc61bc08bf79ecfe89cf958906e99d5bde4e12b3e95f5ef6539c9964c62

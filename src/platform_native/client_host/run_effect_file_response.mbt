@@ -151,7 +151,7 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
       operation.canonical_request_cid,
       dispatch.dispatching.cid,
       operation.authorization_context_cid,
-      operation.resolution_cid,
+      operation.authority,
       operation.target_version_cid.unwrap_or(""),
     ) {
     Ok(value) => value

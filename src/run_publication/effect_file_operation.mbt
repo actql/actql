@@ -1,6 +1,23 @@
 ///|
-/// Original file-operation binding DATA. Context and Resolution are bindings,
-/// not grants, write-use proofs or permission to replace a target.
+/// The approved Resolution or the exact configuration that granted Allow.
+/// Neither retained identity can authorize another dispatch.
+#derive(Eq)
+pub(all) enum EffectFileAuthority {
+  FileResolution(String)
+  FileAccountAllow(String)
+}
+
+///|
+fn EffectFileAuthority::field(self : Self) -> (String, String) {
+  match self {
+    FileResolution(cid) => ("resolution_cid", cid)
+    FileAccountAllow(cid) => ("account_configuration_cid", cid)
+  }
+}
+
+///|
+/// Original file-operation binding DATA. The Host checks current authority
+/// before dispatch and before every physical replacement.
 pub struct EffectFileOperation {
   kind : String
   effect_preview_cid : String
@@ -11,7 +28,7 @@ pub struct EffectFileOperation {
   canonical_request_cid : String
   dispatch_entry_cid : String
   authorization_context_cid : String
-  resolution_cid : String
+  authority : EffectFileAuthority
   target_version_cid : String?
 }
 
@@ -186,13 +203,17 @@ pub fn prepare_effect_file_operation(
   canonical_request_cid : String,
   dispatch_entry_cid : String,
   authorization_context_cid : String,
-  resolution_cid : String,
+  authority : EffectFileAuthority,
   target_version_cid : String,
 ) -> Result[EffectFileOperation, EffectRowOutcomeIssue] {
   for
     cid in [
-      installation_cid, target_cid, canonical_request_cid, dispatch_entry_cid, authorization_context_cid,
-      resolution_cid,
+      installation_cid,
+      target_cid,
+      canonical_request_cid,
+      dispatch_entry_cid,
+      authorization_context_cid,
+      authority.field().1,
     ] {
     if !valid_contract_cid(cid) {
       return Err(InvalidDispatch)
@@ -264,7 +285,7 @@ pub fn prepare_effect_file_operation(
     canonical_request_cid,
     dispatch_entry_cid,
     authorization_context_cid,
-    resolution_cid,
+    authority,
     target_version_cid: version,
   })
 }
@@ -353,7 +374,7 @@ pub fn prepare_effect_file_operation_receipt(
         ("canonical_request_cid", operation.canonical_request_cid),
         ("dispatch_entry_cid", operation.dispatch_entry_cid),
         ("authorization_context_cid", operation.authorization_context_cid),
-        ("resolution_cid", operation.resolution_cid),
+        operation.authority.field(),
         ("replacement_physical_sha256", evidence.physical_sha256),
         (
           "typed_outcome_cid",
@@ -465,7 +486,7 @@ pub fn issue_effect_row_outcome_receipt_from_file(
       operation.canonical_request_cid,
       dispatch_entry_cid,
       operation.authorization_context_cid,
-      operation.resolution_cid,
+      operation.authority,
       operation.target_version_cid.unwrap_or(""),
     ) {
     Ok(value) => value
@@ -573,6 +594,15 @@ pub fn admit_saved_effect_file_operation_receipt(
       _ => None
     }
   }
+  let authority : EffectFileAuthority = match
+    (
+      @json.object_field(value, "resolution_cid"),
+      @json.object_field(value, "account_configuration_cid"),
+    ) {
+    (Some(@json.String(cid)), None) => FileResolution(cid)
+    (None, Some(@json.String(cid))) => FileAccountAllow(cid)
+    _ => return Err(ForeignResponse)
+  }
   let version = text(value, "target_version_cid")
   let kind = match text(value, "operation_kind") {
     Some("update") if version is Some(_) => "update"
@@ -590,7 +620,6 @@ pub fn admit_saved_effect_file_operation_receipt(
     text(value, "canonical_request_cid") is Some(canonical_request_cid) &&
     text(value, "dispatch_entry_cid") is Some(dispatch_entry_cid) &&
     text(value, "authorization_context_cid") is Some(authorization_context_cid) &&
-    text(value, "resolution_cid") is Some(resolution_cid) &&
     @json.object_field(value, "replacement_generation") is Some(generation) &&
     text(generation, "device") is Some(device) &&
     text(generation, "inode") is Some(inode) &&
@@ -639,7 +668,7 @@ pub fn admit_saved_effect_file_operation_receipt(
     canonical_request_cid,
     dispatch_entry_cid,
     authorization_context_cid,
-    resolution_cid,
+    authority,
     target_version_cid: version,
   }
   Ok({ operation, evidence, contract, typed_outcome_wire, })

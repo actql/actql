@@ -2360,17 +2360,23 @@ authorization; it does not require renewing an expired write approval or
 permit another mutation. Original database, transaction and receipt custody
 and their distinct cleanup acknowledgments remain with the existing owners.
 
-<!-- requirement-block: reconciliation.file-operation-original-account-before-dispatch -->
+<!-- requirement-block: reconciliation.file-operation-authority-exclusive reconciliation.file-operation-resolution-binding reconciliation.file-operation-account-binding reconciliation.file-operation-direct-no-approval reconciliation.file-operation-original-account-before-dispatch -->
 The closed `backend_kind: json_file` alternative uses the same local-operation
 and row-receipt identities with distinct file-replacement semantics. Its target
 CID hashes `{backend_kind: "json_file", installation_cid, directory, name,
 resource, row_identity}` canonically, preserving opaque location and row DATA.
 It binds the exact Preview/member/row, original installation, canonical request,
-dispatch, the approved target guard, actual `authorization_context_cid` and
-approved `resolution_cid`. The context binds the receipt to the original
-authorization. The original
-Account DispatchAuthorization MUST still admit the exact tuple, row and target
-immediately before durable dispatch and physical replacement.
+dispatch, the original target guard and actual `authorization_context_cid`.
+The receipt MUST carry exactly one of `resolution_cid` and
+`account_configuration_cid`. A delegated approval MUST bind its signed
+`resolution_cid`, preserving the existing canonical bytes and receipt CID.
+When the adopted Account allows the complete Preview directly,
+`account_configuration_cid` MUST identify the exact Account configuration
+that granted the original write. This alternative records that approval
+was unnecessary. The Host MUST NOT issue an approval attestation or a risk
+claim for a direct Allow. The original Account DispatchAuthorization MUST
+still admit the exact tuple, row and target immediately before durable
+dispatch and physical replacement.
 
 <!-- requirement-block: reconciliation.file-operation-kind-bound reconciliation.file-operation-version-bound reconciliation.file-create-key-bound reconciliation.file-create-absence-bound -->
 At issuance and recovery the receipt's `operation_kind` MUST match the approved
@@ -2392,11 +2398,14 @@ unsigned decimal text; device and inode are bounded by UInt64, and size MUST
 match the exact replacement byte count. No HTTP status, credential use, SQLite
 COMMIT or atomic file-plus-Journal transaction is invented.
 
-<!-- requirement-block: reconciliation.file-operation-ack-journal-custody -->
+<!-- requirement-block: reconciliation.file-operation-ack-journal-custody reconciliation.file-operation-recovery-authority reconciliation.file-operation-recovery-no-resend -->
 The Host MUST retain the actual immutable acknowledgment and complete replacement
 bytes before retiring the physical child, and durably commit their exact receipt
-and original dispatch/Request/context/Resolution correspondence with the existing
-Journal witness before recording an applied terminal row. A post-rename error,
+and original dispatch, Request, context and authorization correspondence with
+the existing Journal witness before recording an applied terminal row. Recovery
+MUST compare the same receipt with the original signed Resolution or recorded
+Account configuration as applicable. A missing, duplicate or different
+authority is invalid. Recovery MUST NOT reissue the mutation. A post-rename error,
 crash or uncertain Journal append remains Unknown without another send; current
 contents, submitted byte counts or successful cleanup cannot reconstruct an ACK.
 Current evidence-read authority may settle an already observed original after

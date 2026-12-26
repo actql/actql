@@ -1200,7 +1200,7 @@ pub fn prepare_durable_result_row_frames(Int64, Int64, Int32, Int32, Int32) -> R
 
 pub fn prepare_effect_capture_holding_binding(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Int32, Int32, Int32) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
 
-pub fn prepare_effect_file_operation(EffectPreviewIdentity, Int32, Int32, String, String, String, String, String, String, String) -> Result[EffectFileOperation, EffectRowOutcomeIssue]
+pub fn prepare_effect_file_operation(EffectPreviewIdentity, Int32, Int32, String, String, String, String, String, EffectFileAuthority, String) -> Result[EffectFileOperation, EffectRowOutcomeIssue]
 
 pub fn prepare_effect_file_operation_receipt(EffectFileOperation, EffectFileReplacementEvidence, String, Int32, Int32, Int32) -> Result[EffectFileOperationReceipt, EffectRowOutcomeIssue]
 
@@ -2475,6 +2475,12 @@ pub(all) enum EffectApplyReceiptBindingIssue {
 
 type EffectCaptureHoldingBinding
 
+#derive(Eq)
+pub(all) enum EffectFileAuthority {
+  FileResolution(String)
+  FileAccountAllow(String)
+}
+
 pub struct EffectFileOperation {
   kind : String
   effect_preview_cid : String
@@ -2485,7 +2491,7 @@ pub struct EffectFileOperation {
   canonical_request_cid : String
   dispatch_entry_cid : String
   authorization_context_cid : String
-  resolution_cid : String
+  authority : EffectFileAuthority
   target_version_cid : String?
 }
 

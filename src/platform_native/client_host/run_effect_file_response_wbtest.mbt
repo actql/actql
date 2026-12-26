@@ -125,7 +125,7 @@ fn file_receipt_fixture_work(
     basis.canonical_request_cid,
     dispatch.dispatching.cid,
     @host.client_request_authority_scope_cid(dispatch.request),
-    record.checkpoint.unwrap().resolution_cid.unwrap(),
+    FileResolution(record.checkpoint.unwrap().resolution_cid.unwrap()),
     file_receipt_original_version,
   ).unwrap()
   // The actual durable dispatch above precedes this original physical child.
@@ -291,7 +291,7 @@ fn file_receipt_fixture_work(
     basis.canonical_request_cid,
     dispatch.dispatching.cid,
     @host.client_request_authority_scope_cid(dispatch.request),
-    "sha256:" + "0".repeat(64),
+    FileResolution("sha256:" + "0".repeat(64)),
     file_receipt_original_version,
   ).unwrap()
   assert_true(

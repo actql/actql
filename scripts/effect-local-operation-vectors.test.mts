@@ -73,8 +73,15 @@ test('closed file branch preserves original SQLite and HTTP schema preimages', a
   assert.deepEqual(local.oneOf[1].else,{required:['target_version_cid']});
   assert.equal(local.oneOf[1].properties.replacement_status.const,'acknowledged');
   assert.equal(local.oneOf[1].additionalProperties,false);
-  assert.deepEqual(Object.keys(f.receipt).sort(),
-    [...local.oneOf[1].required,...local.oneOf[1].else.required].sort());
+  const fields=[...local.oneOf[1].required,...local.oneOf[1].else.required];
+  assert.deepEqual(local.oneOf[1].oneOf,[{required:['resolution_cid']},{required:['account_configuration_cid']}]);
+  assert.deepEqual(Object.keys(f.receipt).sort(),[...fields,'resolution_cid'].sort());
+  assert.deepEqual(Object.keys(f.allowed.receipt).sort(),[...fields,'account_configuration_cid'].sort());
+  assert.deepEqual({receiptCid:f.allowed.receipt.receipt_cid,rowCid:f.allowed.row.receipt_cid},f.allowedPins);
+  for (const wire of [f.allowed.wire,f.allowed.rowWire,f.allowed.both,f.allowed.neither,f.allowed.foreign]) {
+    const {receipt_cid,...body}=JSON.parse(wire);
+    assert.equal(receipt_cid,f.hash(body));
+  }
   assert.deepEqual({targetCid:f.targetCid,receiptCid:f.receipt.receipt_cid,rowCid:f.rowReceipt.receipt_cid},f.expectedPins);
   assert.equal(f.body.replacement_physical_sha256,f.physicalHash(f.replacement));
   assert.equal(f.body.replacement_byte_count,Buffer.byteLength(f.replacement));

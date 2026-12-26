@@ -90,7 +90,8 @@ fn[E] confirm_client_completed_file_effect(
       response.operation.dispatch_entry_cid == dispatch.cid &&
       response.operation.authorization_context_cid == scope &&
       response.operation.canonical_request_cid == dispatch.canonical_request_cid &&
-      Some(response.operation.resolution_cid) == checkpoint.resolution_cid &&
+      response.operation.authority is FileResolution(resolution) &&
+      checkpoint.resolution_cid == Some(resolution) &&
       @publication.confirm_saved_effect_file_outcome(
         response,
         receipt_wire,

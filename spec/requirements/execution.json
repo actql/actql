@@ -2302,6 +2302,50 @@
       }
     },
     {
+      "requirement_id": "actql.execution/reconciliation.file-operation-authority-exclusive",
+      "statement_sha256": "c589aeea406b1a9925ca00f2f45bb260404b97609f991d14c5487e0ebb52a21b",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "reconciliation",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/reconciliation.file-operation-resolution-binding",
+      "statement_sha256": "a1a60c3b2a543d09e6eee871661df99ab098dd958e8c5c863f812e613c33b4c0",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "reconciliation",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/reconciliation.file-operation-account-binding",
+      "statement_sha256": "9c825159790b6a23d5f75d4f87622232d0db65ea28d2b98803c3637204c8fd90",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "reconciliation",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/reconciliation.file-operation-direct-no-approval",
+      "statement_sha256": "bbea376cf4fe02bc917fb2414dc4e0b7d08db04ef8180a05d74ddeec090cc629",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "reconciliation",
+        "kind": "prose"
+      }
+    },
+    {
       "requirement_id": "actql.execution/reconciliation.file-operation-original-account-before-dispatch",
       "statement_sha256": "2a804361d184f902683ba5ed03731e49007fe3ca3f965e947a5badae0a5b4e8a",
       "status": "pending",
@@ -2369,7 +2413,29 @@
     },
     {
       "requirement_id": "actql.execution/reconciliation.file-operation-ack-journal-custody",
-      "statement_sha256": "cf80265b0b1a6e1e1fb66a26702b27eacb220fb2023bf09bcbb03db0ab521be4",
+      "statement_sha256": "39e8805e26cb85e5e244f9e56c449c0a9bb5db722c351fb8a0a1e9e2f5cd090e",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "reconciliation",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/reconciliation.file-operation-recovery-authority",
+      "statement_sha256": "e2514e51712c4bfd109f5b1340e64e2584c5610578126742ba546395baf874fb",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "reconciliation",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.execution/reconciliation.file-operation-recovery-no-resend",
+      "statement_sha256": "c7ab6b2d15c9b108af6507e89c36da3849d18c4168790c64c2d1cb593173c36e",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",

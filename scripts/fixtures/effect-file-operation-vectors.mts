@@ -29,6 +29,20 @@ export const rowBody={version:'actql-effect-row-outcome-receipt/0.1',effect_prev
   local_operation_receipt_cid:receipt.receipt_cid,response_physical_sha256:physicalHash(wire),
   response_byte_count:Buffer.byteLength(wire),typed_outcome:outcome,typed_outcome_cid:hash(outcome)};
 export const rowReceipt=seal(rowBody),rowWire=canonicalText(rowReceipt);
+const {resolution_cid: _resolution, ...shared}=body;
+const accountCid=C('b');
+const allowedReceipt=seal({...shared,account_configuration_cid:accountCid});
+const allowedWire=canonicalText(allowedReceipt);
+const allowedRow=seal({...rowBody,local_operation_receipt_cid:allowedReceipt.receipt_cid,
+  response_physical_sha256:physicalHash(allowedWire),response_byte_count:Buffer.byteLength(allowedWire)});
+export const allowed={accountCid,receipt:allowedReceipt,wire:allowedWire,row:allowedRow,rowWire:canonicalText(allowedRow),
+  both:canonicalText(seal({...body,account_configuration_cid:accountCid})),
+  neither:canonicalText(seal(shared)),
+  foreign:canonicalText(seal({...shared,account_configuration_cid:C('c')}))};
+export const allowedPins={
+  receiptCid:'sha256:0198af07fc2206eeae636d8c541dcbefca18efcbe7e0479dae1036a29d0c9f32',
+  rowCid:'sha256:ac5c73600dbdc34bbc16c27b03e2a213c5413962bbae88f097244635ba99c786',
+};
 // Pins are authored from the literal preimages and Node crypto before Common executes.
 export const expectedPins={targetCid:'sha256:9c8b13889918a09b3b24766920adc033cdf3e17d8d5e58dfe4173793aa13efcb',receiptCid:'sha256:ae05fde44750b3abaabeb0d6b7aab96fa19a2f457fd8e19d2e15aad85796e1f1',rowCid:'sha256:004209abe4483c96be86096710fd8b3c9b99d862dc3a3820efd7778ff5a576f3'};
 export const mutations=Object.keys(operation).map(field=>({name:'foreign '+field,

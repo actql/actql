@@ -311,7 +311,8 @@ pub fn ClientEffectResponseProtocol::matches_original_dispatch(
       saved.operation.canonical_request_cid == dispatch.canonical_request_cid &&
       saved.operation.authorization_context_cid ==
       client_request_authority_scope_cid(request) &&
-      Some(saved.operation.resolution_cid) == checkpoint.resolution_cid
+      saved.operation.authority is FileResolution(resolution) &&
+      checkpoint.resolution_cid == Some(resolution)
   }
 }
 

@@ -999,7 +999,7 @@ pub fn NativeLocalEffectResumeOriginal::record_file_row_receipt_in_original_read
       canonical_request_cid,
       @effect.effect_ledger_entry_cid(dispatch.dispatching),
       @host.client_request_authority_scope_cid(self.request),
-      resolution,
+      FileResolution(resolution),
       ack.expected_version(),
     ) {
     Ok(value) => value

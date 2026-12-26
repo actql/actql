@@ -319,7 +319,7 @@ export function effectFileOperationReceiptSchema(outcome: OutcomeSchema) {
   const {applied} = localUpdateOutcomes(outcome);
   const identities = ['effect_preview_cid', 'effect_member_preview_cid', 'row_preview_cid',
     'installation_cid', 'target_cid', 'canonical_request_cid', 'dispatch_entry_cid',
-    'authorization_context_cid', 'resolution_cid', 'typed_outcome_cid', 'receipt_cid'];
+    'authorization_context_cid', 'typed_outcome_cid', 'receipt_cid'];
   const generationWord = {type: 'string', pattern: fileGenerationWordPattern};
   return {type: 'object', additionalProperties: false,
     required: ['version', ...identities, 'backend_kind', 'operation_kind',
@@ -327,6 +327,7 @@ export function effectFileOperationReceiptSchema(outcome: OutcomeSchema) {
       'replacement_generation', 'typed_outcome'],
     properties: {version: {const: 'actql-local-effect-operation-receipt/0.1'},
       ...Object.fromEntries(identities.map(name => [name, clone(cid)])),
+      resolution_cid: clone(cid), account_configuration_cid: clone(cid),
       backend_kind: {const: 'json_file'}, operation_kind: {enum: ['update', 'delete', 'create']},
       target_version_cid: clone(cid),
       replacement_status: {const: 'acknowledged'},
@@ -336,6 +337,7 @@ export function effectFileOperationReceiptSchema(outcome: OutcomeSchema) {
         required: ['device', 'inode', 'size'], properties: {
           device: clone(generationWord), inode: clone(generationWord), size: clone(generationWord)}},
       typed_outcome: applied},
+    oneOf: [{required: ['resolution_cid']}, {required: ['account_configuration_cid']}],
     if: {required: ['operation_kind'], properties: {operation_kind: {const: 'create'}}},
     then: {not: {required: ['target_version_cid']}},
     else: {required: ['target_version_cid']}};

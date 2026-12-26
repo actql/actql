@@ -169,7 +169,9 @@ test "file ordered final reducer settles only the matching ordered row" {
     basis.canonical_request_cid,
     dispatch.cid,
     "sha256:7777777777777777777777777777777777777777777777777777777777777777",
-    "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    FileResolution(
+      "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   ).unwrap()
   assert_eq(

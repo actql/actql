@@ -424,14 +424,30 @@ test "file CREATE storage keys preserve Run and equal-content occurrences" {
     12,
   ).unwrap()
   let operation = prepare_effect_file_operation(
-    readmitted, 0, 0, installation, target, dispatch, dispatch, installation, installation,
+    readmitted,
+    0,
+    0,
+    installation,
+    target,
+    dispatch,
+    dispatch,
+    installation,
+    FileResolution(installation),
     "",
   ).unwrap()
   assert_eq(operation.kind, "create")
   assert_eq(operation.target_version_cid, None)
   assert_true(
     prepare_effect_file_operation(
-      readmitted, 0, 0, installation, target, dispatch, dispatch, installation, installation,
+      readmitted,
+      0,
+      0,
+      installation,
+      target,
+      dispatch,
+      dispatch,
+      installation,
+      FileResolution(installation),
       installation,
     )
     is Err(InvalidDispatch),
@@ -1993,7 +2009,15 @@ test "file UPSERT review and receipts bind the approved row transition" {
   ).unwrap()
   let prepare = (preview, version) => {
     prepare_effect_file_operation(
-      preview, 0, 0, installation, target, dispatch, dispatch, installation, installation,
+      preview,
+      0,
+      0,
+      installation,
+      target,
+      dispatch,
+      dispatch,
+      installation,
+      FileResolution(installation),
       version,
     )
   }

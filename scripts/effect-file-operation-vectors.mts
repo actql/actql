@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {expectedPins,targetCid,receipt,rowReceipt,preview,operation,directory,name,resource,
+import {expectedPins,allowed,allowedPins,targetCid,receipt,rowReceipt,preview,operation,directory,name,resource,
   selectorWire,replacement,generation,outcome,body,rowBody,wire,rowWire,mutations,canonicalText,C,
   reorderedPreview,reorderedPreviewWire,reorderedRawA,reorderedRawB,reorderedExpectedPins,hash,physicalHash,
   deletion,deletionExpectedPins} from './fixtures/effect-file-operation-vectors.mjs';
@@ -11,7 +11,11 @@ export function generateEffectFileOperationVectors(){
   assert.deepEqual({targetCid,receiptCid:receipt.receipt_cid,rowCid:rowReceipt.receipt_cid},expectedPins);
   const q: (value: unknown) => string=JSON.stringify,b='20000, 2000, 32';
   const original=`  let original = admit_effect_preview_identity(${q(preview.previewWire)}, ${q(originalRun)}, ${q(authoring.authoring_context_cid)}, ${b}).unwrap()\n`;
-  const op=`  let operation = prepare_effect_file_operation(original, 0, 0, ${[operation.installation_cid,targetCid,operation.canonical_request_cid,operation.dispatch_entry_cid,operation.authorization_context_cid,operation.resolution_cid,operation.target_version_cid].map(q).join(', ') }).unwrap()\n`;
+  const fileOperation=(authority: string)=>`  let operation = prepare_effect_file_operation(original, 0, 0, ${[
+    operation.installation_cid,targetCid,operation.canonical_request_cid,operation.dispatch_entry_cid,
+    operation.authorization_context_cid].map(q).join(', ')}, ${authority}, ${q(operation.target_version_cid)}).unwrap()\n`;
+  const op=fileOperation(`FileResolution(${q(operation.resolution_cid)})`);
+  const allow=fileOperation(`FileAccountAllow(${q(allowed.accountCid)})`);
   const evidence=`  let evidence = admit_effect_file_replacement_evidence(@utf8.encode(${q(replacement)}), ${q(generation.device)}, ${q(generation.inode)}, ${generation.size}L, 4096).unwrap()\n`;
   let s='// Generated from independent original file-operation preimages, never product output.\n';
   s+=`\n///|\ntest "file operation original binds exact physical bytes and generation" {\n${original}${op}${evidence}`+
@@ -34,6 +38,31 @@ export function generateEffectFileOperationVectors(){
     `  assert_true(prepare_effect_file_operation_receipt(operation, evidence, ${q('{"action":"updated","result":{},"state":"applied"}')}, ${b}) is Err(_))\n`+
     `  let response = prepare_effect_file_operation_receipt(operation, evidence, ${q(canonicalText(outcome))}, ${b}).unwrap()\n`+
     `  assert_true(issue_effect_row_outcome_receipt_from_file(original, 0, 0, ${q(C('0'))}, response, ${b}) is Err(_))\n}\n`;
+  assert.deepEqual({receiptCid:allowed.receipt.receipt_cid,rowCid:allowed.row.receipt_cid},allowedPins);
+  s+=`
+///|
+test "file Allow binds exactly the original account and no signed Resolution" {
+${original}${allow}${evidence}  let response = prepare_effect_file_operation_receipt(operation, evidence, ${q(canonicalText(outcome))}, ${b}).unwrap()
+  assert_eq(effect_file_operation_receipt_wire(response), ${q(allowed.wire)})
+  assert_eq(effect_file_operation_receipt_cid(response), ${q(allowedPins.receiptCid)})
+  let bytes = @utf8.encode(${q(replacement)})
+  let saved = admit_saved_effect_file_operation_receipt(${q(allowed.wire)},bytes,4096,${b}).unwrap()
+  assert_true(saved.operation.authority == FileAccountAllow(${q(allowed.accountCid)}))
+  let row = issue_effect_row_outcome_receipt_from_file(original,0,0,${q(operation.dispatch_entry_cid)},saved,${b}).unwrap()
+  assert_eq(publication_contract_json(row),${q(allowed.rowWire)})
+  assert_eq(publication_contract_identity(row),${q(allowedPins.rowCid)})
+  assert_true(admit_effect_file_operation_receipt(operation,evidence,${q(allowed.wire)},${b}) is Ok(_))
+  assert_true(admit_effect_file_operation_receipt(operation,evidence,${q(allowed.foreign)},${b}) is Err(ForeignResponse))
+  assert_true(admit_effect_file_operation_receipt(operation,evidence,${q(wire)},${b}) is Err(ForeignResponse))
+  for invalid in [${q(allowed.both)},${q(allowed.neither)}] {
+    assert_true(admit_publication_contract("effect_local_operation_receipt",invalid,${b}) is Err(_))
+    assert_true(admit_saved_effect_file_operation_receipt(invalid,bytes,4096,${b}) is Err(_))
+  }
+  let delegated = admit_saved_effect_file_operation_receipt(${q(wire)},bytes,4096,${b}).unwrap()
+  assert_true(delegated.operation.authority == FileResolution(${q(operation.resolution_cid)}))
+  assert_true(admit_effect_file_operation_receipt(delegated.operation,evidence,${q(allowed.wire)},${b}) is Err(ForeignResponse))
+}
+`;
   assert.deepEqual({
     preview:deletion.preview.effect_preview_cid,
     receipt:deletion.receipt.receipt_cid,
@@ -123,7 +152,7 @@ export function generateEffectFileLedgerVectors(){
 `+
     `  let (preview,binding,basis,prepared,dispatch) = file_ordered_receipt_fixture()
 ${evidence}`+
-    `  let operation = @publication.prepare_effect_file_operation(preview,0,0,${q(operation.installation_cid)},${q(targetCid)},basis.canonical_request_cid,dispatch.cid,${q(operation.authorization_context_cid)},${q(operation.resolution_cid)},${q(reorderedRawB.target_guard.version_cid)}).unwrap()
+    `  let operation = @publication.prepare_effect_file_operation(preview,0,0,${q(operation.installation_cid)},${q(targetCid)},basis.canonical_request_cid,dispatch.cid,${q(operation.authorization_context_cid)},FileResolution(${q(operation.resolution_cid)}),${q(reorderedRawB.target_guard.version_cid)}).unwrap()
 `+
     `  assert_eq(operation.row_preview_cid,${q(reorderedRawB.row_preview_cid)})
 `+
