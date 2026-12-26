@@ -14,11 +14,11 @@ type Awaitable<T> = T | PromiseLike<T>;
 declare const resultAuthorityBrand: unique symbol;
 declare const resultServiceBrand: unique symbol;
 
-interface ResultAccessAuthority {
+export interface ResultAccessAuthority {
   readonly [resultAuthorityBrand]: true;
 }
 
-interface ResultAccessService {
+export interface ResultAccessService {
   readonly [resultServiceBrand]: true;
 }
 
