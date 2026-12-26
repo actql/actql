@@ -113,7 +113,10 @@ fn read_project_csv(
   }
   let limits = @rows.row_input_acquisition_limits(acquisition)
   let result : Result[
-    Result[(@rows.RowRun, @rows.RowRunResponseBorrow), NativeLocalSourceReadFailure],
+    Result[
+      (@rows.RowRun, @rows.RowRunResponseBorrow),
+      NativeLocalSourceReadFailure,
+    ],
     NativeClientValuesWorkIssue,
   ] = input
     .http_access()
@@ -132,7 +135,10 @@ fn read_project_csv(
         let transfer_limit = @resources.ledger_limits(input.ledger).transfer_bytes
         let source_limits = {
           ..project_csv_limits,
-          max_file_bytes: Int64::min(project_csv_limits.max_file_bytes, transfer_limit),
+          max_file_bytes: Int64::min(
+            project_csv_limits.max_file_bytes,
+            transfer_limit,
+          ),
         }
         let csv = match
           project.check.prepare_csv_source(
@@ -164,7 +170,11 @@ fn read_project_csv(
           is Some((parent, name)) else {
           return Err(SourceUnavailable)
         }
-        let path = if parent == "/" { parent + name } else { parent + "/" + name }
+        let path = if parent == "/" {
+          parent + name
+        } else {
+          parent + "/" + name
+        }
         stopped.val = false
         guard cleanup.open_named_file(path, 512, false, primitives)
           is Ok((directory, file)) &&
@@ -179,28 +189,42 @@ fn read_project_csv(
           return Err(SourceUnavailable)
         }
         let transport = extent.transport()
-        let run = match @local.start_installed_whole_source_read_rows(
-          read, acquisition, "project-csv-" + slot.occurrence.to_string(),
-          _ => stopped.val, transport.transfer_bytes, transport.execution_bytes,
-          expected_ledger=Some(input.ledger),
-        ) {
+        let run = match
+          @local.start_installed_whole_source_read_rows(
+            read,
+            acquisition,
+            "project-csv-" + slot.occurrence.to_string(),
+            _ => stopped.val,
+            transport.transfer_bytes,
+            transport.execution_bytes,
+            expected_ledger=Some(input.ledger),
+          ) {
           Ok(run) => run
-          Err(Acquisition(Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue))) =>
-            return Err(FileReadLimit(issue))
+          Err(
+            Acquisition(
+              Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue),
+            ),
+          ) => return Err(FileReadLimit(issue))
           Err(_) => return Err(SourceUnavailable)
         }
         guard @rows.begin_row_run_with_page_limits(
-            run, limits.page, Int32::min(transport.max_rows.to_int(), limits.max_rows),
-          ) is Ok(_) &&
+            run,
+            limits.page,
+            Int32::min(transport.max_rows.to_int(), limits.max_rows),
+          )
+          is Ok(_) &&
           @rows.borrow_row_input_run_responses(run, acquisition) is Ok(borrow) &&
-          @rows.bind_row_run_response_borrow_cleanup(borrow, return_file) is Ok(_) &&
+          @rows.bind_row_run_response_borrow_cleanup(borrow, return_file)
+          is Ok(_) &&
           extent.prepare_response(borrow) is Ok((_, _, receiver)) &&
           @rows.begin_local_csv_whole_response(receiver) is Ok(_) else {
           return Err(SourceUnavailable)
         }
         let body = local_adoption_reader_result(
-          directory.open_file_reader_with_custody(file, generation),
-        ).bind(reader => local_adoption_read_reader(reader, generation)).map(value => value.0)
+            directory.open_file_reader_with_custody(file, generation),
+          )
+          .bind(reader => local_adoption_read_reader(reader, generation))
+          .map(value => value.0)
         match body {
           Err(ReadAcquisitionFailure(failure)) =>
             cleanup.retain(() => failure.retry_cleanup() is Ok(_))
@@ -220,8 +244,11 @@ fn read_project_csv(
         }
         match @rows.accept_local_csv_whole_response(receiver, bytes) {
           Ok(_) => Ok((run, borrow))
-          Err(@rows.Row(Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue))) =>
-            Err(FileReadLimit(issue))
+          Err(
+            @rows.Row(
+              Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue),
+            ),
+          ) => Err(FileReadLimit(issue))
           Err(@rows.Csv(LocalCsvRowsLimit)) =>
             Err(RowLimit("The CSV file exceeded its row limit"))
           Err(_) => Err(SourceUnavailable)

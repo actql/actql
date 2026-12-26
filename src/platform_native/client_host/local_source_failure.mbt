@@ -47,7 +47,10 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         RetentionLimit => "retained_bytes"
         _ => "execution_bytes"
       }
-      ("ACTQL_E_EXECUTION_LIMIT", "Declared File read exceeded its \{dimension} limit")
+      (
+        "ACTQL_E_EXECUTION_LIMIT",
+        "Declared File read exceeded its \{dimension} limit",
+      )
     }
     HttpStatus(status) =>
       (

@@ -333,9 +333,13 @@ fn append_admitted_row(
 ///|
 /// Borrow the dense input's existing admission measurements after a page
 /// constructor returns. The caller still owns the original input reservation.
-pub fn admitted_input_retained_geometry(input : AdmittedInput) -> (Int64, Int32)? {
+pub fn admitted_input_retained_geometry(
+  input : AdmittedInput,
+) -> (Int64, Int32)? {
   let buffer = input.buffer
-  guard buffer.open && !buffer.reading && @schema.all_fields_required(buffer.schema) else {
+  guard buffer.open &&
+    !buffer.reading &&
+    @schema.all_fields_required(buffer.schema) else {
     return None
   }
   let budget = buffer.budget

@@ -180,9 +180,10 @@ fn grow_row_input_capacity(
   guard run.physical is Some(physical) else {
     return Err(Physical(InvalidLimits))
   }
-  let (retained, execution) = match row_input_reservation_amounts(
-    run, physical, acquisition, capacity, report_rows, report_text,
-  ) {
+  let (retained, execution) = match
+    row_input_reservation_amounts(
+      run, physical, acquisition, capacity, report_rows, report_text,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -235,8 +236,7 @@ fn row_input_reservation_amounts(
     is Some(execution) else {
     return Err(Physical(InvalidLimits))
   }
-  if run.input_progress is Some(progress) &&
-    progress.listing_report is Some(_) {
+  if run.input_progress is Some(progress) && progress.listing_report is Some(_) {
     // Preflight counts the next received page before any report allocation.
     // Later phases keep the measured prefix funded beside their workspace.
     let text = Int64::max(progress.text, report_text)
