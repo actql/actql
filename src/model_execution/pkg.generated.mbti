@@ -878,6 +878,7 @@ pub(all) enum ModelExecutionIssue {
   Egress(@run_publication_host.ClientInferEgressIssue)
   CallEntryRefused
   UnknownCalls
+  UsageOutputLimit
 }
 
 pub(all) struct ModelExecutionLimits {

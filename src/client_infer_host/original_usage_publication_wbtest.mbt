@@ -668,3 +668,92 @@ test "Node usage action codec preserves original identity order and pending clea
   assert_eq(@resources.quantity_usage(ledger), quantities)
   assert_true(cleanup(active).unwrap())
 }
+
+///|
+test "usage publication distinguishes exact bytes from one short and zero remaining" {
+  let source = infer_fixture_program.replace(
+    old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",
+    new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
+  )
+  for trial in ["exact", "short", "empty"] {
+    let (active, ledger, _) = original_observation_test_start(
+      source~,
+      spare_publication_slot=true,
+    )
+    assert_true(fixture_finish(active) is Complete(_, ..))
+    let capture = acquire_capture(active).unwrap()
+    let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
+    let measured = [0, 1].map(slot => {
+      project_original_infer_capture_usage(
+        active, capacity, capture, slot, 9L, 9L, 4096,
+      ).unwrap().0
+    })
+    let second = measured[1].length()
+    assert_true(second > 1)
+    let remaining = match trial {
+      "exact" => second
+      "short" => second - 1
+      _ => 0
+    }
+    let usage = begin_original_infer_usage_publication(
+      active,
+      capacity,
+      capture,
+      9L,
+      9L,
+      measured[0].length() + remaining,
+    ).unwrap()
+    let quantities = @resources.quantity_usage(ledger)
+    let next = () => next_original_infer_usage_action(usage).unwrap().unwrap()
+    observe_original_infer_usage_action(usage, next(), @model.CopyRetained).unwrap()
+    for slot in 0..<2 {
+      let authorize = next()
+      let slot_cid = @publication.run_evidence_value_identity(
+        @model.verified_model_capture_call_at(capture, slot).unwrap(),
+      )
+      let attempt = @model.model_execution_attempt_evidence(
+        active.model.unwrap(),
+        slot,
+      ).unwrap()
+      let attempt_cid = @publication.run_evidence_value_identity(
+        @model.model_attempt_identity(attempt),
+      )
+      assert_true(
+        original_infer_usage_binding_matches(
+          usage, authorize, slot_cid, attempt_cid,
+        ),
+      )
+      observe_original_infer_usage_action(usage, authorize, @model.Authorized).unwrap()
+      if slot == 0 || trial == "exact" {
+        let action = next()
+        assert_eq(
+          @model.original_model_usage_action_wire(action),
+          Some(measured[slot]),
+        )
+        observe_original_infer_usage_action(
+          usage,
+          action,
+          @model.CaptureComplete,
+        ).unwrap()
+      }
+    }
+    let record = next()
+    assert_eq(@model.original_model_usage_action_kind(record), Some("record"))
+    let expected = if trial == "exact" {
+      @model.Complete
+    } else {
+      @model.BudgetExceeded
+    }
+    assert_eq(original_infer_usage_completion(usage), expected)
+    assert_eq(original_infer_usage_item_count(usage), 2)
+    assert_eq(original_infer_usage_item(usage, 0), Some((0, @model.Complete)))
+    assert_eq(original_infer_usage_item(usage, 1), Some((1, expected)))
+    observe_original_infer_usage_action(usage, record, @model.Recorded).unwrap()
+    observe_original_infer_usage_action(usage, next(), @model.CleanupComplete).unwrap()
+    assert_true(next_original_infer_usage_action(usage).unwrap() is None)
+    assert_eq(@resources.quantity_usage(ledger), quantities)
+    assert_true(@model.release_verified_model_capture(capture))
+    assert_true(release_original_infer_publication_capacity(capacity).unwrap())
+    assert_true(cleanup(active).unwrap())
+  }
+}

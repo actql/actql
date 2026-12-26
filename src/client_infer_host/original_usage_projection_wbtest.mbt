@@ -138,7 +138,7 @@ test "usage output exact budget succeeds while one byte short retains original c
     } else if trial == 1 {
       assert_eq(result.unwrap().0.length(), exact)
     } else {
-      assert_true(result is Err(Model(@model.OutputIdentity)))
+      assert_true(result is Err(Model(@model.UsageOutputLimit)))
     }
     // No new token, send/attempt quantity or release is inferred from refusal.
     assert_eq(

@@ -213,12 +213,14 @@ fn grow_model_usage_phase(
 }
 
 ///|
+const MODEL_USAGE_MAX_BYTES = 1048576
+
+///|
 fn measure_model_usage_projection(
   capture : VerifiedModelCapture,
   slot : Int32,
-  max_bytes : Int32,
 ) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
-  let writer = @encode.measuring_writer(max_bytes, 16, 1)
+  let writer = @encode.measuring_writer(MODEL_USAGE_MAX_BYTES, 16, 1)
   emit_model_usage_projection(writer, capture, slot)
   @encode.finish_measurement_usage(writer)
 }
@@ -240,7 +242,7 @@ pub fn project_original_model_capture_usage(
   if retained_prefix < 0L ||
     execution_prefix < 0L ||
     max_bytes < 1 ||
-    max_bytes > 1048576 {
+    max_bytes > MODEL_USAGE_MAX_BYTES {
     return Err(InvalidLimits)
   }
   if !model_usage_projection_current(execution, capacity, capture, slot) {
@@ -258,9 +260,11 @@ pub fn project_original_model_capture_usage(
   }
   try {
     // The measuring Writer's frame ends here; only its scalar geometry survives.
-    let (bytes, nodes, depth) = measure_model_usage_projection(
-      capture, slot, max_bytes,
-    )
+    let (bytes, nodes, depth) = measure_model_usage_projection(capture, slot)
+    // Only a complete measurement proves this particular output will not fit.
+    if bytes > max_bytes {
+      return Err(UsageOutputLimit)
+    }
     let next = model_usage_copy_capacity(bytes, nodes, depth, count).unwrap()
     match
       grow_model_usage_phase(capacity, retained_prefix, execution_prefix, next) {

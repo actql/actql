@@ -137,7 +137,9 @@ pub fn begin_original_model_usage_publication(
   execution_prefix : Int64,
   max_bytes : Int32,
 ) -> Result[ModelUsagePublication, ModelExecutionIssue] {
-  if capacity.usage is Some(_) || max_bytes < 1 || max_bytes > 1048576 {
+  if capacity.usage is Some(_) ||
+    max_bytes < 1 ||
+    max_bytes > MODEL_USAGE_MAX_BYTES {
     return Err(InvalidLimits)
   }
   match
@@ -197,10 +199,13 @@ pub fn next_original_model_usage_action(
     let capture = value.capture.unwrap()
     // The Host supplies only the borrowed input. Selection, byte accounting,
     // delivery and retirement belong to this same original publication.
-    let projected = if remaining < 1 {
-      None
+    let projected : Result[String, ModelUsageCompletion] = if remaining < 1 {
+      Err(BudgetExceeded)
     } else if borrow_input is Some(borrow) {
-      borrow(value.slot, remaining)
+      match borrow(value.slot, remaining) {
+        Some(output) => Ok(output)
+        None => Err(RequiredUnavailable)
+      }
     } else {
       match
         project_original_model_capture_usage(
@@ -212,20 +217,19 @@ pub fn next_original_model_usage_action(
           value.execution_prefix,
           remaining,
         ) {
-        Ok((output, _, _)) => Some(output)
-        Err(_) => None
+        Ok((output, _, _)) => Ok(output)
+        Err(UsageOutputLimit) => Err(BudgetExceeded)
+        Err(_) => Err(RequiredUnavailable)
       }
     }
-    if projected is Some(output) &&
+    if projected is Ok(output) &&
       @scalar.utf8_length_within(output, remaining) is Some(bytes) {
       value.copied_bytes += bytes
       wire = Some(output)
     } else {
-      let reason : ModelUsageCompletion = if remaining < 1 ||
-        projected is Some(_) {
-        BudgetExceeded
-      } else {
-        RequiredUnavailable
+      let reason = match projected {
+        Ok(_) => BudgetExceeded
+        Err(reason) => reason
       }
       value.items.push((value.slot, reason, value.attempt))
       model_usage_set_incomplete(value, reason)
