@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
+import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {localSqliteCombinedFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
 
 export const committedEffectApprovalExit = 77;
 
@@ -82,4 +83,27 @@ export function stopAfterCommittedEffectReceipt(directory: string, runDefinition
     writeFileSync(leaseMark, String(expiry), {flag: 'wx', mode: 0o600});
     process.exit(committedEffectApprovalExit);
   };
+}
+
+// Fault injection selects the single sealed upstream Result owned by this Run.
+export async function damageRetainedEffectResult(directory: string, runDefinitionCid: string, damage: 'missing' | 'altered') {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  let owner: string;
+  try {
+    const rows = database.prepare(`SELECT record_key FROM actql_records
+      WHERE namespace = 'effect_result_payload_owner' AND json_extract(CAST(body AS TEXT), '$[1]') = ?`).all(runDefinitionCid);
+    assert.equal(rows.length, 1);
+    owner = String(rows[0]!.record_key);
+    assert.match(owner, /^sha256:[a-f0-9]{64}$/u);
+  } finally {database.close();}
+  const file = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory, 'payload-' + owner.slice(7));
+  if (damage === 'missing') {
+    await unlink(file);
+    return;
+  }
+  const body = await readFile(file);
+  assert.ok(body.length > 0);
+  body[body.length - 1]! ^= 1;
+  await writeFile(file, body);
 }

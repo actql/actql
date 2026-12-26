@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {writeFileSync} from 'node:fs';
-import {readFile, readdir, unlink, writeFile} from 'node:fs/promises';
+import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
@@ -14,7 +14,7 @@ import {connect, type RunReference} from '@actql/node';
 import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
   signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
   type SubmissionReference} from '@actql/sdk';
-import {committedEffectApprovalExit, stopAfterCommittedEffectApproval}
+import {committedEffectApprovalExit, damageRetainedEffectResult, stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {assertNoLegacyModelDatabases}
@@ -266,29 +266,6 @@ function assertReturnedSourceGrantsRetired(directory: string) {
       WHERE namespace = 'credential-source-read-grants-v1'`).get();
     assert.equal(row?.count, 0, 'the returned Source keeps no active grant row');
   } finally {database.close();}
-}
-
-// Fault injection selects the single sealed upstream Result owned by this Run.
-async function damageRetainedEffectResult(directory: string, runDefinitionCid: string, damage: 'missing' | 'altered') {
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
-  let owner: string;
-  try {
-    const rows = database.prepare(`SELECT record_key FROM actql_records
-      WHERE namespace = 'effect_result_payload_owner' AND json_extract(CAST(body AS TEXT), '$[1]') = ?`).all(runDefinitionCid);
-    assert.equal(rows.length, 1);
-    owner = String(rows[0]!.record_key);
-    assert.match(owner, /^sha256:[a-f0-9]{64}$/u);
-  } finally {database.close();}
-  const file = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory, 'payload-' + owner.slice(7));
-  if (damage === 'missing') {
-    await unlink(file);
-    return;
-  }
-  const body = await readFile(file);
-  assert.ok(body.length > 0);
-  body[body.length - 1]! ^= 1;
-  await writeFile(file, body);
 }
 
 type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: string;

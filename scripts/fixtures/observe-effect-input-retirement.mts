@@ -48,12 +48,6 @@ function readEffectInput(db: DatabaseSync, installation: string, key?: string,
   return {input, custody, payloadBody};
 }
 
-export function observeEffectInput(installation: string, key?: string) {
-  const db = new DatabaseSync(join(installation, 'state', 'client.sqlite3'), {readOnly: true});
-  try {return readEffectInput(db, installation, key).input;}
-  finally {db.close();}
-}
-
 export function observeEffectInputRetirement(installation: string, key?: string,
   custodyExpected: 'present' | 'retired' = 'present') {
   const db = new DatabaseSync(join(installation, 'state', 'client.sqlite3'), {readOnly: true});

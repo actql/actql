@@ -24,8 +24,8 @@ import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.
 import {writeAdoptedModelAuthorization} from '../../../../scripts/fixtures/adopted-model-authorization.mjs';
 import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
   '../../../../scripts/fixtures/installed-infer-fixture.mjs';
-import {committedEffectApprovalExit, readCommittedEffectReceipts} from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
-import {observeEffectInput} from '../../../../scripts/fixtures/observe-effect-input-retirement.mjs';
+import {committedEffectApprovalExit, damageRetainedEffectResult, readCommittedEffectReceipts}
+  from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
@@ -376,23 +376,13 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
     closers.push(close);
     return {as: async () => client, close};
   };
-  // Alter the current generation of the held Effect input after the Host stops.
-  const alterEffectInput = async () => {
-    const input = observeEffectInput(hostRoot);
-    assert.equal(input.state, 'sealed');
-    const generation = join(hostRoot, 'results', 'payload-' + input.material.slice(7));
-    const bytes = await readFile(generation);
-    assert.ok(bytes.length > 0);
-    bytes[bytes.length - 1]! ^= 0x01;
-    await writeFile(generation, bytes);
-  };
   const coldInput = (ref: RunReference, readResult: boolean, observeOwners = false): ColdSavedInput => ({directory: hostRoot,
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'), ref, readResult, observeOwners,
     adopted: {...adoptedAuthorization, accountPath, transport: adoptedTransport}});
   const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) =>
     readColdSaved(coldInput(ref, readResult, observeOwners));
   return {api, state, mapping, otherMapping, hostRoot, openHost, httpOptions, openLocal, coldInput, coldSaved,
-    alterEffectInput, original, observeJournal, model, resolvedEffectCredentials: () => resolvedEffectCredentials,
+    original, observeJournal, model, resolvedEffectCredentials: () => resolvedEffectCredentials,
     program: (rows: readonly GithubCommentRow[], options?: Parameters<typeof githubCommentProgram>[2]) =>
       githubCommentProgram(mapping, rows, options)};
 }
@@ -454,18 +444,6 @@ async function approve(setup: Installation, host: Host, execution: Execution, ex
   assert.equal(commentSends(setup.api).length, 0);
   await resolveAdoptedComment(setup, host, execution, preview, 'https', 'approved');
   return original;
-}
-
-// The corruption case needs a persisted approval and a still-unentered
-// Effect. A Host that starts the approved Work during resolve cannot satisfy
-// this fixture by stopping after the send or by changing input before approval.
-async function approvedAndStopped(setup: Installation, first: Host, execution: Execution) {
-  await first.close();
-  const reviewer = await setup.openHost();
-  await approve(setup, reviewer, execution);
-  await reviewer.close();
-  assert.equal(commentSends(setup.api).length, 0,
-    'the adopted fixture requires a persisted approval before the first physical send');
 }
 
 async function stopAtEffectCommit(setup: Installation, execution: Execution, preview: CommentPreview,
@@ -1395,10 +1373,12 @@ test('an Effect input altered after approval is refused before any send',
   async t => {
     const setup = await installation(t);
     const first = await setup.openHost();
-    const {execution} = await submitted(setup, first, 'comment-altered',
+    const {execution, state: waiting} = await submitted(setup, first, 'comment-altered',
       [{node_id: 'I_7', comment: 'hello'}]);
-    await approvedAndStopped(setup, first, execution);
-    await setup.alterEffectInput();
+    const preview = requireGithubCommentPreview(waiting);
+    await first.close();
+    await stopAtEffectCommit(setup, execution, preview);
+    await damageRetainedEffectResult(setup.hostRoot, execution.ref.runDefinitionCid, 'altered');
     const reopened = await setup.openHost();
     const original = await (await reopened.as('owner-token')).attach(execution.ref);
     const state = await original.reconcile();
