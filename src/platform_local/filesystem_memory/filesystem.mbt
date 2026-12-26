@@ -168,9 +168,7 @@ fn MemoryFilesystem::allocate(
   kind : UInt32,
   mode : UInt32,
 ) -> Result[Entry, Issue] {
-  guard self.last_inode < MAX_MEMORY_ID else {
-    return Err(CapacityExceeded)
-  }
+  guard self.last_inode < MAX_MEMORY_ID else { return Err(CapacityExceeded) }
   self.last_inode += 1UL
   Ok(
     new_entry(contents, kind | (mode & 0o7777U), self.last_inode, self.stamp()),
