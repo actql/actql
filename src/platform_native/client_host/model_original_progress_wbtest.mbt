@@ -262,3 +262,21 @@ test "a refused additional Model request never enters the transport" {
     Some("ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE"),
   )
 }
+
+///|
+test "only the registered model capability refusal closes preparation" {
+  assert_eq(
+    NativeClientModelHttpIssue::RegisteredModelUnsupported.preparation_refusal_code(),
+    Some("InstalledModelStructuredModelUnsupported"),
+  )
+  let unresolved : Array[NativeClientModelHttpIssue] = [
+    Dispatch(InvalidProvider),
+    Original(CustodyLost),
+    Original(ConfigurationLimit),
+    ForeignOriginal,
+    Egress(ForeignOwner),
+  ]
+  for issue in unresolved {
+    assert_eq(issue.preparation_refusal_code(), None)
+  }
+}

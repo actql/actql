@@ -5,6 +5,7 @@ pub(all) enum NativeClientModelHttpIssue {
   Library(NativeLocalModelHttpIssue)
   Execution(@host.ClientInferPlanGraphIssue)
   Dependencies(@environment.ModelDependencyIssue)
+  RegisteredModelUnsupported
   Egress(@host.ClientInferEgressIssue)
   Dispatch(@model.ModelExecutionIssue)
   RawPolicy(@host.ClientModelRawCaptureIssue)
@@ -39,7 +40,18 @@ fn native_model_egress_refusal_code(
 }
 
 ///|
-/// Only confirmed egress policy decisions can close a preparing Submission.
+/// A refusal is final only while preparing the original submission.
+pub fn NativeClientModelHttpIssue::preparation_refusal_code(
+  self : Self,
+) -> String? {
+  match self {
+    RegisteredModelUnsupported =>
+      Some("InstalledModelStructuredModelUnsupported")
+    _ => self.egress_refusal_code()
+  }
+}
+
+///|
 pub fn NativeClientModelHttpIssue::egress_refusal_code(self : Self) -> String? {
   match self {
     Egress(issue) =>

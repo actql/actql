@@ -217,9 +217,6 @@ fn check_structured_model_selection(
     (probability is Some(_)) {
     return Err(UnsupportedAdapter)
   }
-  if !capability.model_supports {
-    return Err(UnsupportedModel)
-  }
   if installation.endpoint != selected.endpoint ||
     @environment.check_model_response_profile_binding(
       capability.profile,
@@ -229,6 +226,9 @@ fn check_structured_model_selection(
     )
     is Err(_) {
     return Err(ForeignProfile)
+  }
+  if !capability.model_supports {
+    return Err(UnsupportedModel)
   }
   Ok(())
 }

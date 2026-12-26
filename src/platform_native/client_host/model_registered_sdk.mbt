@@ -113,7 +113,12 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
         original.route,
         original.response,
       )
-      is Ok(capability) &&
+      is Ok(capability) else {
+      return Ok(
+        Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)),
+      )
+    }
+    let provider = match
       @model.admit_structured_model_provider(
         capability,
         original.route,
@@ -123,11 +128,14 @@ pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
         // The existing async adapter uses the Task's checked dependencies.
         // They are not issued by the physical SDK.
         (_, prompt) => @environment.model_chat_instructions(prompt) is Some(_),
-      )
-      is Ok(provider) else {
-      return Ok(
-        Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)),
-      )
+      ) {
+      Ok(provider) => provider
+      Err(UnsupportedModel) =>
+        return Ok(Err(NativeClientModelHttpIssue::RegisteredModelUnsupported))
+      Err(_) =>
+        return Ok(
+          Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)),
+        )
     }
     let run_policy = match
       read_native_model_http_run_policy(

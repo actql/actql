@@ -1325,7 +1325,7 @@ async fn InstalledLocalSubmission::run_computation(
         ) {
         Ok(value) => Some(value)
         Err(ModelWork(Transport(cause)) as issue) => {
-          guard cause.egress_refusal_code() is Some(code) else {
+          guard cause.preparation_refusal_code() is Some(code) else {
             return Err(issue)
           }
           // The original Request preparation returned its loan. Persist the

@@ -92,6 +92,12 @@ test "structured Provider admission requires support on the resolved model and m
   )
   assert_true(
     admit_structured_model_provider(
+      unsupported, selected, execution, dependencies, foreign_installation, validate,
+    )
+    is Err(ForeignProfile),
+  )
+  assert_true(
+    admit_structured_model_provider(
       unsupported, selected, execution, dependencies, installation, validate,
     )
     is Err(UnsupportedModel),
