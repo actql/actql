@@ -144,7 +144,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/bound-construction-actual.fixture.mjs
 !/adapters/host-node/fixtures/content-command.fixture.mjs
 !/adapters/host-node/fixtures/effect-target-value-process.mjs
-!/adapters/host-node/fixtures/generated-model-custody.fixture.mjs
 !/adapters/host-node/fixtures/generated-model-installation.fixture.mjs
 !/adapters/host-node/fixtures/installation-metadata-site.fixture.mjs
 !/adapters/host-node/fixtures/installed-inventory-component.fixture.mjs
@@ -154,7 +153,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/reference-effect-managed.fixture.mjs
 !/adapters/host-node/fixtures/retained-row-store.mjs
 !/adapters/host-node/generated-content-write.test.mjs
-!/adapters/host-node/host-journal-runtime-ownership.fixture.mjs
 !/adapters/host-node/host-journal-ordinary-prefix.test.mjs
 !/adapters/host-node/host-root-format.test.mjs
 !/adapters/host-node/http-required-preparation.test.mjs
@@ -214,8 +212,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/mock-project-effect-public.test.mjs
 !/adapters/host-node/model-current-cut-reconciliation.test.mjs
 !/adapters/host-node/model-current-cut.test.mjs
-!/adapters/host-node/model-current-resource-store.test.mjs
-!/adapters/host-node/model-current-resource.fixture.mjs
 !/adapters/host-node/model-cut-durable-invalidation.test.mjs
 !/adapters/host-node/model-journal-identities.test.mjs
 !/adapters/host-node/model-original-state-storage.test.mjs
@@ -238,7 +234,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/remote-acquisition-checkpoint.test.mjs
 !/adapters/host-node/remote-checkpoint-host.test.mjs
 !/adapters/host-node/request-domain-source-preflight.test.mjs
-!/adapters/host-node/request-model-source-ledger.test.mjs
 !/adapters/host-node/rest-source-initial-material.test.mjs
 !/adapters/host-node/rest-source-page-typed.test.mjs
 !/adapters/host-node/result-snapshot-control.test.mjs

@@ -21,6 +21,14 @@ test "public Host errors retain named codes and hide private failures" {
     client_public_http_error("InstalledHostConfigurationMismatch"),
     (409, "InstalledHostConfigurationMismatch"),
   )
+  assert_eq(
+    client_public_http_error("ClientProgramRejected"),
+    (422, "ClientProgramRejected"),
+  )
+  assert_eq(
+    client_public_http_error("ClientProgramPreparationFailure"),
+    (500, "ClientHostFailure"),
+  )
   assert_eq(client_public_http_error("WaitTimeout"), (408, "WaitTimeout"))
   assert_eq(
     client_public_http_error("CheckpointLookupUnavailable"),

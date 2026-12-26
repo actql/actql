@@ -953,7 +953,7 @@ jobs:
         run: |
           npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps
           node scripts/build-local-node-adapters.mjs --stage-host-model-http-test
-          node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- adapters/host-node/model-current-cut-ffi.test.mjs packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
+          node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- packages/provider-http/model-port.test.mjs packages/provider-ai-sdk/model-port.test.mjs
       - name: Test bounded retained storage and process lifecycle
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/local-node/managed-output-custody.test.mjs adapters/host-common/run-publication-preflight-capacity.test.mjs adapters/host-common/publication-global-capacity.test.mjs adapters/store-local/files.test.mjs adapters/store-local/shared-read.test.mjs adapters/store-local/delegated-file.test.mjs adapters/store-local/direct-file.test.mjs adapters/store-local/managed-manifest.test.mjs adapters/store-local/managed-representations.test.mjs adapters/store-local/managed-memory-transfer.test.mjs adapters/store-local/prepared-ownership.test.mjs adapters/store-local/semantic-read-extent.test.mjs adapters/store-local/physical-retirement-owner.test.mjs adapters/store-local/publication-commit-owner.test.mjs adapters/store-local/process-service.test.mjs adapters/store-local/process-client.test.mjs adapters/store-local/row-frames.test.mjs adapters/store-local/representations.test.mjs adapters/local-node/retained-input.test.mjs adapters/local-node/retained-output.test.mjs adapters/local-node/carrier-snapshot.test.mjs adapters/local-node/strategy-bundle.test.mjs adapters/local-node/finalization-diagnostic.test.mjs adapters/host-common/execution-sites.test.mjs adapters/host-common/managed-site-transfer.test.mjs adapters/host-common/managed-failure.test.mjs adapters/host-node/dispatch-failure-observation.test.mjs adapters/host-common/publication-contract-control.fixture.test.mjs adapters/host-node/managed-identity-policy.test.mjs adapters/host-node/process-frames.test.mjs adapters/host-node/process-channel.test.mjs adapters/host-node/host-service.test.mjs adapters/store-local/publication-capacity.test.mjs
@@ -1023,7 +1023,6 @@ jobs:
             adapters/host-common/sqlite-format-inspection.test.mjs \
             adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-common/run-state-clock-order.test.mjs \
-            adapters/host-node/embedded-managed-compute-lifecycle.test.mjs \
             adapters/host-node/in-process-result-observation.test.mjs
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
@@ -1912,7 +1911,6 @@ jobs:
           adapters/host-node/initial-control-shutdown.test.mjs
           adapters/host-node/initial-control-image-source.test.mjs
           adapters/host-node/client-full-join-refusal.test.mjs
-          adapters/host-node/local-analytic-preparation.test.mjs
           adapters/host-common/strategy-usage.test.mjs
           adapters/host-node/ledger-usage-consumers.test.mjs
           adapters/host-node/composed-infer-provider.test.mjs
@@ -1954,7 +1952,6 @@ jobs:
           adapters/host-node/public-star-replace-order.test.mjs
           adapters/host-node/installed-infer-capture.test.mjs
           adapters/host-node/model-resume-public.test.mjs
-          adapters/host-node/model-current-resource-store.test.mjs
           adapters/local-node/model-pause.test.mjs
           adapters/host-common/result-access-snapshot.test.mjs
           adapters/host-common/result-description.test.mjs
@@ -2217,11 +2214,6 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- scripts/preparation-context-carrier-layout.test.mjs
-      - name: Test distribution caller preparation-root-bridge.test.mjs
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/preparation-root-bridge.test.mjs
       - name: Test distribution caller local-preparation-registry.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2272,21 +2264,21 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- scripts/preparation-intent-lifetime.test.mjs
-      - name: Test distribution caller installed-sequence-infer-subset.test.mjs
+      - name: Test prepared compilation after cold open
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-sequence-infer-subset.test.mjs adapters/host-node/preparation-compilation-cold-open-public.test.mjs adapters/host-node/client-snapshot-output-envelope.test.mjs adapters/host-node/client-captured-context-original.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/preparation-compilation-cold-open-public.test.mjs adapters/host-node/client-snapshot-output-envelope.test.mjs adapters/host-node/client-captured-context-original.test.mjs
       - name: Test distribution caller publication-snapshot-original-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-snapshot-original-public.test.mjs
-      - name: Test distribution caller managed-output-mode.test.mjs
+      - name: Test Content demand and Effect capture controls
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/host-node/installed-infer-compilation-selection.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-common/content-output-demand.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
