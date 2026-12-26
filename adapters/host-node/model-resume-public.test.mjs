@@ -943,7 +943,7 @@ test('public Model https: a synchronous provider exception closes once and expos
     });
 
     test(`public Model ${transport}: original cancellation survives ${commitLoss} final COMMIT reply loss`, async t => {
-      const f = await fixture(t, {transport, commitLoss});
+      const f = await fixture(t, {transport, commitLoss, permitCancellation: true});
       const waiting = f.phase('wait');
       const lost = f.phase('cancel-commit-loss');
       assertSameRun(waiting, lost);
@@ -984,7 +984,7 @@ test('public Model https: a synchronous provider exception closes once and expos
 
   for (const commitLoss of ['before', 'after']) {
     test(`public Model ${transport}: sent unknown retains original cancellation after ${commitLoss} final COMMIT reply loss`, async t => {
-      const f = await fixture(t, {transport, commitLoss, immediate: true});
+      const f = await fixture(t, {transport, commitLoss, immediate: true, permitCancellation: true});
       const entered = f.phase('sent-unknown', {providerReplyLoss: 'crash'}, 77);
       assert.equal(entered.boundary, 'provider_response_lost');
       // The send process exits before it can observe public Run state. Bind

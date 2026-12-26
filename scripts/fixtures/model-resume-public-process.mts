@@ -620,15 +620,10 @@ async function cancelWithCommitReplyLoss() {
   let lost = false;
   cancellationCommitFault = function(this: DatabaseSync, sql: string) {
     if (sql !== 'COMMIT' || lost) return originalSqliteExec.call(this, sql);
-    const legacy = this.prepare(
-      "SELECT name FROM sqlite_master WHERE name = 'client_cancellation_operations'").get();
-    const combined = this.prepare("SELECT name FROM sqlite_master WHERE name = 'actql_records'").get();
-    const outcome = legacy !== undefined
-      ? this.prepare('SELECT outcome_wire FROM client_cancellation_operations WHERE cancel_id = ?')
-        .get(cancelRef.cancelId)?.outcome_wire
-      : combined === undefined ? undefined : this.prepare(`SELECT 1 FROM actql_records
-        WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`)
-        .get(cancelRef.cancelId);
+    if (this.location() !== path('host/state/client.sqlite3')) return originalSqliteExec.call(this, sql);
+    const outcome = this.prepare(`SELECT 1 FROM actql_records
+      WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`)
+      .get(cancelRef.cancelId);
     // Fault the transaction containing the actual receipt.
     if (outcome != null) {
       lost = true;
@@ -646,10 +641,7 @@ async function cancelWithCommitReplyLoss() {
     });
     assert.equal(lost, true, 'the final original cancellation COMMIT was observed');
   } finally { cancellationCommitFault = undefined; }
-  const first = await run!.lookupCancellation(cancelRef);
-  const second = await run!.lookupCancellation(cancelRef);
-  assert.deepEqual(second, first);
-  return {cancelRef, first, second, unknownCode: 'CancellationUnknown'};
+  return cancelRef;
 }
 function modelProviderReply(text: string) {
   const risk = fixtureRisk.get(text);
@@ -719,9 +711,17 @@ async function openAdoptedModelProvider() {
   }
   setDefaultCACertificates([...getCACertificates('default'), certificate.toString('utf8')]);
 }
+async function closeConnection() {
+  await client?.close();
+  if (server !== undefined) {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server!.close(() => resolve()));
+  }
+  return host?.close();
+}
 const execute = async () => { try {
   const open = async () => {
-  await openAdoptedModelProvider();
+  if (provider === undefined) await openAdoptedModelProvider();
   const observation = telemetry?.connection ?? hostObservation;
   if (transport === 'https') {
     const authenticate = (header: string | undefined) => header === 'Bearer fixture-owner' ? owner :
@@ -1227,20 +1227,27 @@ const execute = async () => { try {
       }
       await run!.cancel();
     }
-    else if (phase === 'cancel-commit-loss') {
-      cancellationRecovery = await cancelWithCommitReplyLoss();
-      if (options.providerReplyLoss) await until(unknownRunRetained);
-      else if (options.commitLoss === 'after') await until(async () => {
-        const state = await run!.status();
-        return state.status === 'cancelled' ? state : undefined;
-      });
-    } else if (phase === 'lookup-cancel-commit-loss') {
-      const cancelRef = read<CancelRef>('cancel-ref.json');
+    else if (phase === 'cancel-commit-loss' || phase === 'lookup-cancel-commit-loss') {
+      const cancelRef = phase === 'cancel-commit-loss'
+        ? await cancelWithCommitReplyLoss() : read<CancelRef>('cancel-ref.json');
+      if (phase === 'cancel-commit-loss') {
+        // A lost COMMIT fences this Journal. Reconnect to the same Host before lookup.
+        const ref = run!.ref;
+        await closeConnection();
+        await open();
+        run = await client!.attach(ref);
+        assert.deepEqual(run.ref, ref);
+      }
       const first = await run!.lookupCancellation(cancelRef);
       const second = await run!.lookupCancellation(cancelRef);
       assert.deepEqual(second, first);
-      cancellationRecovery = {cancelRef, first, second};
-      if (options.expectedModelUnknown) await until(unknownRunRetained);
+      cancellationRecovery = {cancelRef, first, second,
+        ...(phase === 'cancel-commit-loss' ? {unknownCode: 'CancellationUnknown'} : {})};
+      if (options.expectedModelUnknown || options.providerReplyLoss) await until(unknownRunRetained);
+      else if (phase === 'cancel-commit-loss' && options.commitLoss === 'after') await until(async () => {
+        const state = await run!.status();
+        return state.status === 'cancelled' ? state : undefined;
+      });
     }
     if (phase === 'cancel-recovery-commit-refused') {
       await until(() => recoveryCommitRefusals > 0, {allowFailed: true});
@@ -1368,9 +1375,9 @@ const execute = async () => { try {
     }
   }
 } catch (error) {
-  const state = phase === 'cancel-recovery-commit-refused' ? await run?.status().catch(statusError => ({
+  const state = await run?.status().catch(statusError => ({
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
-  })) : await run?.status();
+  }));
   const submission = options.observeSourceModelBoundary ? getSubmissionOutcome(error) : undefined;
   output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
     cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? ''),
@@ -1381,12 +1388,7 @@ const execute = async () => { try {
   if (options.observeHost === true && host !== undefined && client !== undefined) {
     await until(() => hostRecords.includes('segment_ended'), {allowFailed: true});
   }
-  await client?.close();
-  if (server !== undefined) {
-    server.closeAllConnections();
-    await new Promise(resolve => server!.close(resolve));
-  }
-  const closeHost = await host?.close();
+  const closeHost = await closeConnection();
   if (options.withdrawAccountAfterSave) assert.deepEqual(closeHost, {pending: false});
   if (provider !== undefined) {
     const peer = provider.server;
