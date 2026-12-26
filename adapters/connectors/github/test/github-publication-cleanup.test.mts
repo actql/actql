@@ -13,6 +13,7 @@ import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
   type GitHubEffectPublication, type GitHubPublication} from './github-publication.fixture.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
 import {observeGithubSourcePublication} from './github-source-publication-journal.fixture.mjs';
+import {registerSqliteOpenRecorder, sqliteOpens} from '../../../host-node/fixtures/sqlite-open-record.fixture.mjs';
 import type {TestContext} from 'node:test';
 
 type Failure = Readonly<{
@@ -20,10 +21,11 @@ type Failure = Readonly<{
   cleanupHandle?: Readonly<{status(): Readonly<{owners: readonly string[]; pending: boolean}>; retry(): Promise<unknown>}>;
 }>;
 
-async function setup(t: TestContext, outcome: 'allow' | 'deny') {
+async function setup(t: TestContext, outcome: 'allow' | 'deny', repositoryExists = true) {
   const world = {repositories: new Map([['R_original', {databaseId: 1296269,
     nameWithOwner: 'octocat/hello', issues: []}]]),
   names: new Map([['octocat/hello', 'R_original']])};
+  if (!repositoryExists) world.names.clear();
   const api = await openHttpsExchangeFixture(t, {routes: [graphqlRoute(() => world)]});
   const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-cleanup-'));
   t.after(() => rm(root, {recursive: true, force: true}));
@@ -75,7 +77,7 @@ function failOriginalClose(t: TestContext, times: number) {
     // Keep all files, including failed metadata, rather than resetting a DB.
     if (original !== undefined && !physicalClosed) Reflect.apply(close, original, []);
   });
-  return {cause, calls: () => calls, physicalClosed: () => physicalClosed};
+  return {calls: () => calls, physicalClosed: () => physicalClosed};
 }
 
 test('GitHub publication retains its original journal after successful publication close fails', async t => {
@@ -83,7 +85,7 @@ test('GitHub publication retains its original journal after successful publicati
   const close = failOriginalClose(t, 2);
   const failure = await fixture.publish().then(() => assert.fail('close must not be acknowledged'), (error: unknown) => error as Failure);
   assert.equal(failure.code, 'InstalledHostInitializationFailed');
-  assert.equal(failure.primaryFailure, close.cause);
+  assert.equal(failure.primaryFailure.code, 'ConnectorPublicationCleanupPending');
   assert.equal(failure.cleanupPending, true);
   assert.deepEqual(failure.cleanupHandle!.status().owners, ['source-profile']);
   assert.equal(close.physicalClosed(), false);
@@ -100,18 +102,22 @@ test('GitHub publication retains its original journal after successful publicati
   assert.equal(close.calls(), count, 'the confirmed physical close is not repeated');
 });
 
-test('GitHub publication keeps authorization refusal primary while original cleanup is pending', async t => {
-  const fixture = await setup(t, 'deny');
+test('GitHub publication keeps the provider refusal primary while original cleanup is pending', async t => {
+  const fixture = await setup(t, 'allow', false);
   const close = failOriginalClose(t, 2);
-  const failure = await fixture.publish().then(() => assert.fail('denied read must fail'), (error: unknown) => error as Failure);
+  const failure = await fixture.publish().then(() => assert.fail('missing repository must fail'), (error: unknown) => error as Failure);
   assert.equal(failure.code, 'InstalledHostInitializationFailed');
-  assert.equal(failure.primaryFailure.code, 'ExecutionAuthorizationDenied');
+  assert.equal(failure.primaryFailure.code, 'GitHubRepositoryUnavailable');
   assert.equal(failure.cleanupPending, true);
-  assert.equal(fixture.api.seen().length, 0);
+  assert.deepEqual(failure.cleanupHandle!.status().owners, ['source-profile']);
+  assert.equal(close.physicalClosed(), false);
+  assert.equal(fixture.api.seen().length, 1);
+  await assert.rejects(readFile(fixture.profile.publicationPath), {code: 'ENOENT'});
   await failure.cleanupHandle!.retry();
   assert.equal(failure.cleanupHandle!.status().pending, false);
   assert.equal(close.physicalClosed(), true);
-  assert.equal(fixture.api.seen().length, 0, 'cleanup never retries the denied operation');
+  assert.equal(fixture.api.seen().length, 1, 'cleanup never repeats discovery');
+  await assert.rejects(readFile(fixture.profile.publicationPath), {code: 'ENOENT'});
 });
 
 test('GitHub publication still returns its durable original after confirmed close', async t => {
@@ -153,15 +159,20 @@ test('GitHub Effect publishes the Mapping from its durable repository Catalog', 
   assert.equal(fixture.api.seen().length, 1);
 });
 
-test('GitHub publication leaves an ordinary authorization refusal unchanged after confirmed close', async t => {
+test('GitHub publication refuses authorization before opening a Journal or sending a request', async t => {
   const fixture = await setup(t, 'deny');
-  const close = failOriginalClose(t, 0);
-  const failure = await fixture.publish().then(() => assert.fail('denied read must fail'), (error: unknown) => error as Failure);
-  assert.equal(failure.code, 'ExecutionAuthorizationDenied');
-  assert.equal(failure.cleanupHandle, undefined);
-  assert.equal(close.physicalClosed(), true);
-  assert.equal(close.calls(), 1);
+  const recorder = registerSqliteOpenRecorder();
+  const before = sqliteOpens.length;
+  try {
+    const failure = await fixture.publish().then(() => assert.fail('denied read must fail'), (error: unknown) => error as Failure);
+    assert.equal(failure.code, 'ExecutionAuthorizationDenied');
+    assert.equal(failure.cleanupHandle, undefined);
+    assert.deepEqual(sqliteOpens.slice(before), []);
+  } finally {
+    recorder.deregister();
+  }
   assert.equal(fixture.api.seen().length, 0);
+  await assert.rejects(readFile(fixture.profile.publicationPath), {code: 'ENOENT'});
 });
 
 test('GitHub publication read retains the original FD when malformed JSON and close both fail', async t => {
