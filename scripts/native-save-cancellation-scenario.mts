@@ -5,6 +5,7 @@ import {readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
+import {observeFileStarts, watchFileAcquisition} from './fixtures/native-file-cancellation-observation.mjs';
 
 type CommandResult = {code: string | number | null; signal: string | null; stdout: string; stderr: string;
   pid?: number | null};
@@ -1244,6 +1245,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
     const {report} = json(await run(['check', file, '--format', 'json', '--json'], project));
     assert.equal(report.runnable.verdict, 'yes');
     const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    const observation = caseName === 'whole-file' ? await watchFileAcquisition(path) : undefined;
     const child = stoppedNative(binary, ['run', file, '--format', 'json', '--json'], project, {
       ...environment, ACTQL_NATIVE_TIMINGS: '1',
       ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: caseName === 'export' ? 'file-export-race'
@@ -1262,9 +1264,8 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       assert(child.stderrText().includes(phase + '\n'), child.stderrText() || 'Physical File Work did not reach ' + phase);
       assert.equal(child.child.exitCode, null);
       assert.deepEqual(originalResults(), []);
-      const runs = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
-      assert.equal(runs.length, 1);
-      assert.equal(JSON.parse(Buffer.from(asBody(runs[0]!.body)).toString()).physical_start_claimed, true);
+      await observation?.atCompute();
+      const verifyStarts = observeFileStarts(database, caseName === 'acquisition');
       const indexes = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
       assert.equal(indexes.length, 1);
       const submission = 'original-submission.json', reference = 'original-run.json';
@@ -1274,8 +1275,9 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       await writeFile(join(project, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
       const selector = ['--submission-ref-file', submission, '--ref-file', reference];
       const requestedAt = performance.now();
-      const cancel = json(await command(['cancel', ...selector, '--expected-revision', original.controlRevision,
-        '--cancel-id', 'cancel-file-original', '--operation-attempt-id', 'cancel-file-original-attempt']));
+      const cancellation = await command(['cancel', ...selector, '--expected-revision', original.controlRevision,
+        '--cancel-id', 'cancel-file-original', '--operation-attempt-id', 'cancel-file-original-attempt']);
+      const cancel = json(cancellation);
       assert.equal(cancel.action, 'accepted');
       assert.deepEqual(cancel.ref, original.ref);
       assert.equal(child.child.exitCode, null, 'Cancellation acceptance precedes the Work acknowledgement');
@@ -1301,7 +1303,10 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       assert.equal(outcome.result_availability.answer.reason, 'not_published');
       assert.equal(stopped.stderr.split('\n').filter(line => line === ack).length, 1, stopped.stderr);
       assert(acknowledgedAt !== undefined, stopped.stderr);
-      const saved = json(await command(['status', ...selector, '--json']));
+      const status = await command(['status', ...selector, '--json']);
+      const saved = json(status);
+      assert(child.child.pid && cancellation.pid && status.pid);
+      assert.equal(new Set([child.child.pid, cancellation.pid, status.pid]).size, 3);
       assert.deepEqual(saved.ref, original.ref);
       assert.equal(saved.state.run_id, original.requestId);
       assert.equal(saved.cancellation_requested, true);
@@ -1309,8 +1314,9 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       assert.equal(saved.state.control?.physical_stop, 'confirmed');
       assert.equal(saved.state.result_available, false);
       assert.equal(saved.state.result_availability.answer.reason, 'not_published');
-      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get()!.count, 1);
+      verifyStarts();
       assert.deepEqual(originalResults(), [], 'The revoked execution did not enter the Save or publish a Result');
+      await observation?.verify();
       assert.deepEqual(await readFile(path, 'utf8'), source);
       const report = {caseName, sourceRows: count, sourceBytes: Buffer.byteLength(source), stoppedAndReturned: true,
         requestToAcknowledgedCloseMs: acknowledgedAt - requestedAt, acceptedToAcknowledgedCloseMs: acknowledgedAt - acceptedAt,
@@ -1321,6 +1327,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       database.close();
       if (child.child.exitCode === null && child.child.signalCode === null) child.child.kill('SIGKILL');
       await child.completed;
+      await observation?.close();
     }
   }
   return reports;
