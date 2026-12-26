@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {macOSProductVersion} from '../../packages/native-cli/bin/actql.mjs';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
@@ -33,7 +33,7 @@ export function signedMockReadmeAdopter(command: (executable: string, args: stri
     assert(runtime, 'The Native adopter needs its original Local Runtime');
     await command(executable, [...projectInitialAdoptionArguments({
       configuration: join(project, 'actql.config.json'), stateDirectory: join(project, '.actql'),
-    }), '--json'], {cwd: project, name: 'workflow-signed-mock-readme-adopt', timeout: 30_000,
+    }), '--json'], {cwd: project, name: `${basename(project)}-adopt`, timeout: 30_000,
       env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
   };
 }
