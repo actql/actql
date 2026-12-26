@@ -67,7 +67,8 @@ test('Linux create refuses dangling symlink and namespace contains only shared F
     'openRootFileWriter','withFileRootWriter','withFileRootPublication',
     'localFileWriteConstructionProfile','openLockedFileDirectory','createPayloadArea','syncPayloadArea',
     'openPayloadAreaFile','syncPayloadAreaFile','withPayloadFileStaging','withPayloadFileStop',
-    'withPayloadFilePublication','openStateSourceFileWriter','withFileRootDirectory','withFileRootCleanup'].sort());
+    'withPayloadFilePublication','openStateSourceFileWriter','withFileRootDirectory','withFileRootCleanup',
+    'openAdvisoryLock'].sort());
   symlinkSync(directory+'/absent',directory+'/result');
   const writer=make();writer.start();writer.write(Buffer.from('exact'));
   assert.throws(()=>writer.publish(),{code:'LocalFileDestinationExists'});
