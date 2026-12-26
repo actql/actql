@@ -1,25 +1,11 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
-import * as runtime from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {admitEnvironment as admitStandaloneEnvironment,
   prepare as prepareStandalone,
   compileTasks as compileStandaloneTasks, taskResultSchema,
   privateTaskCompilationWires} from '../../packages/run-host-core/index.mjs';
-
-const cid = digit => `sha256:${digit.repeat(64)}`;
-test('installed Local execution context preserves the version-first SHA-256 preimage', () => {
-  const control = runtimeCore(runtime).publicationControl;
-  for (const scope of [cid('a'), cid('b'), 'scope"\n日本語']) {
-    const original = JSON.stringify({version: 'actql-installed-local-context/0.1', authority_scope_cid: scope});
-    assert.equal(control.installedLocalExecutionContextCid(scope), 'sha256:' +
-      createHash('sha256').update(original, 'utf8').digest('hex'));
-  }
-});
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 

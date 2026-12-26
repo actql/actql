@@ -25,20 +25,17 @@ test('ordinary Local imports and opaque DuckDB inspection load no physical runti
       }
       return resolved;
     }});
-    const captured = await import('./adapters/host-node/captured-duckdb-source.mjs');
-    await import('./adapters/host-node/installed-source.mjs');
-    const {createInstalledDuckDBSource} = await import('./adapters/host-node/installed-duckdb-source.mjs');
-    const sourceRef = 'connector://example/main/logs#rows';
-    const profile = {
-      environmentWire: '{"connector_catalogs":[]}', database: '/UNOPENED/logs.duckdb',
-      schema: 'main', table: 'logs', sourceRef,
-      sourceAccess: {authorization: {close: () => true}},
-    };
-    const source = await createInstalledDuckDBSource(profile, {}, {root: process.cwd(), principalId: 'fixture'});
-    assert.equal(source.admitsSource(sourceRef), true);
-    source.close();
-    assert.throws(() => captured.capturedDuckDBConfiguration({}),
-      {message: 'InstalledSourcePreparationMismatch'});
+    await import('./adapters/host-node/installed-site-initialization.mjs');
+    const {prepareDuckDBStrategyConfiguration, preparedStrategyConfiguration} =
+      await import('./adapters/connectors/duckdb/node/configuration.mjs');
+    const handle = prepareDuckDBStrategyConfiguration({
+      transportLimits: {maxRows: 16, maxCells: 32, maxTransportBytes: 8192, maxSqlBytes: 4096,
+        maxParameters: 2, maxColumns: 2, memoryBytes: 134217728, threads: 1},
+      importLimits: {maxRows: 16, maxCells: 32},
+    });
+    assert.equal(preparedStrategyConfiguration(handle).transportLimits.maxRows, 16);
+    assert.throws(() => preparedStrategyConfiguration({...handle}),
+      {code: 'UnpreparedStrategyConfiguration'});
   `);
 });
 

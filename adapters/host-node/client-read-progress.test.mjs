@@ -16,7 +16,6 @@ import {createNodeInProcessClientHost} from './in-process-client.fixture.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import * as resultAccess from '../host-common/result-access.mjs';
 import {createResultDeliveryFixture} from '../../scripts/fixtures/result-delivery-acceptance.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId: 'namespace', authorityScopeCid: cid('a'),
