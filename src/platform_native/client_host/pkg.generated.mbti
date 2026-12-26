@@ -2716,6 +2716,7 @@ pub enum NativeLocalFilePreparationIssue {
   Installation
   Layout
   Environment
+  LocalIcebergUnsupported(String)
   Publication(@client_source_publication.PublicationIssue)
   InputOriginalUnavailable
   Funding

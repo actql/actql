@@ -757,7 +757,7 @@ fn InstalledLocalRuntime::check_installed_request(
           None
         },
       )
-      .map_err(_ => "ClientHostFailure")
+      .map_err(_ => None)
       .bind(context => {
         check.file
         .prepare_adopted_source_context(
@@ -775,8 +775,46 @@ fn InstalledLocalRuntime::check_installed_request(
           project_http=original.project_http,
           https_subject~,
         )
-        .map_err(_ => "ClientHostFailure")
+        .map_err(issue => {
+          match issue {
+            LocalIcebergUnsupported(source) => Some(source)
+            _ => None
+          }
+        })
       })
+    if request_context is Err(Some(source)) {
+      guard original.return_static_check(check) is Ok(_) else {
+        return Err("ClientDispatchCleanupPending")
+      }
+      guard connection.map(lease => lease.is_open()).unwrap_or(true) else {
+        return Err("ClientConnectionDenied")
+      }
+      let current_subject = observe_https()
+      if explaining && !may_explain(current_subject) {
+        return Err("RunObservationAccessDenied")
+      }
+      let visible = match current_subject {
+        None => policy.source_diagnostic_visibility(journal)
+        Some((caller, account)) => {
+          guard journal.configured_https_check_subject_in_original_read(
+              caller, account,
+            )
+            is Ok(current) &&
+            current.scope == scope else {
+            return unavailable()
+          }
+          current.visible
+        }
+      }
+      if !visible(source, "files") {
+        return unavailable()
+      }
+      return Err(
+        @host.client_project_local_files_issue_code(
+          @host.LocalIcebergUnsupported,
+        ),
+      )
+    }
     guard request_context is Ok((environment, publication, publication_wire)) &&
       journal.suspend_original_read_for_preparation() is Ok(_) else {
       return original

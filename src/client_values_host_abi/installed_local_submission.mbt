@@ -2062,20 +2062,124 @@ async fn run_installed_local_submission(
             policy.source_diagnostic_visibility(journal),
           )
           .map_err(_ => PublicationUnavailable)
+        let record_preparation_refusal = (problem, refusal_report) => {
+          let recorded = journal.record_rejected_local_submission_in_original_read(
+            policy,
+            scope,
+            submitted.reference,
+            input.intent(),
+            submitted.attempt,
+            problem,
+            now,
+            name=submitted.name.map(pair => pair.0),
+            restart=submitted.restart.map(restart => {
+              (restart.previous, restart.acknowledgement)
+            }),
+          )
+          match recorded {
+            Err(Journal(ChangedIntent)) =>
+              installed_local_submit_conflict(
+                submitted,
+                @host.client_submitted_intent_cid(input.intent()),
+                "intent",
+              )
+            Err(Journal(RequestCancelled)) =>
+              installed_local_preparation_problem_reply(
+                submitted,
+                input.intent(),
+                @host.client_cancelled_submission_problem,
+                "already_satisfied",
+              )
+            Err(issue) => Err(Journal(issue))
+            Ok((record, fresh)) => {
+              let original = @installed_host.native_client_submitted_intent_reference(
+                record,
+              )
+              let reference = @json.parse(
+                @installed_host.native_client_submission_reference_wire(
+                  original,
+                ),
+              ) catch {
+                _ => return Err(InvalidInput)
+              }
+              installed_local_recorded_submission_projection(
+                reference,
+                record,
+                installation.namespace_id,
+                scope,
+                () => {
+                  journal
+                  .require_submitted_run_read_in_original_read(policy, scope)
+                  .map_err(installed_local_submission_lookup_issue)
+                },
+                refusal_report=if fresh &&
+                  @installed_host.native_client_submitted_preparation_problem(
+                    record,
+                  ) ==
+                  Some(problem) {
+                  refusal_report
+                } else {
+                  None
+                },
+              )
+              .map(outcome => {
+                installed_local_submit_reply(
+                  submitted,
+                  if fresh {
+                    "recorded"
+                  } else {
+                    "already_satisfied"
+                  },
+                  outcome,
+                )
+              })
+              .map_err(_ => PublicationUnavailable)
+            }
+          }
+        }
+        let source_context = request_context.bind(context => {
+          submission.file
+          .prepare_adopted_source_context(
+            journal,
+            runtime,
+            context,
+            policy,
+            scope,
+            original.project_files,
+            project_http=original.project_http,
+          )
+          .map_err(issue => FilePreparation(issue))
+        })
+        if source_context
+          is Err(FilePreparation(LocalIcebergUnsupported(source))) {
+          require_installed_local_submission(submission.close_request())
+          let source_is_visible = match authority {
+            AdoptedLocal =>
+              policy.source_diagnostic_visibility(journal)(source, "files")
+            ConfiguredHttps(principal, _, account) =>
+              journal.configured_https_check_subject_in_original_read(
+                principal,
+                account(),
+              )
+              is Ok(current) &&
+              current.scope == scope &&
+              (current.visible)(source, "files")
+          }
+          if !source_is_visible {
+            return Err(Environment)
+          }
+          return record_preparation_refusal(
+            (
+              @host.client_project_local_files_issue_code(
+                @host.LocalIcebergUnsupported,
+              ),
+              "operation_failed",
+            ),
+            None,
+          )
+        }
         let (environment, publication, publication_wire) = require_installed_local_submission(
-          request_context.bind(context => {
-            submission.file
-            .prepare_adopted_source_context(
-              journal,
-              runtime,
-              context,
-              policy,
-              scope,
-              original.project_files,
-              project_http=original.project_http,
-            )
-            .map_err(issue => FilePreparation(issue))
-          }),
+          source_context,
         )
         require_installed_local_submission(
           journal
@@ -2207,79 +2311,7 @@ async fn run_installed_local_submission(
           } else {
             (problem, refusal_report)
           }
-          let recorded = journal.record_rejected_local_submission_in_original_read(
-            policy,
-            scope,
-            submitted.reference,
-            input.intent(),
-            submitted.attempt,
-            problem,
-            now,
-            name=submitted.name.map(pair => pair.0),
-            restart=submitted.restart.map(restart => {
-              (restart.previous, restart.acknowledgement)
-            }),
-          )
-          match recorded {
-            Err(Journal(ChangedIntent)) =>
-              return installed_local_submit_conflict(
-                submitted,
-                @host.client_submitted_intent_cid(input.intent()),
-                "intent",
-              )
-            Err(Journal(RequestCancelled)) =>
-              return installed_local_preparation_problem_reply(
-                submitted,
-                input.intent(),
-                @host.client_cancelled_submission_problem,
-                "already_satisfied",
-              )
-            Err(issue) => return Err(Journal(issue))
-            Ok((record, fresh)) => {
-              let original = @installed_host.native_client_submitted_intent_reference(
-                record,
-              )
-              let reference = @json.parse(
-                @installed_host.native_client_submission_reference_wire(
-                  original,
-                ),
-              ) catch {
-                _ => return Err(InvalidInput)
-              }
-              return installed_local_recorded_submission_projection(
-                  reference,
-                  record,
-                  installation.namespace_id,
-                  scope,
-                  () => {
-                    journal
-                    .require_submitted_run_read_in_original_read(policy, scope)
-                    .map_err(installed_local_submission_lookup_issue)
-                  },
-                  refusal_report=if fresh &&
-                    @installed_host.native_client_submitted_preparation_problem(
-                      record,
-                    ) ==
-                    Some(problem) {
-                    refusal_report
-                  } else {
-                    None
-                  },
-                )
-                .map(outcome => {
-                  installed_local_submit_reply(
-                    submitted,
-                    if fresh {
-                      "recorded"
-                    } else {
-                      "already_satisfied"
-                    },
-                    outcome,
-                  )
-                })
-                .map_err(_ => PublicationUnavailable)
-            }
-          }
+          return record_preparation_refusal(problem, refusal_report)
         }
         let (preparation, authoring, selected, input_problem) = require_installed_local_submission(
           prepared.bind(value => resumed.map(_ => value)),

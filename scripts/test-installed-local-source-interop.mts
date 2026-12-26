@@ -1256,6 +1256,101 @@ async function checkHttpsSourceReplay() {
   assert.deepEqual(inspectSourceEvidence(journal), sources);
 }
 
+// The same adopted LIST_FILES input is valid for CSV. Selecting Iceberg in
+// its original declaration must refuse before the data root is opened.
+const localProjectFileDiagnostic = String.raw`
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+
+const [directory, format, addon] = process.argv.slice(1);
+const require = createRequire(import.meta.url);
+const path = require.resolve(addon);
+const native = require(path);
+const descriptors = Object.getOwnPropertyDescriptors(native);
+const openFileRoot = descriptors.openFileRoot.value;
+let dataOpens = 0;
+descriptors.openFileRoot.value = function (...args) {
+  if (args[0] === join(directory, 'data')) dataOpens++;
+  return Reflect.apply(openFileRoot, native, args);
+};
+require.cache[path].exports = Object.create(Object.getPrototypeOf(native), descriptors);
+const {connect} = await import('@actql/node');
+const query = 'FROM LIST_FILES(local) |> SELECT path';
+const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+const runCount = () => {
+  const db = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
+  try {return db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get().n;}
+  finally {db.close();}
+};
+try {
+  const check = () => client.check(query, {format: 'aql', kind: 'text', scope: 'bound_input'});
+  if (format === 'csv') {
+    assert.equal((await check()).report.verdict, 'verified');
+    const run = await client.startSource(query, {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert(dataOpens > 0);
+    assert.equal(runCount(), 1);
+  } else {
+    const before = runCount();
+    assert.equal(before, 0);
+    await assert.rejects(check(), {code: 'LocalIcebergUnsupported'});
+    const submissionRef = client.newSubmission({nonce: 'adopted-iceberg-refusal'});
+    const problem = {code: 'LocalIcebergUnsupported', classification: 'operation_failed'};
+    await assert.rejects(client.startSource(query, {format: 'aql', submissionRef}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      assert.deepEqual(error.outcome.problem, problem);
+      return true;
+    });
+    const original = await client.lookupSubmission(submissionRef);
+    assert.equal(original.kind, 'not_accepted');
+    assert.deepEqual(original.problem, problem);
+    assert.equal(dataOpens, 0);
+    assert.equal(runCount(), before);
+  }
+} finally {await client.close();}
+`;
+
+async function checkLocalProjectFileDiagnostic() {
+  const native = process.platform === 'darwin' ? `directory-darwin-${process.arch}.node` : 'local-files-linux-x64.node';
+  const addon = join(localNode, '_build', 'native', native);
+  const runtime = join(localNode, '_build', 'local-runtime');
+  for (const format of ['csv', 'iceberg']) {
+    const directory = join(scratch.path, 'project-file-' + format);
+    const source = await writeFiniteValuesOperatorFixture({artifactDirectory: platformPackage, artifact, directory});
+    const config = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
+    config.native.local.installation_files.push('actql.config.json', 'connectors.json');
+    config.native.local.installation_files.sort();
+    const account = JSON.parse(await readFile(join(source, 'account.json'), 'utf8'));
+    account.entries.push({...permission('read-local-files', 'files', 'read'), connection: {any_of: ['local']}});
+    account.entries.sort((a: {entry_id: string}, b: {entry_id: string}) => a.entry_id.localeCompare(b.entry_id));
+    const documents = {'config.json': config, 'account.json': account,
+      'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
+      'connectors.json': {version: 'actql-connectors/0.1', connections: {local: {
+        connector: 'local', root: '../data', tables: {events: {
+          format, path: 'events.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
+        }},
+      }}},
+    };
+    await Promise.all(Object.entries(documents).map(([file, body]) => writeFile(join(source, file), canonicalText(body))));
+    await mkdir(join(directory, 'data'));
+    await writeFile(join(directory, 'data', 'events.csv'), 'id,name\n1,A\n');
+    await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source,
+      environment: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: join(platformPackage, 'bin/actql-native-client')}});
+    child(['--input-type=module', '-e', localProjectFileDiagnostic, directory, format, addon],
+      consumer, process.env, 'project-file-diagnostic-' + format);
+    const program = 'list-files.aql';
+    await writeFile(join(directory, program), 'FROM LIST_FILES(local) |> SELECT path');
+    const env = {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(runtime)};
+    const checked = child([cli, '--mode', 'local', '--config-root', source, '--config-file', 'config.json',
+      '--input-root', directory, 'check', '--program-file', program, '--format', 'aql', '--json'],
+    directory, env, 'cli-project-file-diagnostic-' + format, format === 'csv' ? 0 : 1);
+    if (format === 'csv') assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
+    else assert.match(checked.stderr, /LocalIcebergUnsupported/u);
+  }
+}
+
 async function checkLocalSourceRegistrationVisibility() {
   for (const canRead of [true, false]) {
     const action = canRead ? 'check-visible-source-registration' : 'check-hidden-source-registration';
@@ -2733,6 +2828,7 @@ try {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
+    checkLocalProjectFileDiagnostic(),
     checkFirstLocalOpening(), checkRefusedInitialAdoption(), checkHttpsFailedAcquisition(),
     checkHttpsFailedSecondSourceTable(), checkTerminalContent(), checkExpiredSubmissionEpoch(),
     checkDirectFileEffect('local'), checkDirectFileEffect('remote'),

@@ -186,7 +186,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
   scope : String,
   visible : (String, String) -> Bool,
   physical_workspace~ : Int64 = 0L,
-) -> Result[NativeLocalProjectListings?, Unit] {
+) -> Result[NativeLocalProjectListings?, NativeLocalFilePreparationIssue] {
   let fund_metadata = (units, retain_output) => {
     journal.fund_project_read_construction(units, retain_output)
   }
@@ -196,21 +196,34 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     journal.read_project_connections_in_original_read(fund, working) {
     Ok(Some(value)) => value
     Ok(None) => return Ok(None)
-    Err(issue) => return Err(issue)
+    Err(_) => return Err(Environment)
   }
   let catalogs : Array[NativeLocalProjectListingCatalog] = []
   for index in 0..<connections.count() {
-    guard connections.at(index) is Some((_, "local", _)) else { continue }
-    guard connections.funded_local_files(
+    guard connections.at(index) is Some((connection, "local", _)) else {
+      continue
+    }
+    let entry = match
+      connections.funded_local_files(
         index,
         project_file_listing_limits.max_path_bytes,
         32,
-        fund,
-        _ => (),
-        working=Some(working),
-      )
-      is Ok(entry) &&
-      native_local_project_absolute_path(
+        units => fund(units).map_err(_ => Environment),
+        code => {
+          if code is @host.LocalIcebergUnsupported &&
+            visible(connection, "files") &&
+            journal.owner_project_current(selected) {
+            LocalIcebergUnsupported(connection)
+          } else {
+            Environment
+          }
+        },
+        working=Some(units => working(units).map_err(_ => Environment)),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard native_local_project_absolute_path(
         selected.directory,
         entry.root,
         ordinary_file=true,
@@ -225,7 +238,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
       specification.construction_capacity() is Ok(capacity) &&
       journal.fund_saved_result_read_metadata(capacity, capacity) &&
       specification.issue() is Ok(catalog) else {
-      return Err(())
+      return Err(Environment)
     }
     catalogs.push({ catalog, content_version: entry.content_version, })
   }
@@ -233,7 +246,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     return Ok(None)
   }
   guard journal.configuration_in_original_read() is Ok(account) else {
-    return Err(())
+    return Err(Environment)
   }
   @host.prepare_funded_client_project_local_file_check(
     environment,
@@ -246,11 +259,15 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     visible=(connection, resource) => {
       resource == "files" && visible(connection, resource)
     },
-  ).bind(check => {
+  )
+  .map_err(_ => Environment)
+  .bind(check => {
     let current = () => journal.owner_project_current(selected)
     native_project_listing_sources(
       original, catalogs, journal, scope, current, physical_workspace,
-    ).map(site => Some({ check, site, }))
+    )
+    .map_err(_ => Environment)
+    .map(site => Some({ check, site, }))
   })
 }
 
@@ -661,7 +678,6 @@ pub fn NativeLocalFileRun::prepare_project_directory(
     visible,
     physical_workspace~,
   )
-  .map_err(_ => Environment)
   .map(result => {
     result.map(prepared => {
       self.project_site = Some(prepared.site)

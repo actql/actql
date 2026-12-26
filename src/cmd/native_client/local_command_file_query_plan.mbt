@@ -90,6 +90,12 @@ fn[T] local_command_file_preparation_failure(
     OriginalUnavailable => stop("LocalDeclaredFileSourceOriginalUnavailable")
     InputOriginalUnavailable => stop("LocalBusinessOriginalUnavailable")
     Environment | Publication(_) => stop("InvalidProjectBindings")
+    LocalIcebergUnsupported(_) =>
+      stop(
+        @run_host.client_project_local_files_issue_code(
+          @run_host.LocalIcebergUnsupported,
+        ),
+      )
     Authority(issue) => stop(local_host_issue(issue))
     Selection => stop("LocalSourceInputSelectionUnavailable")
     MissingQueryContracts => stop("LocalQueryContractsNotInstalled")
