@@ -74,7 +74,7 @@ const refusal = (name: string, text = sql,
   extra: Partial<FixtureRefusal> = {}): FixtureRefusal => ({name: 'unnest-parameter-path-refusal-' + name,
   format: 'sql', text, parameterDeclarations: declarations, parameters, ...extra});
 export const unnestParameterPathRefusals = [
-  refusal('undeclared', sql, {parameterDeclarations: undefined, expectedCode: 'ClientProgramInvalidInput'}),
+  refusal('undeclared', sql, {parameterDeclarations: undefined, expectedCode: 'ClientProgramParameterUndeclared'}),
   refusal('unknown-property', sql.replace('.items)', '.missing)'), {expectedCode: 'ClientProgramInvalidInput'}),
   refusal('non-array', sql.replace('.nested.items)', '.nested)'), {expectedCode: 'ClientProgramInvalidInput'}),
   refusal('bound', sql, {parameters: {payload: {nested: {items: [null, null, null, null]}}}}),
