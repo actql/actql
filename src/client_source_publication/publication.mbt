@@ -6,6 +6,7 @@ pub(all) enum PublicationIssue {
   Limit
   UnsupportedCarrier
   Declarations
+  QueryDeclaration(@parameter_binding.Issue)
   Alias(@source_frontend.AliasIssue)
 }
 
@@ -506,7 +507,7 @@ pub fn[T] admit_captured_query_declarations(
   }
   read_source_parameter_declarations(indexed)
   .map(value => (indexed, value))
-  .map_err(_ => Declarations)
+  .map_err(issue => QueryDeclaration(issue))
 }
 
 ///|

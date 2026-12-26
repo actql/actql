@@ -515,3 +515,28 @@ test "bound Source refusal projects the original qualifier issue with declared a
   )
   close_funded_request_source(access, initial, parent, input)
 }
+
+///|
+test "funded Source Request preserves an explicitly empty parameter declaration map refusal" {
+  let wire =
+    #|{"kind":"aql","input":{"format":"sql","text":"SELECT @extra AS answer","parameterDeclarations":{}},"parameters":{"extra":1}}
+  let (_, access, initial, parent, input) = funded_request_source_parent(wire)
+  let (environment, _, selected) = funded_request_source_environment()
+  assert_true(
+    check_request_owned_submitted_intent(
+      parent,
+      input,
+      environment,
+      selected,
+      public_primary=true,
+    )
+    is Err(
+      Request(
+        Preparation(
+          ParameterDeclarations(ParameterIssue(EmptyDeclarations, ..)),
+        ),
+      ),
+    ),
+  )
+  close_funded_request_source(access, initial, parent, input)
+}

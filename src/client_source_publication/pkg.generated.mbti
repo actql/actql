@@ -129,6 +129,7 @@ pub(all) enum PublicationIssue {
   Limit
   UnsupportedCarrier
   Declarations
+  QueryDeclaration(@parameter_binding.Issue)
   Alias(@source_frontend.AliasIssue)
 }
 

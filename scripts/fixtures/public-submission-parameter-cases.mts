@@ -5,6 +5,7 @@ const cases = [
   {nonce: 'missing-parameter', parameters: {}, code: 'ClientProgramNeedsInputs', classification: 'requirements'},
   {nonce: 'null-parameter', parameters: {n: null}, code: 'ClientParametersInvalid', classification: 'invalid_input'},
   {nonce: 'wrong-parameter-type', parameters: {n: 'wrong'}, code: 'ClientParametersInvalid', classification: 'invalid_input'},
+  {nonce: 'empty-parameter-declarations', declarations: {}, parameters: {n: 1}, code: 'ClientParametersInvalid', classification: 'invalid_input'},
 ] as const;
 
 export async function exercisePublicSubmissionParameters(client: Pick<Client, 'newSubmission' | 'startSource' | 'lookupSubmission'>,
