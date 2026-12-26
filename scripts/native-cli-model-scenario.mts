@@ -508,6 +508,8 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
       await write(path, original, 'w');
     }
   } else account.entries.unshift(...modelGrants);
+  account.entries.sort((left, right) =>
+    left.entry_id < right.entry_id ? -1 : left.entry_id > right.entry_id ? 1 : 0);
   await write(configPath, config, 'w');
   await write(accountPath, account, 'w');
 
