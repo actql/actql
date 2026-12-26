@@ -7042,7 +7042,11 @@ pub fn Store::close(
   }
   self.with_write(
     fn(store_write) {
-      self.close_in_scope(store_write, recover_private_results~, return_writer_to~)
+      self.close_in_scope(
+        store_write,
+        recover_private_results~,
+        return_writer_to~,
+      )
     },
     cleanup_work=true,
     final_close=true,
@@ -7064,7 +7068,9 @@ fn Store::close_in_scope(
     guard !self.retiring &&
       self.writer_entrance is Some(original) &&
       physical_equal(original, target) &&
-      target.held is None && self.lock is Some(_) && self.writer_loan is None else {
+      target.held is None &&
+      self.lock is Some(_) &&
+      self.writer_loan is None else {
       return Err(StateCollision)
     }
   }

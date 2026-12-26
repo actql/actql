@@ -75,12 +75,16 @@ test "pinned publication writer survives either Store returning first without an
       original,
     )
   }
-  let (refused, refused_route) = open_store(None, {
-    ..physical,
-    open_advisory_lock: Some((_, _, _) => {
-      Err(@filesystem.Lock("original writer refused"))
-    }),
-  }, None)
+  let (refused, refused_route) = open_store(
+    None,
+    {
+      ..physical,
+      open_advisory_lock: Some((_, _, _) => {
+        Err(@filesystem.Lock("original writer refused"))
+      }),
+    },
+    None,
+  )
   guard refused is Err(CleanupRequired(failure)) else {
     fail("A configured advisory refusal must not supply a writer loan")
   }
@@ -94,7 +98,11 @@ test "pinned publication writer survives either Store returning first without an
     let (lender, lender_route) = open_store(None, without_advisory, None)
     let lender = lender.unwrap()
     database.return_pinned_store_operation(lender_route).unwrap()
-    let (borrower, borrower_route) = open_store(Some(lender), without_advisory, None)
+    let (borrower, borrower_route) = open_store(
+      Some(lender),
+      without_advisory,
+      None,
+    )
     let borrower = borrower.unwrap()
     let loan = lender.writer_loan.unwrap()
     assert_true(physical_equal(loan, borrower.writer_loan.unwrap()))
@@ -127,7 +135,9 @@ test "pinned publication writer survives either Store returning first without an
   let (observed, first) = open_store(None, without_advisory, Some(entrance))
   let observed = observed.unwrap()
   let foreign = { ..entrance, held: None, }
-  assert_true(observed.close(return_writer_to=Some(foreign)) is Err(StateCollision))
+  assert_true(
+    observed.close(return_writer_to=Some(foreign)) is Err(StateCollision),
+  )
   assert_true(foreign.held is None && entrance.held is None)
   assert_true(physical_equal(observed.lock.unwrap(), lock))
   assert_true(observed.close(return_writer_to=Some(entrance)).unwrap())
@@ -143,7 +153,9 @@ test "pinned publication writer survives either Store returning first without an
   let borrower = borrower.unwrap()
   database.return_pinned_store_operation(third).unwrap()
   database.bind_original_store_operation(second).unwrap()
-  assert_true(resumed.close(return_writer_to=Some(entrance)) is Err(StateCollision))
+  assert_true(
+    resumed.close(return_writer_to=Some(entrance)) is Err(StateCollision),
+  )
   assert_true(entrance.held is None)
   assert_true(resumed.close().unwrap())
   database.return_pinned_store_operation(second).unwrap()
