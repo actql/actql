@@ -18,21 +18,36 @@ test "operator Run registration keeps only the selected original and expires wit
   }
   let crypto = epoch_test_crypto()
   defer crypto.close_checked().unwrap()
+  // The scoped Node fixture uses the Journal directory lock. The legacy
+  // private root retains its Native adoption lock.
+  let scoped = root_opening is CurrentOriginalReadRoots(_, _)
   let adoption = prepare_local_existing_adoption_capture(
     {
       parent_path: path,
-      state_name: "state",
+      state_name: @host.client_local_journal_state_directory(),
       source_path: path,
       source_name: "account.json",
       account_id: settings.account_id,
       configuration_files: ["config.json", "run.json"],
-      managed_root_path: None,
+      managed_root_path: if scoped {
+        Some(path + "/" + @host.client_local_publication_results_directory())
+      } else {
+        None
+      },
     },
     crypto,
     root_opening,
     existing_only=false,
   ).unwrap()
-  assert_true(adoption.open().issue() is None)
+  let reply = if scoped {
+    adoption.open(
+      canonical_journal=true,
+      journal_open=Some(@local_journal.open_host_journal),
+    )
+  } else {
+    adoption.open()
+  }
+  assert_true(reply.issue() is None)
   let session = adoption.original_session().unwrap()
   let run = selected("run.json")
   let retain = original => {
