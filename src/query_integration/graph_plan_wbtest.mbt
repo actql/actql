@@ -39,12 +39,63 @@ test "formal Graph Plan retains typed graph ports and keyed parallel-edge constr
   }
   assert_true(issued is Ok(_))
   let wire = @publication_host.client_task_plan_graph_wire(issued.unwrap())
-  assert_true(wire.contains("\"op\":\"BRIDGE.rows.to_graph\""))
+  guard @json.parse(wire) is Object(plan) &&
+    plan.get("nodes") is Some(Array(tasks)) &&
+    tasks.length() == 4 &&
+    tasks[2] is Object(producer) &&
+    producer.get("pipeline") is Some(Object(construction_pipeline)) &&
+    construction_pipeline.get("steps") is Some(Array(construction_steps)) &&
+    !construction_steps.is_empty() &&
+    construction_steps[0] is Object(construction) &&
+    construction.get("id") is Some(String(construction_id)) &&
+    construction.get("params") is Some(Object(construction_params)) &&
+    construction_params.get("contract") is Some(contract) &&
+    tasks[3] is Object(consumer) &&
+    consumer.get("input_contracts") is Some(Object(input_contracts)) &&
+    consumer.get("pipeline") is Some(Object(match_pipeline)) &&
+    match_pipeline.get("steps") is Some(Array(match_steps)) &&
+    !match_steps.is_empty() &&
+    match_steps[0] is Object(match_step) &&
+    match_step.get("params") is Some(Object(match_params)) &&
+    plan.get("data_edges") is Some(Array(data_edges)) else {
+    fail("expected the checked constructor and its exact Graph consumer")
+  }
+  assert_eq(construction.get("op"), Some(Json::string("BRIDGE.rows.to_graph")))
+  assert_eq(
+    construction.get("in"),
+    Some(@json.parse("[\"input_0\",\"input_1\"]")),
+  )
+  let nodes =
+    #|[{"definition":"N","input":0,"keys":[0],"properties":[0]}]
+  let edges =
+    #|[{"element":{"definition":"E","input":1,"keys":[1],"properties":[0,1,2]},"source":[2],"target":[0]}]
+  assert_eq(construction_params.get("nodes"), Some(@json.parse(nodes)))
+  assert_eq(construction_params.get("edges"), Some(@json.parse(edges)))
+  let graph_edges = data_edges.filter(fn(edge) {
+    edge is Object(fields) && fields.get("carrier") is Some(String("graph"))
+  })
+  guard graph_edges.length() == 1 &&
+    graph_edges[0] is Object(edge) &&
+    edge.get("from") is Some(Object(origin)) &&
+    edge.get("to") is Some(Object(destination)) else {
+    fail("expected one Graph handoff from the constructor to MATCH")
+  }
+  assert_eq(origin.get("node_id"), Some(Json::string("task_2")))
+  assert_eq(origin.get("port"), Some(Json::string(construction_id)))
+  assert_eq(destination.get("node_id"), Some(Json::string("task_3")))
+  assert_eq(destination.get("port"), Some(Json::string("input_0")))
+  let contract_cid = @identity.cid_value(
+    @identity.from_json(contract, 10000, 100, 100000),
+    100000,
+    10000,
+    100,
+  )
+  assert_eq(edge.get("contract_cid"), Some(Json::string(contract_cid)))
+  assert_eq(input_contracts.get("input_0"), Some(Json::string(contract_cid)))
+  assert_eq(match_params.get("definition"), Some(Json::string("E")))
   assert_true(wire.contains("actql-graph-contract/0.1"))
-  assert_true(wire.contains("\"carrier\":\"graph\",\"contract_cid\":"))
   assert_false(wire.contains("\"op\":\"BRIDGE.rows.to_property_graph\""))
   assert_false(wire.contains("actql-property-graph-contract/0.1"))
-  assert_true(wire.contains("\"definition\":\"E\""))
   assert_true(
     wire.contains(
       "\"key_contracts\":[{\"nullable\":false,\"type\":\"number\"}]",

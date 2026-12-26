@@ -1879,7 +1879,6 @@ jobs:
           scripts/packed-model-diagnostics.test.mjs
           scripts/dbt-compat-judge.test.mjs
           scripts/sga-surface-checker.test.mjs
-          scripts/graph-surface-checker.test.mjs
           scripts/graph-public-host.test.mjs
           scripts/generate-client-publication-wire.test.mjs
           scripts/generate-client-host-wire.test.mjs

@@ -7,8 +7,6 @@ import {readFile} from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {join} from 'node:path';
 
-import {runCapturedStrategy} from '../../../../host-node/entry.mjs';
-
 import {runInstalledStrategy} from '../../../../host-common/strategy.mjs';
 
 import {runtimeCore} from '../../../../host-common/runtime-core.mjs';
@@ -24,7 +22,7 @@ import {canonical, hash as canonicalHash} from './typed-catalog.mjs';
 import {deltaApplicationScenario, deltaDiffScenario} from
   '../../../../../scripts/fixtures/graph-delta-application.mjs';
 
-type Execution = Awaited<ReturnType<typeof runCapturedStrategy>>;
+type Execution = Awaited<ReturnType<typeof runInstalledStrategy>>;
 
 type DelayedCleanup = {
   status(): {pending: boolean; errors: readonly unknown[]};

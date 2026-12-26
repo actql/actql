@@ -125,11 +125,10 @@ fixtures for other Graph operations remain separate work.
 
 The current sole Graph implementation no longer executes these tuple
 Programs. That test now checks typed refusal of the retired constructor with
-the current profile installed. Current Plan and Host custody/resource tests
-use `scripts/graph-surface-checker.test.mjs`; current unsupported
-consumer refusal is derived from the existing family inventory by
-`scripts/graph-public-host.test.mjs`. These historical rows and CIDs
-must not be reported as current execution acceptance.
+the current profile installed. The current Plan and Graph custody tests live in
+`src/query_integration`. The public tests in `scripts/graph-public-host.test.mjs`
+cover execution, cancellation, and refusals from the family inventory. These
+rows and CIDs describe the historical executions below.
 
 At `5835d644410e702223c0b77250a9a154abfcabea`, all fourteen fixtures,
 including `shortest-path`, passed through clean packed Embedded Local and
