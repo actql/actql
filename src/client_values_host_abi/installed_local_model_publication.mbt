@@ -30,11 +30,11 @@ fn InstalledLocalModelResumeOriginal::retain_model_publication(
 }
 
 ///|
-fn InstalledLocalSdkLease::publish_original_model_work(
+async fn InstalledLocalSdkLease::publish_original_model_work(
   self : Self,
   submission : InstalledLocalSubmission,
   work : @installed_host.NativeCompletedOriginalModelWork,
-) -> Result[Unit, InstalledLocalRuntimeIssue] {
+) -> Result[Unit, InstalledLocalRuntimeIssue] noraise {
   guard self.original.journal is Some(journal) &&
     self.original.submission_slot(submission) is Some(_) &&
     physical_equal(submission.connection, self.connection) &&
@@ -45,13 +45,18 @@ fn InstalledLocalSdkLease::publish_original_model_work(
     return Ok(())
   }
   journal
-  .with_original_read(_ => {
-    publication.publish(
+  .with_original_read_async(_ => {
+    let result = publication.publish(
       work,
       stage => submission.retain_publication_stage(stage),
       issue => ModelWork(issue),
       issue => submission.publication_issue(issue),
     )
+    if result is Ok(state) && state.has_published_manifest() {
+      submission.model.evaluation_published = true
+      submission.model.publish_evaluation()
+    }
+    result
   })
   .map_err(issue => Adoption(issue))
   .bind(value => value.map_err(issue => Submission(issue)))

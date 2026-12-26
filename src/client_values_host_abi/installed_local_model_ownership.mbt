@@ -94,3 +94,26 @@ async fn InstalledLocalSubmission::finish_original_model_transport(
   }
   Ok(())
 }
+
+///|
+fn InstalledLocalModelOwnership::retain_model_work(
+  self : Self,
+  work : @installed_host.NativeClientMockModelWork,
+) -> Unit {
+  self.work.push(work)
+  if self.evaluation is Some(evaluation) {
+    work.select_evaluation(evaluation.targets)
+  }
+}
+
+///|
+async fn InstalledLocalModelOwnership::publish_evaluation(
+  self : Self,
+) -> Unit noraise {
+  if self.evaluation_published && self.evaluation is Some(evaluation) {
+    self.evaluation_published = false
+    for work in self.work {
+      evaluation.publish(work)
+    }
+  }
+}

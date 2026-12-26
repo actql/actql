@@ -358,6 +358,13 @@ pub fn observe_original_model_usage_action(
       value.slot += 1
       Select
     }
+    (Capture, Denied) => {
+      // The delivery returned after the original disclosure authority expired.
+      value.items.push((value.slot, ReadDenied, value.attempt))
+      model_usage_set_incomplete(value, ReadDenied)
+      value.slot += 1
+      Select
+    }
     (Capture, CaptureIncomplete) => {
       value.items.push((value.slot, SinkFailure, value.attempt))
       model_usage_set_incomplete(value, SinkFailure)

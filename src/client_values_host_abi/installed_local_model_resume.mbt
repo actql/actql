@@ -253,6 +253,7 @@ fn open_installed_model_completion_request(
     return Err(Configuration)
   }
   let submission = new_installed_local_submission(connection, scope)
+  submission.model.evaluation = original.evaluation
   match replacing {
     Some(slot) => slot.work = submission
     None => ignore(original.retain_submission(submission))
@@ -393,7 +394,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
               submission.managed = Some(managed)
               submission.parent = None
             },
-            work => submission.model.work.push(work),
+            work => submission.model.retain_model_work(work),
             installed_model_resume_issue,
             issue => {
               if submission.model.issue is None {
@@ -829,7 +830,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
         submission.managed = Some(managed)
         submission.parent = None
       },
-      work => submission.model.work.push(work),
+      work => submission.model.retain_model_work(work),
       installed_model_resume_issue,
       issue => {
         if submission.model.issue is None {

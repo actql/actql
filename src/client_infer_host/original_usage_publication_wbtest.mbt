@@ -2,85 +2,95 @@
 // Actual original Model/Read/Resource, with the existing synthetic provider.
 // This establishes common ordering/custody, not physical Sink or normal I/O.
 test "usage continuation holds same publication through record and pending child cleanup" {
-  let (active, ledger, _) = original_observation_test_start()
-  assert_true(fixture_finish(active) is Complete(_, ..))
-  let capture = acquire_capture(active).unwrap()
-  let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
-  let usage = begin_original_infer_usage_publication(
-    active, capacity, capture, 9L, 9L, 4096,
-  ).unwrap()
-  let quantities = @resources.quantity_usage(ledger)
-  let retain = next_original_infer_usage_action(usage).unwrap().unwrap()
-  assert_eq(@model.original_model_usage_action_kind(retain), Some("retain"))
-  assert_false(release_original_infer_publication_capacity(capacity).unwrap())
-  assert_true(
-    next_original_infer_usage_action(usage) is Err(Model(@model.OutputIdentity)),
-  )
-  assert_true(
-    observe_original_infer_usage_action(usage, retain, @model.Recorded)
-    is Err(Model(@model.OutputIdentity)),
-  )
-  observe_original_infer_usage_action(usage, retain, @model.CopyRetained).unwrap()
-  assert_true(
-    observe_original_infer_usage_action(usage, retain, @model.CopyRetained)
-    is Err(Model(@model.OutputIdentity)),
-  )
-  let authorize = next_original_infer_usage_action(usage).unwrap().unwrap()
-  let slot_cid = @publication.run_evidence_value_identity(
-    @model.verified_model_capture_call_at(capture, 0).unwrap(),
-  )
-  let attempt = @model.model_execution_attempt_evidence(
-    active.model.unwrap(),
-    0,
-  ).unwrap()
-  let attempt_cid = @publication.run_evidence_value_identity(
-    @model.model_attempt_identity(attempt),
-  )
-  assert_false(
-    original_infer_usage_binding_matches(usage, authorize, slot_cid, "foreign"),
-  )
-  assert_true(
-    observe_original_infer_usage_action(usage, authorize, @model.Authorized)
-    is Err(Model(@model.OutputIdentity)),
-  )
-  assert_true(
-    original_infer_usage_binding_matches(
-      usage, authorize, slot_cid, attempt_cid,
-    ),
-  )
-  observe_original_infer_usage_action(usage, authorize, @model.Authorized).unwrap()
-  let capture_action = next_original_infer_usage_action(usage).unwrap().unwrap()
-  assert_eq(
-    @model.original_model_usage_action_kind(capture_action),
-    Some("capture"),
-  )
-  assert_true(
-    @model.original_model_usage_action_wire(capture_action)
-    .unwrap()
-    .contains("input_tokens"),
-  )
-  observe_original_infer_usage_action(
-    usage,
-    capture_action,
-    @model.CaptureComplete,
-  ).unwrap()
-  let record = next_original_infer_usage_action(usage).unwrap().unwrap()
-  assert_eq(@model.original_model_usage_action_kind(record), Some("record"))
-  assert_eq(original_infer_usage_completion(usage), @model.Complete)
-  assert_eq(original_infer_usage_item_count(usage), 1)
-  assert_false(release_original_infer_publication_capacity(capacity).unwrap())
-  observe_original_infer_usage_action(usage, record, @model.Recorded).unwrap()
-  let retire = next_original_infer_usage_action(usage).unwrap().unwrap()
-  let before = @resources.ledger_usage(ledger)
-  observe_original_infer_usage_action(usage, retire, @model.CleanupPending).unwrap()
-  assert_false(release_original_infer_publication_capacity(capacity).unwrap())
-  assert_eq(@resources.ledger_usage(ledger), before)
-  observe_original_infer_usage_action(usage, retire, @model.CleanupComplete).unwrap()
-  assert_true(next_original_infer_usage_action(usage).unwrap() is None)
-  assert_eq(@resources.quantity_usage(ledger), quantities)
-  assert_true(@model.release_verified_model_capture(capture))
-  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
-  assert_true(cleanup(active).unwrap())
+  for
+    (result, expected) in [
+      (@model.CaptureComplete, @model.Complete),
+      (@model.CaptureIncomplete, @model.SinkFailure),
+      (@model.Denied, @model.ReadDenied),
+    ] {
+    let (active, ledger, _) = original_observation_test_start()
+    assert_true(fixture_finish(active) is Complete(_, ..))
+    let capture = acquire_capture(active).unwrap()
+    let capacity = reserve_original_infer_publication_capacity(active, 1L, 1L).unwrap()
+    let usage = begin_original_infer_usage_publication(
+      active, capacity, capture, 9L, 9L, 4096,
+    ).unwrap()
+    let quantities = @resources.quantity_usage(ledger)
+    let retain = next_original_infer_usage_action(usage).unwrap().unwrap()
+    assert_eq(@model.original_model_usage_action_kind(retain), Some("retain"))
+    assert_false(release_original_infer_publication_capacity(capacity).unwrap())
+    assert_true(
+      next_original_infer_usage_action(usage)
+      is Err(Model(@model.OutputIdentity)),
+    )
+    assert_true(
+      observe_original_infer_usage_action(usage, retain, @model.Recorded)
+      is Err(Model(@model.OutputIdentity)),
+    )
+    observe_original_infer_usage_action(usage, retain, @model.CopyRetained).unwrap()
+    assert_true(
+      observe_original_infer_usage_action(usage, retain, @model.CopyRetained)
+      is Err(Model(@model.OutputIdentity)),
+    )
+    let authorize = next_original_infer_usage_action(usage).unwrap().unwrap()
+    let slot_cid = @publication.run_evidence_value_identity(
+      @model.verified_model_capture_call_at(capture, 0).unwrap(),
+    )
+    let attempt = @model.model_execution_attempt_evidence(
+      active.model.unwrap(),
+      0,
+    ).unwrap()
+    let attempt_cid = @publication.run_evidence_value_identity(
+      @model.model_attempt_identity(attempt),
+    )
+    assert_false(
+      original_infer_usage_binding_matches(
+        usage, authorize, slot_cid, "foreign",
+      ),
+    )
+    assert_true(
+      observe_original_infer_usage_action(usage, authorize, @model.Authorized)
+      is Err(Model(@model.OutputIdentity)),
+    )
+    assert_true(
+      original_infer_usage_binding_matches(
+        usage, authorize, slot_cid, attempt_cid,
+      ),
+    )
+    observe_original_infer_usage_action(usage, authorize, @model.Authorized).unwrap()
+    let capture_action = next_original_infer_usage_action(usage)
+      .unwrap()
+      .unwrap()
+    assert_eq(
+      @model.original_model_usage_action_kind(capture_action),
+      Some("capture"),
+    )
+    assert_true(
+      @model.original_model_usage_action_wire(capture_action)
+      .unwrap()
+      .contains("input_tokens"),
+    )
+    observe_original_infer_usage_action(usage, capture_action, result).unwrap()
+    let record = next_original_infer_usage_action(usage).unwrap().unwrap()
+    assert_eq(@model.original_model_usage_action_kind(record), Some("record"))
+    assert_eq(original_infer_usage_completion(usage), expected)
+    assert_eq(original_infer_usage_item_count(usage), 1)
+    assert_eq(original_infer_usage_item(usage, 0), Some((0, expected)))
+    assert_eq(original_infer_usage_item_attempt(usage, 0), Some(attempt_cid))
+    assert_false(release_original_infer_publication_capacity(capacity).unwrap())
+    observe_original_infer_usage_action(usage, record, @model.Recorded).unwrap()
+    let retire = next_original_infer_usage_action(usage).unwrap().unwrap()
+    let before = @resources.ledger_usage(ledger)
+    observe_original_infer_usage_action(usage, retire, @model.CleanupPending).unwrap()
+    assert_false(release_original_infer_publication_capacity(capacity).unwrap())
+    assert_eq(@resources.ledger_usage(ledger), before)
+    observe_original_infer_usage_action(usage, retire, @model.CleanupComplete).unwrap()
+    assert_true(next_original_infer_usage_action(usage).unwrap() is None)
+    assert_eq(@resources.quantity_usage(ledger), quantities)
+    assert_true(@model.release_verified_model_capture(capture))
+    assert_true(release_original_infer_publication_capacity(capacity).unwrap())
+    assert_true(cleanup(active).unwrap())
+  }
 }
 
 ///|

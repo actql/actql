@@ -14,7 +14,12 @@ pub fn NativeClientMockModelWork::select_evaluation(
 ) -> Unit {
   if !self.closed &&
     !self.closing &&
-    self.resumption is None &&
+    (match self.resumption {
+      None => true
+      Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), .. }) =>
+        claim.original.inventory.slots.iter().all(slot => slot is Untouched)
+      _ => false
+    }) &&
     self.active is None &&
     @host.client_infer_occurrence_target_name(self.graph.occurrence)
     is Some(target) &&
@@ -161,21 +166,7 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     @publication.run_evidence_value_identity(original) == slot else {
     return None
   }
-  let wire = if kind == "usage" {
-    guard @infer.project_original_infer_capture_usage(
-        active,
-        capacity,
-        capture,
-        index,
-        self.publication_retained,
-        self.publication_execution,
-        remaining,
-      )
-      is Ok((wire, _, _)) else {
-      return None
-    }
-    wire
-  } else {
+  let wire = {
     let limit = Int32::min(65536, remaining)
     guard kind == "typed-input" &&
       self.prepared is Some(prepared) &&
@@ -222,4 +213,48 @@ pub fn NativeClientMockModelWork::evaluation_wire(
     wire
   }
   @scalar.utf8_length_within(wire, remaining).map(size => (semantic, wire, size))
+}
+
+///|
+// The caller retires the usage child before returning this exact capture.
+pub fn NativeClientMockModelWork::begin_evaluation_usage(
+  self : Self,
+  limit : Int32,
+) -> (@infer.OriginalInferUsagePublication, @model.VerifiedModelCapture)? {
+  guard self.active is Some(active) &&
+    self.publication_capacity is Some(capacity) &&
+    @infer.acquire_capture(active) is Some(capture) else {
+    return None
+  }
+  match
+    @infer.begin_original_infer_usage_publication(
+      active,
+      capacity,
+      capture,
+      self.publication_retained,
+      self.publication_execution,
+      limit,
+    ) {
+    Ok(usage) => Some((usage, capture))
+    Err(_) => {
+      ignore(@model.release_verified_model_capture(capture))
+      None
+    }
+  }
+}
+
+///|
+pub fn NativeClientMockModelWork::evaluation_semantic(
+  self : Self,
+  index : Int32,
+) -> String? {
+  guard self.scope is Some(scope) &&
+    self.evidence_slots is Some(slots) &&
+    slots.get(index) is Some(entry) &&
+    @publication.model_invocation_scope_slot(scope, index)
+    is Some((slot, _, semantic)) &&
+    slot == entry.slot else {
+    return None
+  }
+  Some(semantic)
 }

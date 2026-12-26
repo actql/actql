@@ -232,6 +232,8 @@ const peer = packedInferHttpPeer(tls, async input => {
     risk: slot.risk, completionTokens: overrun ? 1000 : 2};
 }, acquired ? {model: 'packed-acquired-risk-model', instructions: acquiredInstructions} : undefined);
 const {server} = peer;
+const evidence = {authorized: 0, captured: 0, recorded: 0};
+const usageSelected = approval && !approvalStop;
 const modelConnections = channel('undici:client:connected');
 let providerSocket: Socket | undefined;
 function observeProviderSocket(message: unknown) {
@@ -313,6 +315,24 @@ try {
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
       ...((captureReplay || concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
         beforeModelEntry || replayBeforeModelEntry) ? {observe: observeStarts} : {}),
+      inferEvidence: usageSelected ? {
+        target: 'captured', kind: 'usage', destination: 'local:approval', maxBytes: 4096,
+        authorizeCapture(scope) {
+          evidence.authorized++;
+          return scope.target === 'captured' && scope.kind === 'usage' && scope.calls.length === 1;
+        },
+        sink: {
+          async capture(original) {
+            evidence.captured++;
+            save('usage-original.json', {pid: process.pid, original});
+            return {status: 'complete'};
+          },
+          async record(receipt) {
+            evidence.recorded++;
+            save('usage-receipt.json', receipt);
+          },
+        },
+      } : undefined,
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
         assert.equal(view.boundary, 'activation');
@@ -341,7 +361,13 @@ try {
         return;
       }
       const client = await connect(options);
-      try { await exercise(client); }
+      try {
+        await exercise(client);
+        if (usageSelected) {
+          const expected = mode === 'approval-approve' ? 1 : 0;
+          assert.deepEqual(evidence, {authorized: expected, captured: expected, recorded: expected});
+        }
+      }
       finally { await client.close(); }
     });
   } finally {
@@ -890,6 +916,30 @@ async function exercise(client: Client) {
   assert.equal(terminal.status, approvalStop ? 'needs_reconciliation' : overrun ? 'failed' : 'succeeded',
     JSON.stringify(terminal));
   assert.equal(terminal.result_available, !overrun && !approvalStop);
+  if (usageSelected && original) {
+    const saved = read<{pid: number; original: {subject: object; attemptCid: string;
+      original: {modelCallSlotCid: string}; wires: {usage: string}}}>('usage-original.json');
+    assert.equal(saved.pid === process.pid, mode === 'approval-approve');
+    const {manifest} = read<{manifest: {status: string; subject: object; items: unknown[]}}>('usage-receipt.json');
+    const subject = {runDefinitionCid: run.ref.runDefinitionCid, authorityScopeCid: run.ref.authorityScopeCid};
+    assert.deepEqual(saved.original.subject, subject);
+    assert.deepEqual(manifest.subject, subject);
+    assert.equal(manifest.status, 'complete');
+    const {attemptCid, original: {modelCallSlotCid}, wires} = saved.original;
+    assert.deepEqual(manifest.items, [{modelCallSlotCid, attemptCid, status: 'complete'}]);
+    assert.deepEqual(Object.keys(wires), ['usage']);
+    const usage = JSON.parse(wires.usage);
+    assert.equal(usage.model_call_slot_cid, modelCallSlotCid);
+    assert.equal(usage.input_tokens, 1);
+    assert.equal(usage.output_tokens, 2);
+    const confirmed = readOriginalModelCalls(journal, run.ref.runDefinitionCid, 1);
+    assert.equal(confirmed.runId, original.runId);
+    const [call] = confirmed.calls;
+    assert.equal(call.kind, 'saved');
+    assert.equal(call.attemptCid, attemptCid);
+    if (mode === 'approval-approve') save('usage-settlement.json', confirmed);
+    else assert.deepEqual(confirmed, read('usage-settlement.json'));
+  }
   if (original !== undefined) assert.equal(terminal.run_id, original.runId);
   if (captured !== undefined) assert.equal(terminal.run_id, captured.runId);
   if (unstartedRunId !== undefined) assert.equal(terminal.run_id, unstartedRunId);

@@ -57,21 +57,29 @@ async test "overlapping Runs record both manifests and retain the original captu
   let second_subject : Json = { "runDefinitionCid": "second" }
   @async.with_task_group(group => {
     let first = group.spawn(() => {
-      evaluation.record_publication(first_subject, "risk", owns_capture => {
+      evaluation.record_publication(first_subject, "risk", (
+        owns_capture,
+        record,
+      ) => {
         assert_true(owns_capture) catch {
           _ => abort("first capture must own the sink")
         }
         capture_entered.release()
         release_capture.acquire()
-        { "status": "complete" }
+        ignore(record({ "status": "complete" }))
       })
     })
     capture_entered.acquire()
-    evaluation.record_publication(second_subject, "risk", owns_capture => {
+    evaluation.record_publication(second_subject, "risk", (owns_capture, record) => {
       assert_false(owns_capture) catch {
         _ => abort("second capture must keep the original owner")
       }
-      { "status": "incomplete", "reason": "RequiredEvidenceUnavailable" }
+      ignore(
+        record({
+          "status": "incomplete",
+          "reason": "RequiredEvidenceUnavailable",
+        }),
+      )
     })
     assert_true(evaluation.pending)
     release_capture.release()
@@ -94,4 +102,42 @@ async test "overlapping Runs record both manifests and retain the original captu
     "manifest": { "status": "complete" },
   }
   assert_eq(@json.parse(receipts[1]), complete)
+}
+
+///|
+extern "js" fn evaluation_capture_fixture(
+  mode : String,
+  expire : () -> Unit,
+) -> InstalledLocalOptions =
+  #| (mode,expire) => {
+  #|   let calls = 0;
+  #|   return {target:"risk", destination:"local:test",kind:"usage",maxBytes:4096,
+  #|     authorizeCapture:()=>true, sink:{async record(){}, async capture(){
+  #|       await Promise.resolve();
+  #|       if (++calls === 1) {
+  #|         if (mode === "revoked") expire();
+  #|         if (mode === "hidden") return Object.defineProperty({}, "status", {value:"complete"});
+  #|         if (mode === "accessor") return {get status(){return "complete"}};
+  #|         if (mode === "throw") throw 0;
+  #|         if (mode === "failed") return {status:"incomplete"};
+  #|       }
+  #|       return {status:"complete"};
+  #|     }}};
+  #| }
+
+///|
+async test "capture checks current after await and accepts only enumerable data status per item" {
+  for mode in ["revoked", "hidden", "accessor", "throw", "failed"] {
+    let live = Ref(true)
+    let evaluation = installed_evaluation(
+      evaluation_capture_fixture(mode, () => live.val = false),
+    ).unwrap()
+    let first = evaluation.capture_item(Json::null(), () => live.val)
+    let next = evaluation.capture_item(Json::null(), () => live.val)
+    if mode == "revoked" {
+      assert_true(first is Denied && next is Denied)
+    } else {
+      assert_true(first is CaptureIncomplete && next is CaptureComplete)
+    }
+  }
 }

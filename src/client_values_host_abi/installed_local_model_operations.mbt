@@ -346,9 +346,10 @@ async fn InstalledLocalSdkLease::drive_original_model_target(
   let driven = self.drive_retained_original_model_work(submission, now, () => {
     await_installed_local_turn(yield_turn)
   })
-  let published = driven.bind(work => {
-    self.publish_original_model_work(submission, work)
-  })
+  let published = match driven {
+    Ok(work) => self.publish_original_model_work(submission, work)
+    Err(issue) => Err(issue)
+  }
   let closed = submission
     .finish_original_model_transport()
     .bind(_ => submission.close())

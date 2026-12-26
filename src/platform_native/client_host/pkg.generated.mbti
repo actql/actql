@@ -1155,6 +1155,7 @@ pub fn[Issue] NativeClientMockModelWork::advance_original_model_step(Self, (() -
 pub fn NativeClientMockModelWork::advance_settlement_export(Self) -> Result[Bool, NativeClientMockModelIssue]
 pub async fn NativeClientMockModelWork::await_cooperative_file_effect_http(Self, NativeLocalStoreOperation) -> Unit raise NativeLocalFileEffectModelIssue
 pub fn NativeClientMockModelWork::awaiting_model_approval(Self) -> Bool
+pub fn NativeClientMockModelWork::begin_evaluation_usage(Self, Int32) -> (@client_infer_host.OriginalInferUsagePublication, @model_execution.VerifiedModelCapture)?
 pub fn NativeClientMockModelWork::borrow_opened_original_model(Self) -> Result[@client_infer_host.Execution, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::check_model_output_dependency_ports(Self, Array[Self], Array[@client_infer_host.OutputUse?], Array[(Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.ClientWholeLocalUnitOriginal, @run_publication_host.ClientLocalUnitResultDefinition[@run_publication_host.ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], @run_publication_host.ClientWholeLocalResultManifest, Int32, @execution_relation.ProducerRead)]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::close(Self) -> Result[Bool, NativeClientMockModelIssue]
@@ -1168,6 +1169,7 @@ pub fn NativeClientMockModelWork::enter_managed_model_step(Self, @client_infer_h
 pub fn NativeClientMockModelWork::entered_model_http_call(Self, NativeLocalPackagedRuntime?) -> Result[NativeClientModelHttpCall?, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::evaluation_current(Self) -> Bool
 pub fn NativeClientMockModelWork::evaluation_inventory(Self) -> NativeEvaluationInventory?
+pub fn NativeClientMockModelWork::evaluation_semantic(Self, Int32) -> String?
 pub fn NativeClientMockModelWork::evaluation_wire(Self, Int32, String, Int32) -> (String, String, Int32)?
 pub fn NativeClientMockModelWork::finish_model_run_observation(Self, Array[Self], Array[@run_publication_host.ClientInferPlanGraph]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::fund_settlement_export_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]

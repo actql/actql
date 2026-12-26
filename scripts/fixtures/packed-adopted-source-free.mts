@@ -10,6 +10,7 @@ import type {AddressInfo} from 'node:net';
 import type {ServerOptions} from 'node:https';
 
 type RemoteAuthorization = Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization'];
+type InferEvidence = Parameters<typeof openInstalledRemoteHttpHost>[0]['inferEvidence'];
 type Observe = NonNullable<RemoteAuthorization['observe']>;
 
 export async function withPackedAdoptedSourceFree<T>(mode: 'local' | 'remote', directory: string,
@@ -36,9 +37,10 @@ export async function withPackedAdoptedQueryHost<T>(mode: 'local' | 'remote', di
   } finally {guard?.close();}
 }
 
-export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret, decide, beforeRequest}: {
+export async function withPackedAdoptedHost<T>({mode, directory, realization, observe, tls, resolveSourceSecret, decide, inferEvidence, beforeRequest}: {
   directory: string; realization: string; observe?: Observe; resolveSourceSecret?: () => never;
   decide?: RemoteAuthorization['decide'];
+  inferEvidence?: InferEvidence;
 } & ({mode: 'local'; tls?: undefined; beforeRequest?: undefined} | {mode: 'remote'; tls: ServerOptions;
   beforeRequest?: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>}),
 use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promise<T>) {
@@ -47,13 +49,13 @@ use: (options: NodeConnectionOptions, closeHost?: () => Promise<void>) => Promis
       ? (decide === undefined ? undefined : {decide})
       : {observe, ...(decide === undefined ? {} : {decide})};
     return use({mode, owner: 'local', durability: 'durable',
-      installation: {directory, ...(authorization === undefined ? {} : {authorization}),
+      installation: {directory, ...(inferEvidence ? {inferEvidence} : {}), ...(authorization === undefined ? {} : {authorization}),
         ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret})}});
   }
   const account = await readFile(join(directory, 'source/account.json'));
   // Resolve the consumer's installed Host only when opening HTTPS.
   const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');
-  const host = await openInstalledRemoteHttpHost({directory,
+  const host = await openInstalledRemoteHttpHost({directory, ...(inferEvidence ? {inferEvidence} : {}),
     ...(resolveSourceSecret === undefined ? {} : {resolveSourceSecret}), authorization: {
     principal: 'operator', connection: 'cli', realization,
     currentAccount: subject => subject === 'operator' ? account : undefined, observe,

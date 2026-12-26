@@ -294,7 +294,7 @@ async fn InstalledLocalSubmission::run_original_model(
         principal,
         namespace_id,
         clock,
-        work => self.model.work.push(work),
+        work => self.model.retain_model_work(work),
       )
     None =>
       reads.prepare_model_works(
@@ -307,18 +307,13 @@ async fn InstalledLocalSubmission::run_original_model(
         connection,
         namespace_id,
         clock,
-        work => self.model.work.push(work),
+        work => self.model.retain_model_work(work),
         https_write=policy.configured_https_write().map(pair => pair.1),
       )
   }
   match prepared_works {
     Ok(_) => ()
     Err(issue) => return Err(ModelWork(issue))
-  }
-  if self.model.evaluation is Some(evaluation) {
-    for work in self.model.work {
-      work.select_evaluation(evaluation.targets)
-    }
   }
   let mut failure = None
   let retain_issue = issue => {
