@@ -222,20 +222,22 @@ pub fn advance_json_parse(
       (projection.item is Some(_) || projection.row is Some(_)) {
       return Ok(JsonParseContinue(work=used))
     }
-    used += 1
     if !cursor.preflight_done {
+      used += 1
       if json_preflight_step(cursor) is Some(error) {
         cancel_json_parse(cursor)
         return Ok(JsonParseFailed(error, work=used))
       }
       continue
     }
-    let node = cursor.document.step() catch {
+    let node = cursor.document.step(quantum=quantum - used) catch {
       ParseAbort(error) => {
+        used += cursor.document.advanced
         cancel_json_parse(cursor)
         return Ok(JsonParseFailed(error, work=used))
       }
     }
+    used += cursor.document.advanced
     if node is Some(node) {
       let parser = cursor.document.parser
       let parsed : ParsedSource = {
