@@ -1055,7 +1055,7 @@ test "SQL prefilter uses the checked Source and falls back when the request does
     )
     let render = (original : String, expression : @lower.Expression) => {
       match
-        @planning.render_source_sql_filter(
+        @lower.render_source_sql_filter(
           expression,
           name => "\"" + name + "\"",
           128,
