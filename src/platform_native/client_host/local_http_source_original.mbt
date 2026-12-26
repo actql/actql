@@ -1084,29 +1084,34 @@ pub fn combine_native_local_site_sources(
 }
 
 ///|
+/// Check supplies its exact publication selection. An installation has
+/// no prior Check and supplies the original co-installed documents instead.
+pub(all) enum NativeLocalHttpSourceEffects {
+  Checked(NativeLocalRegisteredEffectCheck)
+  Installing(
+    Array[NativeLocalAdoptedHttpsEffectDocuments],
+    NativeLocalPackagedRuntime,
+  )
+}
+
+///|
 pub fn NativeLocalJournalCapture::prepare_shared_http_sources_in_original_read(
   self : Self,
   context : NativeLocalAdoptedRequestEnvironment,
-  coinstalled? : (
-    Array[NativeLocalAdoptedHttpsEffectDocuments],
-    NativeLocalPackagedRuntime,
-  ),
+  effects : NativeLocalHttpSourceEffects,
 ) -> Result[Array[NativeLocalHttpSourceOriginal], NativeLocalAdoptionIssue] {
   guard context.https_sites is Some(documents) &&
     documents.any(NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source) else {
     return Ok([])
   }
-  let bindings = match coinstalled {
-    Some((effects, runtime)) =>
-      match self.installation_published_effect_sites(effects, runtime) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-    None =>
-      match self.read_published_sites {
-        Some(sites) => sites
-        None => return Err(CustodyLost)
-      }
+  let selected = match effects {
+    Checked(check) => check.sites_for_source_read(self.effect_site_read_owner())
+    Installing(documents, runtime) =>
+      self.installation_published_effect_sites(documents, runtime)
+  }
+  let bindings = match selected {
+    Ok(bindings) => bindings
+    Err(issue) => return Err(issue)
   }
   if bindings is PublishedSites(material, _) {
     guard self.read_operation.may_reuse() &&

@@ -85,7 +85,6 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     read_operation: @host.client_journal_read_operation_idle(),
     async_read: None,
     read_material: None,
-    read_published_sites: None,
     read_transfer: None,
     configured_account_observation: None,
     read_accounts: None,

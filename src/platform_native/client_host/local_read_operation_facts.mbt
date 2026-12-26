@@ -12,7 +12,6 @@ fn NativeLocalJournalCapture::clear_read_operation_facts(
     host.journal.invalidate_operation_record()
   }
   self.read_material = None
-  self.read_published_sites = None
   self.read_transfer = None
   self.read_accounts = None
   self.configured_decisions = None

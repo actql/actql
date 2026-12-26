@@ -133,16 +133,28 @@ pub struct NativeLocalRegisteredEffectCheck {
   environment : @checked.CheckEnvironment
   registered_mappings : @local_input.RegisteredEffectCheckMappings
   priv linked : Map[Int32, NativeLocalLinkedTargets]
+  priv source_sites : (NativeLocalReadMetadata, NativeLocalPublishedEffectSites)?
 }
 
 ///|
 pub fn NativeLocalRegisteredEffectCheck::without_mappings(
   environment : @checked.CheckEnvironment,
 ) -> Self {
+  empty_registered_effect_check(environment, None)
+}
+
+///|
+/// An empty Mapping list can still have a checked publication. A caller
+/// without the original Read cannot certify that no Effect was selected.
+fn empty_registered_effect_check(
+  environment : @checked.CheckEnvironment,
+  source_sites : (NativeLocalReadMetadata, NativeLocalPublishedEffectSites)?,
+) -> NativeLocalRegisteredEffectCheck {
   {
     environment,
     registered_mappings: @local_input.RegisteredEffectCheckMappings::empty(),
     linked: Map([]),
+    source_sites,
   }
 }
 
@@ -281,11 +293,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   observing~ : Bool = false,
   source_runtime~ : NativeLocalPackagedRuntime? = None,
 ) -> Result[NativeLocalRegisteredEffectCheck, NativeLocalAdoptionIssue] {
-  let collect_source_bindings = source_runtime is Some(_)
-  let mut selected_sites : NativeLocalPublishedEffectSites = NoPublishedSites
-  if collect_source_bindings {
-    self.read_published_sites = None
-  }
+  let read = source_runtime.bind(_ => self.effect_site_read_owner())
   self
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
@@ -293,7 +301,12 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect,
     )
     if documents.is_empty() {
-      return Ok(NativeLocalRegisteredEffectCheck::without_mappings(environment))
+      return Ok(
+        empty_registered_effect_check(
+          environment,
+          read.map(owner => (owner, NoPublishedSites)),
+        ),
+      )
     }
     self.with_current_adoption_material_in_original_read((
       host,
@@ -310,7 +323,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         Ok(prepared) => prepared
         Err(issue) => return Err(issue)
       }
-      selected_sites = sites
+      let source_sites = read.map(owner => (owner, sites))
       let declarations = Array(capacity=documents.length())
       let mutation_declarations = Array(capacity=documents.length())
       let linked_targets : Map[Int32, NativeLocalLinkedTargets] = Map([])
@@ -460,9 +473,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       if declarations.is_empty() && mutation_declarations.is_empty() {
         return Ok(
-          NativeLocalRegisteredEffectCheck::without_mappings(
-            adopted_environment,
-          ),
+          empty_registered_effect_check(adopted_environment, source_sites),
         )
       }
       let registered_mappings : @local_input.RegisteredEffectCheckMappings = if observing {
@@ -550,6 +561,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         environment,
         registered_mappings,
         linked: linked_targets,
+        source_sites,
       })
       .map_err(issue => {
         match issue {
@@ -558,12 +570,6 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         }
       })
     })
-  })
-  .map(check => {
-    if collect_source_bindings {
-      self.read_published_sites = Some(selected_sites)
-    }
-    check
   })
 }
 

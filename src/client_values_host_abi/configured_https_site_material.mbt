@@ -148,7 +148,7 @@ async fn InstalledLocalRuntime::initialize_site_material(
         match
           journal.prepare_shared_http_sources_in_original_read(
             context,
-            coinstalled=(effects, runtime),
+            Installing(effects, runtime),
           ) {
           Ok(originals) => originals
           Err(CheckEnvironmentConflict(reason)) =>

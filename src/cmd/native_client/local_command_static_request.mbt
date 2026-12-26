@@ -250,7 +250,10 @@ fn LocalCheckContext::project_request(
       let installed = context
         .map(context => {
           local_host_result(
-            capture.prepare_shared_http_sources_in_original_read(context),
+            capture.prepare_shared_http_sources_in_original_read(
+              context,
+              Checked(self.registered_effect),
+            ),
           )
         })
         .unwrap_or([])
@@ -284,7 +287,10 @@ fn LocalCheckContext::project_request(
       })
       is Some(_) => {
       let originals = local_host_result(
-        capture.prepare_shared_http_sources_in_original_read(context),
+        capture.prepare_shared_http_sources_in_original_read(
+          context,
+          Checked(self.registered_effect),
+        ),
       )
       let describe = reference => {
         for source in originals {

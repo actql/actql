@@ -18,6 +18,32 @@ priv enum NativeLocalPublishedEffectSites {
 }
 
 ///|
+/// Original Read metadata already distinguishes simultaneous uses of the
+/// same physical resources. A checked absence must have the same owner too.
+fn NativeLocalJournalCapture::effect_site_read_owner(
+  self : Self,
+) -> NativeLocalReadMetadata? {
+  guard self.read_operation.may_reuse() &&
+    self.original_resources is Some(original) else {
+    return None
+  }
+  original.metadata_read
+}
+
+///|
+fn NativeLocalRegisteredEffectCheck::sites_for_source_read(
+  self : Self,
+  current : NativeLocalReadMetadata?,
+) -> Result[NativeLocalPublishedEffectSites, NativeLocalAdoptionIssue] {
+  guard self.source_sites is Some((owner, sites)) &&
+    current is Some(read) &&
+    physical_equal(owner, read) else {
+    return Err(CustodyLost)
+  }
+  Ok(sites)
+}
+
+///|
 /// Static Check borrows the selected Runtime's installed data before there
 /// is a Run binding. Neither path below creates a physical port or a grant.
 fn NativeLocalJournalCapture::prepare_published_effect_sites(

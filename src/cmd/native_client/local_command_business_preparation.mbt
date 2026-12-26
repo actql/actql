@@ -176,7 +176,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let http_ports = match http_context {
     Some(context) => {
       let originals = local_host_result(
-        capture.prepare_shared_http_sources_in_original_read(context),
+        capture.prepare_shared_http_sources_in_original_read(
+          context,
+          Checked(registered),
+        ),
       )
       local_host_result(
         self.prepare_http_source_ports(capture, runtime, originals),

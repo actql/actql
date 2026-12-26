@@ -730,6 +730,36 @@ test "linked HTTP Effect borrows the adopted Source Site and connection" {
 }
 
 ///|
+test "Source checks keep the selected publication with its original Read even when no Mapping is visible" {
+  let environment = preparation_environment()
+  let first = NativeLocalReadMetadata::{ retained: 0L, }
+  let other = NativeLocalReadMetadata::{ retained: 0L, }
+  let checked = empty_registered_effect_check(
+    environment,
+    Some((first, NoPublishedSites)),
+  )
+  let unrelated = empty_registered_effect_check(
+    environment,
+    Some((other, NoPublishedSites)),
+  )
+  let unchecked = NativeLocalRegisteredEffectCheck::without_mappings(
+    environment,
+  )
+  assert_true(
+    unrelated.sites_for_source_read(Some(other)) is Ok(NoPublishedSites),
+  )
+  assert_true(
+    checked.sites_for_source_read(Some(first)) is Ok(NoPublishedSites),
+  )
+  assert_true(unrelated.sites_for_source_read(Some(first)) is Err(CustodyLost))
+  assert_true(checked.sites_for_source_read(None) is Err(CustodyLost))
+  assert_true(unchecked.sites_for_source_read(Some(first)) is Err(CustodyLost))
+  assert_true(
+    checked.sites_for_source_read(Some(first)) is Ok(NoPublishedSites),
+  )
+}
+
+///|
 test "published HTTP Effect borrows its Site and exact Account before provider projection" {
   let decode = wire => {
     local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true).unwrap()
