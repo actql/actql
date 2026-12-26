@@ -18,11 +18,7 @@ fn admit_native_local_site_host_configuration(
     text,
     local_public_host_read_limits,
     calendar_selected~,
-  )
-  .map(configuration => {
-    configuration.filter(value => value.execution_site_files() is Some(_))
-  })
-  .map_err(native_local_host_configuration_issue)
+  ).map_err(native_local_host_configuration_issue)
 }
 
 ///|
@@ -203,7 +199,9 @@ fn NativeLocalHostConnection::execution_site_configuration_original(
   self : Self,
 ) -> Result[@host.ClientHostSignerConfiguration?, NativeLocalAdoptionIssue] {
   // The enclosing Read has already checked the adopted settings original.
-  self.session.settings.execution_site_host
+  self.session.settings.execution_site_host.map(configuration => {
+    configuration.filter(value => value.execution_site_files() is Some(_))
+  })
 }
 
 ///|

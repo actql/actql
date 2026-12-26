@@ -25,7 +25,7 @@ pub fn native_operator_policy(
       max_nodes=8192,
     )
     guard @decode.closed_object(cursor, [
-        "version", "calendar", "account_config", "effect_policy",
+        "version", "calendar", "account_config", "effect_policy", "signers",
       ])
       is Ok(fields) else {
       return Err(InvalidInput)
@@ -33,6 +33,13 @@ pub fn native_operator_policy(
     guard @decode.required(fields, "version").bind(value => @decode.text(value))
       is Ok("actql-host/0.1") else {
       return Err(Encoding)
+    }
+    if @decode.lookup(fields, "signers") is Some(_) {
+      guard admit_native_local_public_host_configuration(body)
+        is Ok(configuration) &&
+        configuration.signer_count() > 0 else {
+        return Err(InvalidInput)
+      }
     }
     let effect = match @decode.field(fields, "effect_policy") {
       Missing => None

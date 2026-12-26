@@ -142,10 +142,13 @@ fn NativeLocalJournalCapture::select_registered_model_reviewer(
     }
     if reviewer.principal != principal ||
       reviewer.connection != connection ||
-      (signer is Some(name) && name != reviewer.reviewer_id) ||
+      (key_id is Some(_) && signer != Some(reviewer.reviewer_id)) ||
       (key_id is Some(selected_key) && selected_key != reviewer.key_id) ||
       !permitted.contains(authority) ||
-      !original_authorization.authorities.contains(authority) {
+      !original_authorization.authorities.contains(authority) ||
+      !host.matches_registered_model_signer(
+        installation, installed, signer, key_id,
+      ) {
       continue
     }
     guard selected is None else { return Err(RegisteredModelAnswerUnavailable) }

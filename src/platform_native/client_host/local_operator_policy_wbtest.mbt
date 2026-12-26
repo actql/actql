@@ -149,3 +149,65 @@ test "operator Account reference must match the adopted bytes and stay current" 
   capture.close() |> material_choice_ok("close")
   root.close().unwrap()
 }
+
+///|
+test "a Host signer name selects only its registered principal key and Checkpoint kind" {
+  let body = b"{\"version\":\"actql-host/0.1\",\"signers\":{\"operator-a\":{\"principal\":\"owner\",\"key_id\":\"registered\",\"private_key\":\"./private.pem\",\"public_key\":\"./public.pem\",\"checkpoint_kinds\":[\"model_invocation\"]}}}"
+  assert_true(native_operator_policy(body) is Ok(_))
+  let config = admit_native_local_public_host_configuration(body)
+    |> material_choice_ok("host signers")
+  let name = Some("operator-a")
+  assert_true(
+    operator_signer_selection(
+      config,
+      name,
+      "owner",
+      "registered",
+      ModelInvocation,
+    )
+    is Some(_),
+  )
+  assert_true(
+    operator_signer_selection(
+      config,
+      None,
+      "owner",
+      "registered",
+      ModelInvocation,
+    )
+    is Some(_),
+  )
+  assert_true(
+    operator_signer_selection(
+      config,
+      Some("unknown"),
+      "owner",
+      "registered",
+      ModelInvocation,
+    )
+    is None,
+  )
+  assert_true(
+    operator_signer_selection(
+      config,
+      name,
+      "other",
+      "registered",
+      ModelInvocation,
+    )
+    is None,
+  )
+  assert_true(
+    operator_signer_selection(config, name, "owner", "foreign", ModelInvocation)
+    is None,
+  )
+  assert_true(
+    operator_signer_selection(config, name, "owner", "registered", EffectSet)
+    is None,
+  )
+  assert_true(
+    operator_signer_selection(config, name, "owner", "registered", RunScope)
+    is None,
+  )
+  assert_false(initial_reviewer_host_configuration(body))
+}
