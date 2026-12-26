@@ -107,16 +107,16 @@ test('public Model HTTPS keeps a waiting Model Checkpoint private from an adopte
   assertSends(f, []);
 });
 
-test('public Model https: a signed approved answer commits after reopening without an Account', async t => {
+test('public Model https: rejects a signed approval when the Account is withdrawn after review', async t => {
   const f = await fixture(t, {transport: 'https', accountlessAnswer: 'approved'});
   const waiting = f.phase('wait');
-  const reopened = f.phase('missing-account-review');
+  const retained = combinedWaitingClosure(f, waiting.ref);
+  const reopened = f.phase('withdraw-account-after-model-review');
+  assertSameRun(waiting, reopened);
   assert.equal(reopened.checkpointCid, waiting.summary.checkpointCid);
   assert.ok(reopened.reviewBytes > 0);
-  assert.deepEqual(reopened.resolution.results.map(({checkpointCid, status, decision}) =>
-    ({checkpointCid, status, decision})), [
-    {checkpointCid: waiting.summary.checkpointCid, status: 'committed', decision: 'approved'},
-  ]);
+  assert.equal(reopened.status, 'waiting_checkpoint');
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), retained);
   assertSends(f, []);
 });
 

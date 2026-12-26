@@ -715,8 +715,7 @@ const execute = async () => { try {
         realization: acquired ? 'duckdb-acquired' : 'source-free-values',
         currentAccount(principal) {
           if (principal === modelMetadataOnlyPrincipal) return metadataAccount;
-          if (principal !== owner ||
-              (!opening && (phase === 'missing-account-review' || phase === 'refuse-accountless-answer'))) return;
+          if (principal !== owner || (!opening && phase === 'refuse-accountless-answer')) return;
           if (stopAccount === 'withdrawn' || stopAccount === 'denied') {
             stopAccount = 'denied';
             return;
@@ -897,23 +896,28 @@ const execute = async () => { try {
     assert.notEqual(resolution.results[0].status, 'committed');
     return;
   }
-  if (phase === 'missing-account-review') {
+  if (phase === 'withdraw-account-after-model-review') {
     assert.equal(transport, 'https');
     const original = read<CheckpointSummary>('model_invocation-summary.json');
-    const {items} = await client!.checkpoints();
-    const summary = items.find(item => item.checkpointCid === original.checkpointCid);
-    assert.ok(summary);
-    assert.deepEqual(summary, original);
-    const review = await client!.reviewCheckpoint(summary);
+    const {items} = await client!.checkpoints({checkpointId: original.checkpointId});
+    assert.deepEqual(items, [original]);
+    const review = await client!.reviewCheckpoint(original);
     assert.equal(new TextDecoder().decode(review.bytes), read<string>('original-model-review.json'));
-    assert.throws(() => client!.newSubmission(), {code: 'SubmissionEpochUnavailable'});
-    await assert.rejects(client!.start(program, {submissionRef: read<SubmissionReference>('submission-ref.json')}),
-      {code: 'SubmissionEpochUnavailable'});
-    assert.deepEqual(observations.filter(event => event.name === 'submission_epoch_unavailable')
-      .map(event => event.detail), [{reason: 'account_missing'}]);
-    const resolution = options.accountlessAnswer === undefined ? undefined :
-      await client!.resolveCheckpoints([{checkpoint: summary, decision: options.accountlessAnswer}], {signer});
-    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength, resolution});
+    run = await client!.attach(read<RunReference>('run.json'));
+    const before = await run.status();
+    assert.equal(before.status, 'waiting_checkpoint');
+    const signed = await signCheckpointAnswer(original, 'approved', signer);
+    stopAccount = 'withdrawn';
+    try {
+      await assert.rejects(client!.resolveCheckpoints([signed]), {code: 'CheckpointAnswerDenied', status: 403});
+    } finally {
+      stopAccount = 'restored';
+    }
+    const restored = await run.status();
+    assert.deepEqual(restored, before);
+    assert.deepEqual((await client!.checkpoints({checkpointId: original.checkpointId})).items, [original]);
+    output({runId: restored.run_id, status: restored.status, checkpointCid: original.checkpointCid,
+      reviewBytes: review.bytes.byteLength});
     return;
   }
   if (phase === 'refuse-accountless-answer') {
