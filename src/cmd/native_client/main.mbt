@@ -680,45 +680,14 @@ fn request_body(
   match operation {
     "connect" | "new-submission" => ()
     "aql" => {
-      let format = required(child, "format")
-      if format != "json" &&
-        format != "yaml" &&
-        format != "aql-json" &&
-        format != "aql-yaml" &&
-        format != "aql-text" &&
-        format != "sql" {
-        stop("unsupported AQL source format")
-      }
       fields["submissionRef"] = json_file(
         root,
         required(child, "submission-ref-file"),
         8192L,
       )
       fields["kind"] = Json::string("aql")
-      let source : Map[String, Json] = Map([
-        (
-          "text",
-          Json::string(
-            text_file(root, required(child, "program-file"), maximum.to_int64()),
-          ),
-        ),
-        ("format", Json::string(format)),
-      ])
-      if optional(child, "parameter-declarations-file") is Some(name) {
-        if format != "aql-text" && format != "sql" {
-          stop("external declarations require aql-text or sql")
-        }
-        let declarations = json_file(root, name, maximum.to_int64())
-        guard declarations is Object(_) else {
-          stop("parameter declarations must be a JSON object")
-        }
-        source["parameterDeclarations"] = declarations
-      }
-      fields["input"] = Json::object(source)
-      fields["parameters"] = match optional(child, "parameters-file") {
-        Some(name) => json_file(root, name, maximum.to_int64())
-        None => Json::null()
-      }
+      fields["input"] = remote_source_input(child, root, maximum)
+      fields["parameters"] = remote_parameters(child, root, maximum)
     }
     "start" => {
       fields["submissionRef"] = json_file(
@@ -1102,10 +1071,18 @@ fn command() -> @argparse.Command {
           @argparse.PositionArg(
             "program",
             about="Path to the Program to check, explain, or run",
-            conflicts_with=["program-file", "run"],
+            conflicts_with=["program-file", "run", "ref-file"],
           ),
         ],
         options=[
+          @argparse.OptionArg(
+            "ref-file",
+            about="Saved Remote Run reference JSON file",
+            conflicts_with=[
+              "program", "program-file", "run", "format", "parameters-file", "params",
+              "parameter-declarations-file",
+            ],
+          ),
           @argparse.OptionArg(
             "explanation-language",
             about="Read the structural Explanation for a Local Program in en or ja",
@@ -1347,7 +1324,20 @@ fn command() -> @argparse.Command {
             "parameter-declarations-file",
             about="JSON file of named parameter value contracts",
           ),
-          @argparse.OptionArg("format", about="Output format"),
+          @argparse.OptionArg(
+            "format",
+            about="Program syntax: json, yaml, aql, or sql",
+          ),
+          @argparse.OptionArg(
+            "result-name",
+            about="Read this Result after a Remote Run succeeds",
+            requires=["read-attempt-id"],
+          ),
+          @argparse.OptionArg(
+            "read-attempt-id",
+            about="Remote Result delivery attempt ID",
+            requires=["result-name"],
+          ),
           @argparse.OptionArg(
             "output",
             about="Write Result rows to a new file instead of stdout",
@@ -1490,6 +1480,43 @@ fn command() -> @argparse.Command {
           ),
         ],
       ),
+      @argparse.Command("checkpoint", about="Read Remote Checkpoints", subcommands=[
+        @argparse.Command(
+          "list",
+          about="List Checkpoints visible to this connection",
+          options=[
+            @argparse.OptionArg(
+              "after",
+              about="Continue after this page cursor",
+            ),
+            @argparse.OptionArg("limit", about="Maximum Checkpoints in a page"),
+          ],
+        ),
+        @argparse.Command(
+          "review",
+          about="Read the original Checkpoint review artifact",
+          positionals=[
+            @argparse.PositionArg(
+              "checkpoint-cid",
+              about="Checkpoint content ID",
+              num_args=@argparse.ValueRange::single(),
+            ),
+          ],
+          options=[
+            @argparse.OptionArg(
+              "max-bytes",
+              about="Maximum review artifact bytes",
+            ),
+          ],
+        ),
+      ]),
+      @argparse.Command("inspect", about="Inspect an original Remote Run", options=[
+        @argparse.OptionArg(
+          "ref-file",
+          about="Saved Remote Run reference JSON file",
+          required=true,
+        ),
+      ]),
       @argparse.Command(
         "checkpoint-state",
         about="Read a Checkpoint state for a submission",
@@ -1735,14 +1762,28 @@ fn command() -> @argparse.Command {
             about="Print the delivery response as JSON; requires --output or --deliver",
           ),
         ],
+        groups=[
+          @argparse.ArgGroup("result-run", required=true, args=[
+            "run", "ref-file",
+          ]),
+        ],
         positionals=[
-          @argparse.PositionArg(
-            "run",
-            about="Saved Run ID",
-            num_args=@argparse.ValueRange::single(),
-          ),
+          @argparse.PositionArg("run", about="Saved Run ID", conflicts_with=[
+            "ref-file",
+          ]),
         ],
         options=[
+          @argparse.OptionArg(
+            "ref-file",
+            about="Saved Remote Run reference JSON file",
+            conflicts_with=["run"],
+            requires=["attempt-id"],
+          ),
+          @argparse.OptionArg(
+            "attempt-id",
+            about="Remote Result delivery attempt ID",
+            requires=["ref-file"],
+          ),
           @argparse.OptionArg(
             "result",
             about="Name of the saved Result to read",
@@ -1830,10 +1871,13 @@ fn command() -> @argparse.Command {
 ///|
 async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   normalize_native_query_arguments(matches)
-  normalize_native_status_arguments(matches)
-  normalize_native_result_arguments(matches)
   match required(matches, "mode") {
     "local" => {
+      normalize_native_status_arguments(matches)
+      normalize_native_result_arguments(matches)
+      if remote_only_command(matches) {
+        stop("OperationRequiresRemoteHost")
+      }
       if matches.subcommand is Some(("resolve", _)) {
         stop("RemoteResolutionRequiresRemoteHost")
       }
@@ -1846,11 +1890,7 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
           "RemoteCheckpointSignerUnavailable; use resolve with the original signed answer",
         )
       }
-      if matches.subcommand is Some(("check", _)) ||
-        matches.subcommand is Some(("explain", _)) ||
-        matches.subcommand is Some(("run", _)) ||
-        matches.subcommand is Some(("result", _)) ||
-        matches.subcommand is Some(("adopt", _)) ||
+      if matches.subcommand is Some(("adopt", _)) ||
         matches.subcommand is Some(("checkpoint-state", _)) ||
         matches.subcommand is Some(("lookup-preparation-grant", _)) ||
         matches.subcommand is Some(("lookup-preparation-raw", _)) {
@@ -1868,14 +1908,6 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   }
   if optional(matches, "input-root") is Some(_) {
     stop("Local document root is unavailable in Remote mode")
-  }
-  if matches.subcommand is Some(("status", child)) &&
-    (
-      child.flags.get("watch").unwrap_or(false) ||
-      optional(child, "until") is Some(_) ||
-      optional(child, "timeout") is Some(_)
-    ) {
-    stop("Local status watch options are unavailable in Remote mode")
   }
   if matches.subcommand is Some(("status", child)) &&
     (
@@ -1938,13 +1970,22 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   guard matches.subcommand is Some((operation, child)) else {
     stop("missing Client operation")
   }
-  let body = request_body(operation, child, root, connection, request_max)
+  let selected = prepare_remote_cli_command(
+    matches, operation, child, root, connection, request_max, response_max,
+  )
+  let request_operation = if operation == "run" { "aql" } else { operation }
+  let body = match selected {
+    Some(command) => command.body
+    None =>
+      request_body(request_operation, child, root, connection, request_max)
+  }
   let connect_body = request_body(
     "connect", child, root, connection, request_max,
   )
   let transport = begin_remote_http_transport(matches, response_max)
+  defer transport.finish_compatibility()
   let named = optional(child, "request-name") is Some(_)
-  let route = match operation {
+  let route = match request_operation {
     "aql" | "start" =>
       if named {
         "submit-named-intent"
@@ -1970,7 +2011,6 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
       }
       let confirmed = confirmed_profile(text, connection)
       if operation == "connect" {
-        transport.finish_compatibility()
         return text
       }
       confirmed
@@ -1981,7 +2021,6 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
   if operation == "new-submission" || submitting {
     guard profile is Object(fields) &&
       fields.get("submissionEpoch") is Some(epoch) else {
-      transport.finish_compatibility()
       stop("SubmissionEpochUnavailable")
     }
     if operation == "new-submission" {
@@ -1994,16 +2033,50 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
       if !valid_submission_ref(reference) {
         stop("InvalidSubmissionRef")
       }
-      transport.finish_compatibility()
       return encode_request_json(reference, response_max)
     }
+  }
+  let remote : RemoteCliHost = {
+    transport,
+    endpoint,
+    headers,
+    connection,
+    request_max,
+    response_max,
+  }
+  if selected is Some(command) {
+    return remote.execute_command(command, child)
+  }
+  let reply = remote.exchange(route, body, child, submitting~, named~)
+  if operation == "run" {
+    return remote.finish_run(child, reply, named)
+  }
+  reply
+}
+
+///|
+fn RemoteCliHost::exchange(
+  self : Self,
+  route : String,
+  body : Bytes,
+  child : @argparse.Matches,
+  submitting~ : Bool = false,
+  named~ : Bool = false,
+  result_format~ : String = "jsonl",
+  read_attempt~ : String? = None,
+  public_errors~ : Bool = false,
+) -> String raise ClientStop {
+  let { transport, endpoint, headers, connection, response_max, .. } = self
+  let attempt_id = if route == "read" {
+    read_attempt.unwrap_or_else(() => required(child, "attempt-id"))
+  } else {
+    ""
   }
   let response = transport.post(
     endpoint + "actql/client/0.1/" + route,
     headers,
     body,
   )
-  transport.finish_compatibility()
   let result = match response {
     Some(value) => value
     None if submitting =>
@@ -2012,7 +2085,7 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
         required(child, "submission-ref-file"),
       )
     None if route == "read" =>
-      stop("ResultReadUnknown attempt-id=" + required(child, "attempt-id"))
+      stop("ResultReadUnknown attempt-id=" + attempt_id)
     None if route == "cancel" => stop(cancellation_unknown(body))
     None if route == "resolve" => stop("ResolutionUnknown")
     None => stop("ClientTransportUnknown")
@@ -2025,13 +2098,16 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
       )
     }
     if route == "read" {
-      stop("ResultReadUnknown attempt-id=" + required(child, "attempt-id"))
+      stop("ResultReadUnknown attempt-id=" + attempt_id)
     }
     if route == "cancel" && result.status >= 500 {
       stop(cancellation_unknown(body))
     }
     if route == "resolve" && result.status >= 500 {
       stop("ResolutionUnknown")
+    }
+    if public_errors && remote_reply_code(result.body) is Some(code) {
+      stop(code)
     }
     stop("ClientHostHTTP" + result.status.to_string())
   }
@@ -2043,7 +2119,7 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
           required(child, "submission-ref-file"),
         )
       } else if route == "read" {
-        stop("ResultReadUnknown attempt-id=" + required(child, "attempt-id"))
+        stop("ResultReadUnknown attempt-id=" + attempt_id)
       } else if route == "cancel" {
         stop(cancellation_unknown(body))
       } else if route == "resolve" {
@@ -2129,8 +2205,18 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
     stop("InvalidHostCancellation " + cancellation_unknown(body))
   }
   if route == "read" {
+    if result_format != "jsonl" {
+      if text.is_empty() ||
+        (
+          result_format == "json" &&
+          (@json.parse(text) catch { _ => Json::null() }) is Null
+        ) {
+        stop("IncompleteResultStream attempt-id=" + attempt_id)
+      }
+      return text
+    }
     if !text.has_suffix("\u{1e}") {
-      stop("IncompleteResultStream attempt-id=" + required(child, "attempt-id"))
+      stop("IncompleteResultStream attempt-id=" + attempt_id)
     }
     text[:text.length() - 1].to_owned()
   } else {
@@ -2262,7 +2348,8 @@ async fn execute_and_write_native_reply(
     original.reply_outcome = None
     return
   }
-  let reply = if matches.subcommand is Some(("read", _)) {
+  let reply = if native_remote_raw_reply(matches) ||
+    matches.subcommand is Some(("read", _)) {
     value
   } else {
     value + "\n"

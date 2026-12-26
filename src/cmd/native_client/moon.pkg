@@ -19,6 +19,7 @@ import {
   "actql/actql/run_publication" @publication,
   "actql/actql/client_sdk",
   "actql/actql/checkpoint_runtime" @checkpoint,
+  "actql/actql/checkpoint_document",
   "actql/actql/run_publication_host" @run_host,
   "actql/actql/client_source_publication" @source_publication,
   "actql/actql/client_local_host" @local_values,

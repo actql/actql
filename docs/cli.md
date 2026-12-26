@@ -136,6 +136,37 @@ use the original Run reference with Remote `status` or `wait` to observe
 its continuation. After `ResolutionUnknown`, keep the original answer and
 Run reference. Do not sign a replacement or resubmit the Program.
 
+### Check, run and observe over HTTPS
+
+Use the same Remote connection flags for each command. Program paths,
+Submission references and Run references are relative to `--connection-root`.
+
+```text
+actql <Host connection options> check query.sql --format sql --json
+actql <Host connection options> explain query.sql --format sql --json
+actql <Host connection options> new-submission --request-id example
+actql <Host connection options> run query.sql --format sql --submission-ref-file submission.json --operation-attempt-id example-submit
+actql <Host connection options> status --ref-file run.json --watch --until final
+actql <Host connection options> inspect --ref-file run.json
+actql <Host connection options> explain --ref-file run.json
+actql <Host connection options> result --ref-file run.json --result main --attempt-id example-read
+actql <Host connection options> checkpoint list
+actql <Host connection options> checkpoint review <checkpoint-cid>
+```
+
+Save the `new-submission` reply to `submission.json`. A ready `run` reply
+contains the admitted Run `ref` and the state returned by waiting for the Run
+to become stable. Save the `ref` object itself to `run.json`. A waiting
+Checkpoint is a stable observation. `status --watch --until final` follows
+the same Run until a final outcome and accepts a `--timeout` such as `30s`.
+Keep the original Submission reference if a reply is lost. Use
+`lookup-submission` with that reference before taking further action.
+
+`result` writes the named saved Result to stdout as JSON Lines by default.
+Use `--format json` or `--format csv` when the Host grants that format.
+`checkpoint review` returns the original bounded review artifact as a JSON
+envelope with Base64 bytes and its content ID.
+
 ### Initialize a Local project
 
 ```text

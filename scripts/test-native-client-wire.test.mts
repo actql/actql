@@ -10,6 +10,7 @@ import {validClientProfile, validClientAdmission, validRunRef,
   from '../packages/client-wire/index.mjs';
 import {execFileSync, spawn} from 'node:child_process';
 import {createServer} from 'node:https';
+import {createHash} from 'node:crypto';
 import {chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile}
   from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -80,6 +81,7 @@ await writeFile(join(root, 'connection.json'), JSON.stringify(connection));
 await writeFile(join(root, 'token.txt'), 'scoped-token');
 let reply: unknown = profile;
 let active: CorpusCase;
+let reviewReply: unknown;
 const requests: CapturedRequest[] = [];
 function responseValue(entry: CorpusCase, body: RequestBody) {
   const submitted = entry.value as SubmissionResponse;
@@ -109,7 +111,8 @@ const server = createServer({
     authorization: request.headers.authorization, body: JSON.parse(raw)});
   response.writeHead(200, {'content-type': 'application/json'});
   const body = JSON.parse(raw);
-  const original = request.url!.endsWith('/connect') ? reply : responseValue(active, body);
+  const original = request.url!.endsWith('/connect') ? reply
+    : request.url!.endsWith('/checkpoint-review') ? reviewReply : responseValue(active, body);
   response.end(JSON.stringify(request.url!.endsWith('/submit-intent')
     ? submissionAttempt(body, original) : original));
 });
@@ -241,6 +244,24 @@ function assertResponseBoundary(entry: CorpusCase, selected: WireConnection, act
 }
 
 try {
+  await test('native HTTPS reads the exact Checkpoint review artifact', async () => {
+    const checkpointCid = 'sha256:' + '8'.repeat(64);
+    const content = Buffer.from('Independent checkpoint review\n');
+    const artifactCid = 'sha256:' + createHash('sha256').update(content).digest('hex');
+    reply = profile;
+    const expected = {kind: 'review', checkpointCid, artifactCid, contentBase64: content.toString('base64'), byteLength: content.length};
+    reviewReply = expected;
+    requests.length = 0;
+    const accepted = await run('checkpoint', 'review', checkpointCid, '--max-bytes', '64');
+    assert.equal(accepted.code, 0, accepted.stderr);
+    assert.deepEqual(JSON.parse(accepted.stdout), expected);
+    assert.deepEqual(requests[1].body, {connection, checkpointCid, maxBytes: 64});
+    reviewReply = {...expected, artifactCid: 'sha256:' + '9'.repeat(64)};
+    const refused = await run('checkpoint', 'review', checkpointCid);
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /ReviewIntegrityFailed/u);
+    assert.equal(refused.stdout, '');
+  });
   await writeFile(join(root, 'program.json'), '{}');
   for (const entry of corpus) await test(entry.name, async () => {
     active = entry;

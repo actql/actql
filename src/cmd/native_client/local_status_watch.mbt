@@ -69,6 +69,7 @@ fn local_status_duration(text : String) -> Int64 raise ClientStop {
 ///|
 fn local_status_watch_options(
   child : @argparse.Matches,
+  remote~ : Bool = false,
 ) -> LocalStatusWatchOptions? raise ClientStop {
   let watch = child.flags.get("watch").unwrap_or(false)
   let until = optional(child, "until")
@@ -82,7 +83,9 @@ fn local_status_watch_options(
   if until is Some(value) && value != "final" {
     stop("InvalidLocalStatusUntil")
   }
-  if optional(child, "run") is None && optional(child, "run-id") is None {
+  if remote {
+    ignore(required(child, "ref-file"))
+  } else if optional(child, "run") is None && optional(child, "run-id") is None {
     stop("LocalStatusWatchRequiresRunId")
   }
   Some({

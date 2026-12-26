@@ -223,7 +223,7 @@ fn begin_remote_http_transport(
     prepare_local_command_preparation_original(profile),
   )
   let original : RemoteHttpOriginal = {
-    raw_reply: matches.subcommand is Some(("read", _)),
+    raw_reply: native_remote_raw_reply(matches),
     read_open: false,
     library: None,
     client: None,

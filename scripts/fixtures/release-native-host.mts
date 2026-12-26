@@ -495,9 +495,18 @@ async function verifyMissingAccountSubmission() {
 
 async function singleClientCase() {
   assert.equal(JSON.parse(await run('connect')).mode, 'remote');
+  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
+    token: 'fixture-token', durability: 'durable'});
+  const program = await readFile('query.sql', 'utf8');
+  const source = ['--program-file', 'query.sql', '--format', 'sql', '--json'];
+  assert.deepEqual(JSON.parse(await run('check', ...source)),
+    await client.check(program, {kind: 'text', format: 'sql', scope: 'bound_input'}));
+  assert.deepEqual(JSON.parse(await run('explain', ...source)), await client.explain(program, {format: 'sql'}));
+  assert.deepEqual(JSON.parse(await run('checkpoint', 'list')), await client.checkpoints());
+  assert.equal(computes, 0);
   const original = JSON.parse(await run('new-submission', '--request-id', 'native-release-query'));
   await writeFile('submission.json', JSON.stringify(original), {mode: 0o600});
-  const accepted = JSON.parse(await run('aql', '--program-file', 'query.sql', '--format', 'sql',
+  const accepted = JSON.parse(await run('run', ...source,
     '--submission-ref-file', 'submission.json', '--request-id', 'native-release-query',
     '--operation-attempt-id', 'native-release-submit-invocation'));
   assert(accepted.ref);
@@ -507,7 +516,8 @@ async function singleClientCase() {
   const attached = JSON.parse(await run('attach', '--ref-file', 'run.json')); assert.deepEqual(attached.ref, accepted.ref);
   const lookup = JSON.parse(await run('lookup-submission', '--submission-ref-file', 'submission.json'));
   assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission!.ref, accepted.ref);
-  const rows = (await run('read', '--ref-file', 'run.json', '--result-name', 'main', '--attempt-id', 'native-release-read'))
+  const selection = ['--ref-file', 'run.json'];
+  const rows = (await run('result', ...selection, '--result', 'main', '--attempt-id', 'native-release-read'))
     .trimEnd().split('\n').map(JSON.parse as (text: string) => unknown);
   assert.deepEqual(rows, [{id: 1}, {id: 2}]);
   const delivery = JSON.parse(await run('delivery-attempt', '--ref-file', 'run.json',
@@ -516,9 +526,17 @@ async function singleClientCase() {
   assert.equal(delivery.attempt.attempt_id, 'native-release-read');
   assert.equal(delivery.record.state, 'succeeded');
   assert(delivery.hostReleaseReceipt, 'The real Host must retain its Result release evidence');
-  client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${(schemaServer.address() as AddressInfo).port}/`,
-    token: 'fixture-token', durability: 'durable'});
   const execution = await client.attach(accepted.ref);
+  const status = await execution.status();
+  assert.equal(accepted.state.run_id, status.run_id);
+  assert.equal(accepted.state.status, 'succeeded');
+  assert.deepEqual(JSON.parse(await run('status', ...selection, '--watch', '--until', 'final', '--json')), status);
+  assert.deepEqual(JSON.parse(await run('inspect', ...selection)), await execution.inspect());
+  assert.deepEqual(JSON.parse(await run('explain', ...selection, '--json')), await execution.explain());
+  assert.deepEqual(rows, await execution.result('main').all());
+  const relevant = records.filter(record => ['run', 'result', 'inspect'].includes(record.args[0]));
+  assert.equal(relevant.length, 3);
+  assert.equal(new Set([process.pid, ...relevant.map(record => record.pid)]).size, 4);
   assert.deepEqual((await execution.result('main').describe()).columns,
     [{name: 'id', contract: {type: 'number', nullable: false}}]);
   const cancellation = JSON.parse(await run('cancel', '--ref-file', 'run.json', '--cancel-id', 'native-release-terminal-cancel',

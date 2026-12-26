@@ -112,8 +112,8 @@ minimum none/required/not-represented is distinct from current permission.
 Source acquisition and executable Effect normalization remain unavailable here.
 The view reports static observation, zero Provider I/O and unknown quantities,
 with Inspect and durable controls unavailable. It neither runs the Program nor issues authority,
-opens a Result or creates a Submission. Remote mode refuses the command before
-opening connection or input files. The packaged route retains explicit trust
+opens a Result or creates a Submission. Remote mode reads the static
+Explanation from the selected HTTPS Host. The packaged Local route retains explicit trust
 adoption and the original selected configuration, rechecking existing original
 custody and the current package after projection before returning metadata.
 
@@ -133,8 +133,9 @@ creates no substitute identity, automatic retry or new execution model.
 
 JSON output preserves the existing Owner response exactly. Human output labels
 it as the original Submission response; acceptance or exit status alone is not
-Run completion. Remote mode refuses this Local entry before reading connection
-or input files. The fixed `eb2f8b3` installed cohort exercised this Local `run`
+Run completion. Remote mode submits the original intent and observes the
+admitted Run through the configured HTTPS Host. The fixed `eb2f8b3`
+installed cohort exercised this Local `run`
 entry. The earlier `109564ef` baseline keeps its original `aql` command and
 source-specific evidence.
 
