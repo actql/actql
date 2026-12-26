@@ -135,7 +135,8 @@ test "HTTP reconciliation can observe a live transfer without opening a new subm
   assert_true(client_http_request_body_lane("reconcile") is SourceControl)
   for
     operation in [
-      "inspect-run", "run-plan", "run-sample", "resume-run", "lookup-control-operation",
+      "inspect-run", "run-plan", "run-explanation", "run-explanation-context", "run-sample",
+      "resume-run", "lookup-control-operation",
     ] {
     assert_true(client_http_request_body_lane(operation) is SourceControl)
   }

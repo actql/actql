@@ -495,7 +495,12 @@ fn NativeClientSubmittedIntentRecord::can_replay_unstarted_run(
   !run.cancellation_requested() &&
   run.checkpoint is None &&
   run.debug_park is None &&
-  @host.client_submitted_intent_execution_profile(self.intent) != Debug &&
+  // Entry and its reservation commit together. A Debug retry can only
+  // finish the original acceptance before that first reservation.
+  (
+    @host.client_submitted_intent_execution_profile(self.intent) != Debug ||
+    (!run.dispatch_reserved && run.publication_binding is None)
+  ) &&
   run.effect_material_originals is None &&
   self.run_state_original is None &&
   self.run_state_observation == Some((0L, None))

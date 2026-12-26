@@ -32,6 +32,8 @@ pub fn client_http_request_body_lane(
     | "attach"
     | "inspect-run"
     | "run-plan"
+    | "run-explanation"
+    | "run-explanation-context"
     | "run-sample"
     | "resume-run"
     | "lookup-control-operation"

@@ -194,13 +194,18 @@ fn NativeDebugTask::write_sample(
     "adoption": "retained_relation_prefix",
     "expires_at_epoch_ms": expires.to_string(),
   }
-  let bound = 1024 + 6 * start.namespace_id.length()
-  guard @publication.seal_run_evidence_value(
+  guard @local.installed_sample_proof_limits(
+      "sample_adoption_receipt",
+      start.namespace_id,
+    )
+    is Some((bound, nodes, depth)) &&
+    bound <= 2147483647L &&
+    @publication.seal_run_evidence_value(
       "sample_adoption_receipt",
       body.stringify(),
-      bound,
-      32,
-      4,
+      bound.to_int(),
+      nodes,
+      depth,
     )
     is Ok(receipt) else {
     return Err(CustodyLost)

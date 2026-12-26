@@ -4,6 +4,53 @@ fn installed_sample_receipt_bound(namespace_id : String) -> Int64 {
 }
 
 ///|
+/// Reopen each stored proof with its issuance budget. Public Sample limits
+/// apply to the response document, which does not contain the receipt body.
+pub fn installed_sample_proof_limits(
+  name : String,
+  namespace_id : String,
+) -> (Int64, Int32, Int32)? {
+  let extra = 6L * namespace_id.length().to_int64()
+  match name {
+    "sample_adoption_receipt" =>
+      Some((installed_sample_receipt_bound(namespace_id), 32, 4))
+    "sample_source_generation" =>
+      Some(
+        (
+          installed_sample_generation_bytes.to_int64() + extra,
+          installed_sample_generation_nodes,
+          4,
+        ),
+      )
+    "sample_original_capture" =>
+      Some(
+        (
+          installed_sample_capture_bytes.to_int64(),
+          installed_sample_capture_nodes,
+          4,
+        ),
+      )
+    "sample_emission_provenance" =>
+      Some(
+        (
+          installed_sample_emission_bytes.to_int64(),
+          installed_sample_emission_nodes,
+          4,
+        ),
+      )
+    "sample_reference" =>
+      Some(
+        (
+          installed_sample_reference_bytes.to_int64() + extra,
+          installed_sample_reference_nodes,
+          4,
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
 /// Only the relation is copied verbatim into the public Sample. The stored
 /// receipt and four proof documents have their own issuance bounds.
 pub fn installed_sample_journal_read_bytes(

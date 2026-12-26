@@ -199,14 +199,20 @@ fn saved_sample_view(
   }
   let mut offset = prefix
   let proof = (name : String, size : Int32) => {
+    guard @local.installed_sample_proof_limits(
+        name,
+        start.original.namespace_id,
+      )
+      is Some((bound, nodes, depth)) &&
+      size.to_int64() <= bound else {
+      return None
+    }
     let wire = @utf8.decode(body[offset:offset + size]) catch {
       _ => return None
     }
     offset += size
-    let nodes = Int32::min(limits.1, size)
-    guard fund_native_saved_model_leaf(reads, wire, size, nodes, limits.2)
-      is Ok(_) &&
-      @publication.admit_run_evidence_value(name, wire, size, nodes, limits.2)
+    guard fund_native_saved_model_leaf(reads, wire, size, nodes, depth) is Ok(_) &&
+      @publication.admit_run_evidence_value(name, wire, size, nodes, depth)
       is Ok(_) else {
       return None
     }

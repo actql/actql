@@ -847,6 +847,8 @@ for (const [name, installation] of debugAccountInstallations) {
         const paused = await inspectLivePause(run, revision + 2, Date.now() + 15000);
         assert.equal(paused.run_state.stop_reason, 'step');
         const plan = (await run.plan()).plan_view;
+        assert.deepEqual((await run.explain()).run_ref, run.ref);
+        assert.deepEqual((await run.explainContext()).run_ref, run.ref);
         const [first, next] = plan.logical_map.steps;
         assert.equal(entry.run_state.boundary?.step_id, first.step_id);
         assert.equal(paused.run_state.boundary?.step_id, next.step_id);
@@ -863,6 +865,9 @@ for (const [name, installation] of debugAccountInstallations) {
         assert.deepEqual(await run.sample(output, {maxWireBytes}), sample);
         assert.deepEqual(await run.sample(output, {maxWireBytes: maxWireBytes - 1}),
           {state: 'unavailable', reason: 'capacity'});
+        for (const limit of [{maxNodes: 5}, {maxDepth: 2}]) {
+          assert.deepEqual(await run.sample(output, limit), {state: 'unavailable', reason: 'capacity'});
+        }
         assert.deepEqual(await run.lookupControlOperation(step.receipt.operation_ref), step);
         revision = paused.run_state.control_revision;
       }
@@ -950,46 +955,75 @@ test('an interrupted Debug entry commits its receipt, physical claim and Sample 
   t.after(() => rm(root, {recursive: true, force: true}));
   await adoptDebugHost(directory, false, true);
   const options = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}} as const;
-  const client = await connect(options);
-  const {ref, revision} = await (async () => {
-    try {
-      const run = await client.start(debugProgram, {executionProfile: 'debug'});
-      const entry = await inspectLivePause(run, 1, Date.now() + 15000);
-      assert.equal(entry.run_state.stop_reason, 'entry');
-      return {ref: run.ref, revision: entry.run_state.control_revision};
-    } finally {await client.close();}
-  })();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const issuer = await connect(options);
+  const submissionRef = issuer.newSubmission({nonce: 'interrupted-debug-acceptance'});
+  await issuer.close();
+  const submission = {executionProfile: 'debug', submissionRef} as const;
   const interrupt = `
     import {DatabaseSync, StatementSync} from 'node:sqlite';
     const {connect} = await import(process.argv[1]);
-    const {options, ref, revision, after} = JSON.parse(process.argv[2]);
+    const {options, ref, revision, after, debugProgram, submission} = JSON.parse(process.argv[2]);
     const client = await connect(options);
-    const run = await client.attach(ref);
-    const command = await run.prepareResume({operationId: 'interrupted-step',
-      expectedRevision: revision, until: 'step'});
+    const namespace = submission ? 'client_runs' : 'client_run_control_receipts';
     const write = StatementSync.prototype.run, execute = DatabaseSync.prototype.exec;
-    let receipt = false;
+    let inserted = false;
     StatementSync.prototype.run = function(...args) {
       const result = Reflect.apply(write, this, args);
       const values = typeof args[0] === 'object' ? Object.values(args[0]) : args;
-      if (values[0] === 'client_run_control_receipts' && /INSERT/iu.test(this.sourceSQL)) receipt = true;
+      if (values[0] === namespace && /INSERT/iu.test(this.sourceSQL)) inserted = true;
       return result;
     };
     DatabaseSync.prototype.exec = function(sql) {
-      if (receipt && /^COMMIT\\s*;?$/iu.test(sql.trim())) {
+      if (inserted && /^COMMIT\\s*;?$/iu.test(sql.trim())) {
         if (after) execute.call(this, sql);
-        process.exit(after ? 82 : 81);
+        process.exit(submission ? 80 : after ? 82 : 81);
       }
       return execute.call(this, sql);
     };
-    await run.resume(command);
-    throw new Error('missed original receipt Write');
+    if (submission) {
+      await client.start(debugProgram, submission);
+    } else {
+      const run = await client.attach(ref);
+      const command = await run.prepareResume({operationId: 'interrupted-step',
+        expectedRevision: revision, until: 'step'});
+      await run.resume(command);
+    }
+    throw new Error('missed original Write to ' + namespace);
   `;
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const interruptWrite = (input: object) => spawnSync(process.execPath, ['--input-type=module', '--eval', interrupt,
+    new URL('../../packages/node/index.mjs', import.meta.url).href,
+    JSON.stringify({options, ...input})], {encoding: 'utf8', timeout: 45000});
+  const interrupted = interruptWrite({debugProgram, submission, after: true});
+  assert.equal(interrupted.status, 80, interrupted.error?.message ?? interrupted.stderr);
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  const original = (() => {
+    try {
+      const rows = journal.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").all();
+      assert.equal(rows.length, 1);
+      const body = JSON.parse(String(rows[0].wire));
+      assert.equal(body.dispatch_reserved, false);
+      assert.equal(body.physical_start_claimed, false);
+      assert.equal(Object.hasOwn(body, 'debug_park'), false);
+      return JSON.parse(body.run_definition).run_definition_cid;
+    } finally {journal.close();}
+  })();
+  const client = await connect(options);
+  const {ref, revision} = await (async () => {
+    try {
+      const run = await client.start(debugProgram, submission);
+      assert.equal(run.ref.runDefinitionCid, original);
+      const entry = await inspectLivePause(run, 1, Date.now() + 15000);
+      assert.equal(entry.run_state.stop_reason, 'entry');
+      const duplicate = await client.start(debugProgram, submission);
+      assert.deepEqual(duplicate.ref, run.ref);
+      assert.deepEqual((await duplicate.inspect()).run_state, entry.run_state);
+      assert.equal(debugSampleStarts(directory, run.ref), 0);
+      return {ref: run.ref, revision: entry.run_state.control_revision};
+    } finally {await client.close();}
+  })();
   for (const after of [false, true]) {
-    const child = spawnSync(process.execPath, ['--input-type=module', '--eval', interrupt,
-      new URL('../../packages/node/index.mjs', import.meta.url).href,
-      JSON.stringify({options, ref, revision, after})], {encoding: 'utf8', timeout: 45000});
+    const child = interruptWrite({ref, revision, after});
     assert.equal(child.status, after ? 82 : 81, child.error?.message ?? child.stderr);
     const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
     try {
