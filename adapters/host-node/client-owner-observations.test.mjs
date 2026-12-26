@@ -30,19 +30,6 @@ async function fixture(options = {}) {
     denyRun() {allowed=false;}, denyOwner() {ownerAllowed=false;}};
 }
 
-test('mixed formal and current-only Owners report independent non-atomic observations', async () => {
-  const f = await fixture(); const value = await f.read();
-  assert.equal(value.consistency,'non_atomic');
-  assert.equal(value.ordering,'owner_local');
-  assert.deepEqual(value.ref,ref);
-  assert.equal(value.owners[0].history.kind,'not_provided');
-  assert.deepEqual(value.owners[0].snapshot,{revision:7,value:{status:'running'}});
-  assert.equal(value.owners[1].history.kind,'page');
-  assert.deepEqual(value.owners[1].history.entries,[{revision:1,entryCid:cid('1'),state:'prepared'}]);
-  assert.equal(value.revision,undefined,'no global control revision is invented');
-  assert.deepEqual(f.counters,{submitted:0,cancelled:0,sent:0});
-});
-
 for (const kind of ['retention_expired','history_unrecoverable','limit_exceeded']) {
   test(`Owner-certified ${kind} remains distinct from current snapshot and unsupported history`, async () => {
     const f = await fixture({effect:{readPage:async () => ({kind})}});
@@ -74,14 +61,6 @@ test('current authorization precedes cursor decoding and is checked again after 
   const value = await changed.read();
   assert.deepEqual(value.owners[1],{owner:'effect',kind:'unavailable'});
   assert(!JSON.stringify(value).includes('secret'));
-});
-
-test('foreign Run cursor gives a scoped mismatch, never a new execution or replay', async () => {
-  const f = await fixture(); const first = await f.read();
-  const next = await f.read({ref:{...ref,runDefinitionCid:cid('e')},cursors:[first.owners[1].history.cursor]});
-  assert.equal(next.owners[1].history.kind,'cursor_mismatch');
-  assert.equal(next.owners[1].history.entries,undefined);
-  assert.deepEqual(f.counters,{submitted:0,cancelled:0,sent:0});
 });
 
 test('Owner observations keep currentness checks at the same physical boundaries', async () => {

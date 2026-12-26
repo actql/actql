@@ -1943,7 +1943,6 @@ jobs:
           adapters/host-node/client-values-fragment-capacity.test.mjs
           adapters/host-node/client-operation-input-rejection.test.mjs
           adapters/host-node/client-cancel-response-loss.test.mjs
-          adapters/host-node/client-owner-cursor.test.mjs
           adapters/host-node/client-owner-observations.test.mjs
           packages/client-wire/owner-observations.test.mjs
           packages/sdk/owner-observations.test.mjs

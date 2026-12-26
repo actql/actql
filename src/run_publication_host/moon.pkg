@@ -86,3 +86,7 @@ import {
   "actql/actql/client_local_host" @local_query_time,
   "actql/actql/model_execution" @model,
 } for "wbtest"
+
+options(
+  targets: { "client_saved_owner_cursor_js_wbtest.mbt": [ "js" ] },
+)
