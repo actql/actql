@@ -23595,7 +23595,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "an exhausted analysis budget is undetermined, not invalid or failed"
           }
         ]
@@ -23799,7 +23799,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "JSON parser location survives parameters failure"
           }
         ]
@@ -23824,7 +23824,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "typed Requirement frontiers retain context and ignore presentation order"
           }
         ]
@@ -23944,11 +23944,11 @@
         "family": "limit",
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking."
           },
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "Missing admitted numeric profile stays undetermined until ordinary rechecking in a supplied checking context."
           }
         ],
@@ -24058,7 +24058,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "expression type facts retain protected-source equivalence"
           }
         ]
@@ -24113,7 +24113,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "Graph components expose typed argument violations"
           }
         ]
@@ -24128,7 +24128,7 @@
         "family": "requirement",
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking."
           }
         ],
@@ -24177,7 +24177,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "unsupported function lowering remains an implementation limit"
           }
         ]
@@ -24192,7 +24192,7 @@
         "family": "requirement",
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "SUM and AVG require the installed pinned numeric profile; COUNT does not. Selecting the profile triggers ordinary whole-input rechecking."
           }
         ],
@@ -24311,7 +24311,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "operation parameter violations explain owned domains and input origins"
           }
         ]
@@ -24339,7 +24339,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check-text-boundary.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check-text-boundary.test.mjs",
             "scenario": "Take defaults and overrides retain separate binding conditions"
           }
         ]
@@ -24367,7 +24367,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "invalid declarations retain only their owned submitted locations"
           }
         ]
@@ -24395,7 +24395,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "default type violations retain declaration input and the owned leaf type"
           }
         ]
@@ -24422,7 +24422,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "undeclared references keep authored semantic locations"
           }
         ]
@@ -24450,7 +24450,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "complete Programs reject unused Parameter declarations"
           }
         ]
@@ -24478,7 +24478,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "missing parameter Requirements expose admitted recursive declaration conditions"
           }
         ]
@@ -24505,7 +24505,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "unused Parameter explanations retain original custody without exposing values"
           }
         ]
@@ -24590,7 +24590,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "a complete empty namespace discloses only an authorized original alias absence"
           }
         ]
@@ -24659,7 +24659,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "non-Boolean predicates retain the common checker's requirement"
           }
         ]
@@ -24687,7 +24687,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "check explains owned invalid frame bounds"
           }
         ]
@@ -24714,7 +24714,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "unresolved column expressions retain authored source positions"
           }
         ]
@@ -24822,7 +24822,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "typed lexical explanations retain the submitted token position"
           }
         ]
@@ -24971,7 +24971,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "supplied constraint locations retain the binder path without private values"
           }
         ]
@@ -24998,7 +24998,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "supplied constraint locations retain the binder path without private values"
           }
         ]
@@ -25025,7 +25025,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "nested supplied type facts follow the submitted contract and path"
           }
         ]
@@ -25125,7 +25125,7 @@
         },
         "examples": [
           {
-            "file": "adapters/host-node/client-check.test.mjs",
+            "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
             "scenario": "absent and denied sources give the same public outcome"
           }
         ]

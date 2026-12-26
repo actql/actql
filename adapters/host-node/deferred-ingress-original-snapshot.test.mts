@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createNodeInProcessClientHost, type HostInstallation} from './in-process-client.mjs';
+import {createNodeInProcessClientHost, type HostInstallation} from './in-process-client.fixture.mjs';
 import {submissionEpoch,originalSubmission,readySubmissionAttempt} from '../../packages/sdk/submission-fixture.mjs';
 type TextInput = Readonly<{text: string}>;
 

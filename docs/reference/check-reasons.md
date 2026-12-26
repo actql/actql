@@ -255,7 +255,7 @@ Only the original Common template and its exact operation obligation may emit th
 
 Default: A parameter must satisfy its operation-specific binding condition. Supply a value within the stated safe-integer range and check the complete bound input again.
 
-Independent acceptance: [Take defaults and overrides retain separate binding conditions](../../adapters/host-node/client-check-text-boundary.test.mjs).
+Independent acceptance: [Take defaults and overrides retain separate binding conditions (archived)](https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check-text-boundary.test.mjs).
 
 ## parameter_declarations_invalid
 

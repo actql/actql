@@ -1,14 +1,13 @@
-// Installed Local Client Host ingress. It shares public validation and Host
-// services with HTTP ingress while keeping control and Result rows in process.
+// Synthetic Local ingress for the remaining delivery and wire fault tests.
+// The adopted Host uses the shared MoonBit ingress.
 import {ClientError} from '../../packages/sdk/index.mjs';
-import {projectClientCheckUnavailable} from './client-check.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import {clientPublicHttpError, clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, admitAttachedRun,
   prepareClientHostRequest, validClientProfile, validDeliveryAttemptLookup, validCancellationAttempt, validCancellationLookup,
   validRequestCancellation, validRequestLookup, validResolveResults,
   validResourceInspection, validResourceListing, validResourcePeek,
-  validResultDescription, validCheckOutcome, validOwnerObservations,
+  validResultDescription, validOwnerObservations,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
 import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
@@ -54,7 +53,6 @@ export type ResourceDiscoveryRequest = {
 export type ResourceDiscoveryVisibility = (connection: string, resource: string) => boolean;
 export type ResourceDiscoveryHandler = (request: ResourceDiscoveryRequest,
   visible?: ResourceDiscoveryVisibility) => unknown;
-type CheckHandler = Handler<'check'> & NonNullable<Parameters<typeof projectClientCheckUnavailable>[0]>;
 type ExplanationConsumer = (view: unknown) => unknown;
 type ReplyConsumer = (view: unknown, assertCurrent: () => void) => unknown;
 type HandlerPorts = Readonly<{
@@ -76,7 +74,6 @@ type HandlerPorts = Readonly<{
   checkpointReview?: Handler<'checkpoint-review'>;
   resolve?: Handler<'resolve'>;
   discovery?: ResourceDiscoveryHandler;
-  check?: CheckHandler;
   plan?: (request: HostBody<'plan'>, consume: ReplyConsumer) => unknown;
   inspectRun?: (request: HostBody<'inspect-run'>, consume: ExplanationConsumer) => unknown;
   runPlan?: Handler<'run-plan'>;
@@ -260,7 +257,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
     const {negotiate, submitIntent, submitNamedIntent, lookupSubmission,
       attach, lookupRequest, stateService, describeResult, deliverResult, observeRun, observeOwners,
       wait, deliveryAttempt, cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview,
-      resolve, discovery, check, plan, staticEffectExplanation, inspectRun, runPlan,
+      resolve, discovery, plan, staticEffectExplanation, inspectRun, runPlan,
       runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes,
       captureResultObservation, captureResultOperation} = installation;
     const admittedBody = body as RoutedBody;
@@ -410,12 +407,6 @@ export function createNodeInProcessClientHost(options: HostInstallation,
         }
         return cancelled;
       }
-      // The same Host check owner and outcome validation as HTTP ingress.
-      if (operation === 'check') {
-        const outcome = await invoke(check);
-        if (!validCheckOutcome(outcome)) fail('InvalidClientHostCheckOutcome');
-        return outcome;
-      }
       // Discovery shares the HTTP ingress's handlers and reply validation.
       if (operation === 'resources' || operation === 'resource-inspect' ||
           operation === 'resource-peek') {
@@ -496,7 +487,7 @@ function bindOperationRequest<Body>(installation: HostInstallation, tracksSource
 }
 
 async function withOperationPrincipal<Result>(
-    {authenticate, authorizeConnection, workspaceForPrincipal, observe, check}: HostInstallation,
+    {authenticate, authorizeConnection, workspaceForPrincipal, observe}: HostInstallation,
     operation: ClientHostOperation, {connection, body}: PreparedBody,
     perform: (principalId: string) => Result) {
   let principalId;
@@ -522,6 +513,5 @@ async function withOperationPrincipal<Result>(
     authorized = false;
   }
   if (authorized === true) return perform(principalId);
-  if (operation === 'check') return projectClientCheckUnavailable(check);
   fail('ClientConnectionDenied');
 }

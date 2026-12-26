@@ -236,7 +236,6 @@
   "adapters/host-common/http-exchange.test.mts": 4,
   "adapters/host-common/managed-failure.test.mts": 3,
   "adapters/host-node/adopted-host-fenced-close.test.mts": 5,
-  "adapters/host-node/client-check-text-boundary.test.mjs": 1,
   "adapters/host-node/client-combined-control-public.test.mts": 12,
   "adapters/host-node/client-mock-source-occurrences.test.mjs": 18,
   "adapters/host-node/client-program-bridge.test.mjs": 1,

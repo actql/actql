@@ -27,7 +27,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "an exhausted analysis budget is undetermined, not invalid or failed"
       }
     ]
@@ -231,7 +231,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "JSON parser location survives parameters failure"
       }
     ]
@@ -256,7 +256,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "typed Requirement frontiers retain context and ignore presentation order"
       }
     ]
@@ -376,11 +376,11 @@ const entries = freeze({
     "family": "limit",
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking."
       },
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "Missing admitted numeric profile stays undetermined until ordinary rechecking in a supplied checking context."
       }
     ],
@@ -490,7 +490,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "expression type facts retain protected-source equivalence"
       }
     ]
@@ -545,7 +545,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "Graph components expose typed argument violations"
       }
     ]
@@ -560,7 +560,7 @@ const entries = freeze({
     "family": "requirement",
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "Missing public Host capacity selection stays undetermined; supplying a new admitted environment triggers ordinary rechecking."
       }
     ],
@@ -609,7 +609,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "unsupported function lowering remains an implementation limit"
       }
     ]
@@ -624,7 +624,7 @@ const entries = freeze({
     "family": "requirement",
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "SUM and AVG require the installed pinned numeric profile; COUNT does not. Selecting the profile triggers ordinary whole-input rechecking."
       }
     ],
@@ -743,7 +743,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "operation parameter violations explain owned domains and input origins"
       }
     ]
@@ -771,7 +771,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "adapters/host-node/client-check-text-boundary.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check-text-boundary.test.mjs",
         "scenario": "Take defaults and overrides retain separate binding conditions"
       }
     ]
@@ -799,7 +799,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "invalid declarations retain only their owned submitted locations"
       }
     ]
@@ -827,7 +827,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "default type violations retain declaration input and the owned leaf type"
       }
     ]
@@ -854,7 +854,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "undeclared references keep authored semantic locations"
       }
     ]
@@ -882,7 +882,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "complete Programs reject unused Parameter declarations"
       }
     ]
@@ -910,7 +910,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "missing parameter Requirements expose admitted recursive declaration conditions"
       }
     ]
@@ -937,7 +937,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "unused Parameter explanations retain original custody without exposing values"
       }
     ]
@@ -1022,7 +1022,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "a complete empty namespace discloses only an authorized original alias absence"
       }
     ]
@@ -1091,7 +1091,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "non-Boolean predicates retain the common checker's requirement"
       }
     ]
@@ -1119,7 +1119,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "check explains owned invalid frame bounds"
       }
     ]
@@ -1146,7 +1146,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "unresolved column expressions retain authored source positions"
       }
     ]
@@ -1254,7 +1254,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "typed lexical explanations retain the submitted token position"
       }
     ]
@@ -1403,7 +1403,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "supplied constraint locations retain the binder path without private values"
       }
     ]
@@ -1430,7 +1430,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "supplied constraint locations retain the binder path without private values"
       }
     ]
@@ -1457,7 +1457,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "nested supplied type facts follow the submitted contract and path"
       }
     ]
@@ -1557,7 +1557,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "https://github.com/actql/actql/blob/841d56ea9148bb436d2e8a481ebb884f29fbdcc2/adapters/host-node/client-check.test.mjs",
+        "file": "git:841d56ea9148bb436d2e8a481ebb884f29fbdcc2:adapters/host-node/client-check.test.mjs",
         "scenario": "absent and denied sources give the same public outcome"
       }
     ]

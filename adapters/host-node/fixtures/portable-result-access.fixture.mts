@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {deliverAuthorizedResult, describeAuthorizedResult, inspectAuthorizedDeliveryAttempt,
   installResultAccessAuthority, installResultAccessService} from '../../host-common/result-access.mjs';
-import type {Handler} from '../in-process-client.mjs';
+import type {Handler} from '../in-process-client.fixture.mjs';
 import type {NodeResultDelivery} from '../in-process-result.mjs';
 
 export {deliverAuthorizedResult, installResultAccessAuthority};

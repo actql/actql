@@ -12,7 +12,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect, ClientError, explainReadFailure, formatReadFailure, explainDeliveryAttempt} from '../../packages/sdk/index.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
+import {createNodeInProcessClientHost} from './in-process-client.fixture.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import * as resultAccess from '../host-common/result-access.mjs';
 import {createResultDeliveryFixture} from '../../scripts/fixtures/result-delivery-acceptance.mjs';

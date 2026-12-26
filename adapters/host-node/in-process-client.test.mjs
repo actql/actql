@@ -12,7 +12,7 @@ import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {setImmediate} from 'node:timers/promises';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
+import {createNodeInProcessClientHost} from './in-process-client.fixture.mjs';
 import {authorizedLocalResultFrames} from './in-process-result.mjs';
 import * as resultAccess from '../host-common/result-access.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
