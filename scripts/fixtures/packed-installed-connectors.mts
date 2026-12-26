@@ -9,6 +9,8 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
+import {canonicalJson} from '@actql/sdk/host-port';
+import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
 import type {AdoptedGitHubInventory, GitHubInventoryAdoption} from './native-github-inventory-adoption.mjs';
 
 const duckdbLoads: string[] = [];
@@ -20,51 +22,21 @@ const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host'
 const {connect} = await import('@actql/node');
 
 const root = fileURLToPath(new URL('./node_modules/@actql/local-node/', import.meta.url));
-const {installedConnectors} = await import(pathToFileURL(join(root,
-  'adapters/connectors-builtin/installations.generated.mjs')).href);
-const {loadInstalledConnectorModule, loadInstalledEffectModule, providerBundleUrl} = await import(pathToFileURL(join(root,
-  'adapters/host-node/installed-connectors.mjs')).href) as
-  typeof import('../../adapters/host-node/installed-connectors.mjs');
-const sourceRoles = JSON.parse(process.argv[3]!) as Record<string, 'publication' | 'runtime'>;
-const installedSourceRoles = [];
+const inventory = JSON.parse(process.argv[3]!) as readonly {name: string; file: string}[];
 const providers = [];
-for (const entry of installedConnectors) {
-  const url = providerBundleUrl(entry);
-  if (entry.providerBundle === undefined) {
-    assert.equal(url, undefined, entry.name);
-  } else {
-    assert.ok(url!.href.startsWith(pathToFileURL(root).href));
-    const runtime = await import(url!.href);
-    assert.ok(Object.keys(runtime).length > 0, entry.name);
-  }
-  if (entry.source) {
-    const profile = entry.source.profileVersion;
-    const role = sourceRoles[profile];
-    assert.ok(role === 'publication' || role === 'runtime', profile);
-    installedSourceRoles.push(profile);
-    if (role === 'publication') {
-      const publication = await loadInstalledConnectorModule(entry, 'publication');
-      assert.equal(typeof publication.publish, 'function', entry.name);
-    } else {
-      await loadInstalledConnectorModule(entry);
-    }
-  }
-  if (entry.effect) await loadInstalledEffectModule(entry, 'publication');
-  providers.push(entry.name);
+for (const {name, file} of inventory) {
+  const runtime = await import(pathToFileURL(join(root, '_build/js/release/build', file)).href);
+  assert.ok(Object.keys(runtime).length > 0, name);
+  providers.push(name);
 }
-assert.deepEqual(installedSourceRoles.toSorted(), Object.keys(sourceRoles).toSorted());
 assert.ok(providers.includes('github'));
+await assert.rejects(stat(join(root, 'adapters/connectors-builtin/installations.generated.mjs')), {code: 'ENOENT'});
 const runtimeEntry = '@actql/local-node/runtime';
 const moon = await import(runtimeEntry);
-const {canonicalJson} = await import(pathToFileURL(join(root,
-  'adapters/host-node/local-account-config.mjs')).href);
 const {checked} = await import(pathToFileURL(join(root,
   'adapters/host-common/runtime-result.mjs')).href);
-const {rowSourceCheckEnvironment} = await import(pathToFileURL(join(root,
-  'adapters/host-node/installed-row-source-environment.mjs')).href) as
-  typeof import('../../adapters/host-node/installed-row-source-environment.mjs');
-const github = installedConnectors.find((entry: {name: string}) => entry.name === 'github');
-const githubCodec = await import(providerBundleUrl(github)!.href);
+const githubCodec = await import(pathToFileURL(join(root, '_build/js/release/build',
+  inventory.find(entry => entry.name === 'github')!.file)).href);
 const {views} = JSON.parse(githubCodec.installedHttpSourcePublicationDefinition()) as {views: string};
 await readFile(join(root, 'src/connectors/github/writes.json'), 'utf8');
 // The normal common owner issues the Catalog identity of these authored
@@ -73,7 +45,7 @@ const declaration = checked(moon.clientProgramRowSourceRestoreRelationDeclaratio
   'gh-fixture', 'github', 'github/0.1', views, undefined));
 const declared = JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration));
 const baseEnvironment = await readFile(join(root, 'spec/local-check-environment.json'), 'utf8');
-const environment = rowSourceCheckEnvironment(baseEnvironment.trimEnd(), declared).wire;
+const environment = declaredSourceFixtureEnvironment(baseEnvironment.trimEnd(), declared).wire;
 const directory = join(process.cwd(), 'installed-fixture');
 await mkdir(directory, {mode: 0o700});
 const keys = generateKeyPairSync('ed25519');

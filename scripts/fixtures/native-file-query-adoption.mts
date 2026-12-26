@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {hostResultStorePolicy} from '../../adapters/host-node/host-result-service-recipe.cjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {residentSourceFixturePermission as permission,
   writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
-import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeSourceResultStore} from './native-local-adoption.mjs';
 import {compositeVectorFacts, compositeVectorRows, compositeVectorSchema} from './composite-vector-source-input.mjs';
 import {sourceRankingFacts, sourceRankingRows, sourceRankingSchema} from './source-ranking-public-input.mjs';
 import {vectorScalarSourceRows, vectorScalarSourceSchema} from './vector-scalar-source-input.mjs';
@@ -144,8 +143,8 @@ export async function adoptNativeFileQuery({directory, configuredHttps, sourceRe
   account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
     left.entry_id.localeCompare(right.entry_id));
   // The legacy cohort used the ordinary Store for all its Runs.
-  run.native.run.store_capacity_bytes = hostResultStorePolicy.capacityBytes;
-  run.native.run.store_objects = hostResultStorePolicy.maxObjects;
+  run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
+  run.native.run.store_objects = nativeSourceResultStore.maxObjects;
   const {data_policy_cids: _, ...resultRead} = readInstallation.native.result_read;
   readInstallation.native.result_read = {...resultRead, accepted_run_policy: true,
     result_names: ['answer', 'main']};

@@ -106,6 +106,9 @@ function nodeRole(value: unknown, role: string, path: string) {
 }
 
 function effectRole(value: unknown, path: string) {
+  if (record(value) && hasOnly(value, ['profileVersion']) && typeof value.profileVersion === 'string') {
+    return undefined;
+  }
   if (record(value) && Object.hasOwn(value, 'moonbit')) {
     if (!hasOnly(value, ['moonbit']) || !record(value.moonbit) ||
         !hasOnly(value.moonbit, ['profileVersion', 'publication'])) {
@@ -174,6 +177,9 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
       // through the package inventory. The MoonBit registry owns ordinary reads.
       if (source?.effectCapture !== undefined) commonSourceProfile = undefined;
     }
+  } else if (record(acquisition) && hasOnly(acquisition, ['profileVersion']) &&
+      typeof acquisition.profileVersion === 'string') {
+    commonSourceProfile = acquisition.profileVersion;
   } else {
     source = nodeRole(acquisition, 'source', path);
   }
@@ -193,15 +199,19 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
     }
   }
   const effect = effectRole(effectDeclaration, path);
+  const commonEffectProfile = result.httpEffectProfileVersion ??
+    (record(effectDeclaration) && typeof effectDeclaration.profileVersion === 'string'
+      ? effectDeclaration.profileVersion : undefined);
   const installation = value.installation;
   if (result.moonHttpSource !== undefined && (!record(installation) ||
       (installation.registration !== undefined && installation.registration !== id) ||
       (installation.revision !== undefined && installation.revision !== `${id}/0.1`))) {
     throw new Error(`Shared Source registration is derived from the Connector id: ${path}`);
   }
-  if (installation !== undefined || source !== undefined || effect !== undefined || commonSourceProfile !== undefined) {
+  if (installation !== undefined || source !== undefined || effect !== undefined || commonSourceProfile !== undefined ||
+      commonEffectProfile !== undefined) {
     if (!record(installation) || Object.hasOwn(installation, 'source') || Object.hasOwn(installation, 'effect') ||
-        Object.hasOwn(installation, 'commonSourceProfile')) {
+        Object.hasOwn(installation, 'commonSourceProfile') || Object.hasOwn(installation, 'commonEffectProfile')) {
       throw new Error(`Invalid Host bundle manifest (keys): ${path}`);
     }
     result.host = {installation: {
@@ -211,6 +221,7 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
       }),
       ...(source === undefined ? {} : {source}),
       ...(commonSourceProfile === undefined ? {} : {commonSourceProfile}),
+      ...(commonEffectProfile === undefined ? {} : {commonEffectProfile}),
       ...(effect === undefined ? {} : {effect}),
     }};
   }

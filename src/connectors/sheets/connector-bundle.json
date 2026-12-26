@@ -26,26 +26,9 @@
       },
       "keylessResource": "rows",
       "selectedFiles": "sheets_source_selected_files"
-    },
-    "node": {
-      "module": "adapters/connectors/sheets/host/installed-sheets.mjs",
-      "exports": {
-        "check": "checkInstalledSheetsSourceProfile",
-        "identityParts": "installedSheetsSourceIdentityParts",
-        "publish": "publishInstalledSheetsSource"
-      }
     }
   },
   "effect": {
-    "node": {
-      "profileVersion": "actql-installed-sheets-effect/0.1",
-      "module": "adapters/connectors/sheets/host/installed-sheets.mjs",
-      "exports": {
-        "check": "checkInstalledSheetsEffectProfile",
-        "identityParts": "installedSheetsEffectIdentityParts",
-        "publish": "publishInstalledSheetsEffect",
-        "load": "loadInstalledSheetsEffect"
-      }
-    }
+    "profileVersion": "actql-installed-sheets-effect/0.1"
   }
 }

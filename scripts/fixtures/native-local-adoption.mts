@@ -6,6 +6,11 @@ import {fileURLToPath} from 'node:url';
 import {macOSProductVersion} from '../../packages/native-cli/bin/actql.mjs';
 import {installedLocalRuntimeEnvironment} from '../../packages/native-cli/lib/local-runtime.mjs';
 
+export const nativeSourceResultStore = Object.freeze({
+  capacityBytes: 512 * 1024 * 1024,
+  maxObjects: 10_000,
+});
+
 const checkoutRuntime = fileURLToPath(new URL('../../packages/local-node/_build/local-runtime', import.meta.url));
 
 export async function nativeLocalAdoptionRuntimeForTest(runtime = checkoutRuntime) {

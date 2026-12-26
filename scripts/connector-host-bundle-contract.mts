@@ -15,12 +15,13 @@ type SectionInput = {profileVersion?: unknown; module?: unknown; exports?: unkno
   compiled?: unknown; effectCapture?: unknown};
 type ManifestInput = {installation?: {registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; source?: SectionInput | null;
-  effect?: SectionInput | null; commonSourceProfile?: unknown; engineModule?: unknown; assets?: unknown} | null};
+  effect?: SectionInput | null; commonSourceProfile?: unknown; commonEffectProfile?: unknown; engineModule?: unknown; assets?: unknown} | null};
 export type HostSection = {profileVersion: string; module: string; exports: Record<string, string>;
   modulePath?: string; identityProfile?: IdentityProfile; compiled?: true; effectCapture?: EffectCapture};
 export type HostEntry = {name: string; registration: string; revision: string; providerBundle?: string;
   responseHeaders: string[]; assets: string[]; root?: string; source?: HostSection; effect?: HostSection;
   commonSourceProfile?: string;
+  commonEffectProfile?: string;
   engine?: {module: string; modulePath?: string};
   assetSources?: {path: string; sourcePath: string}[]};
 type HostOptions = {manifest?: unknown; resolveProviderPackage?: (path: string) => string;
@@ -34,7 +35,7 @@ type HostOptions = {manifest?: unknown; resolveProviderPackage?: (path: string) 
 // installed profile's version; it never branches on a provider name.
 const hostBundleKeys = ['installation'];
 const installationKeys = ['registration', 'responseHeaders', 'revision'];
-const optionalInstallationKeys = ['assets', 'commonSourceProfile', 'effect', 'engineModule', 'providerBundle', 'source'];
+const optionalInstallationKeys = ['assets', 'commonEffectProfile', 'commonSourceProfile', 'effect', 'engineModule', 'providerBundle', 'source'];
 const sourceKeys = ['exports', 'module', 'profileVersion'];
 const sourceExports = ['check', 'identityParts', 'load', 'publish'];
 const requiredSourceExports = ['check', 'identityParts', 'load'];
@@ -83,13 +84,19 @@ export function checkHostBundle(root: string, name: string, path: string, option
       declaredKeys.some(key => !installationKeys.includes(key) && !optionalInstallationKeys.includes(key))) {
     throw invalid('keys');
   }
-  const {registration, revision, providerBundle, responseHeaders, source, effect, commonSourceProfile, engineModule, assets = []} = manifest!.installation!;
-  if (source === undefined && effect === undefined && commonSourceProfile === undefined &&
+  const {registration, revision, providerBundle, responseHeaders, source, effect, commonSourceProfile, commonEffectProfile, engineModule, assets = []} = manifest!.installation!;
+  if (source === undefined && effect === undefined && commonSourceProfile === undefined && commonEffectProfile === undefined &&
       engineModule === undefined) throw invalid('Host roles');
   if (commonSourceProfile !== undefined &&
       (typeof commonSourceProfile !== 'string' ||
         !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(commonSourceProfile))) {
     throw invalid('shared source profileVersion');
+  }
+  if (commonEffectProfile !== undefined &&
+      (typeof commonEffectProfile !== 'string' ||
+        !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(commonEffectProfile) ||
+        effect !== undefined || commonEffectProfile === commonSourceProfile)) {
+    throw invalid('shared Effect profileVersion');
   }
   if (registration !== name || !/^[a-z][a-z0-9_]*$/.test(name)) throw invalid('registration');
   if (typeof revision !== 'string' || !new RegExp(`^${name}/\\d+\\.\\d+$`).test(revision)) throw invalid('revision');
@@ -218,14 +225,17 @@ export function checkHostBundle(root: string, name: string, path: string, option
     ...(checkedSource === undefined ? {} : {source: checkedSource}),
     ...(engine === undefined ? {} : {engine}),
     ...(commonSourceProfile === undefined ? {} : {commonSourceProfile}),
+    ...(commonEffectProfile === undefined ? {} : {commonEffectProfile}),
     ...(checkedEffect === undefined ? {} : {effect: checkedEffect})};
 }
 
 export function checkHostProfiles(installations: readonly HostEntry[]) {
   const versions = installations.flatMap(entry => installedSourceProfiles(entry));
   if (new Set(versions).size !== versions.length) throw new Error('Duplicate installed source profile version');
-  const effectVersions = installations.filter(entry => entry.effect !== undefined)
-    .map(entry => entry.effect!.profileVersion);
+  const effectVersions = installations.flatMap(entry => {
+    const profile = installedEffectProfile(entry);
+    return profile === undefined ? [] : [profile];
+  });
   if (new Set(effectVersions).size !== effectVersions.length) throw new Error('Duplicate installed Effect profile version');
 }
 
@@ -233,6 +243,10 @@ export function installedSourceProfiles(entry: HostEntry): string[] {
   return [...new Set([entry.source?.profileVersion, entry.commonSourceProfile])]
     .filter((profile): profile is string => profile !== undefined)
     .sort();
+}
+
+export function installedEffectProfile(entry: HostEntry): string | undefined {
+  return entry.commonEffectProfile ?? entry.effect?.profileVersion;
 }
 
 // Resolve concrete module paths at generation time. A distribution can map

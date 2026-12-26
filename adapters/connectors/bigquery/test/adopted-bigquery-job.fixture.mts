@@ -1,3 +1,4 @@
+import {declaredSourceFixtureEnvironment, combineSourceFixtureEnvironments} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
@@ -47,13 +48,11 @@ const expected = [
 const invoke = promisify(execFile);
 
 async function environment(withPeer: boolean) {
-  const [moon, publication, runtimeResult, base]: [
+  const [moon, runtimeResult, base]: [
     typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    typeof import('../../../host-node/installed-row-source-environment.mjs'),
     typeof import('../../../host-common/runtime-result.mjs'), string,
   ] = await Promise.all([
     import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href),
     import(new URL('adapters/host-common/runtime-result.mjs', local).href),
     readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
   ]);
@@ -68,14 +67,12 @@ async function environment(withPeer: boolean) {
         resource: selected.resource, resource_kind: 'relation', schema_wire: schema,
         schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
       }]}), undefined));
-    return publication.rowSourceCheckEnvironment(base.trimEnd(),
+    return declaredSourceFixtureEnvironment(base.trimEnd(),
       JSON.parse(moon.clientProgramRowSourceDeclarationJson(original))).wire;
   };
   const original = declaration(target);
   if (!withPeer) return original;
-  const {composeInstalledCheckEnvironment}: typeof import('../../../host-node/installed-check-environment.mjs') =
-    await import(new URL('adapters/host-node/installed-check-environment.mjs', local).href);
-  return composeInstalledCheckEnvironment(moon, base.trimEnd(), original, declaration(peer));
+  return combineSourceFixtureEnvironments(base, original, declaration(peer));
 }
 
 async function adopt(t: TestContext, scenario: FixtureCase = 'success') {

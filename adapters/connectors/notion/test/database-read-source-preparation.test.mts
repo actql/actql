@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 import type {CommonCatalogBindings,NotionCatalogBindings,NotionMetadataBounds,NotionDeclarationBounds,CatalogDeclaredSource} from './catalog-bindings.fixture.mjs';
 
@@ -36,7 +36,7 @@ for(const [name,enumeration] of [['ASCII',['plain','plain','other']],['exact Uni
   test('actual database Source '+name+' enum survives installed Check Environment and SQL/AQL preparation',()=>{
     const declared=declaredSource(enumeration);
     const base=readFileSync(new URL('../../../../spec/local-check-environment.json',import.meta.url),'utf8');
-    const environment=rowSourceCheckEnvironment(base,declared);
+    const environment=declaredSourceFixtureEnvironment(base,declared);
     const check=common.clientProgramCheckEnvironment(environment.wire,environment.evidenceCid,false,false,true,false,false,false,false);
     assert.ok(check,'Common must admit the original complete database environment');
     const actual=JSON.parse(environment.wire) as {contract_registry:readonly Carrier[]},view=declared.views[0];

@@ -5,30 +5,6 @@ declare module '*/adapters/host-node/model-http/normal-http-chat.mjs' {
   export const createHttpChatProvider: typeof import('../provider-http/_internal/normal-http-chat.mjs').createHttpChatProvider;
 }
 
-declare module '*/adapters/host-node/installed-connectors.mjs' {
-  export const createInstalledConnectorTable: typeof import('../../adapters/host-node/installed-connectors.mjs').createInstalledConnectorTable;
-}
-
-declare module '*/adapters/host-node/installed-source.mjs' {
-  export const publishInstalledSource: typeof import('../../adapters/host-node/installed-source.mjs').publishInstalledSource;
-}
-
-declare module '*/adapters/host-node/installed-row-source.mjs' {
-  export const createInstalledRowSource: typeof import('../../adapters/host-node/installed-row-source.mjs').createInstalledRowSource;
-  export const rowSourceCheckEnvironment: typeof import('../../adapters/host-node/installed-row-source.mjs').rowSourceCheckEnvironment;
-  export const rowSourceMapping: typeof import('../../adapters/host-node/installed-row-source.mjs').rowSourceMapping;
-  export const installRowSourceAuthorization: typeof import('../../adapters/host-node/installed-row-source.mjs').installRowSourceAuthorization;
-  export const openRowSourceCredentialSite: typeof import('../../adapters/host-node/installed-row-source.mjs').openRowSourceCredentialSite;
-}
-
-declare module '*/adapters/host-node/installed-row-effect.mjs' {
-  export const createInstalledRowEffect: typeof import('../../adapters/host-node/installed-row-effect.mjs').createInstalledRowEffect;
-}
-
-declare module '*/adapters/host-node/installed-rest-source.mjs' {
-  export const createInstalledRestSource: typeof import('../../adapters/host-node/installed-rest-source.mjs').createInstalledRestSource;
-}
-
 declare module '*/adapters/host-node/installed-host-cleanup.mjs' {
   export const retainInstalledHostInitializationFailure: typeof import('../../adapters/host-node/installed-host-cleanup.mjs').retainInstalledHostInitializationFailure;
   export const retainInstalledRuntimeOpening: typeof import('../../adapters/host-node/installed-host-cleanup.mjs').retainInstalledRuntimeOpening;
@@ -61,10 +37,6 @@ declare module '*/adapters/host-common/compiler-binding.generated.mjs' {
   export const runtimeUnboxedReferenceOption: typeof import('../../adapters/host-common/compiler-binding.generated.mjs').runtimeUnboxedReferenceOption;
 }
 
-declare module '*/adapters/host-node/installed-effect.mjs' {
-  export const publishInstalledEffect: typeof import('../../adapters/host-node/installed-effect.mjs').publishInstalledEffect;
-}
-
 declare module '*/adapters/host-node/configured-https-host.mjs' {
   export const bindConfiguredHttpsHost: typeof import('../../adapters/host-node/configured-https-host.mjs').bindConfiguredHttpsHost;
 }
@@ -76,12 +48,6 @@ declare module '*_build/js/release/build/actql/actql/connectors_builtin_node/con
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
   export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
-  export function clientAdmitInstalledEffectRecipe(recipe: unknown, maximum: number, entryLimit: number,
-    responseLimit: number, host: Readonly<{
-      isProxy(value: unknown): boolean;
-      isAsyncFunction(value: unknown): boolean;
-      refuse(): never;
-    }>): import('../../adapters/host-node/installed-effect-recipe.mjs').InstalledEffectRecipeAdmission | undefined;
   export function clientReopenNodeRootFile<File, Observation extends {
     metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
   }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
@@ -109,9 +75,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   type Representation = Parameters<typeof import('../../adapters/store-local/managed-physical-representation.mjs').managedPhysicalRepresentation>[5];
   type SnapshotFrames = Parameters<typeof import('../../adapters/local-node/carrier-snapshot.mjs').prepareLocalRelationSnapshot>[4];
   type FailureProgress = Parameters<typeof import('../../adapters/host-common/managed-failure.mjs').beginManagedFailureProgress>[0];
-  type CheckEnvironment = Parameters<typeof import('../../adapters/host-node/installed-check-environment.mjs').composeInstalledCheckEnvironment>[0];
   type Initialization = Parameters<typeof import('../../adapters/local-node/request-preparation-adapter.mjs').openHostInitializationPreparation>[1];
-  type Account = Parameters<typeof import('../../adapters/host-node/account-construction.mjs').createAccountConstruction>[0];
 
   export const physicalManifestAdmit: Representation['physicalManifestAdmit'];
   export const strategyPrepareDurableResultRowFrames: SnapshotFrames['strategyPrepareDurableResultRowFrames'];
@@ -127,10 +91,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const strategyHostRecordManagedFailureCleanupStopped: FailureProgress['strategyHostRecordManagedFailureCleanupStopped'];
   export const strategyHostRecordManagedFailureExecutionSettled: FailureProgress['strategyHostRecordManagedFailureExecutionSettled'];
   export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
-  export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
   export function clientNodeAdmitsPhysicalHoldingNamespace(namespace: string): boolean;
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
-  export const clientEffectMappedRowMatches: Parameters<typeof import('../../adapters/host-node/installed-row-effect-commit.mjs').createInstalledMappedRequestMatch>[0]['clientEffectMappedRowMatches'];
   export function clientEffectRequestFactsAdmit(kind: string, facts: unknown): boolean;
   export const clientCompleteEffectRunPublication: import('../../adapters/host-node/effect-run-completion.mjs').NodeEffectRunPublication;
   export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
@@ -152,12 +114,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramCleanupLocalPreparationAdmission: Initialization['clientProgramCleanupLocalPreparationAdmission'];
   export const clientProgramBeginHostInitializationPreparation: Initialization['clientProgramBeginHostInitializationPreparation'];
   export const clientProgramCloseHostInitializationPreparation: Initialization['clientProgramCloseHostInitializationPreparation'];
-  export const clientProgramAccountReadControlBytes: Account['moon']['clientProgramAccountReadControlBytes'];
-  export const clientProgramCloseAccountRead: Account['moon']['clientProgramCloseAccountRead'];
-  export const clientProgramPrepareAccountReadConstruction: Account['moon']['clientProgramPrepareAccountReadConstruction'];
-  export const clientProgramCompleteAccountReadConstruction: Account['moon']['clientProgramCompleteAccountReadConstruction'];
-  export const executionAuthorizationAdmitPrepared: Account['moon']['executionAuthorizationAdmitPrepared'];
-  export function clientProgramPrepareHostAccountRead(parent: unknown): ReturnType<Account['prepareRead']>;
 
 
   type PayloadFileOperation = (loan: unknown) => string;
@@ -248,10 +204,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     max_request_bytes: number, max_request_cid_preimage_bytes: number, explicit_null: boolean): unknown;
   export function clientProgramInstalledEffectOperationStagedExtentPrepare(initial: unknown, maximum: unknown):
     unknown;
-  type GcsDeleteRecipe = Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-delete-recipe.mjs').gcsDeleteRecipe>[0]['moon'];
-  export const clientProgramInstalledTargetOnlyRecipeCapacities: GcsDeleteRecipe['clientProgramInstalledTargetOnlyRecipeCapacities'];
-  export const clientProgramInstalledEffectOperationExtentFromCapacityPrepare: GcsDeleteRecipe['clientProgramInstalledEffectOperationExtentFromCapacityPrepare'];
-  export const clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare: GcsDeleteRecipe['clientProgramInstalledEffectHostInputCaptureRecipeExtentPrepare'];
   export function clientProgramInstalledEffectManagedHostOpen(owner: unknown, bound: unknown, sources: unknown):
     unknown;
   export function clientProgramInstalledSourceRetainedConstructionCapacity(original: unknown): unknown;
@@ -358,8 +310,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export function clientProgramSourceCaptureExportBinding(value: unknown): string;
   export function clientProgramSourceCaptureExportRequirement(value: unknown): string;
   export function clientProgramSourceCaptureOriginalRead(value: unknown): unknown;
-
-  type TargetSelection = Required<import('../../adapters/host-node/update-target-original-shape.mjs').UpdateTargetRuntime>;
   type EffectRecovery = Required<Parameters<typeof import('../../adapters/host-node/effect-capture-resources.mjs').prepareEffectCaptureResources>[0]['moon']>;
   type PreparationIssue = Required<Parameters<typeof import('../../adapters/host-node/client-program-preparation.mjs').checkedRequestProgramPreparation>[0]>;
 
@@ -367,21 +317,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramPreparationBorrowReturn: EffectRecovery['clientProgramPreparationBorrowReturn'];
   export const clientProgramRequestPreparationIssueCode: PreparationIssue['clientProgramRequestPreparationIssueCode'];
   export function clientProgramEffectCompilationPlanWire(compilation: unknown): string;
-  type EffectMaterials = Required<Parameters<typeof import('../../adapters/host-node/installed-update-originals.mjs').installUpdateTargetOriginals>[0]['moon']>;
-  export const clientProgramAdmitEffectPreparedOriginal: EffectMaterials['clientProgramAdmitEffectPreparedOriginal'];
-  export const clientProgramAdmitEffectRunMaterials: EffectMaterials['clientProgramAdmitEffectRunMaterials'];
-  export const clientProgramAdmitEffectRunMaterialsWithCompilation: EffectMaterials['clientProgramAdmitEffectRunMaterialsWithCompilation'];
-  export const clientProgramEffectPreparedOriginalCompilation: EffectMaterials['clientProgramEffectPreparedOriginalCompilation'];
-  export const clientProgramEffectPreparedOriginalPrepared: EffectMaterials['clientProgramEffectPreparedOriginalPrepared'];
-  export const clientProgramEffectRunMaterialsAllowed: EffectMaterials['clientProgramEffectRunMaterialsAllowed'];
-  export const clientProgramEffectRunMaterialsCompilation: EffectMaterials['clientProgramEffectRunMaterialsCompilation'];
-  export const clientProgramEffectRunMaterialsDefinition: EffectMaterials['clientProgramEffectRunMaterialsDefinition'];
-  export const clientProgramEffectRunMaterialsPrepared: EffectMaterials['clientProgramEffectRunMaterialsPrepared'];
-  export const clientProgramEffectRunMaterialsTargetSelections: EffectMaterials['clientProgramEffectRunMaterialsTargetSelections'];
-  export const clientProgramEffectTableWriteBinding: EffectMaterials['clientProgramEffectTableWriteBinding'];
-  export const clientProgramEffectTargetInstallationsDataEqual: EffectMaterials['clientProgramEffectTargetInstallationsDataEqual'];
-  export const clientProgramIssueEffectPreparedOriginal: EffectMaterials['clientProgramIssueEffectPreparedOriginal'];
-  export const clientProgramIssuePreparedEffectRunMaterials: EffectMaterials['clientProgramIssuePreparedEffectRunMaterials'];
   export const clientProgramInstalledEffectCapturePreparedAvailable: EffectRecovery['clientProgramInstalledEffectCapturePreparedAvailable'];
   export const clientProgramPrepareInstalledEffectCaptureRecovery: EffectRecovery['clientProgramPrepareInstalledEffectCaptureRecovery'];
   export const clientProgramPrepareRequestHttpJson: EffectRecovery['clientProgramPrepareRequestHttpJson'];
@@ -392,22 +327,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramReserveInstalledEffectCaptureRecovery: EffectRecovery['clientProgramReserveInstalledEffectCaptureRecovery'];
   export const clientProgramReserveRequestHttpInput: EffectRecovery['clientProgramReserveRequestHttpInput'];
   export const clientProgramRetireInstalledEffectCaptureRecovery: EffectRecovery['clientProgramRetireInstalledEffectCaptureRecovery'];
-  export const clientProgramEffectTargetSelectionOriginal: TargetSelection['clientProgramEffectTargetSelectionOriginal'];
-  export const clientProgramEffectTargetSelectionMatchesPrepared: TargetSelection['clientProgramEffectTargetSelectionMatchesPrepared'];
-  export const clientProgramEffectTargetSelectionWire: TargetSelection['clientProgramEffectTargetSelectionWire'];
-  export const clientProgramEffectTargetSelectionCurrent: TargetSelection['clientProgramEffectTargetSelectionCurrent'];
-  export const clientProgramEffectTargetSelectionCurrentData: TargetSelection['clientProgramEffectTargetSelectionCurrentData'];
-  export const clientProgramEffectTargetSelectionMatchesRun: TargetSelection['clientProgramEffectTargetSelectionMatchesRun'];
-  export const clientProgramEffectTargetSelectionMembersCurrent: TargetSelection['clientProgramEffectTargetSelectionMembersCurrent'];
-  export const clientProgramIssueEffectTargetInstallation: TargetSelection['clientProgramIssueEffectTargetInstallation'];
-  export const clientProgramIssueEffectTargetInstallationData: TargetSelection['clientProgramIssueEffectTargetInstallationData'];
-  export const clientProgramEffectTargetOriginalDataEqual: TargetSelection['clientProgramEffectTargetOriginalDataEqual'];
-  export const clientProgramEffectTargetInstallationsShape: TargetSelection['clientProgramEffectTargetInstallationsShape'];
-  export const clientProgramEffectTargetPreparedOriginalShape: TargetSelection['clientProgramEffectTargetPreparedOriginalShape'];
-  export const clientProgramEffectTargetRunOriginalShape: TargetSelection['clientProgramEffectTargetRunOriginalShape'];
-  export const clientProgramEffectTargetRunSelectionCid: TargetSelection['clientProgramEffectTargetRunSelectionCid'];
-  export const clientProgramEffectTargetSelectionCid: TargetSelection['clientProgramEffectTargetSelectionCid'];
-  export const clientProgramEffectTargetSelectionDataCid: TargetSelection['clientProgramEffectTargetSelectionDataCid'];
 
 }
 
@@ -419,15 +338,10 @@ declare module '*_build/js/release/build/connectors/github/host_node/host_node.j
 }
 
 declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' {
-  type EffectSite = import('../../adapters/connectors/gcs/host/installed-gcs-site.mjs').GcsInstalledSiteFieldValidator;
-  type ObjectMutation = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareOwnedGcsObjectDelete>[0]['moon'];
-  type ObjectBinding = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').prepareGcsObjectBinding>[0];
-  type ObjectMetadata = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').admitGcsObjectMetadata>[0];
   type Upload = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').prepareOwnedGcsMultipartUpload>[0]['moon'];
   type UploadTarget = Required<Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').admitGcsUploadTargetObservation>[0]>;
   type Compose = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-compose-request.mjs').prepareOwnedGcsComposition>[0]['moon'];
   type ComposeBinding = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-compose-request.mjs').prepareGcsComposeBinding>[0];
-  type RawMetadata = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').projectGcsObjectMetadata>[0];
   type ReadUpload = Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-upload-request.mjs').readGcsUploadTarget>[0]['moon'];
 
   export function gcsCollectionBinding(project: string, bucket: string, prefix: string, targetRef: string,
@@ -435,7 +349,6 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export function gcsUploadBinding(collection: unknown, commandCid: string, permissions: readonly string[],
     maxBytes: number, maxNodes: number, maxDepth: number, maxEntries: number, maxContentBytes: number,
     maxBodyBytes: number, maxPathBytes: number, maxIdentityBytes: number): unknown;
-  export const gcsInstalledSiteTextFieldValid: EffectSite['gcsInstalledSiteTextFieldValid'];
   export const gcsComposeResponseProjection: Compose['gcsComposeResponseProjection'];
   export const gcsComposeResponseMatches: Compose['gcsComposeResponseMatches'];
   export const gcsComposeRecheck: Compose['gcsComposeRecheck'];
@@ -444,32 +357,8 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
   export const gcsComposePrepare: Compose['gcsComposePrepare'];
   export const gcsComposeBinding: ComposeBinding['gcsComposeBinding'];
   export const gcsComposeFailureCode: Compose['gcsComposeFailureCode'];
-  export const gcsObjectRecheck: ObjectMutation['gcsObjectRecheck'];
-  export const gcsObjectRequestChanges: ObjectMutation['gcsObjectRequestChanges'];
-  export const gcsObjectDeleteEffectTarget: ObjectMutation['gcsObjectDeleteEffectTarget'];
-  export const gcsObjectRequestBody: ObjectMutation['gcsObjectRequestBody'];
-  export const gcsObjectPatchEffectTarget: ObjectMutation['gcsObjectPatchEffectTarget'];
-  export const gcsObjectRequestProjection: ObjectMutation['gcsObjectRequestProjection'];
-  export const gcsObjectPrepareDelete: ObjectMutation['gcsObjectPrepareDelete'];
-  export const gcsObjectCheckPatchInput: ObjectMutation['gcsObjectCheckPatchInput'];
-  export const gcsObjectPrepareEffectPatch: ObjectMutation['gcsObjectPrepareEffectPatch'];
-  export const gcsObjectPreparePatch: ObjectMutation['gcsObjectPreparePatch'];
-  export const gcsObjectMutationBinding: ObjectBinding['gcsObjectMutationBinding'];
-  export const gcsObjectMetadataJson: RawMetadata['gcsObjectMetadataJson'];
-  export const gcsObjectMetadata: ObjectMetadata['gcsObjectMetadata'];
-  export const gcsObjectTargetObservation: ObjectMutation['gcsObjectTargetObservation'];
-  export const gcsObjectTargetVersionCid: Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').registeredGcsDeleteHttp>[0]['moon']['gcsObjectTargetVersionCid'];
-  export const gcsObjectRestoreDeleteRecovery: Parameters<typeof import('../../adapters/connectors/gcs/site/gcs-owned-object-request.mjs').registeredGcsDeleteHttp>[0]['moon']['gcsObjectRestoreDeleteRecovery'];
-  export const gcsDeleteConstructionCapacity: Parameters<typeof import('../../adapters/connectors/gcs/host/gcs-delete-recipe.mjs').gcsDeleteRecipe>[0]['providerMoon']['gcsDeleteConstructionCapacity'];
-  export const gcsObjectMetadataMaxBytes: ObjectMutation['gcsObjectMetadataMaxBytes'];
-  export const gcsObjectMetadataPath: ObjectMutation['gcsObjectMetadataPath'];
   export function gcsObjectMutationMappingJson(binding: unknown, declared_wire: string, connector_id: string,
     max_bytes: number, max_nodes: number, max_depth: number): unknown;
-  export const gcsObjectMutationKind: ObjectMutation['gcsObjectMutationKind'];
-  export const gcsObjectFailureCode: RawMetadata['gcsObjectFailureCode'];
-  export const gcsObjectResponseProjection: ObjectMutation['gcsObjectResponseProjection'];
-  export const gcsObjectResponseMatches: ObjectMutation['gcsObjectResponseMatches'];
-  export const gcsObjectRestoreMutationValue: ObjectMutation['gcsObjectRestoreMutationValue'];
   export const gcsUploadResponseProjection: Upload['gcsUploadResponseProjection'];
   export const gcsUploadResponseMatches: Upload['gcsUploadResponseMatches'];
   export const gcsUploadRecheck: Upload['gcsUploadRecheck'];
@@ -484,15 +373,8 @@ declare module '*_build/js/release/build/connectors/gcs/host_node/host_node.js' 
 }
 
 declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.js' {
-  type TargetRead = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-target-read.mjs').readHubSpotRecordTargets>[0]['moon'];
   type RecordWrite = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').sendRawHubSpotRecordBatch>[0]['moon'];
   type WriteObservation = Parameters<typeof import('../../adapters/connectors/hubspot/site/hubspot-record-write.mjs').projectHubSpotRecordWriteObservation>[0]['moon'];
-
-  type Account = import('../../adapters/connectors/hubspot/site/hubspot-account-read.mjs').HubSpotAccountRuntime;
-
-  export const hubspotProjectBoundAccountIdentity: Account['hubspotProjectBoundAccountIdentity'];
-  export const hubspotValidateAccountObservation: Account['hubspotValidateAccountObservation'];
-  export const hubspotRunAccountObservation: Account['hubspotRunAccountObservation'];
   export function hubspotPrepareExecutionWriteBody(value: unknown, current: unknown, bytes: Uint8Array,
     max_properties: number, max_input_bytes: number, max_nodes: number, max_depth: number, max_fields: number,
     max_name_bytes: number, max_value_nodes: number, max_value_text_bytes: number, max_comparison_work: number,
@@ -508,9 +390,6 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
     max_fields: number, max_name_bytes: number, max_bytes: number, max_nodes: number, max_depth: number):
     unknown;
   export function hubspotMappingSource(target: string, field: string, null_behavior: string): unknown;
-  export const hubspotPropertyCatalogObjectType: TargetRead['hubspotPropertyCatalogObjectType'];
-  export const hubspotRecheckPropertyCatalog: TargetRead['hubspotRecheckPropertyCatalog'];
-  export const hubspotProjectProperties: TargetRead['hubspotProjectProperties'];
   export function hubspotObjectRelationFactsWire(): string;
   export function hubspotPropertyCatalogNames(catalog: unknown): readonly string[];
   export function hubspotObjectSchemaWire(catalog: unknown, names: readonly string[], maxColumns: number,
@@ -518,10 +397,6 @@ declare module '*_build/js/release/build/connectors/hubspot/host_node/host_node.
   export function hubspotRecheckRecordRead(original: unknown, current: unknown, max_properties: number,
     max_comparison_work: number): unknown;
   export function hubspotRecordReadWire(observation: unknown): string;
-  export const hubspotProjectRecordRead: TargetRead['hubspotProjectRecordRead'];
-  export const hubspotRecheckRecordReadRequest: TargetRead['hubspotRecheckRecordReadRequest'];
-  export const hubspotRecordReadObjectType: TargetRead['hubspotRecordReadObjectType'];
-  export const hubspotRecordReadBody: TargetRead['hubspotRecordReadBody'];
   export function hubspotPrepareRecordRead(catalog: unknown, targets: unknown, names: unknown, max_rows: number,
     max_properties: number, max_columns: number, max_request_bytes: number, max_request_nodes: number,
     max_request_depth: number): unknown;

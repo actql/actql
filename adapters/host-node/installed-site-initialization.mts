@@ -2,7 +2,7 @@ import {prepareInstalledHostObserver} from './installed-host-observation.mjs';
 import {ClientError} from '@actql/sdk';
 import type {HostObservationConnection} from '../../packages/local-node/observation.js';
 
-import type {ResourceDiscoveryRequest} from './in-process-client.mjs';
+import type {ResourceDiscoveryRequest} from './client-http.mjs';
 import type {initializeAdoptedPlacedFileSite, OpenBundleJournal} from './outbound-site-gateway.mjs';
 import type {remoteSiteControl} from '../host-common/remote-site-control.mjs';
 

@@ -54,16 +54,6 @@
     "responseHeaders": []
   },
   "acquisition": {
-    "node": {
-      "profileVersion": "actql-installed-duckdb-source/0.1",
-      "effectCapture": "native_query",
-      "module": "adapters/connectors/duckdb/host/installed-source.mjs",
-      "exports": {
-        "check": "checkProfile",
-        "identityParts": "identityParts",
-        "load": "load",
-        "publishedEnvironment": "publishedEnvironment"
-      }
-    }
+    "profileVersion": "actql-installed-duckdb-source/0.1"
   }
 }

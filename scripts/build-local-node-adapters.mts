@@ -47,14 +47,11 @@ function declaredLocalNodePackageImport(inputs: ExternalInputs) {
     const match = /^(@[a-z0-9_-]+\/[a-z0-9_-]+)(\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)?$/u.exec(specifier);
     if (!match || match[2]?.split('/').some(part => part === '.' || part === '..')) return false;
     const [, name, suffix = ''] = match;
-    // Keep the existing self interface and the standard native transport entrances.
     if (name === '@duckdb/node-api') return originalSource === undefined &&
       Object.hasOwn(local.dependencies ?? {}, name) && ['', '/package.json'].includes(suffix);
-    const self = name === local.name;
-    if (self ? suffix !== '/connector-installation'
-      : !Object.hasOwn(local.dependencies ?? {}, name) || !name.startsWith('@actql/')) return false;
+    if (!Object.hasOwn(local.dependencies ?? {}, name) || !name.startsWith('@actql/')) return false;
     const directory = 'packages/' + name.slice('@actql/'.length);
-    if (!manifests.has(name)) manifests.set(name, self ? local : read(directory + '/package.json'));
+    if (!manifests.has(name)) manifests.set(name, read(directory + '/package.json'));
     const manifest = manifests.get(name)!;
     if (manifest.name !== name) return false;
     const key = suffix ? '.' + suffix : '.';
@@ -72,11 +69,11 @@ function declaredLocalNodePackageImport(inputs: ExternalInputs) {
 export async function inspectExternalLocalNodeAdapterGraph(inputs: ExternalInputs) {
   const resolved = inputs.buildInputs;
   const publicPackage = declaredLocalNodePackageImport(inputs);
-  const tables = [inputs.installationTable, inputs.physicalEngines].filter(table => table !== undefined);
-  const tableSources = new Map(tables.map(table => [join(inputs.coreRoot, table.destination), table.source]));
+  const engines = inputs.physicalEngines;
+  const engineTablePath = join(inputs.coreRoot, engines.destination);
   const coreRuntime = join(inputs.coreRoot, '_build/js/release/build');
   const resolveInput = (path: string) => {
-    path = tableSources.get(path) ?? path;
+    if (path === engineTablePath) path = engines.source;
     const owner = resolved.modules.find(module => inside(module.root, path));
     if (owner === undefined) throw new Error(`EscapedLocalNodeAdapterInput:${path}`);
     return resolved.resolveFile(owner.namespace, relative(owner.root, path).split(sep).join('/'));
@@ -101,10 +98,8 @@ export async function inspectExternalLocalNodeAdapterGraph(inputs: ExternalInput
         if (url.search || url.hash) throw new Error('NonconcreteLocalNodeAdapterImport');
         const path = fileURLToPath(url);
         const targetOwner = resolved.modules.find(module => inside(module.root, path));
-        const tableEdge = inputs.installations.some(entry =>
-          args.importer === inputs.installationTable.source &&
-            [entry.source, entry.effect].some(role => role?.modulePath === path) ||
-          args.importer === inputs.physicalEngines?.source && entry.engine?.modulePath === path);
+        const tableEdge = args.importer === engines.source &&
+          inputs.installations.some(entry => entry.engine?.modulePath === path);
         if (!importerOwner || !targetOwner || importerOwner.root !== targetOwner.root && !tableEdge) {
           throw new Error(`CrossOwnerLocalNodeAdapterImport:${args.path}`);
         }
@@ -228,8 +223,8 @@ if (external !== undefined) {
 if (stat('adapters') !== undefined) walk(join(destination, 'adapters'));
 const outputs = new Map<string, Buffer>();
 for (const {path, source} of sourcePaths) {
-  const table = external === undefined ? undefined : [inputs.installationTable, inputs.physicalEngines]
-    .find(table => table?.destination === path);
+  const table = external !== undefined && inputs.physicalEngines?.destination === path
+    ? inputs.physicalEngines : undefined;
   let bytes = table === undefined ? readFileSync(source) : Buffer.from(table.render(destination));
   if (path.endsWith('.mjs') && (external === undefined || inside(inputs.coreRoot!, source))) {
     const code = rewriteLocalNodePackageImports(bytes.toString('utf8'), path);

@@ -18,10 +18,69 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunI
 
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import type {InstalledOperationObservation} from './installed-host-observation.mjs';
-import type {ClientHostOperation, WireConnection, WireRunRef} from '../../packages/client-wire/index.js';
-import type {DispatchedHandler, Handler, HandlerPorts, HostInstallation, ReplyConsumer,
-  ResourceDiscoveryRequest, RoutedBody}
-  from './in-process-client.mjs';
+import type {NodeResultDelivery} from './in-process-result.mjs';
+import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireConnection,
+  WireOperationAttemptRef, WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
+
+type BodyByOperation = WireClientBodyByOperation;
+type BodyKeys<Body> = Body extends unknown ? keyof Body : never;
+type BodyField<Body, Key extends PropertyKey> =
+  Body extends unknown ? Key extends keyof Body ? Body[Key] : never : never;
+// The selected operation establishes which fields are available. This view
+// follows the existing successful wire preparation (or its same retained copy).
+type RoutedBody = Readonly<{[Key in Exclude<BodyKeys<WireClientBody>, 'ref'>]: BodyField<WireClientBody, Key>}> &
+  Readonly<{ref?: WireRunRef}>;
+type HostBody<Operation extends ClientHostOperation> = BodyByOperation[Operation] & Readonly<{
+  principalId: string;
+  signal?: AbortSignal;
+  preparedProgram?: unknown;
+}>;
+type HostAttempt<Operation extends ClientHostOperation> = Operation extends 'submit-intent' | 'restart-intent'
+  ? Readonly<{attemptRef: WireOperationAttemptRef}>
+  : object;
+type Handler<Operation extends ClientHostOperation, Reply = unknown> =
+  (request: HostBody<Operation> & HostAttempt<Operation>) => Reply | PromiseLike<Reply>;
+type ResourceDiscoveryOperation = 'resources' | 'resource-inspect' | 'resource-peek';
+export type ResourceDiscoveryRequest = {
+  [Operation in ResourceDiscoveryOperation]: Readonly<{
+    operation: Operation;
+    request: Omit<HostBody<Operation>, 'connection' | 'preparedProgram'>;
+  }>;
+}[ResourceDiscoveryOperation];
+export type ResourceDiscoveryVisibility = (connection: string, resource: string) => boolean;
+export type ResourceDiscoveryHandler = (request: ResourceDiscoveryRequest,
+  visible?: ResourceDiscoveryVisibility) => unknown;
+type ExplanationConsumer = (view: unknown) => unknown;
+type ReplyConsumer = (view: unknown, assertCurrent: () => void) => unknown;
+type HandlerPorts = Readonly<{
+  submitIntent?: Handler<'submit-intent' | 'restart-intent'>;
+  submitNamedIntent?: Handler<'submit-named-intent'>;
+  lookupSubmission?: Handler<'lookup-submission'>;
+  attach?: Handler<'attach'>;
+  lookupRequest?: Handler<'lookup-request'>;
+  observeRun?: Handler<'status', WireRunState>;
+  observeOwners?: Handler<'owner-observations'>;
+  wait?: Handler<'wait', WireRunState>;
+  cancel?: Handler<'cancel'>;
+  lookupCancellation?: Handler<'lookup-cancellation'>;
+  cancelRequest?: Handler<'cancel-request'>;
+  reconcile?: Handler<'reconcile', WireRunState>;
+  deliveryAttempt?: Handler<'delivery-attempt'>;
+  checkpoints?: Handler<'checkpoints'>;
+  checkpointReview?: Handler<'checkpoint-review'>;
+  resolve?: Handler<'resolve'>;
+  discovery?: ResourceDiscoveryHandler;
+  plan?: (request: HostBody<'plan'>, consume: ReplyConsumer) => unknown;
+  inspectRun?: (request: HostBody<'inspect-run'>, consume: ExplanationConsumer) => unknown;
+  runPlan?: Handler<'run-plan'>;
+  runSample?: (request: HostBody<'run-sample'>, consume: ExplanationConsumer) => unknown;
+  lookupControlOperation?: (request: HostBody<'lookup-control-operation'>, consume: ExplanationConsumer) => unknown;
+  resumeRun?: (request: HostBody<'resume-run'>, consume: ExplanationConsumer) => unknown;
+  runExplanation?: (request: HostBody<'run-explanation'>, consume: ExplanationConsumer) => unknown;
+  runExplanationContext?: (request: HostBody<'run-explanation-context'>, consume: ExplanationConsumer) => unknown;
+  staticEffectExplanation?: (request: HostBody<'static-explanation'>, consume: ExplanationConsumer) => unknown;
+}>;
+type DispatchedHandler = (request: Readonly<Record<string, unknown>>, consume?: ReplyConsumer) => unknown;
 
 type Delivery = Parameters<typeof deliverAuthorizedResult>;
 type DeliveryFormat = Delivery[1]['format'];
@@ -40,11 +99,16 @@ type BodyLifetime = Readonly<{
   finish(terminal: Terminal): unknown;
 }>;
 type AuthorizationReply = boolean | Readonly<{code: string}> | Readonly<{body: unknown}>;
-type HttpInstallation = Omit<HostInstallation, 'authenticate' | 'authorizeConnection' | 'negotiate' | 'maxRowBytes' |
-  'bindOwnedRequest' | 'captureResultOperation' | 'stateService' | 'check'> & Readonly<{
+type HttpInstallation = HandlerPorts & Readonly<{
   authenticate(authorization: string | undefined): unknown;
-  authorizeConnection(input: Parameters<HostInstallation['authorizeConnection']>[0]):
-    AuthorizationReply | PromiseLike<AuthorizationReply>;
+  authorizeConnection(input: Readonly<{principalId: string; connection: WireConnection;
+    ref: WireRunRef | undefined; operation: ClientHostOperation}>): AuthorizationReply | PromiseLike<AuthorizationReply>;
+  workspaceForPrincipal?: (principalId: string) => string | undefined | PromiseLike<string | undefined>;
+  describeResult?: (request: Parameters<typeof describeAuthorizedResult>[1],
+    signal?: AbortSignal) => ReturnType<typeof describeAuthorizedResult>;
+  deliverResult?: NodeResultDelivery;
+  observe?: unknown;
+  captureResultObservation?: (ref: WireRunRef) => (() => unknown) | undefined;
   negotiate?: Handler<'connect'>;
   check?(request: Parameters<Handler<'check'>>[0], traceparent?: string): ReturnType<Handler<'check'>>;
   maxRequestBytes?: number;

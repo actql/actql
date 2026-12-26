@@ -11,8 +11,7 @@ is the in-repository mechanics.
 For a bearer-authenticated HTTPS GET Source, add one `connector.json`, generate
 the registration, and run the shared tests. External npm connector packages
 built by `actql-connector init` and `build` cannot yet be adopted by the common
-Host. The external tools currently cover definition validation and package
-generation.
+Host. For project adoption, use a REST definition document.
 
 ## Declarative REST Source route
 
@@ -84,139 +83,17 @@ adopts the project with the CLI. The connector definition carries no secret
 or Account rule. See [Configuration files](../reference/configuration.md)
 for the project document and the adoption boundary.
 
-### Scaffold, build and install
-
-This section documents the existing external packaging tools for maintenance.
-The common Host cannot adopt their generated packages.
-
-Install a matching Local Node distribution that ships `actql-connector`.
-Scaffold in a new child directory so the definition can resolve that package
-from its parent project:
-
-```sh
-npm install --prefix /absolute/acme-work --save-exact "@actql/local-node@${ACTQL_HOST_VERSION:?select a matching distribution}"
-/absolute/acme-work/node_modules/.bin/actql-connector init /absolute/acme-work/author acme
-# Edit /absolute/acme-work/author/connector.json.
-/absolute/acme-work/node_modules/.bin/actql-connector build /absolute/acme-work/author/connector.json /absolute/acme-work/package
-/absolute/acme-work/node_modules/.bin/actql-connector test /absolute/acme-work/author/connector.json /absolute/acme-work/package
-npm pack /absolute/acme-work/package --pack-destination /absolute/artifacts
-```
-
-From a framework checkout, the existing developer tool is also available:
-
-```sh
-node scripts/connector.mjs init /absolute/acme-author acme
-# Edit /absolute/acme-author/connector.json.
-# Select the matching distribution that exports the pure author validator.
-npm install --prefix /absolute/acme-author --save-exact "@actql/local-node@${ACTQL_HOST_VERSION:?select a matching distribution}"
-node scripts/connector.mjs build /absolute/acme-author/connector.json /absolute/acme-package
-node scripts/connector.mjs test /absolute/acme-author/connector.json /absolute/acme-package
-npm pack /absolute/acme-package --pack-destination /absolute/artifacts
-```
-
-`init` needs no runtime library. `build` and `test` require the author's
-explicitly installed `@actql/local-node/connector-authoring` public entry.
-The generated connector pins the exact version of the package that supplies
-that entry. Freshness checks also compare this peer version.
-Its bounded, nonsecret JSON validation executes the package's same shipped
-pure Common codec; it creates no Host, session, Source, secret resolver or
-I/O authority. Missing exports or an older Common refuse with
-`RestAuthoringValidatorUnavailable`; the tool never compiles or loads a raw
-checkout runtime as a fallback. A package version label alone is not evidence
-that this API exists in that distribution.
-
-`test` checks projection freshness after the same pure validation. Neither
-command runs a Source or qualifies authentication, currentness, charging,
-cancellation or cleanup. The command report distinguishes pure Common
-validation from Host execution.
-Build produces the checked installation manifest, original views wire,
-Source module, package metadata and lazy `installedConnectors` export. The
-author writes no MoonBit package or per-connector Core/Host patch. The
-original generated views wire is DATA for the Host's preparation owner, not
-another author input or a way to acknowledge physical construction.
-
-The tarball contains the legacy installation entry and its generated
-metadata. Use the built-in `connector.json` route above when developing a
-Source for the common Host.
-
 ### Ordinary conformance and author effort
 
-The following descriptor and commands document the legacy external
-conformance harness. For a new in-repository connector, use the independent
-REST check above and add provider-specific public acceptance for the
-operation it implements.
+Start with the independent REST check. It adds a definition, regenerates the
+Connector registration, reads two pages, and verifies that the common
+sources are unchanged. Run the separate public check with the matching CLI
+and SDK consumer to exercise adoption and a saved Run from another process.
 
-Select the common external REST case under
-`scripts/fixtures/external-rest/normal-case.test.mjs` through the existing
-bounded local verification wrapper. Supply an exact normal-package manifest
-and its hash, actual source identity, an explicitly authored Account, a fresh
-output root and one selected fixture mode. No old installation or state is a
-default. Set `ACTQL_REST_CONFORMANCE_INPUT` to that descriptor; its kind is
-`actql-standard-rest-normal/0.1`, with `sourceSha`, `sourceTree`, `manifestPath`,
-`manifestSha256`, `outputRoot`, `accountConfigurationPath` and `mode`. The
-reference modes are `empty`, `one`, `paged` and `notion-users`. Use
-`mode: "author"` with `casePath` (absolute) and `caseSha256` to select your
-own case. The [Harbor example](../../scripts/fixtures/external-rest/harbor/)
-provides a definition, a case and a scoped operator Account.
-
-Run the same case from the installed toolkit with
-`actql-connector conformance /absolute/normal-input.json --timeout-seconds 180`.
-Use a fresh output path under an existing writable directory. The installed
-tool compares its own files against the selected Local Node archive before
-creating the conformance fixture and again after Saved. It uses the same Node,
-npm, tar and controlled HTTPS fixture as checkout conformance.
-
-The case supplies a registration, connection, resource and independent field
-schema, one structured Program returning `rows`, and its bound parameters
-(or `null`). The public submission checks the bound Program before provider work.
-The fixture serves the named `seed.pages` in the exact ordered GET exchanges
-listed in `protocol.exchanges`. Supply `expected.rows`, full before and after
-page records, and unchanged control records independently. A failed submission,
-codec, Result or oracle terminates the case with its original failure.
-
-Use a case-relative `connector.path` and exact `connector.sha256` for either
-`kind: "definition"` or `kind: "packed"`. A definition selects the regular
-`init`, `build` and freshness `test` path with only its HTTPS origin bound to
-the fresh loopback fixture. Pin an optional relative transform with
-`connector.transformSha256`. A packed connector is installed from its exact
-archive bytes. Set `protocol.port` to the already declared
-`https://127.0.0.1:<port>` origin's port for that case. A controlled HTTPS responder is ordinary
-SDK/Host transport evidence; it does not establish support for an external
-service's undocumented behaviour.
-
-Run the selected installed case with the author command:
-
-```sh
-node scripts/connector.mjs conformance /absolute/normal-input.json --timeout-seconds 180
-```
-
-The command requires the explicit descriptor and duration, and uses the existing
-bounded, nonzero-test runner. The case verifies the selected source and package
-bytes before creating the fresh installation and running public reads. This
-selection does not execute the connector's live service or imply a passed case.
-`connector.mjs test` continues to check generated projection freshness only.
-
-First prove a real public read and the actual first close with separate live
-scoped-FD observations. Preserve the pending submission's original public
-projection before its first await, and any returned Run reference before
-waiting. The cold Saved check reopens only that successful original in a new
-process, without another submission, provider request or secret resolution.
-Keep empty/one/multiple-page, provider-error, byte-limit, current-loss,
-cancellation, cleanup and multiple-connection frontiers distinct. A generic
-Unknown, absent Run or process exit proves neither nonacceptance nor close.
-
-Measure actual handwritten connector files/lines, optional callback count,
-commands through first successful read, automated introduction time and
-observed per-connector Core/Host edits. Report framework preparation,
-generated output and Account/Site/application setup separately. Do not label
-automated elapsed time as measured human typing time, or record zero edits
-or callbacks merely because a registration table exists.
-
-A migrated connector must also remove its replaced author API and duplicated
-reader management after the same integrated normal path is verified. An
-unused wrapper left beside a new export is not a completed migration. Keep
-advanced provider-specific protocols only for their actual distinct duties;
-this route does not authorize dropping their original lifecycle guarantees.
+For a provider-specific operation, use the Connector's test directory.
+Keep a provider response and the expected result independent of the codec
+under test. Include an original cursor or target identity and check provider
+request counts before and after reopening the Run.
 
 ## Layout
 
@@ -259,8 +136,7 @@ filesystems, HTTP and SQLite.
 1. Use `connector.json` for a definition-only Source. For provider-specific
    code, register the MoonBit reader in `connector-bundle.json` under
    `acquisition.moonbit` and embed original definitions with `moonbitData`.
-   The `acquisition.node` and `effect.node` entries still describe parts of the
-   legacy packaging interface.
+   Declare registered writes under `effect.operations` by operation name.
 2. Under `installation`, declare a pure codec package as `providerBundle`
    only when one is needed, and owned static files as `assets`. No implicit package resolution,
    external aliases or undeclared filesystem dependencies.
@@ -276,8 +152,8 @@ filesystems, HTTP and SQLite.
    moon check --target all --deny-warn
    ```
 
-   The installation table and the standard package inventory come from the
-   manifests. `src/connectors_builtin` is generated; do not edit it by hand.
+   The shared registrations and the physical-engine inventory come from the
+   manifests. Regenerate their outputs from the declarations.
 
 5. Restore the typed Catalog and SourceViews through the common row-source
    Host (`client_row_source_host`), using its Mapping factory and
@@ -297,28 +173,15 @@ response classification and any confirmation read. The Host owns
 Account and credential checks, consent, limits, physical send, durable
 claims and receipts, cancellation, and cold recovery.
 
-The TypeScript interfaces below document the legacy Host paths that are
-being retired. Use the MoonBit registration for new implementations.
+Read codecs declare the finite request and decode the charged response. The
+Host owns page advancement, current authority, retry, capture, input binding,
+and Source evidence. Keep provider errors and empty pages distinct.
 
-Reads: `createInstalledRowSource` owns checked acquisition, page charging,
-capture, input binding and source evidence. The driver supplies a
-`physicalTarget` and finite `readPages`, using the per-page authorization
-and the scoped credential it is handed. It keeps no second ledger and issues
-no success of its own. It observes bytes before projection and never
-replaces an API error with empty input or `NULL`.
-
-Writes: `createInstalledRowEffect` owns the checked Preview, Set approval,
-the durable claim, the saved response, the receipt, publication and
-recovery. For each write kind the driver supplies a pure `prepareRequest`
-and `requestFacts`, a `writeOperation`, exactly one physical `send`, a
-response `project` and a bounded `footprint`. The common owner compares the
-exact values and selectors with the Program and the Preview before dispatch.
-
-Target-addressed writes also supply the target observation and version
-hooks. Custom recovery supplies `recoveryEntry`, `recoverRequests` and
-`requestCid` together; registration rejects an incomplete set. Recovery must
-reconstruct and compare the exact approved requests — retained data is not
-authorization. Create-only drivers may use the default reconstruction.
+Write codecs declare the original target, the request based on mapped values,
+the response outcome, and any provider confirmation read. The Host checks
+the operation against the Mapping, applies the Account and approval policy,
+and persists the request and receipt before continuing. A recovery attempt
+uses its original target, requested values, and durable claim.
 
 Classify a refusal only from semantic facts observed before the send; a
 refusal marker is not a catch-all for exceptions, rate limits, missing
@@ -366,10 +229,9 @@ See [BigQuery installed Source boundaries](../../adapters/connectors/bigquery/si
 
 ## Tests a Connector must pass
 
-Reuse the common registration, value comparison, prepare-refusal, response
-recovery and cleanup fixtures from the installed-Effect test suite under
-`adapters/host-node/`, with independent data for your system, and add only
-the system-specific boundary cases:
+Reuse the common MoonBit registration, value comparison, prepare-refusal,
+response recovery, and cleanup checks. Add independent provider data for the
+system-specific cases:
 
 - supported registration and preparation; refusal of undeclared operations
   and incomplete hook sets;
@@ -380,7 +242,7 @@ the system-specific boundary cases:
 - refusal on current authority or target changes before the send;
 - a failed cleanup keeps the record of the attempt, and a retry does not recompute;
 - finite codec and transport limits, with exact and one-short cases;
-- an external installation using only the public package exports.
+- adoption and a retained Run read using the public CLI and SDK.
 
 A local responder stands in for the real service in tests; tests against the
 real service are separate, and fixture results do not stand in for them.
@@ -389,67 +251,13 @@ than every language shape.
 
 ## Standard CREATE writes
 
-For new CREATE work, use GitHub's common MoonBit registered Effect. The
-TypeScript example below is retained for maintenance of the legacy
-installation path.
+Declare a CREATE operation by name under `effect.operations` and select the
+common Create registration. The Connector supplies the original target,
+the Create request from the mapped values, and the provider's response
+classification. The common Host selects the operation from the admitted
+Mapping and controls approval, eligibility, physical send, and confirmation.
+Use the GitHub comment registration as the working example.
 [GitHub write implementation](../../src/connectors/github/host/)
-
-Standard CREATE installations can select the existing Row Effect's `write`
-declaration instead of an advanced `driver`. It fixes the operation, resource
-kind and boundary identity, and the HTTP origin, method, path, nonsecret headers
-and byte limits. The provider supplies `request(context)` and
-`classify(context)`, plus a provider-specific subject or target `check` when
-required. The Host derives request facts from the same immutable mapped input
-and original request, the operation and footprint, and the scoped HTTP send.
-An existing typed provider request keeps its exact `requestCid`; a plain HTTP
-mapping receives an identity over the fixed declaration and exact transport.
-There is no separate author `requestFacts`, `writeOperation`, `footprint`, send
-or CID callback for that path.
-
-The public `createInstalledRowEffect` options require exactly one of `write`
-and `driver`. Both supplied together, or neither supplied, are rejected by the
-public types and runtime. `RowEffectCreateWrite<Request>` describes the standard
-declaration; for example, a provider's pure implementation can be:
-
-```ts
-import type {RowEffectCreateWrite} from '@actql/local-node/connector-installation';
-
-type Request = Readonly<{path: string; body: string}>;
-const write: RowEffectCreateWrite<Request> = {
-  kind: 'create',
-  operation: 'items.create',
-  resourceKind: 'items',
-  boundaryCid, // The original installed provider boundary identity.
-  http: {
-    origin: 'https://api.example.invalid', method: 'POST', path: '/v1/items',
-    maxRequestBytes: 4096, maxResponseBytes: 4096,
-  },
-  request: ({value}) => ({path: '/v1/items', body: JSON.stringify(value)}),
-  classify: ({request, observation}) => classifyItemResponse(request, observation),
-};
-```
-
-The provider supplies its own response classifier and original boundary CID;
-the example does not infer success from an HTTP status. Pass `write` with the
-same Host-owned installation options used by `createInstalledRowEffect`.
-Neither callback receives credentials or a dispatch grant. Request mapping and
-classification are synchronous; async transport remains with the Host.
-
-The standard transformation receives only frozen `{resource, value}` DATA.
-Classification receives `{resource, value, request, observation}` and the
-original `headers` field when present. The resource and value come from the
-same private request association. These callbacks receive no Run, Preview,
-authorization, grant, current callback or child-preparation port. Existing
-advanced conditional/read integration remains internal until its actual scoped
-Host operation is selected; it is not part of this transformation contract.
-
-Repository and target checks, provider request codecs and outcome
-classifiers remain provider-owned. The declaration does not turn a response classification into an
-applied Receipt: approval, the durable claim, saved response, confirmation,
-Unknown and cleanup remain with the existing Row Effect. Conditional writes and
-reconciliation continue using the advanced path when their semantics require it.
-This source migration has focused component coverage; it does not establish a
-matching-package ordinary run or physical provider acceptance.
 
 ## Authoring completion criteria
 

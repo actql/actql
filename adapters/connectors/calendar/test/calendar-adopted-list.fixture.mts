@@ -1,3 +1,4 @@
+import {declaredSourceFixtureEnvironment, combineSourceFixtureEnvironments} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 // One adopted Calendar Site for both public launchers and their cold readers.
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
@@ -16,7 +17,6 @@ import {promisify} from 'node:util';
 import type {CheckOutcome, Client, Execution, RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
-import {composeInstalledCheckEnvironment} from '../../../host-node/installed-check-environment.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
@@ -32,7 +32,6 @@ import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observ
 type Common = typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
 type RowDeclaration = Pick<Common,
   'clientProgramRowSourceRestoreRelationDeclaration' | 'clientProgramRowSourceDeclarationJson'>;
-type Publication = typeof import('../../../host-node/installed-row-source-environment.mjs');
 
 const execute = promisify(execFile);
 const consumer = process.env.ACTQL_TEST_CALENDAR_CONSUMER;
@@ -72,10 +71,9 @@ const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 5
   maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};
 
 async function calendarEnvironment() {
-  const [common, base, publication]: [RowDeclaration, string, Publication] = await Promise.all([
+  const [common, base]: [RowDeclaration, string] = await Promise.all([
     import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage).href),
     readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
-    import(new URL('adapters/host-node/installed-row-source-environment.mjs', localPackage).href),
   ]);
   const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
     connectorId, 'calendar', 'calendar/0.1', JSON.stringify({views: [{
@@ -83,7 +81,7 @@ async function calendarEnvironment() {
       schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex'),
       facts_wire: factsWire,
     }]}), undefined));
-  return publication.rowSourceCheckEnvironment(base.trimEnd(),
+  return declaredSourceFixtureEnvironment(base.trimEnd(),
     JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration))).wire;
 }
 
@@ -263,7 +261,7 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
   const read = async (name: string) => JSON.parse(await readFile(join(configurationDirectory, name), 'utf8'));
   const write = (name: string, value: object) => writeFile(join(configurationDirectory, name), canonicalJson(value));
   const residentEnvironment = await readFile(join(configurationDirectory, 'environment.json'), 'utf8');
-  const combined = composeInstalledCheckEnvironment(moon, base, residentEnvironment, environment);
+  const combined = combineSourceFixtureEnvironments(base, residentEnvironment, environment);
   const config = await read('config.json');
   config.native.check_environment.evidence_bundle_cid = JSON.parse(combined).evidence_bundle_cid;
   config.native.local.installation_files.push(siteFile);

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 import type {CommonCatalogBindings,NotionCatalogBindings,NotionMetadataBounds,NotionDeclarationBounds,NotionDeclarationPrefix,CatalogDeclaredSource} from './catalog-bindings.fixture.mjs';
 
@@ -72,7 +72,7 @@ test('the documented public connection retains task/account declarations through
   const specification=checked(provider.notionDatabaseReadSnapshotsRelationSpecification(aliases,snapshots,131072,16384,32,2,1000)) as string;
   const declaration=checked(common.clientProgramRowSourceRestoreRelationDeclaration('public-notion-connection','notion','notion/0.1',specification,undefined));
   const declared=JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration)) as CatalogDeclaredSource;
-  const environment=rowSourceCheckEnvironment(readFileSync(new URL('../../../../spec/local-check-environment.json',import.meta.url),'utf8'),declared);
+  const environment=declaredSourceFixtureEnvironment(readFileSync(new URL('../../../../spec/local-check-environment.json',import.meta.url),'utf8'),declared);
   const check=common.clientProgramCheckEnvironment(environment.wire,environment.evidenceCid,false,false,true,false,false,false,false);assert.ok(check);
   const publication=JSON.stringify({environmentCid:environment.evidenceCid,aliases:declared.views.map(view=>({
     name:'notion.'+view.resource,sourceRef:view.source_ref,sourceViewContractCid:view.view_cid,schemaContractCid:view.carrier_schema_cid}))});

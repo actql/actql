@@ -1,3 +1,4 @@
+import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync, verify} from 'node:crypto';
 import {readFile, realpath, writeFile} from 'node:fs/promises';
@@ -45,17 +46,15 @@ type Scenario = 'post-refused' | 'observe-refused' | 'observe-lost' | 'empty-par
   'preissued-keypair' | 'signed-empty-partition';
 
 async function sourceEnvironment() {
-  const [moon, publication, runtimeResult, base]: [
+  const [moon, runtimeResult, base]: [
     {
       clientProgramRowSourceRestoreRelationDeclaration(connector: string, registration: string,
         version: string, views: string, expectedCatalogCid: string | undefined): unknown;
       clientProgramRowSourceDeclarationJson(declaration: unknown): string;
     },
-    typeof import('../../../host-node/installed-row-source-environment.mjs'),
     typeof import('../../../host-common/runtime-result.mjs'), string,
   ] = await Promise.all([
     import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-node/installed-row-source-environment.mjs', local).href),
     import(new URL('adapters/host-common/runtime-result.mjs', local).href),
     readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
   ]);
@@ -69,7 +68,7 @@ async function sourceEnvironment() {
       resource, resource_kind: 'relation', schema_wire: schema,
       schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
     }]}), undefined));
-  return publication.rowSourceCheckEnvironment(base.trimEnd(),
+  return declaredSourceFixtureEnvironment(base.trimEnd(),
     JSON.parse(moon.clientProgramRowSourceDeclarationJson(original))).wire;
 }
 

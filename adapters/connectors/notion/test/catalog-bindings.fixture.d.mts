@@ -91,5 +91,5 @@ export type NotionMetadataBounds = BoundsAfterOriginal<Parameters<NotionCatalogB
 export type NotionDeclarationBounds = BoundsAfterOriginal<Parameters<NotionCatalogBindings['notionReadDatabaseDeclaration']>>;
 export type NotionDeclarationPrefix = NotionDeclarationBounds extends [...infer Prefix, number] ? Prefix : never;
 export type CatalogDeclaredSource =
-  Parameters<typeof import('../../../host-node/installed-row-source.mjs').rowSourceCheckEnvironment>[1] &
+  Parameters<typeof import('../../../../scripts/fixtures/declared-source-environment.mjs').declaredSourceFixtureEnvironment>[1] &
   Readonly<{views:readonly Readonly<{resource:string;source_ref:string;view_cid:string;carrier_schema_cid:string}>[]}>;

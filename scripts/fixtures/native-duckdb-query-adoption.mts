@@ -4,11 +4,10 @@ import {createRequire} from 'node:module';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {HostCapacityPolicy} from '@actql/node';
-import {hostResultStorePolicy} from '../../adapters/host-node/host-result-service-recipe.cjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission as permission,
   selectFixtureCompute, writeFiniteSourcePolicyFixture} from '../test-native-local-source-result.mjs';
-import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeSourceResultStore} from './native-local-adoption.mjs';
 
 type OpenInput = {
   directory: string;
@@ -100,8 +99,8 @@ artifactDirectory = join(packageDirectory, '_build/local-runtime')) {
     run.native.run.result_payload_bytes = store.maxResultBytes;
   } else if (standardResultStore) {
     // Packed cohorts retain multiple Runs in the same Store with the original Node limits.
-    run.native.run.store_capacity_bytes = hostResultStorePolicy.capacityBytes;
-    run.native.run.store_objects = hostResultStorePolicy.maxObjects;
+    run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
+    run.native.run.store_objects = nativeSourceResultStore.maxObjects;
   }
   const resident = source.native.source;
   if (searchLimits !== undefined) resident.search = {...resident.search, ...searchLimits};

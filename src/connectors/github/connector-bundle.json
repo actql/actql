@@ -48,10 +48,7 @@
         }
       }
     },
-    "moonbit": {
-      "profileVersion": "actql-installed-github-effect/0.1",
-      "publication": "httpCreate"
-    }
+    "profileVersion": "actql-installed-github-effect/0.1"
   },
   "moonbitData": {
     "package": "catalog",

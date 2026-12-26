@@ -110,9 +110,9 @@ if (realpathSync(sdkRequire.resolve('@actql/client-wire')) !==
 }
 // Host module-graph resolution imports these inputs before the isolated
 // assembly regenerates the table from its selected manifests.
-const installationTable = 'adapters/connectors-builtin/installations.generated.mjs';
-mkdirSync(dirname(join(isolated, installationTable)), {recursive: true});
-cpSync(join(root, installationTable), join(isolated, installationTable));
+const physicalEngines = 'adapters/connectors-builtin/physical-engines.generated.mjs';
+mkdirSync(dirname(join(isolated, physicalEngines)), {recursive: true});
+cpSync(join(root, physicalEngines), join(isolated, physicalEngines));
 mkdirSync(join(isolated, 'vendor/duckdb'), {recursive:true});
 cpSync(join(root, 'vendor/duckdb/2.0.1'), join(isolated, 'vendor/duckdb/2.0.1'), {
   recursive: true,

@@ -3,11 +3,10 @@ import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {InstalledRemoteHostOptions, HostCapacityPolicy} from '@actql/local-node/http-host';
-import {hostResultStorePolicy} from '../../adapters/host-node/host-result-service-recipe.cjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
 import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
-import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeSourceResultStore} from './native-local-adoption.mjs';
 import {calendarSourceArtifact, calendarSourceArtifactLimits, calendarSourceSelection} from './calendar-source-input.mjs';
 import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphProjectionStateName,
   graphRelationSubgraphCases, graphRelationSubgraphStateName, graphRowSelectionProfiles,
@@ -114,8 +113,8 @@ async function adoptGraphOperator(installation: string, directory: string,
     // Node Result service's Store capacity in the adopted fixture.
     const runPath = join(source, 'run-installation.json');
     const run = JSON.parse(await readFile(runPath, 'utf8'));
-    run.native.run.store_capacity_bytes = hostResultStorePolicy.capacityBytes;
-    run.native.run.store_objects = hostResultStorePolicy.maxObjects;
+    run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
+    run.native.run.store_objects = nativeSourceResultStore.maxObjects;
     await writeFile(runPath, canonicalText(run));
   }
   const config = JSON.parse(await readFile(configPath, 'utf8'));

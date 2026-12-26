@@ -14,7 +14,6 @@ import {prepareCopiedTypeScript} from './copied-typescript-preparation.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {checkoutState, packedNpmCache, normalNpmPackJsonArgs, parseNpmPackJson, normalPackSourceInputs, initializeNormalPackSourceIndex} from './packed-client-packages.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {readHostBundles} from './connector-host-bundles.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stagePreparedMoonCache} from './fixtures/prepared-moon-dependencies.mjs';
 
@@ -124,22 +123,18 @@ auditPackedPackages(application, names);
 const installedRuntime = join(application, 'node_modules/@actql/local-node', nativePackageRuntime);
 assert.deepEqual(await readFile(join(installedRuntime, 'artifact.json')), artifactWire);
 admitInstalledLocalRuntime({root: installedRuntime, ...runtimeOptions});
-for (const name of ['source-inventory.typecheck.mts', 'effect-inventory.typecheck.mts',
-  'connector-table.typecheck.mts']) {
-  await copyFile(join(repository, 'packages/local-node', name), join(application, name));
-}
+const installationTypecheck = 'connector-table.typecheck.mts';
+await copyFile(join(repository, 'packages/local-node', installationTypecheck), join(application, installationTypecheck));
 run(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'),
   '--strict', '--target', 'ES2022', '--module', 'NodeNext',
   '--moduleResolution', 'NodeNext', '--noEmit', '--types', 'node',
-  '--typeRoots', join(repository, 'node_modules/@types'),
-  'source-inventory.typecheck.mts', 'effect-inventory.typecheck.mts',
-  'connector-table.typecheck.mts'], application);
+  '--typeRoots', join(repository, 'node_modules/@types'), installationTypecheck], application);
 await copyFile(join(repository, 'scripts/fixtures/packed-installed-connectors.mjs'),
   join(application, 'acceptance.mjs'));
+await copyFile(join(repository, 'scripts/fixtures/declared-source-environment.mjs'),
+  join(application, 'declared-source-environment.mjs'));
 const setup = join(repository, 'scripts/fixtures/native-github-inventory-adoption.mjs');
-const sourceRoles = Object.fromEntries(readHostBundles(producer).flatMap(({source}) => source === undefined ? [] :
-  [[source.profileVersion, source.exports.load === undefined ? 'publication' : 'runtime']]));
-const output = run(process.execPath, ['acceptance.mjs', setup, JSON.stringify(sourceRoles)], application, 60000);
+const output = run(process.execPath, ['acceptance.mjs', setup, JSON.stringify(inputs.providerBundles)], application, 60000);
 assert.match(output, /PACKED_INSTALLED_CONNECTORS/);
 console.log(output.trim());
 // Keep the source and packed campaigns on the exact same authored fixture.

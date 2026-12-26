@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {rowSourceCheckEnvironment} from '../../adapters/host-node/installed-row-source-environment.mjs';
+import {declaredSourceFixtureEnvironment} from './declared-source-environment.mjs';
 
 type Runtime = Readonly<{clientProgramGcsSourcePublicationData(profile: string): string | undefined}>;
-type Catalog = Parameters<typeof rowSourceCheckEnvironment>[1] & {catalog_cid: string};
+type Catalog = Parameters<typeof declaredSourceFixtureEnvironment>[1] & {catalog_cid: string};
 type Declaration = Catalog & {views: readonly Readonly<{
   resource: string; source_ref: string; view_cid: string; carrier_schema_cid: string;
 }>[]};
@@ -21,5 +21,5 @@ export function gcsSourceFixtureData(moon: Runtime, profile: object) {
 }
 
 export function gcsSourceFixtureEnvironment(base: string, {catalog, mapping}: ReturnType<typeof gcsSourceFixtureData>) {
-  return rowSourceCheckEnvironment(base, catalog, [mapping]);
+  return declaredSourceFixtureEnvironment(base, catalog, [mapping]);
 }
