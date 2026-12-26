@@ -1232,6 +1232,35 @@ pub fn NativeLocalStoreOperation::combined_journal_original(
 }
 
 ///|
+/// Return the finished observation Store without closing the Journal owned by
+/// the command that is about to resume its saved Checkpoint.
+pub fn NativeLocalStoreOperation::return_captured_observation_store(
+  self : NativeLocalStoreOperation,
+) -> Result[Unit, NativeLocalStoreOperationIssue] {
+  let receiver = self.receiver
+  guard receiver.domain is StoreRunObservationDomain &&
+    !receiver.capture.read_operation.is_entered() else {
+    return Err(StoreOperationUnavailable)
+  }
+  guard self.bridge is Some(bridge) else { return Ok(()) }
+  if self.retry_scope_cleanup() is Err(issue) {
+    return Err(issue)
+  }
+  match self.pending_scope() {
+    Err(issue) => return Err(issue)
+    Ok(true) => return Err(StoreOperationUnavailable)
+    Ok(false) => ()
+  }
+  if receiver.capture.opening is JournalAcquired(host) &&
+    host.database.matches_original_store_operation(bridge) {
+    if host.database.return_borrowed_store_operation(bridge) is Err(issue) {
+      return Err(StoreOperationSqlite(issue))
+    }
+  }
+  self.close_checked()
+}
+
+///|
 /// Close the bound original Journal only after its public Read callback has
 /// returned. The capture keeps the same Host/Session for its later descriptor
 /// cleanup; metadata is detached only after actual Database and return ACKs.

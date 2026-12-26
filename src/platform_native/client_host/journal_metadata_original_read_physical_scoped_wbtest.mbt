@@ -1970,6 +1970,50 @@ fn SavedResultChunkFixture::close(self : SavedResultChunkFixture) -> Unit raise 
 }
 
 ///|
+test "Native observation Store return permits a fresh Read of the same Journal" {
+  let physical = journal_metadata_original_read_fixture()
+  let fixture = saved_result_chunk_fixture(physical, "observation-store-return")
+  let capture = fixture.evidence.capture
+  let host = capture.original_host().unwrap()
+  let bridge = fixture.operation.sqlite_original().unwrap()
+  assert_true(host.database.matches_original_store_operation(bridge))
+  assert_true(fixture.store.close().unwrap())
+  fixture.operation.return_captured_observation_store().unwrap()
+  assert_false(host.database.matches_original_store_operation(bridge))
+  assert_true(
+    capture.original_resources.unwrap().combined_store_operation is None,
+  )
+  assert_false(host.database_closed)
+
+  let library = physical.host.borrow_local_host_sqlite(physical.pair).unwrap()
+  let next = prepare_native_local_original_store_operation(
+    capture,
+    fixture.runtime,
+    ScopedLibrary(library),
+  ).unwrap()
+  let read = capture
+    .with_original_read(current => {
+      let same_host = physical_equal(current, host)
+      let refused = next.return_captured_observation_store()
+        is Err(StoreOperationUnavailable)
+      next.begin_captured_journal_read().unwrap() |> ignore
+      let bound = current.database.matches_original_store_operation(
+        next.sqlite_original().unwrap(),
+      )
+      next.finish_captured_journal_read().unwrap()
+      (same_host, refused, bound)
+    })
+    .unwrap()
+  assert_eq(read, (true, true, true))
+  next.close_captured_journal_database().unwrap()
+  assert_true(host.database_closed)
+  assert_true(fixture.adoption.close().issue() is None)
+  fixture.runtime.close().unwrap()
+  capture.crypto.close_checked().unwrap()
+  account_original_read_close_fixture(physical)
+}
+
+///|
 async fn run_saved_result_chunk_case(
   name : String,
   run : async (SavedResultChunkFixture) -> Unit,

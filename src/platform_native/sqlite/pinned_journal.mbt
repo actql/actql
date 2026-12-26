@@ -315,6 +315,34 @@ pub fn Database::return_pinned_store_operation(
 }
 
 ///|
+/// Return a borrowed native Journal to its current Host after an idle cleanup
+/// flight. Observe the transaction before returning the flight; uncertainty
+/// retains the association for its existing final close path.
+pub fn Database::return_borrowed_store_operation(
+  self : Database,
+  original : NativeStoreOperationOriginal,
+) -> Result[Unit, NativeSqliteIssue] {
+  guard !(self is Pinned(_)) && self.matches_original_store_operation(original) else {
+    return Err(OperationRoutingBefore(-1))
+  }
+  original
+  .enter_cleanup()
+  .bind(_ => {
+    let state = self.transaction_state()
+    original
+    .leave_store()
+    .bind(_ => {
+      match state {
+        Ok(NoActiveSqliteTransaction) =>
+          self.legacy_return_borrowed_store_operation(original)
+        Ok(ActiveSqliteTransaction) => Err(Busy)
+        Err(issue) => Err(issue)
+      }
+    })
+  })
+}
+
+///|
 /// Cheap original Database/Library and idle-route lifetime only. The caller
 /// retains its actual Host/capture and distinct authority checks. This does
 /// not enter Read/SQL, invoke a callback, observe rows or acknowledge cleanup.

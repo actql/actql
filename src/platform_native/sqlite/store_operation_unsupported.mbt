@@ -74,6 +74,14 @@ fn Database::legacy_bind_original_store_operation(
 }
 
 ///|
+fn Database::legacy_return_borrowed_store_operation(
+  _self : Database,
+  _original : NativeStoreOperationOriginal,
+) -> Result[Unit, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 #cfg(not(target="js"))
 pub fn publication_construction_block_bound(
   _slots : Int32,

@@ -202,9 +202,17 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
 ///|
 // Run only after the borrowed command Read returns. The same Store mirror is
 // reconciled before lower-level scope recovery, child close or Root retirement.
+#derive(Eq)
+priv enum LocalCommandObservationClose {
+  CloseObservation
+  RequireFirstObservationClose
+  ReturnObservationForContinuation
+}
+
+///|
 fn LocalCommandPreparationOriginal::close_run_observation(
   self : LocalCommandPreparationOriginal,
-  require_first_store_close~ : Bool = false,
+  mode~ : LocalCommandObservationClose = CloseObservation,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.run_observation is Some(original) else { return Ok(()) }
   if self.journal_read_open || self.phase_open {
@@ -255,7 +263,7 @@ fn LocalCommandPreparationOriginal::close_run_observation(
       Err(issue) => return Err(CommandRunObservationStore(issue))
       Ok(first) => {
         original.store = None
-        if require_first_store_close && !first {
+        if mode == RequireFirstObservationClose && !first {
           return Err(CommandRunObservationPending)
         }
       }
@@ -294,7 +302,12 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     original.saved_effect_answer = None
   }
   original.root_bridge = None
-  match original.operation.close_captured_journal_database() {
+  let closed = if mode == ReturnObservationForContinuation {
+    original.operation.return_captured_observation_store()
+  } else {
+    original.operation.close_captured_journal_database()
+  }
+  match closed {
     Err(issue) => Err(CommandStoreOperation(issue))
     Ok(_) => {
       self.run_observation = None

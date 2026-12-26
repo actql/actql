@@ -4694,6 +4694,7 @@ pub fn NativeLocalStoreOperation::request_work_return(Self) -> Unit
 pub fn NativeLocalStoreOperation::resume_retained_carrier_journal(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::retry_scope_cleanup(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::return_business_to_original_read(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
+pub fn NativeLocalStoreOperation::return_captured_observation_store(Self) -> Result[Unit, NativeLocalStoreOperationIssue]
 pub fn NativeLocalStoreOperation::return_original_work_http_transport(Self, () -> Bool) -> Bool
 pub fn NativeLocalStoreOperation::source_execution_retired(Self) -> Bool
 pub fn NativeLocalStoreOperation::sqlite_original(Self) -> Result[@sqlite.NativeStoreOperationOriginal, NativeLocalStoreOperationIssue]

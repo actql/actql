@@ -75,7 +75,9 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
     }
   })
   if preparation.val is Some((configuration, selected)) {
-    command_preparation_result(self.close_run_observation())
+    command_preparation_result(
+      self.close_run_observation(mode=ReturnObservationForContinuation),
+    )
     self.reply_outcome = None
     return self.resume_approved_preparation(
       runtime.unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable")),
@@ -87,7 +89,9 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
     )
   }
   if computation.val is Some((configuration, selected)) {
-    command_preparation_result(self.close_run_observation())
+    command_preparation_result(
+      self.close_run_observation(mode=ReturnObservationForContinuation),
+    )
     self.reply_outcome = None
     if selected.checkpoint_kind() == @checkpoint.ReadAccess {
       return self.resume_original_target_read(

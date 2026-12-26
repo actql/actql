@@ -222,7 +222,7 @@ fn LocalCommandPreparationOriginal::finish_preparation_raw_return(
     self.reply_outcome is Some(Ok(_)) else {
     stop("LocalPreparationRawStoreCleanupPending")
   }
-  if self.close_run_observation(require_first_store_close=true) is Err(issue) {
+  if self.close_run_observation(mode=RequireFirstObservationClose) is Err(issue) {
     self.retain_primary(issue)
     stop("LocalPreparationRawStoreCleanupPending")
   }

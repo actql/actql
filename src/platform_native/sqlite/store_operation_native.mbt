@@ -338,6 +338,24 @@ fn Database::legacy_bind_original_store_operation(
 }
 
 ///|
+#borrow(database, original)
+extern "C" fn return_database_store_operation_ffi(
+  database : LegacyDatabase,
+  original : @operation_ports.ScopedStoreOperation,
+) -> Int32 = "actql_native_sqlite_return_database_store_operation"
+
+///|
+fn Database::legacy_return_borrowed_store_operation(
+  self : Database,
+  original : NativeStoreOperationOriginal,
+) -> Result[Unit, NativeSqliteIssue] {
+  guard original is Scoped(original, _) else { return Err(UnsupportedTarget) }
+  scoped_store_reply(
+    return_database_store_operation_ffi(self.legacy_handle(), original),
+  )
+}
+
+///|
 pub fn publication_construction_block_bound(
   slots : Int32,
   nodes : Int32,

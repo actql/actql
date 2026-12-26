@@ -279,7 +279,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_store_operation_close(
   if (value->closed) return 0;
   if (value->calling) return actql_store_operation_failed(value, -2);
   if (value->flight || value->sql ||
-      (value->binding_attempted && !value->database_closed)) return -1;
+      (value->bound_database != NULL && !value->database_closed)) return -1;
   value->closed = true;
   /* Metadata retirement is not Database/Store/Library/parent retirement. */
   if (value->receiver != NULL) {
@@ -404,6 +404,25 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_bind_database_store_operation(
   original->bound_database = database;
   database->store_operation = original;
   moonbit_incref(original);
+  return 0;
+}
+/* Return an already-open Journal after the cleanup flight's ACK.
+ * Keep binding_attempted set: this coordinator cannot acquire another DB. */
+MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_return_database_store_operation(
+    actql_native_sqlite_database *database,
+    actql_native_store_operation *original) {
+  if (!actql_native_sqlite_database_matches_store_operation(database, original) ||
+      original->open_attempted || !original->cleanup_only || original->failed ||
+      original->calling || original->flight || original->sql ||
+      original->database_closed || database->process != getpid() ||
+      !database->opened || database->database == NULL ||
+      database->transaction_fenced || database->journal_pin_close_unknown ||
+      database->checked_close_ack || database->record_read_in_use ||
+      database->journal_batch_statement != NULL || database->lookup_generation != 0)
+    return -1;
+  database->store_operation = NULL;
+  original->bound_database = NULL;
+  moonbit_decref(original);
   return 0;
 }
 /* Read-only relation used by the existing Journal query wrapper. It skips
