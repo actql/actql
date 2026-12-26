@@ -184,10 +184,15 @@ fn InstalledLocalRuntime::authored_submit_refusal_report(
   publication_wire : String,
   issue : @client.ClientRequestTerminalIssue,
   code : String,
+  for_reply~ : Bool = false,
 ) -> Json? {
+  // JSON and YAML source text has a structured checker report. The SDK can
+  // bind structured locations only to a submitted Program value. Keep the
+  // saved refusal, without an observation it cannot bind to the source text.
   guard submission.parent is Some(owner) &&
     @client.original_failed_query_documents(owner, input, publication_wire)
     is Some({ document, format, declarations, parameters, }) &&
+    (!for_reply || format == @frontend.Text || format == @frontend.Sql) &&
     self.check_observation(
       { document, format, scope: "bound_input", declarations, parameters, },
       scope,

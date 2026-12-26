@@ -2441,8 +2441,14 @@ async fn run_installed_local_submission(
               (
                 refusal,
                 original.authored_submit_refusal_report(
-                  submission, input, scope, environment, publication_wire, terminal,
+                  submission,
+                  input,
+                  scope,
+                  environment,
+                  publication_wire,
+                  terminal,
                   code,
+                  for_reply=true,
                 ),
               )
             Some(source) if source.resident() is Some(_) &&
