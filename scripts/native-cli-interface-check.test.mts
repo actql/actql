@@ -9,7 +9,7 @@ import test, {type TestContext} from 'node:test';
 import type {BinaryLike} from 'node:crypto';
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {interfaceAttributes, javascriptInterface} from './interface-inventory.mjs';
-import {nativeCliLauncherInputs} from './native-cli-package-inputs.mjs';
+import {nativeCliPackageInputs} from './native-cli-package-inputs.mjs';
 import {checkStagedNativeCliInterfaces} from './native-cli-interface-check.mjs';
 import {admitInstalledNativeArtifact, admitInstalledNativeArtifactMaterial} from './native-cli-artifact-reader.mjs';
 import {withNativeMockReleaseAdmission, originalNativeMockReleaseAdmission} from './native-cli-release.mjs';
@@ -21,12 +21,16 @@ type MockAdmission = ReturnType<typeof originalNativeMockReleaseAdmission>;
 type RuntimeVerification = {manifest: unknown; reader: unknown; libraryRoles?: readonly string[]};
 
 const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
-async function fixture(t: TestContext) {
+const repository = fileURLToPath(new URL('../', import.meta.url));
+const nativeCliLauncherInputs = nativeCliPackageInputs(repository)!.copies.map(copy => copy.member);
+
+async function fixture(t: TestContext, {historical = false} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'actql-cli-interface-source-'));
   const directory = mkdtempSync(join(tmpdir(), 'actql-cli-interface-stage-'));
   t.after(() => { rmSync(root, {recursive: true}); rmSync(directory, {recursive: true}); });
   const put = (path: string, text: string) => {mkdirSync(dirname(join(root, path)), {recursive: true});writeFileSync(join(root, path), text);};
-  put('packages/native-cli/package.json', JSON.stringify({name: 'actql', type: 'module', bin: {actql: 'bin/actql.mjs'}}));
+  const files = historical ? ['bin', 'lib', 'README.md'] : nativeCliLauncherInputs;
+  put('packages/native-cli/package.json', JSON.stringify({name: 'actql', type: 'module', bin: {actql: 'bin/actql.mjs'}, files}));
   put('packages/native-cli/README.md', 'Synthetic staging control, not a Native execution.');
   put('packages/native-cli/bin/actql.mjs', 'import {read} from "../lib/local-runtime.mjs"; export {read};');
   put('packages/native-cli/lib/local-runtime.mjs',
@@ -36,7 +40,8 @@ async function fixture(t: TestContext) {
   put('packages/native-cli/lib/project-template.mjs', 'export const template = "input-only";');
   put('packages/native-cli/lib/project-scaffold.mjs', 'import {template} from "./project-template.mjs"; export const scaffold = template;');
   put('owner.md', 'Existing synthetic Source, Unknown and cleanup control');
-  const declarations = nativeCliLauncherInputs.filter(name => name.endsWith('.mjs')).map(name => {
+  const members = nativeCliPackageInputs(root)!.copies.map(copy => copy.member);
+  const declarations = members.filter(name => name.endsWith('.mjs')).map(name => {
     const module = `packages/native-cli/${name}`, bytes = readFileSync(join(root, module));
     const syntax = javascriptInterface(bytes.toString());
     return {module, sha256: hash(bytes), ...syntax, role: 'physical-io', owner: 'existing-control',
@@ -50,7 +55,7 @@ async function fixture(t: TestContext) {
     'commit', '-qm', 'Original source control'], {cwd: root});
   const source = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
   const checkedSource = await checkInterfaceOwners(root, {manifests: ['packages/native-cli/package.json']});
-  for (const name of ['package.json', ...nativeCliLauncherInputs]) {
+  for (const name of ['package.json', ...members]) {
     mkdirSync(dirname(join(directory, name)), {recursive: true});
     copyFileSync(join(root, 'packages/native-cli', name), join(directory, name));
   }
@@ -74,9 +79,19 @@ test('CLI correspondence refuses dormant unregistered helpers and replaced origi
   writeFileSync(helper, 'export const accepted = true;');
   await assert.rejects(f.check(), /Unbound installed authored interface: lib\/new-decision.mjs/u);
   rmSync(helper);
-  const original = join(f.directory, 'lib/product-members.mjs');
-  writeFileSync(original, 'export const original = 8;');
+  const generator = join(f.directory, 'lib/product-members.mjs');
+  copyFileSync(join(f.root, 'packages/native-cli/lib/product-members.mjs'), generator);
+  await assert.rejects(f.check(), /Unbound installed authored interface: lib\/product-members.mjs/u);
+  rmSync(generator);
+  const original = join(f.directory, 'lib/project-template.mjs');
+  writeFileSync(original, 'export const template = "changed";');
   await assert.rejects(f.check(), /Changed installed interface bytes/u);
+});
+
+test('historical CLI directories verify the generator from their original source', async t => {
+  const f = await fixture(t, {historical: true}), result = await f.check();
+  assert(f.checkedSource.modules.some(value => value.module === 'packages/native-cli/lib/product-members.mjs'));
+  assert.equal(result.correspondence.modules, nativeCliLauncherInputs.filter(name => name.endsWith('.mjs')).length + 1);
 });
 
 test('CLI correspondence cannot recreate checked Source qualification from DATA', async t => {
@@ -112,10 +127,9 @@ test('Native staged artifact references retain the original header validator and
 
 // Real authored copies and real Owner references, without building/packing or
 // executing a Native binary. This does not claim a complete installable cohort.
-test('actual ordinary Native launcher staging includes its product metadata and startup policy', async t => {
-  const repository = fileURLToPath(new URL('../', import.meta.url));
+test('actual ordinary Native launcher staging includes project and startup code', async t => {
   const checkedSource = await checkInterfaceOwners(repository, {manifests: ['packages/native-cli/package.json']});
-  assert(checkedSource.modules.some(value => value.module === 'packages/native-cli/lib/product-members.mjs'));
+  assert(!checkedSource.modules.some(value => value.module === 'packages/native-cli/lib/product-members.mjs'));
   for (const name of ['project-template.mjs', 'project-scaffold.mjs', 'startup-platform.generated.mjs']) {
     assert(checkedSource.modules.some(value => value.module === `packages/native-cli/lib/${name}`));
   }
