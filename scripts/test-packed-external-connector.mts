@@ -117,8 +117,6 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
   await writeFile(entry,
     `import * as moon from ${modulePath(runtimes[0])};\nexport {moon};\n` +
     `export {installStrategyContributions} from './adapters/installed/strategy.generated.mjs';\n` +
-    `export {bindLocalJsHost} from ${modulePath(join(coreRoot, 'adapters/host-common/local-js-host.mjs'))};\n` +
-    `export {withScopedStrategy} from ${modulePath(join(coreRoot, 'adapters/host-common/scoped-strategy.mjs'))};\n` +
     `export {runtimeCore} from ${modulePath(join(coreRoot, 'adapters/host-common/runtime-core.mjs'))};\n` +
     `export {checked} from ${modulePath(join(coreRoot, 'adapters/host-common/runtime-result.mjs'))};\n`);
   // Preserve Node's URL semantics for relative ESM specifiers, and keep the

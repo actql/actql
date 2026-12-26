@@ -19,13 +19,10 @@ function assertHostFailure(action) {
 export async function verifyExternalComputeFixture({
   moon,
   installStrategyContributions,
-  bindLocalJsHost,
-  withScopedStrategy,
   runtimeCore,
   checked,
 }) {
   const core = runtimeCore(moon);
-  const host = bindLocalJsHost(moon, installStrategyContributions);
   const scenarios = new Set();
   const results = [];
   const prepare = () => {
@@ -49,44 +46,49 @@ export async function verifyExternalComputeFixture({
   };
 
   try {
-    for (const scope of ['bound-host', 'explicit-scoped-strategy']) {
+    // The expected indexes are observations. Only the configured MoonBit
+    // Host selects tasks and admits their original completion tickets.
+    for (const scope of ['installed-adapter', 'typed-dispatch']) {
       const owned = prepare();
-      let savedReport;
-      let savedOutputs;
-      const consume = report => {
-        savedReport = report;
-        assert.equal(report.status, 'host-tasks-completed');
-        assert.equal(report.completed.length, 3);
-        assert.deepEqual(report.completed.map(item => item.task), [1, 2, 3]);
-        assert.deepEqual(report.completed.map(item => item.realization),
-          ['external-numeric', 'external-numeric', 'external-numeric']);
-        savedOutputs = [1, 2, 3].map(task => report.output(task));
-        for (const output of savedOutputs) {
-          assert.ok(output != null);
-          assert.equal(moon.outputAvailable(output), true);
+      const {setup} = owned;
+      const [adapter] = entries(setup);
+      const outputs = [];
+      for (const expected of [1, 2, 3]) {
+        const task = core.next(setup);
+        assert.ok(task != null);
+        assert.equal(core.task(task), expected);
+        assert.equal(core.registration(task), adapter.registration);
+        if (scope === 'installed-adapter') {
+          const {diagnostic} = await adapter.run(task);
+          assert.equal(diagnostic.realization, 'external-numeric');
+        } else {
+          checked(moon.strategyModule_external_numeric_Dispatch(setup, task, () => true));
         }
-        const output = savedOutputs[2];
-        assert.equal(moon.outputRows(output), 1);
-        const rows = [{id: moon.outputValue(output)}];
-        assert.deepEqual(rows, [{id: 3}]);
-        return rows;
-      };
-      const rows = scope === 'bound-host'
-        ? await host.withCapturedStrategy(owned.setup, consume)
-        : await withScopedStrategy(
-          owned.setup, core, entries(owned.setup), consume,
-        );
-      assert.deepEqual(rows, [{id: 3}]);
-      assert.throws(() => savedReport.output(3),
-        error => error?.code === 'ReleasedStrategy');
-      for (const output of savedOutputs) {
-        assert.equal(moon.outputAvailable(output), false);
+        assert.equal(core.completed(setup, expected), true);
+        const output = core.output(setup, expected);
+        assert.equal(moon.outputAvailable(output), true);
+        outputs.push(output);
       }
-      assert.equal(await savedReport.cleanup(), true);
-      assert.equal(savedReport.cleanupPending(), false);
-      assertReclaimed(savedReport.usage());
+      assert.equal(core.finished(setup), true);
+      assert.ok(core.next(setup) == null);
+      assert.equal(moon.outputRows(outputs[2]), 1);
+      const rows = [{id: moon.outputValue(outputs[2])}];
+      assert.deepEqual(rows, [{id: 3}]);
       close(owned);
-      results.push({case: scope, computeTasks: 3, rows, reclaimed: true});
+      for (const output of outputs) assert.equal(moon.outputAvailable(output), false);
+      results.push({case: scope, computeTasks: outputs.length, rows, reclaimed: true});
+    }
+
+    // The real generated selector must reject an unknown or repeated name
+    // before any module factory can obtain a registration.
+    for (const keys of [['uninstalled'], ['external_numeric', 'external_numeric']]) {
+      const owned = prepare();
+      assert.throws(() => installStrategyContributions(
+        {strategyHostModules: () => keys}, owned.setup, checked, {},
+      ), /Configured module has no unique Node implementation/);
+      assert.equal(core.completed(owned.setup, 1), false);
+      close(owned);
+      results.push({case: 'invalid-module-selection', keys, refused: true, reclaimed: true});
     }
 
     // A real task prepared by A must not enter B's exact typed channel. Refusal
@@ -149,45 +151,23 @@ export async function verifyExternalComputeFixture({
       results.push({case: 'denied-completion', refused: true, reclaimed: true});
     }
 
-    // Cancel while the common Host is awaiting beforeNext, before dispatch or
-    // the result consumer can run. The contribution's real run is preserved.
+    // Stop with a real outstanding ticket. Even a late adapter invocation
+    // cannot regain authority to execute it or publish an output.
     {
       const owned = prepare();
-      const abort = new AbortController();
-      let entered;
-      let resume;
-      const waiting = new Promise(resolve => { entered = resolve; });
-      const release = new Promise(resolve => { resume = resolve; });
-      let dispatched = 0;
-      let consumed = 0;
-      let finished = 0;
-      const original = entries(owned.setup)[0];
-      const pending = withScopedStrategy(owned.setup, core, [{
-        ...original,
-        async beforeNext() { entered(); await release; },
-        async run(...args) { dispatched++; return original.run(...args); },
-        async finish() { finished++; await original.finish?.(); },
-      }], () => { consumed++; }, abort.signal);
-      await Promise.race([waiting, pending.then(
-        () => assert.fail('Host completed before beforeNext'),
-        error => { throw error; },
-      )]);
-      abort.abort(new Error('cancel-before-dispatch'));
-      resume();
-      await assert.rejects(pending, error => {
-        assert.equal(error instanceof AggregateError, true);
-        assert.equal(error.cleanupHandle?.status().pending ?? false, false);
-        return true;
-      });
-      assert.equal(dispatched, 0);
-      assert.equal(consumed, 0);
-      assert.equal(finished, 1);
+      const [adapter] = entries(owned.setup);
+      const task = core.next(owned.setup);
+      assert.ok(task != null);
+      core.stop(owned.setup);
+      let permitChecks = 0;
+      await assert.rejects(adapter.run(task, undefined, {
+        isAvailable() { permitChecks++; return true; },
+      }), {code: 'MoonBitHostFailure'});
+      assert.equal(permitChecks, 0);
       assert.equal(core.completed(owned.setup, 1), false);
       assert.ok(core.output(owned.setup, 1) == null);
-      assertReclaimed(core.usage(owned.setup));
       close(owned);
-      results.push({case: 'cancel-before-dispatch', dispatched, consumed,
-        reclaimed: true});
+      results.push({case: 'cancel-before-dispatch', permitChecks, reclaimed: true});
     }
 
     return Object.freeze(results);

@@ -68,24 +68,24 @@ record, or output handle is reimplemented here.
 The final pack harness imports `verifyExternalComputeFixture` from
 `consumer.mjs`, then calls it with the single linked `moon` runtime, its generated
 `installStrategyContributions`, and the unchanged common Host exports
-`bindLocalJsHost`, `withScopedStrategy`, `runtimeCore`, and `checked` from the
+`runtimeCore` and `checked` from the
 normally packed package. These are trusted build inputs, not request data or
 user-selectable runtime implementations.
 
 The authored consumer asserts:
 
-- Exactly three Compute tasks execute through both `bindLocalJsHost` and an
-  explicit `withScopedStrategy`, and the final rows equal the literal `[{id: 3}]`.
+- Exactly three Compute tasks execute through the installed adapter and again through
+  the typed dispatch entry, and the final rows equal the literal `[{id: 3}]`.
 - Only the generated `external_numeric` contribution is installed; diagnostics
   report the external adapter. The adapter returns no rows, output handles, or
   settlement authority.
-- Saved common output handles become unavailable after scope close; asking the
-  closed report for an output fails with `ReleasedStrategy`.
+- Unknown and repeated module names fail during installation.
+- Saved common output handles become unavailable after scenario close.
 - Foreign-Host dispatch is refused without partial completion. The original
   Host can execute its own task once; replay is refused without ledger changes.
 - Denied completion settles execution without publishing the task output.
-- Cancellation while awaiting `beforeNext` dispatches zero tasks, consumes zero
-  results, and completes cleanup.
+- Stopping the driver invalidates its outstanding ticket. A late adapter call
+  fails before completion admission and publishes no output.
 - Held bytes and all transfer/retention/execution reservations are zero after
   cleanup.
 
