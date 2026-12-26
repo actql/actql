@@ -329,7 +329,15 @@ pub fn installed_hubspot_update_delivery_codec(
         "portalId": Json(profile.portal_id),
         "objectType": Json(mapping.shape.resource_type),
       })
-      is Some(boundary) else {
+      is Some(boundary) &&
+      @installed_effect.installed_opaque_row_effect_footprint(
+        "hubspot",
+        selection.resource,
+        "object",
+        boundary,
+        "id",
+      )
+      is Some(footprint) else {
       return Err(InvalidConfiguration)
     }
     Ok({
@@ -359,11 +367,7 @@ pub fn installed_hubspot_update_delivery_codec(
           ),
         )
       },
-      footprint: {
-        "providerNamespace": "hubspot",
-        "resourceKind": "object",
-        "boundaryCid": Json(boundary),
-      },
+      footprint,
       recovery_binding: (
         context_cid,
         runtime_cid,

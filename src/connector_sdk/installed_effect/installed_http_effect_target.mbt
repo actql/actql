@@ -158,6 +158,35 @@ pub fn installed_http_effect_value_cid(value : Json) -> String? {
 }
 
 ///|
+/// The standard opaque row footprint commits the provider's boundary and
+/// the same Mapping identity scheme used by the installed row Effect.
+pub fn installed_opaque_row_effect_footprint(
+  registration : String,
+  resource : String,
+  resource_kind : String,
+  boundary : String,
+  primary_identity : String,
+) -> Json? {
+  guard installed_http_effect_value_cid({
+      "version": "actql-installed-row-effect-identity-scheme/0.1",
+      "connector_registration": Json(registration),
+      "resource": Json(resource),
+      "primary_identity": Json(primary_identity),
+    })
+    is Some(scheme) else {
+    return None
+  }
+  Some({
+    "kind": "opaque",
+    "provider_boundary_cid": Json(boundary),
+    "provider_namespace": Json(registration),
+    "resource_kind": Json(resource_kind),
+    "resource_identity_scheme_cid": Json(scheme),
+    "provider_object_identity_cids": [],
+  })
+}
+
+///|
 /// The same standard installed row-driver capability used in Preview:
 /// portable re-admission supplies the original runtime and logical requests.
 pub fn installed_row_effect_capability_value(

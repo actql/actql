@@ -193,6 +193,14 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
     },
     (_, _) => true,
   ).unwrap()
+  assert_eq(codec.footprint, {
+    "kind": "opaque",
+    "provider_boundary_cid": "sha256:f450cbdd0a010438e59e1a0d0b7e1020511a3b398e14ebfceb2da37cfd5de64d",
+    "provider_namespace": "hubspot",
+    "resource_kind": "object",
+    "resource_identity_scheme_cid": "sha256:c1a21e6f1a5a2965a700ea6fe67733bd4c0ea4fc0937a9420b5f2ab50b058124",
+    "provider_object_identity_cids": [],
+  })
   let (account, schema, target, final_schema) = match
     (codec.target_checks)("\"9007199254740993\"", (_, _) => true) {
     Ok([account, schema, target, final_schema]) =>

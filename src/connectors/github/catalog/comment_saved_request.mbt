@@ -433,13 +433,14 @@ pub fn admit_installed_comment_create(
       @decode.text(value).to_option()
     })
     is Some(primary_identity) &&
-    @installed_effect.installed_http_effect_value_cid({
-      "version": "actql-installed-row-effect-identity-scheme/0.1",
-      "connector_registration": Json(input.registration),
-      "resource": Json(resource),
-      "primary_identity": Json(primary_identity),
-    })
-    is Some(identity_scheme_cid) else {
+    @installed_effect.installed_opaque_row_effect_footprint(
+      input.registration,
+      resource,
+      "issue_comment",
+      boundary,
+      primary_identity,
+    )
+    is Some(footprint) else {
     return None
   }
   let write = comment_http_exchange(CreateComment)
@@ -452,14 +453,7 @@ pub fn admit_installed_comment_create(
   let codec : @installed_effect.InstalledHttpEffectCreate = {
     revision: "github/0.1",
     resource,
-    footprint: {
-      "kind": "opaque",
-      "provider_boundary_cid": Json(boundary),
-      "provider_namespace": Json(input.registration),
-      "resource_kind": "issue_comment",
-      "resource_identity_scheme_cid": Json(identity_scheme_cid),
-      "provider_object_identity_cids": [],
-    },
+    footprint,
     recipe: {
       constructors,
       write,
