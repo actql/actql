@@ -6,11 +6,13 @@ import type {AddressInfo} from 'node:net';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test, {type TestContext} from 'node:test';
 import {promisify} from 'node:util';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
+import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
@@ -599,7 +601,10 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
     metadataResources: {'kintone:form:read': 'form'}, accountConfigurationWire: '{}',
     queryAliases: [{name: 'kintone.inquiries', sourceRef: view.source_ref,
       sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}],
-    limits: {...authoredSource.limits, maxTotalResponseBytes: 98304, maxCursorBytes: 4096,
+    // Bound the small mock form and row documents independently of the bulk source fixture.
+    limits: {...authoredSource.limits, maxResponseBytes: 4096, maxNodes: 512,
+      maxValueNodes: 512, maxValueTextBytes: 4096, maxDeclarationNodes: 512, maxDeclarationBytes: 8192,
+      maxTotalResponseBytes: 98304, maxCursorBytes: 4096,
       maxIdentityBytes: 8192, maxTargetBytes: 4096, maxRouteComponentBytes: 256,
       maxRowsWireBytes: 65536, maxRowsWireNodes: 2048, maxRowsWireDepth: 32},
   };
@@ -670,6 +675,22 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       return {held, ref: execution.ref};
     } finally { await client.close(); }
   })();
+  const signingRows = () => {
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      return database.prepare(`
+        SELECT record_key, revision, namespace,
+               json_extract(CAST(body AS TEXT), '$.run_id') AS run_id,
+               json_extract(CAST(body AS TEXT), '$.checkpoint_id') AS checkpoint_id,
+               json_extract(CAST(body AS TEXT), '$.decision') AS decision
+        FROM actql_records
+        WHERE namespace IN ('client_local_signing_candidate_originals', 'client_local_signing_result_originals')
+        ORDER BY record_key, namespace
+      `).all();
+    } finally { database.close(); }
+  };
+  assert.deepEqual(signingRows(), []);
   const before = provider.snapshot();
   assert.equal(api.seen().filter(request => request.method === 'PUT').length, 0);
   assert.equal(before.writes, 0);
@@ -680,6 +701,12 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   const approved = JSON.parse((await approval).stdout);
   assert.equal(approved.run_id, held.run_id);
   assert.equal(approved.status, 'succeeded', JSON.stringify(approved));
+  const signed = signingRows();
+  const candidates = signed.filter(row => row.namespace === 'client_local_signing_candidate_originals');
+  const results = signed.filter(row => row.namespace === 'client_local_signing_result_originals');
+  assert.deepEqual(results.map(row => row.record_key), candidates.map(row => row.record_key));
+  assert.deepEqual(candidates.filter(row => row.decision !== null)
+    .map(row => [row.run_id, row.checkpoint_id, row.decision]), [[held.run_id, held.checkpoint!.checkpoint_id, 'approved']]);
   const sent = api.seen();
   assert.equal(sent.filter(request => request.method === 'PUT' && request.pathname === '/k/v1/records.json').length, 1);
   for (const request of sent) {
@@ -704,5 +731,6 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   assert.notEqual(cold.child.pid, process.pid);
   assert.deepEqual((await cold).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), authored.effect.expectedRows);
   assert.equal(api.seen().length, sent.length);
+  assert.deepEqual(signingRows(), signed);
   scratch.passed();
 });
