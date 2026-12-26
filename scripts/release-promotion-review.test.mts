@@ -29,7 +29,10 @@ type SyntheticProvider = {
   phases: {case: string; phase: string; status: string; pid: number; actual: {
     phase: string; maxCalls: number; calls: number; projectTlsConnects: number;
     registeredSdk?: boolean; projectCredential: boolean; firstCloseReturned: boolean; aliveScopedFD0: boolean;
-    usageMode?: string; usageCaptures?: number; tasks?: number; requests?: number;
+    usageMode?: string; tasks?: number; requests?: number;
+    originalModelStarts: number; originalRunDefinitionCid: string;
+    registeredEvidence: {providerId: string; attemptCid: string; modelTaskCid: string; slotCid: string;
+      rawCid: string; contentCid: string; tokens: number[]}[];
     egressChecks?: number; originalSavedFirst?: boolean;
   }}[];
 };
@@ -120,17 +123,23 @@ test('promotion review: the optional Provider target requires both ordinary inst
   await assert.rejects(f.prepare(), /explicit five-package target/u);
   const entry = '@actql/provider-ai-sdk';
   const registered = {registeredSdk: true, projectCredential: true, firstCloseReturned: true, aliveScopedFD0: true};
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  const original = {
+    originalRunDefinitionCid: cid('1'),
+    registeredEvidence: [{providerId: 'models/http', attemptCid: cid('2'), modelTaskCid: cid('3'),
+      slotCid: cid('4'), rawCid: cid('5'), contentCid: cid('6'), tokens: [2, 3]}],
+  };
   const installed = (entry: string, artifacts: (typeof f.artifacts)): SyntheticInstalled => ({entry, version: f.body.releaseSetBinding.version,
     lockfileVersion: 3, lockBytes: 80, lockSha256: 'd'.repeat(64),
     payloads: artifacts.map(({name, version, integrity, sha256}) => ({name, version, integrity, originalArchiveSha256: sha256}))});
   const acceptance: SyntheticProvider = {entry, installed: installed(entry, f.artifacts),
     phases: [
       {case: 'usage-reported', phase: 'usage-reported', status: 'passed', pid: 23,
-        actual: {phase: 'usage-reported', maxCalls: 1, usageMode: 'reported', usageCaptures: 1, tasks: 1, requests: 1, calls: 1,
-          projectTlsConnects: 1, ...registered}},
+        actual: {phase: 'usage-reported', maxCalls: 1, usageMode: 'reported', tasks: 1, requests: 1, calls: 1,
+          originalModelStarts: 1, projectTlsConnects: 1, ...registered, ...structuredClone(original)}},
       {case: 'usage-reported', phase: 'cold', status: 'passed', pid: 24,
         actual: {phase: 'cold', maxCalls: 1, calls: 0, egressChecks: 0, originalSavedFirst: true,
-          projectTlsConnects: 0, ...registered}},
+          originalModelStarts: 0, projectTlsConnects: 0, ...registered, ...structuredClone(original)}},
     ]};
   (f.body as typeof f.body & {providerAcceptance: SyntheticProvider}).providerAcceptance = acceptance;
   await f.save();
@@ -149,6 +158,8 @@ test('promotion review: the optional Provider target requires both ordinary inst
     value => {value.phases[1].actual.projectCredential = false;},
     value => {value.phases[1].actual.projectTlsConnects = 1;},
     value => {value.phases[1].actual.egressChecks = 1;},
+    value => {value.phases[1].actual.originalModelStarts = 1;},
+    value => {value.phases[0].actual.registeredEvidence[0].tokens = [0, 0];},
     value => {value.phases[1].actual.originalSavedFirst = false;},
     value => {value.phases[1].actual.firstCloseReturned = false;},
   ] satisfies ((value: SyntheticProvider) => void)[]) {
