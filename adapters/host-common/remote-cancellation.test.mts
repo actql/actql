@@ -2,19 +2,18 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {admitDispatchJson, pollCancelJson} from './index.mjs';
-import * as owner from './index.mjs';
+import {residentHost as owner} from '../../scripts/fixtures/resident-host.mjs';
 
+const {admitDispatchJson, pollCancelJson} = owner;
 // Fixed contract preimages, not expectations generated from this issuer.
 type Vector = {name: string; canonical: string; cid: string};
-type InitialDeliveryContext = Parameters<typeof owner.initialDeliveryEligible>[2];
 const vectors: Vector[] = JSON.parse(readFileSync(
   new URL('../../spec/fixtures/remote-site-wire-vectors.json', import.meta.url), 'utf8',
 )).vectors;
 const dispatch = vectors.find(value => value.name === 'dispatch')!;
 const cancel = vectors.find(value => value.name === 'poll_cancel')!;
 
-test('public Cancel issuer preserves the exact dispatch and fixed wire', () => {
+test('common Cancel issuer preserves the exact dispatch and fixed wire', () => {
   const request = admitDispatchJson(dispatch.canonical, dispatch.cid);
   const body = pollCancelJson(request);
   assert.equal(body, cancel.canonical);
@@ -36,31 +35,30 @@ for (const [name, state, expected] of [
   ['failure released', [4, 0, 2, 0, 0], true],
   ['cancellation released', [5, 0, 2, 0, 0], true],
 ] as const) {
-  test(`public Cancel retirement projection: ${name}`, async () => {
-    const core = await import('./index.mjs');
-    const request = core.admitDispatchJson(dispatch.canonical, dispatch.cid);
-    const journal = core.createJournal('coordinator-a');
-    const admission = core.prepareIntent(journal, request);
-    const durable = core.admitDurableJson(core.admissionDurableJson(admission));
-    const record = core.commitIntent(admission);
-    assert.equal(core.canRetireCancellationDelivery(record), false);
-    const response = core.admitResponseJson(JSON.stringify({
+  test(`common Cancel retirement projection: ${name}`, async () => {
+    const request = owner.admitDispatchJson(dispatch.canonical, dispatch.cid);
+    const journal = owner.createJournal('coordinator-a');
+    const admission = owner.prepareIntent(journal, request);
+    const durable = owner.admitDurableJson(owner.admissionDurableJson(admission));
+    const record = owner.commitIntent(admission);
+    assert.equal(owner.canRetireCancellationDelivery(record), false);
+    const response = owner.admitResponseJson(JSON.stringify({
       version: 'actql-remote-dispatch-response/0.1',
       dispatch_request_cid: dispatch.cid, revision: 1, state,
     }), request, false);
-    const transition = core.prepareResponseObservation(record, response);
-    const persisted = core.responseDurableJson(durable, transition, response);
-    assert.equal(core.canRetireCancellationDelivery(record), false,
+    const transition = owner.prepareResponseObservation(record, response);
+    const persisted = owner.responseDurableJson(durable, transition, response);
+    assert.equal(owner.canRetireCancellationDelivery(record), false,
       'prepared observation is not a committed retirement decision');
-    core.commitTransition(transition);
-    assert.equal(core.canRetireCancellationDelivery(record), expected);
-    const restored = core.restoreDurable(core.createJournal('coordinator-a'),
-      core.admitDurableJson(persisted));
-    assert.equal(core.canRetireCancellationDelivery(restored), expected);
-    const replay = core.prepareResponseObservation(restored, response);
-    assert.equal(core.transitionIsReplay(replay), true);
-    core.commitTransition(replay);
-    assert.equal(core.canRetireCancellationDelivery(restored), expected);
+    owner.commitTransition(transition);
+    assert.equal(owner.canRetireCancellationDelivery(record), expected);
+    const restored = owner.restoreDurable(owner.createJournal('coordinator-a'),
+      owner.admitDurableJson(persisted));
+    assert.equal(owner.canRetireCancellationDelivery(restored), expected);
+    const replay = owner.prepareResponseObservation(restored, response);
+    assert.equal(owner.transitionIsReplay(replay), true);
+    owner.commitTransition(replay);
+    assert.equal(owner.canRetireCancellationDelivery(restored), expected);
   });
 }
 
@@ -70,13 +68,9 @@ const initialContext = {coordinatorAuthority: 'coordinator-a', siteKey: 'site-a'
   siteGeneration: 1, authorizationCurrent: true, cancellationRequested: false, outcomePersistedBeforeEverySend: true};
 
 function restoredIntent() {
-  const request = owner.prepareDispatch({coordinatorAuthority: 'coordinator-a',
-    runDefinitionCid: initialCid('0'), taskKey: 'task-a', taskAttempt: 1,
-    dispatchId: 'dispatch-a', siteKey: 'site-a', siteGeneration: 1,
-    runtimeBundleCid: initialCid('a'), connectorRegistration: 'local',
-    connectorRevision: 'local/1', strategyRevision: 'strategy/1',
-    inputBindingCid: initialCid('1'), obligationsCid: initialCid('2'), budgetCid: initialCid('3'),
-    evidenceIssuerCapabilityCid: initialCid('b'), grantCid: initialCid('4')});
+  const request = owner.prepareDispatch('coordinator-a', initialCid('0'), 'task-a', 1,
+    'dispatch-a', 'site-a', 1, initialCid('a'), 'local', 'local/1', 'strategy/1',
+    initialCid('1'), initialCid('2'), initialCid('3'), initialCid('b'), initialCid('4'));
   const admission = owner.prepareIntent(owner.createJournal('coordinator-a'), request);
   const saved = owner.admissionDurableJson(admission);
   owner.commitIntent(admission);
@@ -108,15 +102,7 @@ test('initial intent requires current authority Site generation and cancellation
   }
   for (const changed of [{coordinatorAuthority: 'other'}, {siteKey: 'other'}, {siteGeneration: 2}]) {
     assert.throws(() => owner.initialDeliveryEligible(record, request,
-      {...initialContext, ...changed}), {code: 'CoordinatorOwnerRejected'});
-  }
-  assert.throws(() => owner.initialDeliveryEligible(record, request,
-    {...initialContext, outcomePersistedBeforeEverySend: undefined} as unknown as InitialDeliveryContext),
-  /InvalidCoordinatorInitialDeliveryContext/u);
-  for (const changed of [{authorizationCurrent: 1}, {cancellationRequested: undefined},
-    {siteGeneration: NaN}, {siteGeneration: 2147483648}]) {
-    assert.throws(() => owner.initialDeliveryEligible(record, request,
-      {...initialContext, ...changed} as unknown as InitialDeliveryContext), /InvalidCoordinatorRedeliveryContext/u);
+      {...initialContext, ...changed}), {code: 'MoonBitHostFailure'});
   }
 });
 

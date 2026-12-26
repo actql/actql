@@ -8,8 +8,14 @@ import {
 import {terminalStatus} from './https-agent-harness.fixture.mjs';
 import {
   bundles, cid, control, digest, inputBindingBody, rawCustody,
-  retentionFixture, runtime,
+  exercisePortableBundleRetention, retentionFixture, runtime,
 } from './fixtures/https-bundle-retention.mjs';
+
+test('common Host retains the original binding over authenticated HTTPS',
+  {timeout: 30_000}, async () => {
+    const result = await exercisePortableBundleRetention(bundles);
+    assert.deepEqual(result.observations, ['retained', 'retained', 'fenced', 'fenced']);
+  });
 
 const observed = (response: unknown) => bundles.custodyResponseObservation(response);
 const rejected = (status: number) => ({code: 'BundleRetentionRejected', status});

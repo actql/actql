@@ -1,18 +1,16 @@
 import {createHash, type BinaryLike} from 'node:crypto';
-import type * as Coordinator from '../../packages/coordinator-core/index.mjs';
+import type {residentHost} from './resident-host.mjs';
 import type {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
 
 // One durable Coordinator Output record built only through public owners: a
 // Site executes the dispatch in memory and reports its retained output with
 // evidence; the Coordinator observes that reply, issues the output plan poll,
-// admits the Site's plan and keeps the durable Output record. `coordinator`
-// is `@actql/coordinator-core` (repository or packed). The fixture borrows
-// only the Site and Transfer controls. Test-only: it names a concrete Connector, so it lives
-// with the test fixtures, not in the common adapters.
+// admits the Site's plan and keeps the durable Output record.
+// Only canonical wires cross between the Site and the test receiver.
 type OutputRecordRuntime = Pick<ReturnType<typeof runtimeCore>,
   'remoteSiteControl' | 'remoteTransferControl' | 'siteControl'>;
 
-export function durableOutputRecordFixture(coordinator: typeof Coordinator, runtime: OutputRecordRuntime,
+export function durableOutputRecordFixture(coordinator: typeof residentHost, runtime: OutputRecordRuntime,
   {dispatchId = 'dispatch-output'} = {}) {
   const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
   const physicalCid = (value: BinaryLike) =>
@@ -33,7 +31,8 @@ export function durableOutputRecordFixture(coordinator: typeof Coordinator, runt
     maxReferencedBytes: 12n};
 
   // Coordinator: the durable intent.
-  const request = coordinator.prepareDispatch(input);
+  const siteRequest = control.prepare(input);
+  const request = coordinator.admitDispatchJson(control.requestJson(siteRequest), control.identity(siteRequest));
   const journal = coordinator.createJournal('coordinator-a');
   const admission = coordinator.prepareIntent(journal, request);
   const initial = coordinator.admitDurableJson(
@@ -47,7 +46,6 @@ export function durableOutputRecordFixture(coordinator: typeof Coordinator, runt
     maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
     maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n,
   }));
-  const siteRequest = control.prepare(input);
   const siteRecord = control.commitAdmission(
     control.prepareAdmission(control.createJournal(site), siteRequest), true);
   const acceptedReply = control.replyJson(siteRecord);
@@ -117,17 +115,10 @@ export function durableOutputRecordFixture(coordinator: typeof Coordinator, runt
 
   // Coordinator: the output plan poll; Site: its plan; Coordinator: the
   // durable Output record.
-  const pollBody = coordinator.issueOutputPlanPollJson(durable, {
-    storeAuthorityCid: cid('5'), publicationAttemptCid: cid('6'),
-    resultDefinitionCid, orderingEvidenceCid: cid('8'),
-    coordinatorAuthority: 'coordinator-a', transferAttempt: 'transfer-output',
-    transferRoute: 'direct', destinationSiteKey: 'site-b',
-    destinationSiteGeneration: 2, transferMaxBytes: 1024,
-    transferExpiresUnixMs: 2_000_000_000_000,
-    sourceGrantCid: cid('9'), destinationGrantCid: cid('c'),
-    routeCapabilityCid: cid('d'),
-    transferOrigin: 'https://transfer.example.invalid/output',
-  });
+  const pollBody = coordinator.issueOutputPlanPollJson(durable,
+    cid('5'), cid('6'), resultDefinitionCid, cid('8'), 'coordinator-a', 'transfer-output',
+    'direct', 'site-b', 2, 1024n, 2_000_000_000_000n, cid('9'), cid('c'), cid('d'),
+    'https://transfer.example.invalid/output');
   const planOutput = control.admitPollOutputPlan(pollBody);
   const payloadRequest = control.preparePublicationPayload({
     storeAuthorityCid: cid('5'), publicationAttemptCid: cid('6'),

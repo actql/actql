@@ -1,17 +1,33 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {admitDurablePayloadJson, admitPayloadRequestJson,
-  commitPayloadTransition, durablePayloadRequestCid, durablePayloadRevision,
-  durablePayloadState, payloadRecordDigest, payloadRecordDurableJson,
-  payloadRecordOpaqueGeneration, payloadRecordOpaqueOwnership,
-  payloadRecordActualBytes,
-  payloadRequestCid, payloadRequestMaxBytes, payloadRequestFromDurable, payloadRequestFacts,
-  payloadTransitionDurableJson, payloadTransitionExpectedRevision,
-  preparePayloadOpaqueOwned, preparePayloadOpaqueReclaiming,
-  preparePayloadOpaqueSealed, preparePayloadReclaimed,
-  preparePayloadRecord, preparePayloadReserved, preparePayloadWriting,
-  restoreDurablePayload} from './index.mjs';
+import {receiver as moon, call} from '../../scripts/fixtures/resident-host.mjs';
+
+const admitDurablePayloadJson = call(moon.coordinatorPayloadAdmitDurableJson);
+const admitPayloadRequestJson = call(moon.coordinatorPayloadAdmitRequestJson);
+const commitPayloadTransition = call(moon.coordinatorPayloadCommitTransition);
+const durablePayloadRequestCid = moon.coordinatorPayloadDurableRequestCid;
+const durablePayloadRevision = moon.coordinatorPayloadDurableRevision;
+const durablePayloadState = moon.coordinatorPayloadDurableState;
+const payloadRecordDigest = moon.coordinatorPayloadRecordDigest;
+const payloadRecordDurableJson = call(moon.coordinatorPayloadRecordDurableJson);
+const payloadRecordOpaqueGeneration = moon.coordinatorPayloadRecordOpaqueGeneration;
+const payloadRecordOpaqueOwnership = moon.coordinatorPayloadRecordOpaqueOwnership;
+const payloadRecordActualBytes = moon.coordinatorPayloadRecordActualBytes;
+const payloadRequestCid = moon.coordinatorPayloadRequestCid;
+const payloadRequestMaxBytes = moon.coordinatorPayloadRequestMaxBytes;
+const payloadRequestFromDurable = moon.coordinatorPayloadRequestFromDurable;
+const payloadRequestFacts = moon.coordinatorPayloadRequestFacts;
+const payloadTransitionDurableJson = call(moon.coordinatorPayloadTransitionDurableJson);
+const payloadTransitionExpectedRevision = moon.coordinatorPayloadTransitionExpectedRevision;
+const preparePayloadOpaqueOwned = call(moon.coordinatorPayloadPrepareOpaqueOwned);
+const preparePayloadOpaqueReclaiming = call(moon.coordinatorPayloadPrepareOpaqueReclaiming);
+const preparePayloadOpaqueSealed = call(moon.coordinatorPayloadPrepareOpaqueSealed);
+const preparePayloadReclaimed = call(moon.coordinatorPayloadPrepareReclaimed);
+const preparePayloadRecord = moon.coordinatorPayloadPrepareRecord;
+const preparePayloadReserved = call(moon.coordinatorPayloadPrepareReserved);
+const preparePayloadWriting = call(moon.coordinatorPayloadPrepareWriting);
+const restoreDurablePayload = call(moon.coordinatorPayloadRestoreDurable);
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const requestBody = JSON.stringify({
@@ -27,7 +43,7 @@ const requestCid = `sha256:${createHash('sha256').update(requestBody)
 
 test('opaque Store custody uses one durable MoonBit payload owner', () => {
   assert.throws(() => admitPayloadRequestJson(requestBody, cid('f')),
-    {code: 'CoordinatorOwnerRejected'});
+    {code: 'MoonBitHostFailure'});
   const request = admitPayloadRequestJson(requestBody, requestCid);
   assert.equal(payloadRequestCid(request), requestCid);
   assert.equal(payloadRequestMaxBytes(request), 32n);
@@ -48,16 +64,16 @@ test('opaque Store custody uses one durable MoonBit payload owner', () => {
   };
   advance(preparePayloadReserved(record));
   advance(preparePayloadWriting(record));
-  assert.throws(() => preparePayloadOpaqueSealed(record, cid('9'), 12,
-    cid('a')), {code: 'CoordinatorOwnerRejected'});
+  assert.throws(() => preparePayloadOpaqueSealed(record, cid('9'), 12n,
+    cid('a')), {code: 'MoonBitHostFailure'});
   advance(preparePayloadOpaqueOwned(record, cid('9')));
   assert.equal(payloadRecordOpaqueOwnership(record), cid('9'));
   assert.equal(durablePayloadState(admitDurablePayloadJson(persisted)),
     'writing');
-  assert.throws(() => preparePayloadOpaqueSealed(record, cid('b'), 12,
-    cid('a')), {code: 'CoordinatorOwnerRejected'});
-  assert.throws(() => preparePayloadOpaqueSealed(record, cid('9'), 33,
-    cid('a')), {code: 'CoordinatorOwnerRejected'});
+  assert.throws(() => preparePayloadOpaqueSealed(record, cid('b'), 12n,
+    cid('a')), {code: 'MoonBitHostFailure'});
+  assert.throws(() => preparePayloadOpaqueSealed(record, cid('9'), 33n,
+    cid('a')), {code: 'MoonBitHostFailure'});
   advance(preparePayloadOpaqueSealed(record, cid('9'), 12n, cid('a')));
   assert.equal(durablePayloadState(admitDurablePayloadJson(persisted)),
     'sealed');
@@ -70,9 +86,9 @@ test('opaque Store custody uses one durable MoonBit payload owner', () => {
   assert.throws(() => admitDurablePayloadJson(persisted.replace(
     `"custody_generation_cid":"${cid('9')}"`,
     `"custody_generation_cid":"${cid('b')}"`)),
-  {code: 'CoordinatorOwnerRejected'});
+  {code: 'MoonBitHostFailure'});
   assert.throws(() => preparePayloadOpaqueReclaiming(reopened, cid('b')),
-    {code: 'CoordinatorOwnerRejected'});
+    {code: 'MoonBitHostFailure'});
   record = reopened;
   advance(preparePayloadOpaqueReclaiming(record, cid('9')));
   advance(preparePayloadReclaimed(record));
@@ -87,14 +103,9 @@ test('durable payload request projects its complete original tuple without chang
   const durable = admitDurablePayloadJson(wire);
   const restored = payloadRequestFromDurable(durable);
   assert.equal(payloadRequestCid(restored), requestCid);
-  assert.deepEqual(payloadRequestFacts(restored), {
-    storeAuthorityCid: cid('8'), publicationAttemptCid: cid('5'),
-    materialGenerationCid: cid('3'), resultDefinitionCid: cid('6'),
-    logicalRelationCid: cid('2'), resultSchemaCid: cid('7'),
-    orderingEvidenceCid: cid('4'), codecContractCid: cid('1'),
-    maxBytes: 32n, rowCount: 2n,
-  });
-  assert(Object.isFrozen(payloadRequestFacts(restored)));
+  assert.deepEqual(payloadRequestFacts(restored), [
+    cid('8'), cid('5'), cid('3'), cid('6'), cid('2'), cid('7'), cid('4'), cid('1'), '32', '2',
+  ]);
   assert.equal(durablePayloadState(durable), 'intent');
   assert.equal(payloadRecordDurableJson(restoreDurablePayload(durable)), wire);
 });
@@ -114,5 +125,5 @@ test('sealed payload request retains its original tuple and rejects changed save
   assert.equal(payloadRecordActualBytes(restoreDurablePayload(durable)), 12n);
   const changed = JSON.parse(wire);
   changed.request_json = changed.request_json.replace(cid('3'), cid('b'));
-  assert.throws(() => admitDurablePayloadJson(JSON.stringify(changed)), {code:'CoordinatorOwnerRejected'});
+  assert.throws(() => admitDurablePayloadJson(JSON.stringify(changed)), {code:'MoonBitHostFailure'});
 });

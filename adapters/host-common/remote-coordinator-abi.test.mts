@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as moon from
-  '../../_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js';
+import {receiver as moon, residentHost as coordinator, type Result} from '../../scripts/fixtures/resident-host.mjs';
 import {checked as checkedRuntimeResult} from './runtime-result.mjs';
-import * as coordinator from '../../packages/coordinator-core/index.mjs';
-import {acceptedSiteOutput, admitDurableJson, admitPollNotSeen,
-  durableOutputPollJson, durableOutputRequestJson, issueOutputPlanPollJson,
-  pollQueryJson, pollReleaseJson} from
-  '../../packages/coordinator-core/index.mjs';
 import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import {durableOutputRecordFixture} from
   '../../scripts/fixtures/remote-output-record-fixture.mjs';
 
-import type {Result} from '../../packages/coordinator-core/dist/remote_coordinator_abi.js';
-
+const {acceptedSiteOutput, admitDurableJson, admitPollNotSeen,
+  durableOutputPollJson, durableOutputRequestJson, issueOutputPlanPollJson,
+  pollQueryJson, pollReleaseJson} = coordinator;
 const checked = checkedRuntimeResult as <Value>(result: Result<Value>) => Value;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
@@ -40,21 +35,12 @@ test('common Coordinator owner survives durable dispatch recovery', () => {
   const initialBody = checked(moon.coordinatorAdmissionDurableJson(admission));
   const initial = checked(moon.coordinatorAdmitDurableJson(initialBody));
   assert.equal(acceptedSiteOutput(admitDurableJson(initialBody)), undefined);
-  const outputInput: Parameters<typeof issueOutputPlanPollJson>[1] = {
-    storeAuthorityCid: cid('5'), publicationAttemptCid: cid('6'),
-    resultDefinitionCid: cid('7'), orderingEvidenceCid: cid('8'),
-    coordinatorAuthority: 'coordinator-a', transferAttempt: 'transfer-a',
-    transferRoute: 'direct', destinationSiteKey: 'store-a',
-    destinationSiteGeneration: 1, transferMaxBytes: 1048576,
-    transferExpiresUnixMs: 2000000000000,
-    sourceGrantCid: cid('9'), destinationGrantCid: cid('a'),
-    routeCapabilityCid: cid('b'), transferOrigin: 'https://store.example',
-  };
-  assert.throws(() => issueOutputPlanPollJson(initial, outputInput),
-    {code: 'CoordinatorOwnerRejected'});
-  assert.throws(() => issueOutputPlanPollJson(initial,
-    {...outputInput, transferMaxBytes: 0}),
-  /InvalidCoordinatorOutputIntentInput/u);
+  for (const bytes of [1048576n, 0n]) {
+    assert.throws(() => issueOutputPlanPollJson(initial,
+      cid('5'), cid('6'), cid('7'), cid('8'), 'coordinator-a', 'transfer-a', 'direct',
+      'store-a', 1, bytes, 2000000000000n, cid('9'), cid('a'), cid('b'), 'https://store.example'),
+    {code: 'MoonBitHostFailure'});
+  }
   assert.equal(moon.coordinatorDurableRevision(initial), 0);
   assert.equal(moon.coordinatorDurableDispatchCid(initial), requestCid);
 
@@ -114,7 +100,7 @@ test('common Coordinator owner survives durable dispatch recovery', () => {
     `${persisted} `)), {code: 'MoonBitHostFailure'});
 });
 
-test('coordinator-core exposes the common release and not-seen owners unchanged',
+test('common Coordinator exposes the common release and not-seen owners unchanged',
   () => {
     const request = dispatch('dispatch-release');
     const requestCid = moon.coordinatorDispatchCid(request);
@@ -139,18 +125,31 @@ test('coordinator-core exposes the common release and not-seen owners unchanged'
         version: 'actql-remote-dispatch-not-seen/0.1'}),
       'not json']) {
       assert.throws(() => admitPollNotSeen(body, request),
-        {code: 'CoordinatorOwnerRejected'});
+        {code: 'MoonBitHostFailure'});
     }
+
+    const context = {coordinatorAuthority: 'coordinator-a', siteKey: 'site-a',
+      siteGeneration: 1, authorizationCurrent: true, cancellationRequested: false};
+    const fresh = coordinator.restoreDurable(coordinator.createJournal('coordinator-a'),
+      coordinator.admitDurableJson(coordinator.admissionDurableJson(
+        coordinator.prepareIntent(coordinator.createJournal('coordinator-a'), request))));
+    assert.equal(coordinator.redeliveryEligible(fresh, request, '', context), false);
+    assert.equal(coordinator.redeliveryEligible(fresh, request, notSeen(requestCid), context), true);
+    assert.equal(coordinator.redeliveryEligible(fresh, request, notSeen(requestCid),
+      {...context, authorizationCurrent: false}), false);
+    assert.equal(coordinator.redeliveryEligible(fresh, request, notSeen(requestCid),
+      {...context, cancellationRequested: true}), false);
 
     // The same bytes and decisions as the existing Site control.
     const site = remoteSiteFixtureControl.remoteSiteControl;
-    assert.equal(pollReleaseJson(request), site.pollReleaseJson(request));
-    assert.equal(site.admitPollNotSeen(notSeen(requestCid), request), true);
-    assert.throws(() => site.admitPollNotSeen(notSeen(other), request));
-    assert.equal(admitPollNotSeen(site.pollNotSeenJson(request), request), true);
+    const siteRequest = site.admitJson(coordinator.dispatchJson(request), requestCid);
+    assert.equal(pollReleaseJson(request), site.pollReleaseJson(siteRequest));
+    assert.equal(site.admitPollNotSeen(notSeen(requestCid), siteRequest), true);
+    assert.throws(() => site.admitPollNotSeen(notSeen(other), siteRequest));
+    assert.equal(admitPollNotSeen(site.pollNotSeenJson(siteRequest), request), true);
   });
 
-test('coordinator-core issues the poll Output request for a retained Output Plan',
+test('common Coordinator issues the poll Output request for a retained Output Plan',
   () => {
     const runtime = remoteSiteFixtureControl;
     const fixture = durableOutputRecordFixture(coordinator, runtime);
@@ -179,6 +178,46 @@ test('coordinator-core issues the poll Output request for a retained Output Plan
       outputDurable)));
     // A record that is not an admitted Output record is refused before
     // anything is issued.
-    assert.throws(() => durableOutputRequestJson(fixture.durable as unknown as
-      Parameters<typeof durableOutputRequestJson>[0]));
+    assert.throws(() => durableOutputRequestJson(fixture.durable));
   });
+
+test('a replay preserves terminal evidence and cannot enable another dispatch', () => {
+  const fixture = durableOutputRecordFixture(coordinator, remoteSiteFixtureControl);
+  const replayRecord = coordinator.restoreDurable(
+    coordinator.createJournal('coordinator-a'), fixture.durable);
+  const replayResponse = coordinator.admitResponseJson(
+    fixture.reply, fixture.request, true);
+  const stateBeforeReplay = coordinator.recordStateCodes(replayRecord);
+  const replay = coordinator.prepareResponseObservation(replayRecord, replayResponse);
+  assert.equal(coordinator.transitionIsReplay(replay), true);
+  assert.equal(moon.coordinatorTransitionExpectedRevision(replay), 1);
+  const replayBody = coordinator.responseDurableJson(
+    fixture.durable, replay, replayResponse);
+  assert.equal(JSON.parse(replayBody).version,
+    'actql-remote-coordinator-history-record/0.1');
+  assert.equal(JSON.parse(replayBody).revision, 1);
+  assert.equal(JSON.parse(JSON.parse(replayBody).observation_history_json).length, 1);
+  coordinator.commitTransition(replay);
+  assert.deepEqual(coordinator.recordStateCodes(replayRecord), stateBeforeReplay);
+  assert.equal(coordinator.exactRetransmissionEligible(replayRecord, fixture.request), false);
+  const context = {coordinatorAuthority: 'coordinator-a', siteKey: 'site-a',
+    siteGeneration: 1, authorizationCurrent: true, cancellationRequested: false};
+  // Query-before-send decisions come from the same common owner. Terminal
+  // evidence is never downgraded to Accepted/unstarted delivery eligibility.
+  assert.equal(coordinator.redeliveryEligible(replayRecord, fixture.request, '', context), false);
+  assert.throws(() => coordinator.redeliveryEligible(replayRecord, fixture.request, '',
+    {...context, siteGeneration: 2}), {code: 'MoonBitHostFailure'});
+  const replayAgain = coordinator.prepareResponseObservation(replayRecord, replayResponse);
+  assert.equal(coordinator.responseDurableJson(
+    fixture.durable, replayAgain, replayResponse), replayBody);
+  const delivery = coordinator.pollDispatchMaterialsJson(fixture.request, '{}', 16, '{}');
+  assert.equal(coordinator.deliveryEnvelopeJson(fixture.request, delivery), delivery);
+  assert.throws(() => coordinator.deliveryEnvelopeJson(dispatch('other'), delivery),
+    {code: 'MoonBitHostFailure'});
+  assert.throws(() => coordinator.deliveryEnvelopeJson(fixture.request, delivery + ' '),
+    {code: 'MoonBitHostFailure'});
+  assert.throws(() => issueOutputPlanPollJson(fixture.durable, cid('5'), cid('6'), cid('7'), cid('8'),
+    'coordinator-a', 'transfer-output', 'direct', 'site-b', 2, 0n, 2_000_000_000_000n,
+    cid('9'), cid('c'), cid('d'), 'https://transfer.example.invalid/output'),
+  {code: 'MoonBitHostFailure'});
+});

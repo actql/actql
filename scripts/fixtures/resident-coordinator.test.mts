@@ -5,7 +5,7 @@ import {mkdtemp, rm, rmdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {remoteSiteFixtureControl} from '../../adapters/site-node/fixtures/remote-site-control.fixture.mjs';
-import * as coordinator from '../../packages/coordinator-core/index.mjs';
+import {residentHost as coordinator} from './resident-host.mjs';
 import {durableOutputRecordFixture} from './remote-output-record-fixture.mjs';
 import {residentCoordinator} from './resident-coordinator.mjs';
 
@@ -75,15 +75,47 @@ test('common receiver saves committed Output before ACK and restores the same re
   assert.throws(() => receiver.observe({body, binding}, {...expected, intentCid: value.requestCid}));
   assert.equal(receiver.outputWire(value.requestCid, expected), initial);
 
+  const outputJournal = coordinator.createJournal('coordinator-a');
+  coordinator.restoreDurable(outputJournal, value.durable);
+  let outputRecord = coordinator.restoreDurableOutput(outputJournal, value.outputDurable);
+  assert.throws(() => coordinator.outputReportAckJson(outputRecord, body),
+    {code: 'MoonBitHostFailure'});
+  const refusal = JSON.parse(coordinator.outputReportRefusalJson(outputRecord,
+    body, 'authorization_denied'));
+  assert.equal(refusal.outcome, 'refused');
+  assert.equal(refusal.reason, 'authorization_denied');
+  assert.equal(refusal.report_cid, 'sha256:' + createHash('sha256').update(body).digest('hex'));
+  assert.throws(() => coordinator.outputReportRefusalJson(outputRecord, body,
+    'private_diagnostic'), {code: 'MoonBitHostFailure'});
+  assert.throws(() => coordinator.outputReportRefusalJson(outputRecord,
+    body.replace(value.requestCid, 'sha256:' + '0'.repeat(64)),
+    'report_conflict'), {code: 'MoonBitHostFailure'});
+  const success = coordinator.prepareOutputSuccessJson(outputRecord, body);
+  const savedOutput = coordinator.outputTransitionDurableJson(value.outputDurable, success);
+  outputRecord = coordinator.commitOutputTransition(success);
+
   const receipt = receiver.observe({body, binding}, expected);
   assert.ok('outputAckWire' in receipt && receipt.outputAckWire);
-  assert.deepEqual(JSON.parse(receipt.outputAckWire), {
+  assert.equal(receipt.outputAckWire, JSON.stringify({
     dispatch_request_cid: value.requestCid, intent_cid: expected.intentCid, outcome: 'accepted',
     reason: '', report_cid: 'sha256:' + createHash('sha256').update(body).digest('hex'),
     version: 'actql-remote-output-report-reply/0.1',
-  });
+  }));
   const committed = receiver.outputWire(value.requestCid, expected);
   assert.notEqual(committed, initial);
+  assert.equal(committed, savedOutput);
+  const status = coordinator.outputRecordStatus(outputRecord);
+  assert.equal(coordinator.outputReportAckJson(outputRecord, body), receipt.outputAckWire);
+  assert.throws(() => coordinator.outputReportAckJson(outputRecord,
+    body.replace(value.requestCid, 'sha256:' + '0'.repeat(64))), {code: 'MoonBitHostFailure'});
+  assert.deepEqual(coordinator.outputRecordStatus(outputRecord), status);
+  const reopened = coordinator.createJournal('coordinator-a');
+  coordinator.restoreDurable(reopened, value.durable);
+  const recovered = coordinator.restoreDurableOutput(reopened,
+    coordinator.admitDurableOutputJson(committed, value.durable, value.resultDefinitionCid,
+      {maxChunks: 4, maxManifestBytes: 4096, maxReferencedBytes: 12n}));
+  assert.deepEqual(coordinator.outputRecordStatus(recovered), status);
+  assert.equal(coordinator.outputReportAckJson(recovered, body), receipt.outputAckWire);
   const restored = residentCoordinator(coordinator, directory, 'coordinator-a');
   assert.deepEqual(restored.observe({body, binding}, expected), receipt);
   assert.equal(restored.outputWire(value.requestCid, expected), committed);
@@ -102,7 +134,7 @@ test('common redelivery checks current authority, Site generation and cancellati
   assert.equal(coordinator.redeliveryEligible(restored.record, restored.request, '', current), true);
   for (const changed of [{siteGeneration: 2}, {coordinatorAuthority: 'foreign-coordinator'}]) {
     assert.throws(() => coordinator.redeliveryEligible(restored.record, restored.request, '', {...current, ...changed}),
-      {code: 'CoordinatorOwnerRejected'});
+      {code: 'MoonBitHostFailure'});
   }
   for (const changed of [{authorizationCurrent: false}, {cancellationRequested: true}]) {
     assert.equal(coordinator.redeliveryEligible(restored.record, restored.request, '', {...current, ...changed}), false);

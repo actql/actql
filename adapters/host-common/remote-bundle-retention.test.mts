@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {bundleRetention as retention, createJournal} from '@actql/coordinator-core';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
+
+const retention = remoteSiteFixtureControl.remoteBundleControl;
 
 // Independent canonical fixture fields and CIDs shared with the Core vectors.
 // No expected body or identity is obtained from the product serializer.
@@ -45,7 +47,7 @@ const contextResponseBody = JSON.stringify({binding: bindingBody, binding_cid: b
   kind: 'context', request_cid: contextRequestCid,
   version: 'actql-remote-runtime-bundle-custody-response/0.1'});
 const digest = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`;
-const rejected = {code: 'CoordinatorOwnerRejected'};
+const rejected = {code: 'MoonBitHostFailure'};
 
 function fixture() {
   const distribution = retention.prepareDistribution([otherMember, member]);
@@ -65,9 +67,8 @@ function observationBody(status: string, revision: number | null, incarnation: s
     version: 'actql-remote-runtime-bundle-custody-response/0.1'});
 }
 
-test('portable public namespace admits context without asserting retained readiness', () => {
+test('common Host admits context without asserting retained readiness', () => {
   assert.equal(Object.isFrozen(retention), true);
-  assert.equal(typeof createJournal, 'function');
   const {distribution, scope, request} = fixture();
   assert.equal(retention.distributionIdentity(distribution), distributionCid);
   assert.equal(retention.distributionJson(distribution), distributionBody);
@@ -147,10 +148,9 @@ test('response projections preserve absent catalog and revision and numeric zero
   }
 });
 
-test('public admission rejects wrong verbs, foreign response scopes, and unknown formats', () => {
+test('common admission rejects wrong verbs, foreign response scopes, and unknown formats', () => {
   const {distribution, request: context} = fixture();
   const binding = retention.admitHoldBindingJson(distribution, bindingBody, bindingCid);
-  // @ts-expect-error Exercise runtime refusal of a verb outside the published union.
   assert.throws(() => retention.prepareCustodyRequest(distribution, binding, 'install'), rejected);
   const retain = retention.prepareCustodyRequest(distribution, binding, 'retain');
   const query = retention.prepareCustodyRequest(distribution, binding, 'query');
