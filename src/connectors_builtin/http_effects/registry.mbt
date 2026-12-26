@@ -134,6 +134,26 @@ pub struct InstalledSavedMutationRegistration {
   source_profile : String
   profile_fields : Array[String]
   admit : @installed_effect.InstalledHttpEffectSavedOriginalAdmitter
+  declaration : (
+    @decode.ObjectView,
+    Bytes,
+    (String) -> Bool,
+    (Int64, Int64) -> Bool,
+  ) -> Result[
+    @environment.WireEnvironment?,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
+  delivery : (
+    @decode.ObjectView,
+    Bytes,
+    String,
+    String,
+    @installed_effect.InstalledEffectMappingSelection,
+    (Int64, Int64) -> Bool,
+  ) -> Result[
+    @installed_effect.InstalledEffectMutationCodec,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
 }
 
 ///|

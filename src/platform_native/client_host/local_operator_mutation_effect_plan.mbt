@@ -180,7 +180,11 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
             target,
           )
           is Some((_, handler)) &&
-          (handler is LinkedMutation(_) || handler is PublishedMutation(_)) else {
+          (
+            handler is LinkedMutation(_) ||
+            handler is PublishedMutation(_) ||
+            handler is SavedMutation(_)
+          ) else {
           continue
         }
         guard physical_equal(
@@ -217,6 +221,20 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
               publication,
               host.session.source_body,
               kind,
+              target,
+              mapping_ref,
+              mapping_cid,
+              fund,
+            )
+          SavedMutation(registration) =>
+            registered_saved_mutation_material(
+              document,
+              registration,
+              environment,
+              profile,
+              site,
+              publication,
+              host.session.source_body,
               target,
               mapping_ref,
               mapping_cid,

@@ -29,6 +29,27 @@ pub struct GcsInstalledDeleteTarget {
 }
 
 ///|
+pub fn declare_gcs_installed_delete_codec(
+  profile : @decode.ObjectView,
+  publication : Bytes,
+  visible : (String) -> Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @environment.WireEnvironment?,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  if !visible("objects") {
+    return Ok(None)
+  }
+  read_gcs_installed_mutation(profile, publication, fund).bind(original => {
+    guard original.members.iter().any(mapping => mapping.kind is DeleteObject) else {
+      return Err(InvalidConfiguration)
+    }
+    Ok(Some(original.environment))
+  })
+}
+
+///|
 /// Restore the selected Mapping from the adopted Effect profile and Catalog.
 /// The installation CID is supplied by the Host that admitted the Site.
 pub fn admit_gcs_installed_delete_original(
@@ -46,20 +67,7 @@ pub fn admit_gcs_installed_delete_original(
     @decode.nonempty_text_field(profile, "connectorId") is Some(connector_id) else {
     return Err(InvalidConfiguration)
   }
-  read_installed_gcs_effect_original(
-    profile,
-    publication,
-    { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
-    100000,
-    fund~,
-  )
-  .map_err(issue => {
-    match issue {
-      ConstructionLimit => @installed_effect.ConfigurationCapacity
-      _ => @installed_effect.InvalidConfiguration
-    }
-  })
-  .bind(original => {
+  read_gcs_installed_mutation(profile, publication, fund).bind(original => {
     original
     .delete_binding(
       target,
@@ -70,6 +78,29 @@ pub fn admit_gcs_installed_delete_original(
     )
     .map(binding => { binding, connector_id, selection, })
     .map_err(_ => @installed_effect.InvalidConfiguration)
+  })
+}
+
+///|
+fn read_gcs_installed_mutation(
+  profile : @decode.ObjectView,
+  publication : Bytes,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  GcsInstalledEffectOriginal,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  read_installed_gcs_effect_original(
+    profile,
+    publication,
+    { max_bytes: 65536, max_nodes: 8192, max_depth: 64, max_members: 1024, },
+    100000,
+    fund~,
+  ).map_err(issue => {
+    match issue {
+      ConstructionLimit => @installed_effect.ConfigurationCapacity
+      _ => @installed_effect.InvalidConfiguration
+    }
   })
 }
 

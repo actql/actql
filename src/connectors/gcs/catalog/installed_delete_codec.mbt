@@ -1,4 +1,21 @@
 ///|
+pub fn admit_gcs_installed_delete_codec(
+  profile : @decode.ObjectView,
+  publication : Bytes,
+  installation_cid : String,
+  target : String,
+  selection : @installed_effect.InstalledEffectMappingSelection,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @installed_effect.InstalledEffectMutationCodec,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  admit_gcs_installed_delete_original(
+    profile, publication, installation_cid, target, selection, fund,
+  ).bind(GcsInstalledDeleteOriginal::mutation_codec)
+}
+
+///|
 pub fn GcsInstalledDeleteOriginal::mutation_codec(
   self : Self,
 ) -> Result[
@@ -142,7 +159,11 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
         self.restore_target(name, original) is Ok(write) else {
         return Err(InvalidConfiguration)
       }
-      let recovery_wire = row.dispatch_key_cid + "/" + write.cid
+      let recovery_wire = row.dispatch_key_cid +
+        "/" +
+        write.cid +
+        "/" +
+        write.original.response_sha256
       guard row.saved_request_wire is None ||
         row.saved_request_wire == Some(recovery_wire) else {
         return Err(InvalidConfiguration)

@@ -5,6 +5,8 @@ let gcs_effect_0 : InstalledHttpEffectRegistration = SavedMutation({
   source_profile: @http_sources.installed_http_source_profile_version("gcs"),
   profile_fields: @gcs_catalog.gcs_saved_effect_profile_fields,
   admit: @gcs_catalog.admit_installed_gcs_saved_effect,
+  declaration: @gcs_catalog.declare_gcs_installed_delete_codec,
+  delivery: @gcs_catalog.admit_gcs_installed_delete_codec,
 })
 
 ///|

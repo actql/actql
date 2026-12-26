@@ -16,6 +16,7 @@ pub struct GcsInstalledEffectOriginal {
   members : ArrayView[GcsInstalledEffectMember]
   priv bucket : String
   priv prefix : String
+  priv environment : @environment.WireEnvironment
 }
 
 ///|
@@ -461,5 +462,12 @@ pub fn read_installed_gcs_effect_original(
   guard !members.is_empty() && members.length() == count else {
     return Err(ForeignMapping)
   }
-  Ok({ scope_cid, catalog_cid, members: members[:], bucket, prefix, })
+  Ok({
+    scope_cid,
+    catalog_cid,
+    members: members[:],
+    bucket,
+    prefix,
+    environment,
+  })
 }

@@ -89,6 +89,8 @@ pub struct InstalledSavedMutationRegistration {
   source_profile : String
   profile_fields : Array[String]
   admit : (@decode_core.ObjectView, Bytes, (Int64, Int64) -> Bool) -> Result[(@installed_effect.InstalledHttpEffectSavedTarget) -> Bool, @installed_effect.InstalledHttpEffectDeclarationIssue]
+  declaration : (@decode_core.ObjectView, Bytes, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[@check_environment.WireEnvironment?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+  delivery : (@decode_core.ObjectView, Bytes, String, String, @installed_effect.InstalledEffectMappingSelection, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 }
 
 // Type aliases

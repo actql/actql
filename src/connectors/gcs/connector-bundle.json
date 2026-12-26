@@ -32,7 +32,9 @@
         "package": "catalog",
         "bindings": {
           "profile_fields": "gcs_saved_effect_profile_fields",
-          "admit": "admit_installed_gcs_saved_effect"
+          "admit": "admit_installed_gcs_saved_effect",
+          "declaration": "declare_gcs_installed_delete_codec",
+          "delivery": "admit_gcs_installed_delete_codec"
         }
       }
     },

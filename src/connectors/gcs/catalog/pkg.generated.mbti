@@ -19,6 +19,8 @@ pub fn admit_gcs_content_metadata(Bytes, String, String, String, Int64, ObjectMe
 
 pub fn admit_gcs_file_listing_page(@decode_core.Cursor, String, String, Int32, (String) -> @json.Json?, exact_timestamp? : Bool) -> Result[@connector_read.FileListingPage, ObjectMetadataIssue]
 
+pub fn admit_gcs_installed_delete_codec(@decode_core.ObjectView, Bytes, String, String, @installed_effect.InstalledEffectMappingSelection, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
 pub fn admit_gcs_installed_delete_original(@decode_core.ObjectView, Bytes, String, String, @installed_effect.InstalledEffectMappingSelection, (Int64, Int64) -> Bool) -> Result[GcsInstalledDeleteOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn admit_gcs_registered_http_source(@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue]
@@ -46,6 +48,8 @@ pub fn classify_object_mutation_response(ObjectMutationBinding, ObjectMutationRe
 pub fn classify_object_upload_response(ObjectUploadBinding, ObjectUploadRequest, Int32, Bytes) -> Result[ObjectUploadOutcome, ObjectUploadIssue]
 
 pub fn content_metadata_json(Bytes, String, String, String, Int64, ObjectMetadataLimits) -> Result[String, ContentMetadataIssue]
+
+pub fn declare_gcs_installed_delete_codec(@decode_core.ObjectView, Bytes, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[@check_environment.WireEnvironment?, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn gcs_file_generation(String) -> Bool
 

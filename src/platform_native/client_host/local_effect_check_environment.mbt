@@ -117,6 +117,8 @@ pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(
     None =>
       self.uses_installed_create() ||
       @http_effects.installed_published_effect_mutation(self.registration)
+      is Some(_) ||
+      @http_effects.installed_saved_effect_original(self.registration)
       is Some(_)
   }
 }
@@ -243,12 +245,9 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
   self
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
-    let documents = documents.filter(document => {
-      document.uses_installed_create() ||
-      document.linked_source is Some(_) ||
-      @http_effects.installed_published_effect_mutation(document.registration)
-      is Some(_)
-    })
+    let documents = documents.filter(
+      NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect,
+    )
     if documents.is_empty() {
       return Ok(NativeLocalRegisteredEffectCheck::without_creates(environment))
     }
@@ -258,6 +257,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       let declarations = Array(capacity=documents.length())
       let mutation_declarations = Array(capacity=documents.length())
+      let mut adopted_environment = environment
       for document in documents {
         guard physical_equal(
             document.settings_original,
@@ -279,6 +279,62 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
               linked, profile, publication, visible, fund,
             ) {
             Ok(Some(declaration)) => mutation_declarations.push(declaration)
+            Ok(None) => ()
+            Err(issue) => return Err(issue)
+          }
+          continue
+        }
+        if @http_effects.installed_saved_effect_original(document.registration)
+          is Some(registration) {
+          let declared = read_registered_saved_mutation_site(
+            document,
+            registration,
+            profile,
+            site,
+            host.session.source_body,
+            fund,
+          ).bind(original => {
+            let (profile, _, site) = original
+            (registration.declaration)(
+              profile,
+              publication.body,
+              resource => visible(site.connection, resource),
+              fund,
+            ).map_err(local_effect_declaration_issue)
+          })
+          match declared {
+            Ok(Some(saved)) => {
+              let selected = @checked.checking_environment_profile_selection(
+                adopted_environment,
+              )
+              let original = @checked.checking_environment_wire(
+                adopted_environment,
+              )
+              let projected = if @environment.cid(original) ==
+                @environment.cid(saved) {
+                Ok(adopted_environment)
+              } else {
+                self
+                .project_effect_check_wire_in_original_read(
+                  original,
+                  Some(saved),
+                )
+                .bind(pair => {
+                  self.admit_adopted_wire_text_in_original_read(pair.0, pair.1)
+                })
+                .bind(wire => {
+                  self.admit_adopted_check_wire_in_original_read(
+                    wire,
+                    graph=selected.graph,
+                    calendar=selected.calendar_profile_cid is Some(_),
+                  )
+                })
+              }
+              match projected {
+                Ok(projected) => adopted_environment = projected
+                Err(issue) => return Err(issue)
+              }
+            }
             Ok(None) => ()
             Err(issue) => return Err(issue)
           }
@@ -348,7 +404,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       if declarations.is_empty() && mutation_declarations.is_empty() {
         return Ok(
-          NativeLocalRegisteredEffectCheck::without_creates(environment),
+          NativeLocalRegisteredEffectCheck::without_creates(adopted_environment),
         )
       }
       let create_mappings = if observing {
@@ -374,7 +430,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         []
       }
       native_local_file_check_environment(
-        environment,
+        adopted_environment,
         [],
         None,
         registered=declarations,

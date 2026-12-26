@@ -105,6 +105,28 @@ test "selected GCS DELETE Mapping owns its exact target GET and bodyless conditi
   )
 
   let original_profile = gcs_effect_original_profile(profile)
+  let publication_cid = match profile.get("publicationEvidenceCid") {
+    Some(String(cid)) => cid
+    _ => fail("missing fixture publication")
+  }
+  let checked_environment = @gcs.declare_gcs_installed_delete_codec(
+      original_profile,
+      publication,
+      resource => resource == "objects",
+      (_, _) => true,
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(@environment.cid(checked_environment), publication_cid)
+  assert_true(
+    @gcs.declare_gcs_installed_delete_codec(
+      original_profile,
+      publication,
+      _ => false,
+      (_, _) => true,
+    )
+    is Ok(None),
+  )
   let selection : @installed_effect.InstalledEffectMappingSelection = {
     resource: "objects",
     mapping_ref: mapping.mapping_ref,
