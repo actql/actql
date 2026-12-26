@@ -24,6 +24,8 @@ import {writeDeclaredQuerySource} from '../../../../scripts/fixtures/native-file
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
 import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {nativeFiniteGraphConstructionCapacity, nativeFixtureContractCid}
+  from '../../../../scripts/fixtures/native-finite-run-policy.mjs';
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
@@ -70,7 +72,7 @@ const limits = {maxResponseBytes: 4096, maxTotalResponseBytes: 8192, maxNodes: 5
   maxRowsWireNodes: 100, maxRowsWireDepth: 8,
   maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128, maxCaBytes: 16384};
 
-async function calendarEnvironment() {
+async function calendarEnvironment(graphConstruction = false) {
   const [common, base]: [RowDeclaration, string] = await Promise.all([
     import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage).href),
     readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
@@ -81,7 +83,16 @@ async function calendarEnvironment() {
       schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex'),
       facts_wire: factsWire,
     }]}), undefined));
-  return declaredSourceFixtureEnvironment(base.trimEnd(),
+  let environment = base.trimEnd();
+  if (graphConstruction) {
+    const original = JSON.parse(environment);
+    delete original.evidence_bundle_cid;
+    original.host_policy_profile.capacity = {
+      ...nativeFiniteGraphConstructionCapacity, ...original.host_policy_profile.capacity,
+    };
+    environment = JSON.stringify({...original, evidence_bundle_cid: nativeFixtureContractCid(original)});
+  }
+  return declaredSourceFixtureEnvironment(environment,
     JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration))).wire;
 }
 
@@ -168,11 +179,14 @@ async function readCold(inputPath: string) {
   process.stdout.write(JSON.stringify({pid: process.pid, runId, credentialReads}));
 }
 
-async function adoptCalendar(t: TestContext, {holdFirstReply, probe, withDatabase = false, withFile = false}: {
+async function adoptCalendar(t: TestContext, {
+  holdFirstReply, probe, withDatabase = false, withFile = false, graphConstruction = false,
+}: {
   holdFirstReply?: () => Promise<void>;
   probe?: AdoptedHttpSourceProbe;
   withDatabase?: boolean;
   withFile?: boolean;
+  graphConstruction?: boolean;
 } = {}) {
   const nativeBinary = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI;
   assert(nativeBinary, 'Select the installed Native CLI platform package');
@@ -220,7 +234,7 @@ async function adoptCalendar(t: TestContext, {holdFirstReply, probe, withDatabas
     caPath: provider.caPath, journalRoot: join(scratch.path, 'credential-journal'),
   };
   const connection = `calendar:${connectorId}`;
-  const environment = await calendarEnvironment();
+  const environment = await calendarEnvironment(graphConstruction);
   const sourceRef = `connector://${connectorId}/${resource}#records`;
   const snapshots = JSON.parse(environment).schema_snapshots as {
     source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
@@ -835,6 +849,35 @@ if (process.argv[2] === coldMode) {
     assertClean(await cold.status());
     assert.deepEqual(await cold.result('main').all(), expected);
     assert.deepEqual(requests(), [...expectedRequests, ...expectedRequests]);
+    scratch.passed();
+  });
+
+  test('adopted Calendar rows produce a Graph-derived Result', async t => {
+    const {directory, configuration, expectedRequests, requests, scratch} =
+      await adoptCalendar(t, {graphConstruction: true});
+    const {connect} = await connectInstalled();
+    const program = 'WITH n AS (SELECT id, summary FROM calendar.calendars), ' +
+      'g AS (GRAPH (NODE TABLES (n AS C KEY (id) LABEL Calendar PROPERTIES (summary)))) ' +
+      'FROM GRAPH g |> MATCH (c:Calendar) |> SELECT c.summary AS summary |> ORDER BY summary |> RESULT calendars';
+    const expected = rows.map(({summary}) => ({summary}));
+    const runId = await (async () => {
+      await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory}});
+      const submissionRef = client.newSubmission({nonce: 'calendar-graph-output'});
+      const run = await client.startSource(program, {format: 'aql-text', submissionRef});
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+      assertClean(state);
+      assert.deepEqual(await run.result(resultName).all(), expected);
+      return state.run_id;
+    })();
+    assert.deepEqual(requests(), expectedRequests);
+    const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+    const result = execute(process.execPath, [cli, '--mode', 'local', '--config-root', configuration,
+      '--config-file', 'config.json', 'result', runId, '--result', resultName, '--format', 'jsonl'],
+    {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+    assert(result.child.pid && result.child.pid !== process.pid);
+    assert.deepEqual((await result).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), expected);
+    assert.deepEqual(requests(), expectedRequests);
     scratch.passed();
   });
 

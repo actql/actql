@@ -4,6 +4,12 @@ import {canonicalText} from '../check-canonical-json.mjs';
 export const nativeFixtureContractCid = (value: unknown) =>
   'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 
+export const nativeFiniteGraphConstructionCapacity = {
+  max_graph_construction_edges: 1000,
+  max_graph_construction_input_rows: 1000,
+  max_graph_construction_nodes: 1000,
+};
+
 // Explicit operator originals shared by the Native Local acceptance cases.
 // The Host still admits and binds the policy to the first accepted Run.
 export function nativeFiniteRunPolicyFixture(policyCid: string, configuredHttps = false) {

@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import type {InstalledRemoteHostOptions, HostCapacityPolicy} from '@actql/local-node/http-host';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {writeFiniteValuesOperatorFixture} from '../test-native-local-source-result.mjs';
-import {nativeFixtureContractCid} from './native-finite-run-policy.mjs';
+import {nativeFiniteGraphConstructionCapacity, nativeFixtureContractCid} from './native-finite-run-policy.mjs';
 import {adoptNativeLocalForTest, nativeSourceResultStore} from './native-local-adoption.mjs';
 import {calendarSourceArtifact, calendarSourceArtifactLimits, calendarSourceSelection} from './calendar-source-input.mjs';
 import {graphCombinedCancellationStateName, graphCombinedSnapshotStateName, graphKeyedStateName, graphPresenceAggregationProfiles, graphPresenceStateName, graphProjectionStateName,
@@ -139,9 +139,7 @@ async function adoptGraphOperator(installation: string, directory: string,
   // Preserve the preceding SGA Host's finite Graph defaults in the adopted
   // test original. An explicit profile still owns every supplied ceiling.
   environment.host_policy_profile.capacity = {
-    max_graph_construction_edges: 1000,
-    max_graph_construction_input_rows: 1000,
-    max_graph_construction_nodes: 1000,
+    ...nativeFiniteGraphConstructionCapacity,
     ...(capacity ?? environment.host_policy_profile.capacity),
   };
   const evidence = nativeFixtureContractCid(environment);
