@@ -45,6 +45,11 @@ pub(all) enum ClientNodeValuesResultPayloadIssue {
 }
 
 ///|
+extern "js" fn throw_node_result_payload_generation_error(
+  cause : @node_journal.HostError,
+) -> String = "cause => { throw cause; }"
+
+///|
 #export_name("clientNodeResultPayloadGeneration")
 pub fn client_node_result_payload_generation() -> String {
   match
@@ -55,7 +60,7 @@ pub fn client_node_result_payload_generation() -> String {
       },
     ) {
     Ok(generation) => generation
-    Err(cause) => throw_node_result_payload_string_error(cause)
+    Err(cause) => throw_node_result_payload_generation_error(cause)
   }
 }
 

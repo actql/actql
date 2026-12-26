@@ -12,7 +12,7 @@ extern "js" fn NodeResultPayloadReader::read_bytes(
 ///|
 priv struct NodeResultPayloadProof {
   reader : NodeResultPayloadReader
-  hash : @node_crypto.Sha256Hasher
+  hash : @crypto.Sha256Hasher
 }
 
 ///|
@@ -113,12 +113,12 @@ fn node_result_payload_read_issue(issue : Error) -> @node_journal.HostError {
   match issue {
     ResultReadHostFailure(cause) => cause
     InvalidResultReadOriginal =>
-      node_publication_coded_error("InvalidLocalFileContentOriginal")
+      @node_journal.coded_error("InvalidLocalFileContentOriginal")
     InvalidResultReadWindow =>
-      node_publication_coded_error("InvalidLocalFileReadLimits")
+      @node_journal.coded_error("InvalidLocalFileReadLimits")
     ResultReadOriginalChanged =>
-      node_publication_coded_error("LocalFileOriginalChanged")
-    _ => node_publication_coded_error("LocalFileChanged")
+      @node_journal.coded_error("LocalFileOriginalChanged")
+    _ => @node_journal.coded_error("LocalFileChanged")
   }
 }
 
@@ -206,7 +206,7 @@ async fn measure_node_root_file(
   }
   let original : NodeResultPayloadProof = {
     reader,
-    hash: node_result_payload_io(() => @node_crypto.sha256_hasher()),
+    hash: node_result_payload_io(() => @crypto.sha256_hasher()),
   }
   hash_node_result_payload(original, bytes, 65536, collect).wire()
 }
@@ -275,7 +275,7 @@ async fn read_node_result_payload(
   }
   let original : NodeResultPayloadProof = {
     reader,
-    hash: node_result_payload_io(() => @node_crypto.sha256_hasher()),
+    hash: node_result_payload_io(() => @crypto.sha256_hasher()),
   }
   let first_window = if variable_window {
     node_payload_window(reader, delivery_window)

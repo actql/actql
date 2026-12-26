@@ -6,9 +6,21 @@ import {
   "actql/actql/platform_native/filesystem/physical_ports",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
+  "actql/actql/platform_node/journal",
+  "moonbitlang/core/async/js_async",
 }
 
 // Values
+pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
+
+pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
+
+pub fn client_read_node_result_payload(NodeResultPayloadReader, Int64, String, Int32, Bool) -> @js_async.Promise[String]
+
+pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
+
+pub fn client_walk_node_project_directory(NodeProjectDirectoryCursor, NodeProjectDirectoryWalkLimits, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @journal.HostError]]
+
 pub fn node_local_crypto() -> @signature.LocalCryptoPrimitives
 
 pub fn node_local_filesystem(open_linux_advisory_descriptor? : (String, Bool, Bool) -> Int32) -> @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]
@@ -22,6 +34,33 @@ pub fn open_node_local_journal(String, Bool, Int64) -> Result[@sqlite.Database, 
 // Errors
 
 // Types and methods
+pub(all) struct NodeProjectDirectoryCursor {
+  next : () -> Bytes?
+  kind : (String) -> String
+  child : (String) -> NodeProjectDirectoryCursor
+  file : (String, String) -> @js_async.Promise[Unit]
+  close : () -> Unit
+}
+
+pub(all) struct NodeProjectDirectoryWalkLimits {
+  depth : Int32
+  path_bytes : Int32
+  entries : Double
+  files : Double
+  examined_bytes : Double
+}
+
+#external
+pub type NodeResultPayloadReader
+
+#external
+pub type NodeRootReaderFile
+
+#external
+pub type NodeRootReaderGeneration
+
+#external
+pub type NodeRootReaderObservation
 
 // Type aliases
 

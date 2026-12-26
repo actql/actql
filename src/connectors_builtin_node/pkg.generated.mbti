@@ -674,8 +674,6 @@ pub fn client_match_node_effect_capture_locator(ClientNodeEffectCaptureLocator, 
 
 pub fn client_matches_node_checkpoint_signing_original(String, String) -> Bool
 
-pub fn client_measure_node_root_file(NodeResultPayloadReader, Int64, Bool) -> @js_async.Promise[String]
-
 pub fn client_new_node_checkpoint_clock(ClientNodeCheckpointClockPorts) -> ClientNodeCheckpointClock
 
 pub fn client_new_node_effect_retirement(Bool, (String) -> ClientNodeEffectSourceRetirementPage, (String) -> ClientNodeEffectSourceRetirementPage, (@journal.HostError) -> Unit) -> ClientNodeEffectRetirement
@@ -899,8 +897,6 @@ pub fn client_node_retire_managed_compute_with_inventory(NodeManagedComputeOrigi
 pub fn client_node_retire_unfunded_managed_compute(NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeUnfundedManagedComputeRetirementPorts) -> Unit
 
 pub fn client_node_reuse_managed_plan(NodeManagedRunInventory, NodeManagedComputeOriginal, NodeManagedComputeOriginal, NodeManagedComputeOriginal, String, (NodeManagedComputeOriginal) -> Unit) -> NodeManagedComputeOriginal
-
-pub fn client_node_root_file_metadata_version(Int64, Int64, Int64) -> String
 
 pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdentity, String, String, String) -> String raise @encode_core.EncodeFailure
 
@@ -6550,8 +6546,6 @@ pub fn client_read_node_recorded_effect_receipts(@journal.Journal, ClientNodeRec
 
 pub fn client_read_node_recorded_effect_responses(@journal.Journal, ClientNodeRecordedEffectOriginal, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess, FixedArray[@run_publication_host.ClientEffectSavedResponseRead]) -> Result[FixedArray[ClientNodeUnsettledEffectResponse], ClientNodeEffectResolutionIssue]
 
-pub fn client_read_node_result_payload(NodeResultPayloadReader, Int64, String, Int32, Bool) -> @js_async.Promise[String]
-
 pub fn client_read_node_retained_submission_replay(String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String]) -> Result[@run_publication_host.ClientLocalNodeValuesSubmission?, String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool, ClientNodeValuesRetainedRead) -> Result[(String, String, (String, String)?)?, String]
 
 pub fn client_read_node_source_capture(ClientNodeSourceCaptureRoster, String, Int32, Int32, Bytes) -> Result[Bytes, @journal.HostError]
@@ -6631,8 +6625,6 @@ pub fn client_remove_node_root_directory(NodeEffectRetirementDirectory, String, 
 pub fn client_renew_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Int64, ClientNodeEffectResolutionIssue]
 
 pub fn client_renew_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, () -> Int64, Int64, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
-
-pub fn client_reopen_node_root_file(NodeRootReaderGeneration, () -> NodeRootReaderFile, (NodeRootReaderFile) -> NodeRootReaderObservation) -> NodeRootReaderObservation
 
 pub fn client_report_refused_effect_publication(@run_publication.EffectRunPublicationDisposition, @run_publication_js.JsEffectRunCompletionValue) -> @run_publication_js.JsEffectRunCompletionValue
 
@@ -6961,8 +6953,6 @@ pub fn client_visit_node_values_ready_write_storage(@run_publication_host.Client
 pub fn client_visit_sdk_delivery_storage_plan(@client_local_run.LocalSDKDeliveryStoragePlan, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
 pub fn client_visit_submission_epoch_custody(Bytes, ((@run_publication_host.ClientSubmissionEpochCustody, Bytes, Double, Double) -> Bool)?) -> Bool
-
-pub fn client_walk_node_project_directory(NodeProjectDirectoryCursor, NodeProjectDirectoryWalkLimits, () -> @js_async.Promise[Unit]) -> @js_async.Promise[Result[Unit, @journal.HostError]]
 
 pub fn client_with_node_local_publication_commit(NodeValuesPublicationCommit, @client_local_host.ClientProgramValidation, ClientNodeValuesPublication, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], FixedArray[NodePublicationSeal], Int32, Int32, Int32, NodePublicationStore, () -> Unit, () -> Unit, () -> Unit, () -> Bool) -> Result[Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue], @client_local_host.ClientProgramValidationIssue]
 
@@ -10846,22 +10836,6 @@ pub type NodePreparedSourceMember
 #external
 pub type NodePreparedSourceOriginals
 
-pub(all) struct NodeProjectDirectoryCursor {
-  next : () -> Bytes?
-  kind : (String) -> String
-  child : (String) -> NodeProjectDirectoryCursor
-  file : (String, String) -> @js_async.Promise[Unit]
-  close : () -> Unit
-}
-
-pub(all) struct NodeProjectDirectoryWalkLimits {
-  depth : Int32
-  path_bytes : Int32
-  entries : Double
-  files : Double
-  examined_bytes : Double
-}
-
 pub(all) struct NodePublicationActivationRecovery {
   start_retirement : () -> @js_async.Promise[NodePublicationActivationValue]
   recover_approved : () -> Unit
@@ -11033,9 +11007,6 @@ pub struct NodeRestoredSourceRequest {
 pub type NodeRestoredSourceRequests
 
 #external
-pub type NodeResultPayloadReader
-
-#external
 pub type NodeResultPayloadWriter
 
 #external
@@ -11060,15 +11031,6 @@ pub type NodeRootCloseOutcome
 
 #external
 pub type NodeRootPublicationLoan
-
-#external
-pub type NodeRootReaderFile
-
-#external
-pub type NodeRootReaderGeneration
-
-#external
-pub type NodeRootReaderObservation
 
 #external
 pub type NodeRootWriterLoan

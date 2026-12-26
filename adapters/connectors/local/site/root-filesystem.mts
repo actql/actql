@@ -1,6 +1,6 @@
 import type {clientMeasureNodeRootFile, clientNodeRootFileMetadataVersion, clientReadNodeResultPayload,
   clientReopenNodeRootFile, clientWalkNodeProjectDirectory}
-  from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+  from '../../../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js';
 import {isAbsolute} from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {isNodeStoreOwnerArtifact} from '../../../host-common/sqlite-transaction.mjs';

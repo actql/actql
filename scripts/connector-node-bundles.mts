@@ -672,7 +672,7 @@ if (hasClientProgramBridge) {
 }
 // Keep numbered connector aliases stable when adding a shared bridge import.
 dependencies.set('actql/actql/run_publication_js', 'publication_js');
-if (hasClientProgramBridge || existsSync(join(sourceRoot, bridgePackage, 'client_node_result_payload_read.mbt'))) {
+if (hasClientProgramBridge) {
   dependencies.set('actql/actql/platform_node/unkeyed_crypto', 'node_crypto');
 }
 if (credentialHttp) dependencies.set('actql/actql/connector_io', 'credential_io');

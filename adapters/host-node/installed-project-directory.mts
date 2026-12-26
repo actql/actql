@@ -17,7 +17,7 @@ export type InstalledProjectDirectoryAbi = Readonly<{
   clientInstallLocalProjectFiles(original: unknown, open: OpenDirectory): boolean;
 }>;
 
-const runtime = new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
+const runtime = new URL('../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js', import.meta.url);
 const closed = (status: unknown) => status !== null && typeof status === 'object' &&
   Object.getOwnPropertyDescriptor(status, 'pending')?.value === false;
 function fail(code: string): never {

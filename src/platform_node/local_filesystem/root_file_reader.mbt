@@ -20,7 +20,7 @@ pub fn client_node_root_file_metadata_version(
   modified_nanos : Int64,
 ) -> String {
   let wire = "{\"size\":\"\{size}\",\"modifiedSeconds\":\"\{modified_seconds}\",\"modifiedNanos\":\"\{modified_nanos}\"}"
-  "sha256:" + @sha.hex_bytes(@node_crypto.sha256(@utf8.encode(wire)))
+  "sha256:" + @sha.hex_bytes(@crypto.sha256(@utf8.encode(wire)))
 }
 
 ///|

@@ -54,24 +54,6 @@ declare module '*_build/js/release/build/client_values_host_abi/client_values_ho
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
   export const duckdbNodeCapacityQuote: import('../../adapters/connectors/duckdb/node/physical-capacity.mjs').DuckDBCapacityRuntime['duckdbNodeCapacityQuote'];
-  export function clientReopenNodeRootFile<File, Observation extends {
-    metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
-  }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
-    open: () => File, stat: (file: File) => Observation): Observation;
-  export function clientReadNodeResultPayload(reader: unknown, size: bigint, digest: string,
-    windowBytes: number, variableWindow: boolean): Promise<string>;
-  export function clientMeasureNodeRootFile(reader: unknown, size: bigint, collect: boolean): Promise<string>;
-  export function clientNodeRootFileMetadataVersion(size: bigint, modifiedSeconds: bigint, modifiedNanos: bigint): string;
-  interface NodeProjectDirectoryCursor {
-    next(): Uint8Array | undefined;
-    kind(name: string): string;
-    child(name: string): NodeProjectDirectoryCursor;
-    file(name: string, path: string): Promise<void>;
-    close(): void;
-  }
-  export function clientWalkNodeProjectDirectory(cursor: NodeProjectDirectoryCursor, limits: {
-    depth: number; path_bytes: number; entries: number; files: number; examined_bytes: number;
-  }, yieldEntry: () => Promise<void>): Promise<{$tag: 1} | {$tag: 0; _0: unknown}>;
   export function clientNodeValidResultPublicationExtent(resultCount: number, maxRows: number,
     maxContractBytes: number, minimumResults: number): boolean;
 
@@ -454,4 +436,25 @@ declare module '*_build/js/release/build/connectors/duckdb/conformance/conforman
   export function strategyFixtureRetainedChainFilterArithmetic(issue: unknown): boolean;
   export function strategyFixtureRetainedInputLimit(issue: unknown): boolean;
   export function strategyFixtureRetainedRowLimit(issue: unknown): boolean;
+}
+
+declare module '*_build/js/release/build/platform_node/local_filesystem/local_filesystem.js' {
+  export function clientReopenNodeRootFile<File, Observation extends {
+    metadata: Readonly<{dev: bigint; ino: bigint; size: bigint}>;
+  }>(expected: Readonly<{device: bigint; inode: bigint; size: bigint}>,
+    open: () => File, stat: (file: File) => Observation): Observation;
+  export function clientReadNodeResultPayload(reader: unknown, size: bigint, digest: string,
+    windowBytes: number, variableWindow: boolean): Promise<string>;
+  export function clientMeasureNodeRootFile(reader: unknown, size: bigint, collect: boolean): Promise<string>;
+  export function clientNodeRootFileMetadataVersion(size: bigint, modifiedSeconds: bigint, modifiedNanos: bigint): string;
+  interface NodeProjectDirectoryCursor {
+    next(): Uint8Array | undefined;
+    kind(name: string): string;
+    child(name: string): NodeProjectDirectoryCursor;
+    file(name: string, path: string): Promise<void>;
+    close(): void;
+  }
+  export function clientWalkNodeProjectDirectory(cursor: NodeProjectDirectoryCursor, limits: {
+    depth: number; path_bytes: number; entries: number; files: number; examined_bytes: number;
+  }, yieldEntry: () => Promise<void>): Promise<{$tag: 1} | {$tag: 0; _0: unknown}>;
 }

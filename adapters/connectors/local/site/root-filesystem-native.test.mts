@@ -12,7 +12,8 @@ import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-s
 import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {closeRootFile, publishRootFile, writeRootFileBytes} from './root-filesystem-write.mjs';
-import * as fileRuntime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as writerRuntime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as readerRuntime from '../../../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js';
 import {prepareLocalPayloadReader} from './root-payload-reader.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
@@ -22,6 +23,7 @@ import {consumeStoredContentOriginal, closeStoredContentReaders} from '../../../
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const require=createRequire(import.meta.url);
+const fileRuntime = {...writerRuntime, ...readerRuntime};
 type Metadata = Awaited<ReturnType<ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>['read']>>['metadata'];
 type Reader = ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>;
 type FileObservation = Parameters<Parameters<Reader['list']>[0]['onFile']>[0];
