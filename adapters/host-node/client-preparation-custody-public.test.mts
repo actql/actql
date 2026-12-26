@@ -480,7 +480,8 @@ async function signedPreparation(t: import('node:test').TestContext,
     try {
       return journal.prepare(`SELECT namespace, record_key, revision, body FROM actql_records
         WHERE namespace IN ('client_local_grant_originals', 'client_local_signing_result_originals',
-          'client_local_signing_candidate_originals', 'client_checkpoint_id_index', 'client_runs')
+          'client_local_signing_candidate_originals', 'client_local_host_attestation_prepared_originals',
+          'client_checkpoint_id_index', 'client_runs')
         ORDER BY namespace, record_key`).all();
     } finally {journal.close();}
   };
@@ -499,6 +500,11 @@ async function signedPreparation(t: import('node:test').TestContext,
   assert.deepEqual(status.submissionRef, submissionRef);
   assert.equal(status.state.status, 'succeeded');
   assert.equal(beforeReplay.filter(row => row.namespace === 'client_local_grant_originals').length, 3);
+  const hostPreparations = beforeReplay.filter(row => row.namespace === 'client_local_host_attestation_prepared_originals');
+  assert.equal(hostPreparations.length, 1);
+  assert.match(String(hostPreparations[0]!.record_key), /\/host-prepared$/u);
+  assert(beforeReplay.filter(row => row.namespace === 'client_local_signing_candidate_originals')
+    .every(row => !String(row.record_key).endsWith('/host-prepared')));
   if (mode !== 'initial') {
     const grants = beforeReplay.filter(row => row.namespace === 'client_local_grant_originals')
       .map(row => JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')))

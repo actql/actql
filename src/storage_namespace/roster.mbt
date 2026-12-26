@@ -294,12 +294,15 @@ fn native_bootstrap() -> Array[Namespace] {
     ),
     namespace_row(
       "client_local_signing_candidate_originals",
-      BothByRow(
-        "Initial Host attestation preparation uses operation CID + /host-prepared",
-        "Resolution candidate uses the unsuffixed operation CID of the original Run",
-      ),
-      "Signing operation CID with the existing host-prepared discriminator when applicable",
-      "Native local grant and resolution signature writers",
+      Run,
+      "Original Run resolution signing operation CID",
+      "Native local resolution candidate writer",
+    ),
+    namespace_row(
+      "client_local_host_attestation_prepared_originals",
+      Control,
+      "Host attestation signing operation CID + /host-prepared",
+      "Native local grant Journal",
     ),
     namespace_row(
       "client_local_installation_custody",

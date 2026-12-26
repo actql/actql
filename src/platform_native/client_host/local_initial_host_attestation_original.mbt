@@ -312,7 +312,7 @@ fn read_local_host_prepared_in_original_snapshot(
   let row = match
     read_client_journal_value(
       host.database,
-      "client_local_signing_candidate_originals",
+      "client_local_host_attestation_prepared_originals",
       local_initial_host_prepared_key(original),
       reads,
     ) {

@@ -229,7 +229,7 @@ fn append_local_owned_grant_original_locked(
     match
       insert_client_journal_value(
         grant_host.database,
-        "client_local_signing_candidate_originals",
+        "client_local_host_attestation_prepared_originals",
         local_initial_host_prepared_key(original),
         body,
         operations,

@@ -26,6 +26,7 @@ fn initialize_local_grant_originals(
       "client_local_preparation_target_originals",
       "client_local_signing_result_originals",
       "client_local_signing_candidate_originals",
+      "client_local_host_attestation_prepared_originals",
       LOCAL_GRANT_ACCOUNTING,
     ] {
     match
@@ -391,6 +392,7 @@ fn NativeLocalHostConnection::local_grant_custody(
   let mut observed = 0
   let mut signing_results = 0
   let mut signing_candidates = 0
+  let mut host_preparations = 0
   let preparation_for_append = appending.bind(next => {
     match next.grant {
       PreparationGrant(grant) =>
@@ -535,7 +537,7 @@ fn NativeLocalHostConnection::local_grant_custody(
         Err(issue) => return Err(issue)
       }
       result_bytes += prepared.length().to_int64()
-      signing_candidates += 1
+      host_preparations += 1
       related += 1
     }
     // Only a Signing original can own a result. The closed census below
@@ -595,11 +597,12 @@ fn NativeLocalHostConnection::local_grant_custody(
     }
     cursor = row.key
   }
-  // No orphan result or wire may escape the existing immutable grant bucket.
+  // No orphan result, candidate or Host preparation may escape its grant.
   for
     (table, expected) in [
       ("client_local_signing_result_originals", signing_results),
       ("client_local_signing_candidate_originals", signing_candidates),
+      ("client_local_host_attestation_prepared_originals", host_preparations),
     ] {
     let mut after = ""
     let mut found = 0

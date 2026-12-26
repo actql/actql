@@ -756,7 +756,7 @@ export function registerSalesforceApprovalTests() {
     const signingRows = () => readSourceJournal(directory, database => database.prepare(`
       SELECT namespace, record_key, revision FROM actql_records
       WHERE namespace IN ('client_local_grant_originals', 'client_local_signing_candidate_originals',
-                          'client_local_signing_result_originals')
+                          'client_local_signing_result_originals', 'client_local_host_attestation_prepared_originals')
       ORDER BY namespace, record_key
     `).all());
     const {run: {ref}, held, submissionRef, signer} = await holdAdoptedSalesforceUpdate(t,

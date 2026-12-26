@@ -390,7 +390,7 @@ test "candidate exact bytes missing rows and tighter original limits cannot be r
     .read("client_local_signing_candidate_originals", original.operation_cid)
     .unwrap()
   let changed = @utf8.encode(@utf8.decode(row.body) + "\n")
-  for variant in 0..<3 {
+  for variant in 0..<4 {
     let refused = Ref(false)
     let rolled_back : Result[Unit, NativeClientRunJournalIssue] = host.journal.transaction(() => {
         if variant < 2 {
@@ -421,7 +421,15 @@ test "candidate exact bytes missing rows and tighter original limits cannot be r
             is Err(CustodyLost)
         } else {
           host.database
-          .insert("client_local_signing_candidate_originals", "orphan", b"{}")
+          .insert(
+            if variant == 2 {
+              "client_local_signing_candidate_originals"
+            } else {
+              "client_local_host_attestation_prepared_originals"
+            },
+            "orphan",
+            b"{}",
+          )
           .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
           .unwrap()
           |> ignore

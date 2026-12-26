@@ -33,7 +33,8 @@ fn NativeLocalJournalCapture::initial_checkpoint_signing_time(
         match table {
           "client_local_grant_originals"
           | "client_local_signing_result_originals"
-          | "client_local_signing_candidate_originals" =>
+          | "client_local_signing_candidate_originals"
+          | "client_local_host_attestation_prepared_originals" =>
             (original.read_bounded)(
               table,
               key,
