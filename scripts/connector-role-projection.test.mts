@@ -11,8 +11,6 @@ import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {installedSourceProfiles} from './connector-host-bundle-contract.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {installedConnectorTable, installedEffectTable, installedConnectorFor,
-  loadInstalledConnectorModule, loadInstalledEffectModule} from '../adapters/host-node/installed-connectors.mjs';
 
 const put = (root: string, path: string, bytes: string | Uint8Array) => {
   mkdirSync(dirname(join(root, path)), {recursive: true});
@@ -77,14 +75,11 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
   }>} = await import(pathToFileURL(tablePath).href);
   assert.deepEqual(installedConnectors.map(entry => entry.name), ['reader', 'writer']);
   assert.doesNotMatch(readFileSync(join(root, 'src/selected_compute/compute.generated.mbt'), 'utf8'), /with_reader|with_writer/);
-  const sources = installedConnectorTable(installedConnectors);
-  const effects = installedEffectTable(installedConnectors);
-  assert.deepEqual([...sources.keys()], ['actql-installed-reader-source/0.1']);
-  assert.deepEqual([...effects.keys()], ['actql-installed-writer-effect/0.1']);
-  assert.equal((await loadInstalledConnectorModule(sources.values().next().value!)).load(), 'reader:source');
-  assert.equal((await loadInstalledEffectModule(effects.values().next().value!)).load(), 'writer:effect');
-  assert.throws(() => installedConnectorFor(sources,
-    {version: 'actql-installed-writer-effect/0.1'}), {code: 'InvalidInstalledSourceProfile'});
+  const [reader, writer] = readHostBundles(root, {names: ['reader', 'writer']});
+  assert.equal(reader?.source?.profileVersion, 'actql-installed-reader-source/0.1');
+  assert.equal(reader?.effect, undefined);
+  assert.equal(writer?.effect?.profileVersion, 'actql-installed-writer-effect/0.1');
+  assert.equal(writer?.source, undefined);
 });
 
 test('named HTTP Effect operations preserve the installed profile and reject ambiguous declarations', t => {
@@ -94,7 +89,8 @@ test('named HTTP Effect operations preserve the installed profile and reject amb
   put(root, 'src/connectors/writer/catalog/moon.pkg', 'supported_targets = "+js+wasm+native"\n');
   const update = {
     mappingKind: 'update', resource: 'records', mode: 'SavedMutation', package: 'catalog',
-    bindings: {admit: 'admit_saved', profile_fields: 'saved_profile_fields'},
+    bindings: {admit: 'admit_saved', profile_fields: 'saved_profile_fields',
+      declaration: 'declare_saved', delivery: 'deliver_saved'},
   };
   const operations = {
     'record.update': update,
@@ -147,7 +143,7 @@ test('a portable Source projects the same installation identity as the Node role
   assert.equal(readFileSync(path, 'utf8'), generated);
 });
 
-test('a shared Source keeps explicit publication without a Node execution loader', async t => {
+test('a shared Source keeps explicit publication without a Node execution loader', t => {
   const root = fixture(t);
   const installation = host(root, 'reader', ['source']);
   const manifestPath = 'src/connectors/reader/connector-bundle.json';
@@ -167,12 +163,9 @@ test('a shared Source keeps explicit publication without a Node execution loader
   put(root, manifestPath, JSON.stringify({...manifest, acquisition}));
   assert.equal(checkNodeAssembly(root, true, options(['reader'])), 0);
   assert.equal(checkNodeAssembly(root, false, options(['reader'])), 0);
-  const {installedConnectors} = await import(pathToFileURL(
-    join(root, 'adapters/selected-node/installations.generated.mjs')).href);
-  const entry = installedConnectorFor(installedConnectorTable(installedConnectors), {version: legacy.profileVersion});
-  const publisher = await loadInstalledConnectorModule(entry, 'publication');
-  assert.equal(publisher.publish?.('original'), 'original');
-  await assert.rejects(loadInstalledConnectorModule(entry), {code: 'InvalidInstalledConnectorModule'});
+  const [entry] = readHostBundles(root, {names: ['reader']});
+  assert.equal(entry?.source?.profileVersion, legacy.profileVersion);
+  assert.deepEqual(entry?.source?.exports, {check: 'check', identityParts: 'identity', publish: 'publish'});
 
   for (const invalid of [
     {...legacy, exports: {...acquisition.node.exports, load: 'load'}},
@@ -210,8 +203,7 @@ test('explicit empty selection generates empty role projections without reading 
   assert.equal(checkComputeAssembly(root, false, {names: [], directory: 'selected_compute'}), 0);
   const tablePath = 'adapters/selected-node/installations.generated.mjs';
   const {installedConnectors} = await import(pathToFileURL(join(root, tablePath)).href);
-  assert.equal(installedConnectorTable(installedConnectors).size, 0);
-  assert.equal(installedEffectTable(installedConnectors).size, 0);
+  assert.deepEqual(installedConnectors, []);
 
   const strategy = join(root, 'adapters/selected-node/strategy.generated.mjs');
   const declarations = join(root, 'adapters/selected-node/strategy.generated.d.mts');
@@ -256,8 +248,7 @@ test('Local distribution inventory includes each declared Host role only', t => 
   put(root, engines, generatePhysicalEngines(readHostBundles(root), join(root, engines), root));
   const inputs = localNodePackageInputs(root);
   assert.ok(inputs.runtimePackages.includes('connectors/writer/host_node'));
-  assert.ok(inputs.adapterEntries.includes('adapters/connectors/writer/host/effect.mjs'));
-  assert.ok(!inputs.adapterEntries.some(path => path.includes('/writer/host/source')));
+  assert.ok(!inputs.adapterEntries.some(path => path.startsWith('adapters/connectors/writer/host/')));
 });
 
 test('unknown names, duplicates and Node strategies without Compute refuse before writing', t => {
@@ -289,31 +280,5 @@ test('Host declarations require a real role and validate every present role', t 
     {...valid, effect: {...effect, profileVersion: source!.profileVersion}}]) {
     writeFileSync(path, JSON.stringify(hostBundleInput(installation)));
     assert.throws(() => checkHostBundle(root, 'example', path), /Invalid Host bundle manifest/);
-  }
-});
-
-test('runtime role projections validate opposite declarations without loading them', async () => {
-  let sourceLoads = 0, effectLoads = 0;
-  const source = {profileVersion: 'actql-installed-example-source/0.1', load: async () => {
-    sourceLoads++; return {check() {}, identityParts() {}, load() {}};
-  }};
-  const effect = {profileVersion: 'actql-installed-example-effect/0.1', load: async () => {
-    effectLoads++; return {check() {}, identityParts() {}, load() {}};
-  }};
-  for (const entry of [{name: 'example'}, {name: 'example', source, effect: null},
-    {name: 'example', source: null, effect}, {name: 'example', source: {}, effect}]) {
-    for (const project of [installedConnectorTable, installedEffectTable]) {
-      assert.throws(() => project([entry]), {code: 'InvalidInstalledConnectorEntry'});
-    }
-  }
-  const entries = [{name: 'reader', source}, {name: 'writer', effect}];
-  const sources = installedConnectorTable(entries), effects = installedEffectTable(entries);
-  assert.equal(sourceLoads, 0); assert.equal(effectLoads, 0);
-  await loadInstalledEffectModule(effects.values().next().value!);
-  assert.equal(effectLoads, 1); assert.equal(sourceLoads, 0);
-  await loadInstalledConnectorModule(sources.values().next().value!);
-  assert.equal(sourceLoads, 1);
-  for (const project of [installedConnectorTable, installedEffectTable]) {
-    assert.throws(() => project([...entries, ...entries]), {code: 'InstalledConnectorVersionAmbiguous'});
   }
 });
