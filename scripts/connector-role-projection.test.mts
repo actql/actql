@@ -1,4 +1,5 @@
 import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
+import {generatePhysicalEngines} from './connector-host-bundles.mjs';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -251,6 +252,8 @@ test('Local distribution inventory includes each declared Host role only', t => 
   const table = join(root, 'adapters/connectors-builtin/installations.generated.mjs');
   put(root, 'adapters/connectors-builtin/installations.generated.mjs',
     generateInstallations(readHostBundles(root), table, root));
+  const engines = 'adapters/connectors-builtin/physical-engines.generated.mjs';
+  put(root, engines, generatePhysicalEngines(readHostBundles(root), join(root, engines), root));
   const inputs = localNodePackageInputs(root);
   assert.ok(inputs.runtimePackages.includes('connectors/writer/host_node'));
   assert.ok(inputs.adapterEntries.includes('adapters/connectors/writer/host/effect.mjs'));

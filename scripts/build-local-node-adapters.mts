@@ -72,10 +72,11 @@ function declaredLocalNodePackageImport(inputs: ExternalInputs) {
 export async function inspectExternalLocalNodeAdapterGraph(inputs: ExternalInputs) {
   const resolved = inputs.buildInputs;
   const publicPackage = declaredLocalNodePackageImport(inputs);
-  const coreTable = join(inputs.coreRoot, inputs.installationTable!.destination);
+  const tables = [inputs.installationTable, inputs.physicalEngines].filter(table => table !== undefined);
+  const tableSources = new Map(tables.map(table => [join(inputs.coreRoot, table.destination), table.source]));
   const coreRuntime = join(inputs.coreRoot, '_build/js/release/build');
   const resolveInput = (path: string) => {
-    if (path === coreTable) path = inputs.installationTable.source;
+    path = tableSources.get(path) ?? path;
     const owner = resolved.modules.find(module => inside(module.root, path));
     if (owner === undefined) throw new Error(`EscapedLocalNodeAdapterInput:${path}`);
     return resolved.resolveFile(owner.namespace, relative(owner.root, path).split(sep).join('/'));
@@ -100,9 +101,10 @@ export async function inspectExternalLocalNodeAdapterGraph(inputs: ExternalInput
         if (url.search || url.hash) throw new Error('NonconcreteLocalNodeAdapterImport');
         const path = fileURLToPath(url);
         const targetOwner = resolved.modules.find(module => inside(module.root, path));
-        const tableEdge = args.importer === inputs.installationTable.source &&
-          inputs.installations.some(entry => [entry.source, entry.effect, entry.engine]
-            .some(role => role?.modulePath === path));
+        const tableEdge = inputs.installations.some(entry =>
+          args.importer === inputs.installationTable.source &&
+            [entry.source, entry.effect].some(role => role?.modulePath === path) ||
+          args.importer === inputs.physicalEngines?.source && entry.engine?.modulePath === path);
         if (!importerOwner || !targetOwner || importerOwner.root !== targetOwner.root && !tableEdge) {
           throw new Error(`CrossOwnerLocalNodeAdapterImport:${args.path}`);
         }
@@ -226,8 +228,9 @@ if (external !== undefined) {
 if (stat('adapters') !== undefined) walk(join(destination, 'adapters'));
 const outputs = new Map<string, Buffer>();
 for (const {path, source} of sourcePaths) {
-  let bytes = external !== undefined && path === inputs.installationTable!.destination
-    ? Buffer.from(inputs.installationTable!.render(destination)) : readFileSync(source);
+  const table = external === undefined ? undefined : [inputs.installationTable, inputs.physicalEngines]
+    .find(table => table?.destination === path);
+  let bytes = table === undefined ? readFileSync(source) : Buffer.from(table.render(destination));
   if (path.endsWith('.mjs') && (external === undefined || inside(inputs.coreRoot!, source))) {
     const code = rewriteLocalNodePackageImports(bytes.toString('utf8'), path);
     bytes = Buffer.from(code);

@@ -285,14 +285,6 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
       load +
       `    }),\n`;
   };
-  const loadEngine = (entry: HostEntry) => {
-    if (entry.engine === undefined) return '';
-    const path = resolveModule === undefined
-      ? entry.engine.modulePath ?? join(root, entry.engine.module) : resolveModule(entry, entry.engine, 'engine');
-    const module = moduleSpecifier(output, path);
-    return `    loadEngine: signal => import(${JSON.stringify(module)})\n` +
-      `      .then(module => module.loadInstalledEngine(signal)),\n`;
-  };
   const literal = (value: unknown) => JSON.stringify(value);
   const implementation = (entry: HostEntry) => {
     const ownerRoot = entry.root ?? root;
@@ -309,7 +301,7 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
     '// manifests. The common Host selects one entry by the installed profile\'s\n' +
     '// version and loads only that connector\'s module and provider bundle.\n' +
     'export const installedConnectors = Object.freeze([\n' +
-    installations.filter(entry => entry.source !== undefined || entry.effect !== undefined || entry.engine !== undefined)
+    installations.filter(entry => entry.source !== undefined || entry.effect !== undefined)
       .map(entry => `  Object.freeze({\n` +
         `    name: ${literal(entry.name)}, registration: ${literal(entry.registration)},\n` +
         `    revision: ${literal(entry.revision)},\n` +
@@ -319,7 +311,6 @@ export function renderHostInstallations(installations: readonly HostEntry[], out
         `    responseHeaders: Object.freeze(${literal(entry.responseHeaders)}),\n` +
         (entry.source === undefined ? '' : section(entry, entry.source, 'source')) +
         (entry.effect === undefined ? '' : section(entry, entry.effect, 'effect')) +
-        loadEngine(entry) +
         `  }),\n`).join('') +
     ']);\n';
 }

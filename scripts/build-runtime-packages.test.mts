@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {generatePhysicalEngines} from './connector-host-bundles.mjs';
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -208,6 +209,8 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
   put(directory, 'adapters/connectors-builtin/installations.generated.mjs',
     generateInstallations(readHostBundles(directory),
       join(directory, 'adapters/connectors-builtin/installations.generated.mjs'), directory));
+  const engines = 'adapters/connectors-builtin/physical-engines.generated.mjs';
+  put(directory, engines, generatePhysicalEngines(readHostBundles(directory), join(directory, engines), directory));
   put(directory, 'scripts/owned-contract-version-legacy.json',
     readFileSync(join(root, 'scripts/owned-contract-version-legacy.json')));
   // Apply the original emit exclusions. The fixture's staged dist is generated too.

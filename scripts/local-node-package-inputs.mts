@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {generateInstallations, readHostBundles} from './connector-node-bundles.mjs';
+import {generatePhysicalEngines} from './connector-host-bundles.mjs';
 import {initialControlPackage} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {httpCreatePublicationModule} from './connector-host-bundle-contract.mjs';
@@ -24,6 +25,7 @@ const hostRuntimes = [
   'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node',
   'platform_node/sqlite_scope',
 ];
+const physicalEnginesPath = 'adapters/connectors-builtin/physical-engines.generated.mjs';
 const hostAdapters = [
   'adapters/host-node/compile-cache.mjs',
   'adapters/host-node/configured-https-host.mjs',
@@ -113,13 +115,17 @@ function stockInputs(root: string) {
   if (readFileSync(table, 'utf8') !== generateInstallations(installations, table, root)) {
     throw new Error('StaleLocalNodeInstallationTable');
   }
+  const engines = join(root, physicalEnginesPath);
+  if (readFileSync(engines, 'utf8') !== generatePhysicalEngines(installations, engines, root)) {
+    throw new Error('StaleLocalNodePhysicalEngineTable');
+  }
   const runtimePackages = unique([...hostRuntimes,
     ...installations.map(entry => entry.providerBundle).filter(Boolean) as string[]]);
   return Object.freeze({
     runtimePackages: unique([...runtimePackages, initialControlPackage]),
     runtimeFiles: Object.freeze(runtimePackages.map(path =>
       `${path}/${basename(path)}.js`)),
-    adapterEntries: unique([...hostAdapters, ...installations.flatMap(entry =>
+    adapterEntries: unique([physicalEnginesPath, ...hostAdapters, ...installations.flatMap(entry =>
       [entry.source, entry.effect, entry.engine].filter(Boolean).map(role => role!.module))]),
     dataFiles: unique([...hostContracts, ...installations.flatMap(entry => entry.assets)]),
     providerBundles: Object.freeze(installations.filter(entry => entry.providerBundle !== undefined)
@@ -137,6 +143,10 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
   const table = buildInputs.resolveFile(buildInputs.host.namespace, tablePath);
   if (readFileSync(table, 'utf8') !== generateInstallations(installations, table, root)) {
     throw new Error('StaleLocalNodeInstallationTable');
+  }
+  const engines = buildInputs.resolveFile(buildInputs.host.namespace, physicalEnginesPath);
+  if (readFileSync(engines, 'utf8') !== generatePhysicalEngines(installations, engines, root)) {
+    throw new Error('StaleLocalNodePhysicalEngineTable');
   }
   const core = buildInputs.modules.find(module => module.namespace === 'actql/actql')!;
   const runtimeInputs: RuntimeInput[] = [];
@@ -163,13 +173,15 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
     ...installations.flatMap(entry => [entry.source, entry.effect?.compiled ? undefined : entry.effect,
       entry.engine].filter(Boolean)
       .map(role => ({source: role!.modulePath!, destination: role!.module, ownerRoot: entry.root!}))),
-    {source: table, destination: tablePath, ownerRoot: buildInputs.host.root}]);
+    {source: table, destination: tablePath, ownerRoot: buildInputs.host.root},
+    {source: engines, destination: physicalEnginesPath, ownerRoot: buildInputs.host.root}]);
   const dataInputs = descriptors([...hostContracts.map(coreFile),
     ...installations.flatMap(entry => entry.assetSources!.map(asset =>
       ({source: asset.sourcePath, destination: asset.path, ownerRoot: entry.root!})))]);
   const assetPaths = new Map(dataInputs.map(entry => [entry.source, entry.destination]));
   const destinationForAdapter = (source: string) => {
     if (source === table) return tablePath;
+    if (source === engines) return physicalEnginesPath;
     if (inside(join(core.root, 'adapters'), source)) return relative(core.root, source).split(sep).join('/');
     for (const entry of installations) {
       if (inside(join(entry.root!, 'adapters/connectors', entry.name), source)) {
@@ -198,5 +210,8 @@ function externalInputs(root: string, buildInputs: BuildInputs) {
       render: (destination: string) => generateInstallations(installations, join(destination, tablePath), root,
         {resolveModule: (_entry, section) => join(destination, section.module),
           resolveImplementationFile: (_entry, path) => join(destination, path)})}),
+    physicalEngines: Object.freeze({source: engines, destination: physicalEnginesPath,
+      render: (destination: string) => generatePhysicalEngines(installations,
+        join(destination, physicalEnginesPath), root, (_entry, engine) => join(destination, engine.module))}),
   });
 }

@@ -362,7 +362,7 @@ fn configured_https_source_account(
 fn NodeConfiguredHttpsSite::physical_ports(
   self : Self,
 ) -> @installed_host.NativeLocalSiteSources? {
-  guard self.supplied() else { return None }
+  guard self.has_legacy_source_ports() else { return None }
   Some({
     collections: [],
     describe: source => {
@@ -522,3 +522,8 @@ fn NodeConfiguredHttpsSite::physical_ports(
     },
   })
 }
+
+///|
+extern "js" fn NodeConfiguredHttpsSite::has_legacy_source_ports(
+  self : Self,
+) -> Bool = "owner => typeof owner?.describe === 'function'"

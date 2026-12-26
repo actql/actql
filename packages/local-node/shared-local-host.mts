@@ -29,8 +29,7 @@ type InstalledSite = typeof import('../../adapters/host-node/installed-site-init
 type OpenBundleJournal = import('../../adapters/host-node/outbound-site-gateway.mjs').OpenBundleJournal;
 type SiteRuntime = import('../../adapters/host-node/configured-https-site.mjs').ConfiguredHttpsSiteRuntime;
 type SiteInitialization = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
-type Site = SiteInitialization['site'];
-type SiteRequest = ReturnType<NonNullable<Site>['request']>;
+type SiteRequest = ReturnType<SiteInitialization['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
@@ -112,12 +111,10 @@ export async function loadInstalledNodeHostAbi<Host>() {
 
 export function loadInstalledNodeEngine(signal?: AbortSignal): InstalledEngineLoader {
   return async registration => {
-    const url = new URL('./adapters/connectors-builtin/installations.generated.mjs', import.meta.url);
-    const {installedConnectors}: typeof import('../../adapters/connectors-builtin/installations.generated.mjs') =
+    const url = new URL('./adapters/connectors-builtin/physical-engines.generated.mjs', import.meta.url);
+    const {loadPhysicalEngine}: typeof import('../../adapters/connectors-builtin/physical-engines.generated.mjs') =
       await import(url.href);
-    const load = installedConnectors.find(entry => entry.registration === registration)?.loadEngine;
-    if (load === undefined) throw new Error('InstalledEngineUnavailable');
-    return load(signal);
+    return loadPhysicalEngine(registration, signal);
   };
 }
 
@@ -171,9 +168,9 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     Date.now, projectDirectory);
   const {original, close: closeHost} = await retainInstalledRuntimeOpening(opened,
     owner => host.clientCloseInstalledLocalRuntime(owner), openFailure);
-  let site: Site;
+  let requestSite: SiteInitialization['request'];
   let observeOperation: SiteInitialization['observeOperation'];
-  let discoverInstalledSite: InstalledSite['discoverInstalledSite'];
+  let discoverSite: SiteInitialization['discover'];
   try {
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
       await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
@@ -182,12 +179,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);
     const {initializeInstalledSite} = installedSite;
-    discoverInstalledSite = installedSite.discoverInstalledSite;
     const resolveSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     const resolveEffectSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveEffectSecret')?.value;
-    ({site, observeOperation} = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
+    ({request: requestSite, discover: discoverSite, observeOperation} = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
       observe, prepareInstalledNodeModelHttp,
       {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret}, observation,
       {componentCid, openBundleJournal: io.openNodeLocalJournal}));
@@ -244,26 +240,26 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
           const submit = async () => {
             const reply = await host.clientInstalledLocalSubmit(lease, JSON.stringify(request), Date.now, pending,
               loadInstalledNodeEngine(pending),
-              () => yieldTurn(pending), site?.request(pending), bindDecision?.(pending));
+              () => yieldTurn(pending), requestSite(pending), bindDecision?.(pending));
             return JSON.parse(requireHostOperationReply(reply));
           };
           return observeOperation?.('submit', undefined, submit) ?? submit();
         }
         if (operation === 'check') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalCheck(lease, request, site?.request(signal));
+          const reply = host.clientInstalledLocalCheck(lease, request, requestSite(signal));
           signal?.throwIfAborted();
           return requireHostOperationReply(reply);
         }
         if (operation === 'resources' || operation === 'resource-inspect' || operation === 'resource-peek') {
           const pending = signal === undefined ? lifetime.signal : AbortSignal.any([signal, lifetime.signal]);
-          return discoverInstalledSite(site, operation, {...request, signal: pending},
+          return discoverSite(operation, {...request, signal: pending},
             host.clientInstalledLocalResourceDiscovery(lease));
         }
         if (operation === 'plan' || operation === 'static-explanation') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalStaticPlan(
-            lease, request, site?.request(signal), operation === 'static-explanation');
+            lease, request, requestSite(signal), operation === 'static-explanation');
           signal?.throwIfAborted();
           return JSON.parse(requireHostOperationReply(reply));
         }
@@ -325,12 +321,12 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'resolve' && 'items' in request) {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalResolve(lease, request.items, Date.now,
-            () => yieldImmediate(true), site?.request(undefined));
+            () => yieldImmediate(true), requestSite(undefined));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'reconcile') {
           signal?.throwIfAborted();
-          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn, site?.request(signal));
+          const reply = await host.clientInstalledLocalReconcile(lease, JSON.stringify(request), Date.now, yieldTurn, requestSite(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'wait') {

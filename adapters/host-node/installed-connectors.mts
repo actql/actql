@@ -36,7 +36,7 @@ import {validInstalledEffectIdentityProfile, validInstalledResponseHeaders,
 type RoleInput = {profileVersion?: unknown; load?: unknown; identityProfile?: unknown; effectCapture?: unknown};
 type EntryInput = {name?: unknown; registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; implementationFiles?: unknown;
-  source?: RoleInput | null; effect?: RoleInput | null; loadEngine?: unknown};
+  source?: RoleInput | null; effect?: RoleInput | null};
 type InstallationModule = {check(...args: unknown[]): unknown; identityParts(...args: unknown[]): unknown;
   load?(...args: unknown[]): unknown; publish?: (...args: unknown[]) => unknown;
   publishedEnvironment?(checked: unknown): Readonly<{sourceRef: unknown; wire: unknown}>};
@@ -55,9 +55,7 @@ const profileVersionPattern = /^actql-installed-[a-z0-9-]+\/0\.1$/u;
 function checkEntry(entry: EntryInput) {
   if (!entry || typeof entry !== 'object' || !text(entry.name) ||
       !registrationPattern.test(entry.name) ||
-      (entry.source === undefined && entry.effect === undefined && entry.loadEngine === undefined) ||
-      (entry.loadEngine !== undefined &&
-        (entry.registration === undefined || typeof entry.loadEngine !== 'function')) ||
+      (entry.source === undefined && entry.effect === undefined) ||
       (entry.source !== undefined && (!entry.source || typeof entry.source !== 'object' ||
         typeof entry.source.profileVersion !== 'string' ||
         !profileVersionPattern.test(entry.source.profileVersion ?? '') ||
@@ -118,7 +116,7 @@ function snapshotEntry(entry: EntryInput) {
     fail('InvalidInstalledConnectorEntry');
   }
   const {name, registration, revision, providerBundle, responseHeaders, implementationFiles,
-    source, effect, loadEngine} = entry;
+    source, effect} = entry;
   if (responseHeaders !== undefined && !Array.isArray(responseHeaders)) {
     fail('InvalidInstalledConnectorEntry');
   }
@@ -138,7 +136,6 @@ function snapshotEntry(entry: EntryInput) {
         Object.freeze({path: file.path, href: file.href})))}),
     ...(source === undefined ? {} : {source: snapshotRole(source, 'source')}),
     ...(effect === undefined ? {} : {effect: snapshotRole(effect, 'effect')}),
-    ...(loadEngine === undefined ? {} : {loadEngine}),
   };
   return Object.freeze(checkEntry(snapshot));
 }

@@ -1,4 +1,5 @@
 import {hostBundleInput} from './fixtures/connector-bundle-inputs.mjs';
+import {generatePhysicalEngines} from './connector-host-bundles.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
@@ -46,8 +47,12 @@ function fixture(t: TestContext) {
     `adapters/connectors/example/host/${role}.mjs`,
     'export function check() {}\nexport function identity() {}\nexport function load() {}\n');
   const table = join(root, 'adapters/connectors-builtin/installations.generated.mjs');
-  const generate = () => put(root, 'adapters/connectors-builtin/installations.generated.mjs',
-    generateInstallations(readHostBundles(root), table, root));
+  const generate = () => {
+    const entries = readHostBundles(root);
+    const engines = 'adapters/connectors-builtin/physical-engines.generated.mjs';
+    put(root, engines, generatePhysicalEngines(entries, join(root, engines), root));
+    put(root, 'adapters/connectors-builtin/installations.generated.mjs', generateInstallations(entries, table, root));
+  };
   generate();
   return {root, manifest, path, write, generate};
 }

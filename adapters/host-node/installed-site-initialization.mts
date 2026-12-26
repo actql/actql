@@ -29,18 +29,38 @@ type ResourceDiscoveryAuthority = Readonly<{principal: string;
 export type ResourceDiscoveryAdmission = Readonly<{$tag: 1; _0: ResourceDiscoveryAuthority}> |
   Readonly<{$tag: 0; _0: string}>;
 
-export async function discoverInstalledSite(site: ReturnType<typeof configuredHttpsSite> | undefined,
-  operation: ResourceDiscoveryRequest['operation'], request: object, admission: ResourceDiscoveryAdmission) {
+async function discoverInstalledSite(site: ReturnType<typeof configuredHttpsSite> | undefined,
+  operation: ResourceDiscoveryRequest['operation'], request: object, admission: ResourceDiscoveryAdmission,
+  lifetime: AbortSignal, pending: Set<Promise<unknown>>) {
   if (admission.$tag === 0) throw new ClientError(admission._0);
-  if (site === undefined) throw new ClientError('ClientOperationUnavailable');
   const {principal, visible, select, peek} = admission._0;
+  const original = request as {signal?: AbortSignal};
+  const signal = original.signal === undefined ? lifetime : AbortSignal.any([lifetime, original.signal]);
+  const input = {operation, request: {...request, principalId: principal, signal}} as ResourceDiscoveryRequest;
   try {
-    return await site.discover({operation, request: {...request, principalId: principal}} as ResourceDiscoveryRequest, select,
-      (connection, resource) => {
+    signal.throwIfAborted();
+    let result: Promise<unknown>;
+    if (input.operation === 'resource-peek') {
+      result = peek(input.request).then(reply => {
+        if (reply.ok) return reply.value;
+        const {code, violation} = reply;
+        throw Object.assign(new Error(code), {code,
+          ...(violation === undefined ? {} : {violation: Object.freeze(JSON.parse(violation))})});
+      });
+    } else {
+      if (site === undefined) throw new ClientError('ClientOperationUnavailable');
+      result = site.discover(input, select, (connection, resource) => {
         const decision = visible(connection, resource);
         if (decision.$tag === 0) throw new ClientError(decision._0);
         return decision._0;
-      }, peek);
+      });
+    }
+    pending.add(result);
+    try {
+      const reply = await result;
+      signal.throwIfAborted();
+      return reply;
+    } finally {pending.delete(result);}
   } catch (cause) {
     if (cause instanceof ClientError) throw cause;
     if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string') {
@@ -96,6 +116,8 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   let sourceFiles: ReturnType<SourceTransport['createInstalledSourcePhysicalFiles']> | undefined;
   let sourceHttp: SourceHttp | undefined;
   let decodeSourceGzip: SourceTransport['decodeInstalledSourceGzip'] | undefined;
+  const discoveryLifetime = new AbortController();
+  const discoveryReads = new Set<Promise<unknown>>();
   const loadSourcePhysical = async () => {
     const transport = await import('./installed-source-http-transport.mjs');
     decodeSourceGzip = transport.decodeInstalledSourceGzip;
@@ -134,6 +156,8 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
       }
       catch (cause) {failure = {cause}; return false;}
     }, async () => {
+      discoveryLifetime.abort();
+      await Promise.allSettled(discoveryReads);
       await sourceFiles?.close();
       await site?.close();
       return true;
@@ -157,7 +181,18 @@ export async function initializeInstalledSite(abi: InstalledSiteAbi, original: u
   if (initialized.$tag === 0) {
     throw Object.assign(new Error(initialized._0), {code: initialized._0});
   }
-  if (initialized._0 && site === undefined) site = await openTransport();
-  return {site: initialized._0 ? site : undefined,
+  const createHttp = initialized._0
+    ? (await import('./installed-effect-http-transport.mjs')).bindInstalledCreateHttp
+    : undefined;
+  const request = (signal?: AbortSignal) => {
+    if (createHttp === undefined) return undefined;
+    const stop = new AbortController();
+    const pending = signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]);
+    return {...site?.request(pending), ...createHttp(pending, ports?.resolveEffectSecret ?? ports?.resolveSecret),
+      abort() {queueMicrotask(() => stop.abort());}};
+  };
+  const discover = (operation: ResourceDiscoveryRequest['operation'], request: object, admission: ResourceDiscoveryAdmission) =>
+    discoverInstalledSite(site, operation, request, admission, discoveryLifetime.signal, discoveryReads);
+  return {request, discover,
     observeOperation: observer !== undefined && 'observeOperation' in observer ? observer.observeOperation : undefined};
 }

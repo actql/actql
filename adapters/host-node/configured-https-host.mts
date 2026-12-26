@@ -1,7 +1,7 @@
 import {bindHostDecision} from '../host-common/authorization-gate.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
-import {discoverInstalledSite, initializeInstalledSite,
+import {initializeInstalledSite,
   type InstalledSiteAbi, type ResourceDiscoveryAdmission} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';
@@ -9,11 +9,12 @@ import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/
 import {requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {installProjectDirectory, type InstalledProjectDirectoryAbi} from './installed-project-directory.mjs';
 
-import type {configuredHttpsSite, ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
+import type {ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type CurrentAccount = () => Uint8Array | undefined;
+type SiteRequest = ReturnType<Awaited<ReturnType<typeof initializeInstalledSite>>['request']>;
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string) => Reply<string, string>;
 export type InstalledEngineLoader = (registration: string) => Promise<unknown>;
@@ -43,24 +44,24 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
-    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
+    request: unknown, site: SiteRequest,
     traceparent: string): Reply<unknown, string>;
   clientInstalledConfiguredHttpsResourceDiscovery(original: unknown, principal: string,
     account: CurrentAccount): ResourceDiscoveryAdmission;
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
-    request: unknown, site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
+    request: unknown, site: SiteRequest,
     explanation: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: () => number, signal: AbortSignal, loadEngine: InstalledEngineLoader,
     yieldTurn: () => Promise<boolean>,
-    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined,
+    site: SiteRequest,
     body: unknown, decide?: ReturnType<typeof bindHostDecision>): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsCheckpoints(original: unknown, principal: string, account: Uint8Array,
     after: string, limit: number, checkpointId: string, now: number): Reply<string, OperationIssue>;
   clientInstalledConfiguredHttpsResolve(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     items: Parameters<NonNullable<HttpInputs['resolve']>>[0]['items'], now: () => number,
     yieldTurn: () => Promise<boolean>,
-    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Reply<string, string>;
+    site: SiteRequest): Reply<string, string>;
   clientInstalledConfiguredHttpsCheckpointReview(original: unknown, principal: string, account: Uint8Array,
     checkpointCid: string, maxBytes: number, now: number): Reply<string, string>;
   clientInstalledConfiguredHttpsLookupRequest(original: unknown, principal: string, account: Uint8Array,
@@ -77,7 +78,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     wire: string, now: () => number): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsReconcile(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     wire: string, now: () => number, yieldTurn: () => Promise<boolean>,
-    site: ReturnType<ReturnType<typeof configuredHttpsSite>['request']> | undefined): Promise<Reply<string, OperationIssue>>;
+    site: SiteRequest): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string, string>>;
@@ -208,12 +209,12 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   try {
     installProjectDirectory(abi, original);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
-    const {site, observeOperation} = await initializeInstalledSite(abi, original, async () => runtime,
+    const {request: requestSite, discover: discoverSite, observeOperation} = await initializeInstalledSite(abi, original, async () => runtime,
       observeAuthorization, prepareModelHttp, sitePorts, observation, startup.fileSite);
     const staticRead = ({principalId, signal, ...request}: Request, explanation: boolean) => {
       signal?.throwIfAborted();
       const view = operationReply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,
-        observedAccount(principalId), request, site?.request(signal), explanation));
+        observedAccount(principalId), request, requestSite(signal), explanation));
       signal?.throwIfAborted();
       return JSON.parse(view);
     };
@@ -221,7 +222,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       const {principalId, signal} = request;
       const result = await abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
         observedAccount(principalId), requestWire(request), now, signal ?? uncancelledRequest, loadEngine(signal),
-        () => sleep(0, true, {signal}).catch(() => false), site?.request(signal),
+        () => sleep(0, true, {signal}).catch(() => false), requestSite(signal),
         request[configuredRequestBody],
         decide === undefined ? undefined : bindHostDecision(decide, signal ?? uncancelledRequest));
       return JSON.parse(operationReply(result));
@@ -234,11 +235,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       },
       check({principalId, signal, ...request}: Request, traceparent?: string) {
         return operationReply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
-          observedAccount(principalId), request, site?.request(signal), traceparent ?? ''));
+          observedAccount(principalId), request, requestSite(signal), traceparent ?? ''));
       },
       discovery({operation, request}) {
         const principal = request.principalId;
-        return discoverInstalledSite(site, operation, request,
+        return discoverSite(operation, request,
           abi.clientInstalledConfiguredHttpsResourceDiscovery(original, principal, observedAccount(principal)));
       },
       beforeBody: configuredRequestPreparation(abi, original),
@@ -263,7 +264,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       resolve({principalId, items, signal}) {
         signal?.throwIfAborted();
         const result = abi.clientInstalledConfiguredHttpsResolve(
-          original, principalId, currentAccount, items, now, () => sleep(0, true), site?.request(undefined));
+          original, principalId, currentAccount, items, now, () => sleep(0, true), requestSite(undefined));
         return JSON.parse(operationReply(result));
       },
       lookupRequest({principalId, requestId}) {
@@ -303,7 +304,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         const {principalId, signal} = request;
         signal?.throwIfAborted();
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsReconcile(original, principalId,
-          currentAccount, requestWire(request), now, () => sleep(0, true), site?.request(signal))));
+          currentAccount, requestWire(request), now, () => sleep(0, true), requestSite(signal))));
       },
       async wait(request) {
         const {principalId, signal} = request;

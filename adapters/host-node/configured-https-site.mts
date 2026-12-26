@@ -1,4 +1,3 @@
-import type {ResourceDiscoveryPeek} from './installed-site-initialization.mjs';
 import {acquisitionOutcome, declaredReadRefusal} from '../host-common/acquisition-outcome.mjs';
 import {checked, requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {effectWriteValueRefusal, isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
@@ -9,7 +8,6 @@ import {readInstalledSourceEnvironment, verifyInstalledEnvironmentConnectorBindi
   from './installed-funded-environment.mjs';
 import {loadAdoptedInstalledEffects} from './installed-effect.mjs';
 import {installedEffectMemberOwner} from './installed-effect-inventory.mjs';
-import {bindInstalledEffectHttpExchange, installedEffectHttpSizing} from './installed-effect-http-transport.mjs';
 import {borrowInstalledRowEffectCreateTargets, borrowInstalledRowEffectSavedRows,
   installedRowEffectAdoptedMappingAccess, installedRowEffectMappingAccess} from './installed-row-effect.mjs';
 import {loadAdoptedInstalledSources} from './installed-source.mjs';
@@ -24,32 +22,6 @@ export type ConfiguredHttpsSiteRuntime = Load['moon'] &
   Parameters<typeof createInstalledHostServices>[0]['moon'];
 export type ConfiguredHttpsSitePorts = Pick<Load, 'resolveSecret' | 'runtimeUrl'> &
   Readonly<{resolveEffectSecret?: Load['resolveSecret']}>;
-type InstalledCreateHttpRequest = Readonly<{
-  origin: string;
-  credential_environment: string;
-  ca?: Uint8Array;
-  max_secret_bytes: number;
-  max_response_bytes: number;
-  url: string;
-  path: string;
-  operation: string;
-  max_request_bytes: number;
-  grant_cid: string;
-  expires_at_milliseconds: number;
-  principal: string;
-  connector_registration: string;
-  namespace_id: string;
-  environment: string;
-  site_key: string;
-  site_generation: number;
-  verb: string;
-  headers: readonly Readonly<{name: string; value: string}>[];
-  response_headers: readonly string[];
-  names: readonly string[];
-  values: readonly string[];
-  body: string;
-}>;
-
 type SiteDocuments = Readonly<{profile: string; site_file: string; site: Uint8Array; principal: string}>;
 type SourceDocuments = SiteDocuments & Readonly<{registration: string;
   selected_files?: readonly Readonly<{path: string; bytes: Uint8Array}>[]}>;
@@ -121,8 +93,6 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
   let effectMaterial: Readonly<{input: SiteInput; publication: unknown; publicationEnvironment: unknown;
     members: readonly EffectMaterial[]}> | undefined;
   let closing = false;
-  const discoveryLifetime = new AbortController();
-  const discoveryReads = new Set<Promise<unknown>>();
   const assertCurrent = (): undefined => {
     if (closing) throw new Error('InstalledSourceInitializationClosed');
     return undefined;
@@ -192,37 +162,18 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       }
       return true;
     },
-    async discover(input: ResourceDiscoveryRequest,
+    async discover(input: Exclude<ResourceDiscoveryRequest, {operation: 'resource-peek'}>,
       select: (connection: string, members: readonly (string | undefined)[]) => number,
-      visible: ResourceDiscoveryVisibility, peek: ResourceDiscoveryPeek) {
+      visible: ResourceDiscoveryVisibility) {
       const members = source === undefined ? [] : 'sources' in source ? source.sources : [source];
       const selected = select(input.request.resourceConnection, members.map(member => member.sourceAccess?.connection));
       const discovery = members[selected]?.discovery;
-      if (closing || (input.operation !== 'resource-peek' && discovery === undefined)) {
+      if (closing || discovery === undefined) {
         throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
       }
-      const signal = input.request.signal === undefined ? discoveryLifetime.signal
-        : AbortSignal.any([discoveryLifetime.signal, input.request.signal]);
-      signal.throwIfAborted();
-      const pending = input.operation === 'resource-peek'
-        ? peek({...input.request, signal}).then(reply => {
-          if (reply.ok) return reply.value;
-          const {code, violation} = reply;
-          throw Object.assign(new Error(code), {code,
-            ...(violation === undefined ? {} : {violation: Object.freeze(JSON.parse(violation))})});
-        })
-        : Promise.resolve(discovery!(
-          {...input, request: {...input.request, signal}} as ResourceDiscoveryRequest, visible));
-      discoveryReads.add(pending);
-      try {
-        const reply = await pending;
-        signal.throwIfAborted();
-        return reply;
-      } finally { discoveryReads.delete(pending); }
+      return discovery(input, visible);
     },
-    request(signal: AbortSignal | undefined) {
-      const stop = new AbortController();
-      const sourceSignal = signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]);
+    request(sourceSignal: AbortSignal) {
       let keyedPreparations: Map<unknown, ReturnType<NonNullable<SiteAdapter['prepareKeyed']>>> | undefined;
       let savedCreate: SavedCreate | undefined;
       let effectHttp: EffectHttpExchange | undefined;
@@ -233,36 +184,6 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
         return {maxResponseBytes, readQuantum, maxReads, maxHeaderBytes, acquisitionLimits};
       };
       return {
-        abort() {queueMicrotask(() => stop.abort());},
-        effectHttpSizing: installedEffectHttpSizing,
-        async prepareAdoptedCreateHttp({
-          origin, credential_environment, ca, max_secret_bytes, max_response_bytes, url, path,
-          operation, max_request_bytes, grant_cid, expires_at_milliseconds,
-          principal, connector_registration, namespace_id, environment, site_key, site_generation,
-          verb, headers, response_headers, names, values, body,
-        }: InstalledCreateHttpRequest) {
-          const resolveSecret = ports?.resolveEffectSecret ?? ports?.resolveSecret;
-          if (resolveSecret !== undefined && typeof resolveSecret !== 'function') {
-            throw new TypeError('InstalledEffectCredentialSelectionUnavailable');
-          }
-          const credential = {
-            scope: {principal, connectorRegistration: connector_registration, resourceOrigin: origin,
-              namespaceId: namespace_id, environment, siteKey: site_key, siteGeneration: site_generation},
-            ca, maxSecretBytes: max_secret_bytes, now: Date.now,
-            resolveSecret(scope: Readonly<Record<string, unknown>>, signal: AbortSignal) {
-              return resolveSecret === undefined ? process.env[credential_environment] : resolveSecret(scope, signal);
-            },
-          };
-          const exchange = bindInstalledEffectHttpExchange({
-            origin, path, method: verb, operation,
-            secretPath: credential_environment,
-            headers: headers.map(({name, value}) => [name, value] as const),
-            responseHeaders: response_headers,
-            body, maxRequestBytes: max_request_bytes, maxResponseBytes: max_response_bytes,
-          }, credential, grant_cid, sourceSignal, () => sourceSignal.throwIfAborted());
-          return exchange.prepare(url, credential_environment,
-            expires_at_milliseconds, verb, names, values, body);
-        },
         async prepareEffectHttp(...args: Parameters<EffectHttpExchange['prepare']>) {
           const selected = effectHttp;
           if (selected === undefined) throw new Error('InstalledEffectCredentialSelectionUnavailable');
@@ -498,9 +419,7 @@ export function configuredHttpsSite(runtime: ConfiguredHttpsSiteRuntime, ports?:
       };
     },
     async close() {
-      discoveryLifetime.abort();
       effectMaterial = undefined;
-      await Promise.allSettled(discoveryReads);
       if (effects !== undefined) {
         await effects.close();
         effects = undefined;

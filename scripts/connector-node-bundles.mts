@@ -9,7 +9,8 @@ import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
 export {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection, type ConnectorManifestEntry} from './connector-manifest-selection.mjs';
-import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
+import {readHostBundles, generateInstallations, generateInstallationTypes, generatePhysicalEngines,
+  moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {checkDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
 import {installedSourceProfiles} from './connector-host-bundle-contract.mjs';
@@ -149,6 +150,9 @@ const strategyTypesOutput = loading === 'selected'
   ? join(root, 'adapters', adapter, 'strategy.generated.d.mts') : undefined;
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
+const engineOutput = join(root, 'adapters', adapter, 'physical-engines.generated.mjs');
+const engineTypesOutput = join(root, 'adapters', adapter, 'physical-engines.generated.d.mts');
+const physicalEngines = withInstallations && adapter === 'connectors-builtin';
 const registryDirectory = profilesOutput !== undefined && adapter === 'connectors-builtin' && options.names === undefined
   ? join(sourceRoot, assembly, 'http_sources') : undefined;
 const registryOutputs = registryDirectory === undefined ? []
@@ -216,6 +220,7 @@ const outputs = [output, ...registryOutputs, ...effectRegistryOutputs, ...portab
   ...portableData.map(entry => entry.output),
   ...(strategyTypesOutput === undefined ? [] : [strategyTypesOutput]),
   ...(withInstallations ? [installationOutput, installationTypesOutput] : []),
+  ...(physicalEngines ? [engineOutput, engineTypesOutput] : []),
   ...(profilesOutput === undefined ? [] : [profilesOutput]),
   ...(options.reuseComputeAssembly ? [] : [join(sourceRoot, assembly, 'moon.pkg'),
     join(sourceRoot, assembly, 'compute.generated.mbt')]),
@@ -754,6 +759,9 @@ for (const [path, text] of [[output, source], ...httpSourceOutputs, ...httpEffec
   ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
   ...(installationSource === undefined ? [] : [[installationOutput, installationSource],
     [installationTypesOutput, installationTypes!]]),
+  ...(physicalEngines ? [[engineOutput, generatePhysicalEngines(installations, engineOutput, root)],
+    [engineTypesOutput, '// Generated from connector-owned physical engine declarations.\n' +
+      'export declare function loadPhysicalEngine(registration: string, signal?: AbortSignal): Promise<unknown>;\n']] : []),
   ...(profilesOutput === undefined ? [] : [[profilesOutput, profiles!]]),
   [join(sourceRoot, bridgePackage, 'bridge.generated.mbt'), bridge],
   ...(options.bridgeImportAliases ? [] : [[join(sourceRoot, bridgePackage, 'moon.pkg'), formattedManifest]])]) {
