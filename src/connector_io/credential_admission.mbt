@@ -81,8 +81,12 @@ pub fn CredentialReadTarget::matches_path(
   self : Self,
   installed : String,
 ) -> Bool {
-  guard !installed.contains("?") else { return false }
   let request = self.target.text()
+  // Publication and Effect revalidation can register a complete request.
+  // Only that verbatim target is authorized, including the encoded query.
+  if installed.contains("?") {
+    return self.route is ExactPath && request == installed
+  }
   let exact = request == installed || request.has_prefix(installed + "?")
   match self.route {
     ExactPath => exact

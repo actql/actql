@@ -169,6 +169,28 @@ test "declared read targets admit exact paths and one original encoded child" {
 }
 
 ///|
+test "an exact metadata request with a query binds its entire original target" {
+  let installed = "/records?fields=id%2Cname"
+  fn read(text) {
+    let target = credential_request_target(text).unwrap()
+    CredentialReadTarget::{ route: ExactPath, target, }
+  }
+  let original = read(installed)
+  assert_true(original.matches_path(installed))
+  assert_eq(original.target.text(), installed)
+  for
+    changed in [
+      "/other?fields=id%2Cname", "/records/child?fields=id%2Cname", "/records",
+      "/records?fields=id%2cname", "/records?fields=name%2Cid", installed + "&more=1",
+      installed + "?extra",
+    ] {
+    assert_false(read(changed).matches_path(installed))
+  }
+  assert_false({ ..original, route: ChildPath, }.matches_path(installed))
+  assert_false({ ..original, route: ExactOrChildPath, }.matches_path(installed))
+}
+
+///|
 test "one asynchronous read can bind only nonoverlapping declared routes" {
   let jobs = credential_request_target("/v2/projects/p/jobs").unwrap()
   let queries = credential_request_target("/v2/projects/p/queries").unwrap()

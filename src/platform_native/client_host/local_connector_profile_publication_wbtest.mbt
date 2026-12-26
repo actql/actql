@@ -114,6 +114,15 @@ async test "registered profile publication uses the authorized metadata target a
   guard original.plan is Static(metadata, _, _) else {
     fail("expected the fixture's original plan")
   }
+  let foreign = {
+    ..original,
+    plan: Static(
+      { ..metadata, connection: "fixture:another.example", },
+      declaration,
+      None,
+    ),
+  }
+  assert_eq(foreign.publish(physical), Err("ExecutionAuthorizationDenied"))
   let group : NativeLocalPreparedConnectorPublication = {
     ..original,
     plan: Observed(
@@ -139,7 +148,7 @@ async test "registered profile publication uses the authorized metadata target a
   assert_eq(saves.length(), 1)
   assert_eq(saves, ["{\"id\":\"original\"}"])
   assert_eq(published.stringify(), "{\"id\":\"original\"}")
-  assert_eq(closed.val, 3)
+  assert_eq(closed.val, 4)
   let retained_causes = []
   let interrupted = original.publish({
     ..physical,

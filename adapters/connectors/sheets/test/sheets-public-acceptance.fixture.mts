@@ -5,6 +5,7 @@ import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/prom
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -23,6 +24,7 @@ import type {openInstalledRemoteHttpHost as openRemoteHost} from '@actql/local-n
 import type {canonicalJson as configurationJson} from '@actql/sdk/host-port';
 import type {fixtureCertificates as certificates, openHttpsExchangeFixture as httpsFixture}
   from '../../../site-node/https-exchange-fixture.mjs';
+import type {FixtureSourceDeclaration} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 type Close = () => unknown;
 type RangeCommand = false | true | 'clear';
@@ -40,7 +42,10 @@ type Connection = ConnectedLocal | ConnectedRemote;
 type PreparedAppend<Connected extends Connection> = Readonly<{first: Connected; execution: Execution; state: RunState}>;
 type RawRow = Readonly<{text: string; number: number | null; flag: boolean}>;
 type Mapping = Readonly<{target: string; mappingRef: string}>;
-type Published = Readonly<{mappings?: readonly Mapping[]; commands?: readonly Readonly<{resource: string; commandRef: string}>[]}>;
+type PublishedSource = Readonly<{catalogCid: string; declared: Omit<FixtureSourceDeclaration, 'view_bodies'> &
+  Readonly<{catalog_cid: string; source_views: readonly string[]}>}>;
+type Published = Readonly<{catalogCid: string; mappings?: readonly Mapping[];
+  commands?: readonly Readonly<{resource: string; commandRef: string}>[]}>;
 type ApiOptions = NonNullable<Parameters<typeof httpsFixture>[1]>;
 type Fault = NonNullable<ApiOptions['faults']>[number];
 type ApprovalPolicy = 'delegate' | 'allow' | 'deny';
@@ -53,14 +58,14 @@ type FixtureState = RouteState & Required<Pick<RouteState, 'appended'>> & {
   acceptanceComplete?: boolean; physicalAppendObserved?: boolean;
 };
 type Diagnostic = Readonly<{
-  code?: unknown; message?: unknown; issue?: unknown; cause?: Diagnostic; primaryFailure?: Diagnostic;
-  cleanupPending?: unknown; outcome?: Readonly<{problem?: unknown}>;
+  code?: unknown; message?: unknown; issue?: unknown; cause?: Diagnostic;
+  cleanupHandle?: unknown; cleanupPending?: unknown; outcome?: Readonly<{problem?: unknown}>;
 }>;
 export type AdoptPublishedSheetsSite = (input: Readonly<{
   root: string;
-  profilePath: string;
-  profile: object;
-  site: object;
+  profile: Readonly<{siteProfilePath: string; publicationPath: string}>;
+  site: Readonly<{credentialAuthorityId: string}>;
+  declared: PublishedSource['declared'];
   sourceConnection: string;
   principal: string;
   resources: readonly string[];
@@ -218,15 +223,28 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
         4 * columns.length + 3) + 2, maxRowsWireNodes: 1 + gridPageRows * (columns.length + 1), maxRowsWireDepth: 4,
       maxDeclarationBytes: 65536, maxDeclarationNodes: 8192, maxSecretBytes: 65536, maxCaBytes: 16384}};
   await writeFile(sourceProfilePath, JSON.stringify(sourceProfile));
-  await writeFile(effectProfilePath, JSON.stringify({...base, version: SHEETS_EFFECT_VERSION,
+  const effectPublication = join(root, 'effect-publication.json');
+  await writeFile(effectProfilePath, JSON.stringify({...base, publicationPath: effectPublication, version: SHEETS_EFFECT_VERSION,
     ...(rangeCommand ? {rangeCommand}
       : {sources: columns.map(column => ({target: column.name, field: column.name, null_behavior: 'reject'}))})}));
   const directory = join(root, 'state');
+  let declared: PublishedSource['declared'] | undefined;
   const publish = async (effect: boolean): Promise<Published> => {
     try {
-      return await (effect
-        ? publishInstalledEffect({effectProfilePath, directory, resolveEffectSecret: secret})
-        : publishInstalledSource({sourceProfilePath, directory, resolveSourceSecret: secret})) as Published;
+      const source = await publishInstalledSource({sourceProfilePath, directory, resolveSourceSecret: secret}) as PublishedSource;
+      assert.equal(source.declared.catalog_cid, source.catalogCid);
+      declared = source.declared;
+      if (!effect) return source;
+      const published = await publishInstalledEffect({effectProfilePath, directory, resolveEffectSecret: secret}) as Published;
+      assert.equal(published.catalogCid, source.catalogCid);
+      if (rangeCommand) {
+        const {commands} = JSON.parse(declared.catalog) as {commands: {command_id: string}[]};
+        assert.deepEqual(commands.map(command => command.command_id),
+          published.commands?.map(command => command.commandRef));
+      }
+      assert.deepEqual(await readFile(effectPublication), await readFile(sourceProfile.publicationPath),
+        'the adopted Source and Effect select the same original publication');
+      return published;
     } catch (error) {
       const codes = [];
       for (let current = error as Diagnostic | undefined, depth = 0; current && depth < 5; current = current.cause, depth++) {
@@ -238,12 +256,15 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
   };
   let adoptedSite: ReturnType<AdoptPublishedSheetsSite> | undefined;
   let currentAccount: Uint8Array | undefined;
-  const adopted = (cancellation: boolean) => adoptedSite ??= adoptPublishedSite({
-    root, profilePath: sourceProfilePath, profile: sourceProfile, site, sourceConnection: connection,
-    principal: owner, resources: rangeCommand ? ['rows', 'range_target'] : ['rows'], cancellation,
-    effectProfilePath, reviewer: {principal: reviewerPrincipal, id: signer.reviewerId,
-      keyId: signer.keyId, publicKey: String(pem(reviewerKeys.publicKey))},
-  });
+  const adopted = (cancellation: boolean) => {
+    assert(declared, 'adopt the declaration returned by the original Source publication');
+    return adoptedSite ??= adoptPublishedSite({
+      root, profile: sourceProfile, site, sourceConnection: connection, declared,
+      principal: owner, resources: rangeCommand ? ['rows', 'range_target'] : ['rows'], cancellation,
+      effectProfilePath, reviewer: {principal: reviewerPrincipal, id: signer.reviewerId,
+        keyId: signer.keyId, publicKey: String(pem(reviewerKeys.publicKey))},
+    });
+  };
 
   async function openLocal(cancellation: boolean): Promise<ConnectedLocal> {
     const {directory} = await adopted(cancellation);
@@ -550,6 +571,54 @@ test('Sheets range Command retains an unknown acknowledgement across process res
   // Deliberately retain this original Unknown/DB/key custody after test closure.
 });
 
+test('Sheets Profile publication binds each grant to the original connection and metadata query', async t => {
+  const setup = await installation(t);
+  const source = join(setup.root, 'source.json');
+  const original = await readFile(source);
+  const other = {...JSON.parse(original.toString('utf8')),
+    accountConfigurationWire: configuration(`sheets:${new URL(setup.api.origin).host}/another-book`)};
+  await writeFile(source, JSON.stringify(other));
+  await assert.rejects(setup.publish(false), {code: 'ExecutionAuthorizationDenied'});
+  assert.equal(setup.api.seen().length, 0);
+  await writeFile(source, original);
+  const published = await setup.publish(true);
+  assert.equal(published.mappings?.length, 1);
+  const target = '/v4/spreadsheets/book?fields=spreadsheetId%2Csheets(properties(sheetId%2CsheetType%2CgridProperties(rowCount%2CcolumnCount)))';
+  assert.deepEqual(setup.api.seen().map(({method, path, authorized}) => [method, path, authorized]),
+    [['GET', target, true], ['GET', target, true]]);
+  const journal = new DatabaseSync(join(setup.root, 'credential-journal', 'connector-publication.sqlite3'),
+    {readOnly: true});
+  try {
+    const uses = journal.prepare(`
+      SELECT json_extract(CAST(g.body AS TEXT), '$[3]') AS grant_wire, CAST(u.body AS TEXT) AS use_wire
+      FROM actql_records g JOIN actql_records u
+        ON u.namespace = 'native-credential-use:' || json_extract(CAST(g.body AS TEXT), '$[2]')
+      WHERE g.namespace = 'credential-source-read-grants-v1'`).all();
+    assert.equal(uses.length, 2);
+    for (const {grant_wire, use_wire} of uses) {
+      const grant = JSON.parse(String(grant_wire));
+      assert.equal(grant.resource_origin, setup.api.origin);
+      assert.equal(grant.operation, 'sheets:grid:read');
+      assert.equal(grant.max_uses, 1);
+      assert.equal(String(use_wire).split('\n').at(-1), target);
+    }
+  } finally { journal.close(); }
+});
+
+test('Sheets Source and Effect publish the same range and clear Command originals', async t => {
+  for (const rangeCommand of [true, 'clear'] as const) {
+    const setup = await installation(t, {rangeCommand});
+    const {commands} = await setup.publish(true);
+    assert.equal(commands?.length, 1);
+    assert.equal(commands?.[0].resource, 'range_target');
+    assert.equal(commands?.[0].commandRef, rangeCommand === 'clear'
+      ? 'command:sheet-book.sheets.clear_range.v1' : 'command:sheet-book.sheets.update_range.v0');
+    assert.deepEqual(setup.api.seen().map(({method, authorized}) => [method, authorized]),
+      [['GET', true], ['GET', true]]);
+    setup.state.acceptanceComplete = true;
+  }
+});
+
 test('Sheets rejects out-of-domain grid indexes before provider I/O', async t => {
   for (const field of ['appendSheetId', 'gridRange']) {
     const setup = await installation(t);
@@ -558,7 +627,7 @@ test('Sheets rejects out-of-domain grid indexes before provider I/O', async t =>
     const invalid = field === 'appendSheetId' ? 2_147_483_648
       : {...profile.gridRange, startRow: 2_147_483_648, endRow: 2_147_483_652};
     await writeFile(path, JSON.stringify({...profile, [field]: invalid}));
-    await assert.rejects(setup.publish(false), {code: 'InvalidInstalledSheetsSite'});
+    await assert.rejects(setup.publish(false), {code: 'InvalidInstalledPublicationSite'});
     assert.equal(setup.api.seen().length, 0);
   }
 });
@@ -568,9 +637,10 @@ test('Sheets failed publication removes only its own unpublished temporary file'
   // The target directory forces the atomic rename to fail after writing bytes.
   await mkdir(join(setup.root, 'publication.json'));
   await assert.rejects(setup.publish(false), error => {
-    assert.equal((error as Diagnostic).code, 'InstalledHostInitializationFailed');
-    assert.equal((error as Diagnostic).cleanupPending, false);
-    assert.ok(['EISDIR', 'EEXIST', 'ENOTEMPTY'].includes((error as Diagnostic).primaryFailure?.code as string));
+    // Confirmed close preserves the original filesystem error without a pending owner.
+    assert.ok(['EISDIR', 'EEXIST', 'ENOTEMPTY'].includes((error as Diagnostic).code as string));
+    assert.equal((error as Diagnostic).cleanupHandle, undefined);
+    assert.notEqual((error as Diagnostic).cleanupPending, true);
     return true;
   });
   assert.deepEqual((await readdir(setup.root)).filter(name => name.startsWith('publication.json')),
