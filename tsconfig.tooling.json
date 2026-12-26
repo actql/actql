@@ -138,6 +138,7 @@
     "benchmarks/retained-results/managed-configuration.mts",
     "benchmarks/retained-results/release-artifacts.mts",
     "benchmarks/retained-results/release-artifacts.test.mts",
+    "adapters/connectors/gcs/test/gcs-mutation-test-runtime.d.ts",
     "adapters/connectors/kintone/test/kintone-request-debug-runtime.d.ts",
     "adapters/connectors/salesforce/test/salesforce-effect-test-runtime.d.ts",
     "proofs/bounded-session/proof-check.test.mts",
