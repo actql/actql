@@ -42,7 +42,7 @@ async function adoptNotion(t: TestContext, permitted: boolean, probe?: AdoptedHt
   const [nativeArtifact, sdkArtifact, environment] = await Promise.all([
     readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
     readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
-    notionUsersEnvironment(local, 'workspace'),
+    notionUsersEnvironment(),
   ]);
   assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
   assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);

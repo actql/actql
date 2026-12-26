@@ -8,13 +8,14 @@ import {dirname, join} from 'node:path';
 import type {TestContext} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {RunState} from '@actql/sdk';
-import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {unorderedSourceTarget, type AdoptedHttpSourceProbe}
   from '../../../../scripts/fixtures/adopted-http-source-contract.mjs';
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import threadsDeclaration from './gmail-threads-read-declaration.fixture.json' with {type: 'json'};
+import labelsDeclaration from './gmail-labels-read-declaration.fixture.json' with {type: 'json'};
 
 const installedConsumer = process.env.ACTQL_TEST_GMAIL_CONSUMER;
 assert(installedConsumer);
@@ -31,8 +32,6 @@ export const list = unorderedSourceTarget(`${collection}?maxResults=2&fields=thr
 export const metadata = unorderedSourceTarget(`${collection}/a%2F%2B?format=metadata&metadataHeaders=Subject&metadataHeaders=Date&fields=id%2Cmessages%28id%2CthreadId%2ClabelIds%2CinternalDate%2Cpayload%28headers%28name%2Cvalue%29%29%29`);
 export const continuation = unorderedSourceTarget(`${list}&pageToken=opaque%2F%2B%20%3D`);
 export const rows = [{id: item, subject}];
-const schemaWire = '{"id":{"nullable":false,"type":"string"},"labels":{"items":{"nullable":false,"type":"string"},"nullable":false,"type":"array"},"last_message_date":{"nullable":true,"type":"timestamp"},"message_count":{"nullable":false,"type":"int64"},"subject":{"nullable":true,"type":"string"}}';
-const labelSchemaWire = '{"id":{"nullable":false,"type":"string"},"name":{"nullable":false,"type":"string"},"type":{"nullable":false,"type":"string"}}';
 const fields = ['id', 'subject'];
 export const resultName = 'threads';
 export const connection = 'gmail:mailbox';
@@ -55,22 +54,9 @@ export function assertTerminal(state: RunState) {
 }
 
 async function sourceEnvironment(resource: 'threads' | 'labels') {
-  const [runtime, base]: [
-    typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    string,
-  ] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'),
-  ]);
-  const wire = resource === 'threads' ? schemaWire : labelSchemaWire;
-  const declaration = checked(runtime.clientProgramRowSourceRestoreRelationDeclaration(
-    'mailbox', 'gmail', 'gmail/0.1', JSON.stringify({views: [{
-      resource, resource_kind: `gmail_${resource}`, schema_wire: wire,
-      schema_cid: 'sha256:' + createHash('sha256').update(wire).digest('hex'),
-      facts_wire: '{"relation_keys":{"candidate_keys":[["id"]]}}',
-    }]}), undefined));
-  return declaredSourceFixtureEnvironment(base.trimEnd(),
-    JSON.parse(runtime.clientProgramRowSourceDeclarationJson(declaration))).wire;
+  const base = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
+  const declaration = resource === 'threads' ? threadsDeclaration : labelsDeclaration;
+  return declaredSourceFixtureEnvironment(base.trimEnd(), declaration).wire;
 }
 
 export async function adoptGmail(t: TestContext, probe?: AdoptedHttpSourceProbe,

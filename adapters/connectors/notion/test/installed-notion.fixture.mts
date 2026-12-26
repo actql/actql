@@ -39,7 +39,7 @@ export async function installedNotionFixture(t: TestContext) {
   const profile = files['notion-source.json'];
   Object.assign(profile.limits, {maxRows: 20, perPage: 10});
   const site = files['notion-site.json'];
-  const environment = await notionUsersEnvironment(new URL('.', import.meta.resolve('@actql/local-node')), 'workspace');
+  const environment = await notionUsersEnvironment();
   return {
     root: scratch.path, profile, site, siteFile: 'notion-site.json', environment,
     state: {secret: 'notion-fixture-secret', get requests() {
