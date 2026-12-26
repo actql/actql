@@ -47,6 +47,27 @@ for (const [name, read] of [['Common', common], ['AI SDK copy', ai], ['independe
     assert.equal(stream.locked, false);
   });
 
+  for (const action of ['error', 'close'] as const) {
+    test(`${name} retires after a chunk limit followed by stream ${action}`, async () => {
+      let nextPull = false;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(new Uint8Array(limits.maxChunkBytes + 1)); },
+        pull(controller) {
+          nextPull = true;
+          if (action === 'error') controller.error(new Error('NextPullFailed'));
+          else controller.close();
+        },
+      });
+      const observed = await read(new Response(stream), limits);
+      assert.equal(nextPull, true);
+      assert.equal(observed.issue, 'InferResponseChunkLimit');
+      assert.equal(observed.transportComplete, false);
+      assert.equal(observed.body.byteLength, 0);
+      assert.equal(await observed.readerRetirement, true);
+      assert.equal(stream.locked, false);
+    });
+  }
+
   test(`${name} retains a physical reader when its cancel has no acknowledgement`, async () => {
     const failure = Object.assign(new Error('PendingClose'), {code: 'UndiciOriginalBodyCleanupPending'});
     let closed = false;

@@ -51,11 +51,18 @@ export async function readBoundedInferResponse(response, inputLimits, signal) {
     // text/json/arrayBuffer, clone or tee before the finite byte check.
     const backing = new Uint8Array(maxBytes);
     const reader = body.getReader();
-    const webReader = reader instanceof ReadableStreamDefaultReader;
     let heldReader = reader;
     let retiring;
     let pendingRead;
-    let terminalReadFailure;
+    let streamFailure;
+    if (reader instanceof ReadableStreamDefaultReader) {
+        // The stream may error from the next pull even if the last read returned
+        // a chunk that exceeded our limit.
+        void reader.closed.catch(error => {
+            if (heldReader !== undefined)
+                streamFailure = { error };
+        });
+    }
     let wakeRead;
     const retryReaderRetirement = () => {
         if (heldReader === undefined)
@@ -74,14 +81,14 @@ export async function readBoundedInferResponse(response, inputLimits, signal) {
         retiring = Promise.resolve(cancellation).catch(error => {
             // An errored Web stream rejects cancel with its read failure. The
             // Undici port still needs its own physical close acknowledgement.
-            if (!webReader || pendingRead !== undefined || terminalReadFailure === undefined ||
-                !Object.is(error, terminalReadFailure.error))
+            if (pendingRead !== undefined || streamFailure === undefined ||
+                !Object.is(error, streamFailure.error))
                 throw error;
         }).then(() => pendingRead).then(() => {
             try {
                 heldReader.releaseLock();
                 heldReader = undefined;
-                terminalReadFailure = undefined;
+                streamFailure = undefined;
                 return true;
             }
             catch {
@@ -114,9 +121,8 @@ export async function readBoundedInferResponse(response, inputLimits, signal) {
             pendingRead = Promise.resolve(reader.read()).then(next => {
                 pendingRead = undefined;
                 return { next };
-            }, error => {
+            }, () => {
                 pendingRead = undefined;
-                terminalReadFailure = { error };
                 return { failed: true };
             });
             if (aborted) {
