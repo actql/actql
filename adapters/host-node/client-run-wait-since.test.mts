@@ -4,28 +4,9 @@ import {readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {installedRunWaitDecision} from '../host-common/run-state-observation.mjs';
 import type {Client} from '@actql/sdk';
 import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
-
-test('actual Common wait uses state revision and retains Unknown and checkpoint readiness', () => {
-  const state = {version:'actql-run-state/0.1', run_id:'original', status:'needs_reconciliation',
-    revision:7, updated_at:'2026-10-16T00:00:00.000Z', result_available:false,
-    result_availability:{}, next_action:{kind:'reconcile_run', reason:'execution_unknown'},
-    control:{revision:99, cancellation_requested:true, physical_stop:'unknown'}};
-  assert.equal(installedRunWaitDecision(moon, state, null), 'ready');
-  assert.equal(installedRunWaitDecision(moon, state, 6), 'ready');
-  assert.equal(installedRunWaitDecision(moon, state, 7), 'pending');
-  assert.equal(installedRunWaitDecision(moon, state, 8), 'InvalidWaitRevision');
-  assert.equal(installedRunWaitDecision(moon, {...state, revision:null}, null), 'InvalidRunWaitState');
-  const checkpoint = {...state, status:'waiting_checkpoint',
-    checkpoint:{checkpoint_id:'original', checkpoint_cid:`sha256:${'a'.repeat(64)}`, kind:'run_scope'},
-    next_action:{kind:'resolve_checkpoint', checkpoint_id:'original'}};
-  assert.equal(installedRunWaitDecision(moon, checkpoint, 6), 'ready');
-  assert.equal(installedRunWaitDecision(moon, checkpoint, 7), 'pending');
-});
 
 test('actual Local wait since observes the same saved Run, times out without revision or work fabrication', async t => {
   const scratch = await createOwnedScratch({parent:tmpdir(), prefix:'actql-a-wait-original-',

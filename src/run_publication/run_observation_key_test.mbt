@@ -1,9 +1,23 @@
 ///|
 test "Run observation key preserves each independent Owner fact" {
-  assert_eq(
-    @run_publication.run_observation_key("running", 7L, None, None),
-    Some("running;7;?;?"),
-  )
+  let facts : Array[(Bool?, Bool?, String)] = [
+    (None, None, "?;?"),
+    (None, Some(false), "?;0"),
+    (None, Some(true), "?;1"),
+    (Some(false), None, "0;?"),
+    (Some(false), Some(false), "0;0"),
+    (Some(false), Some(true), "0;1"),
+    (Some(true), None, "1;?"),
+    (Some(true), Some(false), "1;0"),
+    (Some(true), Some(true), "1;1"),
+  ]
+  for fact in facts {
+    let (cleanup, stopped, suffix) = fact
+    assert_eq(
+      @run_publication.run_observation_key("running", 7L, cleanup, stopped),
+      Some("running;7;" + suffix),
+    )
+  }
   assert_eq(
     @run_publication.run_observation_key("succeeded", 7L, Some(true), None),
     Some("succeeded;7;1;?"),
@@ -35,6 +49,33 @@ test "Run observation key preserves each independent Owner fact" {
     ),
     Some("needs_reconciliation;0;?;0"),
   )
+}
+
+///|
+test "Run Owner observations keep their outcome and distinguish confirmed stop" {
+  let outcomes : Array[(@run_publication.RunOutcomeStatus, String)] = [
+    (Preparing, "preparing"),
+    (Running, "running"),
+    (WaitingCheckpoint, "waiting_checkpoint"),
+    (Resuming, "resuming"),
+    (NeedsReconciliation, "needs_reconciliation"),
+    (Succeeded, "succeeded"),
+    (Failed, "failed"),
+    (Cancelled, "cancelled"),
+  ]
+  for outcome in outcomes {
+    let (status, name) = outcome
+    let observation : @run_publication.RunOwnerObservation = {
+      status,
+      revision: 7L,
+      physical_stop_confirmed: false,
+    }
+    assert_eq(observation.key(), Some(name + ";7;?;?"))
+    assert_eq(
+      { ..observation, physical_stop_confirmed: true, }.key(),
+      Some(name + ";7;?;1"),
+    )
+  }
 }
 
 ///|

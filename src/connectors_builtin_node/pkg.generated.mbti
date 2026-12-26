@@ -5045,8 +5045,6 @@ pub fn client_program_prepare_request_whole_serialization_plan(@client_local_hos
 
 pub fn client_program_prepare_retained_content_output(@run_publication_host.ClientSerializationGeneration, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, String, String, String, FixedArray[String], () -> Bool) -> Result[@client_local_host.ClientRetainedContentOutput, @client_local_host.ClientInferRetainedInputIssue]
 
-pub fn client_program_prepare_run_state_observation(String, String, Int64) -> @run_publication.RunStateObservation raise ClientProgramRunObservationIssue
-
 pub fn client_program_prepare_salesforce_declared_row_acquisition(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement, String, String) -> Result[@client_row_source_host.RowAcquisition, @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
 pub fn client_program_prepare_serialization(@run_publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[@lowering_relation.PreparedSerialization, @run_publication_host.ClientSerializationPreparationIssue]
@@ -5872,16 +5870,6 @@ pub fn client_program_row_source_typed_json_page_row_count(@client_row_source_ho
 pub fn client_program_row_source_update_mapping_construction_capacity(@client_row_source_host.RowDeclaration, String, String, String) -> Result[@execution_relation.ExecutionCapacity, @physical_resources.PreparationCapacityIssue]
 
 pub fn client_program_run_captured_content_candidate(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedRequest, String, String, String, Int32, Int32, Int32, Int32, Int32) -> Result[@run_publication_host.ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
-
-pub fn client_program_run_observation_key(String, Int64, Bool, Bool, Bool, Bool) -> String?
-
-pub fn client_program_run_state_observation_key(@run_publication.RunStateObservation) -> String
-
-pub fn client_program_run_state_observation_revision(@run_publication.RunStateObservation, Bool, String, Int64) -> Int64 raise ClientProgramRunObservationIssue
-
-pub fn client_program_run_state_observation_wire(@run_publication.RunStateObservation, Int64) -> String raise ClientProgramRunObservationIssue
-
-pub fn client_program_run_wait_decision(String, Bool, Int64) -> String
 
 pub fn client_program_salesforce_declaration_construction_capacity(Array[Int32], Int32, Array[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bool) -> @execution_relation.ExecutionCapacity?
 
@@ -8797,10 +8785,6 @@ pub(all) suberror ClientBroadResidualNodeIssue {
   Local(@connector_sdk.FixedComputeIssue)
   Acquisition(@actql/actql/connectors/duckdb/host.BroadHostIssue)
   Stopped
-}
-
-pub(all) suberror ClientProgramRunObservationIssue {
-  Observation(@run_publication.RunStateObservationIssue)
 }
 
 pub(all) suberror ClientProgramRunStateIssue {

@@ -39,6 +39,17 @@ test "Run wait accepts only stable original observations above since" {
 }
 
 ///|
+test "Run wait compares the saved state revision independently of control" {
+  let wire = wait_fixture("needs_reconciliation", "7").replace(
+    old="\"result_availability\":{},",
+    new="\"result_availability\":{},\"control\":{\"revision\":99,\"cancellation_requested\":true,\"physical_stop\":\"unknown\"},",
+  )
+  assert_eq(run_wait_ready(wire, Some(6L), 65536, 1024, 16), Ok(true))
+  assert_eq(run_wait_ready(wire, Some(7L), 65536, 1024, 16), Ok(false))
+  assert_eq(run_wait_ready(wire, Some(8L), 65536, 1024, 16), Err(InvalidSince))
+}
+
+///|
 test "Run wait rejects invalid revisions without repairing missing current state" {
   let wire = wait_fixture("succeeded", "0")
   assert_eq(run_wait_ready(wire, None, 65536, 1024, 16), Ok(true))

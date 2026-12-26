@@ -330,8 +330,6 @@ test('original failed retirement publishes only after cleanup and fences callbac
         clientRequestAuthorityScopeCid: unused, clientRequestCallerId: unused, clientRequestScopeCid: unused,
         clientRequestIntentCid: unused, clientRequestProgramCid: unused, clientRequestParametersCid: unused,
         clientRequestInputCid: unused,
-        clientProgramPrepareRunStateObservation: unused, clientProgramRunStateObservationKey: unused,
-        clientProgramRunStateObservationRevision: unused, clientProgramRunStateObservationWire: unused,
         clientRunControlObservation: unused,
         clientProgramIssueControlledUnpublishedRunState: () => ({
           $tag: 1, _0: JSON.stringify({status: 'failed',

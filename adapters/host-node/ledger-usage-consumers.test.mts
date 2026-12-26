@@ -19,8 +19,6 @@ function dispatchCleanup(values: readonly bigint[]) {
       clientRequestCallerId: unusedJournalPort, clientRequestScopeCid: unusedJournalPort,
       clientRequestIntentCid: unusedJournalPort, clientRequestProgramCid: unusedJournalPort,
       clientRequestParametersCid: unusedJournalPort, clientRequestInputCid: unusedJournalPort,
-      clientProgramPrepareRunStateObservation: unusedJournalPort, clientProgramRunStateObservationKey: unusedJournalPort,
-      clientProgramRunStateObservationRevision: unusedJournalPort, clientProgramRunStateObservationWire: unusedJournalPort,
       clientRunControlObservation: unusedJournalPort},
     control: {runDefinitionRunId() {assert.fail('no run definition in this component');},
       admit() {assert.fail('no run definition admission in this component');}},

@@ -97,9 +97,6 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
     cleanup: () => Promise<void>,
     observe: () => Promise<State>,
   ): Promise<Readonly<{state: State}> | Readonly<{failure: unknown}>>;
-  export const clientProgramRunWaitDecision: Parameters<typeof import(
-    '../../adapters/host-common/run-state-observation.mjs').installedRunWaitDecision>[0]['clientProgramRunWaitDecision'];
-
   export const clientLocalResourcePolicyOriginal: Initialization['clientLocalResourcePolicyOriginal'];
   export const clientLocalPreparationResourceLimits: Initialization['clientLocalPreparationResourceLimits'];
   export const clientProgramPrepareLocalPreparationAdmission: Initialization['clientProgramPrepareLocalPreparationAdmission'];

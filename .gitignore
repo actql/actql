@@ -270,7 +270,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/rest-source-page-typed.test.mjs
 !/adapters/host-node/result-snapshot-control.test.mjs
 !/adapters/host-node/row-source-credential-acquisition.test.mjs
-!/adapters/host-node/run-observation-key.test.mjs
 !/adapters/host-node/source-multi-infer-evidence-public.test.mjs
 !/adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs
 !/adapters/host-node/source-profile-custody.test.mjs
