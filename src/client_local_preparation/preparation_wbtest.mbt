@@ -142,6 +142,31 @@ test "AQL requires the installed query context and rejects retired syntax" {
 }
 
 ///|
+test "a projected Graph key colliding with a property proves invalid input" {
+  let environment = environment()
+  let context = bind_local_input_context(
+    environment,
+    [],
+    "test.graph.collision",
+  ).unwrap()
+  let text = "WITH source_rows AS (SELECT 1 AS node_key, 0 AS occurred_ms), g AS (GRAPH (NODE TABLES (source_rows AS N KEY (node_key) PROPERTIES (node_key, occurred_ms)))) FROM g |> node_rows() |> to_events(id: node_key, time: occurred_ms) |> events() |> SELECT node_key, occurred_ms |> ORDER BY node_key"
+  guard prepare_local_input(
+      Aql(text),
+      environment,
+      None,
+      Some(context),
+      @host.client_standard_program_preparation_limits(),
+    )
+    is Err(Frontend(issue)) else {
+    fail("Expected the original authored projection failure")
+  }
+  assert_eq(
+    client_query_frontend_submission_problem(issue),
+    Some(("ClientProgramInvalidInput", "invalid_input")),
+  )
+}
+
+///|
 test "bound input preparation preserves missing NULL and wrong-type distinctions" {
   let document =
     #|{"version":"actql/0.1","id":"python.local.bindings","params":{"x":{"type":"number","nullable":false}},"stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"data"},{"derive":{"value":"n + $x"},"as":"derived"}],"results":{"rows":{"from":"derived","fields":["value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}

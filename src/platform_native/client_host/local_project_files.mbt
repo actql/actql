@@ -188,7 +188,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
   physical_workspace~ : Int64 = 0L,
 ) -> Result[NativeLocalProjectListings?, Unit] {
   let fund_metadata = (units, retain_output) => {
-    journal.fund_project_listing_construction(units, retain_output)
+    journal.fund_project_read_construction(units, retain_output)
   }
   let fund = units => fund_metadata(units, true)
   let working = units => fund_metadata(units, false)
@@ -258,7 +258,7 @@ fn NativeLocalJournalCapture::prepare_project_listings(
 /// Keep the complete logical inventory in the original Read ledger. The
 /// codecs allocate text and wire buffers separately from records and arrays,
 /// so their combined tariff is not the requested Native contiguous span.
-fn NativeLocalJournalCapture::fund_project_listing_construction(
+fn NativeLocalJournalCapture::fund_project_read_construction(
   self : Self,
   units : @execution.PreparationRepresentationUnits,
   retain_output : Bool,

@@ -8,6 +8,8 @@ import type {Client} from '@actql/node';
 import type {adoptNativeDuckDbQueryFixture} from './native-duckdb-query-adoption.mjs';
 import type {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exercisePublicAqlFormatCheck} from './public-aql-format-input.mjs';
+import {exercisePublicCheckDiagnostics} from './public-check-diagnostic-cases.mjs';
+import {exercisePublicSubmissionParameters} from './public-submission-parameter-cases.mjs';
 import {observeTwoSourceProvider} from './public-query-input.mjs';
 import {exerciseUnaliasedColumnOrigins} from './unaliased-column-origin.mjs';
 import {exerciseGraphArgumentChecks, graphArgumentCheckInventory, graphArgumentNoExecution,
@@ -110,9 +112,10 @@ export async function exercisePackedPublicChecks(mode: Transport, directory: str
       await exercisePublicAqlFormatCheck(client, sdk);
       assert.deepEqual(observer.counts(), beforeAqlChecks, 'AQL Check does not admit a Run or acquire a Source');
     }
-    const beforeColumnChecks = observer.counts();
+    const beforeDiagnostics = observer.counts();
     await exerciseUnaliasedColumnOrigins(client, sdk);
-    assert.deepEqual(observer.counts(), beforeColumnChecks, 'column diagnostics must not admit a Run or perform provider I/O');
+    await exercisePublicCheckDiagnostics(client, sdk.getCheckInput);
+    assert.deepEqual(observer.counts(), beforeDiagnostics, 'Check diagnostics must not admit a Run or perform provider I/O');
     for (const pair of [['e\u0301', 'é'], ['\r', '\n']]) {
       const refs = [];
       for (const x of pair) {
@@ -131,6 +134,11 @@ export async function exercisePackedPublicChecks(mode: Transport, directory: str
     assert.deepEqual(budget.report.coverage, {limits: [{code: 'analysis_budget_exhausted'}],
       unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
     assert.deepEqual(observer.counts(), graphArgumentNoExecution);
+    assert.equal(physicalStarts, 0);
+    await exercisePublicSubmissionParameters(client, sdk.getSubmissionOutcome);
+    const {runs, dispatchReservations, physicalReservations} = journal.counts(directory);
+    assert.deepEqual({runs, dispatchReservations, physicalReservations},
+      {runs: 0, dispatchReservations: 0, physicalReservations: 0});
     assert.equal(physicalStarts, 0);
     console.log(`packed public check ${mode} passed`);
   } catch (error) {primary = error;}
