@@ -133,6 +133,12 @@ test "HTTP native tree refuses a smaller original parent before construction and
 ///|
 test "HTTP reconciliation can observe a live transfer without opening a new submission" {
   assert_true(client_http_request_body_lane("reconcile") is SourceControl)
+  for
+    operation in [
+      "inspect-run", "run-plan", "run-sample", "resume-run", "lookup-control-operation",
+    ] {
+    assert_true(client_http_request_body_lane(operation) is SourceControl)
+  }
   assert_true(client_http_request_body_lane("status") is SourceControl)
   assert_true(client_http_request_body_lane("resolve") is Independent)
   assert_true(client_http_request_body_lane("submit-intent") is Submit)

@@ -837,8 +837,27 @@ for (const [name, installation] of debugAccountInstallations) {
       const run = await client.start(debugProgram, {executionProfile: 'debug'});
       const entry = await inspectLivePause(run, 1, Date.now() + 15000);
       assert.equal(entry.run_state.stop_reason, 'entry');
+      let revision = entry.run_state.control_revision;
+      if (installation === 'https-inline') {
+        const step = await run.resume(await run.prepareResume({operationId: 'step-retained-installation',
+          expectedRevision: revision, until: 'step'}));
+        assert(step.state === 'found');
+        const paused = await inspectLivePause(run, revision + 2, Date.now() + 15000);
+        assert.equal(paused.run_state.stop_reason, 'step');
+        const [first, next] = (await run.plan()).plan_view.logical_map.steps;
+        assert.equal(entry.run_state.boundary?.step_id, first.step_id);
+        assert.equal(paused.run_state.boundary?.step_id, next.step_id);
+        const sample = await run.sample({step: {by: 'id', step_id: first.step_id}, role: 'output'});
+        assert(sample.state === 'available' && sample.data.kind === 'relation');
+        assert.deepEqual(sample.data.rows.map(row => {
+          assert(row[0].presence === 'present');
+          return row[0].value;
+        }), [1, 2]);
+        assert.deepEqual(await run.lookupControlOperation(step.receipt.operation_ref), step);
+        revision = paused.run_state.control_revision;
+      }
       const receipt = await run.resume(await run.prepareResume({operationId: 'resume-retained-installation',
-        expectedRevision: entry.run_state.control_revision, until: 'terminal'}));
+        expectedRevision: revision, until: 'terminal'}));
       assert(receipt.state === 'found');
       assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
       assert.deepEqual(await run.result('main').all(), [{n: 2}]);
