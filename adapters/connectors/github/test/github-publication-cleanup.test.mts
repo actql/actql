@@ -8,7 +8,7 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
+import {readBoundedConfigurationUtf8} from '../../../host-node/source-profile-json.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION,
   type GitHubEffectPublication, type GitHubPublication} from './github-publication.fixture.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
@@ -168,7 +168,7 @@ test('GitHub publication read retains the original FD when malformed JSON and cl
   const root = await mkdtemp(join(tmpdir(), 'actql-github-publication-read-cleanup-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const path = join(root, 'publication.json');
-  const read = async () => JSON.parse(await readBoundedConfigurationText(path, {maxBytes: 1024 * 1024}));
+  const read = async () => JSON.parse(await readBoundedConfigurationUtf8(path, {maxBytes: 1024 * 1024}));
   const closeCause = new Error('original publication FD close failed');
   const open = fs.open;
   let handle: Awaited<ReturnType<typeof open>> | undefined;
