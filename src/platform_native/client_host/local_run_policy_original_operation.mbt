@@ -191,24 +191,11 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
         https_authority~,
       )
       .bind(policy => {
-        let body = policy.run_file.body
-        if policy.host.session.retained_product is Some(opening) {
-          guard opening.operator_run is Some((original, store)) &&
-            original == body else {
-            return Err(CustodyLost)
-          }
-          return Ok({ ..policy, sdk_store: Some(store), local_source_answer, })
+        guard policy.host.session.operator_run is Some(original) &&
+          original.select(run, policy.run_file.body) is Some(store) else {
+          return Err(CustodyLost)
         }
-        admit_operator_run(
-          body,
-          Some((retained, execution) => {
-            self.fund_saved_result_read_metadata(retained, execution)
-          }),
-        ).map(store => {
-          ..policy,
-          sdk_store: Some(store),
-          local_source_answer,
-        })
+        Ok({ ..policy, sdk_store: Some(store), local_source_answer, })
       })
   }
   self.with_current_adoption_material_in_original_read((
@@ -223,24 +210,48 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
 }
 
 ///|
-fn admit_operator_run(
+// Only the decoder can pair a selected file with its typed Run settings.
+// The pair carries no authority and is rechecked on the current policy Read.
+pub struct NativeLocalOperatorRunOriginal {
+  name : String
+  body : Bytes
+  installation : @local.ClientLocalRunInstallationData
+}
+
+///|
+pub fn NativeLocalOperatorRunOriginal::admit(
+  name : String,
   body : Bytes,
-  funding : ((Int64, Int64) -> Bool)?,
-) -> Result[@local.ClientLocalRunInstallationData, NativeLocalAdoptionIssue] {
-  let wire = @utf8.decode(body) catch { _ => return Err(Encoding) }
-  try {
-    let cursor = native_local_operator_settings_cursor(
-      funding,
-      wire,
-      max_input_bytes=65536,
-      max_nodes=8192,
-    )
-    native_timing_count(31)
-    @local.admit_client_local_run_installation_data(cursor).map_err(_ => {
-      CustodyLost
-    })
-  } catch {
-    NativeLocalOperatorSettingsIssue(_) => Err(ConfigurationLimit)
+  funding~ : ((Int64, Int64) -> Bool)? = None,
+) -> Result[
+  NativeLocalOperatorRunOriginal,
+  @local.ClientLocalRunInstallationDataIssue,
+] raise {
+  let wire = @utf8.decode(body)
+  let cursor = native_local_operator_settings_cursor(
+    funding,
+    wire,
+    max_input_bytes=65536,
+    max_nodes=8192,
+  )
+  native_timing_count(31)
+  @local.admit_client_local_run_installation_data(cursor).map(installation => {
+    name,
+    body,
+    installation,
+  })
+}
+
+///|
+pub fn NativeLocalOperatorRunOriginal::select(
+  self : Self,
+  name : String,
+  body : Bytes,
+) -> @local.ClientLocalRunInstallationData? {
+  if self.name == name && self.body == body {
+    Some(self.installation)
+  } else {
+    None
   }
 }
 

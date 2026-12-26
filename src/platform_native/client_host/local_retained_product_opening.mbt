@@ -30,7 +30,7 @@ struct NativeLocalRetainedProductOpening {
   mut settings : (Bytes, @host.ClientLocalRetainedProductSettings, String)?
   mut initial_product : NativeLocalProductConfigurationCapture?
   mut operator_host : NativeLocalOperatorHostCapture?
-  mut operator_run : (Bytes, @local.ClientLocalRunInstallationData)?
+  mut operator_limits : @resources.LedgerLimits?
   mut operator_settings : (LocalHostSettings, String, String)?
   mut effect_review_readers : Array[String]
   mut operator_source : NativeLocalInstalledSources?
@@ -78,7 +78,7 @@ pub fn prepare_native_local_retained_product_opening(
     initial_product: None,
     operator_host: None,
     operator_settings: None,
-    operator_run: None,
+    operator_limits: None,
     effect_review_readers: [],
     operator_source: None,
     unavailable_source: None,
@@ -797,7 +797,7 @@ fn NativeLocalRetainedProductOpening::operator_settings_funding(
 pub fn NativeLocalRetainedProductOpening::operator_request_limits(
   self : Self,
 ) -> @resources.LedgerLimits? {
-  self.operator_run.map(pair => pair.1.request_limits)
+  self.operator_limits
 }
 
 ///|
@@ -1281,27 +1281,43 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
           }
         }
         let settings = selection.settings
-        if settings.run_file is Some(run) {
-          // Retain the selected bytes for the policy binding's current Read.
-          match
-            session
-            .selected_configuration(run)
-            .bind(body => {
-              admit_operator_run(body, self.operator_settings_funding()).map(store => {
-                (body, store)
-              })
-            }) {
-            Ok(original) => self.operator_run = Some(original)
-            Err(issue) => return Err(issue)
+        let run = match settings.run_file {
+          None => None
+          Some(file) => {
+            let body = match session.selected_configuration(file) {
+              Ok(value) => value
+              Err(issue) => return Err(issue)
+            }
+            let admitted = NativeLocalOperatorRunOriginal::admit(
+              file,
+              body,
+              funding=self.operator_settings_funding(),
+            ) catch {
+              @utf8.Malformed(_) => return Err(Encoding)
+              _ => return Err(ConfigurationLimit)
+            }
+            match admitted {
+              Ok(original) => Some(original)
+              Err(_) => return Err(CustodyLost)
+            }
           }
         }
-        let original = (
-          settings,
-          selection.environment,
-          selection.environment_evidence,
-        )
-        session.operator_settings = Some(original)
-        self.operator_settings = Some(original)
+        match
+          session.retain_operator_configuration(
+            name,
+            selection.body,
+            settings,
+            selection.environment,
+            selection.environment_evidence,
+            run,
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+        self.operator_limits = run.map(original => {
+          original.installation.request_limits
+        })
+        self.operator_settings = session.operator_settings
         self.effect_review_readers = selection.effect_review_readers
         self.operator_source = selection.source
         (settings.ttl_ms, settings.record_limit, settings.snapshot_bytes, None)

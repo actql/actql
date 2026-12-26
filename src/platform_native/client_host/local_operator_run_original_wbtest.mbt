@@ -1,0 +1,66 @@
+///|
+test "operator Run registration keeps only the selected original and expires with the Session" {
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="adopted-run-original",
+  )
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  defer root.close().unwrap()
+  let files = runtime_binding_test_originals()
+  let selected = name => {
+    files.iter().find_first(pair => pair.0 == name).unwrap().1
+  }
+  let body = selected("config.json")
+  let settings = admit_native_local_operator_settings(
+    native_local_operator_settings_cursor(None, @utf8.decode(body)),
+  )
+  for name in ["config.json", "run.json", "account.json"] {
+    local_adoption_write(root, name, selected(name)).unwrap() |> ignore
+  }
+  let crypto = epoch_test_crypto()
+  defer crypto.close_checked().unwrap()
+  let adoption = prepare_local_existing_adoption_capture(
+    {
+      parent_path: path,
+      state_name: "state",
+      source_path: path,
+      source_name: "account.json",
+      account_id: settings.account_id,
+      configuration_files: ["config.json", "run.json"],
+      managed_root_path: None,
+    },
+    crypto,
+    root_opening,
+    existing_only=false,
+  ).unwrap()
+  assert_true(adoption.open().issue() is None)
+  let session = adoption.original_session().unwrap()
+  let run = selected("run.json")
+  let retain = original => {
+    session.retain_operator_configuration(
+      "config.json", body, settings, "environment.json", "evidence", original,
+    )
+  }
+  let admit = fn(
+    name : String,
+    bytes : Bytes,
+  ) -> NativeLocalOperatorRunOriginal raise {
+    NativeLocalOperatorRunOriginal::admit(name, bytes).unwrap()
+  }
+  assert_true(retain(None) is Err(CustodyLost))
+  assert_true(retain(Some(admit("other.json", run))) is Err(CustodyLost))
+  let changed = @utf8.encode(@utf8.decode(run) + " ")
+  assert_true(retain(Some(admit("run.json", changed))) is Err(CustodyLost))
+  assert_true(session.operator_run is None)
+  let original = admit("run.json", run)
+  retain(Some(original)).unwrap()
+  assert_true(
+    physical_equal(
+      session.operator_run.unwrap().installation,
+      original.installation,
+    ),
+  )
+  assert_true(retain(Some(original)) is Err(CustodyLost))
+  assert_true(original.select("run.json", changed) is None)
+  assert_true(adoption.close().issue() is None)
+  assert_true(session.selected_configuration("run.json") is Err(Closed))
+}

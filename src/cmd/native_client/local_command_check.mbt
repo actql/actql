@@ -879,6 +879,10 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
         settings,
         environment_name,
         configuration.environment_evidence,
+        match configuration.run_original {
+          Some(OperatorRun(original)) => Some(original)
+          _ => None
+        },
       ),
     )
   } else {

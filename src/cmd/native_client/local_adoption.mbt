@@ -278,7 +278,7 @@ async fn execute_native_local_adoption(
         file,
         original.read_adoption_original(root, file),
       )
-      (Some((file, original.body)), Some(original))
+      (Some((file, original.body)), Some(OperatorRun(original)))
     }
   }
   let selected_read = match settings.read_file {

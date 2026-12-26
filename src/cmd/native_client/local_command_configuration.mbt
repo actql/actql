@@ -59,39 +59,36 @@ fn LocalCommandConfiguration::resident_source_current(
 ///|
 // Parsed configuration DATA for this command's selected bytes. This holds no
 // Store, Root, permission or current decision independently of its capture.
-priv struct LocalCommandRunInstallationOriginal {
-  name : String
-  body : Bytes
-  installation : LocalRunInstallation
-  sdk : LocalCommandAdoptedResultSettings?
+priv enum LocalCommandRunInstallationOriginal {
+  OperatorRun(@local_host.NativeLocalOperatorRunOriginal)
+  SdkRun(String, Bytes, LocalRunInstallation, LocalCommandAdoptedResultSettings)
 }
 
 ///|
 fn local_command_run_installation_original(
   name : String,
   text : String,
-) -> LocalCommandRunInstallationOriginal raise ClientStop {
-  let installation = local_run_installation(text)
-  { name, body: @utf8.encode(text), installation, sdk: None, }
+) -> @local_host.NativeLocalOperatorRunOriginal raise ClientStop {
+  let admitted = @local_host.NativeLocalOperatorRunOriginal::admit(
+    name,
+    @utf8.encode(text),
+  ) catch {
+    @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
+    _ => stop("LocalInputNotAdmitted")
+  }
+  match admitted {
+    Ok(original) => original
+    Err(issue) => stop(local_run_data_issue(issue))
+  }
 }
 
 ///|
 fn LocalCommandConfiguration::adopted_sdk(
   self : Self,
 ) -> LocalCommandAdoptedResultSettings? {
-  self.run_original.bind(original => original.sdk)
-}
-
-///|
-fn LocalCommandRunInstallationOriginal::select(
-  self : LocalCommandRunInstallationOriginal,
-  name : String,
-  body : Bytes,
-) -> LocalRunInstallation? {
-  if self.name == name && self.body == body {
-    Some(self.installation)
-  } else {
-    None
+  match self.run_original {
+    Some(SdkRun(_, _, _, sdk)) => Some(sdk)
+    _ => None
   }
 }
 
@@ -102,15 +99,22 @@ fn LocalCommandConfiguration::run_installation(
   body : Bytes,
 ) -> LocalRunInstallation raise ClientStop {
   guard self.settings.run_file == Some(name) &&
-    self.run_original is Some(original) &&
-    original.name == name else {
+    self.run_original is Some(original) else {
     stop("LocalRunOriginalNotSelected")
   }
-  // Each closed caller obtains these bytes through its actual current Read.
-  // This DATA projection cannot supply a Read, permission or replacement.
-  original
-  .select(name, body)
-  .unwrap_or_else(() => stop("LocalConfigurationChanged"))
+  match original {
+    OperatorRun(run) => {
+      guard run.name == name else { stop("LocalRunOriginalNotSelected") }
+      run
+      .select(name, body)
+      .unwrap_or_else(() => stop("LocalConfigurationChanged"))
+    }
+    SdkRun(file, original, installation, _) => {
+      guard file == name else { stop("LocalRunOriginalNotSelected") }
+      guard original == body else { stop("LocalConfigurationChanged") }
+      installation
+    }
+  }
 }
 
 ///|

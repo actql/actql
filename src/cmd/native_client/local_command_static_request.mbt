@@ -126,7 +126,10 @@ fn LocalCommandPreparationOriginal::prepare_static_request(
       capture,
       producer,
       installation=configuration.run_original.map(original => {
-        original.installation
+        match original {
+          OperatorRun(run) => run.installation
+          SdkRun(_, _, installation, _) => installation
+        }
       }),
     ),
   )

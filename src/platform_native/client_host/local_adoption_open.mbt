@@ -473,6 +473,7 @@ fn begin_native_local_host_adoption_original(
     },
     retained_product,
     operator_settings: None,
+    operator_run: None,
     preparation_signer: None,
     initialization,
     closed: false,
@@ -493,12 +494,25 @@ pub fn NativeLocalAdoptionSession::retain_operator_configuration(
   settings : LocalHostSettings,
   environment : String,
   evidence : String,
+  run : NativeLocalOperatorRunOriginal?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.operator_settings is None &&
     self.selected_configuration(name) is Ok(original) &&
     original == body else {
     return Err(CustodyLost)
   }
+  match (settings.run_file, run) {
+    (None, None) => ()
+    (Some(file), Some(selected)) => {
+      guard settings.installation_files.contains(file) &&
+        self.selected_configuration(file) is Ok(bytes) &&
+        selected.select(file, bytes) is Some(_) else {
+        return Err(CustodyLost)
+      }
+    }
+    _ => return Err(CustodyLost)
+  }
+  self.operator_run = run
   self.operator_settings = Some((settings, environment, evidence))
   Ok(())
 }

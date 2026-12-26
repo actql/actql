@@ -205,12 +205,14 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
         environment_wire,
         run_text(environment, "evidence_bundle_cid"),
       ),
-      run_original: Some({
-        name: roles.compute,
-        body: original,
-        installation: { ..adopted.run, source_free: Some(values), },
-        sdk: Some(adopted),
-      }),
+      run_original: Some(
+        SdkRun(
+          roles.compute,
+          original,
+          { ..adopted.run, source_free: Some(values), },
+          adopted,
+        ),
+      ),
       sources: @local_host.NativeLocalInstalledSources::empty(),
       model_authorization: None,
     }

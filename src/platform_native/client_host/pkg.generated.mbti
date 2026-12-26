@@ -1943,7 +1943,7 @@ pub fn NativeLocalAdoptionSession::open_journal(Self, @sqlite.Library, @signatur
 pub fn NativeLocalAdoptionSession::open_journal_with_initial_signing_material(Self, NativeLocalInitialSigningMaterial, @run_publication_host.ClientLocalSigningBootstrapPolicy, @sqlite.Library, @signature.Library, Double, Int32, Int64, max_retained_intent_bytes? : Int64) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::open_journal_with_signing_originals(Self, @sqlite.Library, @signature.Library, Double, Int32, Int64, Array[NativeLocalSigningInstallationSelection], max_retained_intent_bytes? : Int64) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::require_current_original_read_roots(Self) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalAdoptionSession::retain_operator_configuration(Self, String, Bytes, LocalHostSettings, String, String) -> Result[Unit, NativeLocalAdoptionIssue]
+pub fn NativeLocalAdoptionSession::retain_operator_configuration(Self, String, Bytes, LocalHostSettings, String, String, NativeLocalOperatorRunOriginal?) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::selected_configuration(Self, String) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalAdoptionSession::stage_configuration(Self, construction? : ((@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[Unit, NativeLocalAdoptionIssue]
 
@@ -3714,6 +3714,14 @@ pub struct NativeLocalOperatorHttpEffectOriginal {
 }
 pub fn NativeLocalOperatorHttpEffectOriginal::run(Self) -> NativeClientOriginalRunSelection
 pub fn NativeLocalOperatorHttpEffectOriginal::selected_files(Self) -> ((Bytes, String), (Bytes, String), (Bytes, String))
+
+pub struct NativeLocalOperatorRunOriginal {
+  name : String
+  body : Bytes
+  installation : @client_local_host.ClientLocalRunInstallationData
+}
+pub fn NativeLocalOperatorRunOriginal::admit(String, Bytes, funding? : ((Int64, Int64) -> Bool)?) -> Result[Self, @client_local_host.ClientLocalRunInstallationDataIssue] raise
+pub fn NativeLocalOperatorRunOriginal::select(Self, String, Bytes) -> @client_local_host.ClientLocalRunInstallationData?
 
 type NativeLocalPackagedProductReply
 pub fn NativeLocalPackagedProductReply::issue_family(Self) -> Int32
