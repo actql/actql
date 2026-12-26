@@ -244,6 +244,51 @@ test "Effect preparation reports the refused memory dimension" {
 }
 
 ///|
+test "Effect review reports only confirmed Store exhaustion across both save boundaries" {
+  let last_object : NativeClientRunJournalIssue = PublicationObservation(
+    Database(CapacityExceeded),
+  )
+  let confirmed : Array[NativeClientMockModelIssue] = [
+    Store(Database(CapacityExceeded)),
+    Review(Journal(last_object)),
+  ]
+  for issue in confirmed {
+    let refusal = file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Review(Persistence(issue)),
+    ).unwrap()
+    assert_eq(
+      refusal.diagnostic(),
+      (
+        "ACTQL_E_UNPUBLISHED_RUN", "Saving the Effect review exceeded the Store capacity.",
+      ),
+    )
+  }
+  let unrelated : Array[NativeClientMockModelIssue] = [
+    Store(DigestMismatch),
+    Store(PrivateCaptureRollback(Database(CapacityExceeded), Busy)),
+    Review(Journal(AuthorizationDenied)),
+    Review(Journal(CapacityExceeded)),
+    Review(Journal(PublicationObservation(StateCollision))),
+    Review(
+      Journal(
+        JournalStepFailed(
+          ScopeStep(@sqlite.Rollback, OriginalResourceScopePending, None),
+          Some(last_object),
+        ),
+      ),
+    ),
+  ]
+  for issue in unrelated {
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalDirectFileEffectIssue::Review(Persistence(issue)),
+      )
+      is None,
+    )
+  }
+}
+
+///|
 test "Mock File acquisition preserves the CLI refusal without exposing the original path" {
   let issue : NativeClientSourceWorkIssue = RelationFile(
     Filesystem(Read("/private/project/mock/data.json")),

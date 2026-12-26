@@ -744,15 +744,18 @@ export function registerSalesforceApprovalTests() {
     await close();
   });
 
-  test('a signed Salesforce target read resumes only its original Run across the CLI and a cold SDK', async t => {
+  for (const [storeObjects, title] of [
+    [9, 'a signed Salesforce target read resumes only its original Run across the CLI and a cold SDK'],
+    [8, 'a signed Salesforce target read preserves the Store capacity failure for the next review'],
+  ] as const) test(title, async t => {
     const id = 'a00000000000001';
     const entered = Promise.withResolvers<void>();
     const returnRead = Promise.withResolvers<void>();
     let hold = false;
-    // Keep the three authenticated read holdings alongside the six objects
-    // for the waiting UPDATE, including its separate Effect review.
+    // The three authenticated read holdings and six waiting UPDATE objects
+    // must fit together. The separate Effect review occupies the final slot.
     const options = {initialTransport: 'local', valuesIds: [id], targetReadOutcome: 'delegate',
-      effectReviewReaders: [principal], storeObjects: 9,
+      effectReviewReaders: [principal], storeObjects,
       sourceProvider: {onTargetRead() {
         if (hold) {
           entered.resolve();
@@ -857,10 +860,18 @@ export function registerSalesforceApprovalTests() {
     const reopened = await reader.client.attach(ref);
     const after = await reopened.wait({signal: AbortSignal.timeout(15_000)});
     assert.equal(after.run_id, held.run_id);
-    assert.equal(after.status, 'waiting_checkpoint', JSON.stringify(after));
-    assert.equal(after.checkpoint?.kind, 'effect_set', JSON.stringify(after));
     assert.equal(after.control?.physical_stop, 'confirmed');
-    assert.notEqual(after.checkpoint.checkpoint_cid, checkpoint.checkpointCid);
+    if (storeObjects === 9) {
+      assert.equal(after.status, 'waiting_checkpoint', JSON.stringify(after));
+      assert.equal(after.checkpoint?.kind, 'effect_set', JSON.stringify(after));
+      assert.notEqual(after.checkpoint.checkpoint_cid, checkpoint.checkpointCid);
+    } else {
+      assert.equal(after.status, 'failed', JSON.stringify(after));
+      assert.equal(after.checkpoint, undefined);
+      assert.equal(after.result_available, false);
+      assert.deepEqual(after.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
+        message: 'Saving the Effect review exceeded the Store capacity.'});
+    }
     const target = '/services/data/v62.0/sobjects/' + resource;
     assert.deepEqual(traffic(), [['GET', target + '/describe'], ['GET', target + '/' + id]]);
     await reader.close();
@@ -872,13 +883,15 @@ export function registerSalesforceApprovalTests() {
       answer: answer.signed[0]});
     assert.equal(replay.kind, 'replay-read');
     assert.notEqual(replay.pid, process.pid);
-    assert.equal(replay.state.run_id, held.run_id);
-    assert.deepEqual(replay.state.checkpoint, after.checkpoint);
-    assert.deepEqual(replay.state.control, after.control);
-    const cold = status();
-    assert.equal(cold.run_id, held.run_id);
-    assert.deepEqual(cold.checkpoint, after.checkpoint);
-    assert.deepEqual(cold.control, after.control);
+    for (const cold of [replay.state, status()]) {
+      assert.equal(cold.run_id, held.run_id);
+      assert.equal(cold.revision, after.revision);
+      assert.equal(cold.status, after.status);
+      assert.deepEqual(cold.checkpoint, after.checkpoint);
+      assert.deepEqual(cold.control, after.control);
+      assert.equal(cold.result_available, after.result_available);
+      assert.deepEqual(cold.terminal_error, after.terminal_error);
+    }
     assert.deepEqual(signingRows(), signed);
     assert.equal(org.seen.length, observed);
     t.diagnostic(JSON.stringify({sdkPid: process.pid, coldSdkPid: replay.pid, runId: held.run_id,
