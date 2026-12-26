@@ -69,6 +69,7 @@ pub fn charge_admitted_input_external_work(
 /// reclamation completes. The caller must invalidate its own supplied-read
 /// liveness before reclaiming a sealed buffer; borrowed inputs are not targets.
 pub fn reclaim_admitted_input(input : AdmittedInput, quantum : Int32) -> Bool {
+  discard_admitted_input_wire_fold(input)
   revoke_admitted_buffer(input.buffer)
   advance_admitted_buffer_reclamation(input.buffer, quantum)
 }

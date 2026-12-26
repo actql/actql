@@ -6,6 +6,11 @@ struct CapturedSourceCellIdentityScan {
   mut origin : CapturedInputSource?
   mut scan : @execution.CompletedRelationIdentityScan?
   body_limit : Int32
+  folded_wires : (@execution.RowWireLimits, @execution.RowWireLimits)?
+  mut folded : (
+    @execution.LogicalRelationIdentity,
+    @execution.RelationSchemaIdentity,
+  )?
   mut advancing : Bool
   mut closed : Bool
   mut stopped : Bool
@@ -111,6 +116,12 @@ pub fn start_captured_source_cell_identity(
     origin: Some(source),
     scan: Some(scan),
     body_limit,
+    folded_wires: if body_limit == 0 {
+      Some((payload_wire, logical_wire))
+    } else {
+      None
+    },
+    folded: None,
     advancing: false,
     closed: false,
     stopped: false,
@@ -127,8 +138,18 @@ pub fn[E] drive_captured_source_cell_identity(
   grow : (@execution.ExecutionCapacity) -> Result[Unit, E],
   quote_failure : () -> E,
   scan_failure : (CapturedSourceIssue) -> E,
-  observe_work~ : (Int64) -> Result[Unit, E] = _ => Ok(()),
+  observe_work? : (Int64) -> Result[Unit, E],
 ) -> Result[Unit, E] {
+  if value.folded is Some(_) {
+    guard value.origin is Some(origin) &&
+      !value.closed &&
+      !value.advancing &&
+      captured_source_available(origin) &&
+      !value.stopped else {
+      return Err(scan_failure(Unavailable))
+    }
+    return Ok(())
+  }
   while true {
     guard !value.closed &&
       !value.advancing &&
@@ -156,13 +177,46 @@ pub fn[E] drive_captured_source_cell_identity(
       return Err(scan_failure(Unavailable))
     }
     let previous = value.work
+    // Observers consume the original slice protocol. Only pure bookkeeping
+    // can adopt the folded result without issuing a burst of callbacks.
+    let folded = if observe_work is None &&
+      value.folded_wires is Some((payload_wire, logical_wire)) &&
+      value.origin is Some(origin) &&
+      origin.owner is InputCapture(input) {
+      @execution.completed_relation_identity_from_capture_fold(
+        scan,
+        input.read,
+        payload_wire,
+        logical_wire,
+      )
+    } else {
+      None
+    }
+    if folded is Some((logical, schema, steps)) {
+      value.advancing = false
+      if value.stopped {
+        cancel_captured_source_cell_identity(value) |> ignore
+        return Err(scan_failure(Unavailable))
+      }
+      value.work += steps
+      value.folded = Some((logical, schema))
+      return Ok(())
+    }
+    if value.stopped {
+      value.advancing = false
+      cancel_captured_source_cell_identity(value) |> ignore
+      return Err(scan_failure(Unavailable))
+    }
     // The enclosing reservation covers the full slice. The scanner still
     // checks source availability, work, semantic limits and workspace slots.
     let result = @execution.advance_completed_relation_identity_scan_funded_slice(
       scan, quantum,
     )
     value.work = @execution.completed_relation_identity_scan_work(scan)
-    let observed = observe_work(value.work - previous)
+    let observed = match observe_work {
+      Some(observe) => observe(value.work - previous)
+      None => Ok(())
+    }
     value.advancing = false
     if value.stopped {
       cancel_captured_source_cell_identity(value) |> ignore
@@ -195,6 +249,7 @@ pub fn cancel_captured_source_cell_identity(
     @execution.cancel_completed_relation_identity_scan(scan) |> ignore
   }
   value.scan = None
+  value.folded = None
   value.origin = None
   value.closed = true
   true
@@ -217,6 +272,21 @@ pub fn finish_captured_source_cell_identity(
   value.advancing = true
   defer {
     value.advancing = false
+  }
+  if value.folded is Some((logical, schema)) {
+    if !captured_source_available(origin) || value.stopped {
+      return Err(Unavailable)
+    }
+    let identity : CapturedSourceRelationIdentity = {
+      origin,
+      logical_relation_cid: @execution.logical_relation_cid(logical),
+      schema_cid: @execution.relation_schema_cid(schema),
+      row_count: @execution.logical_relation_usage(logical).2,
+      dependency_bodies: None,
+    }
+    value.advancing = false
+    cancel_captured_source_cell_identity(value) |> ignore
+    return Ok(identity)
   }
   // Core finalization observes this same restricted Source at its original
   // receipt boundary. The wrapper keeps only the post-callback stop fence.

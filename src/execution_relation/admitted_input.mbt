@@ -5,6 +5,13 @@ struct AdmittedInput {
   owner : @lower.BoundPrepared
   input_index : Int32
   buffer : AdmittedRowBuffer
+  mut wire_fold : AdmittedInputWire?
+}
+
+///|
+priv enum AdmittedInputWire {
+  EncodingWire(CapturedRelationWireFold)
+  MeasuredWire(CapturedRelationWireFacts)
 }
 
 ///|
@@ -45,6 +52,7 @@ pub fn prepare_admitted_input(
   Ok({
     owner,
     input_index,
+    wire_fold: None,
     buffer: {
       schema,
       max_rows,
@@ -62,6 +70,7 @@ pub fn prepare_admitted_input(
 ///|
 /// Cancel only an open import; never clear storage already handed to a capture.
 pub fn cancel_admitted_input(input : AdmittedInput) -> Bool {
+  discard_admitted_input_wire_fold(input)
   cancel_admitted_buffer(input.buffer)
 }
 
@@ -158,8 +167,25 @@ pub fn append_admitted_input(
   input : AdmittedInput,
   supplied : Array[@admitted.CheckedValue],
   fund~ : ((Int64) -> Bool)? = None,
+  wire_current~ : (() -> Bool)? = None,
 ) -> Result[Unit, CaptureIssue] {
-  append_admitted_buffer(input.buffer, supplied, fund~)
+  let appended = append_admitted_buffer(input.buffer, supplied, fund~)
+  if input.wire_fold is Some(EncodingWire(fold)) {
+    if appended is Err(_) ||
+      !append_captured_relation_wire_fold(
+        fold,
+        input.buffer.rows.last().unwrap()[:],
+        current=wire_current,
+      ) {
+      let stopped = fold.state is StoppedFold
+      discard_admitted_input_wire_fold(input)
+      if stopped {
+        cancel_admitted_buffer(input.buffer) |> ignore
+        return Err(ClosedCapture)
+      }
+    }
+  }
+  appended
 }
 
 ///|
@@ -306,12 +332,19 @@ pub fn finish_admitted_input(
     return Err(ClosedCapture)
   }
   buffer.open = false
+  let wire_facts = match input.wire_fold {
+    Some(MeasuredWire(facts)) if facts.logical.rows == buffer.rows.length() =>
+      Some(facts)
+    _ => None
+  }
+  input.wire_fold = None
   Ok({
     owner: input.owner,
     origin: SuppliedInput(input.input_index),
     schema: buffer.schema,
     rows: buffer.rows,
     presence_rows: buffer.presence_rows,
+    wire_facts,
     usage: {
       nodes: buffer.budget.nodes,
       text_bytes: buffer.budget.text,
@@ -350,6 +383,7 @@ pub fn finish_ordered_admitted_input(
     }
     seen[index] = true
   }
+  discard_admitted_input_wire_fold(input)
   if present {
     buffer.presence_rows = order.map(index => buffer.presence_rows[index])
   } else {
@@ -407,4 +441,74 @@ fn append_admitted_buffer_presence(
   }
   buffer.presence_rows.push(copied)
   Ok(())
+}
+
+///|
+/// Use only the caller's already funded transient space for the same admitted
+/// input. A byte/depth or shape that cannot be folded uses the ordinary scan.
+pub fn start_admitted_input_wire_fold(
+  input : AdmittedInput,
+  limits : RowWireLimits,
+) -> Unit {
+  let buffer = input.buffer
+  if !buffer.open ||
+    buffer.reading ||
+    !buffer.rows.is_empty() ||
+    input.wire_fold is Some(_) ||
+    !@schema.all_fields_required(buffer.schema) {
+    return
+  }
+  let width = @schema.field_count(buffer.schema)
+  if width > (IDENTITY_SCAN_MAX_STEPS_PER_TURN - 2) / 4 {
+    return
+  }
+  let names = Array::makei(width, column => {
+    @schema.field_reference_name(
+      @schema.field_at(buffer.schema, column).unwrap(),
+    )
+  })
+  if names.any(name => name.length() > 64) {
+    return
+  }
+  input.wire_fold = start_captured_relation_wire_fold(names, limits)
+    .to_option()
+    .map(fold => EncodingWire(fold))
+}
+
+///|
+/// Cancel provisional encoding only. The original input owner and row cleanup
+/// still control the underlying values.
+pub fn discard_admitted_input_wire_fold(input : AdmittedInput) -> Unit {
+  if input.wire_fold is Some(EncodingWire(fold)) {
+    cancel_captured_relation_wire_fold(fold)
+  }
+  input.wire_fold = None
+}
+
+///|
+/// Release the hash cursors before the enclosing document needs indexed
+/// envelope validation. Only fixed-size facts survive on this input.
+pub fn seal_admitted_input_wire_fold(input : AdmittedInput) -> Unit {
+  if input.wire_fold is Some(EncodingWire(fold)) {
+    input.wire_fold = finish_captured_relation_wire_fold(fold)
+      .to_option()
+      .map(facts => MeasuredWire(facts))
+  }
+}
+
+///|
+/// The fixed canonical digest and scalar measurements are the
+/// only folded data kept after the writer and seal return.
+pub fn admitted_input_wire_facts_retained_bytes(input : AdmittedInput) -> Int64 {
+  if input.wire_fold is Some(MeasuredWire(_)) {
+    preparation_representation_cost({
+      record_headers: 5L,
+      reference_slots: 9L,
+      scalar_words: 14L,
+      owned_utf16_units: 71L,
+      owned_wire_bytes: 0L,
+    }).unwrap()
+  } else {
+    0L
+  }
 }

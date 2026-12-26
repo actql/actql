@@ -802,6 +802,53 @@ fn advance_completed_relation_identity_scan_owned(
 }
 
 ///|
+/// Adopt canonical encoding done by the original input's ordered append. The
+/// ordinary export metadata has already run. The exact attached input, live
+/// completion, schema, aggregate value limits, separate wire limits and the
+/// original scan's remaining work must still agree at this boundary.
+pub fn completed_relation_identity_from_capture_fold(
+  value : CompletedRelationIdentityScan,
+  read : SuppliedRelationRead,
+  payload_wire : RowWireLimits,
+  logical_wire : RowWireLimits,
+) -> (LogicalRelationIdentity, RelationSchemaIdentity, Int64)? {
+  guard !value.closed &&
+    !value.advancing &&
+    value.preparation is None &&
+    value.phase is BeginRow &&
+    value.retained_body is None &&
+    !value.mirror_started &&
+    value.stream is Some(stream) &&
+    stream.row == 0 &&
+    stream.references is None &&
+    stream.source is Some(source) &&
+    stream.schema is Some(schema) &&
+    read.rows.wire_facts is Some(facts) &&
+    facts.same_limits(payload_wire) &&
+    facts.same_limits(logical_wire) &&
+    facts.physical_bytes <= payload_wire.max_bytes &&
+    facts.physical_nodes <= payload_wire.max_nodes &&
+    facts.physical_depth <= payload_wire.max_depth &&
+    facts.logical.rows == IndexedRows::row_count(stream.rows) &&
+    facts.steps <= (value.max_work - value.work).to_int64() &&
+    completed_source_input_matches_read(source, read) else {
+    return None
+  }
+  let limits = stream.budget.limits
+  let usage = captured_usage(read.rows)
+  if limits.max_depth < 2 ||
+    usage.nodes > limits.max_nodes ||
+    usage.text_bytes > limits.max_text_bytes ||
+    usage.work > limits.max_work {
+    return None
+  }
+  // The supplied-input match above can reenter through the liveness port.
+  // Keep the same source's original post-verifier availability observation.
+  guard !value.closed && completed_output_available(source) else { return None }
+  Some((facts.logical, schema, facts.steps))
+}
+
+///|
 pub fn finish_completed_relation_identity_scan(
   value : CompletedRelationIdentityScan,
 ) -> Result[CompletedRelationExportReceipt, CompletedExportIssue] {

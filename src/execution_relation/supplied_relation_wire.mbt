@@ -73,5 +73,8 @@ pub fn supplied_relation_read_rows_bytes(
   if !supplied_relation_read_available(read) {
     return Err(InvalidLayout)
   }
+  if read.rows.wire_facts is Some(facts) && facts.same_limits(limits) {
+    return Ok(facts.physical_bytes)
+  }
   measure_captured_row_wire(read.rows, limits)
 }

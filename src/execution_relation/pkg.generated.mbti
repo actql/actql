@@ -39,6 +39,8 @@ pub fn admit_relation_registry(@canonical_json.CanonicalValue, @canonical_json.C
 
 pub fn admit_relation_row(@relation_schema.Schema, Array[@value_admission.CheckedValue?], ValueLimits) -> Result[AdmittedRelationRow, RelationPresenceIssue]
 
+pub fn admitted_input_wire_facts_retained_bytes(AdmittedInput) -> Int64
+
 pub fn admitted_input_work(AdmittedInput) -> Int32
 
 pub fn admitted_output_cell(AdmittedOutputRows, Int32, Int32) -> @value_admission.Value?
@@ -173,7 +175,7 @@ pub fn anchor_completed_output_operation_inputs(CompletedOutput, Int32, Array[Pr
 
 pub fn anchor_completed_output_supplied_inputs(CompletedOutput, Array[SuppliedRelationRead]) -> CompletedOutput?
 
-pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue], fund? : ((Int64) -> Bool)?) -> Result[Unit, CaptureIssue]
+pub fn append_admitted_input(AdmittedInput, Array[@value_admission.CheckedValue], fund? : ((Int64) -> Bool)?, wire_current? : (() -> Bool)?) -> Result[Unit, CaptureIssue]
 
 pub fn append_admitted_input_presence(AdmittedInput, AdmittedRelationRow) -> Result[Unit, CaptureIssue]
 
@@ -419,6 +421,8 @@ pub fn captured_cell(CapturedRows, Int32, Int32) -> @value_admission.Value?
 
 pub fn captured_input_validation_key_width(CapturedRows) -> Int32
 
+pub fn captured_input_wire_fold_workspace(Int32) -> Int64?
+
 pub fn captured_origin(CapturedRows) -> CaptureOrigin
 
 pub fn captured_owner(CapturedRows) -> @lowering_relation.BoundPrepared
@@ -663,6 +667,8 @@ pub fn completed_relation_export_snapshot_workspace_slots(CompletedRelationExpor
 
 pub fn completed_relation_identity_body_start_construction_capacity() -> ExecutionCapacity?
 
+pub fn completed_relation_identity_from_capture_fold(CompletedRelationIdentityScan, SuppliedRelationRead, RowWireLimits, RowWireLimits) -> (LogicalRelationIdentity, RelationSchemaIdentity, Int64)?
+
 pub fn completed_relation_identity_scan_body(CompletedRelationIdentityScan, CompletedRelationExportReceipt) -> String?
 
 pub fn completed_relation_identity_scan_body_finish_work(CompletedRelationIdentityScan) -> Int32?
@@ -758,6 +764,8 @@ pub fn constrain_generated_traversal(GeneratedSequence, Int32, Int64, Int64) -> 
 pub fn copy_completed_output_independent(CompletedOutput, Int32, Int32) -> Result[CompletedOutput, ManagedIndependentOutputIssue]
 
 pub fn copy_relation_row(AdmittedRelationRow, ValueLimits) -> Result[AdmittedRelationRow, RelationPresenceIssue]
+
+pub fn discard_admitted_input_wire_fold(AdmittedInput) -> Unit
 
 pub fn discard_managed_output_measurement_index(ManagedOutputValueReceipt) -> Bool
 
@@ -1633,6 +1641,8 @@ pub fn runtime_fragment_failure_stage(RuntimeFragmentIssue) -> RuntimeFragmentFa
 
 pub fn same_output_workspace_original(OutputWorkspaceOriginal, OutputWorkspaceOriginal) -> Bool
 
+pub fn seal_admitted_input_wire_fold(AdmittedInput) -> Unit
+
 pub fn select_generated_sequence_prefix(GeneratedSequence, Int32) -> GeneratedSequence?
 
 pub fn select_generated_sequence_range(GeneratedSequence, Int32, Int32) -> GeneratedSequence?
@@ -1646,6 +1656,8 @@ pub fn sequence_failure_kind(SequenceRunIssue) -> SequenceFailureKind
 pub fn serialization_completed_producer_input(@lowering_relation.PreparedSerialization, ProducerRead) -> CompletedOutput?
 
 pub fn start_admitted_input_row(AdmittedInput, Int32, (Int32) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
+
+pub fn start_admitted_input_wire_fold(AdmittedInput, RowWireLimits) -> Unit
 
 pub fn start_admitted_output_preparation(AdmittedOutput, Int32, Int32, Int32, (Int32, Int32) -> @value_admission.Value?, working? : GeneratedSequence?) -> Result[AdmittedOutputPreparation, CaptureIssue]
 

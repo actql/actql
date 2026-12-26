@@ -62,13 +62,7 @@ pub fn relation_document_raw_construction_inventory(
       limits.max_depth,
     )
     is Some(parsed) &&
-    @decode.admission_construction_inventory(
-      limits.max_nodes,
-      limits.max_nodes,
-      limits.max_nodes,
-      limits.max_nodes,
-      limits.max_depth,
-    )
+    relation_document_raw_index_inventory(limits.max_nodes, limits.max_depth)
     is Some(index) else {
     return None
   }
@@ -80,22 +74,7 @@ pub fn relation_document_raw_construction_inventory(
       owned_utf16_units: parsed.owned_utf16_units,
       owned_wire_bytes: limits.max_bytes.to_int64(),
     },
-    {
-      record_headers: index.indexed.record_headers +
-      index.keys.record_headers +
-      index.ancestry.record_headers +
-      index.controls.record_headers,
-      reference_slots: index.indexed.reference_slots +
-      index.keys.reference_slots +
-      index.ancestry.reference_slots +
-      index.controls.reference_slots,
-      scalar_words: index.indexed.scalar_words +
-      index.keys.scalar_words +
-      index.ancestry.scalar_words +
-      index.controls.scalar_words,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
+    index,
     // Document/self Option, work Ref, Bytes header, makei closure, limits,
     // usage and success/refusal carriers. Parsed tree/index are above.
     {
@@ -106,6 +85,35 @@ pub fn relation_document_raw_construction_inventory(
       owned_wire_bytes: 0L,
     },
   ])
+}
+
+///|
+fn relation_document_raw_index_inventory(
+  nodes : Int32,
+  depth : Int32,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @decode.admission_construction_inventory(
+      nodes, nodes, nodes, nodes, depth,
+    )
+    is Some(index) else {
+    return None
+  }
+  Some({
+    record_headers: index.indexed.record_headers +
+    index.keys.record_headers +
+    index.ancestry.record_headers +
+    index.controls.record_headers,
+    reference_slots: index.indexed.reference_slots +
+    index.keys.reference_slots +
+    index.ancestry.reference_slots +
+    index.controls.reference_slots,
+    scalar_words: index.indexed.scalar_words +
+    index.keys.scalar_words +
+    index.ancestry.scalar_words +
+    index.controls.scalar_words,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  })
 }
 
 ///|

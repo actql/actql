@@ -74,6 +74,7 @@ pub fn capture_input(
     schema,
     rows,
     presence_rows: [],
+    wire_facts: None,
     usage: { nodes: budget.nodes, text_bytes: budget.text, work: budget.work, },
   })
 }

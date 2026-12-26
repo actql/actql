@@ -8,6 +8,7 @@ struct CapturedRows {
   rows : Array[Array[@admitted.Value]]
   presence_rows : Array[AdmittedRelationRow]
   usage : ValueUsage
+  wire_facts : CapturedRelationWireFacts?
 }
 
 ///|
@@ -112,6 +113,7 @@ pub fn capture_values(
     schema,
     rows,
     presence_rows: [],
+    wire_facts: None,
     usage: { nodes: budget.nodes, text_bytes: budget.text, work: budget.work, },
   })
 }

@@ -37,7 +37,9 @@ pub fn accept_charged_projected_relation_input(
   let work = Ref(original.limits.retention.max_work)
   let error : Ref[RowHostIssue?] = Ref(None)
   let syntax_workspace = Ref(0L)
+  let syntax_nodes = Ref(0)
   let row_workspace = Ref(0L)
+  let wire_current = Some(() => row_input_read_current(run, read))
   let result = try {
     let fund_window = fn(nodes, size) {
       guard nodes <= window.max_nodes && size <= window.max_bytes else {
@@ -67,6 +69,7 @@ pub fn accept_charged_projected_relation_input(
         ) {
         Ok(_) => {
           syntax_workspace.val = needed
+          syntax_nodes.val = nodes
           true
         }
         Err(issue) => {
@@ -157,6 +160,7 @@ pub fn accept_charged_projected_relation_input(
           raise RelationDocumentStop(InvalidPage)
         }
         let cursor = item.map(value => {
+          @execution.discard_admitted_input_wire_fold(read.input)
           @decode.admit(value, decode).unwrap_or_else(() => {
             raise RelationDocumentStop(InvalidPage)
           })
@@ -222,6 +226,23 @@ pub fn accept_charged_projected_relation_input(
           if cursor is Some(value) {
             field_order = relation_document_field_order(value, columns)
           } else {
+            // A projected scalar row does not build the cursor index. The
+            // canonical writer must fit in that exact prepaid inventory.
+            if relation_document_raw_index_inventory(
+                syntax_nodes.val,
+                window.max_depth,
+              ).bind(@execution.preparation_representation_cost)
+              is Some(unused_index) &&
+              @execution.captured_input_wire_fold_workspace(
+                @schema.field_count(read.schema),
+              )
+              is Some(fold_workspace) &&
+              fold_workspace <= unused_index {
+              @execution.start_admitted_input_wire_fold(
+                read.input,
+                original.limits.wire,
+              )
+            }
             for index, name in columns {
               field_slots[name] = index
               positions.push(-1)
@@ -254,6 +275,7 @@ pub fn accept_charged_projected_relation_input(
         let appended = @execution.append_admitted_input(
           read.input,
           selected,
+          wire_current~,
           fund=Some(bytes => {
             match
               fund_projected_relation_input_row(
@@ -284,6 +306,7 @@ pub fn accept_charged_projected_relation_input(
     } nobreak {
       raise RelationDocumentStop(InvalidPage)
     }
+    @execution.seal_admitted_input_wire_fold(read.input)
     guard @source.json_projected_discarded_envelope(parser)
       is Some((discarded_nodes, discarded_text)) &&
       discarded_nodes <= decode.max_nodes &&
@@ -320,7 +343,8 @@ pub fn accept_charged_projected_relation_input(
     // A decoded field can borrow an original UTF-16 slice. Keep the backing
     // charged after the parser and physical Bytes leave the reader.
     progress.projected_backing_bytes = if read.rows > 0L {
-      bytes.length().to_int64() * 2L
+      bytes.length().to_int64() * 2L +
+      @execution.admitted_input_wire_facts_retained_bytes(read.input)
     } else {
       0L
     }
