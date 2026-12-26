@@ -32,7 +32,8 @@ priv enum BoundedBindingRowsPhase {
   BuildOutputRow
   CopyPresenceRow
   RecheckPresenceCell
-  CheckOutputRow
+  CheckOutputRow(Value)
+  MeasureOutputCell(BoundedOutputCell)
   ChargeOutputRow
   ChargeCaptureRow
   RetainOutputRow
@@ -1275,6 +1276,290 @@ fn binding_output_contract(
     return Some(contract)
   }
   @schema.field_at(schema, column).map(field => field.contract)
+}
+
+///|
+// Only keep a pending value across a work boundary. A direct projection
+// owns one output array. Other kernels need the original row for evaluation.
+fn advance_output_cell(
+  state : BoundedBindingRowsState,
+  left : Int32,
+) -> Result[Int32, (BoundedBindingRowsIssue, Int32)] {
+  let direct = state.measure_projected_capture_once
+  let mut n = 0
+  while n < left {
+    let column = state.column
+    if column == state.output_names.length() {
+      state.column = 0
+      state.phase = if !direct && state.output_requires_steps {
+        ChargeOutputRow
+      } else {
+        RetainOutputRow
+      }
+      break
+    }
+    let source_row = match state.sorted_indices {
+      Some(indices) => indices[state.row]
+      None => state.row
+    }
+    let checked = if state.phase is MeasureOutputCell(cell) {
+      cell
+    } else {
+      let value = if state.phase is CheckOutputRow(v) {
+        v
+      } else {
+        if !direct &&
+          state.name_charge is None &&
+          !reserve_slots(state.workspace, 1) {
+          return Err((Rows(RowLimit), n))
+        }
+        let name = state.output_names[column]
+        if state.take_range is Some(_) {
+          if !spend_control(state.control, 1) {
+            return Err((Rows(RowLimit), n))
+          }
+        } else if name.length() > 64 && state.name_charge is None {
+          guard start_row_name_charge(name, state.workspace) is Some(cursor) else {
+            return Err((Rows(RowLimit), n))
+          }
+          state.name_charge = Some(cursor)
+          return Ok(n + 1)
+        } else {
+          match advance_binding_name_control_bytes(state, name) {
+            Err(_) => return Err((Rows(RowLimit), n))
+            Ok(false) => return Ok(n + 1)
+            Ok(true) => ()
+          }
+        }
+        guard binding_row_source(state, state.column) is Some(row_source) else {
+          return Err((InvalidExecution, n))
+        }
+        let value = match row_source {
+          InputColumn(index, _) =>
+            bounded_binding_projection_cell(
+              state.input,
+              source_row,
+              index,
+              state.scoped_projection,
+            )
+          BindingColumn(index) => state.values.get(index)
+          PickedJsonColumn => state.json_picked
+          WatermarkTimeColumn => Some(Number(state.watermark_current))
+          WatermarkLateColumn => Some(Boolean(state.watermark_late))
+          WatermarkDecisionColumn =>
+            Some(Text(if state.watermark_late { "mark" } else { "keep" }))
+          LagColumn => state.lag_values.get(source_row)
+        }
+
+        guard value is Some(v) else { return Err((InvalidExecution, n)) }
+        if !direct {
+          state.output_row.push(v)
+        }
+        n += 1
+        if n == left {
+          state.phase = CheckOutputRow(v)
+          break
+        }
+        v
+      }
+      let cell : BoundedOutputCell = if state.output_recheck is Some(cursor) {
+        match @admitted.advance_recheck_runtime_value(cursor) {
+          RecheckContinue => return Ok(n + 1)
+          RecheckFailed => return Err((InvalidExecution, n + 1))
+          RecheckComplete(v, _, _) => {
+            state.output_recheck = None
+            if direct {
+              release_slots(state.workspace, 1)
+            }
+            CheckedOutputCell(v)
+          }
+        }
+      } else {
+        guard binding_output_contract(state, state.output_schema, column)
+          is Some(contract) else {
+          return Err((InvalidExecution, n))
+        }
+        let small = bounded_small_output_value(value)
+        let exact_admitted = if state.projection_ordinals is Some(_) &&
+          !(small && state.scoped_projection) {
+          match binding_row_source(state, state.column) {
+            Some(InputColumn(source_column, _)) =>
+              match
+                @schema.field_at(
+                  fixed_relation_read_schema(state.input),
+                  source_column,
+                ) {
+                Some(source_field) =>
+                  if bounded_binding_same_admitted_contract(
+                      source_field.contract,
+                      contract,
+                    ) {
+                    bounded_binding_input_admitted_cell(
+                      state.input,
+                      source_row,
+                      source_column,
+                      projection_current=state.scoped_projection,
+                    )
+                  } else {
+                    None
+                  }
+                None => None
+              }
+            _ => None
+          }
+        } else {
+          None
+        }
+
+        if !small || state.output_names[column].length() > 64 {
+          state.output_requires_steps = true
+        }
+        if !direct || (!small && exact_admitted is None) {
+          if !reserve_slots(state.workspace, 1) {
+            return Err((Rows(RowLimit), n))
+          }
+        }
+        if small {
+          guard checked_ordered_output_value(
+              value,
+              contract,
+              state.admitted_limits,
+            )
+            is Some(v) else {
+            return Err((InvalidExecution, n))
+          }
+          CheckedOutputCell(v)
+        } else if exact_admitted is Some(v) {
+          ExactAdmittedOutputCell(v)
+        } else {
+          guard start_ordered_output_value_recheck(
+              value,
+              contract,
+              state.admitted_limits,
+            )
+            is Some(cursor) else {
+            return Err((InvalidExecution, n))
+          }
+          state.phase = CheckOutputRow(value)
+          state.output_recheck = Some(cursor)
+          return Ok(n + 1)
+        }
+      }
+      n += 1
+      cell
+    }
+    if direct {
+      if n == left {
+        state.phase = MeasureOutputCell(checked)
+        break
+      }
+      guard state.output is Some(output) else {
+        return Err((InvalidExecution, n))
+      }
+      match measure_output_cell(state, output, column, Some(checked)) {
+        Err(issue) => return Err((issue, n))
+        Ok(false) => {
+          state.phase = MeasureOutputCell(checked)
+          return Ok(n + 1)
+        }
+        Ok(true) => n += 1
+      }
+    } else {
+      state.checked_row.push(checked)
+    }
+    state.column += 1
+    state.phase = BuildOutputRow
+    if !direct || !state.scoped_scalar_projection {
+      break
+    }
+  }
+  Ok(n)
+}
+
+///|
+fn measure_output_cell(
+  state : BoundedBindingRowsState,
+  output : AdmittedOutput,
+  column : Int32,
+  cell : BoundedOutputCell?,
+) -> Result[Bool, BoundedBindingRowsIssue] {
+  let schema = output.buffer.schema
+  let value = if state.preserve_presence {
+    guard state.presence_cells.get(column) is Some(v) else {
+      return Err(InvalidExecution)
+    }
+    v
+  } else {
+    guard binding_output_contract(state, schema, column) is Some(contract) &&
+      cell is Some(checked) else {
+      return Err(
+        Capture(ForeignCheckedValue(output.buffer.rows.length(), column)),
+      )
+    }
+    match checked {
+      CheckedOutputCell(v) => {
+        if !physical_equal(contract, v.contract) {
+          return Err(
+            Capture(ForeignCheckedValue(output.buffer.rows.length(), column)),
+          )
+        }
+        Some(v.value)
+      }
+      ExactAdmittedOutputCell(v) => Some(v)
+    }
+  }
+  if state.capture_charge_measure is None {
+    let name = if state.preserve_presence {
+      state.output_names[column]
+    } else {
+      @schema.field_reference_name_at(schema, column).unwrap()
+    }
+    match advance_binding_name_value(state, name, output.buffer.budget) {
+      Err(NameValueLimit) => return Err(Capture(CaptureLimit))
+      Err(NameWorkspaceLimit) => return Err(Rows(RowLimit))
+      Ok(false) => return Ok(false)
+      Ok(true) => ()
+    }
+    guard value is Some(v) else {
+      if !charge_node(output.buffer.budget, 2) {
+        return Err(Capture(CaptureLimit))
+      }
+      state.capture_charge_column += 1
+      return Ok(true)
+    }
+    guard start_stepped_measure_result(
+        if state.preserve_presence {
+          capture(v)
+        } else {
+          Captured(v)
+        },
+        state.workspace,
+      )
+      is Some(cursor) else {
+      return Err(Rows(RowLimit))
+    }
+    state.capture_charge_measure = Some(cursor)
+  }
+  let cursor = state.capture_charge_measure.unwrap()
+  match advance_stepped_measure_result(cursor, output.buffer.budget) {
+    SteppedMeasureLimit => Err(Capture(CaptureLimit))
+    SteppedMeasureWorkspaceLimit => Err(Rows(RowLimit))
+    SteppedMeasureContinue => Ok(false)
+    SteppedMeasureComplete => {
+      clear_stepped_measure(cursor)
+      state.capture_charge_measure = None
+      if !state.preserve_presence || @schema.all_fields_required(schema) {
+        guard value is Some(v) else { return Err(InvalidExecution) }
+        if !state.measure_projected_capture_once &&
+          !reserve_slots(state.workspace, 1) {
+          return Err(Rows(RowLimit))
+        }
+        state.capture_row.push(v)
+      }
+      state.capture_charge_column += 1
+      Ok(true)
+    }
+  }
 }
 
 ///|
@@ -3111,194 +3396,16 @@ fn bounded_binding_rows_step(
         }
         used += 1
       }
-      BuildOutputRow => {
-        if state.column == state.output_names.length() {
-          state.column = 0
-          state.phase = CheckOutputRow
+      BuildOutputRow | CheckOutputRow(_) | MeasureOutputCell(_) => {
+        if state.measure_projected_capture_once && !state.capture_charge_open {
+          state.phase = ChargeCaptureRow
           continue
         }
-        if state.name_charge is None {
-          if !reserve_slots(state.workspace, 1) {
-            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-          }
-          if state.take_range is Some(_) {
-            if !spend_control(state.control, 1) {
-              return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-            }
-          } else if state.output_names[state.column].length() > 64 {
-            guard start_row_name_charge(
-                state.output_names[state.column],
-                state.workspace,
-              )
-              is Some(cursor) else {
-              return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-            }
-            state.name_charge = Some(cursor)
-            used += 1
-            continue
-          } else if !spend_control_text(
-              state.control,
-              state.output_names[state.column],
-            ) {
-            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-          }
-        } else {
-          match
-            advance_row_name_charge(
-              state.name_charge.unwrap(),
-              Some(state.control),
-              None,
-            ) {
-            Err(_) =>
-              return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-            Ok(false) => {
-              used += 1
-              continue
-            }
-            Ok(true) => state.name_charge = None
-          }
+        match advance_output_cell(state, quantum - used) {
+          Err((issue, n)) =>
+            return fail_bounded_binding_rows(issue, progress, used + n)
+          Ok(n) => used += n
         }
-        let source_row = match state.sorted_indices {
-          Some(indices) => indices[state.row]
-          None => state.row
-        }
-        guard binding_row_source(state, state.column) is Some(row_source) else {
-          return fail_bounded_binding_rows(InvalidExecution, progress, used)
-        }
-        let value = match row_source {
-          InputColumn(index, _) =>
-            bounded_binding_projection_cell(
-              state.input,
-              source_row,
-              index,
-              state.scoped_projection,
-            )
-          BindingColumn(index) => state.values.get(index)
-          PickedJsonColumn => state.json_picked
-          WatermarkTimeColumn => Some(Number(state.watermark_current))
-          WatermarkLateColumn => Some(Boolean(state.watermark_late))
-          WatermarkDecisionColumn =>
-            Some(Text(if state.watermark_late { "mark" } else { "keep" }))
-          LagColumn => state.lag_values.get(source_row)
-        }
-        guard value is Some(value) else {
-          return fail_bounded_binding_rows(InvalidExecution, progress, used)
-        }
-        state.output_row.push(value)
-        state.column += 1
-        used += 1
-      }
-      CheckOutputRow => {
-        if state.output_recheck is Some(cursor) {
-          match @admitted.advance_recheck_runtime_value(cursor) {
-            RecheckContinue => ()
-            RecheckFailed =>
-              return fail_bounded_binding_rows(
-                InvalidExecution,
-                progress,
-                used + 1,
-              )
-            RecheckComplete(checked, _, _) => {
-              state.output_recheck = None
-              state.checked_row.push(CheckedOutputCell(checked))
-              state.column += 1
-            }
-          }
-          used += 1
-          continue
-        }
-        if state.column == state.output_names.length() {
-          state.phase = if state.measure_projected_capture_once {
-            ChargeCaptureRow
-          } else if state.output_requires_steps {
-            ChargeOutputRow
-          } else {
-            RetainOutputRow
-          }
-          continue
-        }
-        guard binding_output_contract(state, state.output_schema, state.column)
-          is Some(contract) else {
-          return fail_bounded_binding_rows(InvalidExecution, progress, used)
-        }
-        let source_row = match state.sorted_indices {
-          Some(indices) => indices[state.row]
-          None => state.row
-        }
-        // Small cells always go through checked_ordered_output_value. Within a
-        // scoped projection the redundant lookup has no liveness callback.
-        let small = bounded_small_output_value(state.output_row[state.column])
-        let exact_admitted = if state.projection_ordinals is Some(_) &&
-          !(small && state.scoped_projection) {
-          match binding_row_source(state, state.column) {
-            Some(InputColumn(source_column, _)) =>
-              match
-                @schema.field_at(
-                  fixed_relation_read_schema(state.input),
-                  source_column,
-                ) {
-                Some(source_field) =>
-                  if bounded_binding_same_admitted_contract(
-                      source_field.contract,
-                      contract,
-                    ) {
-                    bounded_binding_input_admitted_cell(
-                      state.input,
-                      source_row,
-                      source_column,
-                      projection_current=state.scoped_projection,
-                    )
-                  } else {
-                    None
-                  }
-                None => None
-              }
-            _ => None
-          }
-        } else {
-          None
-        }
-        if exact_admitted is None && !small {
-          if !reserve_slots(state.workspace, 1) {
-            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-          }
-          guard start_ordered_output_value_recheck(
-              state.output_row[state.column],
-              contract,
-              state.admitted_limits,
-            )
-            is Some(cursor) else {
-            return fail_bounded_binding_rows(InvalidExecution, progress, used)
-          }
-          state.output_requires_steps = true
-          state.output_recheck = Some(cursor)
-          used += 1
-          continue
-        }
-        let checked = match exact_admitted {
-          Some(admitted) if !small => {
-            state.output_requires_steps = true
-            Some(ExactAdmittedOutputCell(admitted))
-          }
-          _ =>
-            checked_ordered_output_value(
-              state.output_row[state.column],
-              contract,
-              state.admitted_limits,
-            ).map(value => CheckedOutputCell(value))
-        }
-        guard checked is Some(checked) else {
-          return fail_bounded_binding_rows(InvalidExecution, progress, used)
-        }
-        if !reserve_slots(state.workspace, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
-        if state.output_names[state.column].length() > 64 || !small {
-          state.output_requires_steps = true
-        }
-        state.checked_row.push(checked)
-        state.column += 1
-        used += 1
       }
       ChargeOutputRow =>
         if !state.output_charge_open {
@@ -3411,176 +3518,31 @@ fn bounded_binding_rows_step(
             )
           }
           state.capture_charge_open = true
-          used += 1
-        } else if state.capture_charge_column <
-          (if state.preserve_presence {
-            state.presence_cells.length()
-          } else {
-            state.checked_row.length()
-          }) {
-          let column = state.capture_charge_column
-          if state.preserve_presence {
-            if state.capture_charge_measure is None {
-              match
-                advance_binding_name_value(
-                  state,
-                  state.output_names[column],
-                  output.buffer.budget,
-                ) {
-                Err(NameValueLimit) =>
-                  return fail_bounded_binding_rows(
-                    Capture(CaptureLimit),
-                    progress,
-                    used,
-                  )
-                Err(NameWorkspaceLimit) =>
-                  return fail_bounded_binding_rows(
-                    Rows(RowLimit),
-                    progress,
-                    used,
-                  )
-                Ok(false) => {
-                  used += 1
-                  continue
-                }
-                Ok(true) => ()
-              }
-              guard state.presence_cells[column] is Some(value) else {
-                if !charge_node(output.buffer.budget, 2) {
-                  return fail_bounded_binding_rows(
-                    Capture(CaptureLimit),
-                    progress,
-                    used,
-                  )
-                }
-                state.capture_charge_column += 1
-                used += 1
-                continue
-              }
-              guard start_stepped_measure_result(
-                  capture(value),
-                  state.workspace,
-                )
-                is Some(cursor) else {
-                return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-              }
-              state.capture_charge_measure = Some(cursor)
-            }
-            let cursor = state.capture_charge_measure.unwrap()
-            match advance_stepped_measure_result(cursor, output.buffer.budget) {
-              SteppedMeasureLimit =>
-                return fail_bounded_binding_rows(
-                  Capture(CaptureLimit),
-                  progress,
-                  used,
-                )
-              SteppedMeasureWorkspaceLimit =>
-                return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-              SteppedMeasureContinue => ()
-              SteppedMeasureComplete => {
-                clear_stepped_measure(cursor)
-                state.capture_charge_measure = None
-                if @schema.all_fields_required(output.buffer.schema) {
-                  guard state.presence_cells[column] is Some(value) else {
-                    return fail_bounded_binding_rows(
-                      InvalidExecution,
-                      progress,
-                      used,
-                    )
-                  }
-                  if !reserve_slots(state.workspace, 1) {
-                    return fail_bounded_binding_rows(
-                      Rows(RowLimit),
-                      progress,
-                      used,
-                    )
-                  }
-                  state.capture_row.push(value)
-                }
-                state.capture_charge_column += 1
-              }
-            }
-            used += 1
-            continue
-          }
-          guard binding_output_contract(state, output.buffer.schema, column)
-            is Some(contract) &&
-            state.checked_row.get(column) is Some(checked) else {
-            return fail_bounded_binding_rows(
-              Capture(ForeignCheckedValue(output.buffer.rows.length(), column)),
-              progress,
-              used,
-            )
-          }
-          let admitted = match checked {
-            CheckedOutputCell(value) => {
-              if !physical_equal(contract, value.contract) {
-                return fail_bounded_binding_rows(
-                  Capture(
-                    ForeignCheckedValue(output.buffer.rows.length(), column),
-                  ),
-                  progress,
-                  used,
-                )
-              }
-              value.value
-            }
-            ExactAdmittedOutputCell(value) => value
-          }
-          if state.capture_charge_measure is None {
-            match
-              advance_binding_name_value(
-                state,
-                @schema.field_reference_name_at(output.buffer.schema, column).unwrap(),
-                output.buffer.budget,
-              ) {
-              Err(NameValueLimit) =>
-                return fail_bounded_binding_rows(
-                  Capture(CaptureLimit),
-                  progress,
-                  used,
-                )
-              Err(NameWorkspaceLimit) =>
-                return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-              Ok(false) => {
-                used += 1
-                continue
-              }
-              Ok(true) => ()
-            }
-            guard start_stepped_measure_result(
-                Captured(admitted),
-                state.workspace,
-              )
-              is Some(cursor) else {
+          if state.measure_projected_capture_once {
+            if !reserve_slots(state.workspace, state.output_names.length()) {
               return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
             }
-            state.capture_charge_measure = Some(cursor)
-          }
-          let cursor = state.capture_charge_measure.unwrap()
-          match advance_stepped_measure_result(cursor, output.buffer.budget) {
-            SteppedMeasureLimit =>
-              return fail_bounded_binding_rows(
-                Capture(CaptureLimit),
-                progress,
-                used,
-              )
-            SteppedMeasureWorkspaceLimit =>
-              return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-            SteppedMeasureContinue => ()
-            SteppedMeasureComplete => {
-              clear_stepped_measure(cursor)
-              state.capture_charge_measure = None
-              if !reserve_slots(state.workspace, 1) {
-                return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-              }
-              state.capture_row.push(admitted)
-              state.capture_charge_column += 1
-            }
+            state.capture_row = Array(capacity=state.output_names.length())
+            state.phase = BuildOutputRow
           }
           used += 1
         } else {
-          state.phase = RetainOutputRow
+          let col = state.capture_charge_column
+          if col >=
+            (if state.preserve_presence {
+              state.presence_cells.length()
+            } else {
+              state.checked_row.length()
+            }) {
+            state.phase = RetainOutputRow
+            continue
+          }
+          match
+            measure_output_cell(state, output, col, state.checked_row.get(col)) {
+            Err(issue) =>
+              return fail_bounded_binding_rows(issue, progress, used)
+            Ok(_) => used += 1
+          }
         }
       }
       RetainOutputRow => {
@@ -3833,6 +3795,8 @@ fn bounded_binding_rows_step(
             state.capture_row.length() !=
             (if state.preserve_presence {
               state.presence_cells.length()
+            } else if state.measure_projected_capture_once {
+              state.capture_charge_column
             } else {
               state.checked_row.length()
             }) ||
