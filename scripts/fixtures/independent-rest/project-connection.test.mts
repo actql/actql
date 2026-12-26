@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
+import type {RestConnectorOptions} from '@actql/local-node';
 import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
 
@@ -65,14 +66,15 @@ async function restProject() {
     execute(process.execPath, [cli, '--mode', 'local', ...args], {
       cwd: scratch.path, timeout: 30_000, maxBuffer: 64 * 1024,
     });
-  const openLocal = () => connect({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory}});
-  const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection']) =>
+  const openLocal = (restConnectors?: RestConnectorOptions) => connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, restConnectors}});
+  const select = (alias: string, connection: Awaited<ReturnType<typeof sampleProvider>>['connection'] &
+    {definition?: string}) =>
     writeFile(join(scratch.path, 'connectors.json'), JSON.stringify({
       version: 'actql-connectors/0.1', connections: {[alias]: connection},
     }), {mode: 0o600});
-  const submit = async (query: string, nonce: string, expected: typeof rows) => {
-    await using client = await openLocal();
+  const submit = async (query: string, nonce: string, expected: typeof rows, restConnectors?: RestConnectorOptions) => {
+    await using client = await openLocal(restConnectors);
     const submission = client.newSubmission({nonce});
     const execution = await client.startSource(query, {format: 'sql', submissionRef: submission});
     const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
@@ -190,5 +192,53 @@ test('explicit REST readoption preserves the old Run for a cold CLI and acquires
   assert.notDeepEqual(replacement.run, original.run);
   assert.deepEqual(originalSite.targetsSeen(), targets);
   assert.deepEqual(nextSite.targetsSeen(), targets);
+  project.scratch.passed();
+});
+
+test('external REST definitions use one adopted original in CLI and SDK and run transforms only during acquisition', async t => {
+  const project = await restProject();
+  t.after(() => project.scratch.close());
+  const provider = await sampleProvider(t, project.scratch.path, 'external-rest-fixture-token', rows);
+  const alias = 'dock';
+  const source = 'external.json';
+  const definitionPath = join(project.scratch.path, source);
+  const original = JSON.parse(await readFile(new URL('./connector.json', import.meta.url), 'utf8'));
+  const definition = {...original, id: 'harbor'};
+  const query = entriesQuery(alias);
+  await project.select(alias, {...provider.connection, connector: 'harbor', definition: `./${source}`});
+  await writeFile(join(project.scratch.path, 'external.sql'), query, {flag: 'wx'});
+  await writeFile(definitionPath, JSON.stringify(definition));
+  await project.native('adopt', '--json');
+  await unlink(definitionPath);
+  assert.deepEqual(provider.targetsSeen(), []);
+
+  const sdk = await project.submit(query, 'external-sdk', rows);
+  const cli = await project.submitViaCli('external.sql');
+  assert.notEqual(sdk.pid, cli.pid);
+  assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
+  assert.deepEqual(await project.readCold(cli, 'external-cli-result'), rows);
+  assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
+
+  await writeFile(definitionPath, JSON.stringify({...definition, transform: 'rows.mjs'}));
+  await assert.rejects(project.native('adopt', '--json'), (error: Error & {stderr?: string; stdout?: string}) => {
+    assert.match(`${error.stderr ?? ''}${error.stdout ?? ''}`, /connections\.dock\.definition requires SDK decodePage/u);
+    return true;
+  });
+  assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
+  const transformed = rows.map(row => ({...row, label: row.label.toUpperCase()}));
+  let pages = 0;
+  const transformedRun = await project.submit(query, 'external-sdk-transform', transformed, {
+    projectDirectory: project.scratch.path,
+    decodePage: {dock(wire) {
+      pages++;
+      const originalRows: typeof rows = JSON.parse(wire);
+      assert.equal(originalRows.length, 1);
+      return JSON.stringify(originalRows.map(row => ({...row, label: row.label.toUpperCase()})));
+    }},
+  });
+  assert.equal(pages, 2);
+  await unlink(definitionPath);
+  assert.deepEqual(await project.readCold(transformedRun, 'external-transformed-result'), transformed);
+  assert.deepEqual(provider.targetsSeen(), [...targets, ...targets, ...targets]);
   project.scratch.passed();
 });

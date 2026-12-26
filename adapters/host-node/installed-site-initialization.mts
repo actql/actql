@@ -15,25 +15,34 @@ export type InstalledSiteCredentials = Readonly<{
   resolveEffectSecret?: unknown;
 }>;
 
-export type ResourceDiscoveryPeek = (request: Extract<ResourceDiscoveryRequest,
-  {operation: 'resource-peek'}>['request']) => Promise<Readonly<{ok: true; value: unknown}> |
-    Readonly<{ok: false; code: string; violation?: string}>>;
-
-type ResourceDiscoveryAuthority = Readonly<{principal: string;
-  peek: ResourceDiscoveryPeek}>;
+type DiscoveryRequest<Operation extends ResourceDiscoveryRequest['operation']> =
+  Omit<Extract<ResourceDiscoveryRequest, {operation: Operation}>['request'], 'principalId'>;
+type DiscoveryReply = Readonly<{ok: true; value: unknown}> |
+  Readonly<{ok: false; code: string; violation?: string}>;
+type ResourceDiscoveryAuthority = Readonly<{
+  peek(request: DiscoveryRequest<'resource-peek'>): Promise<DiscoveryReply>;
+  list(request: DiscoveryRequest<'resources'>): DiscoveryReply;
+  inspect(request: DiscoveryRequest<'resource-inspect'>): DiscoveryReply;
+}>;
 export type ResourceDiscoveryAdmission = Readonly<{$tag: 1; _0: ResourceDiscoveryAuthority}> |
   Readonly<{$tag: 0; _0: string}>;
 
 async function discoverInstalledSite(operation: ResourceDiscoveryRequest['operation'], request: object,
   admission: ResourceDiscoveryAdmission, lifetime: AbortSignal, pending: Set<Promise<unknown>>) {
   if (admission.$tag === 0) throw new ClientError(admission._0);
-  if (operation !== 'resource-peek') throw new ClientError('ClientOperationUnavailable');
-  const {principal, peek} = admission._0;
-  const original = request as Extract<ResourceDiscoveryRequest, {operation: 'resource-peek'}>['request'];
+  const {list, inspect, peek} = admission._0;
+  const original = request as {signal?: AbortSignal};
   const signal = original.signal === undefined ? lifetime : AbortSignal.any([lifetime, original.signal]);
   try {
     signal.throwIfAborted();
-    const result = peek({...original, principalId: principal, signal}).then(reply => {
+    const input = {...request, signal};
+    let selected: DiscoveryReply | Promise<DiscoveryReply>;
+    switch (operation) {
+      case 'resources': selected = list(input as DiscoveryRequest<'resources'>); break;
+      case 'resource-inspect': selected = inspect(input as DiscoveryRequest<'resource-inspect'>); break;
+      case 'resource-peek': selected = peek(input as DiscoveryRequest<'resource-peek'>); break;
+    }
+    const result = Promise.resolve(selected).then(reply => {
       if (reply.ok) return reply.value;
       const {code, violation} = reply;
       throw Object.assign(new Error(code), {code,

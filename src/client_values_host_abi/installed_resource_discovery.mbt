@@ -4,16 +4,13 @@ pub type InstalledResourceDiscoveryAuthority
 
 ///|
 extern "js" fn installed_resource_discovery_authority(
-  principal : String,
-  visible : (String, String) -> Result[Bool, String],
-  select : (String, FixedArray[String?]) -> Int32,
   peek : (InstalledResourcePeekRequest) -> @js_async.Promise[
     InstalledResourcePeekReply,
   ],
   list : (InstalledResourceMetadataRequest) -> InstalledResourceMetadataReply,
   inspect : (InstalledResourceMetadataRequest) -> InstalledResourceMetadataReply,
 ) -> InstalledResourceDiscoveryAuthority =
-  #|(principal, visible, select, peek, list, inspect) => ({principal, visible, select, peek, list, inspect})
+  #|(peek, list, inspect) => ({peek, list, inspect})
 
 ///|
 priv enum InstalledResourceDiscoveryCaller {
@@ -71,14 +68,6 @@ fn InstalledLocalRuntime::resource_discovery_authority(
   }
   Ok(
     installed_resource_discovery_authority(
-      principal,
-      (connection, resource) => {
-        journal
-        .with_original_read(_ => authorize(connection, resource))
-        .map_err(_ => "ResourceDiscoveryDenied")
-        .bind(value => value)
-      },
-      @installed_host.native_local_discovery_source_index,
       request => {
         @js_async.Promise::from_async(() => {
           self.peek_resource(principal, authorize, request)
@@ -157,6 +146,9 @@ fn InstalledLocalRuntime::list_resources(
   authorize : (String, String) -> Result[Bool, String],
   request : InstalledResourceMetadataRequest,
 ) -> InstalledResourceMetadataReply {
+  guard !self.http_discoveries.is_empty() else {
+    return installed_resource_metadata_refused("ClientOperationUnavailable")
+  }
   request.list((connection, query, limit) => {
     let rows = limit.to_int()
     guard rows.to_double() == limit else {
@@ -198,6 +190,9 @@ fn InstalledLocalRuntime::inspect_resource(
   authorize : (String, String) -> Result[Bool, String],
   request : InstalledResourceMetadataRequest,
 ) -> InstalledResourceMetadataReply {
+  guard !self.http_discoveries.is_empty() else {
+    return installed_resource_metadata_refused("ClientOperationUnavailable")
+  }
   request.inspect((connection, resource, max_bytes) => {
     let bytes = max_bytes.to_int()
     guard bytes.to_double() == max_bytes else {

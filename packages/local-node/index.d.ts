@@ -88,6 +88,14 @@ type LocalHostAuthorization = Readonly<
   {observe: LocalRunObserver; decide?: HostDecider} | {observe?: LocalRunObserver; decide: HostDecider}
 >;
 
+/** Project REST definitions use the same Local Host as built-in connectors. */
+export type RestConnectorOptions = Readonly<{
+  /** Adopt connectors.json and its definition files from this Project directory. */
+  projectDirectory?: string;
+  /** Each connection alias selects a synchronous transformation of a received JSON row array. */
+  decodePage?: Readonly<Record<string, (rowsJson: string) => string>>;
+}>;
+
 /** Select an adopted installation and supply its process-local callbacks. */
 export type HostInstallation = Readonly<{
   directory?: string;
@@ -110,12 +118,13 @@ export type HostInstallation = Readonly<{
   resolveSourceSecret?: (...args: any[]) => any;
   resolveEffectSecret?: (...args: any[]) => any;
   authorization?: LocalHostAuthorization;
+  restConnectors?: RestConnectorOptions;
   llm?: Readonly<{transport: (...args: any[]) => any}>;
   observation?: HostObservationConnection;
 }>;
 /** The embedded Host adopts configuration and authority from this directory. */
 export type LocalHostInstallation = Readonly<Pick<HostInstallation,
-  'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory' | 'observation'>>;
+  'authorization' | 'directory' | 'sourceProfilePath' | 'hostCapacityPolicy' | 'requestMemory' | 'observation' | 'restConnectors'>>;
 type LocalConnectionOptions = Readonly<{
   mode: 'local'; owner?: 'local'; runtime?: 'embedded'; durability?: 'volatile' | 'durable';
   consentRefs?: readonly string[]; profile?: string; installation?: LocalHostInstallation;

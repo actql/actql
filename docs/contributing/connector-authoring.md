@@ -8,10 +8,44 @@ Connector changes from the maintainers only (see
 designed is in [Building a Connector](../connectors/authoring.md); this page
 is the in-repository mechanics.
 
-For a bearer-authenticated HTTPS GET Source, add one `connector.json`, generate
-the registration, and run the shared tests. External npm connector packages
-built by `actql-connector init` and `build` cannot yet be adopted by the common
-Host. For project adoption, use a REST definition document.
+For a bearer-authenticated HTTPS GET Source, use a `connector.json` definition.
+A Project can use the definition directly. Contributors can also package the
+definition with the Host and run the shared connector tests.
+The common Host does not install packages built by the old
+`actql-connector init` and `build` workflow.
+
+## Use a REST definition in a Project
+
+Place the definition inside the Project and set `definition` to its
+Project-relative path in `connectors.json`. The definition's `id` must match
+the connection's `connector` value.
+
+```json
+{
+  "version": "actql-connectors/0.1",
+  "connections": {
+    "dock": {
+      "connector": "harbor",
+      "definition": "./connectors/harbor/connector.json",
+      "credentials": {"token": {"env": "HARBOR_TOKEN"}}
+    }
+  }
+}
+```
+
+Run `actql adopt` to use a definition-only connector from both the CLI and
+the Local SDK. Adoption retains the original definition. A later process
+uses that copy until the next explicit adoption.
+
+A definition with a `transform` entry needs a Local SDK registration. Set
+`installation.restConnectors.projectDirectory` to adopt its Project and
+provide `installation.restConnectors.decodePage.dock` for the connection
+above. The synchronous function takes a JSON array string containing the
+received rows and returns a JSON array string. The Host validates the
+returned rows and keeps the provider's continuation. The CLI reports that
+the connection requires SDK `decodePage` at adoption. On SDK reconnect,
+supply the decoder again to use the connector. Reading an existing Result
+uses its saved rows.
 
 ## Declarative REST Source route
 

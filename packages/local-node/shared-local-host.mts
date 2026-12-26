@@ -3,13 +3,14 @@ import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 import {setImmediate as yieldImmediate, setTimeout as sleep} from 'node:timers/promises';
+import {types as nodeTypes} from 'node:util';
 import {ClientError} from '@actql/sdk';
 import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
 import type {InstalledProjectDirectoryAbi} from '../../adapters/host-node/installed-project-directory.mjs';
-import type {HostDecider} from './index.js';
+import type {HostDecider, RestConnectorOptions} from './index.js';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
 import type {InstalledRuntimeOpening} from '../../adapters/host-node/installed-host-cleanup.mjs';
 
@@ -32,6 +33,7 @@ type SiteRequest = ReturnType<SiteInitialization['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
+type RestPageDecoder = (rowsJson: string) => string | undefined;
 type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & InstalledProjectDirectoryAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
@@ -42,6 +44,8 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstallLocalRegisteredSdk(host: unknown, providerOriginal: (id: string) => string | undefined, prepare: (provider: string, selector: string,
     credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
     limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
+  clientConfigureInstalledProjectRest(host: unknown, projectDirectory: string | undefined,
+    decoder: (connection: string) => RestPageDecoder | undefined): Promise<MoonResult<boolean, string>>;
   clientCloseInstalledLocalRuntime(host: unknown): Promise<MoonResult<unknown>>;
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown, OperationIssue>;
   clientSealInstalledLocalSdk(lease: unknown): void;
@@ -137,12 +141,40 @@ export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp
   return transport.prepareInstalledModelHttp(...args);
 };
 
+function selectedRestConnectors(options: RestConnectorOptions | undefined) {
+  if (options === undefined) return undefined;
+  const decoders = new Map<string, RestPageDecoder>();
+  const read = options.decodePage ?? {};
+  for (const [connection, field] of Object.entries(Object.getOwnPropertyDescriptors(read))) {
+    const decode = field.value as ((rowsJson: string) => unknown) | undefined;
+    if (decode === undefined) continue;
+    if (nodeTypes.isAsyncFunction(decode) || nodeTypes.isProxy(decode)) {
+      throw new ClientError('InvalidInstalledHostOptions', {cause: 'restConnectors.decodePage'});
+    }
+    decoders.set(connection, rowsJson => {
+      try {
+        const rows = decode(rowsJson);
+        if (typeof rows === 'string') return rows;
+        if (nodeTypes.isPromise(rows)) void Promise.prototype.then.call(rows, undefined, () => undefined);
+      } catch {
+        return undefined;
+      }
+      return undefined;
+    });
+  }
+  return {
+    directory: options.projectDirectory === undefined ? undefined : resolve(options.projectDirectory),
+    decoder: (connection: string) => decoders.get(connection),
+  };
+}
+
 async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
   const openFailure = (code: string, cause: unknown) => new ClientError(code, {cause});
   const selected = requireInstalledHostOperation(host.clientAdmitInstalledLocalOptions(options), openFailure);
+  const restConnectors = selectedRestConnectors(options.installation?.restConnectors);
   const authorization = options.installation === undefined ? undefined :
     Object.getOwnPropertyDescriptor(options.installation, 'authorization')?.value;
   const observation = options.installation === undefined ? undefined :
@@ -174,6 +206,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
       await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
     installProjectDirectory(host, original);
+    if (restConnectors !== undefined) {
+      const configured = await host.clientConfigureInstalledProjectRest(
+        original, restConnectors.directory, restConnectors.decoder);
+      requireInstalledHostOperation(configured, openFailure);
+    }
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);
     const {initializeInstalledSite} = installedSite;
