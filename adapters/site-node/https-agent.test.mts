@@ -22,7 +22,7 @@ import {
   remoteDispatch,
   startFixture,
   terminalStatus,
-} from './https-agent-harness.mjs';
+} from './https-agent-harness.fixture.mjs';
 
 type AgentOptions = NonNullable<Parameters<typeof startHttpsRemoteSiteAgent>[0]>;
 type RemoteRejection = {code?: string; status?: number};

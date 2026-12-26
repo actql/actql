@@ -13,7 +13,7 @@ import {
   './remote-dispatch-runtime.mjs';
 import {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
 import {openRuntimeBundleStore} from './runtime-bundle-store.mjs';
-import type {FixtureConfiguration, SiteStats} from './https-agent-harness.mjs';
+import type {FixtureConfiguration, SiteStats} from './https-agent-harness.fixture.mjs';
 
 type AgentCommand = Readonly<{type?: string}>;
 type AgentFailure = Error & {code?: string};
