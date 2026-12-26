@@ -52,6 +52,7 @@ pub fn client_installed_local_wait(
 pub fn client_installed_configured_https_wait(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
+  realization : String,
   current_account : () -> Bytes?,
   wire : String,
   now : () -> Double,
@@ -75,6 +76,7 @@ pub fn client_installed_configured_https_wait(
       now,
       stopped,
       delay,
+      realization=Some(realization),
     ).map_err(code => {
       if code == "RunStateAccessDenied" {
         "ClientConnectionDenied"
@@ -94,6 +96,7 @@ async fn wait_original_installed_run(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
+  realization~ : String? = None,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
     _ => return Err("InvalidRunWaitState")
@@ -151,6 +154,7 @@ async fn wait_original_installed_run(
           owner,
           reference,
           now,
+          realization~,
         )
         state.map(wire => {
           Some({

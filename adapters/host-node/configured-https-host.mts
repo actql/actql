@@ -69,14 +69,14 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
     requestId: string): Reply<string, string>;
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
     wire: string, record: boolean): Reply<string, string>;
-  clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, account: Uint8Array,
-    wire: string): Reply<string, OperationIssue>;
-  clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, account: CurrentAccount,
+  clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, realization: string,
+    account: CurrentAccount, wire: string): Promise<Reply<string, OperationIssue>>;
+  clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, realization: string, account: CurrentAccount,
     wire: string, now: () => number): Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsReconcile(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     wire: string, now: () => number, yieldTurn: () => Promise<boolean>,
     site: SiteRequest): Promise<Reply<string, OperationIssue>>;
-  clientInstalledConfiguredHttpsWait(original: unknown, principal: string, account: CurrentAccount,
+  clientInstalledConfiguredHttpsWait(original: unknown, principal: string, realization: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>): Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsInspect: AccountRead;
@@ -276,10 +276,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsLookupSubmission(original, principalId,
           realization, observedAccount(principalId), requestWire(request), now())));
       },
-      attach(request) {
-        const {principalId} = request;
-        return JSON.parse(operationReply(abi.clientInstalledConfiguredHttpsAttach(original, principalId,
-          accountBytes(principalId, 'ClientConnectionDenied'), requestWire(request))));
+      async attach(request) {
+        const {principalId, signal} = request;
+        signal?.throwIfAborted();
+        return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsAttach(original, principalId,
+          realization, observedAccount(principalId), requestWire(request))));
       },
       checkpointReview({principalId, signal, checkpointCid, maxBytes}) {
         signal?.throwIfAborted();
@@ -298,7 +299,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       async observeRun(request) {
         const {principalId} = request;
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
-          observedAccount(principalId), requestWire(request), now)));
+          realization, observedAccount(principalId), requestWire(request), now)));
       },
       async reconcile(request) {
         const {principalId, signal} = request;
@@ -309,7 +310,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       async wait(request) {
         const {principalId, signal} = request;
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsWait(original, principalId,
-          observedAccount(principalId), requestWire(request), now,
+          realization, observedAccount(principalId), requestWire(request), now,
           () => signal?.aborted ? (signal.reason?.name ?? 'AbortError') : '',
           milliseconds => sleep(milliseconds, true, {signal}).catch(() => false))));
       },

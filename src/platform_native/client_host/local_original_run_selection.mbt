@@ -6,7 +6,13 @@ struct NativeClientOriginalRunSelection {
   request : @host.ClientRequestIdentity
   definition : @publication.PublicationContract
   scope : String
-  selected_rows : Int32?
+  selected_rows : NativeSelectedRunRows?
+}
+
+///|
+priv struct NativeSelectedRunRows {
+  count : Int32
+  unpublished_start : Bool
 }
 
 ///|
@@ -34,7 +40,16 @@ pub fn NativeClientOriginalRunSelection::definition(
 /// The actual exact Run row returned by an original point selection.
 /// Legacy scans and selections reconstructed from other retained facts omit it.
 pub fn NativeClientOriginalRunSelection::selected_rows(self : Self) -> Int32? {
-  self.selected_rows
+  self.selected_rows.map(rows => rows.count)
+}
+
+///|
+/// A point lookup can rule out completion without another Read. A positive
+/// hint still requires the current Run, custody and saved Model inventory.
+pub fn NativeClientOriginalRunSelection::may_need_model_completion(
+  self : Self,
+) -> Bool {
+  self.selected_rows.map(rows => rows.unpublished_start).unwrap_or(true)
 }
 
 ///|

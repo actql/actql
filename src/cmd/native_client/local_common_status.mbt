@@ -41,6 +41,7 @@ fn LocalCommandPreparationOriginal::select_common_status(
   operation : String,
   child : @argparse.Matches,
   command_failure : Ref[String?],
+  admitted_reference~ : Json? = None,
 ) -> Result[LocalCommonStatusSelection, LocalCommonStatusIssue] {
   let settings = configuration.settings
   self.status_read_scope((_, capture) => {
@@ -61,11 +62,10 @@ fn LocalCommandPreparationOriginal::select_common_status(
       }
       let scope = authority.run_read_scope()
       if operation != "status" {
-        let reference = json_file(
-          input_root,
-          required(child, "ref-file"),
-          8192L,
-        )
+        let reference = match admitted_reference {
+          Some(reference) => reference
+          None => json_file(input_root, required(child, "ref-file"), 8192L)
+        }
         guard wire_run_ref_shape(reference) &&
           reference is Object(fields) &&
           json_text(fields, "namespaceId") is Some(namespace_id) &&
@@ -198,11 +198,16 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       Err(issue) => stop(local_common_status_failure(issue, failure.val))
     }
   }
-  let select = () => {
+  let select = admitted_reference => {
     let failure : Ref[String?] = Ref(None)
     match
       self.select_common_status(
-        configuration, input_root, operation, child, failure,
+        configuration,
+        input_root,
+        operation,
+        child,
+        failure,
+        admitted_reference~,
       ) {
       Ok(value) => value
       Err(issue) => stop(local_common_status_failure(issue, failure.val))
@@ -219,7 +224,15 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
       local_status_watch_options(child)
     }
     if operation == "attach" {
-      let selected = select()
+      let original = select(None)
+      let selected = if self.complete_observed_model(
+          configuration, original, input_root, operation, child,
+        ) {
+        // Keep the admitted reference even if the caller replaced its file.
+        select(Some(original.reference))
+      } else {
+        original
+      }
       guard selected.revision is Some(revision) else {
         stop("LocalOriginalRunUnavailable")
       }
@@ -243,11 +256,16 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
           let original = match selected.val {
             Some(value) => value
             None => {
-              let value = select()
+              let value = select(None)
               selected.val = Some(value)
               value
             }
           }
+          ignore(
+            self.complete_observed_model(
+              configuration, original, input_root, operation, child,
+            ),
+          )
           let (sample, _) = self.common_status_sample(
             configuration,
             runtime,
@@ -270,7 +288,12 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
         },
       )
     } else {
-      let selected = select()
+      let selected = select(None)
+      ignore(
+        self.complete_observed_model(
+          configuration, selected, input_root, operation, child,
+        ),
+      )
       let (sample, control) = self.common_status_sample(
         configuration,
         runtime,

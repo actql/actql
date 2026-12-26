@@ -14,6 +14,75 @@ priv enum LocalOriginalModelReplay {
 }
 
 ///|
+// A status command may complete an original with all replies retained, but
+// cannot take the Store from a producer or admit a new Model invocation.
+async fn LocalCommandPreparationOriginal::complete_observed_model(
+  self : Self,
+  configuration : LocalCommandConfiguration,
+  selected : LocalCommonStatusSelection,
+  input_root : String,
+  command : String,
+  child : @argparse.Matches,
+) -> Bool raise ClientStop {
+  let settings = configuration.settings
+  guard settings.model_http_installations is Some(_) &&
+    selected.original.may_need_model_completion() &&
+    self.business is Some(business) &&
+    !business.request_retiring &&
+    self.publication_entrance is None else {
+    return false
+  }
+  let completed = self.with_command_preparation_read(
+    (host, capture) => {
+      guard local_host_result(
+          capture.observed_model_completion_in_original_read(
+            selected.authority,
+            selected.original,
+          ),
+        )
+        is Some((admission, intent)) &&
+        capture.local_submission_current_in_original_read(
+          settings.principal,
+          settings.connection,
+          selected.authority.run_read_scope(),
+        ) else {
+        return false
+      }
+      let managed = local_host_result(
+        capture.managed_root_path_in_original_read(),
+      ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+      guard self.reserve_publication_entrance_in_read(
+        managed,
+        allow_journal_status=true,
+      ) else {
+        return false
+      }
+      self.run_original_model_resume(
+        host,
+        capture,
+        configuration,
+        InitialModelReplay(selected.original, { admission, intent, }),
+        input_root,
+        command,
+        child,
+        settled_only=true,
+      )
+      is Some(_)
+    },
+    (_, completed) => completed,
+  )
+  // Return the writer before the observer projects result availability or
+  // waits for another revision. A partial inventory must never block replay.
+  if self.publication_entrance is Some(_) {
+    command_preparation_result(self.close_business_children(None))
+    command_preparation_result(self.close_business_operation())
+    command_preparation_result(self.close_business_execution())
+    command_preparation_result(self.close_publication_entrance())
+  }
+  completed
+}
+
+///|
 fn local_original_model_store_selection(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
@@ -67,6 +136,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   input_root : String,
   command : String,
   child : @argparse.Matches,
+  settled_only~ : Bool = false,
 ) -> String? raise ClientStop {
   guard self.business is Some(business) &&
     self.host is Some(arena) &&
@@ -330,6 +400,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
               CommandApplication("LocalPublicationAuthorityUnavailable")
             })
           },
+          settled_only~,
           file_admission=Some(file_admission),
         ),
       )

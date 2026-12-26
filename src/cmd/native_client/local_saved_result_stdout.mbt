@@ -85,6 +85,22 @@ async fn[T] LocalCommandPreparationOriginal::with_saved_result_preparation(
   ) -> T raise ClientStop,
   present : async (@local_host.NativeLocalJournalCapture, T) -> String raise ClientStop,
 ) -> String raise ClientStop {
+  let output = self.with_command_preparation_read(prepare, present)
+  self.reply_outcome = Some(Ok(output))
+  output
+}
+
+///|
+// The outer command retains its reply until both preparation and presentation
+// have finished. A completion followed by a status Read is only preparation.
+async fn[T, U] LocalCommandPreparationOriginal::with_command_preparation_read(
+  self : Self,
+  prepare : async (
+    @local_host.NativeLocalHostConnection,
+    @local_host.NativeLocalJournalCapture,
+  ) -> T raise ClientStop,
+  present : async (@local_host.NativeLocalJournalCapture, T) -> U raise ClientStop,
+) -> U raise ClientStop {
   let output = try {
     guard self.command_journal() is Some(capture) else {
       stop("LocalReadOriginalCustodyUnavailable")
@@ -132,7 +148,6 @@ async fn[T] LocalCommandPreparationOriginal::with_saved_result_preparation(
       stop(message)
     }
   }
-  self.reply_outcome = Some(Ok(output))
   output
 }
 

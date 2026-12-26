@@ -95,7 +95,7 @@ pub fn client_install_local_project_files(InstalledLocalRuntime, (String, Bool, 
 
 pub fn client_install_local_registered_sdk(InstalledLocalRuntime, (String) -> String?, (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt) -> Bool
 
-pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, Bytes, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
+pub fn client_installed_configured_https_attach(InstalledLocalRuntime, String, String, () -> Bytes?, String) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_configured_https_cancel_request(InstalledLocalRuntime, String, () -> Bytes?, String) -> Result[String, String]
 
@@ -137,15 +137,15 @@ pub fn client_installed_configured_https_scope(InstalledLocalRuntime) -> Result[
 
 pub fn client_installed_configured_https_static_plan(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, Bool) -> Result[String, String]
 
-pub fn client_installed_configured_https_status(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_configured_https_status(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double, @js_async.AbortSignal, (String) -> @js_async.Promise[@engine.NodeInstalledEngine], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, ConfiguredHttpsRequestBody, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
+pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool]) -> @js_async.Promise[Result[String, String]]
 
 pub fn client_installed_file_retained_consumer_current_query(async (String, String, Int32, String) -> Result[@client_host.NativePlacedFileConsumerCurrentReply?, @client_host.NativeLocalFileTransferIssue] noraise, String, String, Int32, String, @js_async.AbortSignal) -> @js_async.Promise[Result[NodePlacedFileCurrentInput, @client_host.NativeLocalFileTransferIssue]]
 
-pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> Result[String, (String, InstalledLocalRuntimeIssue)]
+pub fn client_installed_local_attach(InstalledLocalSdkLease, String) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_cancel_request(InstalledLocalSdkLease, String) -> Result[String, String]
 

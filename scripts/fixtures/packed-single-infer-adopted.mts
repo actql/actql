@@ -301,7 +301,7 @@ try {
   try {
     await withPackedAdoptedHost({...ingress, directory,
       realization: acquired ? 'duckdb-acquired' : 'source-free-values',
-      ...((concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
+      ...((captureReplay || concurrentAdmission || concurrentCarrierReturn || concurrentReplay || concurrentCapacity ||
         beforeModelEntry || replayBeforeModelEntry) ? {observe: observeStarts} : {}),
       decide: decisionMode ? async (view, {signal}) => {
         assert.equal(calls, 0);
@@ -510,12 +510,40 @@ async function exercise(client: Client) {
     assert.ok(retained?.kind === 'ready', 'the capture must retain the original accepted admission');
     assert.deepEqual(retained.submissionRef, submissionRef);
     assert.equal(retained.admission.ref.runDefinitionCid, captured.runDefinitionCid);
+    if (mode === 'replay') {
+      const attached = await client.attach(retained.admission.ref, {signal});
+      assert.deepEqual(attached.ref, retained.admission.ref);
+      // Inspect the committed original before status, wait or a duplicate
+      // submission can make progress on behalf of this cold attachment.
+      const committed = readCommittedModelRunState(journal, captured.runDefinitionCid);
+      assert.equal(committed.run_id, captured.runId);
+      assert.equal(committed.status, 'succeeded');
+      assert.equal(committed.control?.physical_stop, 'confirmed');
+      const published = await attached.status({signal});
+      assert.equal(published.status, 'succeeded');
+      assert.equal(published.run_id, captured.runId);
+      assert.equal(published.result_available, true);
+      const waited = await attached.wait({until: 'terminal', signal});
+      assert.equal(waited.run_id, captured.runId);
+      assert.equal(waited.status, 'succeeded');
+      assert.equal(waited.result_available, true);
+      assert.deepEqual(physicalStarts, []);
+      assert.equal(calls, 0);
+    }
     if (interrupted) {
       beforeReplay = readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length, firstUnknown);
       assert.equal(beforeReplay.runId, captured.runId);
       assert.deepEqual(beforeReplay.calls.map(call => call.kind), firstUnknown
         ? ['unknown', 'unsent', 'unsent'] : ['saved', unknown ? 'unknown' : 'unsent', 'unsent']);
       assert('attemptCid' in beforeReplay.calls[0]! && beforeReplay.calls[0].attemptCid === captured.attemptCid);
+      const attached = await client.attach(retained.admission.ref, {signal});
+      const observing = await attached.status({signal});
+      assert.equal(observing.run_id, captured.runId);
+      assert.equal(observing.status, 'running');
+      assert.equal(observing.result_available, false);
+      assert.deepEqual(readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length, firstUnknown), beforeReplay);
+      assert.deepEqual(physicalStarts, []);
+      assert.equal(calls, 0);
     }
   }
   let unstartedRunId: string | undefined;

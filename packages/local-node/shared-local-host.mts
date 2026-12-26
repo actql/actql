@@ -65,7 +65,7 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstalledLocalLookupRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalCancelRequest(lease: unknown, requestId: string): MoonResult<string, string>;
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: number): MoonResult<string, string>;
-  clientInstalledLocalAttach(lease: unknown, request: string): MoonResult<string, OperationIssue>;
+  clientInstalledLocalAttach(lease: unknown, request: string): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number):
     Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
@@ -321,7 +321,8 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'attach') {
-          const reply = host.clientInstalledLocalAttach(lease, JSON.stringify(request));
+          signal?.throwIfAborted();
+          const reply = await host.clientInstalledLocalAttach(lease, JSON.stringify(request));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'cancel' || operation === 'lookup-cancellation') {

@@ -36,9 +36,96 @@ fn NativeSettledModelCompletion::matches_run(
 }
 
 ///|
-fn NativeSettledModelCompletion::is_complete(self : Self) -> Bool {
-  let inventory = self.saved.inventory.inventory
+fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
+  let inventory = self.inventory
   !inventory.unresolved && inventory.entered_slots == inventory.slots
+}
+
+///|
+fn NativeClientRunRecord::initial_compute_started(self : Self) -> Bool {
+  self.dispatch_reserved &&
+  self.physical_start_claimed &&
+  !self.cancellation_requested() &&
+  self.checkpoint is None &&
+  self.effect_material_originals is None
+}
+
+///|
+fn NativeLocalJournalCapture::unpublished_initial_model(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  definition_cid : String,
+) -> Bool {
+  guard submitted.run_state_original is None &&
+    run.initial_compute_started() &&
+    submitted.owns_model_run(run) &&
+    @publication.publication_contract_identity(run.definition) == definition_cid else {
+    return false
+  }
+  // A parked producer still owns the original Work even if its Store
+  // happens to be available for a different request on this Host.
+  if self.original_resources is Some(resources) &&
+    @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
+    resources.waiting_model_controls.contains({
+      namespace_id,
+      scope: @host.client_request_authority_scope_cid(run.request),
+      definition_cid,
+    }) {
+    return false
+  }
+  true
+}
+
+///|
+/// A Run observation can only select an existing initial Model scope. The
+/// writer must independently admit publication and verify the complete
+/// inventory in its own Store before it can use any saved response.
+pub fn NativeLocalJournalCapture::observed_model_completion_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  selected : NativeClientOriginalRunSelection,
+) -> Result[
+  (NativeClientSubmittedRunAdmission, @host.ClientSubmittedIntent)?,
+  NativeLocalAdoptionIssue,
+] {
+  guard authority.current_in_original_run_read(self) &&
+    selected.scope == authority.scope else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  let definition_cid = @publication.publication_contract_identity(
+    selected.definition,
+  )
+  self.with_original_journal_queries((host, queries) => {
+    let reads = queries.access()
+    queries.with_original_journal_snapshot(reads, () => {
+      match
+        queries.physical_header(
+          @host.ReadKey({
+            namespace_name: "client_model_call_scopes",
+            key: definition_cid,
+          }),
+        ) {
+        Ok(None) => return Ok(None)
+        Err(issue) => return Err(Journal(Physical(issue)))
+        Ok(Some(_)) => ()
+      }
+      host.journal
+      .read_selected_saved_run_locked(host.epoch, selected, reads)
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+      .bind(pair => {
+        let (submitted, run) = pair
+        guard self.unpublished_initial_model(submitted, run, definition_cid) &&
+          submitted.run_admission is Some(admission) else {
+          return Ok(None)
+        }
+        guard authority.current_in_original_run_read(self) else {
+          return Err(Journal(AuthorizationDenied))
+        }
+        Ok(Some((admission, submitted.intent)))
+      })
+    })
+  })
 }
 
 ///|
@@ -74,27 +161,11 @@ pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
       .retained_submission_with_run(reference, reads=Some(reads))
       .bind(original => {
         guard original is Some((submitted, Some(run))) &&
-          submitted.run_state_original is None &&
-          run.dispatch_reserved &&
-          run.physical_start_claimed &&
-          !run.cancellation_requested() &&
-          run.checkpoint is None &&
-          run.effect_material_originals is None &&
-          submitted.owns_model_run(run) &&
-          @publication.publication_contract_identity(run.definition) ==
-          admitted.run_definition_cid else {
-          return Ok(false)
-        }
-        // A retry while the original producer still owns the parked Work
-        // observes its admission. Only a cold owner can reconcile that Work.
-        if self.original_resources is Some(resources) &&
-          @publication.run_definition_namespace(run.definition)
-          is Some(namespace_id) &&
-          resources.waiting_model_controls.contains({
-            namespace_id,
-            scope: @host.client_request_authority_scope_cid(run.request),
-            definition_cid: admitted.run_definition_cid,
-          }) {
+          self.unpublished_initial_model(
+            submitted,
+            run,
+            admitted.run_definition_cid,
+          ) else {
           return Ok(false)
         }
         queries
@@ -140,6 +211,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
   admitted : NativeClientSubmittedRunAdmission,
   reference : NativeClientSubmissionReference,
   request : NativeOriginalModelResumeRequest[InstalledInput],
+  settled_only~ : Bool,
 ) -> Result[NativeInitialModelRecovery?, NativeLocalAdoptionIssue] {
   let (principal, connection) = request.subjects
   let identity = admitted.request
@@ -181,11 +253,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             is @host.SameRequest else {
             return Err(CustodyLost)
           }
-          guard run.dispatch_reserved &&
-            run.physical_start_claimed &&
-            !run.cancellation_requested() &&
-            run.checkpoint is None &&
-            run.effect_material_originals is None &&
+          guard @host.client_saved_submission_record(snapshot).run_state_original
+            is None &&
+            run.initial_compute_started() &&
             run.task_materials_cid is Some(_) &&
             run.local_run_policy_originals is Some(retention_wire) &&
             run.publication_policy_originals is Some(result_policy_wire) &&
@@ -217,6 +287,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               @model.MODEL_SCOPE_INDEX_MAX_BYTES.to_int64(),
             ) {
             Ok(value) => value
+            Err(@sqlite.NotFound) if settled_only => return Ok(None)
             Err(@sqlite.NotFound) =>
               return initial_model_entry_without_input(
                 definition_cid,
@@ -291,6 +362,11 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               self.max_snapshot_bytes,
               fund,
             ).bind(inventory => {
+              // Observing a possible send cannot turn it into a recovery
+              // decision. Explicit replay owns the unsettled transition.
+              if settled_only && !inventory.is_complete() {
+                return Ok(None)
+              }
               guard inventory.slots.get(0) is Some(Settled(_)) && current() else {
                 return Err(CustodyLost)
               }
@@ -488,6 +564,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     Issue,
   ],
   registered~ : NativeRegisteredModelRecoverySelector? = None,
+  settled_only~ : Bool = false,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
     NativeWholeModelRecovery,
@@ -521,7 +598,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     })
   }
   self
-  .read_settled_model_completion(admitted, reference, request)
+  .read_settled_model_completion(admitted, reference, request, settled_only~)
   .map_err(cause => issue(ResumeJournal(cause)))
   .bind(original => {
     if original is Some(WithoutCapturedInput(run)) {
@@ -530,7 +607,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     guard original is Some(WithCapturedInput(saved, settled)) else {
       return Ok(None)
     }
-    if !settled.is_complete() {
+    if !settled.saved.inventory.is_complete() {
       // Compare the existing failure Write against the observed first-start
       // revision. A cold Read cannot supply the producer's physical stop.
       return mark_unsettled(saved.definition, settled.request, settled.revision)

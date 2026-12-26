@@ -164,6 +164,12 @@ fn local_command_profile_selection(
 ) -> (LocalCommandPreparationProfile, LocalCommandBusinessProfile?) raise ClientStop {
   if matches.subcommand is Some(("run", _)) ||
     local_named_submission_requested(matches) ||
+    // Only the Operator configuration can provide a retained HTTP Model.
+    // Actual backing still requires an admitted, unpublished original.
+    (
+      local_command_status_selected(matches) &&
+      !local_sdk_product_command_requested(matches)
+    ) ||
     matches.subcommand is Some(("check", _)) ||
     (
       matches.subcommand is Some(("explain", child)) &&

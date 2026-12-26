@@ -179,6 +179,48 @@ test "Saved status selects the same static original without selecting a business
 }
 
 ///|
+test "Only configured Run observation can borrow the existing Model completion capacity" {
+  let static_profile = native_storage_finite_arithmetic_profile()
+  let layout = local_command_test_selected_layout()
+  for
+    (name, arguments) in [
+      ("status", ["original-run"]),
+      ("attach", ["--ref-file", "original.json"]),
+      ("wait", ["--ref-file", "original.json", "--until", "terminal"]),
+    ] {
+    let argv = ["--mode", "local", name] + arguments
+    let sdk = command().parse(argv=argv[:], env=Map([]))
+    let (read, compute) = local_command_profile_selection(static_profile, sdk)
+    assert_true(compute is None)
+    assert_eq(read.arena_bytes, static_profile.arena_bytes)
+    let configured = ["--config-file", "operator.json"] + argv
+    let operator = command().parse(argv=configured[:], env=Map([]))
+    assert_true(local_command_status_selected(operator))
+    if layout {
+      let (policy, candidate) = local_command_profile_selection(
+        static_profile, operator,
+      )
+      let (_, ordinary) = local_command_source_free_business_profile(
+        static_profile,
+      )
+      assert_true(candidate.unwrap().kind == SourceFreeCompute)
+      assert_eq(candidate.unwrap().limits, ordinary.limits)
+      assert_eq(policy.read_domain_bytes, static_profile.read_domain_bytes)
+      assert_eq(policy.sqlite_domain_bytes, static_profile.sqlite_domain_bytes)
+    } else {
+      let issue = try {
+        ignore(local_command_profile_selection(static_profile, operator))
+        "unexpected unbacked candidate"
+      } catch {
+        ClientStop(message) => message
+      }
+      assert_eq(issue, "LocalBusinessLayoutUnavailable")
+    }
+  }
+  assert_true(command_preparation_invocation.val is None)
+}
+
+///|
 test "Public Result selects original preparation only with its business Store supplier" {
   let parsed = command().parse(argv=[
     "--mode", "local", "result", "original-run",

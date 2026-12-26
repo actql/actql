@@ -739,7 +739,52 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
       return Ok(())
     Err(issue) => return Err(issue)
   }
+  original
+  .complete_initial_model(
+    host,
+    journal,
+    runtime,
+    owner,
+    runtime_assets,
+    current_policy,
+    attempt,
+    admitted,
+    reference,
+    configured,
+    yield_turn,
+    settled_only=false,
+  )
+  .map(_ => ())
+}
+
+///|
+/// Submit replay and an authorized observation use the same retained
+/// Request, original Work, publication and cleanup. Only explicit replay
+/// may reconcile a missing or incomplete response.
+async fn InstalledLocalModelResumeOriginal::complete_initial_model(
+  original : Self,
+  host : @installed_host.NativeLocalHostConnection,
+  journal : @installed_host.NativeLocalJournalCapture,
+  runtime : @installed_host.NativeLocalPackagedRuntime,
+  owner : InstalledLocalRuntime,
+  runtime_assets : (
+    @host.ClientLocalProductAssets,
+    @client.ClientInstalledSequenceContracts,
+  ),
+  current_policy : () -> Result[
+    @installed_host.NativeLocalRunPolicyBinding,
+    InstalledLocalSubmissionIssue,
+  ],
+  attempt : String,
+  admitted : @installed_host.NativeClientSubmittedRunAdmission,
+  reference : @installed_host.NativeClientSubmissionReference,
+  configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  yield_turn : async () -> Bool noraise,
+  settled_only~ : Bool,
+) -> Result[Bool, InstalledLocalSubmissionIssue] noraise {
   let submission = original.submission
+  let policy = original.policy
+  let installation = original.installation
   guard submission.parent is Some(parent) else { return Err(Configuration) }
   let (assets, contracts) = runtime_assets
   let now = () => @env.now().to_double()
@@ -753,7 +798,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
       reference,
       {
         parent,
-        input,
+        input: original.input,
         operation: original.operation,
         store: original.store,
         namespace_id: installation.namespace_id,
@@ -809,6 +854,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
           .map_err(issue => Publisher(issue))
         })
       },
+      settled_only~,
       registered=Some((graph, limits) => {
         owner
         .prepare_registered_model_materials(
@@ -840,7 +886,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
   }
   guard submission.model.ready is Some(ready) &&
     submission.model.publication is Some(publication) else {
-    return Ok(())
+    return Ok(false)
   }
   let work = ready(now, yield_turn)
   submission.model.ready = None
@@ -852,6 +898,6 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
       issue => ModelWork(issue),
       issue => submission.publication_issue(issue),
     )
-    .map(_ => ())
+    .map(_ => true)
   })
 }

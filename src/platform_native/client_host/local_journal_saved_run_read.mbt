@@ -398,6 +398,7 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
   }
   let selected_revision : Ref[Int64?] = Ref(None)
   let selected_rows = Ref(0)
+  let started = Ref(false)
   let snapshot = match
     @host.read_client_saved_run_reference(
       namespace_id,
@@ -418,6 +419,8 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
           confirm_effect_ledger_custody(self.database, record, reads~).map(_ => {
             selected_revision.val = Some(row.revision)
             selected_rows.val += 1
+            started.val = record.initial_compute_started() &&
+              record.task_materials_cid is Some(_)
             {
               request: record.request,
               definition: record.definition,
@@ -456,7 +459,10 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
         request,
         definition,
         scope,
-        selected_rows: Some(selected_rows.val),
+        selected_rows: Some({
+          count: selected_rows.val,
+          unpublished_start: started.val && saved.run_state_original is None,
+        }),
       },
       control_revision,
     ),

@@ -70,28 +70,9 @@ fn installed_local_adopted_run(
 pub fn client_installed_local_attach(
   lease : InstalledLocalSdkLease,
   wire : String,
-) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  let original = lease.original
-  guard lease.connection.is_open() else {
-    return Err(("RunStateAccessDenied", Adoption(Closed)))
-  }
-  let parsed = @json.parse(wire) catch {
-    _ => return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
-  }
-  guard installed_local_run_ref(parsed) is Some(run_ref) else {
-    return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
-  }
-  original
-  .with_installed_source_control_read(journal => {
-    installed_local_adopted_run(journal, run_ref).bind(result => {
-      let (_, _, _, revision) = result
-      run_ref.attach_reply(revision)
-    })
-  })
-  .map_err(issue => Adoption(issue))
-  .bind(value => value)
-  .map_err(issue => {
-    installed_run_read_public_issue(issue, "RunStateAccessDenied")
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    attach_installed_original(LocalStatus(lease), wire, None)
   })
 }
 
@@ -100,36 +81,53 @@ pub fn client_installed_local_attach(
 pub fn client_installed_configured_https_attach(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
-  current_account_wire : Bytes,
+  realization : String,
+  current_account : () -> Bytes?,
   wire : String,
-) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  guard original.configured_https_scope is Some(_) else {
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    attach_installed_original(
+      ConfiguredHttpsStatus(original, authenticated_principal, current_account),
+      wire,
+      Some(realization),
+    )
+  })
+}
+
+///|
+async fn attach_installed_original(
+  owner : InstalledPublicationStatusOwner,
+  wire : String,
+  realization : String?,
+) -> Result[String, (String, InstalledLocalRuntimeIssue)] noraise {
+  guard owner.current() else {
     return Err(("RunStateAccessDenied", Adoption(Closed)))
   }
   let parsed = @json.parse(wire) catch {
     _ => return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
-  guard installed_local_run_ref(parsed) is Some(run_ref) else {
+  guard installed_local_run_ref(parsed) is Some(reference) else {
     return Err(("RunStateAccessDenied", Adoption(InvalidInput)))
   }
-  original
-  .with_installed_source_control_read(journal => {
-    journal
-    .select_configured_https_saved_run_in_original_read(
-      authenticated_principal,
-      current_account_wire,
-      run_ref.namespace_id,
-      run_ref.scope,
-      run_ref.definition_cid,
-    )
-    .map_err(issue => Adoption(issue))
-    .bind(value => run_ref.attach_reply(value.2))
-  })
-  .map_err(issue => Adoption(issue))
-  .bind(value => value)
-  .map_err(issue => {
+  let revision = Ref(0L)
+  let select = () => {
+    owner.with_saved_run(reference, (_, _, selected, _) => Ok(selected), observe_revision=value => {
+      revision.val = value
+    })
+  }
+  let denied = issue => {
     installed_run_read_public_issue(issue, "RunStateAccessDenied")
-  })
+  }
+  let selected = match select() {
+    Ok(value) => value
+    Err(issue) => return Err(denied(issue))
+  }
+  match owner.complete_observed_model(selected, realization) {
+    Ok(true) => if select() is Err(issue) { return Err(denied(issue)) }
+    Ok(false) => ()
+    Err(issue) => return Err(denied(issue))
+  }
+  reference.attach_reply(revision.val).map_err(denied)
 }
 
 ///|

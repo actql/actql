@@ -41,7 +41,7 @@ fn InstalledPublicationStatusOwner::saved_status(
   reference : InstalledLocalRunRef,
   now : Double,
   reconcile_unobserved_start~ : Bool = false,
-  observe_selection~ : ((Int32?) -> Unit)? = None,
+  observe_selection~ : ((@installed_host.NativeClientOriginalRunSelection) -> Unit)? = None,
 ) -> Result[
   Result[
     @installed_host.NativeClientSavedRunState,
@@ -59,7 +59,7 @@ fn InstalledPublicationStatusOwner::saved_status(
       )
       .map_err(issue => Adoption(issue))
     if saved is Ok(Ok(_)) && observe_selection is Some(observe) {
-      observe(selected.selected_rows())
+      observe(selected)
     }
     saved
   })
@@ -74,6 +74,7 @@ fn[T] installed_local_with_saved_run(
     @installed_host.NativeLocalPolicyAuthority,
     @installed_host.NativeClientOriginalRunSelection,
     @client.ClientLocalRunInstallationData,
+    Int64,
   ) -> Result[T, InstalledLocalRuntimeIssue],
 ) -> Result[T, InstalledLocalRuntimeIssue] {
   let original = lease.original
@@ -81,7 +82,7 @@ fn[T] installed_local_with_saved_run(
   original
   .with_installed_source_control_read(journal => {
     installed_local_adopted_run(journal, reference).bind(result => {
-      let (policy, installation, selected, _) = result
+      let (policy, installation, selected, revision) = result
       let (principal, connection) = policy.subjects()
       let authority = match
         journal.admit_run_read_in_original_read(principal, connection) {
@@ -90,7 +91,7 @@ fn[T] installed_local_with_saved_run(
         Err(RunReadDenied) => return Err(Adoption(Journal(AuthorizationDenied)))
         Err(RunReadScope(issue)) => return Err(Adoption(issue))
       }
-      observe(journal, authority, selected, installation)
+      observe(journal, authority, selected, installation, revision)
     })
   })
   .map_err(issue => Adoption(issue))
@@ -124,6 +125,7 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
       InstalledLocalRuntimeIssue,
     ],
   ) -> Result[T, InstalledLocalRuntimeIssue],
+  observe_revision~ : (Int64) -> Unit = _ => (),
 ) -> Result[T, InstalledLocalRuntimeIssue] {
   match self {
     LocalStatus(lease) =>
@@ -132,7 +134,11 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
         authority,
         run,
         installation,
-      ) => observe(journal, authority, run, () => Ok(installation)))
+        revision,
+      ) => {
+        observe_revision(revision)
+        observe(journal, authority, run, () => Ok(installation))
+      })
     ConfiguredHttpsStatus(original, principal, account) => {
       guard original.runtime is Some(runtime) &&
         original.configured_https_scope is Some(_) &&
@@ -154,7 +160,8 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
         )
         .map_err(issue => Adoption(issue))
         .bind(selected => {
-          let (authority, run, _) = selected
+          let (authority, run, revision) = selected
+          observe_revision(revision)
           observe(journal, authority, run, () => {
             journal
             .bind_configured_https_read_policy_in_original_read(authority)
@@ -185,6 +192,7 @@ fn[T] InstalledPublicationStatusOwner::with_saved_run(
 pub fn client_installed_configured_https_status(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
+  realization : String,
   current_account : () -> Bytes?,
   wire : String,
   now : () -> Double,
@@ -204,6 +212,7 @@ pub fn client_installed_configured_https_status(
       ConfiguredHttpsStatus(original, authenticated_principal, current_account),
       reference,
       now,
+      realization=Some(realization),
     ).map_err(installed_run_status_public_issue)
   })
 }
@@ -215,19 +224,34 @@ async fn observe_installed_original_status(
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
   now : () -> Double,
+  realization~ : String? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
-  let selected_rows = Ref(None)
-  let observation = owner
+  let selected = Ref(None)
+  let read = () => {
+    owner
     .saved_status(
       reference,
       now(),
-      observe_selection=Some(rows => selected_rows.val = rows),
+      observe_selection=Some(run => selected.val = Some(run)),
     )
     .bind(saved => {
       @installed_host.native_saved_run_status_observation(saved).map_err(issue => {
         SavedState(issue)
       })
     })
+  }
+  let first = read()
+  let observation = if first is Ok(@installed_host.RetainedStatus(saved)) &&
+    !saved.cancellation_requested() &&
+    selected.val is Some(run) {
+    match owner.complete_observed_model(run, realization) {
+      Ok(true) => read()
+      Ok(false) => first
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    first
+  }
   let observed_owner = Ref(None)
   let status = match observation {
     Ok(@installed_host.ReadPublishedStatus(_)) =>
@@ -262,7 +286,7 @@ async fn observe_installed_original_status(
       original,
       reference,
       observation,
-      selected_rows.val,
+      selected.val.bind(run => run.selected_rows()),
     )
   }
   status
