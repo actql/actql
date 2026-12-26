@@ -23,6 +23,7 @@ pub struct ClientInferPlanGraph {
   // Same issuer-owned component arrays and completed writer facts. They are
   // never exposed as caller-mutable DATA or reconstructed from saved wire.
   priv keyed : ClientKeyedPlanComponent?
+  priv direct_occurrences : ClientDirectAcquisitionOccurrences?
   priv original_graph : ClientTaskPlanGraph
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
@@ -1122,6 +1123,12 @@ fn issue_client_infer_plan_graph_for_occurrence(
       result_producers: producers,
       serialization,
       keyed,
+      direct_occurrences: if keyed is Some(_) ||
+        @strategy.graph_captured_prefix(value.graph) > 0 {
+        select_client_direct_acquisition_occurrences(value, 1000000).to_option()
+      } else {
+        None
+      },
       original_graph,
       graph_nodes: nodes,
       graph_edges: edges,
@@ -1169,4 +1176,17 @@ pub fn client_model_recovery_execution_contract(
       @environment.model_execution_cid(original) => Ok(original)
     Some(_) => Err(ForeignExecution)
   }
+}
+
+///|
+/// Only the checked coordinates survive on the plan. The caller must
+/// still observe the live Source and its exact DAG input on every use.
+fn ClientInferPlanGraph::direct_sources(
+  self : Self,
+) -> ClientDirectAcquisitionOccurrences? {
+  guard self.direct_occurrences is Some(direct) &&
+    client_direct_acquisition_occurrences_match_program(direct, self.owner) else {
+    return None
+  }
+  Some(direct)
 }

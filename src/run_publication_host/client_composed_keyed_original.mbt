@@ -121,8 +121,7 @@ pub fn prepare_client_composed_keyed_producer_inputs(
     is Ok(_) &&
     sources.get(slot) is Some(source) &&
     @row_host.row_captured_inputs_source_original_at(captures, slot) is Some(_) &&
-    select_client_direct_acquisition_occurrences(plan.owner, 1000000)
-    is Ok(direct) &&
+    plan.direct_sources() is Some(direct) &&
     client_direct_acquisition_occurrence_at(direct, slot) is Some((_, _, task)) &&
     task != plan.task &&
     @strategy.graph_task_owner(plan.owner.graph, task) is Some(owner) &&
@@ -207,8 +206,7 @@ pub fn retain_client_composed_keyed_producer(
     is Ok(_) &&
     sources.get(slot) is Some(source) &&
     @row_host.row_captured_inputs_source_original_at(captures, slot) is Some(_) &&
-    select_client_direct_acquisition_occurrences(plan.owner, 1000000)
-    is Ok(direct) &&
+    plan.direct_sources() is Some(direct) &&
     client_direct_acquisition_occurrence_at(direct, slot) is Some((_, _, task)) &&
     task != plan.task &&
     @strategy.graph_task_owner(plan.owner.graph, task) is Some(owner) &&
@@ -469,7 +467,7 @@ pub fn borrow_client_original_composed_keyed_ledger(
       task,
       plan.source_ordinal,
     ) &&
-    select_client_direct_acquisition_occurrences(owner, 1000000) is Ok(direct) &&
+    plan.direct_sources() is Some(direct) &&
     sources.length() == client_direct_acquisition_occurrence_count(direct) else {
     return Err(ForeignRun)
   }
@@ -909,20 +907,22 @@ fn client_composed_keyed_retained_observation_sources_match(
       client_composed_keyed_original_model_scope(original).unwrap(),
       original.compiled,
       original.definition,
-      client_composed_keyed_original_model_plan(original).unwrap(),
+      original_plan,
       lookup.ledger,
       holding,
     ) else {
     return false
   }
-  for index, source in sources {
-    if !physical_equal(source, original.sources[index]) {
-      return false
+  if !physical_equal(sources, original.sources) {
+    for index, source in sources {
+      if !physical_equal(source, original.sources[index]) {
+        return false
+      }
     }
   }
   if !client_composed_keyed_host_source_inventory_match(
       host,
-      client_composed_keyed_original_model_plan(original).unwrap(),
+      original_plan,
       lookup.ledger,
       sources,
       original.host_sources,
@@ -938,7 +938,7 @@ fn client_composed_keyed_retained_observation_sources_match(
     client_composed_keyed_original_model_scope(original).unwrap(),
     original.compiled,
     original.definition,
-    client_composed_keyed_original_model_plan(original).unwrap(),
+    original_plan,
     lookup.ledger,
     holding,
   )
@@ -984,11 +984,7 @@ fn client_composed_keyed_lookup_has_source_producer(
     guard sources.get(slot) is Some(source) &&
       original.sources.get(slot) is Some(actual) &&
       physical_equal(source, actual) &&
-      select_client_direct_acquisition_occurrences(
-        client_composed_keyed_original_program(original),
-        1000000,
-      )
-      is Ok(direct) &&
+      original_plan.direct_sources() is Some(direct) &&
       client_direct_acquisition_occurrence_at(direct, slot)
       is Some((_, _, task)) else {
       return false
@@ -1609,8 +1605,7 @@ fn client_composed_keyed_host_source_inventory_match(
       plan.owner.graph,
     ) &&
     physical_equal(@strategy.captured_dag_ledger(run), ledger) &&
-    select_client_direct_acquisition_occurrences(plan.owner, 1000000)
-    is Ok(direct) &&
+    plan.direct_sources() is Some(direct) &&
     client_direct_acquisition_occurrence_count(direct) == sources.length() &&
     originals.length() == sources.length() else {
     return false

@@ -1026,6 +1026,16 @@ fn combined_source_unit_completed_fixture(
         }
         assert_eq(captures.length(), 2)
         assert_eq(input_slots.length(), 1)
+        assert_false(
+          client_composed_keyed_host_inputs_match(
+            run,
+            infers[0],
+            ledger,
+            captures,
+            [right.2, left.2],
+            input_slots,
+          ),
+        )
         assert_true(
           client_composed_keyed_host_inputs_match(
             run,
