@@ -134,6 +134,19 @@ fn NativeClientRunJournal::confirmed_save_cancellation(
   namespace_id : String,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  self.saved_cancellation_original(run, namespace_id, reads).map(_ => ())
+}
+
+///|
+fn NativeClientRunJournal::saved_cancellation_original(
+  self : Self,
+  run : NativeClientRunRecord,
+  namespace_id : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[
+  @host.ClientCancellationJournalEncoding,
+  NativeClientRunJournalIssue,
+] {
   guard run.cancellation_head is Some(head) else { return Err(CustodyLost) }
   @host.observe_client_accepted_cancellation_head(
     head,
@@ -148,7 +161,7 @@ fn NativeClientRunJournal::confirmed_save_cancellation(
       }
     },
     NativeClientRunJournalIssue::CustodyLost,
-  ).map(_ => ())
+  )
 }
 
 ///|

@@ -141,7 +141,30 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
         run.revision >= waiting.revision else {
         return Err(CustodyLost)
       }
+      let waiting_checkpoint = run.checkpoint.filter(checkpoint => {
+        checkpoint.artifact.checkpoint.kind == waiting.kind &&
+        checkpoint.artifact.checkpoint_cid == waiting.checkpoint_cid &&
+        checkpoint.state.wire == waiting.state_wire &&
+        checkpoint.state.status == @publication.WaitingCheckpoint &&
+        checkpoint.resolution_cid is None &&
+        checkpoint.resume_intent is None
+      })
       if run.revision > waiting.revision {
+        if waiting.kind == @checkpoint.ModelInvocation &&
+          waiting_checkpoint is Some(checkpoint) &&
+          run.cancellation_head is Some(head) &&
+          head.observed_revision == run.revision &&
+          run.revision - 1L == waiting.revision {
+          return self.retain_returned_waiting_model_cancellation(
+            submitted,
+            run,
+            checkpoint,
+            waiting.revision,
+            current,
+            operations,
+            returned_source_credentials,
+          )
+        }
         // An intervening Write supersedes the waiting observation. The
         // physically returned grants still belong to this same Run.
         return self.retire_returned_source_credentials_in_write(
@@ -149,12 +172,7 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
         )
       }
       guard !run.cancellation_requested() &&
-        run.checkpoint is Some(checkpoint) &&
-        checkpoint.artifact.checkpoint.kind == waiting.kind &&
-        checkpoint.artifact.checkpoint_cid == waiting.checkpoint_cid &&
-        checkpoint.state.wire == waiting.state_wire &&
-        checkpoint.resolution_cid is None &&
-        checkpoint.resume_intent is None else {
+        waiting_checkpoint is Some(checkpoint) else {
         return Err(CustodyLost)
       }
       if submitted.restored_state_original
@@ -181,6 +199,66 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
     },
     reads~,
   )
+}
+
+///|
+/// A cancellation may win the Write while the waiting Model's producer is
+/// returning. Consume that same accepted intent with the returned producer
+/// in one Write, leaving a confirmed terminal observation for a cold reader.
+fn NativeClientRunJournal::retain_returned_waiting_model_cancellation(
+  self : Self,
+  submitted : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  checkpoint : NativeClientCheckpointRecord,
+  waiting_revision : Int64,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess,
+  returned_source_credentials : Array[
+    @credential_resource.NativeReturnedSourceReadGrant,
+  ],
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard @publication.run_definition_namespace(run.definition)
+    is Some(namespace_id) &&
+    @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+    is Some(at) else {
+    return Err(CustodyLost)
+  }
+  self
+  .saved_cancellation_original(run, namespace_id, operations.reads)
+  .bind(cancellation => {
+    guard cancellation.expected_revision.to_int64() == waiting_revision else {
+      return Err(CustodyLost)
+    }
+    match
+      @host.client_cancel_paused_checkpoint_record(
+        checkpoint,
+        () => @host.client_cancellation_intent_cid(cancellation.identity),
+        () => at,
+        () => true,
+      ) {
+      Ok(Some(exited)) =>
+        self
+        .retain_checkpoint_producer_stop_locked(
+          submitted, run, checkpoint, at, current, operations,
+        )
+        .bind(_ => {
+          self.save_observed_run(
+            { ..run, checkpoint: Some(exited), }, run, operations,
+          )
+        })
+        .bind(_ => {
+          self.retire_returned_source_credentials_in_write(
+            returned_source_credentials, operations,
+          )
+        })
+      Ok(None) =>
+        self.retire_returned_source_credentials_in_write(
+          returned_source_credentials, operations,
+        )
+      Err(CapacityExceeded) => Err(CapacityExceeded)
+      Err(Encoding) => Err(Encoding)
+    }
+  })
 }
 
 ///|

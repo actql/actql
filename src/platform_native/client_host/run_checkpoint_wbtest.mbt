@@ -220,6 +220,176 @@ test "Effect Checkpoint keeps its revision when physical stop is confirmed and r
 }
 
 ///|
+test "waiting Model cancellation settles when its original producer returns after acceptance" {
+  let name = "waiting-model-cancellation-before-producer-return"
+  let (database, journal, request, _, _, original, reference) = run_observation_reuse_fixture(
+    name,
+  )
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let operations = standalone_journal_access(database)
+  journal
+  .bind_publication(request, "waiting-model-store", () => true, operations)
+  .unwrap()
+  let start = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
+  let template = checkpoint_test_artifact(original.definition).checkpoint
+  let model = @checkpoint.seal_checkpoint(
+    {
+      ..template,
+      checkpoint_id: "waiting-model-checkpoint",
+      phase: Preflight,
+      kind: ModelInvocation,
+      requirements: [InvocationScopeApproved],
+      reason_code: "delegated_decision_deferred",
+    },
+    native_checkpoint_limits(),
+  ).unwrap()
+  let persisted = checkpoint_test_persist(database, model)
+  let started = journal.retained(request).unwrap().unwrap()
+  let at = "2026-10-10T00:00:30.000Z"
+  let results = ["answer"]
+  let state = @checkpoint.issue_waiting_run_state(
+    persisted,
+    at,
+    results,
+    native_checkpoint_limits(),
+  ).unwrap()
+  let paused : NativeClientCheckpointRecord = {
+    artifact: model,
+    state: @checkpoint.admit_run_state_wire(state, native_checkpoint_limits()).unwrap(),
+    declared_results: results,
+    unknown_effects: [],
+    updated_at: at,
+    binding: {
+      authorization_context_cid: "sha256:" + "a".repeat(64),
+      environment_binding_cid: "sha256:" + "b".repeat(64),
+    },
+    resolution_cid: None,
+    verified_wire: None,
+    resume_intent_id: None,
+    resume_intent: None,
+    source_read_entered_generation: None,
+    settlement_only: false,
+    effect_ledger: [],
+    effect_authorization: Some({
+      authorities: [{ key_id: "model-key", reviewer_id: "model-reviewer", }],
+      decision_subject_cid: "sha256:" + "c".repeat(64),
+      requested_claims: [@checkpoint.InvocationScopeApproved],
+      configuration_cid: Some("sha256:" + "d".repeat(64)),
+    }),
+  }
+  let (_, pending) = @host.client_waiting_checkpoint_indexes(
+    request,
+    original.definition,
+    model,
+    started.revision + 1L,
+    at,
+  ).unwrap()
+  // The Model waiting writer stores the Run and both indexes without an
+  // Effect custody row. Leave the physical producer open until cancellation.
+  let waiting = journal
+    .transaction_with_reads(
+      () => {
+        insert_client_journal_value(
+          database,
+          pending.target.namespace_name,
+          pending.target.key,
+          pending.body,
+          operations,
+        ).unwrap()
+        |> ignore
+        journal.save_observed_run(
+          { ..started, checkpoint: Some(paused), },
+          started,
+          operations,
+        )
+      },
+      reads=Some(operations.reads),
+    )
+    .unwrap()
+  let returned = {
+    ..waiting_effect_test_producer(start, waiting),
+    kind: @checkpoint.ModelInvocation,
+  }
+  let cancellation = journal
+    .cancel_operation(
+      request,
+      @publication.run_definition_namespace(waiting.definition).unwrap(),
+      "waiting-model-cancellation",
+      waiting.revision.to_int(),
+      () => true,
+      {
+        binding: waiting.publication_binding,
+        reference: Some(reference),
+        observe: (_, _) => Ok(false),
+      },
+    )
+    .unwrap()
+  assert_eq(cancellation.action, @host.AcceptCancellation)
+  let (submitted, accepted) = journal
+    .retained_submission_with_run(reference)
+    .unwrap()
+    .unwrap()
+  let accepted = accepted.unwrap()
+  assert_eq(accepted.revision, waiting.revision + 1L)
+  let active = restore_native_saved_run_state(submitted, accepted).unwrap().0.unwrap()
+  assert_true(active.wire().contains("\"status\":\"waiting_checkpoint\""))
+  assert_true(active.wire().contains("\"physical_stop\":\"unknown\""))
+  journal
+  .retain_waiting_checkpoint_stop(
+    reference,
+    { ..returned, checkpoint_cid: "sha256:" + "f".repeat(64), },
+    () => true,
+    operations,
+    [],
+  )
+  .unwrap()
+  assert_eq(
+    journal.retained(request).unwrap().unwrap().revision,
+    accepted.revision,
+  )
+  for attempt in 0..<2 {
+    match
+      journal.retain_waiting_checkpoint_stop(
+        reference,
+        returned,
+        () => true,
+        operations,
+        [],
+      ) {
+      Ok(_) => ()
+      Err(issue) =>
+        fail(
+          "producer stop attempt \{attempt}: " +
+          selected_policy_journal_issue(issue),
+        )
+    }
+  }
+  database.close_checked().unwrap()
+  let reopened = epoch_test_database(name)
+  let cold = open_native_client_run_journal(reopened, 8).unwrap()
+  let (submitted, run) = cold
+    .retained_submission_with_run(reference)
+    .unwrap()
+    .unwrap()
+  let run = run.unwrap()
+  let stopped = restore_native_saved_run_state(submitted, run).unwrap().0.unwrap()
+  assert_true(
+    reopened.read(pending.target.namespace_name, pending.target.key)
+    is Err(@sqlite.NotFound),
+  )
+  assert_eq(run.revision, accepted.revision + 1L)
+  assert_eq(stopped.control_revision(), run.revision)
+  assert_true(stopped.cancellation_requested)
+  assert_true(stopped.wire().contains("\"status\":\"cancelled\""))
+  assert_true(stopped.wire().contains("\"physical_stop\":\"confirmed\""))
+  assert_true(stopped.wire().contains("\"result_available\":false"))
+  reopened.close_checked().unwrap()
+}
+
+///|
 #cfg(target="native")
 test "Native unanswered Effect Checkpoint restores a cancelled state only with its original cancellation" {
   let database = epoch_test_database("unanswered-effect-cancellation")

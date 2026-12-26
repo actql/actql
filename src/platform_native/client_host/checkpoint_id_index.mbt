@@ -18,10 +18,10 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
   let next = after.checkpoint.map(value => value.artifact)
   if before.checkpoint is Some(waiting) &&
     waiting.state.status == @publication.WaitingCheckpoint &&
-    !before.cancellation_requested() &&
     (
       (
         waiting.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        !before.cancellation_requested() &&
         (
           previous != next ||
           after.cancellation_requested() ||
