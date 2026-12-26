@@ -23,7 +23,10 @@ extern "js" fn evaluation_method(
   #| (value,key) => { const method = Object.getOwnPropertyDescriptor(value,key).value; return input => Reflect.apply(method,value,[input]); }
 
 ///|
-fn installed_evaluation(value : InstalledLocalOptions, is_proxy : (InstalledLocalOptions) -> Bool) -> InstalledEvaluation? {
+fn installed_evaluation(
+  value : InstalledLocalOptions,
+  is_proxy : (InstalledLocalOptions) -> Bool,
+) -> InstalledEvaluation? {
   guard installed_local_option_is_record(value) else { return None }
   let keys = installed_local_option_keys(value)
   for key in keys {
