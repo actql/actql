@@ -112,6 +112,29 @@ pub fn model_call_recovery_inventory(
   reservation : (Int64, Int64)?,
   observe_slot : (Int32) -> Result[(Bool?, Int64), ModelCallEntryJournalIssue],
 ) -> Result[ModelCallRecoveryInventory, ModelCallEntryJournalIssue] {
+  inspect_model_call_recovery(count, reservation, observe_slot).bind(value => {
+    match value {
+      VerifiedInventory(inventory) => Ok(inventory)
+      UnresolvedSurplus => Err(ForeignOriginal)
+    }
+  })
+}
+
+///|
+pub(all) enum ModelCallRecoveryInspection[T] {
+  VerifiedInventory(T)
+  UnresolvedSurplus
+}
+
+///|
+pub fn inspect_model_call_recovery(
+  count : Int32,
+  reservation : (Int64, Int64)?,
+  observe_slot : (Int32) -> Result[(Bool?, Int64), ModelCallEntryJournalIssue],
+) -> Result[
+  ModelCallRecoveryInspection[ModelCallRecoveryInventory],
+  ModelCallEntryJournalIssue,
+] {
   let (reserved_bytes, reserved_rows) = match reservation {
     None => (0L, 0L)
     Some((bytes, rows)) if bytes > 0L && rows > 0L => (bytes, rows)
@@ -140,10 +163,23 @@ pub fn model_call_recovery_inventory(
       Err(issue) => return Err(issue)
     }
   }
+  // A complete point scan can account for every byte and still have
+  // surplus reserved rows alongside an unanswered Entry. No inventory
+  // (and therefore no send mask) may be issued for this scope.
+  if unresolved && remaining_bytes == 0L && observed < reserved_rows {
+    return Ok(UnresolvedSurplus)
+  }
   if observed != reserved_rows || remaining_bytes != 0L {
     return Err(ForeignOriginal)
   }
-  Ok({ slots: count, entered_slots, unresolved, observed_rows: observed, })
+  Ok(
+    VerifiedInventory({
+      slots: count,
+      entered_slots,
+      unresolved,
+      observed_rows: observed,
+    }),
+  )
 }
 
 ///|

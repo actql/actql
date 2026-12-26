@@ -227,3 +227,20 @@ test "Model recovery refuses missing Entry and does not treat a gap as a fresh s
   assert_true(skipped is Err(ForeignOriginal))
   assert_eq(observed_slots, [0, 1])
 }
+
+///|
+test "only a byte-exact overcount with an unanswered Entry identifies unresolved custody" {
+  let inspect = (bytes, rows, settled) => {
+    inspect_model_call_recovery(3, Some((bytes, rows)), slot => {
+      match slot {
+        0 => Ok((Some(true), 12L))
+        1 => Ok((Some(settled), 7L))
+        _ => Ok((None, 0L))
+      }
+    })
+  }
+  assert_true(inspect(19L, 4L, false) is Ok(UnresolvedSurplus))
+  assert_true(inspect(19L, 5L, true) is Err(ForeignOriginal))
+  assert_true(inspect(20L, 4L, false) is Err(ForeignOriginal))
+  assert_true(inspect(19L, 2L, false) is Err(ForeignOriginal))
+}

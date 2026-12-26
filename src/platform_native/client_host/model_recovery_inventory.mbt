@@ -51,6 +51,28 @@ fn read_native_model_recovery_inventory(
   maximum : Int64,
   fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[NativeModelRecoveryInventory, NativeClientRunJournalIssue] {
+  inspect_native_model_recovery_inventory(
+    scope, authority_cid, queries, operations, maximum, fund,
+  ).bind(result => {
+    match result {
+      VerifiedInventory(inventory) => Ok(inventory)
+      UnresolvedSurplus => Err(CustodyLost)
+    }
+  })
+}
+
+///|
+fn inspect_native_model_recovery_inventory(
+  scope : @publication.BoundModelInvocationScope,
+  authority_cid : String?,
+  queries : NativeLocalJournalReadQueries,
+  operations : NativeClientJournalOperationAccess,
+  maximum : Int64,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  @model.ModelCallRecoveryInspection[NativeModelRecoveryInventory],
+  NativeClientRunJournalIssue,
+] {
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let count = @publication.model_invocation_scope_slot_count(scope)
   guard authority_cid.map(@publication.valid_contract_cid).unwrap_or(true) &&
@@ -84,7 +106,7 @@ fn read_native_model_recovery_inventory(
     Untouched,
   )
   let mut failure = None
-  let result = @model.model_call_recovery_inventory(count, quota, slot => {
+  let result = @model.inspect_model_call_recovery(count, quota, slot => {
     let observed = read_native_model_scope_recovery_slot(
       scope,
       slot,
@@ -110,7 +132,9 @@ fn read_native_model_recovery_inventory(
     }
   })
   match result {
-    Ok(inventory) => Ok({ inventory, slots, })
+    Ok(VerifiedInventory(inventory)) =>
+      Ok(VerifiedInventory({ inventory, slots, }))
+    Ok(UnresolvedSurplus) => Ok(UnresolvedSurplus)
     Err(_) => Err(failure.unwrap_or(CustodyLost))
   }
 }

@@ -12,7 +12,7 @@ struct NativeSettledModelCompletion {
 
 ///|
 priv enum NativeInitialModelRecovery {
-  WithoutCapturedInput(NativeClientRunRecord)
+  ReconciliationRequired(NativeClientRunRecord)
   WithCapturedInput(
     @host.ClientModelResumePreparationOriginal,
     NativeSettledModelCompletion,
@@ -333,7 +333,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 () => self.has_saved_initial_model_materials(snapshot),
               ).map(found => {
                 if found && current() {
-                  Some(WithoutCapturedInput(run))
+                  Some(ReconciliationRequired(run))
                 } else {
                   None
                 }
@@ -390,14 +390,22 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               )
             })
           input.bind(input => {
-            read_native_model_recovery_inventory(
+            inspect_native_model_recovery_inventory(
               input.scope,
               None,
               queries,
               operations,
               self.max_snapshot_bytes,
               fund,
-            ).bind(inventory => {
+            ).bind(inspection => {
+              guard inspection is VerifiedInventory(inventory) else {
+                if settled_only || !current() {
+                  return Err(CustodyLost)
+                }
+                return host.journal
+                  .recheck_model_run_cut(identity, reads)
+                  .map(_ => Some(ReconciliationRequired(run)))
+              }
               // Observing a possible send cannot turn it into a recovery
               // decision. Explicit replay owns the unsettled transition.
               if settled_only && !inventory.is_complete() {
@@ -638,7 +646,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
   .read_settled_model_completion(admitted, reference, request, settled_only~)
   .map_err(cause => issue(ResumeJournal(cause)))
   .bind(original => {
-    if original is Some(WithoutCapturedInput(run)) {
+    if original is Some(ReconciliationRequired(run)) {
       return mark_unsettled(run.definition, run.request, run.revision)
     }
     guard original is Some(WithCapturedInput(saved, settled)) else {

@@ -155,6 +155,8 @@ pub fn grow_original_model_publication_capacity(OriginalModelPublicationCapacity
 
 pub fn guard_model_request_preflight_current(ModelRequestPreflight, () -> Bool) -> ModelRequestPreflight
 
+pub fn inspect_model_call_recovery(Int32, (Int64, Int64)?, (Int32) -> Result[(Bool?, Int64), ModelCallEntryJournalIssue]) -> Result[ModelCallRecoveryInspection[ModelCallRecoveryInventory], ModelCallEntryJournalIssue]
+
 pub fn install_async_model_provider(String) -> Result[ModelProvider, ModelExecutionIssue]
 
 pub fn install_model_provider(String, (ModelRequest) -> Result[ModelResponse, ModelProviderFailure]) -> Result[ModelProvider, ModelExecutionIssue]
@@ -717,6 +719,11 @@ pub(all) enum ModelCallEntryWireShape {
   OriginalModelCallEntry
   DependentModelCallEntry
   IdentityModelCallEntry
+}
+
+pub(all) enum ModelCallRecoveryInspection[T] {
+  VerifiedInventory(T)
+  UnresolvedSurplus
 }
 
 pub struct ModelCallRecoveryInventory {
