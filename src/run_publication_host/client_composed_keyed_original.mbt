@@ -1045,6 +1045,21 @@ pub fn client_composed_keyed_lookup_source_read_matches(
     original.sources.get(slot) is Some(source) else {
     return false
   }
+  if original.host is Some(host) && original.completed is Some(_) {
+    // The installed DAG already lent the checked Result to the keyed prefix.
+    // Use that same pending input instead of its earlier Source capture.
+    return @execution.producer_read_input_index(read) == slot &&
+      original.inputs.any(input => {
+        @execution.producer_read_same_binding(read, input.2) &&
+        @strategy.captured_effect_keyed_prefix_input_matches(
+          host,
+          original_plan.task,
+          input.0,
+          input.1,
+          read,
+        )
+      })
+  }
   let matched = match
     client_composed_keyed_indexed_producer(original.producers, slot) {
     None => @query.captured_source_matches_segment_input(source, read)
@@ -1085,6 +1100,7 @@ pub fn client_composed_keyed_lookup_source_supplied_read_matches(
     client_composed_keyed_original_model_plan(original) is Some(original_plan) &&
     client_infer_occurrence_matches_plan(occurrence, original_plan) &&
     original.sources.get(slot) is Some(source) &&
+    !(original.host is Some(_) && original.completed is Some(_)) &&
     client_composed_keyed_indexed_producer(original.producers, slot) is None &&
     @query.captured_source_original_input_read(source) is Some(expected) &&
     @execution.supplied_relation_read_same_binding(read, expected) &&
