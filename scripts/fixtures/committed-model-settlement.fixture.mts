@@ -37,10 +37,12 @@ export function readCommittedModelRunState(path: string, runDefinitionCid: strin
 export function stopAfterCommittedModelSettlement({
   execute = DatabaseSync.prototype.exec,
   accepts = () => true,
+  slot,
   stop,
 }: Readonly<{
   execute?: DatabaseSync['exec'];
   accepts?(): boolean;
+  slot?: number;
   stop(boundary: string, detail: {attemptCid: string; slot: number; runDefinitionCid: string}, runId: string): void;
 }>) {
   const seenAttempts = new Set<unknown>();
@@ -49,7 +51,8 @@ export function stopAfterCommittedModelSettlement({
       this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined
       ? this.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_model_call_settlements'").all()
       : [];
-    const settlement = settlements.find(row => !seenAttempts.has(row.record_key));
+    const settlement = settlements.find(row => !seenAttempts.has(row.record_key) &&
+      (slot === undefined || JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).slot === slot));
     const outcome = execute.call(this, sql);
     for (const row of settlements) seenAttempts.add(row.record_key);
     if (settlement && accepts()) {

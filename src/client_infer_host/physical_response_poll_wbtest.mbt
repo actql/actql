@@ -417,6 +417,7 @@ test "original async call polls without work and retains nullable response until
 
 ///|
 test "the stopped unsent Entry excludes only its absent Model outcome" {
+  let mut previous = None
   for sent in [false, true] {
     let entry : Ref[@model.ModelCallEntry?] = Ref(None)
     let calls = Ref(0)
@@ -456,6 +457,10 @@ test "the stopped unsent Entry excludes only its absent Model outcome" {
     assert_true(execution_stopped(active))
     assert_true(unknown_calls(active))
     assert_eq(stopped_calls_resolved_except_unsent(active, original), !sent)
+    if previous is Some(other) {
+      assert_false(stopped_calls_resolved_except_unsent(other, original))
+    }
+    previous = Some(active)
     assert_eq(calls.val, 1)
   }
 }

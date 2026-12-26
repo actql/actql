@@ -41,6 +41,7 @@ type FixtureArguments = {
   expectCaptureReleased?: boolean;
   countSourceRestoreReads?: boolean;
   renewDuringSourceRestore?: boolean;
+  cancelAfterSaved?: 1 | 2;
   finishWaitingModel?: 'cancel' | 'expire';
   signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
@@ -678,6 +679,7 @@ async function openAdoptedModelProvider() {
   const retainedEndpoint = existsSync(endpointFile) ? read<string>('adopted-model-endpoint.json') : undefined;
   const reply = stopPeer === undefined ? modelProviderReply : async (text: string) => {
     const reply = modelProviderReply(text);
+    if (queuedCancel && calls().length < (options.cancelAfterSaved ?? 1)) return reply;
     stopPeer.entered.resolve(performance.now());
     await stopPeer.release.promise;
     return reply;
@@ -1347,9 +1349,10 @@ const execute = async () => { try {
         const active = await run!.status({signal});
         assert.equal(active.status, 'resuming');
         assert.ok(active.control);
-        stopAfterCommittedModelSettlement({execute: originalSqliteExec, stop(_boundary, detail, runId) {
+        const slot = (options.cancelAfterSaved ?? 1) - 1;
+        stopAfterCommittedModelSettlement({execute: originalSqliteExec, slot, stop(_boundary, detail, runId) {
           assert.equal(runId, active.run_id);
-          assert.equal(detail.slot, 0);
+          assert.equal(detail.slot, slot);
           queuedCancel.release.resolve();
         }});
         const cancelling = run!.cancel({expectedRevision: active.control.revision, signal});

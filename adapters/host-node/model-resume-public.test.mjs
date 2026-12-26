@@ -959,23 +959,30 @@ test('public Model https: a synchronous provider exception closes once and expos
     });
   }
 
-  test(`public Model ${transport}: cancellation after one saved response retains it and prevents later sends`, async t => {
-    const f = await fixture(t, {transport, count: 3, permitCancellation: true});
-    const waiting = f.phase('wait');
-    const cancelled = f.phase('approve-cancel-saved');
-    assertSameRun(waiting, cancelled);
-    assert.equal(cancelled.cancellation?.kind, 'accepted');
-    assert.equal(cancelled.status, 'cancelled');
-    assert.equal(cancelled.control.physical_stop, 'confirmed');
-    assertSends(f, ['alpha']);
-    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
-    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
-    const cold = f.phase('resume', {attachOriginal: true});
-    assertSameRun(waiting, cold);
-    assert.equal(cold.status, 'cancelled');
-    assert.equal(cold.control.physical_stop, 'confirmed');
-    assertSends(f, ['alpha']);
-  });
+  for (const [count, label] of [[1, 'one saved response'], [2, 'two saved responses']]) {
+    test(`public Model ${transport}: cancellation after ${label} retains ${count === 1 ? 'it' : 'both'} and prevents later sends`, async t => {
+      const f = await fixture(t, {transport, count: 3, permitCancellation: true, cancelAfterSaved: count});
+      const waiting = f.phase('wait');
+      const cancelled = f.phase('approve-cancel-saved');
+      assertSameRun(waiting, cancelled);
+      assert.equal(cancelled.cancellation?.kind, 'accepted');
+      assert.equal(cancelled.status, 'cancelled');
+      assert.equal(cancelled.control.physical_stop, 'confirmed');
+      const sent = ['alpha', 'bravo'].slice(0, count);
+      assertSends(f, sent);
+      const states = Array.from({length: 3}, (_, i) => i < count ? 'SavedSuccess' : 'Unsent');
+      assert.deepEqual(combinedModelCalls(f, 3), states);
+      const captures = sent.map((_, i) => combinedModelEvidence(f, i, 'model_slot_capture'));
+      for (const capture of captures) assert.equal(capture.outcome, 'ok');
+      const cold = f.phase('resume', {attachOriginal: true});
+      assertSameRun(waiting, cold);
+      assert.equal(cold.status, 'cancelled');
+      assert.equal(cold.control.physical_stop, 'confirmed');
+      assert.deepEqual(combinedModelCalls(f, 3), states);
+      assert.deepEqual(sent.map((_, i) => combinedModelEvidence(f, i, 'model_slot_capture')), captures);
+      assertSends(f, sent);
+    });
+  }
 
   test(`public Model ${transport}: expired Checkpoint cannot cause a provider send after restart`, async t => {
     const f = await fixture(t, {transport, checkpointTtlMs: 1000});

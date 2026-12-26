@@ -213,7 +213,7 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
     (_, run, _) => {
       if run.effect_material_originals is None &&
         (match resumed {
-          Some(claim) => claim.matches_run(run)
+          Some(claim) => claim.owns_recorded_model_response(run, at)
           None => run.checkpoint is None
         }) {
         Ok(false)
@@ -230,6 +230,63 @@ fn NativeLocalJournalCapture::retain_acknowledged_model_cancellation(
 pub enum NativeAcknowledgedModelCancellation {
   ObservedModelCancellation(NativeClientSavedRunState)
   DeferredFileModelCancellation
+}
+
+///|
+/// A stopped attempt is not necessarily a saved response. Check each
+/// original Call's settlement ACK and transport return. Only the last
+/// attempt can instead be a refusal before HTTP entry, recorded by the
+/// same cooperative port when cancellation fenced its start.
+fn NativeClientMockModelWork::acknowledged_http_stop(
+  self : Self,
+  active : @infer.Execution,
+) -> Bool {
+  guard @infer.execution_stopped(active) &&
+    self.entry_recorded &&
+    @infer.stopped_attempt_count(active) is Some(count) &&
+    self.provider_role is PortableHttp(http) &&
+    self.prepared is Some(prepared) &&
+    self.scope is Some(scope) &&
+    self.acknowledged_http_call is Some(last) &&
+    self.entry is Some(entry) &&
+    last.entry is Some(original) &&
+    physical_equal(original, entry) &&
+    entry.slot == count - 1 &&
+    count <= http.cooperative_calls.length() &&
+    self.restored_model_entries < count else {
+    return false
+  }
+  if self.restored_model_entries > 0 {
+    guard self.resumption is Some(resumed) &&
+      resumed.inventory() is Some(saved) &&
+      !saved.inventory.unresolved &&
+      saved.inventory.entered_slots == self.restored_model_entries &&
+      resumed.input() is Some(input) &&
+      @publication.model_invocation_scope_cid(input.scope) ==
+      @publication.model_invocation_scope_cid(scope) else {
+      return false
+    }
+  }
+  for slot in self.restored_model_entries..<count {
+    guard http.cooperative_calls[slot] is Some(call) &&
+      call.io is Stopped &&
+      !call.interrupted_response &&
+      call.entry is Some(issued) &&
+      issued.slot == slot &&
+      physical_equal(issued.prepared, prepared) &&
+      call.call is Some(physical) else {
+      return false
+    }
+    if slot == count - 1 {
+      guard physical_equal(call, last) else { return false }
+      if call.outcome is Some(@model.PhysicalRejected(@model.Cancelled, _)) {
+        return !physical.settlement_acknowledged &&
+          @infer.stopped_calls_resolved_except_unsent(active, entry)
+      }
+    }
+    guard physical.settlement_acknowledged else { return false }
+  }
+  !@infer.unknown_calls(active)
 }
 
 ///|
@@ -259,11 +316,7 @@ pub fn[Issue] NativeOriginalModelCancellation::finish_acknowledged_http_cancella
     @infer.advance_cancelled(active, NATIVE_MODEL_TURN_STEPS) is Err(issue) {
     return Err(model_issue(Model(issue)))
   }
-  guard @infer.execution_stopped(active) &&
-    !@infer.unknown_calls(active) &&
-    @infer.stopped_attempt_count(active) == Some(1) else {
-    return Ok(None)
-  }
+  guard work.acknowledged_http_stop(active) else { return Ok(None) }
   if file is Some(file) {
     guard file.model_terminal is None else { return Ok(None) }
     file.model_terminal = Some(
@@ -314,9 +367,7 @@ fn NativeClientMockModelWork::retain_scheduled_http_terminal(
     call.outcome is Some(@model.PhysicalRejected(@model.Cancelled, _)) &&
     call.io is Stopped &&
     self.active is Some(active) &&
-    @infer.execution_stopped(active) &&
-    !@infer.unknown_calls(active) &&
-    @infer.stopped_attempt_count(active) == Some(1) {
+    self.acknowledged_http_stop(active) {
     self.with_scheduled_model_original_read(
       operation,
       () => {
