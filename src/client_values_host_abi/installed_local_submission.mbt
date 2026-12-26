@@ -2325,7 +2325,7 @@ async fn run_installed_local_submission(
           is Debug &&
           !policy.allows_initial_debug_control(journal) {
           return record_preparation_refusal(
-            @host.client_debug_pause_denied_problem,
+            ("ClientConnectionDenied", "operation_failed"),
             None,
           )
         }

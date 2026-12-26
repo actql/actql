@@ -823,8 +823,6 @@ pub fn client_control_receipt_construction_bytes(Int32, Int32, Int32, Bool) -> I
 
 pub fn client_debug_graph_quotation_control_bytes() -> Int64
 
-pub let client_debug_pause_denied_problem : (String, String)
-
 pub fn client_default_operator_host_fields(@decode_core.Cursor) -> Result[@decode_core.ObjectView, @decode_core.Issue]
 
 pub fn client_delivery_attempt_lookup_wire(@run_publication.PublicationContract, @run_publication.PublicationContract?, @run_publication.PublicationContract?) -> String?
@@ -2373,7 +2371,7 @@ pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCan
 
 pub fn client_saved_owner_observations(@json.Json, @json.Json, Int64, ArrayView[@effect_application.EffectLedgerEntry], Double, ClientSavedOwnerCursorKey?) -> Result[String, String]
 
-pub fn client_saved_preparation_refusal_phase(Int64, ClientSubmittedIntent, (String, String)?) -> String
+pub fn client_saved_preparation_refusal_phase(Int64) -> String
 
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 

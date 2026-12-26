@@ -786,6 +786,7 @@ const debugAccountInstallations = [
   ['HTTPS reopened with inline Account retains public Debug park, resume, and receipt lookup', 'https-reopened'],
   ['HTTPS inline Account retains public Debug park, resume, and receipt lookup', 'https-inline'],
   ['HTTPS inline Account without Debug permission refuses a Debug start', 'https-denied'],
+  ['Local file Account without Debug permission refuses a Debug start', 'local-denied'],
 ] as const;
 for (const [name, installation] of debugAccountInstallations) {
   test(name, {timeout: 30000}, async t => {
@@ -793,7 +794,8 @@ for (const [name, installation] of debugAccountInstallations) {
     t.after(() => rm(root, {recursive: true, force: true}));
     const directory = join(root, 'state');
     const principal = 'operator';
-    const accountConfig = await adoptDebugHost(directory, installation !== 'local-file', installation !== 'https-denied');
+    const local = installation === 'local-file' || installation === 'local-denied';
+    const accountConfig = await adoptDebugHost(directory, !local, installation !== 'https-denied' && installation !== 'local-denied');
     const accountConfiguration = await readFile(accountConfig);
     const fileAccount = () => readFileSync(accountConfig);
     const inlineAccount = () => accountConfiguration;
@@ -877,13 +879,45 @@ for (const [name, installation] of debugAccountInstallations) {
       assert.deepEqual(await run.lookupControlOperation(receipt.receipt.operation_ref), receipt);
     }
 
+    async function assertDenied(client: Client) {
+      const ordinary = await client.start(debugProgram);
+      assert.equal((await ordinary.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+      assert.deepEqual(await ordinary.result('main').all(), [{n: 2}]);
+      const plan = await client.plan(debugProgram);
+      assert.equal(plan.version, 'actql-plan-view/0.1');
+      assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
+      const submissionRef = client.newSubmission({nonce: 'debug-pause-denied'});
+      const denied = (attemptId: string) => client.start(debugProgram,
+        {executionProfile: 'debug', submissionRef, attemptId}).then(() => assert.fail('unexpected Run'), error => {
+        assert(error instanceof Error && 'code' in error);
+        assert.equal(error.code, 'SubmissionNotAccepted');
+        const outcome = getSubmissionOutcome(error);
+        assert.equal(outcome?.kind, 'not_accepted');
+        assert.equal(outcome.problem.code, 'ClientConnectionDenied');
+        assert.equal(outcome.problem.classification, 'operation_failed');
+        assert.equal(Object.hasOwn(outcome, 'admission'), false);
+        assert.deepEqual(outcome.submissionRef, submissionRef);
+        return outcome;
+      });
+      const refused = await denied('first');
+      assert.deepEqual(await client.lookupSubmission(submissionRef), refused);
+      assert.deepEqual(await denied('second'), refused);
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+      try {
+        const runs = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+        assert.equal(runs.length, 1);
+        assert(Buffer.from(runs[0].body as Uint8Array).includes(ordinary.ref.runDefinitionCid));
+      } finally {db.close();}
+    }
+
     const recorder = registerSqliteOpenRecorder();
     t.after(() => recorder.deregister());
     const assertJournalOpens = observeCombinedRunJournal(directory);
-    if (installation === 'local-file') {
+    if (local) {
       const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
         installation: {directory}});
-      try {await assertDebug(client);}
+      try {await (installation === 'local-denied' ? assertDenied : assertDebug)(client);}
       finally {await client.close();}
     } else if (installation === 'https-file') {
       await withHttps(fileAccount, assertDebug);
@@ -904,36 +938,7 @@ for (const [name, installation] of debugAccountInstallations) {
     } else if (installation === 'https-inline') {
       await withHttps(inlineAccount, assertDebug);
     } else {
-      await withHttps(inlineAccount, async client => {
-        const ordinary = await client.start(debugProgram);
-        assert.equal((await ordinary.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
-        assert.deepEqual(await ordinary.result('main').all(), [{n: 2}]);
-        const plan = await client.plan(debugProgram);
-        assert.equal(plan.version, 'actql-plan-view/0.1');
-        assert.equal(Object.hasOwn(plan.capabilities, 'debug_entry'), false);
-        const submissionRef = client.newSubmission({nonce: 'debug-pause-denied'});
-        const denied = (attemptId: string) => client.start(debugProgram,
-          {executionProfile: 'debug', submissionRef, attemptId}).then(() => assert.fail('unexpected Run'), error => {
-          assert(error instanceof Error && 'code' in error);
-          assert.equal(error.code, 'SubmissionPreparationFailed');
-          const outcome = getSubmissionOutcome(error);
-          assert.equal(outcome?.kind, 'preparation_failed');
-          assert.equal(outcome.problem.code, 'ClientConnectionDenied');
-          assert.equal(Object.hasOwn(outcome, 'admission'), false);
-          assert.deepEqual(outcome.submissionRef, submissionRef);
-          return outcome;
-        });
-        const refused = await denied('first');
-        assert.deepEqual(await client.lookupSubmission(submissionRef), refused);
-        assert.deepEqual(await denied('second'), refused);
-        const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-        const db = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
-        try {
-          const runs = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
-          assert.equal(runs.length, 1);
-          assert(Buffer.from(runs[0].body as Uint8Array).includes(ordinary.ref.runDefinitionCid));
-        } finally {db.close();}
-      });
+      await withHttps(inlineAccount, assertDenied);
     }
     t.diagnostic(JSON.stringify(assertJournalOpens()));
   });

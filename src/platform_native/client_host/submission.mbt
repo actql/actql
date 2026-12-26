@@ -188,11 +188,7 @@ pub fn native_client_submitted_preparation_refusal_phase(
   if value.cancelled_before_admission {
     "preparation_failed"
   } else {
-    @host.client_saved_preparation_refusal_phase(
-      value.revision,
-      value.intent,
-      value.preparation_problem,
-    )
+    @host.client_saved_preparation_refusal_phase(value.revision)
   }
 }
 
