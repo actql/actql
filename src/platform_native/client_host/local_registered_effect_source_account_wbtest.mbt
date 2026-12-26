@@ -141,6 +141,30 @@ async test "registered Effect Source grants apply to the exact resource of one a
     @planning.query_requirement_source(requirement).0,
     messages.source_ref,
   )
+  let resolutions = Ref(0)
+  let selected_site : NativeLocalSiteSources = {
+    collections: [],
+    describe: resource => {
+      resolutions.val += 1
+      if resource == messages.source_ref {
+        Some(profile)
+      } else {
+        None
+      }
+    },
+    read: _ => panic(),
+    read_keyed: _ => panic(),
+  }
+  let (source_ref, source_cid) = @planning.query_requirement_source(requirement)
+  assert_true(
+    selected_site.checked_profile(source_ref, source_cid) is Some(original) &&
+    physical_equal(original, profile),
+  )
+  let foreign = @rows.row_declaration_view(declaration, channels.source_ref).unwrap()
+  assert_true(
+    selected_site.checked_profile(source_ref, foreign.view_cid) is None,
+  )
+  assert_eq(resolutions.val, 2)
   let acquisition = @rows.prepare_row_acquisition(
     declaration, requirement, relation_snapshot_fixture_query_contract, relation_snapshot_fixture_evidence_contract,
   ).unwrap()

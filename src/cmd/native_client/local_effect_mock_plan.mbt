@@ -135,8 +135,12 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
   } else {
     None
   }
+  let site = self.site.map(site => {
+    (site, () => !self.original.closing && !self.original.closed)
+  })
   let query_contracts = if first._retained_sources.is_empty() &&
-    catalog_readers is None {
+    catalog_readers is None &&
+    site is None {
     None
   } else {
     match runtime.query_contract_assets() {
@@ -154,7 +158,6 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         parent,
         input,
         body,
-        [],
         query_contracts,
         self.installed_contracts,
         assets,
@@ -162,6 +165,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         () => business.request_body = None,
         model_work=Some(() => business.model_work.get(0)),
         catalog_readers~,
+        site~,
       ) {
       Ok((_, run)) => business.request_run = Some(run)
       Err(Plan(issue)) => {

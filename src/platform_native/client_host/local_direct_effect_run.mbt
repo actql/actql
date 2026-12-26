@@ -74,7 +74,7 @@ pub(all) struct NativeLocalRegisteredEffectTargetInput {
 }
 
 ///|
-pub(all) struct NativeLocalRegisteredEffectSourcePorts {
+struct NativeLocalRegisteredEffectSourcePorts {
   sources : Array[NativeLocalEffectSiteSource]
   read_source : NativeLocalSiteRead
   live : () -> Bool
@@ -82,7 +82,6 @@ pub(all) struct NativeLocalRegisteredEffectSourcePorts {
 
 ///|
 pub(all) struct NativeLocalRegisteredEffectPorts {
-  source : NativeLocalRegisteredEffectSourcePorts?
   target : NativeLocalRegisteredEffectTarget
   stop : () -> Unit
 }
@@ -807,7 +806,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       ),
     )
   }
-  let source = registered.bind(physical => physical.source)
+  let source = self.acquisition.registered_site
   let source_access : NativeLocalRelationOriginalAccess? = if source
     is Some(site) {
     guard operation.registered_effect_original_access(
@@ -1003,7 +1002,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     registered,
   )
   if commit_route is ApplyWithCurrentAccount &&
-    registered is Some({ target, stop, .. }) &&
+    registered is Some({ target, stop, }) &&
     target.direct_delivery() is Some(delivery) {
     self.apply_and_publish_direct_registered(
       journal,

@@ -54,7 +54,6 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
       let close_key = @local_host.NativeLocalHttpSourceCleanup::new()
       self.original.http_sources.retain(() => close_key.close())
       Some({
-        source: None,
         target: plan.bind_transport(
           runtime,
           self.original

@@ -5,6 +5,7 @@ type LocalProjectMockEffectSourceInput = @local_host.LocalProjectMockEffectSourc
 fn local_project_effect_sources(
   prepared : @run_host.PreparedClientEffectComputation,
   project : LocalProjectMockDeclarations?,
+  registered_source_available~ : Bool = false,
 ) -> Array[LocalProjectMockEffectSourceInput] raise ClientStop {
   let installed = match project {
     Some(original) if !original.closing &&
@@ -13,8 +14,12 @@ fn local_project_effect_sources(
       Some((original.sources, original.file_sources))
     _ => None
   }
-  @local_host.prepare_native_local_file_effect_sources(prepared, installed).unwrap_or_else(() => {
-      stop("LocalOriginalSourceUnavailable")
-    },
-  )
+  match
+    @local_host.prepare_native_local_file_effect_sources(prepared, installed) {
+    Some(sources) => sources
+    // The registered Plan will bind the original Catalog or Site. A failed
+    // File selection does not authorize an acquisition on another Source.
+    None if registered_source_available => []
+    None => stop("LocalOriginalSourceUnavailable")
+  }
 }

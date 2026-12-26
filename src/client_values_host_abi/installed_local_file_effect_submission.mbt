@@ -163,16 +163,9 @@ async fn InstalledLocalSubmission::run_file_effect(
         values=installation.source_free,
       ).map_err(_ => UnsupportedProfile),
     )
-    let site_sources = match (sources, physical.site) {
-      (None, Some(ports)) =>
-        require_installed_local_submission(
-          @installed_host.select_native_local_effect_site_sources(
-            prepared,
-            ports.describe,
-          ).map_err(issue => Managed(issue)),
-        )
-      _ => []
-    }
+    let site = physical.site.map(ports => {
+      (ports, () => self.connection.is_open())
+    })
     let catalog_readers = if registered_plan is Some(_) &&
       adopted_sources.bind(source => source.resident()) is Some(_) {
       Some(
@@ -190,7 +183,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       None
     }
     let query_contracts = if source_inputs.is_empty() &&
-      site_sources.is_empty() &&
+      site is None &&
       catalog_readers is None {
       None
     } else {
@@ -240,7 +233,6 @@ async fn InstalledLocalSubmission::run_file_effect(
                 parent,
                 input,
                 body,
-                site_sources,
                 query_contracts,
                 contracts,
                 assets,
@@ -248,6 +240,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 () => self.body = None,
                 model_work=Some(() => self.model.work.get(0)),
                 catalog_readers~,
+                site~,
               )
             }
             (None, Some(files)) =>
@@ -312,17 +305,7 @@ async fn InstalledLocalSubmission::run_file_effect(
     let registered : @installed_host.NativeLocalRegisteredEffectPorts? = match
       registered_target {
       Some(target) if registered_plan is Some(_) || sources is None =>
-        Some({
-          source: physical.site
-          .filter(_ => !site_sources.is_empty())
-          .map(site => {
-            sources: site_sources,
-            read_source: site.read,
-            live: () => self.connection.is_open(),
-          }),
-          target,
-          stop: physical.site_stop.unwrap_or(() => ()),
-        })
+        Some({ target, stop: physical.site_stop.unwrap_or(() => ()), })
       _ => None
     }
     let model : @installed_host.NativeLocalFileEffectModelPorts = {

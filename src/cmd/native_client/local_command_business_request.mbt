@@ -514,6 +514,11 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     let source_inputs = local_project_effect_sources(
       prepared,
       self.original.project.bind(project => project.mock_declarations),
+      registered_source_available=registered_effect is Some(_) &&
+        (
+          self.site is Some(_) ||
+          self.configuration.sources.resident() is Some(_)
+        ),
     )
     if http is Some((occurrence, _, _)) &&
       @run_host.client_infer_occurrence_has_captured_sources(occurrence) &&

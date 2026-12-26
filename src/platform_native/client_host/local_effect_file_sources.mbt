@@ -142,9 +142,9 @@ pub struct NativeLocalEffectSiteSource {
 }
 
 ///|
-pub fn select_native_local_effect_site_sources(
+fn select_native_local_effect_site_sources(
   prepared : @host.PreparedClientEffectComputation,
-  describe : (String) -> NativeLocalSiteProfile?,
+  site : NativeLocalSiteSources,
 ) -> Result[
   Array[NativeLocalEffectSiteSource],
   @local.ClientInstalledManagedRunIssue,
@@ -161,7 +161,8 @@ pub fn select_native_local_effect_site_sources(
     guard @host.client_direct_acquisition_occurrence_subject(direct, index)
       is Some(subject) &&
       @planning.selected_source_evidence_facts(subject.source) is Some(facts) &&
-      describe(facts.source_ref) is Some(profile) &&
+      site.checked_profile(facts.source_ref, facts.source_contract_cid)
+      is Some(profile) &&
       @rows.row_declaration_view(profile.declaration, facts.source_ref)
       is Some(view) &&
       @host.client_direct_acquisition_occurrence_at(direct, index)
@@ -260,7 +261,6 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   parent : @local.ClientRequestPreparation[I],
   input : I,
   body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
-  sources : Array[NativeLocalEffectSiteSource],
   query_contracts : (String, String)?,
   contracts : @local.ClientInstalledSequenceContracts,
   assets : @host.ClientLocalProductAssets,
@@ -268,6 +268,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   body_returned : () -> Unit,
   model_work~ : (() -> NativeClientMockModelWork?)? = None,
   catalog_readers~ : NativeLocalRequestSourceReaders? = None,
+  site~ : (NativeLocalSiteSources, () -> Bool)? = None,
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
@@ -308,8 +309,20 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     catalog.is_empty() {
     return Err(Plan(Unsupported))
   }
+  let selected_site : NativeLocalRegisteredEffectSourcePorts? = if first._retained_sources.is_empty() &&
+    catalog.is_empty() &&
+    site is Some((site, live)) {
+    match
+      select_native_local_effect_site_sources(first.materials.prepared, site) {
+      Ok([]) => None
+      Ok(sources) => Some({ sources, read_source: site.read, live, })
+      Err(issue) => return Err(Plan(issue))
+    }
+  } else {
+    None
+  }
   prepare_native_local_registered_effect_plan(
-    sources,
+    selected_site.map(site => site.sources).unwrap_or([]),
     first.materials.prepared,
     first.request,
     query_contracts,
@@ -349,6 +362,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
       [],
       work => {
         work.acquisition.catalog_queries.append(catalog)
+        work.acquisition.registered_site = selected_site
         retain(work)
       },
       body_returned,
@@ -358,6 +372,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
 
 ///|
 pub struct NativeLocalFileEffectSources {
+  mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectCatalogQuery]
   catalog_captures : Array[
     (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
@@ -378,6 +393,7 @@ pub struct NativeLocalFileEffectSources {
 ///|
 pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
   {
+    registered_site: None,
     catalog_queries: [],
     catalog_captures: [],
     sources: [],
@@ -640,6 +656,7 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
   owner_current : () -> Bool,
 ) -> Unit raise Error {
   let request = self.first.request
+  let stopped = Ref(false)
   for index, source in physical.sources {
     let (_, requirement, acquisition, _) = match
       @local.prepared_installed_effect_managed_source(
@@ -684,7 +701,7 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
               definition: self.first.definition,
               owner: run,
               ledger,
-              live: physical.live,
+              live: () => !stopped.val && (physical.live)(),
               current: () => require_current() is Ok(_),
               read_scope,
             })
@@ -696,7 +713,10 @@ async fn NativeLocalFileEffectWork::capture_registered_sources(
           }
         },
         issue => NativeLocalDirectFileEffectIssue::Store(issue),
-        stop=Some(stop),
+        stop=Some(() => {
+          stopped.val = true
+          stop()
+        }),
       ) {
       Ok(value) => value
       Err(issue) => raise issue
@@ -882,6 +902,7 @@ pub fn NativeLocalFileEffectSources::return_reads(
 pub fn NativeLocalFileEffectSources::release_capture_aliases(
   self : Self,
 ) -> Unit {
+  self.registered_site = None
   self.sources.clear()
   self.sources.shrink_to_fit()
   self.captured_inputs.clear()

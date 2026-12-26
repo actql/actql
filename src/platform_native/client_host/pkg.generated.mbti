@@ -631,8 +631,6 @@ pub fn saved_effect_file_next_phase_capacity(@execution_relation.ExecutionCapaci
 
 pub fn saved_effect_file_outcome_wire(String, @canonical_json.CanonicalValue?, @client_row_source_host.RowPageLimits) -> String?
 
-pub fn select_native_local_effect_site_sources(@run_publication_host.PreparedClientEffectComputation, (String) -> NativeLocalSiteProfile?) -> Result[Array[NativeLocalEffectSiteSource], @client_local_host.ClientInstalledManagedRunIssue]
-
 pub fn select_native_local_file_effect_installation(Array[LocalProjectMockWriteInstallation], String, String, String, String, binding_cid? : String?) -> LocalProjectMockWriteInstallation?
 
 pub fn select_native_model_http_configuration(@run_publication_host.ClientInferOccurrence, Array[NativeModelHttpConfiguration]) -> Int32?
@@ -2632,6 +2630,7 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 }
 
 pub struct NativeLocalFileEffectSources {
+  mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   catalog_queries : Array[NativeLocalEffectCatalogQuery]
   catalog_captures : Array[(@remote_resident_host.ResidentOpenedSourceInput, @query_planning.QueryRequirement)]
   sources : Array[@row_source.NativeRelationFileCapture]
@@ -3910,7 +3909,6 @@ pub struct NativeLocalRegisteredEffectCheck {
 pub fn NativeLocalRegisteredEffectCheck::without_creates(@program_check.CheckEnvironment) -> Self
 
 pub(all) struct NativeLocalRegisteredEffectPorts {
-  source : NativeLocalRegisteredEffectSourcePorts?
   target : NativeLocalRegisteredEffectTarget
   stop : () -> Unit
 }
@@ -3932,11 +3930,7 @@ pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
   rows : FixedArray[NativeLocalRegisteredEffectPreviewRow]
 }
 
-pub(all) struct NativeLocalRegisteredEffectSourcePorts {
-  sources : Array[NativeLocalEffectSiteSource]
-  read_source : async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
-  live : () -> Bool
-}
+type NativeLocalRegisteredEffectSourcePorts
 
 pub(all) enum NativeLocalRegisteredEffectTarget {
   InstalledCreate(NativeRegisteredCreateSubmission)
@@ -5269,7 +5263,7 @@ pub(all) enum NativeRegisteredEffectPlan {
   Create(NativeRegisteredCreatePlan)
   Mutation(NativeRegisteredMutationPlan)
 }
-pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[NativeLocalEffectSiteSource], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : (() -> NativeClientMockModelWork?)?, catalog_readers? : NativeLocalRequestSourceReaders?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
+pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : (() -> NativeClientMockModelWork?)?, catalog_readers? : NativeLocalRequestSourceReaders?, site? : (NativeLocalSiteSources, () -> Bool)?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 pub fn NativeRegisteredEffectPlan::bind_transport(Self, NativeLocalPackagedRuntime, NativeRegisteredCreateTransport[Unit], NativeLocalHttpSourceCleanup, Int32) -> NativeLocalRegisteredEffectTarget
 
 type NativeRegisteredEffectProfileSelection
