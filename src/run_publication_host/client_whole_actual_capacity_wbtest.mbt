@@ -177,28 +177,29 @@ test "whole actual validation refuses insufficient scratch after a fully admitte
     input_limits=Some(whole_actual_input_limits()),
   )
   let body = @utf8.encode("[{\"id\":1}]")
-  let (probe, ledger, stopped) = whole_actual_start(
+  let (run, ledger, stopped) = whole_actual_start(
     selected, 16777216L, 33554432L,
   )
-  let charge = @row_host.charge_row_run_page(probe, body).unwrap()
-  @row_host.accept_charged_row_run_page(probe, charge, body).unwrap() |> ignore
-  let page = @resources.ledger_usage(ledger)
-  stopped.val = true
-  @row_host.close_accounted_row_run(probe).unwrap()
-  let (run, tight, current_stop) = whole_actual_start(
-    selected,
-    page.reserved_retention_bytes,
-    page.reserved_execution_bytes,
-  )
   let charge = @row_host.charge_row_run_page(run, body).unwrap()
-  @row_host.accept_charged_row_run_page(run, charge, body).unwrap() |> ignore
+  assert_eq(
+    @row_host.accept_charged_row_run_page(run, charge, body).unwrap(),
+    1,
+  )
   @row_host.finish_row_run(run).unwrap()
-  assert_true(@row_host.begin_row_capture(run) is Err(Physical(_)))
+  // The native page constructor can need more temporary space than the
+  // retained page. Hold the remaining scratch only after the page succeeds.
+  let usage = @resources.ledger_usage(ledger)
+  let remaining = @resources.ledger_limits(ledger).execution_bytes -
+    usage.reserved_execution_bytes
+  let blocker = @resources.reserve_capacity(ledger, 0L, remaining).unwrap()
+  assert_true(@row_host.begin_row_capture(run) is Err(Physical(ExecutionLimit)))
   assert_true(@row_host.capture_row_run(run) is Err(_))
+  @resources.settle_capacity(ledger, blocker).unwrap()
   assert_true(@row_host.close_accounted_row_run(run) is Err(_))
-  current_stop.val = true
+  stopped.val = true
   @row_host.close_accounted_row_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(tight).reserved_execution_bytes, 0L)
+  assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
 }
 
 ///|
