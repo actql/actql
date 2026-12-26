@@ -278,7 +278,7 @@
   "packages/client-wire/index.test.mts": 1,
   "packages/local-node/http-host.d.ts": 1,
   "packages/local-node/http-host.mts": 2,
-  "packages/local-node/index.d.ts": 2,
+  "packages/local-node/index.d.ts": 1,
   "packages/local-node/package.json": 1,
   "packages/local-node/shared-local-host.mts": 3,
   "packages/local-node/staged-adapters.d.ts": 95,
