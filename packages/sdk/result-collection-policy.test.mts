@@ -11,19 +11,25 @@ const hostLimits = Object.freeze({
   maxBatchRows: 1000,
   maxBatchRetainedValueBytes: 10485760,
 });
-const ref = Object.freeze({namespaceId: 'collection-fixture',
+type Factory = Parameters<typeof createResultFactory>;
+type Row = Record<string, unknown>;
+
+const ref: Factory[0]['ref'] = Object.freeze({namespaceId: 'collection-fixture',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`, runDefinitionCid: `sha256:${'b'.repeat(64)}`});
-function delivered(count, {limits = hostLimits, row = n => ({n})} = {}) {
+function delivered(count: number, {limits = hostLimits, row = n => ({n})}:
+  {limits?: Factory[0]['limits']; row?: (n: number) => Row} = {}) {
   const stats = {opened: 0, pulled: 0, returned: 0, closed: 0};
-  const activeReaders = new Set(), readerCleanups = new Set();
-  const factory = createResultFactory({ref, limits, typedRows: true, lookupContext: {}}, {
+  const activeReaders: Factory[2]['activeReaders'] = new Set();
+  const readerCleanups: Factory[2]['readerCleanups'] = new Set();
+  const lookupContext = {endpoint: 'actql:embedded', scopeRef: ref.authorityScopeCid};
+  const factory = createResultFactory({ref, limits, typedRows: true, lookupContext}, {
     async runRequest(operation, _body, signal) {
       assert.equal(operation, 'read'); stats.opened++;
       return {kind: 'rows', frames: {
         async *[Symbol.asyncIterator]() {
           try {
             for (let n = 0; n < count; n++) {
-              signal.throwIfAborted();
+              signal?.throwIfAborted();
               const value = row(n); stats.pulled++;
               yield {value, byteLength: Buffer.byteLength(JSON.stringify(value))};
             }
@@ -31,10 +37,10 @@ function delivered(count, {limits = hostLimits, row = n => ({n})} = {}) {
         },
       }, async close() {stats.closed++;}};
     }, responseValue: value => value,
-  }, {activeReaders, readerCleanups}, () => undefined);
+  }, {activeReaders, readerCleanups}, () => ({ref}) as ReturnType<Factory[3]>);
   return {result: factory('answer'), stats, activeReaders, readerCleanups};
 }
-function closed(f) {
+function closed(f: ReturnType<typeof delivered>) {
   assert.equal(f.stats.returned, 1); assert.equal(f.stats.closed, 1);
   assert.equal(f.activeReaders.size, 0); assert.equal(f.readerCleanups.size, 0);
 }
@@ -71,8 +77,9 @@ test('collection preserves wire, per-row decoded and raw-before-validator byte p
   await assert.rejects(huge.result.all({maxRowRetainedValueBytes: 1024 * 1024}), {code: 'ResultRowRetainedLimit'}); closed(huge);
   let validated = 0;
   const raw = delivered(2, {row: () => ({text: 'x'.repeat(300)})});
-  const schema = {'~standard': {version: 1, vendor: 'test', validate(value) {
-    validated++; delete value.text; return {value: null};
+  const schema = {'~standard': {version: 1 as const, vendor: 'test', validate(value: unknown) {
+    validated++; assert(value !== null && typeof value === 'object');
+    Reflect.deleteProperty(value, 'text'); return {value: null};
   }}};
   await assert.rejects(raw.result.all(schema, {maxRetainedValueBytes: 600}), {code: 'ResultRetainedLimit'});
   assert.equal(validated, 1); closed(raw);
@@ -81,10 +88,12 @@ test('collection preserves wire, per-row decoded and raw-before-validator byte p
 test('collection byte ceiling does not become a total row or batch stream ceiling', async () => {
   const limits = {...hostLimits, maxRows: 8, maxRetainedValueBytes: 2048,
     maxRowRetainedValueBytes: 2048, maxBatchRetainedValueBytes: 2048};
-  for (const kind of ['rows', 'batches']) {
+  for (const kind of ['rows', 'batches'] as const) {
     const f = delivered(100, {limits}); let n = 0;
     for await (const value of f.result[kind]()) {
-      for (const row of kind === 'rows' ? [value] : value) assert.deepEqual(row, {n: n++});
+      const rows = kind === 'rows' ? [value] : value;
+      assert(Array.isArray(rows));
+      for (const row of rows) assert.deepEqual(row, {n: n++});
     }
     assert.equal(n, 100); closed(f);
   }
@@ -96,7 +105,7 @@ test('collection policy keeps early break and cancel on the same original reader
   assert.equal(f.stats.pulled, 1); closed(f);
   const g = delivered(10001), controller = new AbortController();
   const reason = new Error('caller cancellation');
-  const schema = {'~standard': {version: 1, vendor: 'test', validate(row) {
+  const schema = {'~standard': {version: 1 as const, vendor: 'test', validate(row: unknown) {
     controller.abort(reason); return {value: row};
   }}};
   await assert.rejects(g.result.all(schema, {signal: controller.signal}));
