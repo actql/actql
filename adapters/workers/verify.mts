@@ -12,6 +12,7 @@ run('moon',['build','--target','js','--release','-j','2','src/client_values_host
 run('moon',['build','--target','js','--release','-j','2','src/connectors_workers_async_bridge']);
 run('moon',['build','--target','js','--release','-j','2','src/workers_conformance']);
 prepareRuntimeModules();
+run('node',['scripts/build-sdk-package.mjs','--prepare']);
 run('node',['adapters/workers/build.mjs']);
 run('node',['--test', '--test-concurrency=1',
   'scripts/workers-composition.test.mjs',
