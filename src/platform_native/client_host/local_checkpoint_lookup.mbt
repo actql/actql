@@ -186,8 +186,12 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
       Some(checkpoint) if resume_locator is Some(locator) &&
         checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
         original.run_state_original is Some(_) &&
-        !pending_model_resume_after_producer_stop(
-          original, record, checkpoint, locator,
+        !ready_model_resume_after_producer_stop(
+          original,
+          record,
+          checkpoint,
+          locator,
+          now.to_int64(),
         ) => Ok(None)
       Some(checkpoint) =>
         Ok(
@@ -447,18 +451,22 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
 
 ///|
 // A Run's waiting producer can have returned before an approved resume
-// starts. The selected locator owns that stop's admitted revision.
-fn pending_model_resume_after_producer_stop(
+// starts. The selected locator owns that stop's admitted revision. Use the
+// recovery page's clock for both pending and expired work. Only the original
+// claim transaction may advance the generation.
+fn ready_model_resume_after_producer_stop(
   original : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
   checkpoint : NativeClientCheckpointRecord,
   locator : @host.ClientCheckpointLocator,
+  now_ms : Int64,
 ) -> Bool {
   !run.cancellation_requested() &&
-  checkpoint.state.status == @publication.Resuming &&
+  checkpoint.recoverable_model_resume() is Some((definition, ready_at)) &&
+  definition == @publication.publication_contract_identity(run.definition) &&
+  ready_at <= now_ms &&
   checkpoint.artifact.checkpoint_cid == locator.checkpoint_cid &&
   checkpoint.resolution_cid is Some(_) &&
-  checkpoint.resume_intent is Some({ state: @checkpoint.ResumePending, .. }) &&
   locator.waiting_revision < run.revision &&
   original.restored_state_original.bind(saved => {
     saved.checkpoint_producer_stopped_revision(checkpoint)

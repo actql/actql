@@ -355,6 +355,12 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         assert.equal(physicalCalls, settlements);
         if (deferred === 'settlement') {
           detachedLease = intent;
+          assert.ok(Date.now() < Number(intent.lease_expires_ms));
+          const busy = await attached.reconcile({signal: AbortSignal.timeout(10000)});
+          assert.equal(busy.run_id, waiting.run_id);
+          assert.equal(busy.status, 'resuming');
+          assert.deepEqual(readModelResume(run), {settlements, resolution, intent});
+          assert.equal(physicalCalls, 1);
           await new Promise(resolve => setTimeout(resolve, Math.max(0, Number(intent.lease_expires_ms) - Date.now())));
         }
       } else {
