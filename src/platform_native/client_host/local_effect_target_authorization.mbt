@@ -159,17 +159,15 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
 ///|
 /// The configured transport's already supplied Account can narrow the adopted
 /// approval. A current Delegate must still match the original delegated tuple.
-fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
+fn NativeLocalEffectResumeOriginal::configured_effect_target_account(
   self : Self,
-  tuple : @authorization.AccessTuple,
-  read_resource~ : String? = None,
-) -> Result[Bool, NativeLocalInitialHostAttestationIssue] {
-  guard self.configured_effect_account is Some((principal, observe)) else {
-    return Ok(true)
-  }
+  principal : String,
+  observe : () -> Bytes?,
+) -> Result[
+  @authorization.AdmittedAccountConfiguration,
+  NativeLocalInitialHostAttestationIssue,
+] {
   guard principal == self.principal &&
-    tuple.principal == principal &&
-    (tuple.operation == "effect" || tuple.operation == "read") &&
     self.saved_effect_application_subject() is Some(read) &&
     observe() is Some(wire) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
@@ -184,6 +182,29 @@ fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
   guard physical_equal(host, self.host) &&
     scope == @host.client_request_authority_scope_cid(self.request) else {
     return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  Ok(account)
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::configured_effect_target_current(
+  self : Self,
+  tuple : @authorization.AccessTuple,
+  read_resource~ : String? = None,
+) -> Result[Bool, NativeLocalInitialHostAttestationIssue] {
+  guard self.configured_effect_account is Some((principal, observe)) else {
+    return Ok(true)
+  }
+  guard tuple.principal == principal &&
+    (tuple.operation == "effect" || tuple.operation == "read") &&
+    self.saved_effect_application_subject() is Some(read) else {
+    return Err(HostAttestationJournal(AuthorizationDenied))
+  }
+  let capture = read.owner.capture
+  let account = match
+    self.configured_effect_target_account(principal, observe) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   if read_resource is Some(resource) &&
     !self.target_read_current(account, { ..tuple, resource, operation: "read", }) {

@@ -382,6 +382,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
   installation : @local.ClientLocalRunInstallationData,
   now : () -> Double,
   transport : NativeRegisteredCreateTransport[Cause]?,
+  target_answer~ : NativeLocalSourceHostAnswer? = None,
   stop~ : (() -> Unit)? = None,
 ) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectAnswerIssue] noraise {
   guard self.continuation is Some(continuation) else {
@@ -406,6 +407,19 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .application_original_in_original_read()
       .map_err(issue => SavedEffectAnswerResume(issue)),
     )
+    if target_answer is Some(answer) {
+      guard self.scope.retained_execution() is Some(execution) else {
+        return Err(SavedEffectAnswerAdoption(OriginalResourceScopePending))
+      }
+      let previous = operation.receiver.domain
+      operation.receiver.domain = StoreBusinessDomain(execution)
+      defer {
+        operation.receiver.domain = previous
+      }
+      require_saved_effect_answer(
+        continuation.decide_saved_target_reads(operation, answer),
+      )
+    }
     if approval.connector_recovery.is_empty() {
       return Ok(self.finish(journal, operation, store, original, now()))
     }
@@ -693,14 +707,10 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         guard signed.val is Some(wire) else {
           return Err(SavedEffectAnswerAdoption(CustodyLost))
         }
-        if read_resume.val {
+        // An SDK File application may need a fresh asynchronous target
+        // decision too. Return this answer's Read before either application.
+        if read_resume.val || self.continuation is Some(_) {
           return Ok(emit(SavedEffectApprovedForDispatch(wire, selected)))
-        }
-        if self.continuation is Some(_) {
-          if registered {
-            return Ok(emit(SavedEffectApprovedForDispatch(wire, selected)))
-          }
-          self.finish(journal, operation, store, original, now) |> ignore
         }
         Ok(emit(SavedEffectAnswered(wire)))
       }

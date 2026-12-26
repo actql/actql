@@ -278,18 +278,18 @@ fn NativeLocalSavedEffectReview::restore_target_inventory(
 /// An Effect approval can authorize a write but never the target reads used
 /// for revalidation or confirmation. Reopen signed read gates from their own
 /// locators on the original store, checking every delegated tuple separately.
-fn NativeLocalSavedEffectReview::target_read_authorizations(
+fn NativeLocalSavedEffectReview::restore_target_read_permits(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Result[NativeLocalEffectReadPermits, NativeLocalAdoptionIssue] {
+) -> Result[
+  (NativeLocalEffectReadPermits, Array[@host.ClientEffectReadReview]),
+  NativeLocalAdoptionIssue,
+] {
   guard self.approval_original is Some(original) &&
     self.saved_approval_original_live(original) &&
     self._retained_restoration is Some(restoration) &&
     self.capture.effect_decision_answerer(self.principal) is Some(authority) else {
     return Err(Journal(AuthorizationDenied))
-  }
-  if self.target_reads is Some(bound) {
-    return Ok(bound)
   }
   let inventory = match
     self.restore_target_inventory(original.materials, restoration) {
@@ -298,6 +298,7 @@ fn NativeLocalSavedEffectReview::target_read_authorizations(
   }
   let request = self.selected.request
   let permits = []
+  let missing = []
   let clock = () => {
     @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64()).unwrap_or(
       "",
@@ -331,7 +332,12 @@ fn NativeLocalSavedEffectReview::target_read_authorizations(
         effect_current_account=self.target_account,
       ) {
       Ok(Some(value)) => value
-      Ok(None) => return Err(Journal(AuthorizationDenied))
+      Ok(None) => {
+        // Immediate decisions have no checkpoint. A present but invalid
+        // signed record is an error and can never enter this branch.
+        missing.push(review)
+        continue
+      }
       Err(issue) => return Err(issue)
     }
     guard closed.current is None &&
@@ -350,8 +356,94 @@ fn NativeLocalSavedEffectReview::target_read_authorizations(
     permits,
     clock,
   }
-  self.target_reads = Some(reads)
-  Ok(reads)
+  Ok((reads, missing))
+}
+
+///|
+fn NativeLocalSavedEffectReview::target_read_authorizations(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+) -> Result[NativeLocalEffectReadPermits, NativeLocalAdoptionIssue] {
+  if self.target_reads is Some(bound) {
+    return Ok(bound)
+  }
+  self
+  .restore_target_read_permits(account)
+  .bind(pair => {
+    guard pair.1.is_empty() else { return Err(Journal(AuthorizationDenied)) }
+    self.target_reads = Some(pair.0)
+    Ok(pair.0)
+  })
+}
+
+///|
+/// Only the current application can borrow an immediate decision. The
+/// signing read has already returned and there is no callback in custody.
+async fn NativeLocalEffectResumeOriginal::decide_saved_target_reads(
+  self : Self,
+  operation : NativeLocalStoreOperation,
+  answer : NativeLocalSourceHostAnswer,
+) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] noraise {
+  let denied = NativeLocalSavedEffectAnswerIssue::SavedEffectAnswerAdoption(
+    Journal(AuthorizationDenied),
+  )
+  guard self.saved_effect_application_subject() is Some(read) &&
+    self.same_saved_effect_application_record(read) &&
+    read.owner.capture.configuration_in_original_read() is Ok(account) &&
+    account.configuration_cid() == self.authentication.policy_cid else {
+    return Err(denied)
+  }
+  let review = read.owner
+  let (bound, missing) = match review.restore_target_read_permits(account) {
+    Ok(value) => value
+    Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
+  }
+  let owner : NativeLocalSourceDecision = {
+    principal: self.principal,
+    connection: self.connection,
+    scope: @host.client_request_authority_scope_cid(self.request),
+    answer,
+    current_account: () => {
+      guard self.same_saved_effect_application_record(read) else { return None }
+      match self.configured_effect_account {
+        Some((actor, observe)) =>
+          self.configured_effect_target_account(actor, observe).to_option()
+        None => review.read_target_account()
+      }
+    },
+  }
+  let current = () => {
+    self.same_saved_effect_application_record(read) &&
+    review.capture.configuration_in_original_read() is Ok(live) &&
+    live.configuration_cid() == self.authentication.policy_cid
+  }
+  for target in missing {
+    let permit = operation.decide_target_read(
+      owner,
+      review.capture,
+      self.request,
+      target,
+      account,
+      bound.authority,
+      review.namespace_id,
+      review.selected.run_definition_cid,
+      current,
+    ) catch {
+      Store(issue) => return Err(SavedEffectAnswerStoreOperation(issue))
+      _ => return Err(denied)
+    }
+    guard permit is Some(permit) else { return Err(denied) }
+    bound.permits.push(permit)
+  }
+  guard current() &&
+    bound.permits.all(item => {
+      item.0.current_for_original(bound.inventory, account, (bound.clock)()) &&
+      (item.1)()
+    }) else {
+    return Err(denied)
+  }
+  review.target_reads = Some(bound)
+  Ok(())
 }
 
 ///|

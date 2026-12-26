@@ -5,7 +5,7 @@ struct NativeLocalEffectReadPermits {
   request : @host.ClientRequestIdentity
   inventory : @host.ClientEffectReadInventory
   authority : String
-  permits : Array[(@host.ClientEffectReadPermit, () -> Bool)]
+  permits : Array[NativeTargetReadPermit]
   clock : () -> String
 }
 
@@ -50,14 +50,23 @@ fn target_read_authorized(
         Some(bound.authority) else {
         return false
       }
-      let at = (bound.clock)()
-      bound.permits.any(item => {
-        item.0.current(bound.inventory, account, tuple, at) &&
-        (item.1)() &&
-        item.0.current(bound.inventory, account, tuple, (bound.clock)())
-      })
+      bound.permits_target(account, tuple)
     }
   }
+}
+
+///|
+fn NativeLocalEffectReadPermits::permits_target(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+) -> Bool {
+  let at = (self.clock)()
+  self.permits.any(item => {
+    item.0.current(self.inventory, account, tuple, at) &&
+    (item.1)() &&
+    item.0.current(self.inventory, account, tuple, (self.clock)())
+  })
 }
 
 ///|
@@ -294,6 +303,87 @@ fn NativeLocalFileEffectWork::claim_file_effect_start(
 }
 
 ///|
+type NativeTargetReadPermit = (@host.ClientEffectReadPermit, () -> Bool)
+
+///|
+/// A decision belongs to one current owner and acquisition tuple. Recheck
+/// the Account and responder after the application returns, including on a
+/// later application of a previously approved Effect.
+async fn NativeLocalSourceDecision::decide_target_read(
+  self : Self,
+  request : @host.ClientRequestIdentity,
+  review : @host.ClientEffectReadReview,
+  account : @authorization.AdmittedAccountConfiguration,
+  authority : String,
+  current : () -> Bool,
+  lend : async (async () -> @authorization.HostAnswer noraise) -> Result[
+    @authorization.HostAnswer,
+    NativeLocalDirectFileEffectIssue,
+  ] noraise,
+) -> NativeTargetReadPermit? raise NativeLocalDirectFileEffectIssue {
+  let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
+  guard review.context_cid == self.scope &&
+    review.decision(account, authority) is Ok(decision) &&
+    self.matches(request, decision) &&
+    current() else {
+    raise denied
+  }
+  let answer = match lend(() => (self.answer)(decision)) {
+    Ok(answer) => answer
+    Err(issue) => raise issue
+  }
+  guard current() &&
+    self.matches(request, decision) &&
+    @authorization.admit_host_answer(decision, answer) is Ok(action) else {
+    raise denied
+  }
+  match action {
+    AuthorizedForDispatch(_) => {
+      guard review.authorize(account, authority, action) is Ok(permit) else {
+        raise denied
+      }
+      Some((permit, () => self.matches(request, decision)))
+    }
+    Checkpoint(_) => None
+    _ => raise denied
+  }
+}
+
+///|
+async fn NativeLocalStoreOperation::decide_target_read(
+  self : Self,
+  owner : NativeLocalSourceDecision,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+  review : @host.ClientEffectReadReview,
+  account : @authorization.AdmittedAccountConfiguration,
+  authority : String,
+  namespace_id : String,
+  definition_cid : String,
+  current : () -> Bool,
+) -> NativeTargetReadPermit? raise NativeLocalDirectFileEffectIssue {
+  owner.decide_target_read(
+    request,
+    review,
+    account,
+    authority,
+    () => {
+      current() &&
+      capture.effect_decision_answerer(owner.principal) == Some(authority)
+    },
+    ask => {
+      self.with_original_controlled_work(
+        namespace_id,
+        review.context_cid,
+        definition_cid,
+        async fn() noraise { Ok(ask()) },
+        issue => NativeLocalDirectFileEffectIssue::Store(issue),
+      )
+    },
+  )
+}
+
+///|
 async fn NativeLocalFileEffectWork::require_target_reads(
   self : Self,
   capture : NativeLocalJournalCapture,
@@ -365,38 +455,24 @@ async fn NativeLocalFileEffectWork::require_target_reads(
         Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
       }
     }
-    guard review.decision(account, authority) is Ok(decision) else {
-      raise denied
-    }
     if policy.source_decision(capture, request) is Some(owner) {
-      guard owner.matches(request, decision) && current() else { raise denied }
-      let result = operation.with_original_controlled_work(
-        namespace_id,
-        review.context_cid,
-        start.definition_cid,
-        async fn() noraise { Ok((owner.answer)(decision)) },
-        issue => NativeLocalDirectFileEffectIssue::Store(issue),
-      )
-      let answer = match result {
-        Ok(value) => value
-        Err(issue) => raise issue
-      }
-      guard current() &&
-        owner.matches(request, decision) &&
-        capture.effect_decision_answerer(policy.principal) == Some(authority) &&
-        @authorization.admit_host_answer(decision, answer) is Ok(action) else {
-        raise denied
-      }
-      match action {
-        AuthorizedForDispatch(_) => {
-          guard review.authorize(account, authority, action) is Ok(permit) else {
-            raise denied
-          }
-          permits.push((permit, () => owner.matches(request, decision)))
+      match
+        operation.decide_target_read(
+          owner,
+          capture,
+          request,
+          review,
+          account,
+          authority,
+          namespace_id,
+          start.definition_cid,
+          current,
+        ) {
+        Some(permit) => {
+          permits.push(permit)
           continue
         }
-        Checkpoint(_) => ()
-        _ => raise denied
+        None => ()
       }
     }
     if !active_seen {

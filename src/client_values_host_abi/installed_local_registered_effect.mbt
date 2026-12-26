@@ -249,7 +249,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   self : Self,
   selected : @installed_host.NativeLocalCheckpointSelection,
   now : () -> Double,
-  site : NodeConfiguredHttpsSite,
+  ports : InstalledLocalCheckpointPorts,
   configured_reviewer : (String, () -> Bytes?)?,
   effect_current_account~ : ((String) -> Bytes?)? = None,
 ) -> Result[
@@ -257,6 +257,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
   InstalledLocalRuntimeIssue,
 ] noraise {
   let original = self.original
+  let site = ports.site
   let (work, journal, runtime) = match
     original.open_checkpoint_answer(Some(self.connection)) {
     Ok(value) => value
@@ -349,6 +350,7 @@ async fn InstalledLocalSdkLease::drive_original_effect_target(
           } else {
             None
           },
+          target_answer=ports.decide.host_answer(),
           stop=site.stop_port(),
         )
         .map_err(installed_saved_effect_answer_issue)

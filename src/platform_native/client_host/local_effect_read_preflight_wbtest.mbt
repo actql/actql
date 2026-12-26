@@ -453,3 +453,93 @@ fn target_read_test_proofs(
   ).unwrap()
   (proof, evidence, signature, resolution)
 }
+
+///|
+async test "immediate target decisions are requested again at application and follow the live Account" {
+  let fixture = target_read_test_original("target-read-immediate-decision")
+  let { database, request, inventory, reviewer, created, account, .. } = fixture
+  let target = inventory.review(0, account).unwrap()
+  let other = inventory.review(1, account).unwrap()
+  let authority = reviewer.reviewer_id
+  let revoked = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"fixture","entries":[{"entry_id":"review","outcome":"deny","principal":{"any_of":["owner"]},"connection":{"any_of":["site"]},"resource":{"any_of":["metadata","row"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let live = Ref(account)
+  let phase = Ref("permit")
+  let decisions = []
+  let owner : NativeLocalSourceDecision = {
+    principal: "owner",
+    connection: "site",
+    scope: @host.client_request_authority_scope_cid(request),
+    current_account: () => Some(live.val),
+    answer: decision => {
+      decisions.push(decision.subject().subject_cid)
+      let binding : @authorization.AnswerBinding = {
+        subject: decision.subject(),
+        authority,
+      }
+      match phase.val {
+        "reject" => @authorization.Reject(binding)
+        "defer" => @authorization.Defer(binding.subject)
+        "wrong" => @authorization.Permit(binding, ["effect_scope_approved"])
+        _ => {
+          if phase.val == "change" {
+            live.val = revoked
+          }
+          @authorization.Permit(binding, ["invocation_scope_approved"])
+        }
+      }
+    },
+  }
+  let answer = async fn() noraise {
+    owner.decide_target_read(request, target, account, authority, () => true, async fn(
+      ask,
+    ) noraise {
+      Ok(ask())
+    }) catch {
+      _ => None
+    }
+  }
+  let initial = answer().unwrap()
+  let held : NativeLocalEffectReadPermits = {
+    request,
+    inventory,
+    authority,
+    permits: [initial],
+    clock: () => created,
+  }
+  assert_true(held.permits_target(account, target.tuple))
+  assert_false(held.permits_target(account, other.tuple))
+  assert_false(
+    held.permits_target(account, { ..target.tuple, operation: "effect", }),
+  )
+  let mut observations = 0
+  let apply = async fn() noraise {
+    guard answer() is Some(current) else { return }
+    let fresh = { ..held, permits: [current], }
+    if fresh.permits_target(account, target.tuple) {
+      observations += 1
+    }
+  }
+  for scenario in ["reject", "defer", "wrong", "change"] {
+    phase.val = scenario
+    apply()
+    assert_eq(observations, 0)
+  }
+  assert_false(held.permits_target(account, target.tuple))
+  assert_false(held.permits_target(revoked, target.tuple))
+  let count = decisions.length()
+  phase.val = "permit"
+  apply()
+  assert_eq(decisions.length(), count)
+  assert_eq(observations, 0)
+  live.val = account
+  apply()
+  assert_eq(decisions.length(), count + 1)
+  assert_eq(observations, 1)
+  assert_true(decisions.all(cid => cid == target.scope_cid))
+  assert_true(database.scan_after("client_effect_custody", "") is Err(NotFound))
+  database.close_checked().unwrap()
+}
