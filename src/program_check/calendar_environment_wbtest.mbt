@@ -271,6 +271,69 @@ test "Calendar artifact supplementation closes the original missing-artifact che
   // Two Calendar operations retain three mandatory future checks each.
   // Ordinary checking does not convert these into executed boundary receipts.
   assert_eq(execution_checks, 6)
+
+  let next = calendar_environment_fixture().wire
+  assert_false(physical_equal(original.wire, next))
+  for graph in [false, true] {
+    for tea in [false, true] {
+      for calendar in [false, true] {
+        let base = {
+          ..supplemented,
+          graph,
+          operations: { ..supplemented.operations, sga: graph, tea, calendar, },
+          calendar: if calendar {
+            supplemented.calendar
+          } else {
+            None
+          },
+        }
+        let rebuilt = checking_environment_with_extended_wire(base, next).unwrap()
+        let before = checking_environment_profile_selection(base)
+        let after = checking_environment_profile_selection(rebuilt)
+        assert_eq(after.operations, before.operations)
+        assert_eq(after.expressions, before.expressions)
+        assert_eq(after.graph, graph)
+        assert_eq(after.calendar_profile_cid, before.calendar_profile_cid)
+        assert_eq(after.numeric_profile_cid, before.numeric_profile_cid)
+        assert_eq(after.model_tasks, before.model_tasks)
+        assert_eq(
+          check_document(document, base, None, limits, format=Json)
+          is Checked(_),
+          tea && calendar,
+        )
+        assert_eq(
+          check_document(document, rebuilt, None, limits, format=Json)
+          is Checked(_),
+          tea && calendar,
+        )
+        if calendar {
+          let profile = rebuilt.calendar.unwrap()
+          assert_true(
+            physical_equal(
+              @environment.calendar_selection_environment(
+                @environment.selected_calendar_selection(profile),
+              ),
+              next,
+            ),
+          )
+          assert_true(
+            physical_equal(
+              @environment.selected_calendar_profile(profile),
+              @environment.selected_calendar_profile(base.calendar.unwrap()),
+            ),
+          )
+        } else {
+          assert_true(rebuilt.calendar is None)
+        }
+        assert_true(
+          physical_equal(
+            @environment.model_tasks_environment(rebuilt.model_tasks.unwrap()),
+            next,
+          ),
+        )
+      }
+    }
+  }
 }
 
 ///|
@@ -300,47 +363,4 @@ test "Calendar supplementation does not invent a missing optional selection" {
   )
   assert_true(original.calendar is None)
   assert_true(physical_equal(original.wire, wire))
-}
-
-///|
-test "catalog extension rebinds the selected Calendar artifact to its own wire" {
-  let base = calendar_environment_fixture()
-  let selected = checking_environment_with_calendar_artifact(
-    base,
-    calendar_environment_bytes(),
-    calendar_environment_limits(),
-    max_selection_work=10000,
-  ).unwrap()
-  let next = calendar_environment_fixture().wire
-  assert_false(physical_equal(base.wire, next))
-  let rebuilt = checking_environment_with_catalog_wire(selected, next).unwrap()
-  let profile = checking_environment_profile_selection(rebuilt)
-  let original = checking_environment_profile_selection(selected)
-  assert_eq(profile.operations, original.operations)
-  assert_eq(profile.expressions, original.expressions)
-  assert_eq(profile.graph, original.graph)
-  assert_eq(profile.calendar_profile_cid, original.calendar_profile_cid)
-  assert_eq(profile.numeric_profile_cid, original.numeric_profile_cid)
-  assert_eq(profile.model_tasks, original.model_tasks)
-  let calendar = rebuilt.calendar.unwrap()
-  assert_true(
-    physical_equal(
-      @environment.calendar_selection_environment(
-        @environment.selected_calendar_selection(calendar),
-      ),
-      next,
-    ),
-  )
-  assert_true(
-    physical_equal(
-      @environment.selected_calendar_profile(calendar),
-      @environment.selected_calendar_profile(selected.calendar.unwrap()),
-    ),
-  )
-  assert_true(
-    physical_equal(
-      @environment.model_tasks_environment(rebuilt.model_tasks.unwrap()),
-      next,
-    ),
-  )
 }

@@ -51,11 +51,13 @@ pub fn checking_environment(
 }
 
 ///|
-/// Extend the checked catalog without changing the installed checker selection.
-/// Nominal profile and ModelTask owners must still name the new wire.
-pub fn checking_environment_with_catalog_wire(
+/// Extend an admitted checker with a new declaration wire. Only an explicit
+/// ModelTask extension admits tasks when the original had no ModelTask owner.
+/// Nominal profile and ModelTask owners still have to name the new wire.
+pub fn checking_environment_with_extended_wire(
   original : CheckEnvironment,
   wire : @environment.WireEnvironment,
+  admit_model_tasks~ : Bool = false,
 ) -> CheckEnvironment? {
   let calendar = match original.calendar {
     None => None
@@ -89,19 +91,22 @@ pub fn checking_environment_with_catalog_wire(
       Some(profile)
     }
   }
-  let model_tasks = match original.model_tasks {
-    None => None
-    Some(previous) => {
-      guard physical_equal(
-          @environment.model_tasks_environment(previous),
-          original.wire,
-        ) &&
-        @environment.original_model_tasks_admission_limits(wire) is Some(limits) &&
-        @environment.check_model_tasks(wire, limits) is Ok(tasks) else {
-        return None
-      }
-      Some(tasks)
+  if original.model_tasks is Some(previous) &&
+    !physical_equal(
+      @environment.model_tasks_environment(previous),
+      original.wire,
+    ) {
+    return None
+  }
+  let model_tasks = if admit_model_tasks || original.model_tasks is Some(_) {
+    guard @environment.original_model_tasks_admission_limits(wire)
+      is Some(limits) &&
+      @environment.check_model_tasks(wire, limits) is Ok(tasks) else {
+      return None
     }
+    Some(tasks)
+  } else {
+    None
   }
   Some({ ..original, wire, calendar, text_rank, model_tasks, })
 }

@@ -191,3 +191,83 @@ test "registered model keys come from the same explicit Project provider and Tas
   assert_eq(credential("second", "other-model", "SECOND_KEY"), None)
   assert_eq(credential("first", "explicit", "FIRST_KEY"), None)
 }
+
+///|
+test "Project ModelTask extension retains the installed checker profiles and selects the new task" {
+  let registry = selection_registry()
+  let declaration = selection_task("")
+  let selected = select_client_project_model_task(registry, declaration, 10000).unwrap()
+  let handling =
+    #|{"body":{"accepted_classifications":["public","internal"],"allowed_regions":["explicit-region"],"retention":"none","training_use":"forbidden"},"cid":"sha256:4ae245d55eb9bcb462b0e709d9b7495429918caab5207eb27c3e359428ca3763","id":"operator-model-policy","kind":"request_data_handling","schema":"actql.contract/0.1","version":"operator-revision-1"}
+  let configuration = installed_defaults_wire().replace(
+    old="\"generation_config\"",
+    new="\"data_handling\":" + handling + ",\"generation_config\"",
+  )
+  let defaults = read_client_model_provider_defaults(
+    "first",
+    "{}",
+    "{}",
+    configuration,
+    installed_defaults_limits(),
+    100000,
+  ).unwrap()
+  let model_limits : @environment.ModelTaskLimits = {
+    bodies: {
+      max_bytes: 10000,
+      max_nodes: 1000,
+      max_depth: 16,
+      max_members: 100,
+    },
+    contracts: { max_nodes: 100, max_depth: 16, max_text_bytes: 1000, },
+    max_work: 100000,
+  }
+  let task = normalize_client_project_model_task(
+    selected, registry, declaration, defaults, model_limits,
+  ).unwrap()
+  let (body, cid) = source_extent_environment(false)
+  let wire = admit_client_check_environment_wire(body, cid).unwrap()
+  let (projection_limits, _) = client_project_model_environment_projection_inventory(
+    wire,
+    [task],
+  ).unwrap()
+  let (prepared_body, prepared_cid, _) = @environment.project_public_model_task_environment(
+    wire,
+    [task],
+    projection_limits,
+  ).unwrap()
+  let prepared_wire = admit_client_check_environment_wire(
+    prepared_body, prepared_cid,
+  ).unwrap()
+  let original = @checked.checking_environment(
+    wire,
+    { text_time: false, veca: true, },
+    { rela: true, sga: true, tea: true, calendar: false, text_rank: false, },
+    graph=true,
+    numeric_profile=Some(@numeric.builtin_profile()),
+  )
+  let catalog_only = @checked.checking_environment_with_extended_wire(
+    original, prepared_wire,
+  ).unwrap()
+  assert_true(@checked.checking_environment_model_tasks(catalog_only) is None)
+  let next = @checked.checking_environment_with_extended_wire(
+    original,
+    prepared_wire,
+    admit_model_tasks=true,
+  ).unwrap()
+  let before = @checked.checking_environment_profile_selection(original)
+  let after = @checked.checking_environment_profile_selection(next)
+  assert_eq(after.expressions, before.expressions)
+  assert_eq(after.operations, before.operations)
+  assert_eq(after.graph, before.graph)
+  assert_eq(after.numeric_profile_cid, before.numeric_profile_cid)
+  assert_eq(after.calendar_profile_cid, before.calendar_profile_cid)
+  let tasks = @checked.checking_environment_model_tasks(next).unwrap()
+  assert_true(
+    physical_equal(@environment.model_tasks_environment(tasks), prepared_wire),
+  )
+  let resolved = @environment.resolve_model_task(tasks, "model-task:t").unwrap()
+  let (_, task_cid, _, _) = @environment.normalized_public_model_task_materials(
+    task,
+  )
+  assert_eq(@environment.model_task_identity(resolved).2, task_cid)
+}

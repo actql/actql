@@ -291,7 +291,11 @@ fn LocalProjectPortableModel::checked_environment(
   local_project_model_fund_extent(
     @run_host.client_check_environment_wrapper_construction_extent(true),
   )
-  guard @run_host.admit_local_relation_check_environment_from_wire(wire)
+  guard @checked.checking_environment_with_extended_wire(
+      base,
+      wire,
+      admit_model_tasks=true,
+    )
     is Some(environment) else {
     stop("InvalidLocalCheckEnvironment")
   }

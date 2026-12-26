@@ -235,7 +235,7 @@ pub fn native_local_file_check_environment(
     before_admit()
     match
       @host.admit_client_check_environment_wire(wire, cid).bind(wire => {
-        @checked.checking_environment_with_catalog_wire(base, wire)
+        @checked.checking_environment_with_extended_wire(base, wire)
       }) {
       Some(prepared) => Ok(prepared)
       None => Err(Environment)
