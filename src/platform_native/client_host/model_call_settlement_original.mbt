@@ -151,8 +151,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             }
             let owns_recorded = match self.resumption {
               Some(resumed) =>
-                resumed.owner is CheckpointOwner(claim) &&
-                claim.owns_recorded_model_response(record, at)
+                resumed.owner.owns_recorded_model_response(record, at)
               None => self.owns_initial_model_run(record)
             }
             if !self.matches_model_call_journal_run(record) ||
@@ -188,9 +187,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               Err(issue) => return Err(Physical(issue))
             }
             let recovered = self.resumption.bind(resumed => {
-              resumed.owner
-              .checkpoint_claim()
-              .map(claim => claim.original.inventory.inventory)
+              resumed.inventory().map(prefix => prefix.inventory)
             })
             if @model.model_call_predecessor_rows(saved.slot, true, recovered) !=
               Some(usage.reserved_objects) {
