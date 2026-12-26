@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHostObservationConnection, installHostObservation,
   observationTraceParent, snapshotObservationContext,
   projectEffectApplication, projectEffectPreflightFailure, captureManagedRunObservation} from './observation.mjs';
-import type {ObservationStorage} from './observation.mjs';
+import type {ObservationStorage, SelectedRunRowsPort} from './observation.mjs';
 import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 
@@ -13,17 +13,30 @@ type ObservationCharge = Parameters<ObservationStorage['consume']>[0];
 // These read-only cases intentionally expose just the storage operation exercised by the fixture.
 type ConsumeOnlyStorage = Pick<ObservationStorage, 'consume'>;
 type DiagnosticFacts = NonNullable<Parameters<Projection['diagnostic']>[1]>;
-type RowFixture = Omit<Partial<DiagnosticFacts>, 'requestSelection' | 'selectedRowRef' | 'returnedRows'> & {
-  returnedRows?: number;
-  requestSelection?: {authorityScopeCid: string; requestId: string};
-  selectedRowRef?: {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
-};
-
-
 const trace = {traceId: '1'.repeat(32), spanId: '2'.repeat(16), traceFlags: 1};
 const ref = {namespaceId: 'local', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
+
+function installSelectedRowObserver(connection: Parameters<typeof installHostObservation>[0],
+  options: Parameters<typeof installHostObservation>[1] = {}) {
+  return installHostObservation(connection, {...options, openSelectedRows() {
+    let ref: ReturnType<SelectedRunRowsPort['reference']>;
+    let returned = 0;
+    return {
+      record(namespaceId, authorityScopeCid, runDefinitionCid, rows) {
+        ref ??= {namespaceId, authorityScopeCid, runDefinitionCid};
+        returned += rows;
+        return true;
+      },
+      reference: () => ref,
+      snapshot: () => ({ref, attributes: {
+        'actql.rows.selection': 'run-definition', 'actql.rows.kind': 'run',
+        'actql.rows.returned': returned, 'actql.rows.coverage': 'selected-returned',
+      }}),
+    };
+  }});
+}
 
 const originalLogicalKey = '{"version":"actql-logical-step-key/0.1","compiled_plan_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","stage_ordinal":2,"occurrence":{"kind":"operation","operation_ordinal":3},"self_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}';
 
@@ -154,101 +167,9 @@ test('physical write diagnostics remain distinct from whole Effect application a
   assert.equal(observer.status().queued, 0);
 });
 
-const selectedRows = (extra: object = {}): RowFixture => ({ref, rowOwner: 'request-journal', selection: 'run-definition',
-  rowKind: 'run', returnedRows: 1, unrelatedRows: 0, coverage: 'selected-returned', ...extra});
-
-const requestRows = (requestId = 'original-request', extra: object = {}) => selectedRows({
-  ref: undefined, selection: 'request', unrelatedRows: undefined,
-  requestSelection: {authorityScopeCid: ref.authorityScopeCid, requestId},
-  selectedRowRef: {...ref}, ...extra});
-
-test('request selection metadata is copied and resolved only by the matching accepted original', async () => {
-  const records: ObservationRecord[] = [];
-  const observer = installHostObservation(createHostObservationConnection({
-    deliver: (record => records.push(record)) as CaptureRecord, include: ['run'],
-    measurements: {include: ['rows']}, events: {level: 'diagnostic'},
-  }), {runId: () => 'actual-original',
-    journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
-  await observer.run('submit', trace, () => {
-    const original = requestRows();
-    observer.diagnostic('selected_rows_observed', original);
-    original.requestSelection!.requestId = 'changed-after-capture';
-    original.selectedRowRef!.runDefinitionCid = `sha256:${'c'.repeat(64)}`;
-    observer.diagnostic('selected_rows_observed', selectedRows({ref: undefined,
-      returnedRows: 0, unrelatedRows: undefined, runSelectionCid: ref.runDefinitionCid}));
-    observer.accepted({ref, inserted: false}, 'original-request');
-    observer.diagnostic('selected_rows_observed', requestRows());
-  });
-  await observer.close();
-  const [rows] = records.filter(record => record.event === 'selected_rows_observed');
-  assert.equal(rows.attributes['actql.rows.returned'], 2);
-  assert.equal(rows.attributes['actql.rows.unrelated'], 0);
-  assert.equal(rows.attributes['actql.run.definition_cid'], ref.runDefinitionCid);
-  assert.equal(JSON.stringify(records).includes('original-request'), false);
-  assert.deepEqual(observer.status().loss, {});
-});
-
-for (const kind of ['missing', 'wrong-request', 'foreign-scope', 'previous-operation']) {
-  test('request selection keeps original binding unavailable for ' + kind, async () => {
-    const records: ObservationRecord[] = [];
-    const observer = installHostObservation(createHostObservationConnection({
-      deliver: (record => records.push(record)) as CaptureRecord, include: ['run'],
-      measurements: {include: ['rows']}, events: {level: 'diagnostic'},
-    }), {runId: () => 'unrelated-original',
-      journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
-    if (kind === 'previous-operation') await observer.run('submit', trace,
-      () => observer.accepted({ref, inserted: false}, 'original-request'));
-    await observer.run('read', trace, () => {
-      observer.diagnostic('selected_rows_observed', requestRows());
-      if (kind === 'wrong-request') observer.accepted({ref, inserted: false}, 'other-request');
-      if (kind === 'foreign-scope') observer.accepted({ref: {...ref,
-        authorityScopeCid: `sha256:${'f'.repeat(64)}`}, inserted: false}, 'original-request');
-    });
-    await observer.close();
-    const rows = records.filter(record => record.event === 'selected_rows_observed');
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].attributes['actql.rows.returned'], 1);
-    assert.equal(Object.hasOwn(rows[0].attributes, 'actql.rows.unrelated'), false);
-    assert.equal(Object.hasOwn(rows[0].attributes, 'actql.run.definition_cid'), false);
-  });
-}
-
-test('an actually different selected row is classified unrelated instead of acquiring accepted identity', async () => {
-  const records: ObservationRecord[] = [];
-  const observer = installHostObservation(createHostObservationConnection({
-    deliver: (record => records.push(record)) as CaptureRecord, include: ['run'],
-    measurements: {include: ['rows']}, events: {level: 'diagnostic'},
-  }), {runId: () => 'actual-original',
-    journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
-  await observer.run('submit', trace, () => {
-    observer.diagnostic('selected_rows_observed', requestRows('original-request', {
-      selectedRowRef: {...ref, runDefinitionCid: `sha256:${'c'.repeat(64)}`}}));
-    observer.accepted({ref, inserted: false}, 'original-request');
-  });
-  await observer.close();
-  const [rows] = records.filter(record => record.event === 'selected_rows_observed');
-  assert.equal(rows.attributes['actql.rows.returned'], 1);
-  assert.equal(rows.attributes['actql.rows.unrelated'], 1);
-});
-
-test('unresolved request selections are bounded by the existing operation record limit', async () => {
-  const records: ObservationRecord[] = [];
-  const observer = installHostObservation(createHostObservationConnection({
-    deliver: (record => records.push(record)) as CaptureRecord, include: ['run'], limits: {requestRecords: 8},
-    measurements: {include: ['rows']}, events: {level: 'diagnostic'},
-  }), {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
-  await observer.run('submit', trace, () => {
-    for (let index = 0; index < 9; index++) observer.diagnostic('selected_rows_observed', requestRows());
-    observer.accepted({ref, inserted: false}, 'original-request');
-  });
-  await observer.close();
-  assert.equal(records.filter(record => record.event === 'selected_rows_observed').length, 0);
-  assert.equal(observer.status().loss.rowsUnavailable, 1);
-});
-
 test('Run identity lookup contributes its actual row before the final selected-row record closes', async () => {
   const records: ObservationRecord[] = []; let lookups = 0, observer!: Projection;
-  observer = installHostObservation(createHostObservationConnection({
+  observer = installSelectedRowObserver(createHostObservationConnection({
     deliver: (record => records.push(record)) as CaptureRecord, include: ['run'],
     measurements: {include: ['rows']}, events: {level: 'diagnostic'},
   }), {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)},
@@ -256,10 +177,10 @@ test('Run identity lookup contributes its actual row before the final selected-r
       assert.deepEqual(original, ref); lookups++;
       // Explicit original-port fixture: the Host's real resolver performs a
       // selected Journal lookup before deriving this immutable identifier.
-      observer.diagnostic('selected_rows_observed', selectedRows());
+      observer.selectedRunRows(ref, 1);
       return 'original-run';
     }})!;
-  await observer.run('read', trace, () => observer.diagnostic('selected_rows_observed', selectedRows()));
+  await observer.run('read', trace, () => observer.selectedRunRows(ref, 1));
   await observer.close();
   const rows = records.filter(record => record.event === 'selected_rows_observed');
   assert.equal(rows.length, 1); assert.equal(rows[0].attributes['actql.rows.returned'], 2);
@@ -342,7 +263,7 @@ test('foreign Run identity projections do not borrow the current installation co
   })!;
   await first.run('read', trace, () => {
     first.emit('run', 'owner_observed', {ref});
-    other.diagnostic('selected_rows_observed', selectedRows());
+    other.selectedRunRows(ref, 1);
     other.emit('run', 'owner_observed', {ref});
   });
   await first.close(); await other.close();
@@ -369,13 +290,13 @@ test('selected-row Run identity snapshots cannot be transferred to another insta
   const firstRecords: ObservationRecord[] = [], otherRecords: ObservationRecord[] = [];
   const options = (deliver: CaptureRecord) => ({deliver, include: ['run'], measurements: {include: ['rows']}, events: {level: 'diagnostic'}} as const);
   const journal = {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)};
-  const first = installHostObservation(createHostObservationConnection(options(r => firstRecords.push(r))), {
+  const first = installSelectedRowObserver(createHostObservationConnection(options(r => firstRecords.push(r))), {
     journal, runId: () => 'first-original',
   })!;
-  await first.run('read', trace, () => first.diagnostic('selected_rows_observed', selectedRows()));
+  await first.run('read', trace, () => first.selectedRunRows(ref, 1));
   await first.close();
   const snapshot = firstRecords.find(record => record.event === 'selected_rows_observed')!.attributes;
-  const other = installHostObservation(createHostObservationConnection(options(r => otherRecords.push(r))), {
+  const other = installSelectedRowObserver(createHostObservationConnection(options(r => otherRecords.push(r))), {
     journal, runId: () => 'other-original',
   })!;
   other.emit('run', 'selected_rows_observed', {ref}, {selectedRows: snapshot});
@@ -383,35 +304,15 @@ test('selected-row Run identity snapshots cannot be transferred to another insta
   assert.equal(otherRecords.length, 0); assert.equal(other.status().loss.rowsUnavailable, 1);
 });
 
-test('selected-row Run identity remains absent for unbound references without losing actual row counts', async () => {
-  const records: ObservationRecord[] = []; let lookups = 0;
-  const observer = installHostObservation(createHostObservationConnection({deliver: (r => records.push(r)) as CaptureRecord,
-    include: ['run'], measurements: {include: ['rows']}, events: {level: 'diagnostic'}}), {
-    journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)},
-    runId() {lookups++; throw new Error('NoOriginalRun');},
-  })!;
-  for (const unbound of [undefined, null]) await observer.run('read', trace, () => {
-    observer.diagnostic('selected_rows_observed', selectedRows({ref: unbound}));
-  });
-  await observer.close();
-  const rows = records.filter(record => record.event === 'selected_rows_observed');
-  assert.equal(rows.length, 2); assert.equal(lookups, 0); assert.deepEqual(observer.status().loss, {});
-  for (const row of rows) {
-    assert.equal(row.attributes['actql.rows.returned'], 1);
-    assert.equal(Object.hasOwn(row.attributes, 'actql.run.definition_cid'), false);
-    assert.equal(Object.hasOwn(row.attributes, 'actql.run.id'), false);
-  }
-});
-
 test('retained original work settles without delaying ingress or creating a second observation context', async () => {
-  const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({
+  const records: ObservationRecord[] = [], observer = installSelectedRowObserver(createHostObservationConnection({
     deliver: (record => records.push(record)) as CaptureRecord, include: ['run'], measurements: {include: ['rows']}, events: {level: 'diagnostic'},
   }), {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
   let release!: () => void, child!: Promise<void>;
   const gate = new Promise<void>(resolve => {release = resolve;}), result = {};
   assert.strictEqual(await observer.run('submit', trace, () => {
-    observer.diagnostic('selected_rows_observed', selectedRows());
-    child = gate.then(async () => {await turn(); observer.diagnostic('selected_rows_observed', selectedRows());});
+    observer.selectedRunRows(ref, 1);
+    child = gate.then(async () => {await turn(); observer.selectedRunRows(ref, 1);});
     assert.equal(observer.retainOperation(child), undefined);
     observer.retainOperation(child);
     return result;
@@ -441,7 +342,7 @@ test('retained rejection preserves the original failure and thenables cannot bec
 });
 
 test('a captured continuation uses the original context once and respects existing lifetime bounds', async () => {
-  const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({
+  const records: ObservationRecord[] = [], observer = installSelectedRowObserver(createHostObservationConnection({
     deliver: (value => records.push(value)) as CaptureRecord, include: ['run'], measurements: {include: ['rows']},
     events: {level: 'diagnostic'}, limits: {activeSegments: 1},
   }), {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
@@ -450,7 +351,7 @@ test('a captured continuation uses the original context once and respects existi
   let unobservedWork = 0;
   await observer.run('read', trace, () => {unobservedWork++;});
   assert.equal(unobservedWork, 1); assert.equal(observer.status().limited, 1);
-  await capture.run(async () => {await turn(); observer.diagnostic('selected_rows_observed', selectedRows());});
+  await capture.run(async () => {await turn(); observer.selectedRunRows(ref, 1);});
   capture.release(); capture.release();
   assert.equal(observer.status().activeSegments, 0);
   await observer.close();
@@ -495,26 +396,26 @@ test('selected row diagnostics copy only actual reader scalars and the original 
   const records: ObservationRecord[] = [], charges: ObservationCharge[] = [];
   const connection = createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
     events: {level: 'diagnostic'}, measurements: {include: ['rows']}, include: ['run']});
-  const observer = installHostObservation(connection, {journal: {observationStorage: () => ({
+  const observer = installSelectedRowObserver(connection, {journal: {observationStorage: () => ({
     consume(value) {charges.push(value); return {accepted: true};},
   } as ConsumeOnlyStorage as ObservationStorage)}})!;
-  const facts = selectedRows({payload: 'SECRET_ROW', statement: 'SECRET_QUERY'});
+  const original = {...ref, payload: 'SECRET_ROW', statement: 'SECRET_QUERY'};
   await observer.run('read', trace, () => {
-    observer.diagnostic('selected_rows_observed', facts);
-    observer.diagnostic('selected_rows_observed', selectedRows());
+    observer.selectedRunRows(original, 1);
+    observer.selectedRunRows(ref, 1);
     assert.equal(charges.length, 0, 'Reader hooks do not consume a durable observation budget per native get');
-    facts.returnedRows = 999;
+    original.runDefinitionCid = `sha256:${'f'.repeat(64)}`;
   });
   await observer.close();
   const selected = records.filter(record => record.event === 'selected_rows_observed');
   assert.equal(selected.length, 1); assert.deepEqual(selected[0].parent, trace);
   assert.equal(selected[0].attributes['actql.run.definition_cid'], ref.runDefinitionCid);
   assert.equal(selected[0].attributes['actql.rows.returned'], 2);
-  assert.equal(selected[0].attributes['actql.rows.unrelated'], 0);
+  assert.equal(Object.hasOwn(selected[0].attributes, 'actql.rows.unrelated'), false);
   assert.equal(selected[0].attributes['actql.rows.coverage'], 'selected-returned');
   assert.equal(JSON.stringify(records).includes('SECRET_'), false);
   assert(Object.isFrozen(selected[0].attributes));
-  assert.equal(charges.filter(charge => charge.ref === ref).length, 2,
+  assert.equal(charges.filter(charge => charge.ref.runDefinitionCid === ref.runDefinitionCid).length, 2,
     'One aggregate record and the ending segment use the existing Run budget, not each native get');
   assert(connection.configuration().measurements.available.includes('rows'));
 });
@@ -524,56 +425,21 @@ test('selected row diagnostics stay disabled before reading facts unless explici
     {events: {level: 'diagnostic'}, measurements: {exclude: ['rows']}}] as const) {
     let reads = 0;
     const observer = installHostObservation(createHostObservationConnection({deliver() {}, ...options}))!;
-    observer.diagnostic('selected_rows_observed', {get rowOwner(): never {reads++; throw new Error('MustNotRead');}});
+    observer.selectedRunRows({...ref, get namespaceId(): never {reads++; throw new Error('MustNotRead');}}, 1);
     await observer.close();
     assert.equal(reads, 0); assert.deepEqual(observer.status().loss, {});
   }
 });
 
-test('selected row diagnostics preserve missing and invalid coverage instead of inventing zero counts', async () => {
-  const records: ObservationRecord[] = [];
-  const observer = installHostObservation(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
-    events: {level: 'diagnostic'}, measurements: {include: ['rows']}}))!;
-  await observer.run('read', trace, () => {
-    for (const facts of [undefined, selectedRows({coverage: undefined}), selectedRows({rowOwner: 'unknown-owner'}),
-      selectedRows({selection: 'all-history'}), selectedRows({rowKind: 'effect'}), selectedRows({returnedRows: -1}),
-      selectedRows({unrelatedRows: 2}), selectedRows({returnedRows: 1.5}),
-      {get rowOwner(): never {throw new Error('Unavailable');}}]) observer.diagnostic('selected_rows_observed', facts);
-  });
-  assert.equal(observer.status().loss.rowsUnavailable, 9);
-  await observer.close(); assert.equal(records.filter(record => record.event === 'selected_rows_observed').length, 0);
-});
-
-test('selected row diagnostics keep unknown classification and pre-Run binding absent in a mixed aggregate', async () => {
-  const records: ObservationRecord[] = [];
-  const observer = installHostObservation(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
-    events: {level: 'diagnostic'}, measurements: {include: ['rows']}}),
-    {journal: {observationStorage: () => ({consume: () => ({accepted: true})} as ConsumeOnlyStorage as ObservationStorage)}})!;
-  await observer.run('read', trace, () => {
-    (observer.accepted as (result: Parameters<Projection['accepted']>[0], requestId?: string) => void)({ref, inserted: false});
-    observer.diagnostic('selected_rows_observed', selectedRows());
-    observer.diagnostic('selected_rows_observed', selectedRows({ref: undefined, selection: 'request',
-      returnedRows: 0, unrelatedRows: undefined}));
-  });
-  await observer.close();
-  const selected = records.filter(record => record.event === 'selected_rows_observed');
-  assert.equal(selected.length, 1);
-  assert.equal(selected[0].attributes['actql.rows.returned'], 1);
-  assert.equal(selected[0].attributes['actql.rows.selection'], 'mixed-selected');
-  assert.equal(Object.hasOwn(selected[0].attributes, 'actql.rows.unrelated'), false);
-  assert.equal(Object.hasOwn(selected[0].attributes, 'actql.run.definition_cid'), false,
-    'A later admitted Run in the context cannot substitute the missing earlier binding');
-});
-
 test('selected row diagnostics refuse contextless or late facts instead of creating another operation frame', async () => {
   const records: ObservationRecord[] = [];
-  const observer = installHostObservation(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
+  const observer = installSelectedRowObserver(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
     events: {level: 'diagnostic'}, measurements: {include: ['rows']}}))!;
-  observer.diagnostic('selected_rows_observed', selectedRows());
+  observer.selectedRunRows(ref, 1);
   let release!: () => void, late!: Promise<void>;
   const pending = new Promise<void>(resolve => {release = resolve;});
   await observer.run('read', trace, () => {
-    late = pending.then(() => observer.diagnostic('selected_rows_observed', selectedRows()));
+    late = pending.then(() => observer.selectedRunRows(ref, 1));
   });
   release(); await late; await observer.close();
   assert.equal(observer.status().loss.rowsUnavailable, 2);
@@ -591,10 +457,10 @@ test('selected row diagnostics cannot be forged through generic event attributes
 
 test('selected row diagnostics cannot replace the original result when optional custody refuses', async () => {
   const records: ObservationRecord[] = [], result = {};
-  const observer = installHostObservation(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
+  const observer = installSelectedRowObserver(createHostObservationConnection({deliver: (value => records.push(value)) as CaptureRecord,
     events: {level: 'diagnostic'}}), {journal: {observationStorage: () => ({consume() {throw new Error('Unavailable');}} as ConsumeOnlyStorage as ObservationStorage)}})!;
   const actual = await observer.run('read', trace, () => {
-    observer.diagnostic('selected_rows_observed', selectedRows()); return result;
+    observer.selectedRunRows(ref, 1); return result;
   });
   assert.strictEqual(actual, result); assert(observer.status().budgetUnavailable > 0);
   await observer.close();

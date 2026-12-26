@@ -21,25 +21,17 @@ type ConnectionConfig = Readonly<{
 }> & {status?: HostObservationConnection['status']};
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
-type RequestSelection = Readonly<{authorityScopeCid: string; requestId: string}>;
-type SelectedRequestBinding = Readonly<{requestId: string; ref: RunReference}>;
-type SelectedRowDetail = Readonly<{
-  ref?: RunReference; rowOwner?: 'request-journal'; selection: 'run-definition' | 'request'; rowKind: string;
-  returnedRows: number; unrelatedRows?: number; coverage: string;
-  requestSelection?: RequestSelection; selectedRowRef?: RunReference; runSelectionCid?: string;
+export type SelectedRunRowsPort = Readonly<{
+  record(namespaceId: string, scopeCid: string, definitionCid: string, returnedRows: number): boolean;
+  reference(): RunReference | undefined;
+  snapshot(): Readonly<{ref: RunReference | undefined; attributes: Attributes}> | undefined;
 }>;
-type SelectedRows = Omit<SelectedRowDetail, 'ref' | 'rowOwner' | 'selection' | 'returnedRows' | 'unrelatedRows'> & {
-  rowOwner?: SelectedRowDetail['rowOwner'];
-  ref?: RunReference; selection: SelectedRowDetail['selection'] | 'mixed-selected';
-  returnedRows: number; unrelatedRows?: number; unavailable?: boolean;
-};
 type IngressFacts = Readonly<{method?: string; response?: Readonly<{statusCode?: number}>}>;
 type ObservationFrame = {
   owner: object; trace?: ObservationContext; records: number; http?: IngressFacts; children: number;
   ingressSettled: boolean; finished: boolean;
   ref?: RunReference; runIdentities?: Map<string, string>; retainedPromises?: WeakSet<object>;
-  selectedRows?: SelectedRows; selectedRowsClosed?: boolean; selectedRowsUnavailable?: boolean;
-  pendingRequestRows?: SelectedRowDetail[]; selectedRequestBinding?: SelectedRequestBinding;
+  selectedRows?: SelectedRunRowsPort; selectedRowsClosed?: boolean;
 };
 
 type Attributes = Record<string, string | number | boolean>;
@@ -106,77 +98,6 @@ const selectedRowSnapshots = new WeakMap<object, string | undefined>();
 attributeNames.push(...ledgerResourceObservationAttributes);
 attributeNames.push(...['owner', 'selection', 'kind', 'returned', 'unrelated', 'coverage']
   .map(name => `actql.rows.${name}`));
-function bindSelectedRequestRows(detail: SelectedRowDetail, binding: SelectedRequestBinding | undefined) {
-  if (binding === undefined) return undefined;
-  const request = detail.requestSelection;
-  if (request !== undefined && request.authorityScopeCid === binding.ref.authorityScopeCid &&
-      request.requestId === binding.requestId) {
-    const selected = detail.selectedRowRef;
-    return {...detail, requestSelection: undefined, ref: binding.ref,
-      unrelatedRows: detail.returnedRows === 0 ? 0 : Number(
-        selected!.namespaceId !== binding.ref.namespaceId ||
-        selected!.authorityScopeCid !== binding.ref.authorityScopeCid ||
-        selected!.runDefinitionCid !== binding.ref.runDefinitionCid)};
-  }
-  // A failed uniqueness probe never reaches acceptance. Only actual absence
-  // can join the later accepted original; a partial present row stays unknown.
-  if (detail.runSelectionCid === binding.ref.runDefinitionCid && detail.returnedRows === 0) {
-    return {...detail, runSelectionCid: undefined, ref: binding.ref, unrelatedRows: 0};
-  }
-  return undefined;
-}
-function accumulateSelectedRows(context: ObservationFrame | undefined, detail: SelectedRowDetail, pendingLimit = 0): boolean {
-  if (context === undefined || context.selectedRowsClosed || detail === null ||
-      typeof detail !== 'object' || Array.isArray(detail)) return false;
-  const {ref, rowOwner, selection, rowKind, returnedRows, unrelatedRows, coverage} = detail;
-  if ((rowOwner !== 'request-journal' && (rowOwner !== undefined || selection !== 'run-definition' ||
-        unrelatedRows !== undefined || detail.runSelectionCid !== undefined)) ||
-      !['run-definition', 'request'].includes(selection) ||
-      rowKind !== 'run' || coverage !== 'selected-returned' ||
-      !Number.isSafeInteger(returnedRows) || returnedRows < 0 ||
-      unrelatedRows !== undefined && (!Number.isSafeInteger(unrelatedRows) ||
-        unrelatedRows < 0 || unrelatedRows > returnedRows)) return false;
-  if (pendingLimit > 0 && (detail.requestSelection !== undefined || detail.runSelectionCid !== undefined)) {
-    const request = detail.requestSelection, selected = detail.selectedRowRef;
-    if (returnedRows > 1 || request !== undefined && (selection !== 'request' ||
-        !cid(request.authorityScopeCid) || typeof request.requestId !== 'string' ||
-        request.requestId.length === 0 || request.requestId.length > 256 ||
-        returnedRows === 1 && (typeof selected?.namespaceId !== 'string' ||
-          !cid(selected!.authorityScopeCid) || !cid(selected!.runDefinitionCid))) ||
-        detail.runSelectionCid !== undefined && (selection !== 'run-definition' ||
-          !cid(detail.runSelectionCid))) return false;
-    const captured = {rowOwner, selection, rowKind, returnedRows, coverage,
-      ...(request === undefined ? {} : {requestSelection: {
-        authorityScopeCid: request.authorityScopeCid, requestId: request.requestId},
-      ...(returnedRows === 0 ? {} : {selectedRowRef: {namespaceId: selected!.namespaceId,
-        authorityScopeCid: selected!.authorityScopeCid, runDefinitionCid: selected!.runDefinitionCid}})}),
-      ...(detail.runSelectionCid === undefined ? {} : {runSelectionCid: detail.runSelectionCid})};
-    const bound = bindSelectedRequestRows(captured, context.selectedRequestBinding);
-    if (bound !== undefined) return accumulateSelectedRows(context, bound);
-    const pending = context.pendingRequestRows ??= [];
-    if (pending.length >= pendingLimit) {context.selectedRowsUnavailable = true; return false;}
-    pending.push(captured);
-    return true;
-  }
-  const previous = context.selectedRows;
-  if (previous === undefined) {
-    context.selectedRows = {ref, rowOwner, selection, rowKind, returnedRows, unrelatedRows, coverage};
-    return true;
-  }
-  const returned = previous.returnedRows + returnedRows;
-  const unrelated = previous.unrelatedRows === undefined || unrelatedRows === undefined
-    ? undefined : previous.unrelatedRows + unrelatedRows;
-  if (!Number.isSafeInteger(returned) || unrelated !== undefined && !Number.isSafeInteger(unrelated)) {
-    previous.unavailable = true; return false;
-  }
-  if (previous.ref === undefined || ref === undefined ||
-      previous.ref.namespaceId !== ref.namespaceId || previous.ref.authorityScopeCid !== ref.authorityScopeCid ||
-      previous.ref.runDefinitionCid !== ref.runDefinitionCid) previous.ref = undefined;
-  if (previous.selection !== selection) previous.selection = 'mixed-selected';
-  if (previous.rowOwner !== rowOwner) previous.rowOwner = undefined;
-  previous.returnedRows = returned; previous.unrelatedRows = unrelated;
-  return true;
-}
 function managedRunResources(wire: unknown) {
   if (typeof wire !== 'string' || wire.length > observationLimits.recordBytes) return undefined;
   const snapshot = JSON.parse(wire) as Record<string, unknown> | null;
@@ -365,8 +286,9 @@ export function captureManagedRunObservation(projection: unknown, ref: RunRefere
   return (projection as ObservationProjection).captureManagedRun(ref, readAttributes);
 }
 
-export function installHostObservation(connection: ObservationConnection | undefined, {journal, runId}: Readonly<{
+export function installHostObservation(connection: ObservationConnection | undefined, {journal, runId, openSelectedRows}: Readonly<{
   journal?: JournalPort; runId?: (ref: RunReference) => string | undefined;
+  openSelectedRows?: () => SelectedRunRowsPort;
 }> = {}) {
   if (connection === undefined) return undefined;
   const config = connections.get(connection);
@@ -602,36 +524,24 @@ export function installHostObservation(connection: ObservationConnection | undef
   };
   const flushSelectedRows = (context: ObservationFrame | undefined) => {
     if (context === undefined || context.selectedRowsClosed) return;
-    // A request with no matching successful acceptance remains unbound. Keep
-    // its real counts without borrowing an eventual or another operation's Run.
-    for (const pending of context.pendingRequestRows ?? []) accumulateSelectedRows(context, pending);
-    context.pendingRequestRows = context.selectedRequestBinding = undefined;
-    const rows = context.selectedRows;
-    if (context.selectedRowsUnavailable && rows !== undefined) rows.unavailable = true;
+    const selected = context.selectedRows;
     let id;
     try {
-      if (rows !== undefined && !rows.unavailable && config.correlations.has('run')) {
+      if (config.correlations.has('run')) {
         // The original resolver may perform a selected Journal read. Count
         // that real read before closing the aggregate; emission must not
         // recursively ask the Journal for metadata about its own record.
-        id = resolveRunIdentity(context, rows.ref, true);
+        id = resolveRunIdentity(context, selected?.reference(), true);
       }
     } catch (cause) {
       context.selectedRowsClosed = true; context.selectedRows = undefined;
       drop(cause === runIdentityLimit ? 'limited' : 'budgetUnavailable'); return;
     }
     context.selectedRowsClosed = true; context.selectedRows = undefined;
-    if (rows === undefined || rows.unavailable) return;
     try {
-      // One bounded record for this existing ingress, not another durable
-      // observation transaction for each native get. Unknown classification
-      // and missing original correlation remain absent, not zero or a new Run.
-      const attributes = Object.freeze({
-        ...(rows.rowOwner === undefined ? {} : {'actql.rows.owner': rows.rowOwner}),
-        'actql.rows.selection': rows.selection, 'actql.rows.kind': rows.rowKind,
-        'actql.rows.returned': rows.returnedRows,
-        ...(rows.unrelatedRows === undefined ? {} : {'actql.rows.unrelated': rows.unrelatedRows}),
-        'actql.rows.coverage': rows.coverage});
+      const rows = selected?.snapshot();
+      if (rows === undefined) return;
+      const attributes = Object.freeze(rows.attributes);
       selectedRowSnapshots.set(attributes, id);
       emit('run', 'selected_rows_observed', {ref: rows.ref}, {selectedRows: attributes});
     } catch {drop('rowsUnavailable');}
@@ -643,6 +553,16 @@ export function installHostObservation(connection: ObservationConnection | undef
     context.runIdentities = undefined;
     if (observeRows) activeContexts.delete(context);
     activeSegments--;
+  };
+  const correlateSelectedRows = (context: ObservationFrame) => {
+    try {
+      const ref = context.selectedRows?.reference();
+      if (ref !== undefined) context.ref = ref;
+    } catch {
+      context.selectedRows = undefined;
+      context.selectedRowsClosed = true;
+      drop('rowsUnavailable');
+    }
   };
   const captureCurrentOperation = () => {
     if (closed || !observeRows) return undefined;
@@ -682,22 +602,6 @@ export function installHostObservation(connection: ObservationConnection | undef
       const current = contexts.getStore();
       const context = current?.owner === contextOwner ? current : undefined;
       if (context) context.ref = result.ref;
-      if (observeRows && context && !context.finished && typeof requestId === 'string' &&
-          typeof result.ref.namespaceId === 'string' && cid(result.ref.authorityScopeCid) &&
-          cid(result.ref.runDefinitionCid)) {
-        // This hook follows the actual Journal acceptance transaction. It is
-        // only original correspondence, never a permission or row read ACK.
-        context.selectedRequestBinding = {requestId, ref: Object.freeze({
-          namespaceId: result.ref.namespaceId, authorityScopeCid: result.ref.authorityScopeCid,
-          runDefinitionCid: result.ref.runDefinitionCid})};
-        const pending = [];
-        for (const detail of context.pendingRequestRows ?? []) {
-          const bound = bindSelectedRequestRows(detail, context.selectedRequestBinding);
-          if (bound === undefined) pending.push(detail);
-          else accumulateSelectedRows(context, bound);
-        }
-        context.pendingRequestRows = pending;
-      }
       if (result.inserted && storage !== undefined) {
         storage.initialize({ref: result.ref, requestId,
           scope: config.scope, revision: config.revision,
@@ -743,8 +647,7 @@ export function installHostObservation(connection: ObservationConnection | undef
       try {
         const result = await work();
         context.ingressSettled = true;
-        const selectedRef = context.selectedRows?.ref;
-        if (cid(selectedRef?.runDefinitionCid)) context.ref = selectedRef;
+        correlateSelectedRows(context);
         if (segment !== undefined) emit(category, 'segment_ended', {outcome: (http?.response?.statusCode as number) >= 400
           ? 'failed' : 'succeeded'},
           {segment, ingress: true, durationMs: performance.now() - started});
@@ -752,8 +655,7 @@ export function installHostObservation(connection: ObservationConnection | undef
         return result;
       } catch (cause) {
         context.ingressSettled = true;
-        const selectedRef = context.selectedRows?.ref;
-        if (cid(selectedRef?.runDefinitionCid)) context.ref = selectedRef;
+        correlateSelectedRows(context);
         if (segment !== undefined) emit(category, 'segment_ended', {outcome: 'failed'},
           {segment, ingress: true, durationMs: performance.now() - started});
         finishContext(context);
@@ -837,19 +739,17 @@ export function installHostObservation(connection: ObservationConnection | undef
     canMeasure: (operation: ObservationOperation) => !closed && config.allowed.has(operation) &&
       config.measurements.has('duration'),
     noteLoss: () => drop('budgetUnavailable'),
-    diagnostic(name: string, detail?: ObservationFacts & Partial<SelectedRowDetail>) {
-      if (name === 'selected_rows_observed') {
-        if (closed || !observeRows) return;
-        let captured = false;
-        try {
-          const context = contexts.getStore();
-          if (context?.owner === contextOwner) captured = accumulateSelectedRows(context, detail as SelectedRowDetail,
-            Math.min(config.selected.requestRecords, config.selected.segmentRecords));
-        }
-        catch { /* Optional unreadable facts remain unavailable. */ }
-        if (!captured) drop('rowsUnavailable');
-        return;
-      }
+    selectedRunRows(ref: RunReference, returnedRows: number) {
+      if (closed || !observeRows) return;
+      try {
+        const context = contexts.getStore();
+        if (context?.owner === contextOwner && !context.selectedRowsClosed && openSelectedRows !== undefined &&
+            (context.selectedRows ??= openSelectedRows()).record(
+              ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, returnedRows)) return;
+      } catch { /* Optional unreadable facts remain unavailable. */ }
+      drop('rowsUnavailable');
+    },
+    diagnostic(name: string, detail?: ObservationFacts) {
       const mapping = events[name as keyof typeof events];
       // The same typed pre-Model or Model failure is selectable through the existing
       // infer signal, without subscribing a work collector to Run lifecycle.
@@ -887,8 +787,7 @@ export function installHostObservation(connection: ObservationConnection | undef
         // cleanup duty. An unfinished observation is unavailable, not zero.
         drop('rowsUnavailable');
         context.finished = true; context.selectedRowsClosed = true;
-        context.selectedRows = context.pendingRequestRows = context.selectedRequestBinding =
-          context.trace = context.ref = context.http = undefined;
+        context.selectedRows = context.trace = context.ref = context.http = undefined;
         context.retainedPromises = undefined;
         context.runIdentities = undefined;
       }

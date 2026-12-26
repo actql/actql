@@ -18,6 +18,8 @@ pub fn observation_scope_key(ObservationScope) -> String
 
 pub fn open_observation_budget(ObservationScope, String, Int32, Int32, Bool, ObservationBudgetSnapshot?) -> Result[ObservationBudget, ObservationIssue]
 
+pub fn selected_run_rows() -> SelectedRunRows
+
 // Errors
 
 // Types and methods
@@ -57,6 +59,15 @@ pub(all) enum ObservationPurpose {
 
 #derive(Eq)
 type ObservationScope
+
+type SelectedRunRows
+pub fn SelectedRunRows::observation(Self) -> SelectedRunRowsObservation?
+pub fn SelectedRunRows::record(Self, (String, String, String), Int64) -> Bool
+
+pub struct SelectedRunRowsObservation {
+  original : (String, String, String)?
+  returned_rows : Int64
+}
 
 // Type aliases
 

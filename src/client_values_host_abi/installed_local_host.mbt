@@ -56,6 +56,7 @@ extern "js" fn InstalledLocalRunObserver::open_observation(
     String?,
   )?,
   (String, String, String) -> String?,
+  () -> InstalledSelectedRowsPort,
 ) -> Bool)? = "(ports) => ports.openObservation"
 
 ///|
@@ -267,6 +268,7 @@ fn InstalledLocalRuntime::install_run_observer(
             definition_cid,
           })
         },
+        open_installed_selected_rows,
       ) else {
       return false
     }

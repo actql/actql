@@ -1,5 +1,6 @@
 import {prepareLocalRunObserver} from '../host-common/diagnostic-observer.mjs';
-import {installHostObservation, observationTraceParent, snapshotObservationContext, type ObservationStorage} from '../host-common/observation.mjs';
+import {installHostObservation, observationTraceParent, snapshotObservationContext,
+  type ObservationStorage, type SelectedRunRowsPort} from '../host-common/observation.mjs';
 import type {HostObservationConnection, ObservationOperation} from '../../packages/local-node/observation.js';
 
 export type InstalledOperationObservation = <Result>(operation: 'submit' | 'read',
@@ -21,6 +22,7 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
         bytes: bigint, maxRecords: bigint, maxBytes: bigint, ownerFact: string | undefined) =>
           Readonly<{_0: number; _1: string | undefined}> | undefined,
       runId: (namespace: string, scopeCid: string, definition: string) => string | undefined,
+      openSelectedRows: () => SelectedRunRowsPort,
     ) {
       const storage: ObservationStorage = {
         initialize({ref, requestId, scope, revision, context, maxRuns = 1024}) {
@@ -46,6 +48,7 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
         projection = installHostObservation(connection, {
           journal: {observationStorage: () => storage},
           runId: ref => runId(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid),
+          openSelectedRows,
         });
         return true;
       } catch { return false; }
@@ -67,8 +70,7 @@ export function prepareInstalledHostObserver(observe: unknown, connection: HostO
         {durationMs: projection.canMeasure(operation) ? durationMs : undefined, ownerFactKey}) === true;
     },
     emitRunSelectedRows(namespaceId: string, authorityScopeCid: string, runDefinitionCid: string, returnedRows: number) {
-      projection?.diagnostic('selected_rows_observed', {ref: reference(namespaceId, authorityScopeCid, runDefinitionCid),
-        selection: 'run-definition', rowKind: 'run', returnedRows, coverage: 'selected-returned'});
+      projection?.selectedRunRows(reference(namespaceId, authorityScopeCid, runDefinitionCid), returnedRows);
     },
     resourceObserver() {
       const original = projection;
