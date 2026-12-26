@@ -86,6 +86,16 @@ test "installed Run observation ABI preserves task duration and admitted owner r
       -1.0, "",
     ),
   )
+  emit(ObservedSourceAttemptStarted)
+  emit(ObservedModelAttemptStarted("sha256:started-attempt"))
+  assert_eq(records[9], ("source", "attempt_started", "{}", -1.0, ""))
+  assert_eq(
+    records[10],
+    (
+      "infer", "attempt_started", "{\"attemptCid\":\"sha256:started-attempt\"}",
+      -1.0, "",
+    ),
+  )
 }
 
 ///|

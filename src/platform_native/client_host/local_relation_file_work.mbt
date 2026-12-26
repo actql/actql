@@ -329,7 +329,10 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
     source.close_with_input_cleanup(@local.whole_file_current_work())
     is Ok(true)
   }
-  match access.advance_file_acquisition(start, source, quantum, max_rounds) {
+  match
+    access.advance_file_acquisition(
+      start, source, definition, quantum, max_rounds,
+    ) {
     Err(issue) =>
       return Err(
         relation_file_work_failure(

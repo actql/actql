@@ -56,9 +56,24 @@ fn NativeLocalRelationOriginalAccess::advance_file_acquisition(
   self : Self,
   start : NativeClientWorkFirstStart,
   source : @row_file.NativeRelationFileCapture,
+  definition : @publication.PublicationContract,
   quantum : Int32,
   max_rounds : Int32,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
+  let observe_start = if self.base.operation.receiver.capture.installed_run_observation()
+    is Some(observer) &&
+    @publication.run_definition_namespace(definition) is Some(namespace_id) {
+    let key : @sqlite.NativeJournalObservationKey = {
+      namespace_id,
+      authority_scope_cid: @host.client_request_authority_scope_cid(
+        start.request,
+      ),
+      definition_cid: start.definition_cid,
+    }
+    Some(() => (observer.emit)(key, ObservedSourceAttemptStarted))
+  } else {
+    None
+  }
   let interval = @local.whole_file_current_work()
   // A Live Account callback or a delegated Source has to be checked at
   // every original advance. An installed authority with neither can use
@@ -83,7 +98,13 @@ fn NativeLocalRelationOriginalAccess::advance_file_acquisition(
     // Once transport has retired, share the original Read until the next
     // durable observation. Each inner advance still observes the Source owner.
     while round < max_rounds {
-      match source.advance(quantum) {
+      let advanced = source.advance(quantum)
+      // The first successful advance opened the physical input. Queue its
+      // fact on the original Journal; delivery happens after the loan returns.
+      if round == 0 && advanced is Ok(_) && observe_start is Some(observe) {
+        observe()
+      }
+      match advanced {
         Err(failure) => return Err(RelationFile(failure.issue()))
         Ok(true) =>
           return self

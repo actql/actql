@@ -1091,22 +1091,40 @@ fn NativeClientMockModelWork::bind_prepared_dispatch(
         })
       }).map_err(issue => NativeClientMockModelIssue::Binding(issue)),
     )
-    if native_acceptance_enabled() &&
-      !@infer.bind_model_observation(active, prepared, observed => {
+    let acceptance = native_acceptance_enabled()
+    let observer = self.capture.installed_run_observation()
+    if acceptance || observer is Some(_) {
+      let key : @sqlite.NativeJournalObservationKey = {
+        namespace_id: self.namespace_id,
+        authority_scope_cid: @host.client_request_authority_scope_cid(
+          self.request,
+        ),
+        definition_cid: @publication.publication_contract_identity(
+          self.definition,
+        ),
+      }
+      let bound = @infer.bind_model_observation(active, prepared, observed => {
         let (slot, attempt, event, _) = @model.model_physical_observation_facts(
           observed,
         )
-        let tag = match event {
-          "before_invoke" => 0
-          "started" => 1
-          "returned" => 2
-          "failed" => 3
-          "cancelled" => 4
-          _ => -1
+        if observer is Some(observer) && event == "started" {
+          (observer.emit)(key, ObservedModelAttemptStarted(attempt))
         }
-        native_acceptance_identity(tag, slot, attempt)
-      }) {
-      native_acceptance_incomplete()
+        if acceptance {
+          let tag = match event {
+            "before_invoke" => 0
+            "started" => 1
+            "returned" => 2
+            "failed" => 3
+            "cancelled" => 4
+            _ => -1
+          }
+          native_acceptance_identity(tag, slot, attempt)
+        }
+      })
+      if !bound && acceptance {
+        native_acceptance_incomplete()
+      }
     }
     Ok(())
   } catch {

@@ -458,7 +458,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     sources.push(source)
     retain_physical_child(() => source.close_transport_for_cleanup() is Ok(true))
     access
-    .advance_file_acquisition(start, source, quantum, max_rounds)
+    .advance_file_acquisition(start, source, definition, quantum, max_rounds)
     .bind(_ => source.capture().map_err(issue => RelationFile(issue)))
   }
   let capture_finished = fn() -> Result[

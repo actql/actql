@@ -7,6 +7,8 @@ pub(all) enum NativeInstalledRunFact {
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
   ObservedCancellationAccepted(Int64)
+  ObservedSourceAttemptStarted
+  ObservedModelAttemptStarted(String)
   ObservedModelResponse(String)
   ObservedOwner(@publication.RunOwnerObservation, Int32?)
 }
@@ -70,6 +72,14 @@ pub fn NativeInstalledRunFact::emit_projection(
         ..record("run", "cancellation_requested"),
         outcome: Some("accepted"),
         revision: Some(revision),
+      })
+      |> ignore
+    ObservedSourceAttemptStarted =>
+      emit(record("source", "attempt_started")) |> ignore
+    ObservedModelAttemptStarted(attempt_cid) =>
+      emit({
+        ..record("infer", "attempt_started"),
+        attempt_cid: Some(attempt_cid),
       })
       |> ignore
     ObservedModelResponse(attempt_cid) =>

@@ -1716,6 +1716,8 @@ pub(all) enum NativeInstalledRunFact {
   ObservedTaskCompletion(Int32, Double)
   ObservedResultCommit
   ObservedCancellationAccepted(Int64)
+  ObservedSourceAttemptStarted
+  ObservedModelAttemptStarted(String)
   ObservedModelResponse(String)
   ObservedOwner(@actql/actql/run_publication.RunOwnerObservation, Int32?)
 }
