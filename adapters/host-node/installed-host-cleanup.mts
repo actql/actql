@@ -6,7 +6,6 @@ type CleanupIssue = Readonly<{owner: string; error: unknown}>;
 type ObservedStatus = {pending?: unknown; errors?: readonly unknown[]};
 type ObservedCleanup = {status?: () => ObservedStatus | null | undefined; retry?: Action};
 type ObservedFailure = {
-  code?: unknown;
   primaryFailure?: unknown;
   cleanupErrors?: readonly unknown[];
   cleanupPending?: unknown;
@@ -14,22 +13,19 @@ type ObservedFailure = {
 };
 type PendingStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
 type HostCleanupStatus = PendingStatus & Readonly<{owners: readonly string[]}>;
-type CleanupHandle<S, R = S> = Readonly<{status: () => S; retry: () => Promise<R>}>;
-type CleanupFields<S, R = S> = {
-  cleanupPending?: boolean;
-  cleanupErrors?: readonly unknown[];
-  cleanupError?: unknown;
-  cleanupHandle?: CleanupHandle<S, R>;
+type InitializationFailure = Error & {
+  code: string;
+  primaryFailure: unknown;
+  cleanupPending: boolean;
+  cleanupErrors: readonly unknown[];
+  cleanupHandle: Readonly<{status: () => HostCleanupStatus; retry: () => Promise<HostCleanupStatus>}>;
 };
-type InitializationFailure = Error & {code: string; primaryFailure: unknown} &
-  Required<Pick<CleanupFields<HostCleanupStatus>, 'cleanupPending' | 'cleanupErrors' | 'cleanupHandle'>>;
 type InitialControl = {close?: unknown};
 type InitializationHoldings = {
-  journal?: CloseOwner; closeJournal?: Action; closeInitializationJournal?: Action;
-  store?: CloseOwner; checkpoints?: CloseOwner & {stop: Action};
-  dispatchOwner?: {drain: Action}; sourceReader?: object; sourceProfile?: CloseOwner;
-  authorization?: object; secretMaterial?: CloseOwner; installedEffect?: CloseOwner;
-  observation?: CloseOwner; ownerViews?: CloseOwner; initialControl?: InitialControl;
+  journal?: CloseOwner;
+  store?: CloseOwner;
+  sourceProfile?: CloseOwner;
+  initialControl?: InitialControl;
   publicationOwnership?: CloseOwner;
 };
 type RuntimeReply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> |
@@ -92,8 +88,7 @@ export function originalInitialControlClose(original: InitialControl) {
 }
 
 export async function retainInstalledHostInitializationFailure(cause: unknown,
-  {journal, closeJournal, closeInitializationJournal, store, checkpoints, dispatchOwner, sourceReader, sourceProfile, authorization, secretMaterial,
-    installedEffect, observation, ownerViews, initialControl, publicationOwnership}: InitializationHoldings) {
+  {journal, store, sourceProfile, initialControl, publicationOwnership}: InitializationHoldings) {
   const closeInitialControl = initialControl === undefined ? undefined :
     originalInitialControlClose(initialControl);
   // Retain the original receiver and methods before the first cleanup await.
@@ -122,52 +117,11 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
   // Establish custody before reading failure getters. A failed observation
   // cannot discard another already acquired holding during Owner setup.
   const pending = new Set(['initialization']);
-  if (checkpoints !== undefined) pending.add('checkpoint-stop');
-  if (dispatchOwner !== undefined) pending.add('dispatch');
-  if (sourceReader !== undefined) pending.add('source-reader');
   if (sourceProfile !== undefined) pending.add('source-profile');
-  if (authorization !== undefined) pending.add('authorization');
-  if (secretMaterial !== undefined) pending.add('secret-material');
-  if (installedEffect !== undefined) pending.add('effect-profile');
-  if (checkpoints !== undefined) pending.add('checkpoints');
   if (journal !== undefined) pending.add('journal');
   if (store !== undefined) pending.add('store');
-  if (observation !== undefined) pending.add('observation');
-  if (ownerViews !== undefined) pending.add('owner-views');
   if (initialControl !== undefined) pending.add('initial-control');
   if (publicationOwnership !== undefined) pending.add('publication-ownership');
-  let originalSourceReaderRetire: Action | undefined, sourceReaderRetireCaptured = false;
-  function captureOriginalSourceReaderRetirement() {
-    if (!sourceReaderRetireCaptured) {
-      const field = Object.getOwnPropertyDescriptor(sourceReader!, 'retire');
-      if (!field || !Object.hasOwn(field, 'value') || typeof field.value !== 'function') {
-        throw new TypeError('InstalledSourceReaderRetirementMissing');
-      }
-      originalSourceReaderRetire = field.value;
-      sourceReaderRetireCaptured = true;
-    }
-  }
-  let originalAuthorizationClose: Action | undefined, authorizationCloseCaptured = false;
-  function captureOriginalAuthorizationClose() {
-    if (!authorizationCloseCaptured) {
-      const field = Object.getOwnPropertyDescriptor(authorization!, 'close');
-      if (!field || !Object.hasOwn(field, 'value') || typeof field.value !== 'function') {
-        throw new TypeError('InstalledSourceAuthorizationCleanupMissing');
-      }
-      originalAuthorizationClose = field.value;
-      authorizationCloseCaptured = true;
-    }
-  }
-  // The same constructed factory/Account must survive the first cleanup
-  // await. Only their own synchronous true acknowledges retirement.
-  if (sourceReader !== undefined) {
-    try { captureOriginalSourceReaderRetirement(); }
-    catch { /* Retry only the still-unobserved original method. */ }
-  }
-  if (authorization !== undefined) {
-    try { captureOriginalAuthorizationClose(); }
-    catch { /* Retain the original Account when method capture fails. */ }
-  }
   const errors: CleanupIssue[] = [];
   let primaryFailure = cause;
   try { primaryFailure = (cause as ObservedFailure | null | undefined)?.primaryFailure ?? cause; }
@@ -222,13 +176,6 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
   }
   let flight: Promise<HostCleanupStatus> | undefined;
   async function drain() {
-    // A failed actual Store opening can hold a physical cleanup child that
-    // waits for this SAME Journal. Its Host caller retains this captured
-    // original close only for that pre-service constructor failure. Do not
-    // gate it behind the dependent child or change unrelated initializers.
-    if (closeInitializationJournal !== undefined) {
-      await attempt('journal', closeInitializationJournal);
-    }
     await attempt('initialization', async () => {
       // Property access can itself fail. Keep it inside this original Owner's
       // attempt; only an unobserved method may be captured on a later retry.
@@ -248,58 +195,20 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
         throw new Error('InstalledHostInitializationCleanupPending');
       }
     });
-    await attempt('checkpoint-stop', () => checkpoints!.stop());
-    if (!pending.has('initialization') && !pending.has('checkpoint-stop')) {
-      await attempt('dispatch', () => dispatchOwner!.drain());
-      if (!pending.has('dispatch')) {
-        await attempt('source-reader', async function retireSourceReader() {
-          captureOriginalSourceReaderRetirement();
-          const completed = Reflect.apply(originalSourceReaderRetire!, sourceReader, []);
-          if (completed !== true) {
-            if (typeof (completed as {then?: unknown} | null | undefined)?.then === 'function') await completed;
-            throw new TypeError('InstalledSourceReaderRetirementPending');
-          }
-          sourceReader = originalSourceReaderRetire = undefined;
-        });
-        if (!pending.has('source-reader')) {
-          await attempt('source-profile', () => sourceProfile!.close());
-          if (!pending.has('source-profile')) {
-            await attempt('authorization', async function closeAuthorization() {
-              captureOriginalAuthorizationClose();
-              const completed = Reflect.apply(originalAuthorizationClose!, authorization, []);
-              if (completed !== true) {
-                if (typeof (completed as {then?: unknown} | null | undefined)?.then === 'function') await completed;
-                throw new TypeError('InstalledSourceAuthorizationCleanupPending');
-              }
-              authorization = originalAuthorizationClose = undefined;
-            });
-            if (!pending.has('authorization')) {
-              await attempt('secret-material', () => secretMaterial!.close());
-            }
-          }
-        }
-        await attempt('effect-profile', () => installedEffect!.close());
-        await attempt('checkpoints', () => checkpoints!.close());
-        if (!pending.has('checkpoints')) {
-          // Neither physical owner needs the other after dispatch has settled.
-          // A journal close failure must not prevent the Store close attempt.
-          await attempt('journal', closeJournal ?? (() => journal!.close()));
-          await attempt('store', () => store!.close());
-          await attempt('publication-ownership', () => publicationOwnership!.close());
-          await attempt('observation', () => observation!.close());
-          await attempt('owner-views', () => ownerViews!.close());
-          // The initial control holding can contain every preparation/child
-          // alias. Retain it until all original cleanup owners are confirmed;
-          // a failed independent Store/journal close is not their retirement.
-          if ([...pending].every(name => name === 'initial-control')) {
-            await attempt('initial-control', closeInitialControl);
-          }
-        }
+    if (!pending.has('initialization')) {
+      await attempt('source-profile', () => sourceProfile!.close());
+      await attempt('journal', () => journal!.close());
+      await attempt('store', () => store!.close());
+      await attempt('publication-ownership', () => publicationOwnership!.close());
+      // Keep the initial control until all earlier holdings have returned.
+      if (pending.size === 1) {
+        await attempt('initial-control', closeInitialControl);
       }
     }
-    failure.cleanupPending = status().pending;
-    failure.cleanupErrors = status().errors;
-    return status();
+    const observed = status();
+    failure.cleanupPending = observed.pending;
+    failure.cleanupErrors = observed.errors;
+    return observed;
   }
   function retry() {
     if (flight !== undefined) return flight;

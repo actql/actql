@@ -56,9 +56,9 @@ test('initialization keeps its primary error and retries independent closes',
     assert.deepEqual(calls, ['journal', 'store', 'journal', 'store']);
   });
 
-test('Source and Effect initialization cleanup retain independent owners',
+test('Source profile and Journal initialization cleanup retain independent owners',
   async () => {
-    const primary = new Error('EffectInstallationFailed');
+    const primary = new Error('SourceInstallationFailed');
     let retry = false;
     const calls = [];
     const failure = await retainInstalledHostInitializationFailure(primary, {
@@ -66,18 +66,18 @@ test('Source and Effect initialization cleanup retain independent owners',
         calls.push('source');
         if (!retry) throw new Error('SourceCloseFailed');
       }},
-      installedEffect: {close() {
-        calls.push('effect');
-        if (!retry) throw new Error('EffectCloseFailed');
+      journal: {close() {
+        calls.push('journal');
+        if (!retry) throw new Error('JournalCloseFailed');
       }},
     });
     assert.equal(failure.primaryFailure, primary);
-    assert.deepEqual(calls, ['source', 'effect']);
+    assert.deepEqual(calls, ['source', 'journal']);
     assert.deepEqual(failure.cleanupHandle.status().owners,
-      ['source-profile', 'effect-profile']);
+      ['source-profile', 'journal']);
     retry = true;
     assert.equal((await failure.cleanupHandle.retry()).pending, false);
-    assert.deepEqual(calls, ['source', 'effect', 'source', 'effect']);
+    assert.deepEqual(calls, ['source', 'journal', 'source', 'journal']);
   });
 
 test('first Remote Host close joins the original post-EOF Request and Store FD',
