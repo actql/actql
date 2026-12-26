@@ -24,7 +24,7 @@ fn salesforce_prefilter(
   @environment.PushdownResidualReason,
 ] {
   let comparisons : Array[@catalog.ReadComparison] = []
-  @planning.visit_checked_source_filter(
+  @lower.visit_checked_source_filter(
     expression,
     @environment.SemanticMismatch,
     (name, operator, shape, literal) => {

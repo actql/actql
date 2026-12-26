@@ -1,41 +1,31 @@
 ///|
-pub fn source_sql_filter_operations() -> Array[@environment.PushdownOperation] {
-  [Filter, Projection]
-}
-
-///|
 /// Visit comparisons in their original AND order. The provider selects its
 /// exact typed translations from these checked field and literal pairs.
 pub fn[E] visit_checked_source_filter(
-  expression : @lower.Expression,
+  expression : Expression,
   unsupported : E,
-  visit : (String, @lower.BinaryOperator, @contract.Shape, @admitted.Value) -> Result[
+  visit : (String, BinaryOperator, @contract.Shape, @value.Value) -> Result[
     Unit,
     E,
   ],
 ) -> Result[Unit, E] {
   let pending = [expression]
   while pending.pop() is Some(term) {
-    if @lower.expression_body(term) is @lower.Many(And, terms) {
+    if expression_body(term) is Many(And, terms) {
       for offset in 0..<terms.length() {
         pending.push(terms[terms.length() - 1 - offset])
       }
       continue
     }
-    guard @lower.expression_body(term) is @lower.Binary(operator, left, right) &&
-      @lower.expression_body(left)
-      is @lower.Field(_, @relation.InputField(@schema.Unqualified(name))) &&
-      @lower.expression_body(right) is @lower.Literal(literal) &&
-      !@lower.expression_contract(left).nullable else {
+    guard expression_body(term) is Binary(operator, left, right) &&
+      expression_body(left)
+      is Field(_, @relation.InputField(@schema.Unqualified(name))) &&
+      expression_body(right) is Literal(literal) &&
+      !expression_contract(left).nullable else {
       return Err(unsupported)
     }
     match
-      visit(
-        name,
-        operator,
-        @lower.expression_contract(left).shape,
-        literal.value,
-      ) {
+      visit(name, operator, expression_contract(left).shape, literal.value) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -48,7 +38,7 @@ pub fn[E] visit_checked_source_filter(
 /// SQL keeps the original comparison residual. In particular, a provider
 /// collation can admit additional text matches.
 pub fn render_source_sql_filter(
-  expression : @lower.Expression,
+  expression : Expression,
   identifier : (String) -> String,
   max_bytes : Int32,
 ) -> String? {
@@ -62,16 +52,16 @@ pub fn render_source_sql_filter(
     value,
   ) => {
     let op = match operator {
-      @lower.Equal => "="
-      @lower.Less => "<"
-      @lower.LessEqual => "<="
-      @lower.Greater => ">"
-      @lower.GreaterEqual => ">="
+      Equal => "="
+      Less => "<"
+      LessEqual => "<="
+      Greater => ">"
+      GreaterEqual => ">="
       _ => return Err(())
     }
     let literal = match (shape, value) {
-      (@contract.Signed64, @admitted.Signed64(value)) => value.to_string()
-      (@contract.Text(_), @admitted.Text(value)) if op == "=" &&
+      (@contract.Signed64, @value.Signed64(value)) => value.to_string()
+      (@contract.Text(_), @value.Text(value)) if op == "=" &&
         value.length() <= remaining &&
         value.iter().all(source_sql_unescaped_text) => "'" + value + "'"
       _ => return Err(())

@@ -371,3 +371,8 @@ pub fn assess_pushdown_candidate(
   }
   IncludeCandidate
 }
+
+///|
+pub fn source_sql_filter_operations() -> Array[PushdownOperation] {
+  [Filter, Projection]
+}

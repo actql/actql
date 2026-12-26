@@ -946,6 +946,8 @@ pub fn projection_node_id(PreparedNode) -> String?
 
 pub fn projection_output_schema(PreparedProjection) -> @relation_schema.Schema
 
+pub fn render_source_sql_filter(Expression, (String) -> String, Int32) -> String?
+
 pub fn root_at(RootIndex, Int32) -> ExpressionRoot?
 
 pub fn root_count(RootIndex) -> Int32
@@ -1145,6 +1147,8 @@ pub fn vector_score_metric(PreparedVector) -> PreparedVectorMetric?
 pub fn vector_score_query_at(PreparedVector, Int32) -> Double?
 
 pub fn vector_score_query_count(PreparedVector) -> Int32?
+
+pub fn[E] visit_checked_source_filter(Expression, E, (String, BinaryOperator, @value_contract.Shape, @value_admission.Value) -> Result[Unit, E]) -> Result[Unit, E]
 
 pub fn watermark_input_order(PreparedWatermarkThreshold) -> @pipeline_typing.LogicalOrder?
 

@@ -22,7 +22,6 @@ import {
   "actql/actql/lowering_relation" @lower,
   "actql/actql/value_contract" @contract,
   "actql/actql/run_publication" @publication,
-  "moonbitlang/core/encoding/utf8",
 }
 
 import {

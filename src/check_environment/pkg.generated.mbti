@@ -1000,6 +1000,8 @@ pub fn source_request_schema(SourceViewRequestContract) -> @relation_schema.Sche
 
 pub fn source_request_usage(SourceRequestContracts) -> (Int32, Int32, Int32)
 
+pub fn source_sql_filter_operations() -> Array[PushdownOperation]
+
 pub fn source_view_carrier(CarrierSchemas, Member) -> SourceViewCarrier?
 
 pub fn source_view_carrier_reference(SourceViewCarrier) -> CatalogReference

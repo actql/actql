@@ -166,9 +166,7 @@ pub fn prefilter_read_projection(
   (ReadProjection, @environment.PushdownDecision),
   @environment.PushdownResidualReason,
 ] {
-  guard @planning.render_source_sql_filter(
-      expression, quote_identifier, max_bytes,
-    )
+  guard @lower.render_source_sql_filter(expression, quote_identifier, max_bytes)
     is Some(filter) else {
     return Err(SemanticMismatch)
   }
@@ -237,6 +235,6 @@ pub fn generate_read_declaration(
     connector_revision,
     [read_projection_relation_view(projection, resource)],
     limits,
-    pushdown=Some([@planning.source_sql_filter_operations()]),
+    pushdown=Some([@environment.source_sql_filter_operations()]),
   )
 }

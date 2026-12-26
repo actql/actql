@@ -89,7 +89,7 @@ pub fn prefilter_read_projection(
   (ReadProjection, @environment.PushdownDecision),
   @environment.PushdownResidualReason,
 ] {
-  guard @planning.render_source_sql_filter(
+  guard @lower.render_source_sql_filter(
       expression, quoted_query_identifier, max_bytes,
     )
     is Some(filter) else {
@@ -152,6 +152,6 @@ pub fn generate_read_declaration(
       },
     ],
     limits,
-    pushdown=Some([@planning.source_sql_filter_operations()]),
+    pushdown=Some([@environment.source_sql_filter_operations()]),
   )
 }

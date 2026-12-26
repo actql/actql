@@ -215,7 +215,7 @@ pub fn read_declaration_construction_capacity(
       connector_units,
       revision_units,
       declaration,
-      pushdown=Some(@planning.source_sql_filter_operations()[:]),
+      pushdown=Some(@environment.source_sql_filter_operations()[:]),
     )
     is Some(common) &&
     @shape.collection_construction_extent({
