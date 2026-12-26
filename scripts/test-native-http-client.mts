@@ -48,7 +48,7 @@ import {signRemoteCredentialGrant} from
 import {uploadHttpsTransferObject} from
   '../adapters/site-node/https-transfer-store.mjs';
 import {sendHttpsDirectTransfer} from
-  '../adapters/site-node/https-direct-transfer.mjs';
+  '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {canonical, hash as canonicalHash} from
   '../adapters/connectors/duckdb/node/test/typed-catalog.mjs';
 import {pinnedEngineContracts} from

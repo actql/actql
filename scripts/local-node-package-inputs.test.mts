@@ -179,7 +179,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
     'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
     'adapters/host-node/installed-host-component.mjs', 'adapters/host-node/installed-project-directory.mjs',
     'adapters/host-node/ordinary-node-resource-runtime.cjs',
-    'adapters/site-node/https-direct-transfer.mjs', 'adapters/site-node/https-listener.mjs',
+    'adapters/site-node/https-direct-transfer.mjs',
     'adapters/connectors/duckdb/node/native-runtime.mjs',
     'adapters/connectors/duckdb/node/cooperative-compute.mjs', 'adapters/connectors/duckdb/node/cooperative-source.mjs']) {
     assert.ok(graph.includes(path), path);
@@ -194,6 +194,12 @@ test('published adapter closure retains the shared Host physical adapters', asyn
   }
   for (const name of ['host', 'managed-strategy-compute', 'strategy-bundle', 'source-evidence-original']) {
     const path = `adapters/connectors/duckdb/node/${name}.mjs`;
+    assert.ok(!graph.includes(path), path);
+    assert.ok(!copyInputs.some(entry => entry.path === path), path);
+  }
+  for (const siteFixture of ['https-listener', 'https-direct-transfer.fixture',
+    'fixtures/inbound-remote-dispatch.fixture']) {
+    const path = `adapters/site-node/${siteFixture}.mjs`;
     assert.ok(!graph.includes(path), path);
     assert.ok(!copyInputs.some(entry => entry.path === path), path);
   }

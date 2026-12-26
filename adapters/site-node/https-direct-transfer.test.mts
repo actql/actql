@@ -12,11 +12,8 @@ import type {OutgoingHttpHeaders} from 'node:http';
 import test, {type TestContext} from 'node:test';
 import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
-import {
-  bindDirectTransferHttps,
-  sendHttpsDirectTransfer,
-  startHttpsDirectTransferReceiver,
-} from './https-direct-transfer.mjs';
+import {bindDirectTransferHttps} from './https-direct-transfer.mjs';
+import {sendHttpsDirectTransfer, startHttpsDirectTransferReceiver} from './https-direct-transfer.fixture.mjs';
 import {createRemoteStandardDirectExecution} from
   './remote-standard-direct-execution.mjs';
 import {openSqliteTransferJournal} from './sqlite-transfer-journal.mjs';

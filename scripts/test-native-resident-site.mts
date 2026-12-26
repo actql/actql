@@ -43,7 +43,7 @@ import {signRemoteRuntimeBundle} from
 import {pinnedEngineContracts} from
   '../adapters/connectors/duckdb/node/test/pinned-engine-contracts.mjs';
 import {startHttpsDirectTransferReceiver} from
-  '../adapters/site-node/https-direct-transfer.mjs';
+  '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {openSqliteTransferJournal} from
   '../adapters/site-node/sqlite-transfer-journal.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';

@@ -15,7 +15,7 @@ import {remoteBundleControl} from '../adapters/host-common/remote-bundle-control
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 import {startHttpsDirectTransferReceiver} from
-  '../adapters/site-node/https-direct-transfer.mjs';
+  '../adapters/site-node/https-direct-transfer.fixture.mjs';
 import {openSqliteTransferJournal} from
   '../adapters/site-node/sqlite-transfer-journal.mjs';
 import {signRemoteRuntimeBundle} from
