@@ -120,6 +120,17 @@ let project_file_listing_limits : @rows.LocalFileSourceDeclarationLimits = {
 }
 
 ///|
+let project_file_max_body_bytes : Int32 = 16777216
+
+///|
+fn project_file_lookup_policy() -> Json {
+  local_file_lookup_policy(
+    project_file_listing_limits.max_page_bytes.to_int64(),
+    project_file_listing_limits.max_duration_ms.to_int64(),
+  )
+}
+
+///|
 fn NativeLocalJournalCapture::read_project_connections_in_original_read(
   self : Self,
   fund : (@execution.PreparationRepresentationUnits) -> Result[Unit, Unit],
@@ -219,15 +230,28 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     principal,
     fund,
     _ => (),
+    lookup_policy=Some(project_file_lookup_policy()),
     prepare_working=Some(working),
     visible=(connection, resource) => {
-      resource == "files" && visible(connection, resource)
+      (resource == "files" || resource == "contents") &&
+      visible(connection, resource)
     },
   )
   .map_err(_ => Environment)
   .bind(check => {
+    let primitives = if journal.opening is JournalAcquired(host) {
+      host.session.root_primitives
+    } else {
+      None
+    }
     native_project_listing_sources(
-      original, catalogs, journal, scope, current, physical_workspace,
+      original,
+      catalogs,
+      journal,
+      scope,
+      current,
+      physical_workspace,
+      primitives~,
     )
     .map_err(_ => Environment)
     .map(site => Some({ check, site, }))
@@ -401,6 +425,7 @@ fn NativeLocalJournalCapture::prepare_selected_project_files(
     principal,
     units => journal.fund_project_read_construction(units, true),
     _ => (),
+    lookup_policy=Some(project_file_lookup_policy()),
     prepare_working=Some(units => {
       journal.fund_project_read_construction(units, false)
     }),
@@ -463,6 +488,7 @@ fn native_project_listing_sources(
   physical_workspace : Int64,
   account~ : @authorization.AdmittedAccountConfiguration? = None,
   standard_account~ : NativeLocalStandardProjectAccount? = None,
+  primitives~ : @filesystem.LocalRootPrimitives? = None,
 ) -> Result[NativeLocalSiteSources, Unit] {
   let limits = project_file_listing_limits
   let bytes = limits.max_page_bytes.to_int64()
@@ -487,30 +513,41 @@ fn native_project_listing_sources(
   let select = source => {
     catalogs
     .iter()
-    .find_first(binding => {
-      @rows.row_declaration_view(binding.catalog.declaration, source)
-      is Some({ resource: "files", .. })
+    .filter_map(binding => {
+      match @rows.row_declaration_view(binding.catalog.declaration, source) {
+        Some({ resource: "files", .. }) => Some((binding, false))
+        Some({ resource: "contents", .. }) => Some((binding, true))
+        _ => None
+      }
     })
+    .next()
   }
   Ok({
     collections: [],
     describe: source => {
-      select(source).map(binding => {
-        connection: binding.catalog.declaration.connector_id,
-        account,
-        declaration: binding.catalog.declaration,
-        provider: None,
-        standard_account,
-        listing_report: Some(report),
-        input_limits: @local.installed_row_input_policy(
-          limits.max_files,
-          limits.max_page_bytes,
-          4096,
-          16,
-          limits.max_files,
-        ),
-        transfer_bytes: bytes,
-        execution_bytes: working,
+      select(source).map(pair => {
+        let (binding, content) = pair
+        {
+          connection: binding.catalog.declaration.connector_id,
+          account,
+          declaration: binding.catalog.declaration,
+          provider: None,
+          standard_account,
+          listing_report: if content {
+            None
+          } else {
+            Some(report)
+          },
+          input_limits: @local.installed_row_input_policy(
+            limits.max_files,
+            limits.max_page_bytes,
+            4096,
+            16,
+            limits.max_files,
+          ),
+          transfer_bytes: bytes,
+          execution_bytes: working,
+        }
       })
     },
     read: async fn(input) noraise {
@@ -524,7 +561,7 @@ fn native_project_listing_sources(
         ..
       } = input
       guard occurrence is QuerySourceRead(prepared, slot) &&
-        select(source) is Some(binding) &&
+        select(source) is Some((binding, false)) &&
         current() else {
         return project_file_read_refused()
       }
@@ -602,8 +639,18 @@ fn native_project_listing_sources(
         },
       )
     },
-    read_keyed: fn(_) {
-      { capture: None, close: () => true, stopped: true, failure: None, }
+    read_keyed: async fn(input) noraise {
+      guard select(input.source) is Some((binding, true)) else {
+        return {
+          capture: None,
+          close: () => true,
+          stopped: true,
+          failure: None,
+        }
+      }
+      read_project_file_content(
+        input, binding, journal, scope, project_current, primitives,
+      )
     },
   })
 }
@@ -674,7 +721,7 @@ async fn receive_project_directory(
       path_bytes: limits.max_path_bytes,
       entries: limits.max_entries,
       files: limits.max_files,
-      file_bytes: 16777216,
+      file_bytes: project_file_max_body_bytes,
       read_bytes: 67108864,
       examined_bytes: limits.max_listing_bytes,
       duration_ms: limits.max_duration_ms,
@@ -702,18 +749,7 @@ async fn receive_project_directory(
       @values.epoch_parts_timestamp(seconds, nanos) is Some(modified) else {
       return false
     }
-    let boundary = binding.catalog.scope_cid
-    let identity : Json = { "path": path, "root_scope": boundary }
-    let resource : Json = {
-      "$actql_ref": "resource",
-      "authority_scope_cid": scope,
-      "boundary_cid": boundary,
-      "identity_cid": "sha256:" + @sha.hex(@utf8.encode(identity.stringify())),
-      "provider_identity_cid": boundary,
-      "provider_namespace": "local",
-      "resource_kind": "file",
-      "version": "actql-resource-ref/0.1",
-    }
+    let resource = project_file_resource(binding, scope, path)
     let wire = resource.stringify()
     let item : Json = {
       "resource": resource,
@@ -834,6 +870,7 @@ pub fn NativeLocalFileRun::prepare_project_directory(
       physical_workspace,
       account=Some(project.account),
       standard_account=project.standard_account,
+      primitives=host.session.root_primitives,
     ).map_err(_ => Environment)
     return directory.map(directory => {
       let csv = native_project_csv_sources(

@@ -138,6 +138,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
   prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectLocalFileCheckIssue) -> E,
   visible~ : (String, String) -> Bool = (_, _) => true,
+  lookup_policy~ : Json? = None,
   prepare_working~ : ((@execution.PreparationRepresentationUnits) -> Result[
     Unit,
     E,
@@ -160,6 +161,7 @@ pub fn[E] prepare_funded_client_project_local_file_check(
     prepare,
     invalid,
     visible~,
+    lookup_policy~,
     prepare_working~,
   ).map(check => {
     environment: check.environment,
@@ -186,6 +188,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
   prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectLocalFileCheckIssue) -> E,
   visible~ : (String, String) -> Bool = (_, _) => true,
+  lookup_policy~ : Json? = None,
   prepare_working~ : ((@execution.PreparationRepresentationUnits) -> Result[
     Unit,
     E,
@@ -218,6 +221,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
       _ => "{}",
       _ => Iter::empty(),
       true,
+      lookup_policy,
     )
     is Some(environment_inventory) &&
     project_read_check_alias_inventory(catalogs, bind) is Some(alias_inventory) &&
@@ -234,7 +238,7 @@ pub fn[T, E] prepare_funded_client_project_read_check(
   guard assemble_client_project_mock_environment(
       base,
       catalogs,
-      () => None,
+      () => lookup_policy,
       catalog => bind(catalog).declaration,
       (_, _) => Iter::empty(),
       _ => Iter::empty(),

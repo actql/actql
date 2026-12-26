@@ -54,25 +54,28 @@ pub fn native_local_file_source_lookup_policy(
   if sources.is_empty() {
     return None
   }
-  let limits = @local.client_local_preparation_initial_limits(
-    @local.client_local_resource_policy(),
-  ).unwrap()
-  let total = Int64::min(limits.retained_bytes, limits.execution_bytes)
   let mut request = 0L
   for source in sources {
     request = Int64::max(request, source.lookup_request_bytes)
   }
-  Some({
+  Some(local_file_lookup_policy(request, local_project_mock_file_duration_ms()))
+}
+
+///|
+fn local_file_lookup_policy(request : Int64, duration_ms : Int64) -> Json {
+  let limits = @local.client_local_preparation_initial_limits(
+    @local.client_local_resource_policy(),
+  ).unwrap()
+  let total = Int64::min(limits.retained_bytes, limits.execution_bytes)
+  {
     "version": "actql-lookup-execution-policy/0.1",
     "max_network_attempts_per_request": 1,
     "max_request_bytes_per_attempt": Json::number(request.to_double()),
     "max_total_request_bytes": Json::number(total.to_double()),
     "max_total_response_bytes": Json::number(total.to_double()),
     "max_total_decoded_response_bytes": Json::number(total.to_double()),
-    "max_total_duration_ms": Json::number(
-      local_project_mock_file_duration_ms().to_double(),
-    ),
-  })
+    "max_total_duration_ms": Json::number(duration_ms.to_double()),
+  }
 }
 
 ///|

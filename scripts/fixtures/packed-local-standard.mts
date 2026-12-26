@@ -207,6 +207,21 @@ if (mode === 'initial') {
           path, media_type, size_bytes: bytes.length, version: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
         });
         assert.deepEqual(await listing.all(), expectedListing.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+        if (!originalIssueProject) {
+          const path = 'README.md';
+          const file = files.find(file => file.path === path)!;
+          const content = await project.sql('SELECT c.path, c.version, c.media_type, c.content ' +
+            "FROM LIST_FILES(local, glob => 'README.md') AS f " +
+            'JOIN local.contents AS c ON f.resource = c.resource AND f.version = c.version');
+          const rows = await content.all();
+          assert.equal(rows.length, 1);
+          assert.deepEqual([rows[0].path, rows[0].version, rows[0].media_type],
+            [path, 'sha256:' + createHash('sha256').update(file.bytes).digest('hex'), file.media_type]);
+          const reference = rows[0].content as {$actql_ref: string; metadata: {content_cid: string; size_bytes: number; media_type: string}};
+          assert.equal(reference.$actql_ref, 'content');
+          assert.deepEqual([reference.metadata.content_cid, reference.metadata.size_bytes, reference.metadata.media_type],
+            [rows[0].version, file.bytes.length, file.media_type]);
+        }
         if (originalIssueProject) {
           const csv = resolve('data', 'small.csv');
           const writeGeneration = async (contents: string) => {

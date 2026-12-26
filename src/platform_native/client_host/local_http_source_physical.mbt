@@ -44,6 +44,19 @@ fn NativeLocalHttpSourceCleanup::open_named_file(
   }
   let parent = path[:index].to_owned()
   let name = path[index + 1:].to_owned()
+  self
+  .open_root(parent, diagnostic_ceiling, private_root, primitives)
+  .map(root => (root, name))
+}
+
+///|
+fn NativeLocalHttpSourceCleanup::open_root(
+  self : Self,
+  parent : String,
+  diagnostic_ceiling : Int32,
+  private_root : Bool,
+  primitives : @filesystem.LocalRootPrimitives?,
+) -> Result[@filesystem.Root, NativeLocalAdoptionIssue] {
   match
     @filesystem.open_root_in_current_read_context_with_custody(
       parent,
@@ -53,7 +66,7 @@ fn NativeLocalHttpSourceCleanup::open_named_file(
     ) {
     Ok(root) => {
       self.retain(() => root.close() is Ok(_))
-      Ok((root, name))
+      Ok(root)
     }
     Err(pending) => {
       self.retain(() => pending.retry_cleanup() is Ok(_))

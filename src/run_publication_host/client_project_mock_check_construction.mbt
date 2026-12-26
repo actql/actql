@@ -109,6 +109,7 @@ fn[T] project_check_assembly_inventory(
   entry : (T) -> String,
   write_bodies : (T) -> Iter[String],
   original_text_only : Bool,
+  lookup_policy : Json?,
 ) -> @execution.PreparationRepresentationUnits? {
   let (base_bytes, base_nodes, _) = @environment.emission_geometry(
     @checked.checking_environment_wire(base),
@@ -119,6 +120,12 @@ fn[T] project_check_assembly_inventory(
     bodies: 1L,
     // Static keys, literals and the newly issued SHA-256 CID.
     largest_original_text: Int32::max(71, base_bytes),
+  }
+  if lookup_policy is Some(policy) {
+    guard client_project_mock_wire(policy) is Ok(wire) &&
+      geometry.include_wire(wire) else {
+      return None
+    }
   }
   for source in sources {
     let original = declaration(source)
