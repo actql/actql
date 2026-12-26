@@ -46,6 +46,8 @@ fn decode_chat_test(
 test "portable response work depends on admitted nodes, not the node ceiling" {
   let chat =
     #|{"model":"observed","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}],"usage":{"completion_tokens":7}}
+  let responses =
+    #|{"model":"observed","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{}"}]}],"usage":{"output_tokens":7}}
   let messages =
     #|{"type":"message","role":"assistant","model":"observed","stop_reason":"end_turn","content":[{"type":"text","text":"{}"}],"usage":{"output_tokens":7}}
   let gemini =
@@ -55,6 +57,7 @@ test "portable response work depends on admitted nodes, not the node ceiling" {
   for
     (mode, body) in [
       (default_portable_generation_http(), chat),
+      (portable_generation_http_mode("responses").unwrap(), responses),
       (portable_generation_http_mode("anthropic-messages").unwrap(), messages),
       (
         portable_generation_http_mode("gemini-generate-content").unwrap(),

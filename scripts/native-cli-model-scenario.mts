@@ -39,9 +39,9 @@ const knownReferenceStatusRequiresResultStore = true;
 
 type PrepareProject = (path: string) => Promise<{configuration: readonly string[]}>;
 type DependentMode = 'completed' | 'rate-limited' | 'lost-reply';
-type ModelApiMode = 'chat-completions' | 'anthropic-messages' | 'gemini-generate-content';
+type ModelApiMode = 'chat-completions' | 'responses' | 'anthropic-messages' | 'gemini-generate-content';
 type StandardProviderApiMode = Exclude<ModelApiMode, 'chat-completions'>;
-export const nativeStandardModelApiModes = ['anthropic-messages', 'gemini-generate-content'] as const;
+export const nativeStandardModelApiModes = ['responses', 'anthropic-messages', 'gemini-generate-content'] as const;
 type ModelSelection = {
   prefix: string; taskId: string; model: string; token: string; provider: string; receivesModelOutput?: boolean;
   apiMode: ModelApiMode;
@@ -109,6 +109,9 @@ type ModelInvocation<Image extends {role: string}> = {
 };
 type Custody = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
 type ChatRequest = {model: string; messages?: readonly {role: unknown; content: unknown}[]};
+type ResponsesRequest = {model: string; store: boolean;
+  input: [{role: string; content: string}, {role: string; content: [{type: string; text: string}]}];
+  text: {format: {type: string; strict: boolean; name: string; schema: {type: string}}}};
 type AnthropicRequest = {model: string; messages: [{role: string; content: [{type: string; text: string}]}]};
 type GeminiRequest = {contents: [{role: string; parts: [{text: string}]}]};
 type ObservedRequest = {method: string | undefined; path: string | undefined; authorized: boolean; model: string; notesMatch: boolean};
@@ -165,6 +168,8 @@ const sharedProvider = 'models/http';
 const modelProtocols = {
   'chat-completions': {codec: 'actql/openai-chat-envelope', builder: 'actql/native-portable-chat',
     credentialHeader: 'authorization', credentialPrefix: 'Bearer ', type: 'openai'},
+  responses: {codec: 'actql/openai-responses-envelope', builder: 'actql/native-portable-http',
+    credentialHeader: 'authorization', credentialPrefix: 'Bearer ', type: 'openai'},
   'anthropic-messages': {codec: 'actql/anthropic-messages-envelope', builder: 'actql/native-portable-http',
     credentialHeader: 'x-api-key', credentialPrefix: '', type: 'anthropic'},
   'gemini-generate-content': {codec: 'actql/gemini-generate-content-envelope', builder: 'actql/native-portable-http',
@@ -173,12 +178,26 @@ const modelProtocols = {
 function modelRequestPath(selection: ModelSelection) {
   switch (selection.apiMode) {
     case 'chat-completions': return '/v1/chat/completions';
+    case 'responses': return '/v1/responses';
     case 'anthropic-messages': return '/v1/messages';
     case 'gemini-generate-content': return `/v1beta/models/${selection.model}:generateContent`;
   }
 }
 
 function structuredModelRequestInput(body: unknown, selection: ModelSelection) {
+  if (selection.apiMode === 'responses') {
+    const {input, store, text: {format}} = body as ResponsesRequest;
+    assert.equal(store, false);
+    assert.deepEqual(input.map(item => item.role), ['system', 'user']);
+    assert.equal(typeof input[0].content, 'string');
+    assert.equal(input[1].content.length, 1);
+    assert.equal(input[1].content[0].type, 'input_text');
+    assert.equal(format.name, 'actql_output');
+    assert.equal(format.type, 'json_schema');
+    assert.equal(format.strict, true);
+    assert.equal(format.schema.type, 'object');
+    return JSON.parse(input[1].content[0].text);
+  }
   if (selection.apiMode === 'anthropic-messages') {
     const [message, ...rest] = (body as AnthropicRequest).messages;
     assert.equal(rest.length, 0);
@@ -208,12 +227,17 @@ function structuredModelRequestInput(body: unknown, selection: ModelSelection) {
 function modelReply(selection: ModelSelection, n: number, reply: unknown, usage: Usage) {
   const text = JSON.stringify(reply);
   const id = `controlled-${n}`;
+  const tokenUsage = {
+    ...(usage.input_tokens === null ? {} : {input_tokens: usage.input_tokens}),
+    ...(usage.output_tokens === null ? {} : {output_tokens: usage.output_tokens}),
+  };
+  if (selection.apiMode === 'responses') {
+    return {id, model: selection.model, status: 'completed', incomplete_details: null,
+      output: [{type: 'message', role: 'assistant', content: [{type: 'output_text', text}]}], usage: tokenUsage};
+  }
   if (selection.apiMode === 'anthropic-messages') {
     return {id, model: selection.model, type: 'message', role: 'assistant', stop_reason: 'end_turn',
-      content: [{type: 'text', text}], usage: {
-        ...(usage.input_tokens === null ? {} : {input_tokens: usage.input_tokens}),
-        ...(usage.output_tokens === null ? {} : {output_tokens: usage.output_tokens}),
-      }};
+      content: [{type: 'text', text}], usage: tokenUsage};
   }
   if (selection.apiMode === 'gemini-generate-content') {
     return {responseId: id, modelVersion: selection.model, candidates: [{finishReason: 'STOP',

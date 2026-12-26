@@ -40,6 +40,10 @@ test "Native Model HTTP keeps the resolved route from the adopted provider" {
   for
     (mode, codec) in [
       (
+        @model.portable_generation_http_mode("responses").unwrap(),
+        "actql/openai-responses-envelope",
+      ),
+      (
         @model.portable_generation_http_mode("anthropic-messages").unwrap(),
         "actql/anthropic-messages-envelope",
       ),
@@ -74,6 +78,7 @@ test "Native Model HTTP requires the Project provider to match the installed mod
   for
     (mode, expected) in [
       ("chat-completions", "openai"),
+      ("responses", "openai"),
       ("anthropic-messages", "anthropic"),
       ("gemini-generate-content", "google"),
     ] {

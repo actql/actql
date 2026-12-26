@@ -10,6 +10,7 @@ export const directModelMetadataPeer = 'direct-effect-reviewer';
 
 export const adoptedDirectModelCases = [
   'direct-project', 'direct-project-https', 'direct-response-loss', 'direct-partial-raw', 'direct-complete-refusal', 'direct-anthropic', 'direct-gemini',
+  'direct-responses', 'direct-responses-response-loss', 'direct-responses-rate-limit', 'direct-responses-complete-refusal',
   'direct-anthropic-response-loss', 'direct-anthropic-rate-limit', 'direct-anthropic-complete-refusal',
   'direct-gemini-response-loss', 'direct-gemini-rate-limit', 'direct-gemini-complete-refusal',
 ] as const;
@@ -47,6 +48,11 @@ export const adoptedDirectModelCredential = 'actql-synthetic-project-credential'
 const adoptedDirectModelProfiles = {
   chat: {apiMode: 'chat-completions', model: 'fixture-chat', path: '/v1/chat/completions',
     credentialHeader: 'authorization', credentialPrefix: 'Bearer ', response: directChatResponse},
+  responses: {apiMode: 'responses', model: 'fixture-responses', path: '/v1/responses',
+    credentialHeader: 'authorization', credentialPrefix: 'Bearer ',
+    response: JSON.stringify({id: 'installed-1', model: 'fixture-responses', status: 'completed', incomplete_details: null,
+      output: [{type: 'message', role: 'assistant', status: 'completed', content: [{type: 'output_text', text: '{"answer":true}'}]}],
+      usage: {input_tokens: 2, output_tokens: 3}})},
   anthropic: {apiMode: 'anthropic-messages', model: 'claude-sonnet-4-6', path: '/v1/messages',
     credentialHeader: 'x-api-key', credentialPrefix: '',
     response: JSON.stringify({id: 'installed-1', type: 'message', role: 'assistant', model: 'claude-sonnet-4-6',
@@ -60,6 +66,7 @@ const adoptedDirectModelProfiles = {
 } as const;
 
 export function adoptedDirectModelProfile(caseId: typeof adoptedDirectModelCases[number]) {
+  if (caseId.startsWith('direct-responses')) return adoptedDirectModelProfiles.responses;
   if (caseId.startsWith('direct-anthropic')) return adoptedDirectModelProfiles.anthropic;
   if (caseId.startsWith('direct-gemini')) return adoptedDirectModelProfiles.gemini;
   return adoptedDirectModelProfiles.chat;
@@ -81,7 +88,14 @@ export function checkAdoptedDirectModelRequest(profile: ReturnType<typeof adopte
   assert.equal(request.tools, undefined);
   assert.notEqual(request.stream, true);
   const system = 'Return the exact boolean.', input = '{"text":"first"}';
-  if (profile.apiMode === 'anthropic-messages') {
+  if (profile.apiMode === 'responses') {
+    assert.deepEqual(request, {model: profile.model,
+      input: [{role: 'system', content: system}, {role: 'user', content: [{type: 'input_text', text: input}]}],
+      temperature: 0, top_p: 1, max_output_tokens: 100, store: false,
+      text: {format: {name: 'actql_output', type: 'json_schema', strict: true, schema: {
+        type: 'object', additionalProperties: false, required: ['answer'], properties: {answer: {type: 'boolean'}},
+      }}}});
+  } else if (profile.apiMode === 'anthropic-messages') {
     assert.equal(request.model, profile.model);
     assert.equal(request.output_config.format.type, 'json_schema');
     assert.equal(request.output_config.format.schema.properties.answer.type, 'boolean');

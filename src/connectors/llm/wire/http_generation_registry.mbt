@@ -73,6 +73,7 @@ let default_http_generation_provider : PortableGenerationHttp = {
 ///|
 let portable_generation_http_registry : Array[PortableGenerationHttp] = [
   default_http_generation_provider,
+  openai_responses_http,
   {
     api_mode: "anthropic-messages",
     codec_id: "actql/anthropic-messages-envelope",
