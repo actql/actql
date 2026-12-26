@@ -18,6 +18,7 @@ pub enum NativeLocalSourceReadFailure {
   SourceUnavailable
   HttpRetryWaitFailed
   ComputeRowLimit
+  ComputeCapacity(String)
   ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied
@@ -81,6 +82,7 @@ fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
         "ACTQL_E_SOURCE_RETRY_UNAVAILABLE", "The Source read could not wait for its next request",
       )
     ComputeRowLimit => native_local_compute_row_limit_diagnostic()
+    ComputeCapacity(message) => ("ACTQL_E_EXECUTION_LIMIT", message)
     ComputeSearchLimit(dimension) =>
       (
         "ACTQL_E_EXECUTION_LIMIT",

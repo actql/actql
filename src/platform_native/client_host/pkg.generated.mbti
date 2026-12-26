@@ -4528,6 +4528,7 @@ pub enum NativeLocalSourceReadFailure {
   SourceUnavailable
   HttpRetryWaitFailed
   ComputeRowLimit
+  ComputeCapacity(String)
   ComputeSearchLimit(String)
   DelegationUnavailable
   AccountDenied

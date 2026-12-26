@@ -116,6 +116,25 @@ test "Source terminal retention separates row rejection from unavailable executi
 }
 
 ///|
+test "Source Compute retains the confirmed request memory refusal" {
+  let issue : @local_driver.LocalDispatchIssue = ExecutionCapacityRefusal(
+    @resources.ExecutionLimit,
+    1372L,
+    1152L,
+    50331648L,
+  )
+  let failure = original_source_compute_refusal(LocalExecution(Driver(issue))).unwrap()
+  let (code, message) = failure.diagnostic()
+  assert_eq(code, "ACTQL_E_EXECUTION_LIMIT")
+  assert_true(message.contains(
+    "dimension=execution_bytes; requested_delta=1372; remaining=1152; policy=50331648",
+  ))
+  assert_true(original_source_compute_refusal(
+    LocalExecution(Driver(Execution(Physical(@resources.ForeignOwner)))),
+  ) is None)
+}
+
+///|
 test "Original publication cleanup waits for the failed staged writer to return" {
   let mut calls = 0
   let cleanup : @publication_store.NativePublicationStoreIssue = Filesystem(

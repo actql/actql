@@ -1288,6 +1288,10 @@ fn original_source_compute_refusal(
     ) if cause
       is (Execution(Rows(_, RowLimit)) | Guard(Execution(Rows(_, RowLimit)))) =>
       Some(ComputeRowLimit)
+    LocalExecution(execution) if original_values_terminal_failure(
+        Execution(execution),
+      )
+      is ValuesCapacityExceeded(message) => Some(ComputeCapacity(message))
     LocalExecution(Compute(@native_engine.Strategy(physical))) =>
       if physical.is_missing_task_offer() {
         Some(ComputeUnsupported)
