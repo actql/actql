@@ -1921,7 +1921,7 @@ async function checkOrderedMockFileEffect() {
       const submissionRef = JSON.parse(native('new-submission', ['new-submission', '--request-id', 'ordered-mock-effect']).stdout);
       await writeFile(referenceFile, JSON.stringify(submissionRef), {flag: 'wx'});
       started = native('run', ['run', fixture.programFile, '--format', 'aql-json', '--stop-before', 'commit',
-        '--submission-ref-file', referenceFile]);
+        '--submission-ref-file', basename(referenceFile), '--operation-attempt-id', 'ordered-mock-effect']);
       const display = started.stdout.split('\n');
       assert(display.includes('Stored Effect Preview (read-only; not approval):'));
       assert(display.includes('  Effect: "delete"  Target: "connector://salesforce/Account"'));
@@ -1930,7 +1930,7 @@ async function checkOrderedMockFileEffect() {
       const [observed] = nativeProjectAcceptanceObservations(started.stderr);
       assert.deepEqual(observed.events.map(event => event.tag), [0, 1, 2, 0, 1, 2]);
       assert.equal(new Set(observed.events.filter(event => event.tag === 1).map(event => event.identity)).size, 2);
-      const lookup = JSON.parse(native('lookup', ['lookup-submission', '--submission-ref-file', referenceFile]).stdout);
+      const lookup = JSON.parse(native('lookup', ['lookup-submission', '--submission-ref-file', basename(referenceFile)]).stdout);
       assert.equal(lookup.phase, 'ready');
       ref = lookup.ref;
       runId = JSON.parse(display.find(line => line.startsWith('Run: '))!.slice(5));
