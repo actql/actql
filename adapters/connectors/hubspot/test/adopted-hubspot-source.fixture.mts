@@ -12,7 +12,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState} from '@actql/sdk';
-import {hubSpotCheckEnvironment, hubSpotSchemaWire as schema} from './hubspot-check-environment.fixture.mjs';
+import {hubSpotCheckEnvironment} from './hubspot-check-environment.fixture.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {testAdoptedHttpSourceContract, type AdoptedHttpSourceProbe}
@@ -72,15 +72,13 @@ async function adopt(t: TestContext, outcome: ReadCase, probe?: AdoptedHttpSourc
   const selected = ['amount', 'tags', ...extraNames];
   const activeProperties = {results: [...properties.results, ...extraNames.map(name =>
     ({name, type: 'string', fieldType: 'text'}))]};
-  const schemaWire = wide ? canonicalJson({...JSON.parse(schema), ...Object.fromEntries(extraNames.map(name =>
-    [name, {type: 'string', nullable: true}]))}) : schema;
   const extras = Object.fromEntries(extraNames.map(name => [name, null]));
   const providerRow = (id: string) => ({id, archived: false,
     properties: {amount: '9007199254740993.01', tags: 'a;b', ...extras}});
   const [nativeArtifact, sdkArtifact, environment] = await Promise.all([
     readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
     readFile(new URL('_build/local-runtime/artifact.json', local), 'utf8').then(JSON.parse),
-    hubSpotCheckEnvironment(local, schemaWire),
+    hubSpotCheckEnvironment(local, wide ? 'wide' : 'standard'),
   ]);
   assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
   assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);

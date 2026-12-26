@@ -1,24 +1,12 @@
-import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/declared-source-environment.mjs';
-import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {declaredSourceFixtureEnvironment, type FixtureSourceDeclaration}
+  from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
-export const hubSpotSchemaWire = '{"amount":{"nullable":true,"precision":38,"scale":10,"type":"decimal"},"id":{"nullable":false,"type":"string"},"tags":{"items":{"nullable":false,"type":"string"},"nullable":true,"type":"array"}}';
-
-export async function hubSpotCheckEnvironment(local: URL, schemaWire: string) {
-  const [moon, runtimeResult, base]: [
-    typeof import('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-    typeof import('../../../host-common/runtime-result.mjs'), string,
-  ] = await Promise.all([
-    import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local).href),
-    import(new URL('adapters/host-common/runtime-result.mjs', local).href),
+export async function hubSpotCheckEnvironment(local: URL, shape: 'standard' | 'wide' | 'approval' = 'standard') {
+  const [wire, base] = await Promise.all([
+    readFile(new URL('./hubspot-read-declaration.fixture.json', import.meta.url), 'utf8'),
     readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
   ]);
-  const declaration = runtimeResult.checked(moon.clientProgramRowSourceRestoreRelationDeclaration(
-    'hubspot', 'hubspot', 'hubspot/0.1', JSON.stringify({views: [{
-      resource: 'companies', resource_kind: 'object', schema_wire: schemaWire,
-      schema_cid: 'sha256:' + createHash('sha256').update(schemaWire).digest('hex'),
-      facts_wire: '{"relation_keys":{"candidate_keys":[["id"]]}}',
-    }]}), undefined));
-  return declaredSourceFixtureEnvironment(base.trimEnd(),
-    JSON.parse(moon.clientProgramRowSourceDeclarationJson(declaration))).wire;
+  const declarations = JSON.parse(wire) as Record<typeof shape, FixtureSourceDeclaration>;
+  return declaredSourceFixtureEnvironment(base.trimEnd(), declarations[shape]).wire;
 }

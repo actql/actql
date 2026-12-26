@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {createHash, generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -8,7 +8,6 @@ import {basename, dirname, join} from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import {checked} from '../../../host-common/runtime-result.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest}
@@ -41,25 +40,6 @@ const rows = [{id, name: 'after'}];
 const writePath = '/crm/v3/objects/companies/batch/update';
 const body64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64');
 
-async function originalMapping() {
-  const common = await import(new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
-    localPackage).href);
-  const provider = await import(new URL('_build/js/release/build/connectors/hubspot/host_node/host_node.js',
-    localPackage).href);
-  const catalog = checked(provider.hubspotProjectProperties(Buffer.from(JSON.stringify(properties)),
-    resource, 4096, 1000, 20, 10, 256));
-  const schema = checked(provider.hubspotObjectSchemaWire(catalog, ['marker', 'name'],
-    4, 256, 4096, 1000, 20)) as string;
-  const declaration = checked(common.clientProgramRowSourceRestoreRelationDeclaration(
-    connectorId, 'hubspot', 'hubspot/0.1', JSON.stringify({views: [{resource, resource_kind: 'object',
-      schema_wire: schema, schema_cid: 'sha256:' + createHash('sha256').update(schema).digest('hex'),
-      facts_wire: provider.hubspotObjectRelationFactsWire()}]}), undefined));
-  const {manifest_entry_cid: manifest} = JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration));
-  const mapping = checked(provider.hubspotPrepareExecutionMapping(catalog, connectorId, manifest,
-    resource, 1, 'id', ['name'], [], 10, 100, 256, 100000, 10000, 64));
-  return provider.hubspotExecutionMappingRef(mapping) as string;
-}
-
 function program(mapping: string) {
   const type = {type: 'string', nullable: false};
   return JSON.stringify({version: 'actql/0.1', id: 'hubspot-update',
@@ -74,7 +54,8 @@ test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK proces
   const [nativeArtifact, sdkArtifact, mapping] = await Promise.all([
     readFile(join(runtime, 'artifact.json'), 'utf8').then(JSON.parse),
     readFile(new URL('_build/local-runtime/artifact.json', localPackage), 'utf8').then(JSON.parse),
-    originalMapping(),
+    readFile(new URL('./hubspot-update-mapping.fixture.json', import.meta.url), 'utf8')
+      .then(wire => JSON.parse(wire) as string),
   ]);
   assert.equal(nativeArtifact.sourceSha, sdkArtifact.sourceSha);
   assert.equal(nativeArtifact.localRuntime.sha256, sdkArtifact.localRuntime.sha256);

@@ -14,7 +14,7 @@ import type {AddressInfo} from 'node:net';
 import type {TestContext} from 'node:test';
 import type {Client} from '../../packages/sdk/index.mjs';
 
-import {hubSpotCheckEnvironment, hubSpotSchemaWire} from '../../adapters/connectors/hubspot/test/hubspot-check-environment.fixture.mjs';
+import {hubSpotCheckEnvironment} from '../../adapters/connectors/hubspot/test/hubspot-check-environment.fixture.mjs';
 import {fixtureCertificates} from '../../adapters/site-node/https-exchange-fixture.mjs';
 
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
@@ -96,7 +96,7 @@ export async function fixture(t: TestContext, entrance: string) {
       maxRowsWireBytes: 4096, maxRowsWireNodes: 100, maxRowsWireDepth: 10,
       maxObjects: 2, maxDeclarationBytes: 4096, maxDeclarationNodes: 1000, maxSecretBytes: 128}};
   const resolveSourceSecret = async () => {state.resolutions++; return 'provider-secret';};
-  const environment = await hubSpotCheckEnvironment(local, hubSpotSchemaWire);
+  const environment = await hubSpotCheckEnvironment(local);
   const snapshots = JSON.parse(environment).schema_snapshots as {
     source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
   }[];
