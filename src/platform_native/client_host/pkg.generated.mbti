@@ -4619,7 +4619,7 @@ pub(all) struct NativeLocalSourceQueryAlias {
 
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
-  FileFilesystem
+  FileFilesystem(@filesystem.NativeFilesystemIssue)
   FileCapacity(@physical_resources.PublicationByteRefusal)
   FileReadLimit(@physical_resources.LedgerIssue)
   HttpStatus(Int32)

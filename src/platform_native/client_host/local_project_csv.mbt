@@ -81,6 +81,18 @@ fn native_project_csv_sources(
 }
 
 ///|
+fn project_csv_generation(
+  directory : @filesystem.Root,
+  file : String,
+) -> Result[@filesystem.NativeFileGeneration, NativeLocalSourceReadFailure] {
+  match directory.inspect_file_generation(file) {
+    Ok(Some(original)) => Ok(original)
+    Ok(None) => Err(FileFilesystem(Read("Missing CSV input")))
+    Err(_) => Err(SourceUnavailable)
+  }
+}
+
+///|
 fn read_project_csv(
   journal : NativeLocalJournalCapture,
   project : NativeLocalPreparedProjectFiles,
@@ -184,9 +196,15 @@ fn read_project_csv(
         }
         stopped.val = false
         guard cleanup.open_named_file(path, 512, false, primitives)
-          is Ok((directory, file)) &&
-          directory.inspect_file_generation(file) is Ok(Some(generation)) else {
+          is Ok((directory, file)) else {
           return Err(SourceUnavailable)
+        }
+        let generation = match project_csv_generation(directory, file) {
+          Ok(original) => original
+          Err(issue) => {
+            ignore(return_file())
+            return Err(issue)
+          }
         }
         if generation.size > transfer_limit {
           return Err(FileReadLimit(TransferLimit))

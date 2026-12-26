@@ -374,3 +374,34 @@ test "a refused write value exposes only the checked field, reason and type" {
     is CustodyLost,
   )
 }
+
+///|
+#cfg(target="js")
+test "missing adopted CSV retains the filesystem refusal without exposing its name" {
+  let directory = create_epoch_test_directory()
+  let original = NativeLocalHttpSourceCleanup::new()
+  let (root, name) = original
+    .open_named_file(
+      directory + "/private-data.csv",
+      512,
+      false,
+      Some(@node_filesystem.node_local_filesystem()),
+    )
+    .unwrap()
+  guard project_csv_generation(root, name) is Err(failure) else {
+    fail("a missing CSV has no generation")
+  }
+  let issue = site_read_work_issue(Some(failure))
+  assert_true(issue is RelationFile(Filesystem(Read(_))))
+  assert_eq(
+    failure.diagnostic(),
+    ("ACTQL_E_SOURCE_READ_UNAVAILABLE", native_local_file_filesystem_refusal()),
+  )
+  assert_true(
+    project_csv_generation(root, "../private-data.csv")
+    is Err(SourceUnavailable),
+  )
+  assert_true(site_read_work_issue(Some(AccountDenied)) is Configuration)
+  assert_true(original.close())
+  assert_true(root.require_current_original_read() is Err(_))
+}

@@ -2,7 +2,7 @@
 /// Provider diagnostics admitted for a public Source terminal.
 pub enum NativeLocalSourceReadFailure {
   RowLimit(String)
-  FileFilesystem
+  FileFilesystem(@filesystem.NativeFilesystemIssue)
   FileCapacity(@resources.PublicationByteRefusal)
   FileReadLimit(@resources.LedgerIssue)
   HttpStatus(Int32)
@@ -37,9 +37,21 @@ fn NativeClientSourceWorkIssue::file_read_failure(
   self : Self,
 ) -> NativeLocalSourceReadFailure? {
   match self {
-    RelationFile(Filesystem(_)) => Some(FileFilesystem)
+    RelationFile(Filesystem(issue)) => Some(FileFilesystem(issue))
     RelationFile(Row(PhysicalCapacity(refusal))) => Some(FileCapacity(refusal))
     _ => None
+  }
+}
+
+///|
+// A Site returns the typed physical refusal with the original close loan.
+// Preserve that cause for the command as well as the saved Run.
+fn site_read_work_issue(
+  failure : NativeLocalSourceReadFailure?,
+) -> NativeClientSourceWorkIssue {
+  match failure {
+    Some(FileFilesystem(issue)) => RelationFile(Filesystem(issue))
+    _ => Configuration
   }
 }
 
@@ -47,7 +59,7 @@ fn NativeClientSourceWorkIssue::file_read_failure(
 fn NativeLocalSourceReadFailure::diagnostic(self : Self) -> (String, String) {
   match self {
     RowLimit(message) => ("ACTQL_E_SOURCE_ROW_LIMIT", message)
-    FileFilesystem =>
+    FileFilesystem(_) =>
       (
         "ACTQL_E_SOURCE_READ_UNAVAILABLE",
         native_local_file_filesystem_refusal(),

@@ -540,7 +540,9 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       let observed = read(() => access.require_execution_current(first) is Ok(_))
       retain_physical_child(observed.close)
       guard observed.capture is Some(capture) else {
-        acquisition_failure = Some((Configuration, observed.failure))
+        acquisition_failure = Some(
+          (site_read_work_issue(observed.failure), observed.failure),
+        )
         return Err(@local.Fenced)
       }
       return Ok(capture)
