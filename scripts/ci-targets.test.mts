@@ -1757,7 +1757,9 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
   const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
-  assert.equal(interop.length, 2);
+  assert.match(phase2.steps[installed]!.run!,
+    /node scripts\/build-sdk-package\.mjs --stage "\$consumer\/node_modules\/@actql\/sdk\/internal\/client-observation\.generated\.mjs"/u);
+  assert.equal(interop.length, 3);
   assert(interop.every(step => step.if === rest[0]!.if && phase2.steps.indexOf(step) > installed));
   const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git']);
   const interopCalls = interop.map(step => {
@@ -1772,6 +1774,7 @@ test('Source distribution and external REST acceptance use the prepared packages
   });
   assert(!interopCalls[0].includes('--ordered-file-model-effect'));
   assert.deepEqual(interopCalls[1], [...interopCalls[0], '--ordered-file-model-effect']);
+  assert.deepEqual(interopCalls[2], [...interopCalls[0], '--ordered-mock-model-effect']);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
   assert(!remote.calls.some(call => call.argv.includes(file)));

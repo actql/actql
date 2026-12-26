@@ -1313,6 +1313,7 @@ jobs:
           version="$(node -p 'require("./adapters/connectors/duckdb/node/package.json").dependencies["@duckdb/node-api"]')"
           npm install --prefix "$consumer" --ignore-scripts --no-save --no-audit --no-fund \
             "$packages"/*.tgz "$release"/*.tgz "@duckdb/node-api@$version"
+          node scripts/build-sdk-package.mjs --stage "$consumer/node_modules/@actql/sdk/internal/client-observation.generated.mjs"
       - name: Exercise an external REST definition through the installed CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
