@@ -852,6 +852,63 @@ test "published HTTP Effect borrows its Site and exact Account before provider p
 }
 
 ///|
+test "published Source and Effect compare typed Site fields without lending a port" {
+  let source = @http_sources.installed_http_source_registration(
+    @http_sources.installed_http_source_profile_version("sheets"),
+  ).unwrap()
+  let decode = wire => {
+    local_operator_http_effect_cursor(@utf8.encode(wire), (_, _) => true).unwrap()
+  }
+  let profile = decode("{}")
+  let admit = wire => {
+    admit_local_registered_effect_site(
+      source,
+      "sheet-book",
+      profile,
+      decode(wire),
+    ).unwrap()
+  }
+  let columns =
+    #|[{"name":"text","nullable":false,"type":"string"},{"name":"amount","nullable":true,"type":"number"}]
+  let reversed =
+    #|[{"name":"amount","nullable":true,"type":"number"},{"name":"text","nullable":false,"type":"string"}]
+  let grid =
+    #|{"endColumn":2,"endRow":4,"sheetId":0,"startColumn":0,"startRow":0}
+  let reordered =
+    #|{"sheetId":0,"startColumn":0,"endColumn":2,"endRow":4,"startRow":0}
+  let wire =
+    #|{"version":"actql-installed-sheets-site/0.1","apiOrigin":"https://sheet.example:8443","credentialAuthorityId":"issuer","credentialKeyId":"key","credentialPrivateKeyPath":"/install/key","environment":"test","journalRoot":"/install/journal","namespaceId":"fixture","siteGeneration":1,"siteKey":"sheet-site","spreadsheetId":"book","appendSheetId":7,"gridRange":GRID,"columns":COLUMNS}
+  let site = wire
+    .replace(old="GRID", new=grid)
+    .replace(old="COLUMNS", new=columns)
+  let effect = admit(site)
+  let matches = body => {
+    let read = admit(body)
+    effect.matches_source(read.site, read.fields, read.connection)
+  }
+  assert_true(matches(site))
+  assert_true(matches(site.replace(old=grid, new=reordered)))
+  for
+    (before, after) in [
+      (
+        grid, "{\"endColumn\":2,\"endRow\":5,\"sheetId\":0,\"startColumn\":0,\"startRow\":0}",
+      ),
+      (
+        grid, "{\"endColumn\":2,\"endRow\":4,\"sheetId\":0,\"startColumn\":0,\"other\":0}",
+      ),
+      (grid, "null"),
+      (columns, reversed),
+      (columns, "[]"),
+      ("false", "true"),
+      ("false", "\"false\""),
+      ("\"appendSheetId\":7", "\"appendSheetId\":8"),
+      ("\"appendSheetId\":7", "\"appendSheetId\":\"7\""),
+    ] {
+    assert_false(matches(site.replace(old=before, new=after)))
+  }
+}
+
+///|
 test "registered HTTP body reserves its encoding before grant even on a zero-byte wire" {
   let charges = []
   let fund = (retained, execution, placement) => {
