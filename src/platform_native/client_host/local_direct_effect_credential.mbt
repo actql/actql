@@ -112,7 +112,7 @@ fn NativeRegisteredMutationSubmission::direct_delivery(
     close_key: self.close_key,
     diagnostic_ceiling: self.diagnostic_ceiling,
     transport: self.transport,
-    credential: SecretFile(original.site.credential_environment),
+    credential: original.site.mutation_credential(),
     mutation_slot: 2,
     check_slot: Some(3 + original.codec.target_read_recipes.length()),
     confirmation_slot: None,

@@ -65,8 +65,16 @@ test "Host resolver is a bounded read on the borrowed exchange only" {
   let post = { ..operation, verb: @http.Post, max_request_bytes: 1024, }
   assert_false(valid_operation(post))
   assert_true(valid_operation(post, host_resolver=true))
+  let patch = { ..post, verb: @http.Patch, }
+  assert_false(valid_operation(patch, host_resolver=true))
+  assert_false(valid_operation(patch, signed_patch=true))
+  assert_true(valid_operation(patch, host_resolver=true, signed_patch=true))
   assert_false(
-    valid_operation({ ..post, verb: @http.Patch, }, host_resolver=true),
+    valid_operation(
+      { ..patch, max_request_bytes: 0, },
+      host_resolver=true,
+      signed_patch=true,
+    ),
   )
   assert_false(
     valid_operation({ ..operation, max_request_bytes: 1, }, host_resolver=true),

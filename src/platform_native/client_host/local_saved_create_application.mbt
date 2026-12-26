@@ -14,7 +14,8 @@ pub struct NativeRegisteredCreateHttp {
   registration : String
   site : @credential.InstalledCredentialSite
   certificate_authority_path : String?
-  credential_environment : String
+  credential_environment : String?
+  credential_command : @local.InstalledHttpSourceCommandCredential?
   max_response_bytes : Int32
 }
 
@@ -32,6 +33,7 @@ fn native_registered_create_http(
     site: site.credential,
     certificate_authority_path: site.certificate_authority_path,
     credential_environment: site.credential_environment,
+    credential_command: site.credential_command,
     max_response_bytes,
   }
 }

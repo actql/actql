@@ -35,6 +35,7 @@
           "admits_writes": "salesforce_catalog_effect_writes",
           "declaration": "installed_salesforce_effect_declaration",
           "delivery": "installed_salesforce_effect_mutation",
+          "credential_command": "installed_salesforce_effect_command",
           "admit_target": "admit_installed_salesforce_effect_target",
           "catalog_connection": "installed_effect_catalog_connection",
           "project_catalog": "project_installed_effect_catalog"

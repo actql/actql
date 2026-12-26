@@ -615,24 +615,11 @@ fn admit_salesforce_effect_publication(
   SalesforceEffectPublication,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  let original = input.site
-  let text = name => {
-    original.fields.get(name).bind(value => @decode.text(value).to_option())
-  }
-  guard text("orgId") is Some(org) &&
-    text("connectionRevision") is Some(revision) &&
-    text("apiVersion") is Some(_) &&
-    installed_salesforce_site(
-      original.namespace_id,
-      original.principal,
-      original.environment,
-      revision,
-      org,
-      original.site_key,
-      original.site_generation,
-      original.origin,
-    )
-    is Ok(site) else {
+  guard installed_salesforce_published_effect_site(input.site) is Some(site) &&
+    input.site.fields
+    .get("apiVersion")
+    .bind(value => @decode.text(value).to_option())
+    is Some(_) else {
     return Err(InvalidConfiguration)
   }
   let restored = restore_salesforce_effect_publication(
@@ -654,6 +641,46 @@ fn admit_salesforce_effect_publication(
     _ => return Err(InvalidConfiguration)
   }
   Ok(restored)
+}
+
+///|
+fn installed_salesforce_published_effect_site(
+  site : @installed_effect.InstalledHttpEffectPublishedSite,
+) -> InstalledSalesforceSite? {
+  let field = name => {
+    site.fields.get(name).bind(value => @decode.text(value).to_option())
+  }
+  guard field("orgId") is Some(org) &&
+    field("connectionRevision") is Some(revision) else {
+    return None
+  }
+  installed_salesforce_site(
+    site.namespace_id,
+    site.principal,
+    site.environment,
+    revision,
+    org,
+    site.site_key,
+    site.site_generation,
+    site.origin,
+  ).to_option()
+}
+
+///|
+/// Restore the existing CLI connection assertion from the adopted Effect Site.
+pub fn installed_salesforce_effect_command(
+  site : @installed_effect.InstalledHttpEffectPublishedSite,
+) -> @local.InstalledHttpSourceCommandCredential? {
+  guard installed_salesforce_published_effect_site(site) is Some(binding) &&
+    site.fields.get("cliAlias").bind(value => @decode.text(value).to_option())
+    is Some(org_alias) &&
+    site.fields
+    .get("cliUsername")
+    .bind(value => @decode.text(value).to_option())
+    is Some(username) else {
+    return None
+  }
+  salesforce_query_command_credential(binding, org_alias, username)
 }
 
 ///|

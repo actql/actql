@@ -137,6 +137,7 @@ fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
 fn valid_operation(
   value : NativeCredentialOperation,
   host_resolver~ : Bool = false,
+  signed_patch~ : Bool = false,
 ) -> Bool {
   @io.valid_credential_request_bytes(
     connector_http_method(value.verb),
@@ -155,7 +156,13 @@ fn valid_operation(
       host_resolver &&
       (
         value.verb is @http.Get ||
-        (value.verb is @http.Post && value.max_request_bytes > 0)
+        (
+          (
+            value.verb is @http.Post ||
+            (signed_patch && value.verb is @http.Patch)
+          ) &&
+          value.max_request_bytes > 0
+        )
       )
   })
 }
@@ -436,6 +443,7 @@ fn install_native_credential_resource_service_with_clock(
   authorize : (NativeCredentialAuthorization) -> Bool,
   clock : () -> Int64,
   host_resolver~ : Bool = false,
+  signed_patch~ : Bool = false,
   authorize_local~ : ((NativeLocalCredentialAuthorization) -> Bool)? = None,
   authorize_preparation~ : ((NativeLocalPreparationCredentialAuthorization) -> Bool)? = None,
   preparation_installations~ : Array[
@@ -457,7 +465,7 @@ fn install_native_credential_resource_service_with_clock(
   }
   if operations.is_empty() ||
     operations.any(operation => {
-      !valid_operation(operation, host_resolver~) ||
+      !valid_operation(operation, host_resolver~, signed_patch~) ||
       (
         operation.verb == @http.Delete &&
         (client is Some(_) || authorize_local is None)

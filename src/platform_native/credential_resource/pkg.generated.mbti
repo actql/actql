@@ -51,7 +51,7 @@ pub fn install_native_credential_resource_service_with_initial_use_claim(@sqlite
 
 pub fn install_native_credential_resource_service_with_use_retention(@sqlite.Database, @http_client.Client, Array[NativeCredentialOperation], (NativeCredentialAuthorization) -> Bool, (@remote_credential.RemoteCredentialUse) -> Result[Unit, NativeCredentialResourceIssue]) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
-pub fn install_native_local_credential_exchange_service(@sqlite.Database, Array[NativeCredentialOperation], (NativeLocalCredentialAuthorization) -> Bool) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
+pub fn install_native_local_credential_exchange_service(@sqlite.Database, Array[NativeCredentialOperation], (NativeLocalCredentialAuthorization) -> Bool, signed_patch? : Bool) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 
 pub fn install_native_local_credential_resource_service(@sqlite.Database, @http_client.Client, Array[NativeCredentialOperation], (NativeLocalCredentialAuthorization) -> Bool) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue]
 

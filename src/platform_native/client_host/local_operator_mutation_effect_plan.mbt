@@ -105,6 +105,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
     guard native_effect_mutation_extents(
         original.codec,
         original.binding_units,
+        original.site.credential_command is Some(_),
         native_checkpoint_limits(),
         sizing,
       )
@@ -320,7 +321,8 @@ fn registered_linked_effect_material(
                 connection: site.connection,
                 credential: site.site.credential,
                 certificate_authority_path: site.site.ca_path,
-                credential_environment,
+                credential_environment: Some(credential_environment),
+                credential_command: None,
               },
             })
           })
@@ -380,8 +382,16 @@ fn registered_published_effect_material(
         return Err(ConfigurationLimit)
       }
       let site = original.site.site
-      guard site.secret is Environment(credential_environment) else {
-        return Ok(None)
+      let (credential_environment, credential_command) = match site.secret {
+        Environment(name) => (Some(name), None)
+        Resolver => {
+          guard (registration.credential_command)(original.input.site)
+            is Some(command) else {
+            return Err(CustodyLost)
+          }
+          (None, Some(command))
+        }
+        File(_) => return Err(CustodyLost)
       }
       guard installed_effect_publication_cid(publication.body, fund)
         is Some(publication_cid) else {
@@ -409,6 +419,7 @@ fn registered_published_effect_material(
             credential: site.credential,
             certificate_authority_path: site.ca_path,
             credential_environment,
+            credential_command,
           },
         })
       })

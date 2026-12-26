@@ -524,7 +524,18 @@ priv struct NativeRegisteredCreateSite {
   connection : String
   credential : @credential.InstalledCredentialSite
   certificate_authority_path : String?
-  credential_environment : String
+  credential_environment : String?
+  credential_command : @local.InstalledHttpSourceCommandCredential?
+}
+
+///|
+fn NativeRegisteredCreateSite::mutation_credential(
+  self : Self,
+) -> @credential_resource.NativeCredentialMaterial {
+  match self.credential_environment {
+    Some(name) => SecretFile(name)
+    None => HostResolver
+  }
 }
 
 ///|
@@ -603,7 +614,8 @@ fn select_native_registered_create_site(
         connection: registration + ":" + subject,
         credential: admitted.credential,
         certificate_authority_path: admitted.ca_path,
-        credential_environment,
+        credential_environment: Some(credential_environment),
+        credential_command: None,
       },
       fields,
     ),
@@ -727,7 +739,9 @@ fn NativeLocalJournalCapture::admit_registered_create_in_original_read(
                   ..codec.recipe,
                   metadata_units: codec.recipe.metadata_units +
                   site.connection.length().to_int64() +
-                  site.credential_environment.length().to_int64() +
+                  site.credential_environment
+                  .map(name => name.length().to_int64())
+                  .unwrap_or(0L) +
                   site.credential.issuer.length().to_int64(),
                 }
                 Ok(

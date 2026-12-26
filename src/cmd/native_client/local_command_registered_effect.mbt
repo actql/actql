@@ -129,9 +129,27 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
     Ok(library) => library
     Err(_) => return Err(HostAttestationUnavailable)
   }
+  let command = physical.credential_command.map(plan => {
+    @local_host.native_local_http_source_command_credential(
+      plan,
+      secret_bytes,
+      () => local_monotonic_now().to_double(),
+      async fn(executable, arguments, environment) noraise {
+        @credential_command.run(
+          executable,
+          arguments,
+          environment,
+          @local_host.SOURCE_CREDENTIAL_COMMAND_OUTPUT_BYTES,
+          @local_host.SOURCE_CREDENTIAL_COMMAND_TIMEOUT_MS,
+        ).to_option()
+      },
+      @http.clear_native_http_credential,
+    )
+  })
   fn perform(
     request : @raw_resource.NativeLocalCredentialExchangeRequest,
     current : () -> Bool,
+    token : @local_host.NativeLocalHttpSourceToken?,
   ) -> Result[
     @http.NativeHttpResponse,
     @effect.EffectSendFailure[@http.NativeHttpIssue],
@@ -162,30 +180,55 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
       secret_bytes,
       adopted_ca=ca,
       direct_origin=true,
-      resolve_secret=Some(
-        local_http_environment_bearer(
-          physical.credential_environment,
-          secret_bytes,
-        ),
-      ),
+      resolve_secret=physical.credential_environment.map(name => {
+        local_http_environment_bearer(name, secret_bytes)
+      }),
+      acquired_secret=token.map(value => value.bytes),
     )(request, current)
   }
-  Ok(fn(request, current) {
+  Ok(async fn(request, current) noraise {
+    guard request.credential is HostResolver && current() else {
+      return Err(@effect.DefinitelyNotSent(@http.CredentialUnavailable))
+    }
+    let token = match command {
+      Some(resolve) => {
+        guard resolve() is Some(token) else {
+          return Err(@effect.DefinitelyNotSent(@http.CredentialUnavailable))
+        }
+        Some(token)
+      }
+      None => None
+    }
+    defer (if token is Some(value) { (value.clear)() })
+    guard current() else {
+      return Err(@effect.DefinitelyNotSent(@http.CredentialUnavailable))
+    }
     let entered = Ref(false)
     let with_read = operation.with_original_work_read(
       _ => {
-        let reply = perform(request, () => {
-          let admitted = current()
-          entered.val = entered.val || admitted
-          admitted
-        })
+        let reply = perform(
+          request,
+          () => {
+            let admitted = current()
+            entered.val = entered.val || admitted
+            admitted
+          },
+          token,
+        )
         (Ok(reply) : Result[_, Unit])
       },
       _ => Ok(()),
       () => (),
     )
     match with_read {
-      Ok((Ok(reply), Ok(_))) => reply
+      Ok((Ok(reply), Ok(_))) => {
+        if reply is Ok(response) &&
+          response.status == 401 &&
+          token is Some(value) {
+          (value.authentication_refused)()
+        }
+        reply
+      }
       _ if entered.val => Err(@effect.PossiblySent(@http.Closed))
       _ => Err(@effect.DefinitelyNotSent(@http.Closed))
     }

@@ -335,6 +335,7 @@ struct InstalledLocalRuntime {
   http_sources : Array[@installed_host.NativeLocalSiteSources]
   http_discoveries : Array[@installed_host.NativeLocalHttpDiscoverySite]
   http_source_cleanup : @installed_host.NativeLocalHttpSourceCleanup
+  mut source_credential_command : JsRunSourceCredentialCommand?
   mut site_close : (() -> @js_async.Promise[Bool])?
   mut host_component_cid : String?
   mut placed_file_site_close : (() -> @js_async.Promise[Bool])?
@@ -466,6 +467,7 @@ fn open_installed_local_runtime(
       http_sources: [],
       http_discoveries: [],
       http_source_cleanup: @installed_host.NativeLocalHttpSourceCleanup::new(),
+      source_credential_command: None,
       site_close: None,
       host_component_cid: None,
       placed_file_site_close: None,

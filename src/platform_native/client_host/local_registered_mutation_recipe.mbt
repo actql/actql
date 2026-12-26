@@ -100,6 +100,7 @@ fn effect_mutation_extent(
 fn native_effect_mutation_extents(
   codec : @installed_effect.InstalledEffectMutationCodec,
   binding_units : Int64,
+  command : Bool,
   limits : @checkpoint.WireLimits,
   sizing : NativeSavedCreateTransportSizing,
 ) -> NativeEffectMutationExtents? {
@@ -199,6 +200,12 @@ fn native_effect_mutation_extents(
       },
     )
     is Ok([fixed, per_row, logical, write, row_controls, _, target, metadata]) &&
+    installed_effect_command_workspace(sizing.secret_bytes, command)
+    is Some(command_workspace) &&
+    @execution.add_execution_capacity(write, command_workspace) is Some(write) &&
+    @execution.add_execution_capacity(target, command_workspace) is Some(target) &&
+    @execution.add_execution_capacity(metadata, command_workspace)
+    is Some(metadata) &&
     @local.prepare_installed_effect_host_input_capture_recipe_extent(
       mutation_operation,
       [fixed, per_row],
@@ -275,4 +282,22 @@ fn effect_mutation_binding_units(
   }
   guard units <= 2147483647L else { return None }
   Some(units.to_int())
+}
+
+///|
+fn installed_effect_command_workspace(
+  max_secret_bytes : Int32,
+  command : Bool,
+) -> @execution.ExecutionCapacity? {
+  guard command else { return @execution.execution_capacity(0L, 0L) }
+  guard native_local_http_source_credential_capacity(max_secret_bytes)
+    is Some(token) &&
+    native_local_http_source_credential_capacity(max_secret_bytes, command=true)
+    is Some(resolution) else {
+    return None
+  }
+  @execution.execution_capacity(
+    0L,
+    resolution.execution_bytes - token.execution_bytes,
+  )
 }

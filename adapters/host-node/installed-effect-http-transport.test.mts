@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
-import {bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
+import {bindInstalledCreateHttp, bindInstalledEffectHttpExchange} from './installed-effect-http-transport.mjs';
 import {createOriginalUndiciFetch, originalModelHttpEndpoint} from './original-model-http-transport.mjs';
 
 import type {TestContext} from 'node:test';
@@ -71,6 +71,42 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
   assert.throws(() => transport.invoke(), {code: 'InstalledEffectTransportUnavailable'});
   assert.deepEqual(f.server.seen().map(({authorized, body, path}) => ({authorized, body, path})),
     [{authorized: true, body, path: '/graphql'}]);
+});
+
+test('the adopted PATCH borrows and clears its original command credential', async t => {
+  const path = '/services/data/v61.0/sobjects/Test_Record__c/a00000000000001AAA';
+  const patch = '{"Name":"updated"}';
+  const server = await openHttpsExchangeFixture(t, {routes: [{
+    method: 'PATCH', pathname: path, handle: () => ({status: 204, body: ''}),
+  }]});
+  const token = new TextEncoder().encode('fixture-token');
+  let borrowed = 0;
+  const lifetime = new AbortController();
+  const {prepareAdoptedCreateHttp} = bindInstalledCreateHttp(lifetime.signal, undefined);
+  const request = {
+    origin: server.origin, ca: server.ca, path, url: server.origin + path,
+    max_secret_bytes: 128, max_response_bytes: 4096, max_request_bytes: 4096,
+    principal: 'operator', connector_registration: 'salesforce', namespace_id: 'example',
+    environment: 'test', site_key: 'salesforce-site', site_generation: 1,
+    operation: 'salesforce:record:update', grant_cid: grantCid,
+    expires_at_milliseconds: Date.now() + 60_000, verb: 'PATCH',
+    headers: [{name: 'accept', value: 'application/json'}], response_headers: [],
+    names: ['accept', 'content-type'], values: ['application/json', 'application/json'],
+    body: patch,
+    async resolve_command() {borrowed++; return token;},
+  };
+  await assert.rejects(prepareAdoptedCreateHttp({...request, url: request.url + '/foreign'}),
+    {code: 'ForeignInstalledEffectTransport'});
+  assert.equal(borrowed, 0);
+  const transport = await prepareAdoptedCreateHttp(request);
+  t.after(() => transport.cleanup());
+  assert.equal(borrowed, 1);
+  assert.deepEqual(token, new Uint8Array(token.length));
+  assert.deepEqual(server.seen(), []);
+  assert.equal((await transport.invoke()).status, 204);
+  assert.equal(await transport.cleanup(), true);
+  assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
+    [{method: 'PATCH', path, body: patch, authorized: true}]);
 });
 
 test('the installed Effect sends the exact conditional GCS PATCH target over HTTPS', async t => {

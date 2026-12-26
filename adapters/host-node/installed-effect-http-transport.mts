@@ -145,7 +145,8 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
 
 type InstalledCreateHttpRequest = Readonly<{
   origin: string;
-  credential_environment: string;
+  credential_environment?: string;
+  resolve_command?: () => Promise<Uint8Array | undefined>;
   ca?: Uint8Array;
   max_secret_bytes: number;
   max_response_bytes: number;
@@ -173,7 +174,7 @@ export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret
   return {
     effectHttpSizing: installedEffectHttpSizing,
     async prepareAdoptedCreateHttp({
-      origin, credential_environment, ca, max_secret_bytes, max_response_bytes, url, path,
+      origin, credential_environment, resolve_command, ca, max_secret_bytes, max_response_bytes, url, path,
       operation, max_request_bytes, grant_cid, expires_at_milliseconds,
       principal, connector_registration, namespace_id, environment, site_key, site_generation,
       verb, headers, response_headers, names, values, body,
@@ -181,22 +182,32 @@ export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret
       if (resolveSecret !== undefined && typeof resolveSecret !== 'function') {
         throw new TypeError('InstalledEffectCredentialSelectionUnavailable');
       }
+      const credentialReference = credential_environment ?? site_key;
       const credential = {
         scope: {principal, connectorRegistration: connector_registration, resourceOrigin: origin,
           namespaceId: namespace_id, environment, siteKey: site_key, siteGeneration: site_generation},
         ca, maxSecretBytes: max_secret_bytes, now: Date.now,
-        resolveSecret(scope: Readonly<Record<string, unknown>>, signal: AbortSignal) {
-          return resolveSecret === undefined ? process.env[credential_environment] : resolveSecret(scope, signal);
+        async resolveSecret(scope: Readonly<Record<string, unknown>>, signal: AbortSignal) {
+          if (resolveSecret !== undefined) return resolveSecret(scope, signal);
+          if (credential_environment !== undefined) return process.env[credential_environment];
+          const token = await resolve_command?.();
+          if (token === undefined) return undefined;
+          try {
+            signal.throwIfAborted();
+            return new TextDecoder('utf-8', {fatal: true}).decode(token);
+          } finally {
+            token.fill(0);
+          }
         },
       };
       const exchange = bindInstalledEffectHttpExchange({
         origin, path, method: verb, operation,
-        secretPath: credential_environment,
+        secretPath: credentialReference,
         headers: headers.map(({name, value}) => [name, value] as const),
         responseHeaders: response_headers,
         body, maxRequestBytes: max_request_bytes, maxResponseBytes: max_response_bytes,
       }, credential, grant_cid, sourceSignal, () => sourceSignal.throwIfAborted());
-      return exchange.prepare(url, credential_environment,
+      return exchange.prepare(url, credentialReference,
         expires_at_milliseconds, verb, names, values, body);
     },
   };

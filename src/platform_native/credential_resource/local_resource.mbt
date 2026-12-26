@@ -96,6 +96,7 @@ pub fn install_native_local_credential_exchange_service(
   database : @sqlite.Database,
   operations : Array[NativeCredentialOperation],
   authorize : (NativeLocalCredentialAuthorization) -> Bool,
+  signed_patch~ : Bool = false,
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   install_native_credential_resource_service_with_clock(
     database,
@@ -104,6 +105,7 @@ pub fn install_native_local_credential_exchange_service(
     _ => false,
     () => @env.now().reinterpret_as_int64(),
     host_resolver=true,
+    signed_patch~,
     authorize_local=Some(authorize),
   )
 }
@@ -324,6 +326,7 @@ async fn[Cause] NativeInitialEffectGrant::observe_initial_effect_operation_reque
       },
       () => @env.now().reinterpret_as_int64(),
       host_resolver=true,
+      signed_patch=target is FixedPath(_),
     ) {
     Ok(service) => service
     Err(issue) =>

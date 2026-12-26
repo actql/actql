@@ -148,7 +148,8 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
   run_command : JsRunSourceCredentialCommand?,
   decode : JsDecodeInstalledHttpSourceBody,
 ) -> Result[Unit, @installed_host.NativeLocalAdoptionIssue] {
-  self.http_source_cleanup.assemble_sources(
+  self.http_source_cleanup
+  .assemble_sources(
     journal,
     runtime,
     originals,
@@ -166,24 +167,21 @@ fn InstalledLocalRuntime::bind_configured_http_sources(
     host_resolver=true,
     primitives=self.root_primitives,
   )
+  .map(_ => self.source_credential_command = run_command)
 }
 
 ///|
-fn configured_http_source_transport(
-  physical : @installed_host.NativeLocalHttpSourcePhysical,
-  prepare : JsPrepareInstalledHttpSource,
-  resolve : JsResolveInstalledHttpSource,
+fn installed_http_command_resolver(
+  plan : @client.InstalledHttpSourceCommandCredential?,
+  max_secret_bytes : Int32,
   run_command : JsRunSourceCredentialCommand?,
-  decode : JsDecodeInstalledHttpSourceBody,
-) -> () -> @installed_host.NativeLocalHttpSourceTransport[
-  @js_http.JsOriginalHttpIssue,
-] {
-  let command = match (physical.command, run_command) {
+) -> (async () -> @installed_host.NativeLocalHttpSourceToken? noraise)? {
+  match (plan, run_command) {
     (Some(plan), Some(run)) =>
       Some(
         @installed_host.native_local_http_source_command_credential(
           plan,
-          physical.max_secret_bytes,
+          max_secret_bytes,
           installed_check_monotonic_time,
           async fn(executable, arguments, environment) noraise {
             let names = []
@@ -208,6 +206,23 @@ fn configured_http_source_transport(
       )
     _ => None
   }
+}
+
+///|
+fn configured_http_source_transport(
+  physical : @installed_host.NativeLocalHttpSourcePhysical,
+  prepare : JsPrepareInstalledHttpSource,
+  resolve : JsResolveInstalledHttpSource,
+  run_command : JsRunSourceCredentialCommand?,
+  decode : JsDecodeInstalledHttpSourceBody,
+) -> () -> @installed_host.NativeLocalHttpSourceTransport[
+  @js_http.JsOriginalHttpIssue,
+] {
+  let command = installed_http_command_resolver(
+    physical.command,
+    physical.max_secret_bytes,
+    run_command,
+  )
   let (name, prefix) = physical.authentication.header()
   let credential_header = js_installed_source_credential_header(name, prefix)
   () => {

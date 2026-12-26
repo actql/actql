@@ -413,6 +413,7 @@ fn NativeLocalEffectResumeOriginal::prepare_operator_effect_http_use(
     authorization => {
       authorization.grant_cid == cid && authorization.scope == scope
     },
+    signed_patch=true,
   )
   .map_err(_ => NativeClientRunJournalIssue::AuthorizationDenied)
   .map(service => { grant, service, body, tuple, })

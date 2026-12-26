@@ -43,6 +43,7 @@ pub struct InstalledPublishedMutationRegistration {
     @installed_effect.InstalledEffectMutationCodec,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
+  credential_command : (@installed_effect.InstalledHttpEffectPublishedSite) -> @local.InstalledHttpSourceCommandCredential?
   admit_target : (@installed_effect.InstalledHttpEffectPublishedTargetInput) -> Result[
     @installed_effect.InstalledHttpEffectMissingTarget?,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

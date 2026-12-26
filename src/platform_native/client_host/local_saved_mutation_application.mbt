@@ -97,7 +97,7 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
           request,
           operation: {
             ..operation,
-            credential: SecretFile(self.site.credential_environment),
+            credential: self.site.mutation_credential(),
           },
           response_bytes: delivery.request.max_response_bytes,
         },
@@ -184,7 +184,7 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
     ..read,
     operation: {
       ..read.operation,
-      credential: SecretFile(self.site.credential_environment),
+      credential: self.site.mutation_credential(),
     },
   })
 }
@@ -202,6 +202,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
   guard native_effect_mutation_extents(
       self.codec,
       self.binding_units,
+      self.site.credential_command is Some(_),
       input.wire_limits,
       transport.sizing,
     )
@@ -244,9 +245,9 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
     request : @credential_resource.NativeLocalCredentialExchangeRequest,
     current : () -> Bool,
   ) noraise {
-    // The retained Linked request binds the adopted environment name.
-    // Only the transport scoped to that same Site resolves its value.
-    if request.credential != SecretFile(self.site.credential_environment) {
+    // The retained request binds the adopted Site's credential selection.
+    // The scoped transport owns its resolution.
+    if request.credential != self.site.mutation_credential() {
       return Err(@effect.DefinitelyNotSent(transport.unsent))
     }
     physical({ ..request, credential: HostResolver, }, current)

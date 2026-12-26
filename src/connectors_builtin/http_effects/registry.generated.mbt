@@ -42,6 +42,7 @@ let salesforce_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
   admits_writes: @salesforce_host.salesforce_catalog_effect_writes,
   declaration: @salesforce_host.installed_salesforce_effect_declaration,
   delivery: @salesforce_host.installed_salesforce_effect_mutation,
+  credential_command: @salesforce_host.installed_salesforce_effect_command,
   admit_target: @salesforce_host.admit_installed_salesforce_effect_target,
   catalog_connection: @salesforce_host.installed_effect_catalog_connection,
   project_catalog: @salesforce_host.project_installed_effect_catalog,

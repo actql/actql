@@ -81,7 +81,8 @@ fn NodeConfiguredHttpsSite::registered_create_sizing(
 ///|
 priv struct InstalledCreateHttpRequest {
   origin : String
-  credential_environment : String
+  credential_environment : String?
+  resolve_command : (() -> @js_async.Promise[Bytes?])?
   ca : Bytes?
   max_secret_bytes : Int32
   max_response_bytes : Int32
@@ -141,11 +142,21 @@ fn InstalledRegisteredEffectWork::lend_adopted_create_http(
         Err(issue) => return Err(HostAttestationOriginal(issue))
       }
   }
+  let resolve_command = installed_http_command_resolver(
+    physical.credential_command,
+    secret_bytes,
+    original.source_credential_command,
+  ).map(resolve => {
+    () => {
+      @js_async.Promise::from_async(() => resolve().map(value => value.bytes))
+    }
+  })
   let exchange = original_credential_http_exchange(
     (request, verb, names, values, body) => {
       self.site.prepare_adopted_create_http({
         origin: physical.origin,
         credential_environment: physical.credential_environment,
+        resolve_command,
         ca,
         max_secret_bytes: secret_bytes,
         max_response_bytes: physical.max_response_bytes,

@@ -5191,7 +5191,8 @@ pub struct NativeRegisteredCreateHttp {
   registration : String
   site : @remote_credential.InstalledCredentialSite
   certificate_authority_path : String?
-  credential_environment : String
+  credential_environment : String?
+  credential_command : @client_local_host.InstalledHttpSourceCommandCredential?
   max_response_bytes : Int32
 }
 
