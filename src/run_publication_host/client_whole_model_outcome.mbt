@@ -77,6 +77,15 @@ fn client_whole_model_observation_matches(
   outcome : @execution.CompletedRelationExportReceipt,
 ) -> Bool {
   client_whole_model_outcome_matches(call, outcome) &&
+  client_model_observation_matches_receipt(call, model, outcome)
+}
+
+///|
+fn client_model_observation_matches_receipt(
+  call : ClientInferCallScope,
+  model : @publication.CapturedEffectDependencyBody,
+  outcome : @execution.CompletedRelationExportReceipt,
+) -> Bool {
   @publication.local_model_observation_matches_input(
     model,
     call.unit_definition_cid,

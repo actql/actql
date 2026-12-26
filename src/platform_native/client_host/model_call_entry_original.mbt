@@ -255,8 +255,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
     Err(issue) => return Err(issue)
   }
   // The clock may reenter. Read the original Account and Run after it returns.
-  let dependency_at = if self.provider_role is PortableHttp(http) &&
-    http.installation.run_policy.egress is NativeEgressPending(_) {
+  let dependency_at = if self.requires_model_output_dependencies() {
     Some((self.current_time)())
   } else {
     None

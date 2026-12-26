@@ -108,6 +108,7 @@ pub fn preconsumer_effect_model_egress_original(
   @publication_host.verify_client_effect_model_egress_original(
     admission,
     acquired,
+    value.receipt,
     held.output,
     exported,
     artifact,

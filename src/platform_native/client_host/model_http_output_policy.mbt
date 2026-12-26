@@ -387,6 +387,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
       port.producer.read_completed_model_dependency_in_original_read(
         port.held,
         limit,
+        port.input,
         effect_store~,
       ) {
       Err(issue) => return Err(issue)

@@ -350,6 +350,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   self : Self,
   held : @infer.OutputUse,
   maximum_bundle_bytes : Int32,
+  input : NativeModelDependencyInput,
   effect_store~ : @publication_store.Store? = None,
 ) -> Result[NativeCompletedModelDependencyOriginal, NativeClientMockModelIssue] {
   guard !self.closing &&
@@ -394,7 +395,8 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   }
   self.advancing = true
   defer self.release_observed_step()
-  let model = match self.completed_dependency_current(held, registration) {
+  let model = match
+    self.completed_dependency_current(held, registration, input) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -524,7 +526,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     // guarded while the original observer refreshes both before delivery.
     self
     .observe_model_step_in_original_read(physical=true, under_advance=true)
-    .bind(_ => self.completed_dependency_current(held, registration))
+    .bind(_ => self.completed_dependency_current(held, registration, input))
     .bind(_ => {
       guard self.scope is Some(current) &&
         physical_equal(current, scope) &&
@@ -541,6 +543,7 @@ fn NativeClientMockModelWork::completed_dependency_current(
   self : Self,
   held : @infer.OutputUse,
   registration : @host.ClientModelRawCaptureRegistration?,
+  input : NativeModelDependencyInput,
 ) -> Result[@model.ModelExecution, NativeClientMockModelIssue] {
   match self.capture.check_current_in_original_read() {
     Ok(_) => ()
@@ -570,7 +573,16 @@ fn NativeClientMockModelWork::completed_dependency_current(
     is Some((_, model)) &&
     @infer.call_scope(active) is Some(current) &&
     physical_equal(call, current) &&
-    @host.client_whole_model_terminal_output_matches(call, output) else {
+    (match input {
+      WholeModelInput(_) =>
+        @host.client_whole_model_terminal_output_matches(call, output)
+      EffectModelInput(original) =>
+        @infer.preconsumer_model_unit_output_matches(
+          original.evidence,
+          held,
+          self.graph,
+        )
+    }) else {
     return Err(ForeignOriginal)
   }
   Ok(model)

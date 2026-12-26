@@ -4585,7 +4585,7 @@ pub fn validate_client_submitted_journal_restart_census(Int32, Int64, (String, S
 
 pub fn validate_client_submitted_retained_run(ClientSubmissionReferenceRecord, (ClientRequestIdentity, String, Int64), ClientRequestIdentity, @run_publication.PublicationContract, Int64) -> Result[Unit, ClientJournalDecodingIssue]
 
-pub fn verify_client_effect_model_egress_original(ClientInferEgressAdmission, ClientEffectModelAcquiredEvidence, @execution_relation.CompletedOutput, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientEffectModelEgressOriginal, ClientInferEgressIssue]
+pub fn verify_client_effect_model_egress_original(ClientInferEgressAdmission, ClientEffectModelAcquiredEvidence, @execution_relation.CompletedRelationExportReceipt, @execution_relation.CompletedOutput, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientEffectModelEgressOriginal, ClientInferEgressIssue]
 
 pub fn verify_client_retained_source_cleanup_observation(ClientRetainedSourceCleanup, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[Unit, ClientRetainedTaskInputIssue]
 

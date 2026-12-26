@@ -86,12 +86,13 @@ pub fn client_effect_model_egress_original_classification(
 }
 
 ///|
-/// Verify the same terminal output, acquisition and export that issued the
-/// preconsumer Artifact. A suffix export must pass the existing Effect
-/// issuer's managed lineage check as well.
+/// Verify the completed Model receipt, acquisition and export that issued
+/// the preconsumer Artifact. The Effect issuer checks the managed lineage
+/// of a suffix export.
 pub fn verify_client_effect_model_egress_original(
   admission : ClientInferEgressAdmission,
   acquired : ClientEffectModelAcquiredEvidence,
+  outcome : @execution.CompletedRelationExportReceipt,
   output : @execution.CompletedOutput,
   exported : @strategy.CapturedEffectLocalResultExport,
   artifact : ClientEffectLocalResultArtifact,
@@ -99,14 +100,26 @@ pub fn verify_client_effect_model_egress_original(
 ) -> Result[ClientEffectModelEgressOriginal, ClientInferEgressIssue] {
   let call = acquired.call_scope
   let invocation = acquired.invocation
+  let outcome_current = () => {
+    @execution.completed_relation_export_is_unprojected(outcome) &&
+    @execution.completed_relation_export_original_source(outcome)
+    is Some(original) &&
+    @execution.completed_output_matches_port(
+      original,
+      call.plan.occurrence.preparation,
+      @pipeline.Step(call.source_ordinal),
+    ) &&
+    @execution.completed_output_available(original) &&
+    client_model_observation_matches_receipt(call, acquired.model, outcome) &&
+    client_infer_result_input_inventory_current(call)
+  }
   guard physical_equal(artifact.invocation, invocation) &&
     physical_equal(manifest.invocation, invocation) &&
     artifact.scope is Some(scope) &&
     physical_equal(scope, acquired.scope) &&
     manifest.artifacts.any(original => physical_equal(original, artifact)) &&
     client_infer_egress_matches_scope(admission, call) &&
-    client_whole_model_terminal_output_matches(call, output) &&
-    client_infer_result_input_inventory_current(call) &&
+    outcome_current() &&
     model_result_original_export_matches(
       invocation.owner,
       artifact.custody,
@@ -122,8 +135,7 @@ pub fn verify_client_effect_model_egress_original(
         artifact,
         invocation.owner,
       ) ||
-      !client_whole_model_terminal_output_matches(call, output) ||
-      !client_infer_result_input_inventory_current(call) {
+      !outcome_current() {
       return Err(ForeignOwner)
     }
     Ok({
