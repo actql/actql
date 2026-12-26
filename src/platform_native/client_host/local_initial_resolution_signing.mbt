@@ -69,6 +69,25 @@ fn NativeLocalReviewerSigningOrigin::check_callback_current(
 }
 
 ///|
+fn NativeLocalReviewerSigningOrigin::check_signing_separation_at_boundary(
+  self : Self,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match self {
+    InitializedReviewerSigning(key, _) if key.original.signing_separation
+      is Some(_) =>
+      key.original
+      .recheck_signing_separation()
+      .map_err(issue => {
+        match issue {
+          Physical(issue) => Physical(issue)
+          _ => AuthorizationDenied
+        }
+      })
+    _ => Ok(())
+  }
+}
+
+///|
 fn NativeLocalReviewerSigningOrigin::host_answer(
   self : Self,
 ) -> @checkpoint.AdmittedResolution? {
@@ -185,27 +204,62 @@ fn NativeLocalReviewerProofMaterials::prepare_initial_original_signing(
   NativeLocalInitialResolutionSigning,
   NativeLocalInitialResolutionSigningIssue,
 ] {
-  let current = match self.prepare_initial_signing_current(attempt_id) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+  guard self.key is InitialReviewerKey(key) else {
+    return Err(OriginalSigningUnavailable)
   }
-  let scope = current.scope
   let host = self.reviewer.host
   if host.reviewer_signing_attempt is Some(previous) && !previous.closed {
     return Err(OriginalSigningUnavailable)
   }
+  let (materials, key) = match self.bind_initial_signing_separation(key) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let current = match materials.prepare_initial_signing_current(attempt_id) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  let scope = current.scope
   let physical = match current.prepare_original_physical() {
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  guard self.key is InitialReviewerKey(key) else {
-    return Err(OriginalSigningUnavailable)
-  }
   let origin = InitializedReviewerSigning(key, earlier_valid_until)
-  let original = self.retain_original_signer(origin, scope, physical)
+  let original = materials.retain_original_signer(origin, scope, physical)
   original
   .refresh_current(InitializedSigningCurrent(current))
   .map(_ => original)
+}
+
+///|
+fn NativeLocalReviewerProofMaterials::bind_initial_signing_separation(
+  self : Self,
+  key : NativeLocalInitialReviewerSigningKey,
+) -> Result[
+  (Self, NativeLocalInitialReviewerSigningKey),
+  NativeLocalInitialResolutionSigningIssue,
+] {
+  guard key.installed.initial_original is Some(installed_original) &&
+    self.reviewer.installed.initial_original is Some(reviewer_original) &&
+    physical_equal(installed_original, key.original) &&
+    physical_equal(reviewer_original, key.original) else {
+    return Ok((self, key))
+  }
+  let original = match key.original.enter_signing_separation() {
+    Err(issue) => return Err(OriginalSigningOriginal(issue))
+    Ok(value) => value
+  }
+  // Only this signer and its own Reviewer views carry the checked separation.
+  let key = {
+    ..key,
+    original,
+    installed: { ..key.installed, initial_original: Some(original), },
+  }
+  let reviewer = {
+    ..self.reviewer,
+    installed: { ..self.reviewer.installed, initial_original: Some(original), },
+  }
+  Ok(({ ..self, key: InitialReviewerKey(key), reviewer, }, key))
 }
 
 ///|
@@ -562,7 +616,15 @@ fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
   }
   match
     host.journal.transaction_with_reads(
-      () => current.require_locked(reads~),
+      () => {
+        // Physical key/configuration observations can take time; recheck the
+        // current Run and grant clock after them before entering the signer.
+        let separated = match retained_signature {
+          Some(_) => Ok(())
+          None => self.origin.check_signing_separation_at_boundary()
+        }
+        separated.bind(_ => current.require_locked(reads~))
+      },
       reads~,
     ) {
     Err(issue) => return Err(OriginalSigningJournal(issue))
@@ -846,7 +908,13 @@ fn NativeLocalInitialResolutionSigning::original_wire_in_current(
   // Observe it afterwards too; never expose a signature from an earlier gate.
   match
     host.journal.transaction_with_reads(
-      () => current.require_locked(reads~),
+      () => {
+        // Confirm the same installation/key after physical signing and all
+        // callbacks, followed by the final Run and grant check.
+        self.origin
+        .check_signing_separation_at_boundary()
+        .bind(_ => current.require_locked(reads~))
+      },
       reads~,
     ) {
     Err(issue) => Err(OriginalSigningJournal(issue))

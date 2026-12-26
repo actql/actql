@@ -297,6 +297,73 @@ test "initial signing packet DATA accepts the exact original byte bound" {
 }
 
 ///|
+#cfg(target="js")
+test "initial signing separation stays bound to the original Read and rechecks the adopted key custody at the boundary" {
+  let (path, root_opening, custody) = product_staging_test_roots()
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  let account = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[]}"
+  let writer = root.create_writer("account.stage", 4096L).unwrap()
+  writer.append(account).unwrap()
+  writer.seal("account.json").unwrap() |> ignore
+  root.close().unwrap()
+  let crypto = @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+  let (capture, release) = open_fixed_account_test_journal(
+    path,
+    "account.json",
+    crypto,
+    root_opening,
+    signing_policy=Some(@host.client_local_default_signing_bootstrap_policy()),
+  )
+  defer release()
+  let original = capture
+    .with_original_read(host => {
+      host
+      .restore_initial_signing_original(capture=Some(capture))
+      .bind(original => original.enter_signing_separation())
+      .bind(original => {
+        original
+        .require_current()
+        .bind(_ => original.recheck_signing_separation())
+        .map(_ => original)
+      })
+    })
+    .unwrap()
+    .unwrap()
+  assert_true(original.require_current() is Err(OriginalResourceScopePending))
+  let refused = capture
+    .with_original_read(host => {
+      // This exact retained custody never becomes current in another Read.
+      let no_reuse = original.require_current()
+        is Err(OriginalResourceScopePending)
+      let scoped = host
+        .restore_initial_signing_original(capture=Some(capture))
+        .bind(current => current.enter_signing_separation())
+      guard scoped is Ok(current) else { return false }
+      // A change to an admitted key's physical generation refuses even though
+      // its content and public identity are unchanged.
+      let root = host.session.root
+      let replaced = local_adoption_read(root, "local-signing-key.pem", 119L).bind(pair => {
+          root
+          .reclaim_generation("local-signing-key.pem", pair.1)
+          .bind(_ => root.create_writer("replacement.stage", 119L))
+          .bind(writer => {
+            writer
+            .append(pair.0)
+            .bind(_ => writer.seal("local-signing-key.pem"))
+          })
+          .map_err(issue => Filesystem(issue))
+        },
+      )
+      no_reuse &&
+      replaced is Ok(_) &&
+      current.require_current() is Err(_) &&
+      current.recheck_signing_separation() is Err(_)
+    })
+    .unwrap()
+  assert_true(refused)
+}
+
+///|
 test "initial signing public PEM rejects changed line endings and trailing bytes" {
   let reviewer = admit_native_local_effect_reviewer_selection(
     local_reviewer_selection_wire,

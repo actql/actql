@@ -105,6 +105,7 @@ fn open_fixed_account_test_journal(
   root_opening : NativeLocalAdoptionRootOpening,
   configuration_files~ : Array[String] = [],
   journal_open~ : NativeLocalJournalOpen = @local_journal.open_host_journal,
+  signing_policy~ : @host.ClientLocalSigningBootstrapPolicy? = None,
 ) -> (NativeLocalJournalCapture, () -> Unit) {
   let scoped = open_fixed_test_read_resources()
   let (arena_host, read, resources) = scoped.originals().unwrap()
@@ -130,11 +131,20 @@ fn open_fixed_account_test_journal(
     is None else {
     abort("Source authority fixture could not adopt its Account")
   }
-  let journal = adoption
-    .capture_journal_with_original_resources(
-      arena_host, resources, read, 100.0, 8, 8388608L,
-    )
-    .unwrap()
+  let prepared = match signing_policy {
+    None =>
+      adoption.capture_journal_with_original_resources(
+        arena_host, resources, read, 100.0, 8, 8388608L,
+      )
+    Some(policy) => {
+      let session = adoption.journal_capture_session().unwrap()
+      let keys = session.create_initial_signing_material(crypto).unwrap()
+      adoption.capture_initial_journal_with_original_resources(
+        arena_host, resources, read, keys, policy, 100.0, 8, 8388608L,
+      )
+    }
+  }
+  let journal = prepared.unwrap()
   guard journal.open().issue() is None else {
     abort("Source authority fixture could not open its fixed Journal")
   }

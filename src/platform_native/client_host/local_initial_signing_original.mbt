@@ -36,6 +36,15 @@ struct NativeLocalInitialSigningOriginal {
   // Private DATA from this constructor's exact authenticated control. No
   // packet byte view or mutable collection is exposed by public getters.
   control_data : NativeLocalInitialSigningControlData?
+  signing_separation : NativeLocalInitialSigningSeparation?
+}
+
+///|
+// The completed separation check belongs to this initialized signing operation
+// and these exact authenticated originals. It carries no Account decision.
+priv struct NativeLocalInitialSigningSeparation {
+  control_body : Bytes
+  exported : Bytes
 }
 
 ///|
@@ -804,6 +813,7 @@ pub fn NativeLocalHostConnection::restore_initial_signing_original(
           (pair.0.public_key, pair.0.public_key_pem)
         }),
         control_data,
+        signing_separation: None,
       })
     } catch {
       LocalInstallationAdoptionStop(issue) => {
@@ -904,15 +914,47 @@ fn NativeLocalInitialSigningOriginal::read_current_control_after_host_binding(
     exported == self.exported else {
     return Err(CustodyLost)
   }
-  match self.host.require_initial_signing_separation(fields) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  match self.signing_separation {
+    Some(separation) =>
+      if row.body != separation.control_body ||
+        fields.exported != separation.exported {
+        return Err(CustodyLost)
+      }
+    _ =>
+      match self.host.require_initial_signing_separation(fields) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
   }
   match self.host.session.root.restore_private_file_projection(self.exported) {
     Err(issue) => return Err(Filesystem(issue))
     Ok(_) => ()
   }
   self.check_host_current().map(_ => (fields, host_fields))
+}
+
+///|
+fn NativeLocalInitialSigningOriginal::recheck_signing_separation(
+  self : Self,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let fresh = { ..self, signing_separation: None, }
+  fresh.require_current()
+}
+
+///|
+fn NativeLocalInitialSigningOriginal::enter_signing_separation(
+  self : Self,
+) -> Result[Self, NativeLocalAdoptionIssue] {
+  guard self.signing_separation is None else { return Err(CustodyLost) }
+  self
+  .read_current_control()
+  .map(_ => {
+    ..self,
+    signing_separation: Some({
+      control_body: self.control_body,
+      exported: self.exported,
+    }),
+  })
 }
 
 ///|
