@@ -11,6 +11,7 @@ pub struct NativeEvaluationSlot {
 pub fn NativeClientMockModelWork::select_evaluation(
   self : Self,
   targets : Array[String],
+  full~ : Bool = false,
 ) -> Unit {
   if !self.closed &&
     !self.closing &&
@@ -23,6 +24,7 @@ pub fn NativeClientMockModelWork::select_evaluation(
     @host.client_infer_occurrence_target_name(self.graph.occurrence)
     is Some(target) &&
     targets.contains(target) {
+    self.full_evaluation = full
     self.evidence_slots = Some([])
   }
 }

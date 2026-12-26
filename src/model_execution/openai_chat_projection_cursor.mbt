@@ -219,3 +219,64 @@ pub fn advance_chat_projection(
     _ => chat_projection_fail(cursor, Limit)
   }
 }
+
+///|
+/// Borrow the exact instruction and role object handed to the transport.
+/// Only this completed projection knows both. No provider-side context is
+/// inferred, and a colliding role cannot replace the instruction field.
+pub fn ChatProjection::physical_evidence(
+  self : Self,
+) -> ModelPhysicalRequestEvidence? {
+  guard self.phase is Ready(input) &&
+    self.request is Some(request) &&
+    input.1.has_prefix("{") &&
+    input.1.has_suffix("}") else {
+    return None
+  }
+  try {
+    let writer = @encode.writer(self.max_bytes, self.max_nodes, self.max_depth)
+    @encode.begin_object(writer)
+    @encode.key(writer, "knownExternalContext")
+    @encode.begin_array(writer)
+    @encode.end_array(writer)
+    @encode.key(writer, "promptTemplateCid")
+    @encode.string_value(writer, input.4)
+    @encode.key(writer, "providerHiddenContext")
+    @encode.string_value(writer, "unknown")
+    @encode.key(writer, "retrievalPolicy")
+    @encode.string_value(writer, "none")
+    @encode.key(writer, "selectedFields")
+    @encode.begin_array(writer)
+    for role in request.inputs {
+      if role.0 == "instructions" {
+        return None
+      }
+      @encode.string_value(writer, role.0)
+    }
+    @encode.end_array(writer)
+    @encode.end_object(writer)
+    let context_manifest = @encode.finish(writer)
+    let prefix = @encode.writer(self.max_bytes, self.max_nodes, self.max_depth)
+    @encode.begin_object(prefix)
+    @encode.key(prefix, "instructions")
+    @encode.string_value(prefix, input.0)
+    @encode.end_object(prefix)
+    let header = @encode.finish(prefix)
+    guard header.length().to_int64() +
+      input.1.length().to_int64() +
+      context_manifest.length().to_int64() <=
+      self.max_bytes.to_int64() else {
+      return None
+    }
+    // Both object shells were emitted by the same checked writer. Copy
+    // the already encoded values verbatim, including exact numerics.
+    let rendered_input = if input.1 == "{}" {
+      header
+    } else {
+      header[:header.length() - 1].to_owned() + "," + input.1[1:].to_owned()
+    }
+    Some({ rendered_input, context_manifest, })
+  } catch {
+    _ => None
+  }
+}

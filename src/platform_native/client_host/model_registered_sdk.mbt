@@ -183,6 +183,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
   quantities : @resources.QuantityAmounts,
   max_frames : Int32,
   retain : (NativeClientModelHttpPlan) -> Unit,
+  full_evaluation : Bool,
 ) -> Result[@model.ModelRequestPreflight, @model.ModelExecutionIssue] {
   let limits = @environment.model_response_profile_limits(self.response)
   @model.start_admitted_structured_sdk_projection(
@@ -199,6 +200,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
   .map_err(native_model_http_projection_issue)
   .map(projection => {
     let child : Ref[NativeRegisteredSdkPreparation?] = Ref(None)
+    let evidence = Ref(None)
     {
       advance: () => {
         if child.val is Some(physical) {
@@ -226,6 +228,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
                       @model.project_saved_sdk_response(self.response, report)
                     })
                   },
+                  evidence?=evidence.val,
                 ).map(plan => {
                   retain(handoff)
                   Some(plan)
@@ -252,6 +255,9 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
                 generation.seed_requested,
               )
               port(self.provider, input, policy).map(physical => {
+                if full_evaluation {
+                  evidence.val = projection.physical_evidence()
+                }
                 child.val = Some(physical)
                 @model.retire_chat_projection(projection)
                 None
@@ -261,6 +267,7 @@ fn NativeModelHttpInstallation::start_registered_model_preflight(
         })
       },
       cleanup: () => {
+        evidence.val = None
         match child.val {
           None => {
             @model.retire_chat_projection(projection)

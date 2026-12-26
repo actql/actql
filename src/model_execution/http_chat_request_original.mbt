@@ -6,6 +6,7 @@ pub struct PreparedModelHttpChatRequest {
   priv provider : AdmittedStructuredModelProvider
   priv body : Bytes
   priv decision : NativeDecisionRequest?
+  priv evidence : ModelPhysicalRequestEvidence?
 }
 
 ///|
@@ -170,6 +171,7 @@ fn decision_projection_issue(
 /// escape to the physical Plan. Finishing or refusing spends this child.
 pub fn advance_model_http_chat_request_projection(
   value : ModelHttpChatProjection,
+  full_evaluation~ : Bool = false,
 ) -> Result[PreparedModelHttpChatRequest?, ChatProjectionIssue] {
   let provider = value.provider
   match value.cursor {
@@ -190,7 +192,15 @@ pub fn advance_model_http_chat_request_projection(
           if body.length() > cursor.max_bytes {
             return Err(Limit)
           }
-          Ok(Some({ request, provider, body, decision: Some(original), }))
+          Ok(
+            Some({
+              request,
+              provider,
+              body,
+              decision: Some(original),
+              evidence: None,
+            }),
+          )
         }
         Err(issue) => Err(decision_projection_issue(issue))
       }
@@ -202,13 +212,29 @@ pub fn advance_model_http_chat_request_projection(
             retire_chat_projection(cursor)
             return Err(ForeignRequest)
           }
+          let borrowed = if full_evaluation {
+            cursor.physical_evidence()
+          } else {
+            None
+          }
           let model_id = provider.capability.resolved.model_id
           finish_http_chat_projection(cursor, model_id, mode).bind(material => {
             let body = @utf8.encode(material.0)
             if body.length() > cursor.max_bytes {
               Err(Limit)
             } else {
-              Ok(Some({ request, provider, body, decision: None, }))
+              Ok(
+                Some({
+                  request,
+                  provider,
+                  body,
+                  decision: None,
+                  evidence: retained_physical_evidence(
+                    borrowed,
+                    body.length().to_int64(),
+                  ),
+                }),
+              )
             }
           })
         }
@@ -379,7 +405,7 @@ fn prepare_original_model_http_chat_plan(
     capability.profile,
     installation,
     invocation,
-    None,
+    original.evidence,
     [],
   )
 }

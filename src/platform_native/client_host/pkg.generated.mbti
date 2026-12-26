@@ -1212,7 +1212,7 @@ pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(
 pub fn NativeClientMockModelWork::require_source_in_original_read(Self, String, String, String, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[Unit, NativeClientMockModelIssue]
 pub async fn NativeClientMockModelWork::retire_cooperative_model_http(Self) -> Bool noraise
 pub fn NativeClientMockModelWork::save_http_raw_in_original_read(Self, NativeClientModelHttpCall, NativeClientModelRawCapture) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::select_evaluation(Self, Array[String]) -> Unit
+pub fn NativeClientMockModelWork::select_evaluation(Self, Array[String], full? : Bool) -> Unit
 pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(Self, @publication_store.Store, @model_execution.ModelCaptureExportLimits, (() -> Result[Bool, Issue]) -> Result[Bool, Issue], (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue) -> Result[Unit, Issue]
 pub fn NativeClientMockModelWork::wait_cooperative_model_http(Self, NativeLocalStoreOperation, (NativeClientMockModelIssue) -> @client_local_host.LocalValuesExecutionIssue, (NativeLocalStoreOperationIssue) -> @client_local_host.LocalValuesExecutionIssue, observe_terminal? : () -> Unit) -> Result[@client_local_host.LocalScheduledModelStep, @client_local_host.LocalValuesExecutionIssue]
 pub fn[T, Issue] NativeClientMockModelWork::with_scheduled_model_original_read(Self, NativeLocalStoreOperation, () -> Result[T, Issue], (NativeLocalStoreOperationIssue) -> Issue) -> Result[T, Issue]
@@ -4968,7 +4968,7 @@ pub fn NativeModelHttpExecution::execution_contract(Self) -> @check_environment.
 
 type NativeModelHttpInstallation
 pub fn NativeModelHttpInstallation::originals_for(Self, @check_environment.ModelExecutionContract) -> (@model_execution.ModelProvider, @actql/actql/run_publication.RunEvidenceValue, @check_environment.ModelResponseProfile)?
-pub fn NativeModelHttpInstallation::start_model_http_preflight(Self, @model_execution.ModelRequest, @physical_resources.QuantityAmounts, Int32, (NativeClientModelHttpPlan) -> Unit) -> Result[@model_execution.ModelRequestPreflight, @model_execution.ModelExecutionIssue]
+pub fn NativeModelHttpInstallation::start_model_http_preflight(Self, @model_execution.ModelRequest, @physical_resources.QuantityAmounts, Int32, (NativeClientModelHttpPlan) -> Unit, full_evaluation? : Bool) -> Result[@model_execution.ModelRequestPreflight, @model_execution.ModelExecutionIssue]
 
 pub enum NativeModelInputRefusal {
   NoModelInputRefusal

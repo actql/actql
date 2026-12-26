@@ -317,6 +317,24 @@ fn prepare_model_physical_plan(
     Err(issue) => return Err(Content(issue))
     Ok(_) => ()
   }
+  let retained_evidence = retained_physical_evidence(evidence, wire_bytes)
+  // Optional capture exhaustion cannot reject or resend a normal Model call.
+  Ok({
+    request,
+    wire_bytes,
+    quantities,
+    invocation,
+    response_profile,
+    evidence: retained_evidence,
+    attachments,
+  })
+}
+
+///|
+fn retained_physical_evidence(
+  evidence : ModelPhysicalRequestEvidence?,
+  wire_bytes : Int64,
+) -> ModelPhysicalRequestEvidence? {
   let mut retained_evidence = evidence
   if evidence is Some(original) {
     // Retention shares the existing request envelope; optional Evidence may
@@ -356,16 +374,7 @@ fn prepare_model_physical_plan(
       }
     }
   }
-  // Optional capture exhaustion cannot reject or resend a normal Model call.
-  Ok({
-    request,
-    wire_bytes,
-    quantities,
-    invocation,
-    response_profile,
-    evidence: retained_evidence,
-    attachments,
-  })
+  retained_evidence
 }
 
 ///|

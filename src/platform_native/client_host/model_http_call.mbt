@@ -1214,10 +1214,11 @@ pub fn NativeModelHttpInstallation::start_model_http_preflight(
   quantities : @resources.QuantityAmounts,
   max_frames : Int32,
   retain : (NativeClientModelHttpPlan) -> Unit,
+  full_evaluation~ : Bool = false,
 ) -> Result[@model.ModelRequestPreflight, @model.ModelExecutionIssue] {
   if self.cooperative is Some(RegisteredCooperative(port)) {
     return self.start_registered_model_preflight(
-      port, request, quantities, max_frames, retain,
+      port, request, quantities, max_frames, retain, full_evaluation,
     )
   }
   let projection = match
@@ -1232,7 +1233,11 @@ pub fn NativeModelHttpInstallation::start_model_http_preflight(
   }
   Ok({
     advance: () => {
-      match @model.advance_model_http_chat_request_projection(projection) {
+      match
+        @model.advance_model_http_chat_request_projection(
+          projection,
+          full_evaluation~,
+        ) {
         Ok(None) => Ok(None)
         Ok(Some(original)) =>
           prepare_native_model_http_plan(request, original, self, quantities).map(pair => {

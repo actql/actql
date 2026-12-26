@@ -135,7 +135,10 @@ test "portable HTTP borrows only the paid codec result of the exact request and 
   ).unwrap()
   let mut result = None
   for _ in 0..<20000 {
-    result = advance_model_http_chat_request_projection(incremental).unwrap()
+    result = advance_model_http_chat_request_projection(
+      incremental,
+      full_evaluation=true,
+    ).unwrap()
     if result is Some(_) {
       break
     }
@@ -192,6 +195,39 @@ test "portable HTTP borrows only the paid codec result of the exact request and 
   let plan = prepared_model_http_chat_plan(
     original, installation, quantities, start,
   ).unwrap()
+  assert_true(plan.evidence is None)
+  let selected = prepared_model_http_chat_plan(
+    result.unwrap(),
+    installation,
+    quantities,
+    start,
+  ).unwrap()
+  let physical = selected.evidence.unwrap()
+  assert_eq(
+    physical.rendered_input,
+    (
+      #|{"instructions":"é\r\né\n😀","absent":null,"amount":"9007199254740993.00","text":"é\r\n😀"}
+    ),
+  )
+  assert_true(
+    physical.context_manifest.contains(
+      @environment.model_task_prompt_cid(request.task),
+    ),
+  )
+  assert_true(
+    physical.context_manifest.contains(
+      (
+        #|"providerHiddenContext":"unknown"
+      ),
+    ),
+  )
+  assert_true(
+    physical.context_manifest.contains(
+      (
+        #|"selectedFields":["absent","amount","text"]
+      ),
+    ),
+  )
   assert_true(physical_equal(plan.request, request))
   assert_eq(plan.wire_bytes, body.length().to_int64())
   assert_true(

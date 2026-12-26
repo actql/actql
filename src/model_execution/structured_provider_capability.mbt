@@ -322,6 +322,7 @@ pub fn bound_structured_model_async_request_plan(
   installation : @environment.ModelResponseProfileInstallation,
   start : (ModelCallEntry) -> ModelPhysicalCall?,
   read_decoded : (ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> ModelSavedStructuredDecoded?,
+  evidence? : ModelPhysicalRequestEvidence,
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
   let original = value.capability
   structured_model_async_request_plan(
@@ -336,6 +337,7 @@ pub fn bound_structured_model_async_request_plan(
     installation,
     start,
     read_decoded,
+    evidence?,
   )
 }
 

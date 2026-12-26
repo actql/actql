@@ -500,6 +500,7 @@ fn NativeClientRunJournal::require_resumed_model_work_run(
 fn NativeClientModelHttpWork::bind_preflight(
   self : Self,
   active : @infer.Execution,
+  full_evaluation~ : Bool = false,
   completion_only~ : Bool = false,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   let policy = self.installation.run_policy
@@ -520,6 +521,7 @@ fn NativeClientModelHttpWork::bind_preflight(
         policy.quantities.per_attempt,
         policy.max_projection_frames,
         plan => self.plans[slot] = Some(plan),
+        full_evaluation~,
       )
     })
   })

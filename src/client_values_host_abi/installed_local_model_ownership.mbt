@@ -102,7 +102,7 @@ fn InstalledLocalModelOwnership::retain_model_work(
 ) -> Unit {
   self.work.push(work)
   if self.evaluation is Some(evaluation) {
-    work.select_evaluation(evaluation.targets)
+    work.select_evaluation(evaluation.targets, full=evaluation.kind == "full")
   }
 }
 

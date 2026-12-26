@@ -49,6 +49,7 @@ struct NativeClientMockModelWork {
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
   mut evaluation_processed : Bool
+  mut full_evaluation : Bool
   mut evidence_slots : Array[NativeEvaluationSlot]?
   mut acknowledged_http_call : NativeModelCooperativeCall?
   mut effect_review : NativeLocalEffectReview?
@@ -197,6 +198,7 @@ fn prepare_native_client_model_work(
     settlement: None,
     evaluation_processed: false,
     evidence_slots: None,
+    full_evaluation: false,
     acknowledged_http_call: None,
     effect_review: None,
     publication_capacity: None,
@@ -792,6 +794,7 @@ fn NativeClientMockModelWork::open_original_model(
         mock_model_require(
           work.bind_preflight(
             active,
+            full_evaluation=self.full_evaluation,
             completion_only=self.resumption is Some(resumed) &&
               resumed.owner is SettledOwner(_),
           ),
