@@ -283,6 +283,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
         self.installation.principal,
         self.installation.registration,
         extents.max_http_response_bytes,
+        authentication=self.authentication,
       ),
     ) {
     Ok(value) => value

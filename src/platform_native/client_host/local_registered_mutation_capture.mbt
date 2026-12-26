@@ -283,6 +283,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
           policy.principal,
           original.installation.registration,
           self.plan.extents.max_http_response_bytes,
+          authentication=original.authentication,
         ),
       )
       .map(physical => (issuer, physical))

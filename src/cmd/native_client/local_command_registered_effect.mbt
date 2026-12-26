@@ -180,6 +180,7 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
       secret_bytes,
       adopted_ca=ca,
       direct_origin=true,
+      authentication=physical.authentication,
       resolve_secret=physical.credential_environment.map(name => {
         local_http_environment_bearer(name, secret_bytes)
       }),

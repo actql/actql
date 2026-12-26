@@ -26,14 +26,28 @@ let hubspot_effect_0 : InstalledHttpEffectRegistration = LinkedMutation({
   select_source: @hubspot_catalog.installed_update_source_reference,
   site_reference: @hubspot_catalog.read_installed_update_site_reference,
   check_publication: @hubspot_catalog.check_installed_update_publication,
-  mapping: @hubspot_catalog.registered_update_mapping_original,
-  mapping_path: @hubspot_catalog.registered_update_mapping_path,
-  recovery_kind: @hubspot_catalog.registered_update_recovery_kind,
-  recovery_rows: @hubspot_catalog.registered_update_recovery_rows,
-  bind_row: @hubspot_catalog.bind_registered_update_request,
-  transports: @hubspot_catalog.registered_update_transport,
-  declaration: @hubspot_host.installed_hubspot_update_declaration,
-  delivery: @hubspot_host.installed_hubspot_update_delivery_codec,
+  original: Publication({
+    mapping: @hubspot_catalog.registered_update_mapping_original,
+    mapping_path: @hubspot_catalog.registered_update_mapping_path,
+    recovery_kind: @hubspot_catalog.registered_update_recovery_kind,
+    recovery_rows: @hubspot_catalog.registered_update_recovery_rows,
+    bind_row: @hubspot_catalog.bind_registered_update_request,
+    transports: @hubspot_catalog.registered_update_transport,
+    declaration: @hubspot_host.installed_hubspot_update_declaration,
+    delivery: @hubspot_host.installed_hubspot_update_delivery_codec,
+  }),
+})
+
+///|
+let kintone_effect_1 : InstalledHttpEffectRegistration = LinkedMutation({
+  select_source: @kintone_host.kintone_effect_source_reference,
+  site_reference: @kintone_host.kintone_effect_site_reference,
+  check_publication: @kintone_host.kintone_effect_check_publication,
+  original: Source({
+    authentication: @kintone_host.kintone_rest_authentication,
+    declaration: @kintone_host.declare_kintone_installed_mutation,
+    delivery: @kintone_host.admit_kintone_installed_mutation_codec,
+  }),
 })
 
 ///|
@@ -90,6 +104,32 @@ let installed_http_effect_operations : Map[
         resource: None,
         implementation: "record.update",
         handler: hubspot_effect_0,
+      },
+    ],
+  ),
+  (
+    "kintone",
+    [
+      {
+        name: "record.delete",
+        mapping_kind: "delete",
+        resource: None,
+        implementation: "record.update",
+        handler: kintone_effect_1,
+      },
+      {
+        name: "record.update",
+        mapping_kind: "update",
+        resource: None,
+        implementation: "record.update",
+        handler: kintone_effect_1,
+      },
+      {
+        name: "record.upsert",
+        mapping_kind: "upsert",
+        resource: None,
+        implementation: "record.update",
+        handler: kintone_effect_1,
       },
     ],
   ),

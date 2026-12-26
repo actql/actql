@@ -38,6 +38,28 @@ pub fn admit_kintone_installed_mutation_original(
   KintoneInstalledMutationOriginal,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
+  read_kintone_installed_mutation_original(
+    effect,
+    source_path,
+    adoption,
+    form_resource,
+    expected_kind=Some(kind),
+    expected_selection=Some(selection),
+  )
+}
+
+///|
+fn read_kintone_installed_mutation_original(
+  effect : @decode.Cursor,
+  source_path : String,
+  adoption : @local.InstalledHttpSourceAdoption,
+  form_resource : String,
+  expected_kind~ : String? = None,
+  expected_selection~ : @installed_effect.InstalledEffectMappingSelection? = None,
+) -> Result[
+  KintoneInstalledMutationOriginal,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
   let profile = match kintone_source_read_profile(adoption.profile) {
     Ok(profile) => profile
     Err(Limits) => return Err(ConfigurationCapacity)
@@ -55,9 +77,14 @@ pub fn admit_kintone_installed_mutation_original(
     @decode.lookup(fields, "writes") is Some(writes) &&
     @decode.array_length(writes) == Some(1) &&
     @decode.element_at(writes, 0) is Some(write) &&
-    selection.resource == profile.resource &&
     !form_resource.is_empty() &&
     form_resource != profile.resource else {
+    return Err(InvalidConfiguration)
+  }
+  let kind = @decode.lookup_original_field(write, "kind")
+    .map(field => @decode.text(field).to_option().unwrap_or(""))
+    .unwrap_or("update")
+  guard expected_kind is None || expected_kind == Some(kind) else {
     return Err(InvalidConfiguration)
   }
   let member_fields = match kind {
@@ -179,8 +206,17 @@ pub fn admit_kintone_installed_mutation_original(
     Update(mapping) => record_update_mapping(mapping)
     Upsert(mapping) => record_key_upsert_mapping(mapping)
   }
-  guard declared.mapping_ref == selection.mapping_ref &&
-    declared.mapping_cid == selection.mapping_cid else {
+  let selection : @installed_effect.InstalledEffectMappingSelection = {
+    resource: profile.resource,
+    mapping_ref: declared.mapping_ref,
+    mapping_cid: declared.mapping_cid,
+  }
+  if expected_selection is Some(expected) &&
+    (
+      expected.resource != selection.resource ||
+      expected.mapping_ref != selection.mapping_ref ||
+      expected.mapping_cid != selection.mapping_cid
+    ) {
     return Err(InvalidConfiguration)
   }
   Ok({

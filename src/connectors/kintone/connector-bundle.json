@@ -14,6 +14,24 @@
     }
   },
   "effect": {
+    "operations": {
+      "record.update": {
+        "mappingKind": "update",
+        "mode": "LinkedMutation",
+        "original": "source",
+        "package": "host",
+        "bindings": {
+          "select_source": "kintone_effect_source_reference",
+          "site_reference": "kintone_effect_site_reference",
+          "check_publication": "kintone_effect_check_publication",
+          "authentication": "kintone_rest_authentication",
+          "declaration": "declare_kintone_installed_mutation",
+          "delivery": "admit_kintone_installed_mutation_codec"
+        }
+      },
+      "record.delete": {"mappingKind": "delete", "implementation": "record.update"},
+      "record.upsert": {"mappingKind": "upsert", "implementation": "record.update"}
+    },
     "profileVersion": "actql-installed-kintone-effect/0.1"
   }
 }

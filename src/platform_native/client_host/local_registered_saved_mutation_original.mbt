@@ -116,6 +116,7 @@ fn registered_saved_mutation_material(
         publication_cid: Some(publication.content_cid),
         prior_recovery: None,
         codec,
+        authentication: @connector_io.rest_bearer_auth(),
         selection,
         site: {
           origin: site.origin,

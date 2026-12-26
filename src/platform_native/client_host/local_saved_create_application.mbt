@@ -16,6 +16,7 @@ pub struct NativeRegisteredCreateHttp {
   certificate_authority_path : String?
   credential_environment : String?
   credential_command : @local.InstalledHttpSourceCommandCredential?
+  authentication : @connector_io.RestAuth
   max_response_bytes : Int32
 }
 
@@ -25,6 +26,7 @@ fn native_registered_create_http(
   principal : String,
   registration : String,
   max_response_bytes : Int32,
+  authentication~ : @connector_io.RestAuth = @connector_io.rest_bearer_auth(),
 ) -> NativeRegisteredCreateHttp {
   {
     origin: site.origin,
@@ -34,6 +36,7 @@ fn native_registered_create_http(
     certificate_authority_path: site.certificate_authority_path,
     credential_environment: site.credential_environment,
     credential_command: site.credential_command,
+    authentication,
     max_response_bytes,
   }
 }

@@ -5193,6 +5193,7 @@ pub struct NativeRegisteredCreateHttp {
   certificate_authority_path : String?
   credential_environment : String?
   credential_command : @client_local_host.InstalledHttpSourceCommandCredential?
+  authentication : @connector_io.RestAuth
   max_response_bytes : Int32
 }
 

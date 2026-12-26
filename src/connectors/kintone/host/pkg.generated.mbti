@@ -19,6 +19,8 @@ import {
 // Values
 pub fn accept_record_read_page(RecordRead, Bytes) -> Result[Int32, RecordReadIssue]
 
+pub fn admit_kintone_installed_mutation_codec(@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, String, @installed_effect.InstalledEffectMappingSelection) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
 pub fn admit_kintone_installed_mutation_original(@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, String, @installed_effect.InstalledEffectMappingSelection) -> Result[KintoneInstalledMutationOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn admit_kintone_source_definition(@client_local_host.InstalledHttpSourceAdoption) -> Result[@client_local_host.InstalledHttpSourceDefinition, @client_local_host.InstalledHttpSourceInstallationIssue]
@@ -29,15 +31,25 @@ pub fn borrow_record_read(PreparedRecordRead, @client_row_source_host.RowRun, @c
 
 pub fn[Response, Issue] classify_kintone_http_write(Double, Result[Response, Issue]) -> @connector_io.WriteHttpObservation[Response, Issue]
 
+pub fn declare_kintone_installed_mutation(@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
 pub fn declare_records(@catalog.FormFieldCatalog, @catalog.AppNumberSettings?, Array[String], String, String, String, @catalog.RecordValueLimits, @client_row_source_host.RowDeclarationLimits) -> Result[RecordDeclaration, RecordReadIssue]
 
 pub fn finalize_record_update_request(RecordUpdateProposal, RecordUpdatePreview, @catalog.RecordMutationLimits) -> Result[@catalog.RecordUpdateRequest, RecordUpdateExecutionIssue]
+
+pub fn kintone_effect_check_publication(@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, String, @decode_core.Cursor) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+
+pub fn kintone_effect_site_reference(@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+
+pub fn kintone_effect_source_reference(@decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
 pub fn kintone_http_route(String) -> KintoneHttpRoute?
 
 pub fn kintone_http_scope_matches(KintoneHttpTarget, String, String?, String?, String?) -> Bool
 
 pub fn kintone_http_target(KintoneHttpRoute, String?) -> KintoneHttpTarget
+
+pub fn kintone_rest_authentication() -> @connector_io.RestAuth
 
 pub fn kintone_source_selected_files(@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue]
 

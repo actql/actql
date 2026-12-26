@@ -150,12 +150,29 @@ fn local_effect_declaration_issue(
 fn adopted_linked_effect_declaration(
   linked : NativeLocalLinkedEffectSource,
   profile : NativeLocalSelectedFile,
+  site : NativeLocalSelectedFile,
   publication : NativeLocalSelectedFile,
   visible : (String, String) -> Bool,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[(@rows.RowDeclaration, Array[String])?, NativeLocalAdoptionIssue] {
   guard @http_effects.installed_linked_effect_mutation(linked.registration)
     is Some(registration) else {
+    return Err(CustodyLost)
+  }
+  if registration.original is Source(original) {
+    return read_registered_source_mutation(
+      linked, profile, site, publication, fund,
+    ).bind(material => {
+      (original.declaration)(
+        material.effect,
+        linked.path,
+        material.source,
+        linked.read_resources.0,
+        resource => visible(material.site.connection, resource),
+      ).map_err(local_effect_declaration_issue)
+    })
+  }
+  guard registration.original is Publication(registration) else {
     return Err(CustodyLost)
   }
   local_operator_http_effect_cursor(profile.body, fund).bind(profile => {
@@ -276,7 +293,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           }
           match
             adopted_linked_effect_declaration(
-              linked, profile, publication, visible, fund,
+              linked, profile, site, publication, visible, fund,
             ) {
             Ok(Some(declaration)) => mutation_declarations.push(declaration)
             Ok(None) => ()

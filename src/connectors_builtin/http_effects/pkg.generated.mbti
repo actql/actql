@@ -58,10 +58,19 @@ pub(all) enum InstalledHttpEffectRegistration {
   LinkedMutation(InstalledLinkedMutationRegistration)
 }
 
+pub(all) enum InstalledLinkedMutationOriginal {
+  Publication(InstalledLinkedPublicationMutation)
+  Source(InstalledLinkedSourceMutation)
+}
+
 pub struct InstalledLinkedMutationRegistration {
   select_source : (@decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
   site_reference : (@installed_effect.InstalledLinkedEffectSourceReference, @decode_core.Cursor) -> Result[@installed_effect.InstalledLinkedEffectSiteReference, @installed_effect.InstalledLinkedEffectConfigurationIssue]
   check_publication : (@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, String, @decode_core.Cursor) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+  original : InstalledLinkedMutationOriginal
+}
+
+pub struct InstalledLinkedPublicationMutation {
   mapping : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
   mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
   recovery_kind : String
@@ -70,6 +79,12 @@ pub struct InstalledLinkedMutationRegistration {
   transports : (String, String, String, @connector_io.CredentialRequestHeaders?, @connector_io.CredentialResponseHeaderNames?) -> Bool
   declaration : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, (String) -> Bool, (Int64, Int64) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
   delivery : (@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, @installed_effect.InstalledEffectMappingSelection, Int32, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+}
+
+pub struct InstalledLinkedSourceMutation {
+  authentication : () -> @connector_io.RestAuth
+  declaration : (@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+  delivery : (@decode_core.Cursor, String, @client_local_host.InstalledHttpSourceAdoption, String, String, @installed_effect.InstalledEffectMappingSelection) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 }
 
 pub struct InstalledPublishedMutationRegistration {

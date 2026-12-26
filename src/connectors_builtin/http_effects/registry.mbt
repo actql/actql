@@ -88,6 +88,17 @@ pub struct InstalledLinkedMutationRegistration {
     String,
     @decode.Cursor,
   ) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
+  original : InstalledLinkedMutationOriginal
+}
+
+///|
+pub(all) enum InstalledLinkedMutationOriginal {
+  Publication(InstalledLinkedPublicationMutation)
+  Source(InstalledLinkedSourceMutation)
+}
+
+///|
+pub struct InstalledLinkedPublicationMutation {
   mapping : (@decode.Cursor, @decode.Cursor, @decode.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
   mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
   recovery_kind : String
@@ -123,6 +134,32 @@ pub struct InstalledLinkedMutationRegistration {
     @installed_effect.InstalledEffectMappingSelection,
     Int32,
     (Int64, Int64) -> Bool,
+  ) -> Result[
+    @installed_effect.InstalledEffectMutationCodec,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
+}
+
+///|
+pub struct InstalledLinkedSourceMutation {
+  authentication : () -> @http.RestAuth
+  declaration : (
+    @decode.Cursor,
+    String,
+    @local.InstalledHttpSourceAdoption,
+    String,
+    (String) -> Bool,
+  ) -> Result[
+    (@rows.RowDeclaration, Array[String])?,
+    @installed_effect.InstalledHttpEffectDeclarationIssue,
+  ]
+  delivery : (
+    @decode.Cursor,
+    String,
+    @local.InstalledHttpSourceAdoption,
+    String,
+    String,
+    @installed_effect.InstalledEffectMappingSelection,
   ) -> Result[
     @installed_effect.InstalledEffectMutationCodec,
     @installed_effect.InstalledHttpEffectDeclarationIssue,

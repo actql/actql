@@ -6,6 +6,7 @@ priv struct NativeRegisteredMutationOriginal {
   publication_cid : String?
   prior_recovery : NativeRegisteredMutationPriorRecovery?
   site : NativeRegisteredCreateSite
+  authentication : @connector_io.RestAuth
   codec : @installed_effect.InstalledEffectMutationCodec
   selection : @installed_effect.InstalledEffectMappingSelection
 }
@@ -208,7 +209,7 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
             }
             registered_linked_effect_material(
               document, linked, registration, environment, profile, site, publication,
-              target, mapping_ref, mapping_cid, fund,
+              kind, target, mapping_ref, mapping_cid, fund,
             )
           }
           PublishedMutation(registration) =>
@@ -265,11 +266,21 @@ fn registered_linked_effect_material(
   profile_file : NativeLocalSelectedFile,
   site_file : NativeLocalSelectedFile,
   publication : NativeLocalSelectedFile,
+  kind : String,
   target : String,
   mapping_ref : String,
   mapping_cid : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
+  if registration.original is Source(original) {
+    return registered_source_mutation_material(
+      installation, linked, original, environment, profile_file, site_file, publication,
+      kind, target, mapping_ref, mapping_cid, fund,
+    )
+  }
+  guard registration.original is Publication(registration) else {
+    return Err(CustodyLost)
+  }
   let prefix = "connector://" + linked.connector_id + "/"
   let resource = target.unsafe_substring(
     start=prefix.length(),
@@ -363,6 +374,7 @@ fn registered_linked_effect_material(
                 credential_environment: Some(credential_environment),
                 credential_command: None,
               },
+              authentication: @connector_io.rest_bearer_auth(),
             })
           })
         })
@@ -465,6 +477,7 @@ fn registered_published_effect_material(
             },
           }),
           codec,
+          authentication: @connector_io.rest_bearer_auth(),
           selection,
           site: {
             origin: site.origin,

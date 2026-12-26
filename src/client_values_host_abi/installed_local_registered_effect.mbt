@@ -82,6 +82,8 @@ fn NodeConfiguredHttpsSite::registered_create_sizing(
 priv struct InstalledCreateHttpRequest {
   origin : String
   credential_environment : String?
+  authentication_name : String
+  authentication_prefix : String
   resolve_command : (() -> @js_async.Promise[Bytes?])?
   ca : Bytes?
   max_secret_bytes : Int32
@@ -153,9 +155,12 @@ fn InstalledRegisteredEffectWork::lend_adopted_create_http(
   })
   let exchange = original_credential_http_exchange(
     (request, verb, names, values, body) => {
+      let (authentication_name, authentication_prefix) = physical.authentication.header()
       self.site.prepare_adopted_create_http({
         origin: physical.origin,
         credential_environment: physical.credential_environment,
+        authentication_name,
+        authentication_prefix,
         resolve_command,
         ca,
         max_secret_bytes: secret_bytes,

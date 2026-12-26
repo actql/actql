@@ -21,6 +21,7 @@ type InstalledRequest = Readonly<{
 
 type SiteCredential = Readonly<{
   scope: Readonly<Record<string, unknown>>;
+  authentication?: Readonly<{name: string; prefix: string}>;
   maxSecretBytes: number;
   ca: unknown;
   resolveSecret(scope: Readonly<Record<string, unknown>>, signal: AbortSignal): unknown;
@@ -114,7 +115,8 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
           if (typeof token !== 'string' || token.length > credential.maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
             return refuse('RemoteCredentialSecretUnavailable');
           }
-          return ['authorization', httpsCredentialAuthorizationPrefix + token];
+          const auth = credential.authentication ?? {name: 'authorization', prefix: httpsCredentialAuthorizationPrefix};
+          return [auth.name, auth.prefix + token];
         });
       const transport = await prepareOriginal(url, secretPath, expiresAt, verb, [...names], [...values], wireBody);
       // From here the caller owns the original. Even a late cancellation has
@@ -146,6 +148,8 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
 type InstalledCreateHttpRequest = Readonly<{
   origin: string;
   credential_environment?: string;
+  authentication_name?: string;
+  authentication_prefix?: string;
   resolve_command?: () => Promise<Uint8Array | undefined>;
   ca?: Uint8Array;
   max_secret_bytes: number;
@@ -174,7 +178,8 @@ export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret
   return {
     effectHttpSizing: installedEffectHttpSizing,
     async prepareAdoptedCreateHttp({
-      origin, credential_environment, resolve_command, ca, max_secret_bytes, max_response_bytes, url, path,
+      origin, credential_environment, authentication_name, authentication_prefix, resolve_command, ca,
+      max_secret_bytes, max_response_bytes, url, path,
       operation, max_request_bytes, grant_cid, expires_at_milliseconds,
       principal, connector_registration, namespace_id, environment, site_key, site_generation,
       verb, headers, response_headers, names, values, body,
@@ -186,6 +191,8 @@ export function bindInstalledCreateHttp(sourceSignal: AbortSignal, resolveSecret
       const credential = {
         scope: {principal, connectorRegistration: connector_registration, resourceOrigin: origin,
           namespaceId: namespace_id, environment, siteKey: site_key, siteGeneration: site_generation},
+        authentication: authentication_name === undefined || authentication_prefix === undefined
+          ? undefined : {name: authentication_name, prefix: authentication_prefix},
         ca, maxSecretBytes: max_secret_bytes, now: Date.now,
         async resolveSecret(scope: Readonly<Record<string, unknown>>, signal: AbortSignal) {
           if (resolveSecret !== undefined) return resolveSecret(scope, signal);

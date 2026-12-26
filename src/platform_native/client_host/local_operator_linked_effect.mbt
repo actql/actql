@@ -95,7 +95,8 @@ fn bind_registered_linked_requests(
       saved.kind,
       saved.target,
     )
-    is Some((operation, LinkedMutation(mutation))) &&
+    is Some((operation, LinkedMutation(registration))) &&
+    registration.original is Publication(mutation) &&
     saved.kind == "update" &&
     saved.matches_preview(
       evidence.invocation,
@@ -218,7 +219,7 @@ fn bind_registered_linked_requests(
 ///|
 fn registered_linked_mapping(
   linked : NativeLocalLinkedEffectSource,
-  mutation : @http_effects.InstalledLinkedMutationRegistration,
+  mutation : @http_effects.InstalledLinkedPublicationMutation,
   saved : NativeRegisteredEffectRecoveryMember,
   materials : @host.ClientEffectRunMaterials,
   profile : @decode.Cursor,
@@ -269,7 +270,8 @@ fn NativeRegisteredLinkedEffectRequests::matches(
     linked.registration,
     self.operation,
   )
-  is Some(LinkedMutation(mutation)) &&
+  is Some(LinkedMutation(registration)) &&
+  registration.original is Publication(mutation) &&
   (mutation.transports)(
     row.revision,
     row.operation.operation,

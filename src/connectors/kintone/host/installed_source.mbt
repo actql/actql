@@ -1,20 +1,38 @@
 ///|
+fn kintone_original_form_body(
+  cursor : @decode.Cursor,
+  connector_id : String,
+  app_id : String,
+  origin : String,
+) -> String? {
+  let text = @decode.nonempty_text_field
+  guard @decode.closed_object(cursor, [
+      "version", "connectorId", "appId", "apiOrigin", "formBody",
+    ])
+    is Ok(metadata) &&
+    text(metadata, "version") == Some("actql-kintone-record-metadata/0.1") &&
+    text(metadata, "connectorId") == Some(connector_id) &&
+    text(metadata, "appId") == Some(app_id) &&
+    text(metadata, "apiOrigin") == Some(origin) else {
+    return None
+  }
+  @decode.required(metadata, "formBody").bind(@decode.text).to_option()
+}
+
+///|
 fn kintone_source_declaration(
   adoption : @local.InstalledHttpSourceAdoption,
   profile : KintoneSourceReadProfile,
   origin : String,
 ) -> Result[RecordDeclaration, @local.InstalledHttpSourceInstallationIssue] {
-  let text = @decode.nonempty_text_field
   guard adoption.files.get(profile.metadata_path) is Some(file) &&
-    @decode.closed_object(file.cursor, [
-      "version", "connectorId", "appId", "apiOrigin", "formBody",
-    ])
-    is Ok(metadata) &&
-    text(metadata, "version") == Some("actql-kintone-record-metadata/0.1") &&
-    text(metadata, "connectorId") == Some(profile.connector_id) &&
-    text(metadata, "appId") == Some(profile.app_id) &&
-    text(metadata, "apiOrigin") == Some(origin) &&
-    @decode.required(metadata, "formBody").bind(@decode.text) is Ok(encoded) else {
+    kintone_original_form_body(
+      file.cursor,
+      profile.connector_id,
+      profile.app_id,
+      origin,
+    )
+    is Some(encoded) else {
     return Err(Profile)
   }
   let body = match
@@ -55,6 +73,11 @@ fn kintone_source_declaration(
     profile.values,
     profile.declaration,
   ).map_err(_ => @local.InstalledHttpSourceInstallationIssue::Profile)
+}
+
+///|
+pub fn kintone_rest_authentication() -> @io.RestAuth {
+  @io.rest_auth("x-cybozu-api-token", "").unwrap()
 }
 
 ///|
@@ -105,7 +128,7 @@ pub fn admit_kintone_source_definition(
     adoption,
     {
       catalog: AdoptedDeclaration(record_declaration(original)),
-      authentication: @io.rest_auth("x-cybozu-api-token", "").unwrap(),
+      authentication: kintone_rest_authentication(),
       operations: [
         kintone_source_operation(form, ConfiguredMetadataResource),
         kintone_source_operation(records, NoMetadataAuthorization),
