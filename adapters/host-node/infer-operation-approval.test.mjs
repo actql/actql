@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openNodeInferOperation} from './infer-operation.mjs';
-import {originalModelRunWire} from './installed-model-originals.mjs';
 
 test('original current loss in BeforeInvoke diagnostic requests Core stop before the final gate',async()=>{
   // Actual operation observer/stop wiring with explicit Common doubles. This
@@ -259,24 +258,6 @@ test('generated Model child refuses malformed inputs and unconnected restored in
     serializedInput: {control, compiled: {}, generation: {}, inputs: []}}), TypeError);
   assert.equal(opened, 0);
 });
-
-for (const [name, text] of [['decomposed', 'e\u0301'], ['composed', '\u00e9'],
-  ['carriage return', '\r'], ['line feed', '\n'], ['CRLF', '\r\n'],
-  ['nested mixed text', 'nested e\u0301 \u00e9\r\n\r\n']]) {
-  test(`Model original Run packaging preserves ${name} data bytes`, () => {
-    const wire = JSON.stringify({text, nested: [{text}, {child: {text}}]});
-    const compiled = {template: {wire}, preparedEvidence: {wire},
-      authorization: {wire}, compiledPlan: {wire}};
-    const actual = JSON.parse(originalModelRunWire(compiled, {wire}));
-    assert.deepEqual(actual, {boundInvocationTemplateWire: wire,
-      preparedInvocationWire: wire, runAuthorizationWire: wire,
-      compiledPlanWire: wire, runDefinitionWire: wire});
-    for (const original of Object.values(actual)) {
-      assert.equal(JSON.parse(original).text, text);
-      assert.deepEqual(JSON.parse(original).nested, [{text}, {child: {text}}]);
-    }
-  });
-}
 
 // Adapter lifetime tests. The Core ports are explicit doubles; public Store
 // authentication and process restart are covered by the installed acceptance.

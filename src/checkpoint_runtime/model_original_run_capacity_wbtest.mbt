@@ -8,21 +8,7 @@ test "Model admission funds the exact five original Run wires before encoding" {
   let expected = model_fixture_wire("original_run")
     .replace(old=original_cid, new=changed_cid)
     .replace(old="run-model", new="日本語" + "\\".repeat(4))
-  let (admission, definition) = read_model_original_run(expected)
-  let scope = model_changed(
-    model_evidence_of("model_invocation_scope"),
-    "run_definition_cid",
-    Some(Json::string(changed_cid)),
-  ).unwrap()
-  let bound = @publication.bind_model_invocation_scope(
-    admission,
-    definition,
-    scope,
-    model_evidence_of("model_provider_binding"),
-    model_evidence_of("model_input_artifact"),
-    [model_evidence_of("slot0"), model_evidence_of("slot1")],
-    model_boundary_fixture(),
-  ).unwrap()
+  let bound = model_original_text_scope(expected, changed_cid)
   let (run_id, definition_cid, _) = @publication.model_invocation_scope_run(
     bound,
   )

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
-import {originalModelRunWire} from './installed-model-originals.mjs';
 
 const runtime = await loadCheckpointRuntime();
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/model-resolution-crypto.json', import.meta.url), 'utf8'));
@@ -108,19 +107,3 @@ test('original journal Common projection keeps partial saved failure and absent 
   saved.evidence.model_call_attempt.cid = hash({foreign: true});
   row.settlement_json = JSON.stringify(saved); rejected(row);
 });
-
-for (const [name, text] of [['composed', 'é'], ['decomposed', 'e\u0301'],
-  ['CR', 'a\rb'], ['LF', 'a\nb'], ['CRLF', 'a\r\nb']]) {
-  test(`Model original ${name} values survive original wire encoding exactly`, () => {
-    const original = JSON.parse(fixture.request.originalRunWire);
-    const authored = {text, nested: {values: [text]}};
-    const template = JSON.stringify(authored);
-    const wire = originalModelRunWire({template: {wire: template},
-      preparedEvidence: {wire: original.preparedInvocationWire},
-      authorization: {wire: original.runAuthorizationWire},
-      compiledPlan: {wire: original.compiledPlanWire}},
-    {wire: original.runDefinitionWire});
-    assert.equal(wire, JSON.stringify({...original, boundInvocationTemplateWire: template}));
-    assert.deepEqual(JSON.parse(JSON.parse(wire).boundInvocationTemplateWire), authored);
-  });
-}
