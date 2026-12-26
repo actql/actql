@@ -151,13 +151,14 @@ fn binding_row_source(
   match state.projection_ordinals {
     Some(projection) =>
       match projection.get(name) {
-        Some(index) => Some(InputColumn(index))
+        Some(index) => Some(InputColumn(index, None))
         None => small_generated_row_source(state, name)
       }
     None =>
       match state.binding_ordinals.get(name) {
         Some(index) => Some(BindingColumn(index))
-        None => state.input_ordinals.get(name).map(index => InputColumn(index))
+        None =>
+          state.input_ordinals.get(name).map(index => InputColumn(index, None))
       }
   }
 }

@@ -50,7 +50,7 @@ priv enum BoundedOutputCell {
 
 ///|
 priv enum BindingRowSource {
-  InputColumn(Int32)
+  InputColumn(Int32, @contract.Contract?)
   BindingColumn(Int32)
   PickedJsonColumn
   WatermarkTimeColumn
@@ -1261,6 +1261,23 @@ fn fail_bounded_binding_rows(
 }
 
 ///|
+/// Stepped metadata already resolved each projected field. Only the same
+/// immutable output schema can reuse its contract at capture.
+fn binding_output_contract(
+  state : BoundedBindingRowsState,
+  schema : @schema.Schema,
+  column : Int32,
+) -> @contract.Contract? {
+  if physical_equal(schema, state.output_schema) &&
+    column >= 0 &&
+    column < state.row_sources.length() &&
+    state.row_sources[column] is InputColumn(_, Some(contract)) {
+    return Some(contract)
+  }
+  @schema.field_at(schema, column).map(field => field.contract)
+}
+
+///|
 fn bounded_binding_rows_step(
   state : BoundedBindingRowsState,
   quantum : Int32,
@@ -1504,7 +1521,7 @@ fn bounded_binding_rows_step(
                 used + 1,
               )
             }
-            state.row_sources.push(InputColumn(column))
+            state.row_sources.push(InputColumn(column, Some(field.contract)))
             state.column += 1
             state.metadata_binding = state.bindings
               .map(@lower.bindings_count)
@@ -1575,7 +1592,7 @@ fn bounded_binding_rows_step(
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
         guard binding_row_source(state, state.column)
-          is Some(InputColumn(source)) else {
+          is Some(InputColumn(source, _)) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
         state.sort_orders.push({
@@ -3025,7 +3042,7 @@ fn bounded_binding_rows_step(
           }
           Some(checked.value)
         } else {
-          guard row_source is InputColumn(column) else {
+          guard row_source is InputColumn(column, _) else {
             return fail_bounded_binding_rows(InvalidExecution, progress, used)
           }
           match
@@ -3149,7 +3166,7 @@ fn bounded_binding_rows_step(
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
         let value = match row_source {
-          InputColumn(index) =>
+          InputColumn(index, _) =>
             bounded_binding_projection_cell(
               state.input,
               source_row,
@@ -3200,16 +3217,21 @@ fn bounded_binding_rows_step(
           }
           continue
         }
-        guard @schema.field_at(state.output_schema, state.column) is Some(field) else {
+        guard binding_output_contract(state, state.output_schema, state.column)
+          is Some(contract) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
         let source_row = match state.sorted_indices {
           Some(indices) => indices[state.row]
           None => state.row
         }
-        let exact_admitted = if state.projection_ordinals is Some(_) {
+        // Small cells always go through checked_ordered_output_value. Within a
+        // scoped projection the redundant lookup has no liveness callback.
+        let small = bounded_small_output_value(state.output_row[state.column])
+        let exact_admitted = if state.projection_ordinals is Some(_) &&
+          !(small && state.scoped_projection) {
           match binding_row_source(state, state.column) {
-            Some(InputColumn(source_column)) =>
+            Some(InputColumn(source_column, _)) =>
               match
                 @schema.field_at(
                   fixed_relation_read_schema(state.input),
@@ -3218,7 +3240,7 @@ fn bounded_binding_rows_step(
                 Some(source_field) =>
                   if bounded_binding_same_admitted_contract(
                       source_field.contract,
-                      field.contract,
+                      contract,
                     ) {
                     bounded_binding_input_admitted_cell(
                       state.input,
@@ -3236,14 +3258,13 @@ fn bounded_binding_rows_step(
         } else {
           None
         }
-        if exact_admitted is None &&
-          !bounded_small_output_value(state.output_row[state.column]) {
+        if exact_admitted is None && !small {
           if !reserve_slots(state.workspace, 1) {
             return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
           }
           guard start_ordered_output_value_recheck(
               state.output_row[state.column],
-              field.contract,
+              contract,
               state.admitted_limits,
             )
             is Some(cursor) else {
@@ -3255,22 +3276,14 @@ fn bounded_binding_rows_step(
           continue
         }
         let checked = match exact_admitted {
-          Some(admitted) if !bounded_small_output_value(
-              state.output_row[state.column],
-            ) => {
+          Some(admitted) if !small => {
             state.output_requires_steps = true
             Some(ExactAdmittedOutputCell(admitted))
           }
-          None =>
+          _ =>
             checked_ordered_output_value(
               state.output_row[state.column],
-              field.contract,
-              state.admitted_limits,
-            ).map(value => CheckedOutputCell(value))
-          Some(_) =>
-            checked_ordered_output_value(
-              state.output_row[state.column],
-              field.contract,
+              contract,
               state.admitted_limits,
             ).map(value => CheckedOutputCell(value))
         }
@@ -3280,8 +3293,7 @@ fn bounded_binding_rows_step(
         if !reserve_slots(state.workspace, 1) {
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
-        if state.output_names[state.column].length() > 64 ||
-          !bounded_small_output_value(state.output_row[state.column]) {
+        if state.output_names[state.column].length() > 64 || !small {
           state.output_requires_steps = true
         }
         state.checked_row.push(checked)
@@ -3491,7 +3503,8 @@ fn bounded_binding_rows_step(
             used += 1
             continue
           }
-          guard @schema.field_at(output.buffer.schema, column) is Some(field) &&
+          guard binding_output_contract(state, output.buffer.schema, column)
+            is Some(contract) &&
             state.checked_row.get(column) is Some(checked) else {
             return fail_bounded_binding_rows(
               Capture(ForeignCheckedValue(output.buffer.rows.length(), column)),
@@ -3501,7 +3514,7 @@ fn bounded_binding_rows_step(
           }
           let admitted = match checked {
             CheckedOutputCell(value) => {
-              if !physical_equal(field.contract, value.contract) {
+              if !physical_equal(contract, value.contract) {
                 return fail_bounded_binding_rows(
                   Capture(
                     ForeignCheckedValue(output.buffer.rows.length(), column),
