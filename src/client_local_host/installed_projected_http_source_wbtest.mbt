@@ -331,3 +331,71 @@ test "an adopted projected reader funds received data without prepaying its key 
     is Err(ResponseCapacity),
   )
 }
+
+///|
+test "an adopted HTTP publication keeps its classified View and rejects a changed policy" {
+  let site_cursor = http_source_site_fixture("1", "")
+  let site = admit_installed_http_source_site(site_cursor, "test-site/0.1").unwrap()
+  let adoption : InstalledHttpSourceAdoption = {
+    profile: installed_http_source_profile(site_cursor),
+    origin: site.origin,
+    site_fields: Map([]),
+    files: Map([]),
+    project_store_command: None,
+    fund: (_, _) => true,
+  }
+  let publication = (classification : String) => {
+    let document : Json = {
+      "views": [
+        {
+          "resource": "entries",
+          "resource_kind": "directory_entries",
+          "schema": { "id": { "nullable": false, "type": "string" } },
+          "data_classification": classification,
+        },
+      ],
+    }
+    document
+  }
+  guard restore_installed_http_relation_views(
+      adoption,
+      "directory",
+      "directory",
+      "directory/0.1",
+      publication("internal"),
+    )
+    is Ok(AdoptedDeclaration(original)) else {
+    fail("The selected publication declaration must be restored")
+  }
+  let admit = (classification : String) => {
+    let wire = @row_source_host.project_relation_declaration_input(
+      publication(classification),
+      65536,
+      1024,
+      16,
+    ).unwrap()
+    admit_installed_projected_http_source(
+      adoption,
+      {
+        catalog: RestoredRelation(
+          connector_id="directory",
+          registration="directory",
+          revision="directory/0.1",
+          wire~,
+          original_catalog_cid=original.catalog_cid,
+        ),
+        authentication: @http.rest_bearer_auth(),
+        operations: [],
+        quota_refusal: None,
+        max_page_size: None,
+      },
+      (_, _) => Err(InvalidResponse),
+    )
+  }
+  let adopted = admit("internal").unwrap().declaration
+  assert_eq(adopted.views[0].classification, "internal")
+  assert_eq(adopted.views[0].data_policy_cid, original.views[0].data_policy_cid)
+  assert_eq(adopted.views[0].view_cid, original.views[0].view_cid)
+  assert_true(admit("restricted") is Err(Profile))
+  assert_true(admit("unknown") is Err(Profile))
+}
