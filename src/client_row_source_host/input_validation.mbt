@@ -259,6 +259,15 @@ fn advance_input_row_capture(
 }
 
 ///|
+/// Drive larger synchronous slices only while reading an already captured key.
+pub fn row_capture_key_progress(run : RowRun) -> (Bool, Int64) {
+  match run.attempt.state {
+    InputValidating(value) => (value.phase == 1, value.work)
+    _ => (false, 0L)
+  }
+}
+
+///|
 fn cleanup_input_validation(value : RowInputValidation) -> Bool {
   if value.constructing {
     return false

@@ -1830,6 +1830,15 @@ fn NativeRelationFileCapture::advance_original(
 }
 
 ///|
+/// Report key progress for rounding a batched advance to the caller's units.
+pub fn NativeRelationFileCapture::key_progress(self : Self) -> (Bool, Int64) {
+  match self.run {
+    Some(run) if self.phase is Capturing => @rows.row_capture_key_progress(run)
+    _ => (false, 0L)
+  }
+}
+
+///|
 /// Report the real file transport boundary. The caller still owns the
 /// currentness decision and the acquisition's separate completion.
 pub fn NativeRelationFileCapture::transport_finished(self : Self) -> Bool {

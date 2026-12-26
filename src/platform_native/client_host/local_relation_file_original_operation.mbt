@@ -94,11 +94,19 @@ fn NativeLocalRelationOriginalAccess::advance_file_acquisition(
       remaining = interval
       transport_observed = transport_observed || finished_transport
     }
-    // Keep each original capture advance and the same hard round budget.
-    // Once transport has retired, share the original Read until the next
-    // durable observation. Each inner advance still observes the Source owner.
+    // Only the synchronous key cursor can consume a larger slice. Retain the
+    // original round budget and the next durable observation boundary.
     while round < max_rounds {
-      let advanced = source.advance(quantum)
+      let (checking_keys, before) = source.key_progress()
+      let batch = if checking_keys &&
+        stable_authority &&
+        transport_observed &&
+        quantum > 0 {
+        Int32::max(1, Int32::min(max_rounds - round, remaining / quantum))
+      } else {
+        1
+      }
+      let advanced = source.advance(quantum * batch)
       // The first successful advance opened the physical input. Queue its
       // fact on the original Journal; delivery happens after the loan returns.
       if round == 0 && advanced is Ok(_) && observe_start is Some(observe) {
@@ -111,12 +119,21 @@ fn NativeLocalRelationOriginalAccess::advance_file_acquisition(
             .require_start_current(start, observe_fresh_run=true)
             .map_err(issue => OriginalOperation(issue))
         Ok(false) => {
-          remaining -= Int32::min(remaining, quantum)
+          let used = if batch == 1 {
+            1
+          } else {
+            let (_, after) = source.key_progress()
+            Int32::max(
+              1,
+              ((after - before + quantum.to_int64() - 1L) / quantum.to_int64()).to_int(),
+            )
+          }
+          remaining -= Int32::min(remaining, quantum * used)
           // The installed test pauses after opening and reading the original.
           if round == 1 {
             native_file_work_observe(6)
           }
-          round += 1
+          round += used
           if !stable_authority || !transport_observed || remaining == 0 {
             break
           }
