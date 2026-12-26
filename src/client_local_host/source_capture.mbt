@@ -519,7 +519,6 @@ fn restore_client_source_capture_prepared(
     Err(CustodyUnavailable) => return Err(CustodyUnavailable)
     Err(Content(issue)) => return Err(Content(issue))
     Err(Readmission(issue)) => return Err(Readmission(issue))
-    Err(ImportCustodyLost) => return Err(Import(@execution.Unavailable))
     Err(Import(issue)) => return Err(Import(issue))
   }
   let capture_port = match
@@ -527,9 +526,7 @@ fn restore_client_source_capture_prepared(
       query,
       @planning.query_requirement_program(requirement),
       fn(_ : Unit) {
-        if live.val &&
-          custody_available() &&
-          @execution.completed_output_available(output) {
+        if @execution.completed_output_available(output) {
           Some((output, descriptor.bytes))
         } else {
           None

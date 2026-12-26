@@ -264,9 +264,11 @@ pub fn[P] prepare_trusted_retained_readmission(
 ///|
 /// One admitted local instance of a retained completion fact. Failure consumes
 /// this admission attempt; it cannot restore a failed Program's dispatch.
+/// An optional row import must be the read that issued this exact receipt.
 pub fn[P] readmit_trusted_retained_output(
   port : TrustedRetainedReadmission[P],
   proof : P,
+  content? : RetainedContentRead,
 ) -> Result[CompletedOutput, TrustedOutputIssue] {
   if !port.open {
     return Err(Unverified)
@@ -284,13 +286,30 @@ pub fn[P] readmit_trusted_retained_output(
     physical_equal(receipt.schema, port.schema) else {
     return Err(ForeignOutput)
   }
-  if receipt.cid != expected.rows_cid ||
-    receipt.rows != expected.rows ||
-    receipt.bytes != expected.bytes ||
-    receipt.nodes != expected.nodes ||
-    receipt.depth != expected.depth ||
-    receipt.usage != expected.values {
-    return Err(ForeignOutput)
+  let (store, table, representation) = match content {
+    Some(read) => {
+      // Finish already matched the ordered digest, count and every metric.
+      // Neither equal rows nor a receipt from a second read can stand in.
+      guard physical_equal(read.expected, expected) &&
+        read.capture is Some(capture) &&
+        capture.receipt is Some(verified) &&
+        physical_equal(verified, receipt) else {
+        return Err(ForeignOutput)
+      }
+      read.capture = None
+      let table = imported_output_table(receipt, capture.rows, [])
+      (ImportedStore(expected.input_count, target, table), Some(table), None)
+    }
+    None => {
+      guard receipt.matches_retained_descriptor(expected) else {
+        return Err(ForeignOutput)
+      }
+      (
+        RetainedStore(expected.input_count, target, material),
+        None,
+        Some(material),
+      )
+    }
   }
   let verify = port.verify
   let completion : CompletedSequence = {
@@ -299,7 +318,7 @@ pub fn[P] readmit_trusted_retained_output(
     serialization_output: port.preparation.serialization_output,
     contracts: port.preparation.contracts,
     sequence: port.preparation.sequence,
-    store: RetainedStore(expected.input_count, target, material),
+    store,
     _producer_inputs: [],
     // Original provenance is verified by custody, not reconstructed by
     // manufacturing local ProducerReads or synthetic binding identities.
@@ -313,7 +332,7 @@ pub fn[P] readmit_trusted_retained_output(
       }
     }),
   }
-  Ok({ completion, target, table: None, representation: Some(material), })
+  Ok({ completion, target, table, representation, })
 }
 
 ///|

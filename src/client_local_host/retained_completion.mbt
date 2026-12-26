@@ -3,14 +3,13 @@ priv enum ClientRetainedRowsIssue {
   CustodyUnavailable
   Content(@execution.RetainedContentReadIssue)
   Readmission(@execution.TrustedOutputIssue)
-  ImportCustodyLost
   Import(@execution.CompletedImportIssue)
 }
 
 ///|
 /// Source and Model callers authenticate their own occurrence and reserve
-/// the receiving capacity before lending a snapshot. One live receipt ties
-/// both passes to that occurrence and revokes the converted output on close.
+/// the receiving capacity before lending a snapshot. The original receipt
+/// binds the admitted cells to this occurrence through revocation and close.
 fn readmit_client_retained_rows(
   preparation : @execution.CompletionPreparation,
   descriptor : @execution.RetainedCompletionDescriptor,
@@ -26,7 +25,13 @@ fn readmit_client_retained_rows(
   let max_rows = @execution.retained_readmission_rows(facts)
   let reader = match
     @execution.prepare_retained_content_read(
-      preparation, descriptor, max_rows, values, wire, 1000000,
+      preparation,
+      descriptor,
+      max_rows,
+      values,
+      wire,
+      1000000,
+      retain_rows=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Content(issue))
@@ -47,18 +52,10 @@ fn readmit_client_retained_rows(
     }
     match appended {
       Ok(_) => ()
-      Err(issue) => {
-        @execution.cancel_retained_content_read(reader) |> ignore
-        return Err(Content(issue))
-      }
+      Err(issue) => return Err(Content(issue))
     }
   }
-  let finished = @execution.finish_retained_content_read(reader)
-  let read_work = @execution.retained_content_read_cumulative_work(reader)
-  if report_work is Some(report) {
-    report(read_work)
-  }
-  let receipt = match finished {
+  let receipt = match @execution.finish_retained_content_read(reader) {
     Ok(value) => value
     Err(issue) => return Err(Content(issue))
   }
@@ -72,9 +69,7 @@ fn readmit_client_retained_rows(
       descriptor,
       facts,
       fn(proof : @execution.AdmittedOutputStreamReceipt) {
-        if available() &&
-          physical_equal(proof, receipt) &&
-          @execution.retained_output_matches_receipt(material, proof) {
+        if @execution.retained_output_matches_receipt(material, proof) {
           Some(material)
         } else {
           None
@@ -84,52 +79,16 @@ fn readmit_client_retained_rows(
     Ok(value) => value
     Err(issue) => return Err(Readmission(issue))
   }
-  let restored = match
-    @execution.readmit_trusted_retained_output(port, receipt) {
+  let output = match
+    @execution.readmit_trusted_retained_output(port, receipt, content=reader) {
     Ok(value) => value
     Err(issue) => return Err(Readmission(issue))
   }
-  // Convert the very same occurrence for Local consumers requiring cells.
-  let importing = match
-    @execution.prepare_completed_output_import(
-      restored, max_rows, values, wire, 1000000,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Import(issue))
-  }
-  for row in rows {
-    // The importer checks the live receipt before decoding each row and
-    // cancels on loss. Keep the refusal distinct from a malformed row.
-    let appended = @execution.append_completed_output_import_wire(
-      importing,
-      row,
-      decode,
-      reference_issuer?,
-    )
-    if report_work is Some(report) {
-      report(
-        read_work +
-        @execution.completed_output_import_cumulative_work(importing),
-      )
-    }
-    match appended {
-      Ok(_) => ()
-      Err(@execution.Unavailable) => return Err(ImportCustodyLost)
-      Err(issue) => {
-        @execution.cancel_completed_output_import(importing) |> ignore
-        return Err(Import(issue))
-      }
-    }
-  }
-  let finished = @execution.finish_completed_output_import(importing)
   if report_work is Some(report) {
-    report(
-      read_work + @execution.completed_output_import_cumulative_work(importing),
-    )
+    report(@execution.retained_content_read_cumulative_work(reader))
   }
-  let output = match finished {
-    Ok(value) => value
-    Err(issue) => return Err(Import(issue))
+  if !@execution.completed_output_available(output) {
+    return Err(Import(@execution.Unavailable))
   }
   Ok((output, live))
 }

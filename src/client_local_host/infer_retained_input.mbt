@@ -590,14 +590,10 @@ fn[R : ClientInferRetainedRows] restore_client_retained_completion(
       report_work~,
     ) {
     Ok(value) => value
-    Err(CustodyUnavailable | ImportCustodyLost) =>
-      return Err(CustodyUnavailable)
+    Err(CustodyUnavailable) => return Err(CustodyUnavailable)
     Err(Content(issue)) => return Err(Content(issue))
     Err(Readmission(issue)) => return Err(Readmission(issue))
     Err(Import(issue)) => return Err(Import(issue))
-  }
-  if !custody_available() {
-    return Err(CustodyUnavailable)
   }
   Ok({ output, live, })
 }

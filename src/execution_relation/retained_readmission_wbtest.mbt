@@ -529,3 +529,62 @@ test "retained logical Relation readmission verifies typed order and schema on t
   assert_true(completed_cell(restored, 0, 0) is None)
   assert_false(producer_read_available(read))
 }
+
+///|
+test "only the finished read for this exact descriptor and receipt can transfer its rows" {
+  let owner = capture_fixture()
+  let preparation = content_read_preparation(owner)
+  let expected = content_read_descriptor()
+  let authorized = Ref(true)
+  let collect = fn() {
+    let read = prepare_retained_content_read(
+      preparation,
+      expected,
+      2,
+      stream_value_limits(),
+      row_wire_limits(),
+      64,
+      retain_rows=true,
+    ).unwrap()
+    for row in ["{\"n\":1,\"s\":\"é\"}", "{\"n\":2,\"s\":\"😀\"}"] {
+      append_retained_content_read(read, row, content_read_limits()).unwrap()
+    }
+    let receipt = finish_retained_content_read(read).unwrap()
+    let handle = retain_admitted_output_stream(receipt, (), () => true)
+    (read, retained_output_material(handle))
+  }
+  let (first, material) = collect()
+  let (second, _) = collect()
+  let attempt = fn(descriptor, content) {
+    let port = retained_readmission_test_attempt(
+      preparation,
+      descriptor,
+      100,
+      10000,
+      fn(proof : RetainedOutputMaterial) {
+        if authorized.val && physical_equal(proof, material) {
+          Some(material)
+        } else {
+          None
+        }
+      },
+    ).unwrap()
+    readmit_trusted_retained_output(port, material, content~)
+  }
+  assert_true(attempt(expected, second) is Err(ForeignOutput))
+  assert_true(
+    attempt({ ..expected, rows: expected.rows, }, first) is Err(ForeignOutput),
+  )
+  authorized.val = false
+  assert_true(attempt(expected, first) is Err(Unverified))
+  authorized.val = true
+  let output = attempt(expected, first).unwrap()
+  assert_true(completed_output_matches_port(output, owner, Step(1)))
+  assert_true(completed_cell(output, 0, 0) is Some(Number(1)))
+  assert_true(completed_cell(output, 1, 0) is Some(Number(2)))
+  assert_true(completed_cell(output, 1, 1) is Some(Text("😀")))
+  assert_true(attempt(expected, first) is Err(ForeignOutput))
+  authorized.val = false
+  assert_false(completed_output_available(output))
+  assert_true(completed_cell(output, 0, 0) is None)
+}

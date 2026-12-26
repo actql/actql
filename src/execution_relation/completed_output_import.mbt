@@ -251,38 +251,13 @@ pub fn finish_completed_output_import(
     }
   }
   value.open = false
-  let prepared = @lower.bound_preparation(original.owner)
-  let names = Array::makei(@schema.field_count(original.schema), column => {
-    @schema.reference_name(
-      @schema.field_at(original.schema, column).unwrap().name,
-    )
-  })
-  let id = match original.target {
-    Step(index) => @lower.node_id(@lower.node_at(prepared, index).unwrap())
-    Input(_) => abort("retained output must have a checked step target")
-  }
-  let table = if @schema.all_fields_required(rows.schema) {
-    AdmittedTable({
-      owner: original.owner,
-      id,
-      names,
-      rows: rows.rows,
-      projection_measure: None,
-    })
-  } else {
-    PresenceTable({
-      owner: original.owner,
-      id,
-      names,
-      rows: rows.presence_rows,
-    })
-  }
+  let table = imported_output_table(original, rows.rows, rows.presence_rows)
   // Same immutable completion and logical restrictions, independently admitted
   // physical storage. Do not capture the source copy's availability callback.
   let completion : CompletedSequence = {
     ..value.source.completion,
     store: ImportedStore(
-      @lower.preparation_input_count(prepared),
+      @lower.preparation_input_count(@lower.bound_preparation(original.owner)),
       original.target,
       table,
     ),
@@ -300,6 +275,36 @@ pub fn finish_completed_output_import(
   // custody remains separately held by that original snapshot owner.
   value.source = output
   Ok(output)
+}
+
+///|
+/// Transfer the verified cells of this occurrence into the receiving store.
+fn imported_output_table(
+  original : AdmittedOutputStreamReceipt,
+  rows : Array[Array[@admitted.Value]],
+  presence : Array[AdmittedRelationRow],
+) -> CompletedTable {
+  let prepared = @lower.bound_preparation(original.owner)
+  let names = Array::makei(@schema.field_count(original.schema), column => {
+    @schema.reference_name(
+      @schema.field_at(original.schema, column).unwrap().name,
+    )
+  })
+  let id = match original.target {
+    Step(index) => @lower.node_id(@lower.node_at(prepared, index).unwrap())
+    Input(_) => abort("retained output must have a checked step target")
+  }
+  if @schema.all_fields_required(original.schema) {
+    AdmittedTable({
+      owner: original.owner,
+      id,
+      names,
+      rows,
+      projection_measure: None,
+    })
+  } else {
+    PresenceTable({ owner: original.owner, id, names, rows: presence, })
+  }
 }
 
 ///|

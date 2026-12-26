@@ -191,7 +191,7 @@ fn client_retained_content_execution(
 
 ///|
 /// This is the original managed child start boundary, shared with focused
-/// admission tests. Reject the finite three-pass envelope before calling the
+/// admission tests. Fund admission and handoff before calling the
 /// authenticated read; failure debt still belongs to the same managed owner.
 fn start_client_retained_content_readmission(
   value_work : Int32,
@@ -210,7 +210,7 @@ fn start_client_retained_content_readmission(
   let retained = restore(value_work, work => actual_work.val = work)
   // Even a failed atomic admission can have consumed logical work. Give the
   // existing managed owner that debt before exposing the failure; do not
-  // manufacture the successful three-pass total for an incomplete read.
+  // charge the entire descriptor for an incomplete read.
   if retained is Err(_) && actual_work.val == 0L {
     return Err(@connector.Execution(@execution.InputSet))
   }
@@ -232,11 +232,9 @@ fn client_retained_content_admission_work(
   if value_work < 0 || max_work < 0 {
     return None
   }
-  // Retained-content validation measures one stream. CompletedOutputImport
-  // then measures BOTH its receiving row buffer and its verification stream.
-  // Int64 multiplication is safe for any nonnegative Int value. The final
-  // handoff consumes one more unit; no encoder/Source/model work is claimed.
-  let work = 3L * value_work.to_int64()
+  // Admission measures the exact cells transferred by the verified stream.
+  // The managed handoff consumes one further unit.
+  let work = value_work.to_int64()
   if work + 1L > max_work.to_int64() {
     None
   } else {

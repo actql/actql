@@ -215,6 +215,7 @@ fn append_admitted_output_stream_row(
   width : Int32,
   read : (Int32) -> @admitted.CheckedValue?,
   drain : Bool,
+  retained? : Array[Array[@admitted.Value]],
 ) -> Result[String, OutputStreamIssue] {
   if !stream.open || stream.reading {
     return Err(Closed)
@@ -226,6 +227,11 @@ fn append_admitted_output_stream_row(
   stream.reading = true
   let result = append_output_stream_row(stream, width, read, drain)
   stream.reading = false
+  // A receiving import owns the same typed row that was just encoded.
+  // Never hand off a partially admitted or failed row.
+  if result is Ok(_) && retained is Some(rows) {
+    rows.push(stream.buffer.rows[0])
+  }
   stream.buffer.rows.clear()
   match result {
     Ok(text) => {

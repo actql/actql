@@ -143,37 +143,41 @@ test "retained content read rejects contract and metadata mismatches before read
 test "retained content read rejects changed order omitted rows and forged metrics" {
   let preparation = content_read_preparation(capture_fixture())
   let expected = content_read_descriptor()
-  for case_ in 0..<4 {
-    let descriptor = if case_ == 2 {
-      {
-        ..expected,
-        values: { ..expected.values, work: expected.values.work + 1, },
+  for retain_rows in [false, true] {
+    for case_ in 0..<4 {
+      let descriptor = if case_ == 2 {
+        {
+          ..expected,
+          values: { ..expected.values, work: expected.values.work + 1, },
+        }
+      } else if case_ == 3 {
+        { ..expected, depth: expected.depth + 1, }
+      } else {
+        expected
       }
-    } else if case_ == 3 {
-      { ..expected, depth: expected.depth + 1, }
-    } else {
-      expected
+      let read = prepare_retained_content_read(
+        preparation,
+        descriptor,
+        2,
+        stream_value_limits(),
+        row_wire_limits(),
+        64,
+        retain_rows~,
+      ).unwrap()
+      let rows = if case_ == 0 {
+        ["{\"n\":2,\"s\":\"😀\"}", "{\"n\":1,\"s\":\"é\"}"]
+      } else if case_ == 1 {
+        ["{\"n\":1,\"s\":\"é\"}"]
+      } else {
+        ["{\"n\":1,\"s\":\"é\"}", "{\"n\":2,\"s\":\"😀\"}"]
+      }
+      for row in rows {
+        append_retained_content_read(read, row, content_read_limits()).unwrap()
+      }
+      assert_true(finish_retained_content_read(read) is Err(IdentityMismatch))
+      assert_true(read.capture is None)
+      assert_true(finish_retained_content_read(read) is Err(Closed))
     }
-    let read = prepare_retained_content_read(
-      preparation,
-      descriptor,
-      2,
-      stream_value_limits(),
-      row_wire_limits(),
-      64,
-    ).unwrap()
-    let rows = if case_ == 0 {
-      ["{\"n\":2,\"s\":\"😀\"}", "{\"n\":1,\"s\":\"é\"}"]
-    } else if case_ == 1 {
-      ["{\"n\":1,\"s\":\"é\"}"]
-    } else {
-      ["{\"n\":1,\"s\":\"é\"}", "{\"n\":2,\"s\":\"😀\"}"]
-    }
-    for row in rows {
-      append_retained_content_read(read, row, content_read_limits()).unwrap()
-    }
-    assert_true(finish_retained_content_read(read) is Err(IdentityMismatch))
-    assert_true(finish_retained_content_read(read) is Err(Closed))
   }
 }
 

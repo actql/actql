@@ -101,7 +101,7 @@ fn retained_content_test_input() -> (ClientInferRetainedInput, Ref[Bool]) raise 
     value_work_limit=Some(4),
     report_work=work => actual_work.val = work,
   ).unwrap()
-  assert_eq(actual_work.val, 12L)
+  assert_eq(actual_work.val, 4L)
   assert_true(
     @execution.completed_cell(retained.output, 0, 0) is Some(Number(9)),
   )
@@ -110,7 +110,7 @@ fn retained_content_test_input() -> (ClientInferRetainedInput, Ref[Bool]) raise 
 
 ///|
 test "restored Content child start enforces exact whole allowance before real readmission" {
-  for budget in [9, 12, 13] {
+  for budget in [3, 4, 5, 9, 12, 13] {
     let (generated, exported) = retained_content_test_fixture()
     let reads = Ref(0)
     let observed_limit = Ref(-1)
@@ -147,7 +147,7 @@ test "restored Content child start enforces exact whole allowance before real re
         )
       },
     )
-    if budget < 13 {
+    if budget < 5 {
       assert_true(started is Err(@connector.Execution(@execution.InputLimit)))
       assert_eq(reads.val, 0)
       assert_eq(observed_limit.val, -1)
@@ -157,9 +157,9 @@ test "restored Content child start enforces exact whole allowance before real re
       let child = started.unwrap()
       assert_eq(reads.val, 1)
       assert_eq(observed_limit.val, 4)
-      assert_eq(observed_work.val, 12L)
+      assert_eq(observed_work.val, 4L)
       let mut completed = false
-      for _ in 0..<14 {
+      for _ in 0..<6 {
         match @local.advance_managed_provider(child, 1).unwrap() {
           Continue(progress=0L, work=1L) => ()
           Complete(output, progress=1L, work=1L) => {
@@ -173,7 +173,7 @@ test "restored Content child start enforces exact whole allowance before real re
         }
       }
       assert_true(completed)
-      assert_eq(@local.managed_provider_cumulative_work(child), Ok(13L))
+      assert_eq(@local.managed_provider_cumulative_work(child), Ok(5L))
       assert_true(@local.cleanup_managed_provider(child).unwrap())
       assert_true(@local.cleanup_managed_provider(child).unwrap())
       assert_eq(closes.val, 1)
@@ -187,7 +187,7 @@ test "restored Content child start exposes partial failed work instead of a zero
   let reads = Ref(0)
   let child = start_client_retained_content_readmission(
     4,
-    13,
+    5,
     () => true,
     { cancel: () => true, stopped: () => true, cleanup: () => Ok(true), },
     (limit, report_work) => {
@@ -222,22 +222,25 @@ test "losing custody during import keeps spent work and refuses the next row" {
   let (generated, exported) = retained_content_test_fixture(rows=[
     "{\"id\":9}", "{\"id\":8}",
   ])
-  let actual_work = Ref(0L)
-  // Both rows were read, only the first was imported and verified.
-  let revoked_at = 2L * 4L + 4L + 4L
-  let restored = restore_client_retained_completion(
-    @execution.generated_completion_preparation(generated),
-    0,
-    "original-custody",
-    exported.binding,
-    exported.descriptor_wire,
-    exported.rows,
-    () => actual_work.val < revoked_at,
-    value_work_limit=Some(8),
-    report_work=work => actual_work.val = work,
-  )
-  assert_true(restored is Err(CustodyUnavailable))
-  assert_eq(actual_work.val, revoked_at)
+  // A forbidden row must not expose even a decoding error.
+  for next in [exported.rows[1], "{"] {
+    let actual_work = Ref(0L)
+    // The first admitted row revokes custody before the second decode.
+    let revoked_at = 4L
+    let restored = restore_client_retained_completion(
+      @execution.generated_completion_preparation(generated),
+      0,
+      "original-custody",
+      exported.binding,
+      exported.descriptor_wire,
+      [exported.rows[0], next],
+      () => actual_work.val < revoked_at,
+      value_work_limit=Some(8),
+      report_work=work => actual_work.val = work,
+    )
+    assert_true(restored is Err(CustodyUnavailable))
+    assert_eq(actual_work.val, revoked_at)
+  }
 }
 
 ///|
@@ -247,7 +250,7 @@ test "failed retained Content readmission reports only consumed work and keeps c
       let (generated, exported) = retained_content_test_fixture()
       let custody = Ref(true)
       let actual_work = Ref(0L)
-      let expected_work = if phase == "after-import" { 12L } else { 4L }
+      let expected_work = 4L
       let rows = if phase == "changed-row" {
         ["{\"id\":10}"]
       } else {
@@ -263,17 +266,20 @@ test "failed retained Content readmission reports only consumed work and keeps c
         () => custody.val,
         value_work_limit=Some(4),
         report_work=work => {
+          let handed_off = work == actual_work.val
           actual_work.val = work
-          if phase != "changed-row" && work == expected_work {
+          if phase == "after-read" || (phase == "after-import" && handed_off) {
             custody.val = false
           }
         },
       )
-      assert_true(failed is Err(_))
       if phase == "changed-row" {
         assert_true(failed is Err(Content(@execution.IdentityMismatch)))
+      } else if phase == "after-read" {
+        assert_true(failed is Err(Readmission(@execution.Unverified)))
+      } else {
+        assert_true(failed is Err(Import(@execution.Unavailable)))
       }
-      // One numeric row consumes 4, not the successful three-pass 12.
       // A repeated cumulative observation never becomes an extra delta.
       assert_eq(actual_work.val, expected_work)
       let physical_stop = Ref(false)
@@ -305,7 +311,7 @@ test "failed retained Content readmission reports only consumed work and keeps c
         child, ledger, reservation,
       )
       let mut terminal = false
-      for _ in 0..<13 {
+      for _ in 0..<5 {
         match advance_client_serialization_prefix(prefix, quantum).unwrap() {
           Continue(progress=0L, ..) => ()
           Failed(_, progress=0L, ..) => {
@@ -351,10 +357,10 @@ test "restored Content handoff reports exact admission and completion work acros
           Ok(true)
         },
       },
-      client_retained_content_admission_work(4, 13).unwrap(),
+      client_retained_content_admission_work(4, 5).unwrap(),
     )
     let mut completed = false
-    for _ in 0..<14 {
+    for _ in 0..<6 {
       match @local.advance_managed_provider(child, quantum).unwrap() {
         Continue(progress=0L, ..) => ()
         Complete(output, progress=1L, work=1L) => {
@@ -366,13 +372,13 @@ test "restored Content handoff reports exact admission and completion work acros
       }
     }
     assert_true(completed)
-    assert_eq(@local.managed_provider_cumulative_work(child), Ok(13L))
+    assert_eq(@local.managed_provider_cumulative_work(child), Ok(5L))
     assert_true(@local.cleanup_managed_provider(child).unwrap())
     assert_true(@local.cleanup_managed_provider(child).unwrap())
     assert_eq(closes.val, 1)
     assert_true(retained.live.val)
     assert_true(@execution.completed_output_available(retained.output))
-    assert_eq(@local.managed_provider_cumulative_work(child), Ok(13L))
+    assert_eq(@local.managed_provider_cumulative_work(child), Ok(5L))
     custody.val = false
     assert_false(@execution.completed_output_available(retained.output))
   }
@@ -402,7 +408,7 @@ test "restored Content cancellation drains actual work and retains reservation u
         }
       },
     },
-    client_retained_content_admission_work(4, 13).unwrap(),
+    client_retained_content_admission_work(4, 5).unwrap(),
   )
   let ledger = serialization_test_ledger(10L, 20L)
   let reservation = @resources.reserve_attempt(ledger, 0L, 10L, 20L).unwrap()
@@ -414,7 +420,7 @@ test "restored Content cancellation drains actual work and retains reservation u
   assert_true(cancel_client_serialization_prefix(prefix))
   assert_false(cleanup_client_serialization_prefix(prefix).unwrap())
   assert_eq(closes.val, 0)
-  for _ in 0..<10 {
+  for _ in 0..<2 {
     assert_true(
       advance_client_serialization_prefix(prefix, 1)
       is Ok(Continue(progress=0L, work=1L)),
@@ -424,7 +430,7 @@ test "restored Content cancellation drains actual work and retains reservation u
     advance_client_serialization_prefix(prefix, 1)
     is Ok(Stopped(progress=0L, work=1L)),
   )
-  assert_eq(client_serialization_prefix_work(prefix), Ok(12L))
+  assert_eq(client_serialization_prefix_work(prefix), Ok(4L))
   assert_false(@local.managed_provider_stopped(child))
   assert_false(cleanup_client_serialization_prefix(prefix).unwrap())
   assert_eq(closes.val, 0)
@@ -440,8 +446,8 @@ test "restored Content cancellation drains actual work and retains reservation u
   assert_false(retained.live.val)
   assert_false(@execution.completed_output_available(retained.output))
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
-  assert_eq(client_serialization_prefix_work(prefix), Ok(12L))
-  assert_eq(client_serialization_prefix_work(prefix), Ok(12L))
+  assert_eq(client_serialization_prefix_work(prefix), Ok(4L))
+  assert_eq(client_serialization_prefix_work(prefix), Ok(4L))
   assert_true(
     advance_client_serialization_prefix(prefix, 1)
     is Ok(Stopped(progress=0L, work=0L)),
@@ -465,14 +471,14 @@ test "restored Content custody loss reports consumed work without successful han
       stopped: () => true,
       cleanup: () => Ok(true),
     },
-    client_retained_content_admission_work(4, 13).unwrap(),
+    client_retained_content_admission_work(4, 5).unwrap(),
   )
   assert_true(
     @local.advance_managed_provider(child, 1)
     is Ok(Continue(progress=0L, work=1L)),
   )
   custody.val = false
-  for _ in 0..<10 {
+  for _ in 0..<2 {
     assert_true(
       @local.advance_managed_provider(child, 1)
       is Ok(Continue(progress=0L, work=1L)),
@@ -482,19 +488,19 @@ test "restored Content custody loss reports consumed work without successful han
     @local.advance_managed_provider(child, 1)
     is Ok(Failed(_, progress=0L, work=1L)),
   )
-  assert_eq(@local.managed_provider_cumulative_work(child), Ok(12L))
+  assert_eq(@local.managed_provider_cumulative_work(child), Ok(4L))
   assert_true(@local.cleanup_managed_provider(child).unwrap())
   assert_true(@local.cleanup_managed_provider(child).unwrap())
   assert_false(retained.live.val)
-  assert_eq(@local.managed_provider_cumulative_work(child), Ok(12L))
+  assert_eq(@local.managed_provider_cumulative_work(child), Ok(4L))
   assert_eq(cancels.val, 1)
 }
 
 ///|
-test "restored Content admission checks the independent three-pass budget before reading" {
-  assert_eq(client_retained_content_admission_work(4, 13), Some(12L))
-  assert_eq(client_retained_content_admission_work(4, 12), None)
-  assert_eq(client_retained_content_admission_work(4, 9), None)
+test "restored Content admission funds one verified row stream and its handoff" {
+  assert_eq(client_retained_content_admission_work(4, 5), Some(4L))
+  assert_eq(client_retained_content_admission_work(4, 4), None)
+  assert_eq(client_retained_content_admission_work(4, 3), None)
   assert_eq(client_retained_content_admission_work(0, 1), Some(0L))
   assert_eq(client_retained_content_admission_work(0, 0), None)
   assert_eq(client_retained_content_admission_work(-1, 13), None)

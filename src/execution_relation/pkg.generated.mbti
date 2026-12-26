@@ -1459,7 +1459,7 @@ pub fn prepare_producer_read(@lowering_relation.BoundPrepared, BoundProducerInpu
 
 pub fn prepare_producer_storage(CompletedOutput, Int32, Int32) -> Result[ProducerStorage, ProducerReadIssue]
 
-pub fn prepare_retained_content_read(CompletionPreparation, RetainedCompletionDescriptor, Int32, ValueLimits, RowWireLimits, Int32) -> Result[RetainedContentRead, RetainedContentReadIssue]
+pub fn prepare_retained_content_read(CompletionPreparation, RetainedCompletionDescriptor, Int32, ValueLimits, RowWireLimits, Int32, retain_rows? : Bool) -> Result[RetainedContentRead, RetainedContentReadIssue]
 
 pub fn prepare_retained_producer_scan(ProducerRead, Int32, ValueLimits, RowWireLimits, Int32) -> Result[RetainedProducerScan, CompletedImportIssue]
 
@@ -1581,7 +1581,7 @@ pub fn read_retained_logical_relation(@lowering_relation.BoundPrepared, @pipelin
 
 pub fn read_retained_relation_row(@relation_schema.Schema, String, RetainedRowDecodeLimits, ValueLimits) -> Result[AdmittedRelationRow, RetainedRowDecodeIssue]
 
-pub fn[P] readmit_trusted_retained_output(TrustedRetainedReadmission[P], P) -> Result[CompletedOutput, TrustedOutputIssue]
+pub fn[P] readmit_trusted_retained_output(TrustedRetainedReadmission[P], P, content? : RetainedContentRead) -> Result[CompletedOutput, TrustedOutputIssue]
 
 pub fn[P] readmit_trusted_retained_relation(CompletionPreparation, @pipeline_typing.Target, RetainedLogicalRelationIdentity, RowWireLimits, RelationSchemaIdentityLimits, (Int32) -> Bool, P, (P) -> AdmittedOutputRows?) -> Result[CompletedOutput, TrustedOutputIssue]
 

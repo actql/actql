@@ -6,6 +6,15 @@ struct RetainedContentRead {
   expected : RetainedCompletionDescriptor
   stream : AdmittedOutputStream
   mut open : Bool
+  mut capture : RetainedContentCapture?
+}
+
+///|
+/// These provisional cells stay private until the same read has verified
+/// the full ordered content and its Host has authenticated the occurrence.
+priv struct RetainedContentCapture {
+  rows : Array[Array[@admitted.Value]]
+  mut receipt : AdmittedOutputStreamReceipt?
 }
 
 ///|
@@ -26,6 +35,7 @@ pub fn prepare_retained_content_read(
   values : ValueLimits,
   wire : RowWireLimits,
   max_batch_bytes : Int32,
+  retain_rows~ : Bool = false,
 ) -> Result[RetainedContentRead, RetainedContentReadIssue] {
   let owner = completion_preparation_owner(preparation)
   let prepared = @lower.bound_preparation(owner)
@@ -66,7 +76,17 @@ pub fn prepare_retained_content_read(
       max_batch_bytes,
     ) {
     Err(issue) => Err(Encoding(issue))
-    Ok(stream) => Ok({ expected, stream, open: true, })
+    Ok(stream) =>
+      Ok({
+        expected,
+        stream,
+        open: true,
+        capture: if retain_rows {
+          Some({ rows: [], receipt: None, })
+        } else {
+          None
+        },
+      })
   }
 }
 
@@ -76,6 +96,7 @@ pub fn cancel_retained_content_read(value : RetainedContentRead) -> Bool {
     return false
   }
   value.open = false
+  value.capture = None
   cancel_admitted_output_stream(value.stream) |> ignore
   true
 }
@@ -120,9 +141,13 @@ pub fn append_retained_content_read(
     }
   }
   match
-    append_admitted_output_stream(value.stream, cells.length(), column => {
-      cells.get(column)
-    }) {
+    append_admitted_output_stream_row(
+      value.stream,
+      cells.length(),
+      column => cells.get(column),
+      true,
+      retained?=value.capture.map(capture => capture.rows),
+    ) {
     Ok(_) => Ok(())
     Err(issue) => {
       cancel_retained_content_read(value) |> ignore
@@ -143,16 +168,30 @@ pub fn finish_retained_content_read(
   value.open = false
   let (receipt, _) = match finish_admitted_output_stream(value.stream) {
     Ok(receipt) => receipt
-    Err(issue) => return Err(Encoding(issue))
+    Err(issue) => {
+      value.capture = None
+      return Err(Encoding(issue))
+    }
   }
-  let expected = value.expected
-  if receipt.cid != expected.rows_cid ||
-    receipt.rows != expected.rows ||
-    receipt.bytes != expected.bytes ||
-    receipt.nodes != expected.nodes ||
-    receipt.depth != expected.depth ||
-    receipt.usage != expected.values {
+  if !receipt.matches_retained_descriptor(value.expected) {
+    value.capture = None
     return Err(IdentityMismatch)
   }
+  if value.capture is Some(capture) {
+    capture.receipt = Some(receipt)
+  }
   Ok(receipt)
+}
+
+///|
+fn AdmittedOutputStreamReceipt::matches_retained_descriptor(
+  self : Self,
+  expected : RetainedCompletionDescriptor,
+) -> Bool {
+  self.cid == expected.rows_cid &&
+  self.rows == expected.rows &&
+  self.bytes == expected.bytes &&
+  self.nodes == expected.nodes &&
+  self.depth == expected.depth &&
+  self.usage == expected.values
 }
