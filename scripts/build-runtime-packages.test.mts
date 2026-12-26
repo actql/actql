@@ -30,7 +30,9 @@ type Call = {command?: string; args?: string[]; cwd?: string; stdio?: string | s
   done?: boolean; normalCli?: boolean};
 type RunOptions = {fail?: string; stalePayload?: string; wrapper?: string; version?: string;
   additionalProvider?: boolean; refuseInterfaces?: boolean; normalCli?: boolean;
-  missingInterfaceOwner?: boolean; jobs?: number; commandEntry?: boolean; temporaryParent?: string};
+  missingInterfaceOwner?: boolean; jobs?: number; commandEntry?: boolean; temporaryParent?: string; preparedSdk?: boolean};
+
+import {copyPreparedRuntimeLinks, linkedRuntimeFile} from './runtime-package-inputs.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const workspaceSdkSource = '_build/linked-workspace/js/release/build/actql/actql/client_sdk/export/export.js';
@@ -130,7 +132,8 @@ function put(directory: string, path: string, contents: string | Uint8Array) {
 }
 
 function run(t: TestContext, requested: readonly string[], {fail, stalePayload, wrapper, version, additionalProvider = false,
-  refuseInterfaces = false, normalCli = false, missingInterfaceOwner = false, jobs, commandEntry = false, temporaryParent = tmpdir()}: RunOptions = {}) {
+  refuseInterfaces = false, normalCli = false, missingInterfaceOwner = false, jobs, commandEntry = false, temporaryParent = tmpdir(),
+  preparedSdk = false}: RunOptions = {}) {
   const directory = realpathSync(mkdtempSync(join(temporaryParent, 'runtime-build-check-')));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   mkdirSync(join(directory, 'scripts'));
@@ -289,6 +292,13 @@ export {payload};\n`);
     put(directory, `adapters/host-common/${path}`, source);
     put(directory, `packages/run-host-core/${path}`, wrapper === path ? 'stale wrapper\n' : tracked);
   }
+  let preparedLinkDigest;
+  if (preparedSdk) {
+    const prior = join(directory, 'prepared-source');
+    put(prior, linkedRuntimeFile('client_sdk/export'), readFileSync(join(directory, workspaceSdkSource)));
+    preparedLinkDigest = copyPreparedRuntimeLinks(prior, directory, ['client_sdk/export']);
+    assert.ok(preparedLinkDigest);
+  }
   put(directory, 'driver.mjs', `
 import childProcess from 'node:child_process';
 import {appendFileSync, writeFileSync} from 'node:fs';
@@ -325,6 +335,7 @@ try {
     const prepare = ${JSON.stringify(commandEntry)} ? runRuntimePackageCommand : prepareRuntimePackages;
     await prepare(${JSON.stringify(commandEntry ? [...(jobs === undefined ? [] : ['--moon-jobs', String(jobs)]), ...requested] : requested)}, {
       jobs: ${JSON.stringify(jobs)},
+      preparedLinkDigest: ${JSON.stringify(preparedLinkDigest)},
       checkInterfaces: async (root, {manifests}) => {
         record({command: 'fixture-interface-admission', root, manifests});
         await Promise.resolve();
@@ -379,6 +390,20 @@ test('explicit fixture interface admission is awaited for the physical root and 
   assert.equal(bounded.calls[0].command,'fixture-interface-admission');
   assert.equal(bounded.calls[1].fixtureInterfacesAdmitted,true);
   assert.equal(bounded.calls.at(-1)!.done,true);
+});
+
+test('prepared SDK link keeps interface admission and both prepack asset phases', t => {
+  const {result, calls, directory} = run(t, ['sdk'], {preparedSdk: true});
+  assert.equal(result.status, 0, result.stderr);
+  const selected = join(directory, linkedRuntimeFile('client_sdk/export'));
+  assert.deepEqual(calls, [
+    ...expectedCalls(['sdk'], directory).slice(0, 2),
+    {command: 'node', args: ['scripts/build-sdk-package.mjs', '--stage', selected],
+      cwd: directory + '/', stdio: 'inherit'},
+    {command: 'node', args: ['scripts/build-sdk-package.mjs', '--check', selected],
+      cwd: directory + '/', stdio: 'inherit'},
+    {done: true},
+  ]);
 });
 
 test('original interface refusal prevents every compiler and builder call', t => {

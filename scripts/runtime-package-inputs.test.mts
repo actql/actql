@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {join, relative, resolve} from 'node:path';
+import {dirname, join, relative, resolve} from 'node:path';
 import {test} from 'node:test';
-import {runtimePackageInputs} from './runtime-package-inputs.mjs';
+import {checkPreparedRuntimeLinks, copyPreparedRuntimeLinks, linkedRuntimeFile,
+  runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {moonOperations, moonInterfaceClosure} from './moon-interface-inventory.mjs';
 import {productionPackageImports} from './source-dependency-closure.mjs';
@@ -210,4 +211,22 @@ test('unregistered native paths and computed require remain outside the fixed de
     {name: '@actql/source-control', entrances: [`${name}/entry.mjs`]}]}), /Unregistered native source interface artifact/u);
   assert.deepEqual(javascriptInterface('export function load(path) {return require(path);}').unresolvedSyntax,
     ['runtime-dependent module dependency requires original owner/artifact mapping']);
+});
+
+test('copied prepack admits each original prepared runtime link by digest', t => {
+  const directory = mkdtempSync(join(process.cwd(), '_build/prepack-link-inputs-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  const source = join(directory, 'source'), producer = join(directory, 'producer');
+  const owner = 'client_sdk/export', link = linkedRuntimeFile(owner);
+  const origin = join(source, link);
+  assert.equal(copyPreparedRuntimeLinks(source, producer, [owner]), undefined);
+  mkdirSync(dirname(origin), {recursive: true});
+  writeFileSync(origin, 'export const fixture = 1;');
+  const digest = copyPreparedRuntimeLinks(source, producer, [owner, owner]);
+  assert.ok(digest);
+  assert.equal(readFileSync(join(producer, link), 'utf8'), 'export const fixture = 1;');
+  assert.doesNotThrow(() => checkPreparedRuntimeLinks(producer, [owner], digest));
+  assert.throws(() => checkPreparedRuntimeLinks(producer, [owner], '0'.repeat(64)), /ChangedPrepackRuntimeLinkManifest/u);
+  writeFileSync(join(producer, link), 'export const fixture = 2;');
+  assert.throws(() => checkPreparedRuntimeLinks(producer, [owner], digest), /ChangedPrepackRuntimeLink:client_sdk\/export/u);
 });
