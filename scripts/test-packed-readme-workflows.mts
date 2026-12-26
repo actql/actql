@@ -406,6 +406,7 @@ async function runCollectionConsumer({prepared, root, repository, command, repor
           : record.phase === 'accepted-memory-recovery' ? 536870912 : 1073741824;
         const configurationDirectory = await writeFiniteValuesOperatorFixture({
           artifactDirectory: runtime, artifact, directory, resultNames: ['answer', 'main'],
+          ...(['capture', 'accepted-memory-recovery'].includes(record.phase) ? {numericRows: 100000} : {}),
           sourceFreeMaxWork: record.phase.startsWith('large-row-') ? 100000000 : record.phase === 'work-recovery' ? 100000 : 30000000,
           requestMemory: {retainedBytes: memory, executionBytes: memory},
         });

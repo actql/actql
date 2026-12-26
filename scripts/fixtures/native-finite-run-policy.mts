@@ -10,6 +10,15 @@ export const nativeFiniteGraphConstructionCapacity = {
   max_graph_construction_nodes: 1000,
 };
 
+// Numeric Local controls publish up to 100,000 rows through the same Store.
+export const numericResultStore = {
+  store_capacity_bytes: 33554432, store_objects: 32, store_record_bytes: 16777216,
+};
+export function numericPublicationCapacity(rows: number) {
+  return {max_relation_output_rows: rows, max_artifact_rows: rows,
+    max_artifact_bytes: numericResultStore.store_record_bytes};
+}
+
 // Explicit operator originals shared by the Native Local acceptance cases.
 // The Host still admits and binds the policy to the first accepted Run.
 export function nativeFiniteRunPolicyFixture(policyCid: string, configuredHttps = false) {

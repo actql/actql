@@ -21,7 +21,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {admitInstalledLocalRuntime, installedLocalRuntimeEnvironment} from '../packages/native-cli/lib/local-runtime.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
-import {nativeFiniteRunPolicyFixture} from './fixtures/native-finite-run-policy.mjs';
+import {nativeFiniteRunPolicyFixture, numericPublicationCapacity, numericResultStore} from './fixtures/native-finite-run-policy.mjs';
 import {assertLargeDefaultResult, largeDefaultResultProgram} from './fixtures/large-default-result.mjs';
 import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   generateArrayOriginalCases, farmFingerprintOriginal, sha256Original, toJsonStringOriginal,
@@ -850,10 +850,9 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
   const environment = JSON.parse(assets.environment) as ConfigurationEnvironment;
   delete environment.evidence_bundle_cid;
-  const capacity = Object.assign(environment.host_policy_profile.capacity, {
-    max_relation_output_rows: maxRows, max_artifact_rows: maxArtifactRows, max_artifact_bytes: 16777216,
-  });
+  const capacity = Object.assign(environment.host_policy_profile.capacity, numericPublicationCapacity(maxRows));
   if (maxArtifactRows === null) Reflect.deleteProperty(capacity, 'max_artifact_rows');
+  else capacity.max_artifact_rows = maxArtifactRows;
   environment.evidence_bundle_cid = cid(environment);
   const policy: unknown = JSON.parse(assets['result-policy']), policyCid = cid(policy);
   const {dependencies, retainedPolicy, profile} = nativeFiniteRunPolicyFixture(policyCid);
@@ -876,7 +875,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
     'environment.json': environment,
     'run.json': {version: 'actql-config/0.1', native: {run: {
       namespace_id: 'numeric', store_name: 'results', store_authority_cid: storeCid,
-      store_capacity_bytes: 33554432, store_objects: 32, store_record_bytes: 16777216,
+      ...numericResultStore,
       result_payload_bytes: resultPayloadBytes, retention_policy_wire: canonicalText(retainedPolicy),
       source_free: {registry: assets.registry, values: assets.values, fragment: assets.fragment,
         ordered: assets.ordered, result_policy_cid: policyCid, result_policy_wire: assets['result-policy']},

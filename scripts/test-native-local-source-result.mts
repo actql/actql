@@ -16,7 +16,7 @@ import {admitInstalledLocalRuntime, readLocalRuntimeMember} from '../packages/na
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
 import {inspectNativeLocalJournal, assertNativeLocalJournalUnchanged} from './native-local-journal-observation.mjs';
 import {stopNativePublicationAtCommit} from './native-save-cancellation-scenario.mjs';
-import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
+import {nativeFiniteRunPolicyFixture, nativeFixtureContractCid, numericPublicationCapacity, numericResultStore} from './fixtures/native-finite-run-policy.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 
 import type {DuckDBInstance as DuckDbConstructor} from '@duckdb/node-api';
@@ -255,10 +255,10 @@ export const residentSourceFixturePermission = (entry_id: string, resource: stri
   resource: {any_of: [resource]}, operation: {any_of: typeof operation === 'string' ? [operation] : operation}, exclusions: []});
 
 export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root, run, read, source, configured,
-  managed = root, sourceDirectory = root, environmentName = 'source-environment.json', capacity, configuredHttps}: {
+  managed = root, sourceDirectory = root, environmentName = 'source-environment.json', capacity, numericRows, configuredHttps}: {
   artifactDirectory: string; artifact: Pick<Awaited<ReturnType<typeof admitNativeArtifact>>, 'localRuntime' | 'sourceSha' | 'platform'>;
   root: string; run: RunFixture; read: ReadFixture; source?: SourceFixture; configured?: Environment;
-  managed?: string; sourceDirectory?: string; environmentName?: string; capacity?: JsonObject; configuredHttps?: boolean;
+  managed?: string; sourceDirectory?: string; environmentName?: string; capacity?: JsonObject; numericRows?: number; configuredHttps?: boolean;
 }) {
   const metadata = artifact.localRuntime;
   assert(metadata, 'Ordinary Native Local run requires the selected runtime originals');
@@ -300,6 +300,16 @@ export async function writeFiniteSourcePolicyFixture({artifactDirectory, artifac
     assert(profile && typeof profile === 'object' && !Array.isArray(profile));
     environment.host_policy_profile = {...profile, capacity};
   }
+  if (numericRows !== undefined) {
+    const profile = environment.host_policy_profile;
+    assert(profile && typeof profile === 'object' && !Array.isArray(profile));
+    const limits = profile.capacity;
+    assert(limits && typeof limits === 'object' && !Array.isArray(limits));
+    const publication = numericPublicationCapacity(numericRows);
+    Object.assign(limits, publication);
+    Object.assign(run.native.run, numericResultStore, {result_payload_bytes: publication.max_artifact_bytes});
+    read.native.result_read.max_bytes = publication.max_artifact_bytes;
+  }
   const environmentCid = nativeFixtureContractCid(environment);
   await writeFile(join(sourceDirectory, environmentName), canonicalText({...environment, evidence_bundle_cid: environmentCid}));
   const definition = run.native.run;
@@ -339,12 +349,12 @@ export function finiteValuesOperatorAccount(omitRead?: FixtureRunRead, cancellat
 // Install the existing finite Values originals for a public adopted HTTPS fixture.
 export async function writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory,
   omitRead, cancellation = false, resultName = 'main', resultNames = [resultName],
-  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, storeObjects, valuesMaxRows,
+  computeOutcome = 'allow', configuredHttps, resultFormats, resultBytes, capacity, numericRows, storeObjects, valuesMaxRows,
   requestMemory, sourceFreeMaxWork, readAnsweringAuthorities, delegateResult = false}: {
   artifactDirectory: string; artifact: Parameters<typeof writeFiniteSourcePolicyFixture>[0]['artifact'];
   directory: string; omitRead?: FixtureRunRead; cancellation?: boolean; resultName?: string;
   resultNames?: string[]; computeOutcome?: 'allow' | 'delegate'; configuredHttps?: boolean;
-  resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number; capacity?: JsonObject;
+  resultFormats?: ReadFixture['native']['result_read']['formats']; resultBytes?: number; capacity?: JsonObject; numericRows?: number;
   requestMemory?: FixtureRequestMemory; sourceFreeMaxWork?: number;
   storeObjects?: number; valuesMaxRows?: number; readAnsweringAuthorities?: string[]; delegateResult?: boolean;
 }) {
@@ -353,7 +363,7 @@ export async function writeFiniteValuesOperatorFixture({artifactDirectory, artif
   await mkdir(sourceDirectory, {mode: 0o700});
   const {runOriginal, readOriginal} = await inspectNativeLocalSourceFixture();
   const policy = await writeFiniteSourcePolicyFixture({artifactDirectory, artifact, root: directory, sourceDirectory,
-    run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps, capacity});
+    run: runOriginal, read: readOriginal, environmentName: 'environment.json', configuredHttps, capacity, numericRows});
   const runPolicy = runOriginal.native.run;
   assert(runPolicy.source_free);
   if (requestMemory) runPolicy.request_memory = {retained_bytes: requestMemory.retainedBytes,
