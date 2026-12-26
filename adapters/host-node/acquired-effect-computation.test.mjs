@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import './acquired-effect-unknown-primary.test.mjs';
 import './acquired-model-publication.test.mjs';
-import './acquired-direct-publication.test.mjs';
 import {acquisitionEndHandoff, acquisitionFailure} from
   '../host-common/acquisition-outcome.mjs';
 
