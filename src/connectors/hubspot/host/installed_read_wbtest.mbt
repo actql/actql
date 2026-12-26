@@ -218,6 +218,14 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
     _ => fail("HubSpot must preserve the four original target-read occurrences")
   }
   assert_eq(account.resource, "account-details")
+  for metadata in [account, schema, final_schema] {
+    assert_true(metadata.request.verb is Get)
+    assert_eq(metadata.request.body.length(), 0)
+    assert_eq(metadata.request.max_request_bytes, 0)
+  }
+  assert_true(target.request.verb is Post)
+  assert_true(target.request.body.length() > 0)
+  assert_true(target.request.body.length() <= target.request.max_request_bytes)
   assert_eq(schema.request.path, "/crm/v3/properties/contacts")
   assert_eq(final_schema.request.path, schema.request.path)
   assert_eq(target.request.path, "/crm/v3/objects/contacts/batch/read")

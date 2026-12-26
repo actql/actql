@@ -338,21 +338,6 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       @connector_io.credential_request_target(request.path) is Some(target) else {
       raise RejectedTarget
     }
-    let body = match
-      @local.borrow_installed_effect_operation(
-        input.managed,
-        input.prepared,
-        input.request,
-        input.plan,
-        input.member_index,
-        row,
-        slot,
-        ordinal,
-        request.operation,
-      ) {
-      Ok(body) => body
-      Err(issue) => raise Managed(issue)
-    }
     let dispatch = http_source_binding_cid([
       "actql-effect-preparation-target/0.1",
       invocation,
@@ -383,11 +368,10 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       },
       target,
       request,
-      body,
       physical,
       self.transport.return_transport,
       current,
-      receipt => {
+      (body, receipt) => {
         let base = if check.role != Metadata {
           self.plan.extents.target
         } else {
@@ -405,6 +389,9 @@ async fn NativeRegisteredMutationSubmission::observe_target(
           Err(issue) => Some(Err(issue))
         }
       },
+      per_row=row,
+      slot~,
+      ordinal~,
       allow_missing_target=check.role == TargetOrNotFound,
     )
     match projected {

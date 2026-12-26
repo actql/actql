@@ -750,21 +750,6 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       @connector_io.credential_request_target(request.path) is Some(target) else {
       raise RejectedTarget
     }
-    let body = match
-      @local.borrow_installed_effect_operation(
-        input.managed,
-        input.prepared,
-        input.request,
-        input.plan,
-        input.member_index,
-        true,
-        NativeRegisteredCreateRowRole::PreviewTargetRead.slot(),
-        ordinal,
-        request.operation,
-      ) {
-      Ok(value) => value
-      Err(issue) => raise Managed(issue)
-    }
     let dispatch = http_source_binding_cid([
       "actql-effect-preparation-target/0.1",
       invocation_cid,
@@ -794,11 +779,13 @@ async fn NativeRegisteredCreateSubmission::observe_target(
       scope,
       target,
       request,
-      body,
       physical,
       self.transport.return_transport,
       current,
-      receipt => (row.target_current)(receipt.response),
+      (_, receipt) => (row.target_current)(receipt.response),
+      per_row=true,
+      slot=NativeRegisteredCreateRowRole::PreviewTargetRead.slot(),
+      ordinal~,
     )
     guard confirmed else { raise RejectedTarget }
   }
@@ -817,11 +804,13 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   scope : @credential_resource.NativeCredentialScope,
   target : @connector_io.CredentialRequestTarget,
   request : @connector_io.Request,
-  body : @local.ClientInstalledEffectOperationBorrow,
   physical : @credential_resource.NativeLocalCredentialExchange[Unit],
   return_transport : async () -> Bool noraise,
   current : () -> Bool,
-  project : (@connector_io.Receipt) -> T?,
+  project : (@local.ClientInstalledEffectOperationBorrow, @connector_io.Receipt) -> T?,
+  per_row~ : Bool,
+  slot~ : Int32,
+  ordinal~ : Int32,
   allow_missing_target~ : Bool = false,
 ) -> T raise NativeLocalFileEffectTargetIssue {
   let grant = self.with_create_preparation_read(() => {
@@ -841,6 +830,23 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
     )
     is Ok(service) else {
     raise ObservationUnavailable
+  }
+  // Issuer and service admission can both refuse before a transport exists.
+  // Only borrow the occurrence once it has a matching return path below.
+  let body = match
+    @local.borrow_installed_effect_operation(
+      input.managed,
+      input.prepared,
+      input.request,
+      input.plan,
+      input.member_index,
+      per_row,
+      slot,
+      ordinal,
+      request.operation,
+    ) {
+    Ok(body) => body
+    Err(issue) => raise Managed(issue)
   }
   let observed = @credential_resource.observe_native_remote_credential_exchange(
     service,
@@ -871,7 +877,7 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   let projected = observed.map(pair => {
     let (response, charged) = pair
     if charged is Ok(_) && current() {
-      project(response.http_receipt())
+      project(body, response.http_receipt())
     } else {
       None
     }
