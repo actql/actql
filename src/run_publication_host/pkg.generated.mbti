@@ -8577,7 +8577,8 @@ pub(all) enum ClientProjectConfigurationIssue {
 type ClientProjectConnections
 pub fn ClientProjectConnections::at(Self, Int32) -> (String, String, String)?
 pub fn ClientProjectConnections::count(Self) -> Int32
-pub fn[E] ClientProjectConnections::funded_http_connection(Self, Int32, @connector_io.RestHttpsOriginPolicy, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectHttpConnectionIssue) -> E, profile_parameters? : Array[@connector_io.ProjectHttpProfileParameter]) -> Result[ClientProjectHttpConnection, E]
+pub fn[E] ClientProjectConnections::funded_http_connection(Self, Int32, @connector_io.RestHttpsOriginPolicy, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectHttpConnectionIssue) -> E, external? : Bool, profile_parameters? : Array[@connector_io.ProjectHttpProfileParameter]) -> Result[ClientProjectHttpConnection, E]
+pub fn[E] ClientProjectConnections::funded_http_definition_path(Self, Int32, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectHttpConnectionIssue) -> E) -> Result[String?, E]
 pub fn[E] ClientProjectConnections::funded_local_files(Self, Int32, Int32, Int32, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFilesIssue) -> E, working? : ((@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E])?) -> Result[ClientProjectLocalFiles, E]
 pub fn ClientProjectConnections::local_files(Self, Int32, Int32, Int32) -> Result[ClientProjectLocalFiles, ClientProjectLocalFilesIssue]
 pub fn ClientProjectConnections::original_wire(Self) -> String
@@ -8604,6 +8605,7 @@ pub(all) enum ClientProjectHttpConnectionRefusal {
   Unexpected
   Invalid
   Capacity
+  TransformRequiresSdk
 }
 
 pub struct ClientProjectLocalCsvSelection {

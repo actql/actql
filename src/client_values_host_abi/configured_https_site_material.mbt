@@ -102,7 +102,10 @@ async fn InstalledLocalRuntime::initialize_site_material(
       let (principal, _) = policy.subjects()
       match
         journal.prepare_selected_project_http_sources_in_original_read(
-          selection, environment, principal,
+          selection,
+          environment,
+          principal,
+          decode_page=original.project_rest_decoders.unwrap_or(_ => None),
         ) {
         Ok(value) => value
         Err(ProjectSourceConnection(issue)) =>

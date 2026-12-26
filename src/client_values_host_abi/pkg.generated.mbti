@@ -71,6 +71,8 @@ pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> @js_async.
 
 pub fn client_close_installed_local_sdk(InstalledLocalSdkLease) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
+pub fn client_configure_installed_project_rest(InstalledLocalRuntime, String?, (String) -> ((String) -> String?)?) -> @js_async.Promise[Result[Bool, String]]
+
 pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
 pub fn client_drive_result_delivery(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]

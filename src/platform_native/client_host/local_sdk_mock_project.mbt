@@ -37,15 +37,27 @@ fn NativeLocalRetainedProductOpening::mock_project_text(
   directory : String,
   name : String,
 ) -> Result[String, @bounded_files.NativeBoundedTextFailure] {
+  self.read_sdk_project_text(directory, name, (retained, execution) => {
+    self.fund_mock_project(retained, execution)
+  })
+}
+
+///|
+fn NativeLocalRetainedProductOpening::read_sdk_project_text(
+  self : Self,
+  directory : String,
+  name : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[String, @bounded_files.NativeBoundedTextFailure] {
   let result = @bounded_files.read_project_text_in_current_read(
     directory,
     name,
     self.diagnostic_ceiling,
-    bytes => self.fund_mock_project(384L + 2L * bytes, 65920L + 8L * bytes),
+    bytes => fund(384L + 2L * bytes, 65920L + 8L * bytes),
     primitives=self.root_primitives,
   ).map(original => original.wire())
   if result is Err(failure) {
-    self.mock_project_read_failure = Some(failure)
+    self.project_read_failure = Some(failure)
   }
   result
 }
@@ -276,15 +288,15 @@ fn NativeLocalRetainedProductOpening::read_sdk_mock_project_in_original_read(
 fn NativeLocalRetainedProductOpening::close_sdk_mock_project(
   self : Self,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if self.mock_project is None && self.mock_project_read_failure is None {
+  if self.mock_project is None && self.project_read_failure is None {
     return Ok(())
   }
   self.resources.stage(
     @arena.HostRead,
     () => {
-      if self.mock_project_read_failure is Some(failure) {
+      if self.project_read_failure is Some(failure) {
         match failure.retry_cleanup() {
-          Ok(_) => self.mock_project_read_failure = None
+          Ok(_) => self.project_read_failure = None
           Err(issue) => return Err(Filesystem(issue))
         }
       }

@@ -223,6 +223,51 @@ test "a project REST alias uses the Account's physical connection" {
 }
 
 ///|
+test "an external Project selects the common REST reader and reports a required SDK transform" {
+  let document =
+    #|{"version":"actql-connectors/0.1","connections":{"dock":{"connector":"harbor","definition":"./connector.json","credentials":{"token":{"env":"HARBOR_TOKEN"}}}}}
+  let wire =
+    #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"sources":{"berths":{"read":{"method":"GET","path":"/v1/berths","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["berths"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"id","type":"string","nullable":false}],"uniqueKey":"id"}}}
+  let connections = @host.admit_client_project_connections(document).unwrap()
+  assert_eq(
+    connections
+    .funded_http_definition_path(0, "/project", _ => Ok(()), issue => issue)
+    .unwrap(),
+    Some("/project/connector.json"),
+  )
+  let selected = prepare_native_local_project_http_configuration(
+    connections,
+    0,
+    "/project",
+    (_, _) => true,
+    definition=Some(wire),
+  ).unwrap()
+  assert_eq(selected.connection.origin, "https://harbor.test")
+  assert_true(selected.connection.token is Environment("HARBOR_TOKEN"))
+  let definition = project_http_configuration_definition(selected, "installed-harbor")
+  assert_eq(definition.declaration.views[0].resource, "berths")
+  assert_eq(definition.operations[0].name, "harbor:berths:list")
+  let transform = wire.replace(
+    old="\"sources\":",
+    new="\"transform\":\"transform.mjs\",\"sources\":",
+  )
+  assert_true(
+    prepare_native_local_project_http_configuration(
+      connections,
+      0,
+      "/project",
+      (_, _) => true,
+      definition=Some(transform),
+    )
+    is Err(
+      ProjectHttpConnection(
+        { path: "connections.dock.definition", reason: TransformRequiresSdk, },
+      ),
+    ),
+  )
+}
+
+///|
 test "adopted project reads extend only the original automatic Account" {
   let automatic = @authorization.admit_account_configuration_json(
     (

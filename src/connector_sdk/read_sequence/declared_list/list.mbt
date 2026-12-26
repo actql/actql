@@ -233,6 +233,11 @@ pub(all) enum ResponseKeys {
 }
 
 ///|
+/// An SDK connector can replace the received JSON array. The Host owns the
+/// provider envelope, any continuation, and admission of the returned rows.
+pub type RestPageTransform = (String) -> String?
+
+///|
 pub(all) struct OrderedSeek {
   prior : String?
   page_size : Int32
@@ -248,6 +253,21 @@ pub fn admit_response(
   max_depth : Int32,
   keys~ : ResponseKeys = NormalizeKeys,
 ) -> Result[PageInput, ListIssue] {
+  admit_response_value(bytes, max_bytes, max_nodes, max_depth, keys).bind(cursor => {
+    @decode.open_object(cursor)
+    .map(root => { root, bytes, })
+    .map_err(_ => InvalidResponse)
+  })
+}
+
+///|
+fn admit_response_value(
+  bytes : Bytes,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  keys : ResponseKeys,
+) -> Result[@decode.Cursor, ListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
@@ -273,26 +293,18 @@ pub fn admit_response(
         },
       )
   }
-  let cursor = match
-    @decode.admit(node, {
-      max_nodes,
-      max_depth,
-      max_string_bytes: max_bytes,
-      max_total_string_bytes: max_bytes,
-    }) {
-    Ok(cursor) => cursor
-    Err(issue) =>
-      return Err(
-        if issue.kind == @decode.BudgetExceeded {
-          BudgetExceeded
-        } else {
-          InvalidResponse
-        },
-      )
-  }
-  @decode.open_object(cursor)
-  .map(root => { root, bytes, })
-  .map_err(_ => InvalidResponse)
+  @decode.admit(node, {
+    max_nodes,
+    max_depth,
+    max_string_bytes: max_bytes,
+    max_total_string_bytes: max_bytes,
+  }).map_err(issue => {
+    if issue.kind == @decode.BudgetExceeded {
+      BudgetExceeded
+    } else {
+      InvalidResponse
+    }
+  })
 }
 
 ///|
@@ -535,6 +547,7 @@ pub fn[B] read_page(
   seek~ : OrderedSeek? = None,
   value_depth~ : Int32? = None,
   wire_limits~ : ListWireProjectionLimits? = None,
+  transform~ : RestPageTransform? = None,
 ) -> Result[Page, ListIssue] {
   if limits.max_rows <= 0 ||
     limits.max_cursor_bytes <= 0 ||
@@ -574,6 +587,44 @@ pub fn[B] read_page(
         Err(issue) => return Err(issue)
       }
   }
+  let (row_bytes, members, count) = match transform {
+    None => (input.bytes, members, count)
+    Some(transform) => {
+      guard seek is None else { return Err(InvalidCursor) }
+      let original = match members {
+        None => "[]"
+        Some(received_rows) => {
+          let span = @decode.cursor_span(received_rows)
+          @utf8.decode(input.bytes[span.start_byte:span.end_byte]) catch {
+            _ => return Err(InvalidResponse)
+          }
+        }
+      }
+      guard transform(original) is Some(rows_wire) else {
+        return Err(InvalidResponse)
+      }
+      guard @scalar.utf8_length_within(rows_wire, limits.max_bytes) is Some(_) else {
+        return Err(BudgetExceeded)
+      }
+      let bytes = @utf8.encode(rows_wire)
+      let cursor = match
+        admit_response_value(
+          bytes,
+          limits.max_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+          NormalizeKeys,
+        ) {
+        Ok(cursor) => cursor
+        Err(issue) => return Err(issue)
+      }
+      guard @decode.array_length(cursor) is Some(count) else {
+        return Err(InvalidResponse)
+      }
+      guard count <= limits.max_rows else { return Err(BudgetExceeded) }
+      (bytes, Some(cursor), count)
+    }
+  }
   let rows = []
   let keys = []
   let seen : Map[String, Bool] = Map([])
@@ -612,7 +663,7 @@ pub fn[B] read_page(
       seen[id] = true
       keys.push(id)
     }
-    let input_row = { object: row, cursor, bytes: input.bytes, }
+    let input_row = { object: row, cursor, bytes: row_bytes, }
     let values = []
     for column in spec.columns {
       let is_key = seek is None &&
@@ -689,6 +740,7 @@ pub fn[B] read_response(
   seek~ : OrderedSeek? = None,
   value_depth~ : Int32? = None,
   wire_limits~ : ListWireProjectionLimits? = None,
+  transform~ : RestPageTransform? = None,
 ) -> Result[Page, ListIssue] {
   admit_response(
     body,
@@ -707,6 +759,7 @@ pub fn[B] read_response(
       seek~,
       value_depth~,
       wire_limits~,
+      transform~,
     )
   })
 }

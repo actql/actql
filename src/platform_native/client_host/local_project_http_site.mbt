@@ -24,7 +24,8 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
     connection.connection_alias.length().to_int64() +
     connection.origin.length().to_int64() +
     connection.ca_path.map(ca => ca.length().to_int64()).unwrap_or(0L) +
-    credential_reference.length().to_int64()
+    credential_reference.length().to_int64() +
+    self.definition_cid.map(cid => cid.length().to_int64()).unwrap_or(0L)
   for (name, value) in connection.profile_parameters {
     extent += name.length().to_int64() + value.length().to_int64()
   }
@@ -49,6 +50,9 @@ fn NativeLocalProjectHttpConfiguration::site_for_adoption(
   for (name, value) in connection.profile_parameters {
     site_key_parts.push(name)
     site_key_parts.push(value)
+  }
+  if self.definition_cid is Some(cid) {
+    site_key_parts.push(cid)
   }
   let site_key = http_source_binding_cid(site_key_parts)
   let key_id = http_source_binding_cid([
@@ -114,6 +118,7 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
   index : Int32,
   principal : String,
   account : @authorization.AdmittedAccountConfiguration,
+  transform : @list.RestPageTransform?,
 ) -> Result[NativeLocalHttpSourceOriginal, NativeLocalAdoptionIssue] {
   let fund = (retained, execution) => {
     self.fund_saved_result_read_metadata(retained, execution)
@@ -124,6 +129,10 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
       index,
       selection.directory,
       fund,
+      definition=selection.connections
+        .at(index)
+        .bind(entry => selection.definitions.get(entry.0)),
+      transform~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue.adoption_issue())
@@ -263,6 +272,7 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
   selection : NativeLocalProjectSourceSelection,
   environment : @checked.CheckEnvironment,
   principal : String,
+  decode_page~ : (String) -> @list.RestPageTransform? = _ => None,
 ) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue] {
   guard self.opening is JournalAcquired(host) &&
     selection.adoption_cid == host.adoption_cid else {
@@ -289,7 +299,12 @@ pub fn NativeLocalJournalCapture::prepare_selected_project_http_sources_in_origi
     ) {
     match
       self.prepare_project_http_source(
-        host, selection, index, principal, account,
+        host,
+        selection,
+        index,
+        principal,
+        account,
+        decode_page(query_name),
       ) {
       Ok(original) => inputs.push((query_name, original))
       Err(issue) => return Err(issue)

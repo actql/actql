@@ -682,6 +682,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
               project.directory,
               connections,
               principal,
+              read_definition=command_project_rest_definition,
               standard_account=if @run_host.client_local_product_has_automatic_account(
                   account,
                 ) {
@@ -1044,6 +1045,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
               project.directory,
               connections,
               settings.principal,
+              read_definition=command_project_rest_definition,
             ),
           )
           Ok(())
@@ -1303,8 +1305,21 @@ fn command_project_original_text(
   root : String,
   name : String,
 ) -> Result[String, @files.NativeBoundedTextFailure] raise ClientStop {
+  command_project_text_with_limit(root, name, None)
+}
+
+///|
+fn command_project_text_with_limit(
+  root : String,
+  name : String,
+  max_size : Int64?,
+) -> Result[String, @files.NativeBoundedTextFailure] raise ClientStop {
   guard command_preparation_invocation.val is Some(original) else {
-    return @files.read_bounded_text_file_with_custody(root, name, 65536L)
+    return @files.read_bounded_text_file_with_custody(
+      root,
+      name,
+      max_size.unwrap_or(65536L),
+    )
   }
   if (!original.phase_open && !original.journal_read_open) ||
     original.closing ||
@@ -1323,6 +1338,9 @@ fn command_project_original_text(
     name,
     original.profile.diagnostic_ceiling,
     bytes => {
+      if max_size is Some(limit) && bytes > limit {
+        return false
+      }
       match original.prepare_project_text_payload(bytes) {
         Ok(_) => true
         Err(issue) => {
@@ -1336,6 +1354,19 @@ fn command_project_original_text(
     original.read_failure = Some(failure)
   }
   result
+}
+
+///|
+fn command_project_rest_definition(path : String) -> String? {
+  guard path.rev_find("/") is Some(slash) else { return None }
+  let parent = if slash == 0 { "/" } else { path[:slash].to_owned() }
+  command_project_text_with_limit(
+    parent,
+    path[slash + 1:].to_owned(),
+    Some(65536L),
+  ).to_option() catch {
+    ClientStop(_) => None
+  }
 }
 
 ///|

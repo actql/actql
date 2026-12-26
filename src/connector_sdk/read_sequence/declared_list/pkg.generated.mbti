@@ -18,7 +18,7 @@ pub fn admit_original_cell(String, @decode_core.Cursor?, @value_contract.Contrac
 
 pub fn admit_response(Bytes, Int32, Int32, Int32, keys? : ResponseKeys) -> Result[PageInput, ListIssue]
 
-pub fn admit_rest_list_definition(Bytes, resource? : String, derived? : (String) -> ((RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue])?) -> Result[RestListDefinition, RestListDefinitionIssue]
+pub fn admit_rest_list_definition(Bytes, resource? : String, derived? : (String) -> ((RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue])?, external? : Bool) -> Result[RestListDefinition, RestListDefinitionIssue]
 
 pub fn bounded_identity_field(@decode_core.ObjectView, String, Int32) -> Result[String, ListIssue]
 
@@ -48,9 +48,9 @@ pub fn[B] public_failure(ListSpec[B], ListIssue, String) -> (String, ListIssue)
 
 pub fn read_followup_response(Bytes, DecodeLimits, String, String) -> Result[@decode_core.ObjectView, ListIssue]
 
-pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, seek? : OrderedSeek?, value_depth? : Int32?, wire_limits? : ListWireProjectionLimits?) -> Result[Page, ListIssue]
+pub fn[B] read_page(ListSpec[B], B, PageInput, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, seek? : OrderedSeek?, value_depth? : Int32?, wire_limits? : ListWireProjectionLimits?, transform? : ((String) -> String?)?) -> Result[Page, ListIssue]
 
-pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, keys? : ResponseKeys, seek? : OrderedSeek?, value_depth? : Int32?, wire_limits? : ListWireProjectionLimits?) -> Result[Page, ListIssue]
+pub fn[B] read_response(ListSpec[B], B, Bytes, DecodeLimits, max_key_text_bytes? : Int32?, provider_page_limit? : Int32?, keys? : ResponseKeys, seek? : OrderedSeek?, value_depth? : Int32?, wire_limits? : ListWireProjectionLimits?, transform? : ((String) -> String?)?) -> Result[Page, ListIssue]
 
 pub fn request_query(RequestSpec, Int32, String?) -> Array[(String, String)]
 
@@ -245,6 +245,7 @@ pub(all) struct RestListDefinition {
   list : ListSpec[Unit]
   page_limit : Int32?
   version_header : (String, String)?
+  transform : String?
 }
 
 #derive(Eq, @debug.Debug)
@@ -283,6 +284,8 @@ pub(all) struct TaggedListValue {
 
 // Type aliases
 pub type ColumnProjection = (RowInput, @value_contract.Contract) -> Result[@value_admission.CheckedValue, ListIssue]
+
+pub type RestPageTransform = (String) -> String?
 
 pub type RowCheck = (@decode_core.ObjectView) -> Result[Unit, ListIssue]
 

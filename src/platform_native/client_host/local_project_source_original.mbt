@@ -20,6 +20,7 @@ pub struct NativeLocalProjectSourceSelection {
   priv adoption_cid : String
   priv standard_account : String?
   priv signer : NativeLocalProjectSourceSigner
+  priv definitions : Map[String, String]
 }
 
 ///|
@@ -41,14 +42,12 @@ let local_project_source_connections_max_bytes = 65536L
 let local_project_source_directory_max_bytes = 4096L
 
 ///|
-// A JSON string may escape one input byte as six ASCII bytes.
-let local_project_source_document_max_bytes : Int64 = 6L *
-  (
-    local_project_source_connections_max_bytes +
-    local_project_source_directory_max_bytes
-  ) +
-  local_project_source_document_shape.length().to_int64() +
-  local_project_standard_account_max_bytes
+// The signed record keeps the observed file size. The Read still funds the
+// actual bytes before loading a document containing external definitions.
+let local_project_source_document_max_bytes = 2147483518L
+
+///|
+let local_project_rest_definition_max_bytes = 65536
 
 ///|
 fn local_project_source_original_data(
@@ -410,15 +409,21 @@ fn local_project_source_body(
   directory : String,
   wire : String,
   standard_account~ : String? = None,
+  definitions~ : Map[String, String] = Map([]),
 ) -> Bytes {
-  @utf8.encode(
-    (
-      {
-        "directory": Json::string(directory),
-        "connections": Json::string(wire),
-        "standard_account": Json::string(standard_account.unwrap_or("explicit")),
-      } : Json).stringify(),
-  )
+  let document = Map([
+    ("directory", Json::string(directory)),
+    ("connections", Json::string(wire)),
+    ("standard_account", Json::string(standard_account.unwrap_or("explicit"))),
+  ])
+  if !definitions.is_empty() {
+    let sources = Map([])
+    for connection_name, wire in definitions {
+      sources[connection_name] = Json::string(wire)
+    }
+    document["definitions"] = Json::object(sources)
+  }
+  @utf8.encode(Json::object(document).stringify())
 }
 
 ///|
@@ -430,6 +435,8 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   connections : @host.ClientProjectConnections,
   principal : String,
   standard_account~ : String? = None,
+  read_definition~ : (String) -> String? = _ => None,
+  decode_page~ : (String) -> @list.RestPageTransform? = _ => None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let wire = connections.original_wire()
   guard directory.has_prefix("/") &&
@@ -438,19 +445,6 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
     directory.length().to_int64() <= local_project_source_directory_max_bytes else {
     return Err(InvalidInput)
   }
-  let string_units = directory.length().to_int64() + wire.length().to_int64()
-  let units = operator_metadata_units(
-    5L,
-    8L,
-    2L,
-    6L * string_units +
-    local_project_source_document_shape.length().to_int64() +
-    local_project_standard_account_max_bytes,
-  )
-  guard @execution.preparation_representation_cost(units) is Some(quote) &&
-    self.fund_saved_result_read_metadata(quote, quote) else {
-    return Err(ConfigurationLimit)
-  }
   guard self.opening is JournalAcquired(host) &&
     self.check_current_in_original_read() is Ok(_) else {
     return Err(CustodyLost)
@@ -458,10 +452,64 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
   let fund = (retained, execution) => {
     self.fund_saved_result_read_metadata(retained, execution)
   }
-  for (index, _) in native_local_project_http_connection_indices(connections) {
+  let definitions : Map[String, String] = Map([])
+  let mut definition_units = 0L
+  for
+    (index, connection_name) in native_local_project_http_connection_indices(
+      connections,
+    ) {
+    let registered = connections
+      .at(index)
+      .bind(entry => project_registered_http_source(entry.1))
+    let selected_path = if registered is Some(_) {
+      Ok(None)
+    } else {
+      connections.funded_http_definition_path(
+        index,
+        directory,
+        units => {
+          guard @execution.preparation_representation_cost(units) is Some(bytes) &&
+            fund(bytes, bytes) else {
+            return Err(ConfigurationLimit)
+          }
+          Ok(())
+        },
+        issue => ProjectSourceConnection(issue),
+      )
+    }
+    let path = match selected_path {
+      Ok(path) => path
+      Err(issue) => return Err(issue)
+    }
+    let definition = match path {
+      Some(path) => {
+        guard read_definition(path) is Some(exact) &&
+          @scalar.utf8_length_within(
+            exact, local_project_rest_definition_max_bytes,
+          )
+          is Some(_) else {
+          return Err(
+            ProjectSourceConnection({
+              path: "connections." + connection_name + ".definition",
+              reason: Invalid,
+            }),
+          )
+        }
+        definitions[connection_name] = exact
+        definition_units += connection_name.length().to_int64() +
+          exact.length().to_int64()
+        Some(exact)
+      }
+      None => None
+    }
     let configuration = match
       prepare_native_local_project_http_configuration(
-        connections, index, directory, fund,
+        connections,
+        index,
+        directory,
+        fund,
+        definition~,
+        transform=decode_page(connection_name),
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue.adoption_issue())
@@ -484,7 +532,28 @@ pub fn NativeLocalJournalCapture::adopt_project_sources_in_original_read(
       Err(issue) => return Err(issue.adoption_issue())
     }
   }
-  let body = local_project_source_body(directory, wire, standard_account~)
+  let string_units = directory.length().to_int64() + wire.length().to_int64()
+  let count = definitions.length().to_int64()
+  let definitions_shape = if count == 0L { 0L } else { 20L + 6L * count }
+  let units = operator_metadata_units(
+    5L + 3L * count,
+    8L + 6L * count,
+    2L + count,
+    6L * (string_units + definition_units) +
+    local_project_source_document_shape.length().to_int64() +
+    local_project_standard_account_max_bytes +
+    definitions_shape,
+  )
+  guard @execution.preparation_representation_cost(units) is Some(quote) &&
+    fund(quote, quote) else {
+    return Err(ConfigurationLimit)
+  }
+  let body = local_project_source_body(
+    directory,
+    wire,
+    standard_account~,
+    definitions~,
+  )
   let written = Ref(false)
   self.with_current_adoption_material_in_original_read(
     (host, material, operations) => {
@@ -546,7 +615,7 @@ fn local_project_source_selection(
     _ => return Err(CustodyLost)
   }
   guard @decode.closed_object(cursor, [
-      "directory", "connections", "standard_account",
+      "directory", "connections", "standard_account", "definitions",
     ])
     is Ok(fields) &&
     @decode.nonempty_text_field(fields, "directory") is Some(directory) &&
@@ -568,6 +637,23 @@ fn local_project_source_selection(
     }
     Some(account)
   }
+  let definitions : Map[String, String] = Map([])
+  if @decode.lookup(fields, "definitions") is Some(saved) {
+    guard @decode.object_length(saved) is Some(count) && count > 0 else {
+      return Err(CustodyLost)
+    }
+    for index in 0..<count {
+      guard @decode.field_at(saved, index) is Some((connection_name, value)) &&
+        @decode.text(value) is Ok(exact) &&
+        @scalar.utf8_length_within(
+          exact, local_project_rest_definition_max_bytes,
+        )
+        is Some(_) else {
+        return Err(CustodyLost)
+      }
+      definitions[connection_name] = exact
+    }
+  }
   // The retained JSON text can contain structural whitespace after decoding
   // the envelope. The connections reader validates that exact original.
   guard @host.client_project_connections_admission_construction_inventory(
@@ -586,5 +672,6 @@ fn local_project_source_selection(
     adoption_cid: original.adoption_cid,
     standard_account,
     signer: original.signer,
+    definitions,
   })
 }

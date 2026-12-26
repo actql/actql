@@ -42,6 +42,7 @@ pub struct PreparedHttpSourceReader {
 ///|
 pub fn InstalledHttpSourceReader::prepare(
   self : Self,
+  transform~ : @list.RestPageTransform? = None,
 ) -> Result[
   PreparedHttpSourceReader,
   @local.InstalledHttpSourceInstallationIssue,
@@ -51,7 +52,7 @@ pub fn InstalledHttpSourceReader::prepare(
     Rest(read) =>
       read().map(definition => {
         let admit = (adoption, _) => {
-          @local.admit_installed_rest_list(adoption, definition).map(
+          @local.admit_installed_rest_list(adoption, definition, transform~).map(
             @local.installed_http_source_admission,
           )
         }
@@ -85,6 +86,27 @@ fn declared_rest_source_registration(
     project_profile_parameters: [],
     reader: Rest(definition),
   }
+}
+
+///|
+/// A Project-supplied definition uses the same reader and Site factory as
+/// a declaration packaged with the Host. The definition must name its connector.
+pub fn external_rest_source_registration(
+  name : String,
+  wire : Bytes,
+) -> Result[
+  (InstalledHttpSourceRegistration, Bool),
+  @list.RestListDefinitionIssue,
+] {
+  @list.admit_rest_list_definition(wire, external=true).bind(definition => {
+    guard definition.connector == name else { return Err(InvalidConnector) }
+    Ok(
+      (
+        declared_rest_source_registration(name, () => Ok(definition)),
+        definition.transform is Some(_),
+      ),
+    )
+  })
 }
 
 ///|

@@ -8,6 +8,7 @@ pub(all) struct RestListDefinition {
   list : ListSpec[Unit]
   page_limit : Int32?
   version_header : (String, String)?
+  transform : String?
 }
 
 ///|
@@ -49,6 +50,28 @@ fn rest_definition_text(
     raise InvalidRestList(issue)
   }
   text
+}
+
+///|
+fn valid_rest_transform_path(path : String) -> Bool {
+  path.has_suffix(".mjs") &&
+  path
+  .split("/")
+  .all(part => {
+    !part.is_empty() &&
+    part != "." &&
+    part != ".." &&
+    part
+    .iter()
+    .all(c => {
+      (c >= 'a' && c <= 'z') ||
+      (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9') ||
+      c == '_' ||
+      c == '-' ||
+      c == '.'
+    })
+  })
 }
 
 ///|
@@ -276,6 +299,7 @@ pub fn admit_rest_list_definition(
   bytes : Bytes,
   resource? : String,
   derived~ : (String) -> ColumnProjection? = _ => None,
+  external~ : Bool = false,
 ) -> Result[RestListDefinition, RestListDefinitionIssue] {
   let max_bytes = 65536
   let max_nodes = 4096
@@ -293,9 +317,16 @@ pub fn admit_rest_list_definition(
       max_total_string_bytes: max_bytes,
     })
     is Ok(root) &&
-    @decode.closed_object(root, [
-      "version", "id", "origin", "auth", "sources", "connection",
-    ])
+    @decode.closed_object(
+      root,
+      if external {
+        [
+          "version", "id", "origin", "auth", "sources", "connection", "transform",
+        ]
+      } else {
+        ["version", "id", "origin", "auth", "sources", "connection"]
+      },
+    )
     is Ok(root) else {
     return Err(InvalidDocument)
   }
@@ -319,6 +350,15 @@ pub fn admit_rest_list_definition(
     if @decode.lookup(root, "connection") is Some(connection) {
       guard @decode.open_object(connection) is Ok(_) else {
         raise InvalidRestList(InvalidConnector)
+      }
+    }
+    let transform = match @decode.lookup(root, "transform") {
+      None => None
+      Some(value) => {
+        guard @decode.text(value) is Ok(path) && valid_rest_transform_path(path) else {
+          raise InvalidRestList(InvalidConnector)
+        }
+        Some(path)
       }
     }
     let sources = rest_definition_required(root, "sources", InvalidResource)
@@ -374,6 +414,7 @@ pub fn admit_rest_list_definition(
       resource_kind,
       page_limit,
       version_header,
+      transform,
       list: {
         resource,
         request,

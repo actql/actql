@@ -57,3 +57,61 @@ test "REST declaration refuses ambiguous request and identity data before instal
     $|{"read":\{credential_header},"pagination":\{page},"fields":\{fields},"uniqueKey":"id"}
   assert_true(definition_from_source(forbidden) is Err(InvalidRequest))
 }
+
+///|
+test "an external REST transform receives only rows and uses the original continuation" {
+  let definition =
+    #|{"version":"actql-rest-connector/0.1","id":"harbor","origin":"https://harbor.test","auth":{"kind":"bearer"},"transform":"rows.mjs","sources":{"berths":{"read":{"method":"GET","path":"/v1/berths","sizeParameter":"limit"},"pagination":{"kind":"cursor","items":["berths"],"next":["next"],"parameter":"cursor"},"fields":[{"name":"id","type":"string","nullable":false}],"uniqueKey":"id"}}}
+  let selected = admit_rest_list_definition(
+    @utf8.encode(definition),
+    external=true,
+  ).unwrap()
+  assert_eq(selected.transform, Some("rows.mjs"))
+  assert_true(
+    admit_rest_list_definition(@utf8.encode(definition)) is Err(InvalidDocument),
+  )
+  let body = b"{\"berths\":[{\"label\":\"a\"}],\"next\":\"original-cursor\"}"
+  let limits : DecodeLimits = {
+    max_bytes: 256,
+    max_nodes: 32,
+    max_depth: 8,
+    max_rows: 2,
+    max_cursor_bytes: 32,
+    max_value_nodes: 16,
+    max_value_text_bytes: 64,
+  }
+  let received = Ref("")
+  let page = read_response(
+    selected.list,
+    (),
+    body,
+    limits,
+    transform=Some(rows => {
+      received.val = rows
+      Some("[{\"id\":\"decoded-a\"}]")
+    }),
+  ).unwrap()
+  assert_eq(received.val, "[{\"label\":\"a\"}]")
+  assert_eq(page.next_cursor, Some("original-cursor"))
+  assert_eq(page_keys(page).to_owned(), ["decoded-a"])
+  assert_true(
+    read_response(
+      selected.list,
+      (),
+      body,
+      limits,
+      transform=Some(_ => Some("[{\"id\":42}]")),
+    )
+    is Err(InvalidCell("id")),
+  )
+  assert_true(
+    read_response(
+      selected.list,
+      (),
+      body,
+      limits,
+      transform=Some(_ => Some("[{\"id\":\"a\"},{\"id\":\"a\"}]")),
+    )
+    is Err(DuplicateKey("a")),
+  )
+}

@@ -92,7 +92,7 @@ pub fn admit_client_local_values_installation_data(@decode_core.Cursor) -> Resul
 
 pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.LedgerContinuationState, @physical_resources.LedgerContinuationIssue]
 
-pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @declared_list.HttpListDefinition[B], B, configuration_fields? : Array[String], followup? : @declared_list.HttpDetailRead?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn[B] admit_installed_declared_http_list(InstalledHttpSourceAdoption, @declared_list.HttpListDefinition[B], B, configuration_fields? : Array[String], followup? : @declared_list.HttpDetailRead?, transform? : ((String) -> String?)?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn admit_installed_effect_captured_run(ClientInstalledEffectCaptureRecovery, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientInstalledManagedRunIssue]
 
@@ -110,7 +110,7 @@ pub fn admit_installed_projected_http_file_listing(InstalledHttpSourceAdoption, 
 
 pub fn admit_installed_projected_http_source(InstalledHttpSourceAdoption, InstalledProjectedHttpSource, (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue], InstalledHttpSourceCodecIssue]) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
-pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.RestListDefinition) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
+pub fn admit_installed_rest_list(InstalledHttpSourceAdoption, @declared_list.RestListDefinition, transform? : ((String) -> String?)?) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue]
 
 pub fn[I] admit_request_effect_captured_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[@run_publication.PreparedCapturedEffectRun, ClientRequestPreparationIssue]
 

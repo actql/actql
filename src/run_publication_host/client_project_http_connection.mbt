@@ -22,6 +22,7 @@ pub(all) enum ClientProjectHttpConnectionRefusal {
   Unexpected
   Invalid
   Capacity
+  TransformRequiresSdk
 }
 
 ///|
@@ -139,17 +140,15 @@ fn project_http_path(
 }
 
 ///|
-/// Parse the exact admitted entry into references before Site construction.
-/// No environment, file, signer or transport is accessed here.
-pub fn[E] ClientProjectConnections::funded_http_connection(
+fn[T, E] ClientProjectConnections::with_funded_http_fields(
   self : Self,
   index : Int32,
-  origin_policy : @http.RestHttpsOriginPolicy,
   directory : String,
+  keys : Array[String],
   grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   invalid : (ClientProjectHttpConnectionIssue) -> E,
-  profile_parameters~ : Array[@http.ProjectHttpProfileParameter] = [],
-) -> Result[ClientProjectHttpConnection, E] {
+  project : (String, String, @decode.ObjectView) -> T raise ClientProjectHttpConnectionStop,
+) -> Result[T, E] {
   guard self.at(index) is Some((connection_alias, _, wire)) else {
     return Err(invalid({ path: "connections", reason: Required, }))
   }
@@ -177,50 +176,109 @@ pub fn[E] ClientProjectConnections::funded_http_connection(
       let value = project_metadata_cursor(@utf8.encode(wire)).unwrap_or_else(() => {
         raise ClientProjectHttpConnectionStop({ path, reason: Invalid, })
       })
-      let keys = ["connector", "api_origin", "ca_path", "credentials"]
-      for parameter in profile_parameters {
-        keys.push(parameter.field)
-      }
       let object = project_http_fields(value, keys, path)
-      let origin_path = path + ".api_origin"
-      let configured_origin = @decode.lookup(object, "api_origin").map(value => {
-        project_http_text(value, origin_path)
-      })
-      guard origin_policy.select(configured_origin) is Some(origin) else {
-        raise ClientProjectHttpConnectionStop({
-          path: origin_path,
-          reason: if configured_origin is None && origin_policy is Configured {
-            Required
-          } else {
-            Invalid
-          },
-        })
-      }
-      let ca_path = @decode.lookup(object, "ca_path").map(value => {
-        project_http_path(value, path + ".ca_path", directory)
-      })
-      let token = project_http_token(object, path, directory)
-      let parameters = Array(capacity=profile_parameters.length())
-      for parameter in profile_parameters {
-        let parameter_path = path + "." + parameter.field
-        let value = project_http_text(
-          project_http_member(object, parameter.field, path),
-          parameter_path,
-        )
-        if !(parameter.accepts)(value) {
-          reject_project_http_connection(parameter_path, Invalid)
-        }
-        parameters.push((parameter.profile_key, value))
-      }
-      Ok({
-        connection_alias,
-        origin,
-        ca_path,
-        token,
-        profile_parameters: parameters,
-      })
+      Ok(project(connection_alias, path, object))
     } catch {
       ClientProjectHttpConnectionStop(issue) => Err(invalid(issue))
     }
+  })
+}
+
+///|
+let project_http_connection_fields : Array[String] = [
+  "connector", "api_origin", "ca_path", "credentials",
+]
+
+///|
+/// Resolve a definition inside the Project. The adoption owner reads and
+/// retains the original bytes separately from the authored path.
+pub fn[E] ClientProjectConnections::funded_http_definition_path(
+  self : Self,
+  index : Int32,
+  directory : String,
+  grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
+  invalid : (ClientProjectHttpConnectionIssue) -> E,
+) -> Result[String?, E] {
+  self.with_funded_http_fields(
+    index,
+    directory,
+    project_http_connection_fields + ["definition"],
+    grow,
+    invalid,
+    (_, path, object) => {
+      match @decode.lookup(object, "definition") {
+        None => None
+        Some(value) => {
+          let field = path + ".definition"
+          let relative = project_http_text(value, field)
+          let prefix = if directory == "/" { "/" } else { directory + "/" }
+          guard !relative.has_prefix("/") &&
+            resolve_client_project_path(directory, relative) is Some(absolute) &&
+            absolute.has_prefix(prefix) else {
+            raise ClientProjectHttpConnectionStop({
+              path: field,
+              reason: Invalid,
+            })
+          }
+          Some(absolute)
+        }
+      }
+    },
+  )
+}
+
+///|
+/// Parse the exact admitted entry into references before Site construction.
+/// No environment, file, signer or transport is accessed here.
+pub fn[E] ClientProjectConnections::funded_http_connection(
+  self : Self,
+  index : Int32,
+  origin_policy : @http.RestHttpsOriginPolicy,
+  directory : String,
+  grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
+  invalid : (ClientProjectHttpConnectionIssue) -> E,
+  external~ : Bool = false,
+  profile_parameters~ : Array[@http.ProjectHttpProfileParameter] = [],
+) -> Result[ClientProjectHttpConnection, E] {
+  let keys = project_http_connection_fields + (if external { ["definition"] } else { [] })
+  for parameter in profile_parameters {
+    keys.push(parameter.field)
+  }
+  self.with_funded_http_fields(index, directory, keys, grow, invalid, (
+    connection_alias,
+    path,
+    object,
+  ) => {
+    let origin_path = path + ".api_origin"
+    let configured_origin = @decode.lookup(object, "api_origin").map(value => {
+      project_http_text(value, origin_path)
+    })
+    guard origin_policy.select(configured_origin) is Some(origin) else {
+      raise ClientProjectHttpConnectionStop({
+        path: origin_path,
+        reason: if configured_origin is None && origin_policy is Configured {
+          Required
+        } else {
+          Invalid
+        },
+      })
+    }
+    let ca_path = @decode.lookup(object, "ca_path").map(value => {
+      project_http_path(value, path + ".ca_path", directory)
+    })
+    let token = project_http_token(object, path, directory)
+    let parameters = Array(capacity=profile_parameters.length())
+    for parameter in profile_parameters {
+      let parameter_path = path + "." + parameter.field
+      let value = project_http_text(
+        project_http_member(object, parameter.field, path),
+        parameter_path,
+      )
+      if !(parameter.accepts)(value) {
+        reject_project_http_connection(parameter_path, Invalid)
+      }
+      parameters.push((parameter.profile_key, value))
+    }
+    { connection_alias, origin, ca_path, token, profile_parameters: parameters, }
   })
 }

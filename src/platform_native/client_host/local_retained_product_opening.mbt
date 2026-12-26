@@ -34,7 +34,7 @@ struct NativeLocalRetainedProductOpening {
   mut effect_review_readers : Array[String]
   mut operator_source : NativeLocalInstalledSources?
   mut mock_project : NativeLocalSdkMockProject?
-  mut mock_project_read_failure : @bounded_files.NativeBoundedTextFailure?
+  mut project_read_failure : @bounded_files.NativeBoundedTextFailure?
   mut sdk_adoption_started : Bool
   mut configured_https_policy : @host.ClientLocalNodeValuesInstalledPolicy?
   mut configured_https_operator : (String, String, String)?
@@ -76,7 +76,7 @@ pub fn prepare_native_local_retained_product_opening(
     effect_review_readers: [],
     operator_source: None,
     mock_project: None,
-    mock_project_read_failure: None,
+    project_read_failure: None,
     sdk_adoption_started: false,
     configured_https_policy: None,
     configured_https_operator: None,

@@ -349,6 +349,7 @@ struct InstalledLocalRuntime {
   project_files_enabled : Bool
   mut project_files : @installed_host.NativeLocalProjectFiles?
   mut project_http : @installed_host.NativeLocalProjectHttpSources?
+  mut project_rest_decoders : ((String) -> @rest_list.RestPageTransform?)?
 }
 
 ///|
@@ -469,6 +470,7 @@ fn open_installed_local_runtime(
       host_component_cid: None,
       placed_file_site_close: None,
       project_http: None,
+      project_rest_decoders: None,
       submissions: [],
       saved_read: None,
       static_check: None,

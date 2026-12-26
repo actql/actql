@@ -113,7 +113,11 @@ fn installed_declared_http_list_dimensions(
 pub fn admit_installed_rest_list(
   adoption : InstalledHttpSourceAdoption,
   selected : @list.RestListDefinition,
+  transform~ : @list.RestPageTransform? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
+  guard (selected.transform is Some(_)) == (transform is Some(_)) else {
+    return Err(Profile)
+  }
   let request_headers = [("accept", "application/json")]
   if selected.version_header is Some(header) {
     request_headers.push(header)
@@ -131,6 +135,7 @@ pub fn admit_installed_rest_list(
       response_headers: [],
     },
     (),
+    transform~,
   )
 }
 
@@ -141,6 +146,7 @@ pub fn[B] admit_installed_declared_http_list(
   binding : B,
   configuration_fields~ : Array[String] = [],
   followup~ : @list.HttpDetailRead? = None,
+  transform~ : @list.RestPageTransform? = None,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   let profile = adoption.profile
   guard profile.fields(["connectorId", "queryAliases"] + configuration_fields)
@@ -234,6 +240,25 @@ pub fn[B] admit_installed_declared_http_list(
   if followup is Some(detail) {
     operations.push(operation(detail.request_operation, ChildPath))
   }
+  let transform_capacity = if transform is Some(_) {
+    guard followup is None &&
+      installed_source_response_workspace(
+        limits.response_bytes,
+        limits.response_nodes,
+        limits.response_depth,
+      ).bind(@execution.preparation_representation_cost)
+      is Some(workspace) &&
+      @execution.execution_capacity(
+        0L,
+        workspace + limits.response_bytes.to_int64(),
+      )
+      is Some(capacity) else {
+      return Err(Limits)
+    }
+    Some(capacity)
+  } else {
+    None
+  }
   Ok({
     connector_id,
     authentication: definition.authentication,
@@ -262,6 +287,7 @@ pub fn[B] admit_installed_declared_http_list(
           limits,
           names,
           followup~,
+          transform~,
         )
         account_installed_declared_http_list(
           codec,
@@ -270,6 +296,7 @@ pub fn[B] admit_installed_declared_http_list(
           columns.length(),
           size.request_bytes,
           followup,
+          transform_capacity~,
         )
       })
     }),
@@ -284,6 +311,7 @@ fn[B] account_installed_declared_http_list(
   columns : Int32,
   request_bytes : Int32,
   followup : @list.HttpDetailRead?,
+  transform_capacity~ : @execution.ExecutionCapacity? = None,
 ) -> Result[
   InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue],
   InstalledHttpSourceCodecIssue,
@@ -309,7 +337,9 @@ fn[B] account_installed_declared_http_list(
       columns,
       request_bytes,
       (reply, structure) => {
-        guard fixed_target is Some(fixed_target) else { return Ok(None) }
+        guard fixed_target is Some(fixed_target) else {
+          return Ok(transform_capacity)
+        }
         let children = Int64::min(
           limits.max_rows.to_int64(),
           structure.prefix_nodes,
@@ -378,6 +408,7 @@ fn[B] installed_declared_http_list_codec(
   limits : InstalledJsonSourceReaderLimits,
   columns : Array[String],
   followup~ : @list.HttpDetailRead? = None,
+  transform~ : @list.RestPageTransform? = None,
 ) -> InstalledHttpSourceCodec[InstalledHttpSourceCodecIssue] {
   let route = definition.list.request
   {
@@ -404,6 +435,7 @@ fn[B] installed_declared_http_list_codec(
             columns,
             reply.body(),
             provider_page_limit=definition.max_page_size,
+            transform~,
           ).map(page => TypedRows(page))
         Some(detail) =>
           installed_declared_http_followup_page(
@@ -482,6 +514,7 @@ fn[B] installed_declared_http_list_page(
   seek~ : @list.OrderedSeek? = None,
   value_depth~ : Int32? = None,
   wire_limits~ : @list.ListWireProjectionLimits? = None,
+  transform~ : @list.RestPageTransform? = None,
 ) -> Result[InstalledHttpSourceTypedPage, InstalledHttpSourceCodecIssue] {
   @list.read_response(
     list,
@@ -494,6 +527,7 @@ fn[B] installed_declared_http_list_page(
     seek~,
     value_depth~,
     wire_limits~,
+    transform~,
   )
   .bind(page => {
     let position = page.next_cursor.map_or(InstalledHttpSourcePosition::Done, cursor => {

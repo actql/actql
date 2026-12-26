@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub fn external_rest_source_registration(String, Bytes) -> Result[(InstalledHttpSourceRegistration, Bool), @declared_list.RestListDefinitionIssue]
+
 pub fn installed_http_source_profile_version(String) -> String
 
 pub fn installed_http_source_registration(String) -> InstalledHttpSourceRegistration?
@@ -19,7 +21,7 @@ pub(all) enum InstalledHttpSourceReader {
   Custom(@connector_io.RestHttpsOriginPolicy, (@client_local_host.InstalledHttpSourceAdoption, @client_local_host.InstalledHttpSourceSiteRead) -> Result[@client_local_host.InstalledHttpSourceAdmission, @client_local_host.InstalledHttpSourceInstallationIssue])
   Rest(() -> Result[@declared_list.RestListDefinition, @client_local_host.InstalledHttpSourceInstallationIssue])
 }
-pub fn InstalledHttpSourceReader::prepare(Self) -> Result[PreparedHttpSourceReader, @client_local_host.InstalledHttpSourceInstallationIssue]
+pub fn InstalledHttpSourceReader::prepare(Self, transform? : ((String) -> String?)?) -> Result[PreparedHttpSourceReader, @client_local_host.InstalledHttpSourceInstallationIssue]
 
 pub(all) struct InstalledHttpSourceRegistration {
   name : String

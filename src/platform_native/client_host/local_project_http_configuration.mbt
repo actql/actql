@@ -3,6 +3,7 @@ pub struct NativeLocalProjectHttpConfiguration {
   connection : @host.ClientProjectHttpConnection
   registration : @http_sources.InstalledHttpSourceRegistration
   reader : @http_sources.PreparedHttpSourceReader
+  definition_cid : String?
 }
 
 ///|
@@ -13,6 +14,15 @@ pub(all) enum NativeLocalProjectHttpConfigurationIssue {
 }
 
 ///|
+fn project_registered_http_source(
+  connector : String,
+) -> @http_sources.InstalledHttpSourceRegistration? {
+  @http_sources.installed_http_source_registration(
+    @http_sources.installed_http_source_profile_version(connector),
+  )
+}
+
+///|
 /// Borrow the registered reader and its origin policy for an authored
 /// connection. The credential remains a reference until a Source obtains a grant.
 pub fn prepare_native_local_project_http_configuration(
@@ -20,6 +30,8 @@ pub fn prepare_native_local_project_http_configuration(
   index : Int32,
   directory : String,
   fund : (Int64, Int64) -> Bool,
+  definition~ : String? = None,
+  transform~ : @list.RestPageTransform? = None,
 ) -> Result[
   NativeLocalProjectHttpConfiguration,
   NativeLocalProjectHttpConfigurationIssue,
@@ -29,14 +41,49 @@ pub fn prepare_native_local_project_http_configuration(
       ProjectHttpConnection({ path: "connections", reason: Required, }),
     )
   }
-  let path = "connections." + connection_alias + ".connector"
-  guard @http_sources.installed_http_source_registration(
-      @http_sources.installed_http_source_profile_version(connector),
-    )
-    is Some(registration) else {
-    return Err(ProjectHttpConnection({ path, reason: Invalid, }))
+  let path = "connections." + connection_alias
+  let builtin = project_registered_http_source(connector)
+  let registration = match (builtin, definition) {
+    (Some(registration), None) if transform is None => registration
+    (Some(_), _) =>
+      return Err(
+        ProjectHttpConnection({
+          path: path + ".definition",
+          reason: Unexpected,
+        }),
+      )
+    (None, None) =>
+      return Err(
+        ProjectHttpConnection({ path: path + ".connector", reason: Invalid, }),
+      )
+    (None, Some(wire)) => {
+      let field = path + ".definition"
+      // The original text and the common definition reader's working
+      // inventory are funded before UTF-8 encoding and parsing.
+      guard @host.client_project_connections_admission_construction_inventory(
+          wire,
+        ).bind(@execution.preparation_representation_cost)
+        is Some(bytes) &&
+        fund(bytes, bytes) else {
+        return Err(ProjectHttpConstructionCapacity)
+      }
+      match
+        @http_sources.external_rest_source_registration(
+          connector,
+          @utf8.encode(wire),
+        ) {
+        Ok((registration, requires_transform)) if requires_transform ==
+          (transform is Some(_)) => registration
+        Ok((_, true)) =>
+          return Err(
+            ProjectHttpConnection({ path: field, reason: TransformRequiresSdk, }),
+          )
+        Ok((_, false)) | Err(_) =>
+          return Err(ProjectHttpConnection({ path: field, reason: Invalid, }))
+      }
+    }
   }
-  let reader = match registration.reader.prepare() {
+  let reader = match registration.reader.prepare(transform~) {
     Ok(value) => value
     Err(issue) => return Err(RegisteredReader(issue))
   }
@@ -54,11 +101,13 @@ pub fn prepare_native_local_project_http_configuration(
       },
       issue => ProjectHttpConnection(issue),
       profile_parameters=registration.project_profile_parameters,
+      external=definition is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok({ connection, registration, reader, })
+  let definition_cid = definition.map(wire => http_source_binding_cid([wire]))
+  Ok({ connection, registration, reader, definition_cid, })
 }
 
 ///|
@@ -163,6 +212,7 @@ pub fn local_project_source_connection_code(
     Unexpected => " is unexpected"
     Invalid => " is invalid"
     Capacity => " exceeds the configuration capacity"
+    TransformRequiresSdk => " requires SDK decodePage"
   }
   issue.path + reason
 }
