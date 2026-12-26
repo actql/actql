@@ -36,6 +36,16 @@ pub struct InstalledProjectedHttpRead {
 }
 
 ///|
+priv enum InstalledProjectedWireReservation {
+  ResponseQuote
+  ProjectedRows
+}
+
+///|
+// Keep the same positive wire-node floor as an unopened Reader.
+let projected_wire_node_floor : Int32 = 1
+
+///|
 priv enum InstalledProjectedHttpReaderFactory {
   Pages(
     (InstalledHttpSourceReadSelection, InstalledProjectedHttpRead) -> Result[
@@ -45,6 +55,7 @@ priv enum InstalledProjectedHttpReaderFactory {
       ),
       InstalledHttpSourceCodecIssue,
     ],
+    InstalledProjectedWireReservation,
   )
   AsyncQuery(
     (InstalledHttpSourceReadSelection) -> Result[
@@ -79,10 +90,14 @@ pub fn admit_installed_projected_http_source(
     InstalledHttpSourceCodecIssue,
   ],
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
-  admit_installed_projected_http_source_with_layout(adoption, definition, (
-    selection,
-    read,
-  ) => codec(selection, read).map(original => (original, None)))
+  admit_installed_projected_http_source_with_layout(
+    adoption,
+    definition,
+    (selection, read) => {
+      codec(selection, read).map(original => (original, None))
+    },
+    wire_reservation=ProjectedRows,
+  )
 }
 
 ///|
@@ -243,11 +258,12 @@ fn admit_installed_projected_http_source_with_layout(
     InstalledHttpSourceCodecIssue,
   ],
   metadata_limit_fields~ : Array[String] = [],
+  wire_reservation~ : InstalledProjectedWireReservation = ResponseQuote,
 ) -> Result[InstalledHttpSourceDefinition, InstalledHttpSourceInstallationIssue] {
   admit_installed_projected_http_reader(
     adoption,
     definition,
-    Pages(codec),
+    Pages(codec, wire_reservation),
     metadata_limit_fields,
   )
 }
@@ -374,7 +390,7 @@ fn admit_installed_projected_http_reader(
     Ok((columns, view.fields.length()))
   }
   let reader : InstalledHttpSourceReaderFactory = match reader {
-    Pages(prepare) =>
+    Pages(prepare, wire_reservation) =>
       Pages(selection => {
         project(selection).bind(selected => {
           let (columns, physical_columns) = selected
@@ -386,9 +402,17 @@ fn admit_installed_projected_http_reader(
           }
           prepare(selection, projection).map(prepared => {
             let (codec, layout) = prepared
+            let quote_limits = match wire_reservation {
+              ResponseQuote => limits
+              // The codec funds the wire nodes against this same quote
+              // before writing. Keep the parser, receipt prefix, checked
+              // values and wire/text buffers in the response reservation.
+              ProjectedRows =>
+                { ..limits, wire_nodes: projected_wire_node_floor, }
+            }
             installed_with_projected_response_accounting(
               { ..codec, quota_refusal: definition.quota_refusal, },
-              limits,
+              quote_limits,
               physical_columns,
               size.request_bytes,
               (_, _) => Ok(layout),
@@ -582,7 +606,7 @@ fn installed_projected_http_capacity(
       value_nodes: 1,
       value_text_bytes: 1,
       wire_bytes: 1,
-      wire_nodes: 1,
+      wire_nodes: projected_wire_node_floor,
     }
   } else {
     limits
@@ -650,6 +674,7 @@ fn installed_projected_http_capacity(
 /// Adapt the provider's decoded page to this original acquisition.
 pub fn InstalledProjectedHttpRead::project_page(
   self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
   page : @reader.Page[Array[Json]],
   identity : String,
   remaining_rows : Int64,
@@ -665,7 +690,7 @@ pub fn InstalledProjectedHttpRead::project_page(
         EmptyTail(value) => InstalledHttpSourcePosition::EmptyTail(value)
         Verify(_, _) => return Err(InvalidResponse)
       }
-      self.rows(rows, Some(identity), position, remaining_rows)
+      self.rows(reply, rows, Some(identity), position, remaining_rows)
     }
     _ => Err(InvalidResponse)
   }
@@ -675,6 +700,7 @@ pub fn InstalledProjectedHttpRead::project_page(
 /// Project the one reference bound by the Host to this selected resource.
 pub fn InstalledProjectedHttpRead::project_installed_reference(
   self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
   selection : InstalledHttpSourceReadSelection,
   remaining_rows : Int64,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
@@ -688,6 +714,9 @@ pub fn InstalledProjectedHttpRead::project_installed_reference(
       self.limits.identity_bytes,
     )
     is Some(_) else {
+    return Err(ResponseCapacity)
+  }
+  if !fund_projected_page_wire(reply, self.limits.wire_nodes) {
     return Err(ResponseCapacity)
   }
   let row = match self.columns {
@@ -724,16 +753,91 @@ pub fn InstalledProjectedHttpRead::project_installed_reference(
 /// Complete one ordered, keyless response from the original acquisition.
 pub fn InstalledProjectedHttpRead::project_keyless_rows(
   self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
   rows : Array[Json],
   remaining_rows : Int64,
 ) -> Result[InstalledHttpSourceProjection, InstalledHttpSourceCodecIssue] {
-  self.rows(rows, None, Done, remaining_rows)
+  self.rows(reply, rows, None, Done, remaining_rows)
+}
+
+///|
+fn fund_projected_page_wire(
+  reply : InstalledHttpSourceAcceptedReply,
+  nodes : Int32,
+) -> Bool {
+  let additional = (nodes - projected_wire_node_floor).max(0)
+  @execution.execution_capacity_inventory(
+    [],
+    [{ unit: ValueNodeSlots, count: additional.to_int64(), copies: 1, }],
+    SeparateDimensions,
+  )
+  is Some(wire) &&
+  (reply.fund_workspace)(wire)
+}
+
+///|
+fn projected_wire_cell_nodes(
+  contract : @contract.Contract,
+  work : Ref[Int32],
+) -> Int64? {
+  match contract.shape {
+    // Both admitted temporal values emit a single string, independent of
+    // the size of their separately charged text buffers.
+    @contract.Date | @contract.Timestamp => Some(1L)
+    _ => client_local_json_contract_nodes(contract, work, 0)
+  }
+}
+
+///|
+fn InstalledProjectedHttpRead::projected_wire_node_bound(
+  self : Self,
+  rows : Array[Json],
+) -> Int32 {
+  let cap = self.limits.wire_nodes.to_int64()
+  // One outer array plus one object per projected row. Key encoding does
+  // not consume a value node. For open arrays borrow only their length;
+  // the writer still admits each actual value against the selected contract.
+  let count = rows.length().to_int64()
+  let mut nodes = 1L + count
+  let work = Ref(client_local_schema_proof_work())
+  for index, name in self.columns {
+    guard (self.column_contract)(index) is Some(contract) else {
+      return cap.to_int()
+    }
+    match contract.shape {
+      @contract.Array(item, ..) => {
+        guard projected_wire_cell_nodes(item, work) is Some(child) else {
+          return cap.to_int()
+        }
+        nodes += count
+        for row in rows {
+          if row is Object(fields) && fields.get(name) is Some(Array(items)) {
+            nodes += items.length().to_int64() * child
+          }
+          if nodes >= cap {
+            return cap.to_int()
+          }
+        }
+      }
+      _ => {
+        guard projected_wire_cell_nodes(contract, work) is Some(child) else {
+          return cap.to_int()
+        }
+        nodes += count * child
+      }
+    }
+    if nodes >= cap {
+      return cap.to_int()
+    }
+  }
+  nodes.to_int()
 }
 
 ///|
 /// Encode provider-projected JSON in the order of the original acquisition.
 fn InstalledProjectedHttpRead::rows(
   self : Self,
+  reply : InstalledHttpSourceAcceptedReply,
   rows : Array[Json],
   key : String?,
   position : InstalledHttpSourcePosition,
@@ -746,6 +850,9 @@ fn InstalledProjectedHttpRead::rows(
   }
   if position is Cursor(cursor) &&
     @scalar.admit_utf8_length64(cursor, limits.cursor_bytes) is Err(_) {
+    return Err(ResponseCapacity)
+  }
+  if !fund_projected_page_wire(reply, self.projected_wire_node_bound(rows)) {
     return Err(ResponseCapacity)
   }
   let keys = match key {

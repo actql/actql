@@ -72,7 +72,11 @@ pub fn sheets_grid_read_codec(
       )
       .map_err(sheets_grid_codec_issue)
       .bind(page => {
-        projection.project_keyless_rows(@catalog.page_rows(page), remaining)
+        projection.project_keyless_rows(
+          reply,
+          @catalog.page_rows(page),
+          remaining,
+        )
       })
       .map(@local.installed_http_source_consumed)
     },
@@ -181,7 +185,9 @@ fn sheets_range_target_codec(
         grid_limits,
       )
       .map_err(sheets_grid_codec_issue)
-      .bind(_ => projection.project_installed_reference(selection, remaining))
+      .bind(_ => {
+        projection.project_installed_reference(reply, selection, remaining)
+      })
       .map(@local.installed_http_source_consumed)
     },
   })

@@ -37,13 +37,40 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
     },
   ]
   let original : @reader.Page[Array[Json]] = Rows(rows, 1, Done, "original-use")
-  guard projection.project_page(original, "number", 1L).unwrap() is Rows(page) else {
+  let reply = accepted_list_fixture(b"[]")
+  let mut funds = 0
+  let receiving = {
+    ..reply,
+    fund_workspace: _ => {
+      funds += 1
+      true
+    },
+  }
+  guard projection.project_page(receiving, original, "number", 1L).unwrap()
+    is Rows(page) else {
     abort("expected the selected row page")
   }
+  assert_eq(funds, 1)
   assert_eq(page.row_keys, Some(["9007199254740993"]))
   assert_eq(
     page.rows_wire,
     "[{\"title\":\"first\",\"labels\":[\"first\",\"second\"]}]",
+  )
+  let wire_bound = projection.projected_wire_node_bound(rows)
+  assert_true(wire_bound < limits.wire_nodes)
+  let bounded = {
+    ..projection,
+    limits: { ..projection.limits, wire_nodes: wire_bound, },
+  }
+  guard bounded.project_page(reply, original, "number", 1L).unwrap()
+    is Rows(bounded_page) else {
+    abort("expected the selected row page at the quoted bound")
+  }
+  assert_eq(bounded_page.rows_wire, page.rows_wire)
+  let unfunded = { ..reply, fund_workspace: _ => false, }
+  assert_true(
+    projection.project_page(unfunded, original, "number", 1L)
+    is Err(ResponseCapacity),
   )
   let visible_number = {
     ..projection,
@@ -52,13 +79,13 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
       Some(@contract.primitive(Signed64Type, nullable=false))
     },
   }
-  guard visible_number.rows(rows, Some("number"), Done, 1L).unwrap()
+  guard visible_number.rows(reply, rows, Some("number"), Done, 1L).unwrap()
     is Rows(number) else {
     abort("expected the signed integer in the selected row")
   }
   assert_eq(number.rows_wire, "[{\"number\":\"9007199254740993\"}]")
   let equal_rows : Array[Json] = [{ "number": "7" }, { "number": "7" }]
-  guard visible_number.project_keyless_rows(equal_rows, 2L).unwrap()
+  guard visible_number.project_keyless_rows(reply, equal_rows, 2L).unwrap()
     is Rows(keyless) else {
     abort("expected an ordered keyless page")
   }
@@ -66,15 +93,17 @@ test "projected HTTP rows retain the original key with a bounded selected wire" 
   assert_eq(keyless.row_count, 2)
   assert_eq(keyless.rows_wire, "[{\"number\":\"7\"},{\"number\":\"7\"}]")
   assert_true(
-    visible_number.project_keyless_rows(equal_rows, 1L) is Err(RowBound),
+    visible_number.project_keyless_rows(reply, equal_rows, 1L) is Err(RowBound),
   )
-  assert_true(projection.rows(rows, Some("number"), Done, 0L) is Err(RowBound))
+  assert_true(
+    projection.rows(reply, rows, Some("number"), Done, 0L) is Err(RowBound),
+  )
   let short = {
     ..projection,
     limits: { ..projection.limits, wire_bytes: page.rows_wire.length() - 1, },
   }
   assert_true(
-    short.rows(rows, Some("number"), Done, 1L) is Err(ResponseCapacity),
+    short.rows(reply, rows, Some("number"), Done, 1L) is Err(ResponseCapacity),
   )
 }
 
@@ -225,6 +254,15 @@ test "an adopted projected reader funds received data without prepaying its key 
   let received = installed_projected_http_response_capacity(
     limits, 3, 0, reply, short_structure,
   ).unwrap()
+  let before_projected_rows = installed_projected_http_response_capacity(
+    { ..limits, wire_nodes: projected_wire_node_floor, },
+    3,
+    0,
+    reply,
+    short_structure,
+  ).unwrap()
+  assert_eq(before_projected_rows.retained_bytes, received.retained_bytes)
+  assert_true(before_projected_rows.execution_bytes < received.execution_bytes)
   // The adopted ID limit is unchanged. Key storage uses the actual key on
   // the same RowRun, so its multi-megabyte ceiling is not multiplied by rows.
   assert_eq(limits.identity_bytes, 4000000)

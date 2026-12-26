@@ -477,7 +477,9 @@ async function startUnevenIssueRead(t: TestContext, executionBytes: number) {
     requestMemory: {retainedBytes: 100_000_000, executionBytes},
   });
   const published = await setup.publish();
-  const sizes = [32768, 2048, 4096] as const;
+  // The shared execution reservation must cover the large received first page
+  // as well as the small projected Issue on each page.
+  const sizes = [1_400_000, 2048, 4096] as const;
   setup.state.answer = ({after}) => {
     const index = after === null ? 0 :
       Number(Buffer.from(after, 'base64').toString('utf8').split(':')[1]) + 1;
