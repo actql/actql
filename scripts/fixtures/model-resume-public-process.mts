@@ -643,6 +643,8 @@ async function cancelWithCommitReplyLoss() {
   } finally { cancellationCommitFault = undefined; }
   return cancelRef;
 }
+const injectedProviderFailure = options.providerReplyLoss === 'throw'
+  ? new Error('Injected synchronous Model provider exception') : undefined;
 function modelProviderReply(text: string) {
   const risk = fixtureRisk.get(text);
   assert.ok(risk !== undefined, `The fixed input changed: ${text}`);
@@ -656,7 +658,7 @@ function modelProviderReply(text: string) {
   sourceRestoreReads?.finish();
   log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
   if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
-  if (options.providerReplyLoss === 'throw') throw new Error('Injected synchronous Model provider exception');
+  if (injectedProviderFailure !== undefined) throw injectedProviderFailure;
   if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) && text === 'bravo') {
     crash('provider_response_lost', {text});
   }
@@ -1413,7 +1415,10 @@ const execute = async () => { try {
     assertJournalOpens();
     await assertNoLegacyModelDatabases(path('host'));
   }
-  provider?.assertHealthy();
+  if (injectedProviderFailure !== undefined) {
+    assert.ok(provider);
+    assert.throws(() => provider!.assertHealthy(), issue => issue === injectedProviderFailure);
+  } else provider?.assertHealthy();
 } };
 if (telemetryContext === undefined) await execute();
 else await telemetryContext.context.with(telemetryContext.parent, execute);
