@@ -104,6 +104,13 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           Some(wait) => return Ok(AwaitSourceInputs(plan, wait))
           None => continue StartAfterInputs(plan)
         }
+      StartAfterInputs(plan) if @strategy.captured_task_completed_by_ordered_source(
+          self.run,
+          plan.index,
+        ) =>
+        // The installed Source may have completed this exact task while
+        // supplying the input. Its output already belongs to the DAG.
+        continue NextTask
       StartAfterInputs(plan) =>
         match (plan.start_original)() {
           Ok(Some(task)) => {

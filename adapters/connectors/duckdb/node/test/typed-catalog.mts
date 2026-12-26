@@ -68,7 +68,9 @@ export function typedCatalog(seed: Environment, fieldContract: FieldContract,
     environment.source_views[0].pushdown.operations = operations;
     // Keep the same changed member inside the catalog before resealing it.
     for (const catalog of environment.connector_catalogs) {
-      Object.assign(catalog.source_views[0], environment.source_views[0]);
+      const member = catalog.source_views.find(view =>
+        'contract_cid' in view && view.contract_cid === environment.source_views[0].contract_cid);
+      if (member !== undefined) Object.assign(member, environment.source_views[0]);
     }
   }
   const updatedView = environment.source_views[0];

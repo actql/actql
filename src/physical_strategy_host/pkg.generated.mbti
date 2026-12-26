@@ -519,6 +519,8 @@ pub fn captured_task_boundary_task(CapturedTaskBoundary) -> Int32
 
 pub fn captured_task_completed(CapturedDAG, Int32) -> Bool
 
+pub fn captured_task_completed_by_ordered_source(CapturedDAG, Int32) -> Bool
+
 pub fn captured_task_continuation_completion(CapturedDAG, CapturedTaskContinuation, Int32) -> (Int32, Int32, Bool)?
 
 pub fn captured_task_continuation_position(CapturedDAG, CapturedTaskContinuation) -> (Int32, Int32, Int32, Int32, Int32)?

@@ -56,7 +56,9 @@ pub fn LocalValuesExecution::prepare_result_export(
       Some(read) => read(task, limits)
       // A captured Source owns its original relation, outside the Local
       // Compute producer inventory.
-      None if task < @strategy.captured_compute_first_task(self.run) => Ok(None)
+      None if task < @strategy.captured_compute_first_task(self.run) ||
+        @strategy.captured_task_completed_by_ordered_source(self.run, task) =>
+        Ok(None)
       None => return Err(MissingOutput)
     }
     return output.bind(converted => {

@@ -19,7 +19,10 @@ fn finish_local_values_execution(
   result : Int32,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionIssue] {
   let primary = (tasks.0)(result)
-  guard primary is Some(_) else { return Err(MissingOutput) }
+  guard primary is Some(_) ||
+    @strategy.captured_task_completed_by_ordered_source(run, result) else {
+    return Err(MissingOutput)
+  }
   Ok({ run, primary, available, require_current, tasks, })
 }
 

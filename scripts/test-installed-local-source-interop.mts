@@ -42,7 +42,8 @@ import {inspectCommittedSourceRun, inspectNamedResultManifest, inspectNativeLoca
   from './test-native-local-source-result.mjs';
 import type {RunReference, RunState, SubmissionReference} from '../packages/sdk/index.mjs';
 import {checkAdoptedDuckDbPhysicalIdentifiers} from '../adapters/connectors/duckdb/test/adopted-physical-identifiers.fixture.mjs';
-import {checkAdoptedDuckDbQueryRowBound} from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
+import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
+  from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
 assert(duckdbLibrary && extra.length === 0 &&
@@ -2658,6 +2659,10 @@ async function checkInstalledSourceInterop() {
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkAdoptedDuckDbQueryRowBound({
     root: join(scratch.path, 'duckdb-query-row-bound'), consumer,
+    cli: join(platformPackage, 'bin/actql-native-client'),
+  }).then(evidence => {report.push(evidence);})]));
+  checks.push(...await Promise.allSettled([checkAdoptedDuckDbOrder({
+    root: join(scratch.path, 'duckdb-ordered-source'), consumer,
     cli: join(platformPackage, 'bin/actql-native-client'),
   }).then(evidence => {report.push(evidence);})]));
   checks.push(...await Promise.allSettled([checkJoinedModelClient('local'), checkJoinedModelClient('remote')]));

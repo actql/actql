@@ -70,12 +70,18 @@ pub struct InstalledNativeWholeInputLimits {
   transfer_bytes : Int64
 }
 
+pub struct InstalledNativeWholeRead {
+  returned : Bool
+  failure : @host_native.CooperativeSourceFailure?
+  ordered : ClientDuckDBOrderedRead?
+}
+
 pub struct InstalledNativeWholeTransport {
   // private fields
 }
 pub fn InstalledNativeWholeTransport::acquisition_label(Self, Int32) -> String
 pub fn InstalledNativeWholeTransport::limits(Self) -> InstalledNativeWholeTransportLimits
-pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool]) -> (Bool, @host_native.CooperativeSourceFailure?) noraise
+pub async fn InstalledNativeWholeTransport::read(Self, @remote_resident_host.ResidentSourceConfiguration, String, @client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_local_host.InstalledWholeSourceResponses, () -> Bool, @ref.Ref[() -> Bool], prepared~ : @run_publication_host.PreparedClientProgram, capacity~ : @client_local_host.ClientInstalledWholeSourceCapacity) -> InstalledNativeWholeRead noraise
 
 pub struct InstalledNativeWholeTransportLimits {
   max_sql_bytes : Int32

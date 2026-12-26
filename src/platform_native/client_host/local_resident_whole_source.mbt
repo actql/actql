@@ -69,7 +69,7 @@ async fn NativeLocalResidentWholeSource::read(
     return refused
   }
 
-  let (returned, failure) = self.transport.read(
+  let { returned, failure, ordered, } = self.transport.read(
     self.source,
     sql,
     run,
@@ -77,6 +77,8 @@ async fn NativeLocalResidentWholeSource::read(
     responses,
     current,
     stopped,
+    prepared~,
+    capacity~,
   )
   let result = { ..refused, close: stopped.val, stopped: returned, }
   if failure is Some(issue) {
@@ -104,10 +106,15 @@ async fn NativeLocalResidentWholeSource::read(
       _ => return result
     }
   }
-  {
-    ..result,
-    capture: @local.capture_installed_whole_source_read(read).to_option(),
+  guard @local.capture_installed_whole_source_read(read) is Ok(capture) else {
+    return result
   }
+  if ordered is Some(companion) &&
+    @native_engine.finish_installed_duckdb_ordered_read(companion, capture)
+    is Err(_) {
+    return result
+  }
+  { ..result, capture: Some(capture), }
 }
 
 ///|

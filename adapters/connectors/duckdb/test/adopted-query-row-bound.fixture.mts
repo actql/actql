@@ -5,7 +5,9 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {writeNativeDuckDbSources} from '../../../../scripts/fixtures/native-duckdb-query-adoption.mjs';
-import {adoptNativeLocalForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest}
+  from '../../../../scripts/fixtures/native-local-adoption.mjs';
+import {typedCatalog} from '../node/test/typed-catalog.mjs';
 import {observeTwoSourceProvider} from '../../../../scripts/fixtures/public-query-input.mjs';
 import {inspectNativeLocalSourceFixture} from '../../../../scripts/test-native-local-source-result.mjs';
 
@@ -184,4 +186,108 @@ export async function checkAdoptedDuckDbQueryRowBound({root, consumer, cli}: {
   } finally {
     await rename(withheld, adoptedDatabase);
   }
+}
+
+
+export async function checkAdoptedDuckDbOrder({root, consumer, cli}: {
+  root: string; consumer: string; cli: string;
+}) {
+  await mkdir(root, {mode: 0o700});
+  const requireInstalled = createRequire(join(consumer, 'package.json'));
+  const duckdb: typeof import('@duckdb/node-api') = requireInstalled('@duckdb/node-api');
+  const {connect}: typeof import('@actql/node') = await import(
+    pathToFileURL(requireInstalled.resolve('@actql/node')).href);
+  const packageDirectory = join(consumer, 'node_modules/@actql/local-node');
+  const fixture = await inspectNativeLocalSourceFixture();
+  const database = join(root, 'records.duckdb');
+  const memory = await duckdb.DuckDBInstance.create(database);
+  try {
+    const connection = await memory.connect();
+    try {
+      await connection.run('CREATE TABLE records(id DOUBLE NOT NULL, amount DOUBLE)');
+      await connection.run('INSERT INTO records VALUES (7, 9), (5, 8), (4, NULL), (2, 9)');
+    } finally { connection.closeSync(); }
+  } finally { memory.closeSync(); }
+
+  const base = fixture.environment;
+  type OrderCatalog = Parameters<typeof typedCatalog>[0];
+  const environment = typedCatalog(base as unknown as OrderCatalog,
+    {type: 'number', nullable: true}, {key: true, limit: true}) as unknown as typeof base;
+  const directory = join(root, 'installed');
+  const {runtime, configurationDirectory} = await writeNativeDuckDbSources({
+    directory, checkedEnvironment: environment, resultNames: ['answer'], standardResultStore: true,
+    sources: [{database, schema: 'main', table: 'records'}],
+  }, packageDirectory);
+  await adoptNativeLocalForTest({directory, runtime, configurationDirectory,
+    environment: {...process.env, ACTQL_TEST_NATIVE_LOCAL_CLI: cli}});
+
+  const program = (residual: boolean) => ({
+    version: 'actql/0.1', id: 'adopted_order',
+    stages: [{id: 'scan', inputs: {remote: {connector: 'crm/main', resource: 'r', view: 'v'}},
+      steps: [
+        ...(residual ? [{filter: 'id > 0', as: 'filtered'}] : []),
+        {sort: [{field: 'amount', dir: 'desc', nulls: 'first'},
+          {field: 'id', dir: 'asc', nulls: 'last'}], as: 'ordered'},
+        {take: {count: 2, offset: 1}, as: 'picked'},
+      ],
+      results: {rows: {from: 'picked', fields: ['id', 'amount']}}}],
+    results: {answer: {from: {stage: 'scan', result: 'rows'}}},
+  });
+  const expected = [{id: 2, amount: 9}, {id: 7, amount: 9}];
+  const adoptedDatabase = join(directory, 'records.duckdb');
+  const handoff = join(directory, 'ordered-source.json');
+  const physical = observeTwoSourceProvider(duckdb, {source: adoptedDatabase});
+  try {
+    const client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    try {
+      for (const residual of [false, true]) {
+        const before = physical.snapshot().sourceReadCommands.length;
+        const submissionRef = client.newSubmission({nonce: residual ? 'residual-take' : 'exact-take'});
+        const run = await client.startSource(JSON.stringify(program(residual)), {format: 'json', submissionRef});
+        const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+        assert.equal(state.status, 'succeeded', JSON.stringify({state, physical: physical.snapshot()}));
+        const rows = await run.result('answer').all({maxRows: 2});
+        assert.deepEqual(rows, expected);
+        const commands = physical.snapshot().sourceReadCommands.slice(before);
+        assert.equal(commands.length, residual ? 1 : 2);
+        const validation = commands[0].sql;
+        assert.ok(typeof validation === 'string');
+        assert.doesNotMatch(validation, /\bLIMIT\b/iu);
+        if (!residual) {
+          assert.equal(commands[1].session, commands[0].session);
+          const ordered = commands[1].sql;
+          assert.ok(typeof ordered === 'string');
+          assert.match(ordered, /ORDER BY .+ LIMIT 2 OFFSET 1$/u);
+        }
+      }
+    } finally { await client.close(); }
+  } finally { physical.restore(); }
+
+  const runtimeEnvironment = await nativeLocalAdoptionRuntimeForTest(runtime);
+  const native = (args: string[]) => execFileSync(cli, ['--mode', 'local',
+    '--config-root', configurationDirectory, '--config-file', 'config.json', ...args], {
+    cwd: directory, encoding: 'utf8', timeout: 30_000,
+    env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtimeEnvironment},
+  });
+  await writeFile(join(configurationDirectory, 'order.json'), JSON.stringify(program(false)));
+  const nativeSubmission = native(['new-submission', '--request-id', 'ordered-source-cli']);
+  await writeFile(join(configurationDirectory, 'ordered-submission.json'), nativeSubmission);
+  const state = JSON.parse(native(['run', '--program-file', 'order.json', '--format', 'aql-json', '--json',
+    '--submission-ref-file', 'ordered-submission.json', '--operation-attempt-id', 'ordered-source-cli']));
+  assert.equal(state.status, 'succeeded');
+  const observed = JSON.parse(native(['lookup-submission', '--submission-ref-file', 'ordered-submission.json']));
+  await writeFile(handoff, JSON.stringify({submissionRef: JSON.parse(nativeSubmission),
+    ref: observed.ref, runId: state.run_id, rows: expected}), {flag: 'wx'});
+
+  const withheld = adoptedDatabase + '.withheld';
+  await rename(adoptedDatabase, withheld);
+  try {
+    const observerUrl = new URL('../../../../scripts/fixtures/public-query-input.mjs', import.meta.url).href;
+    const cold = JSON.parse(execFileSync(process.execPath,
+      ['--input-type=module', '-e', readColdQuery, directory, handoff, observerUrl],
+      {cwd: consumer, encoding: 'utf8', timeout: 30_000}));
+    assert.equal(cold.runId, state.run_id);
+    assert.equal(cold.rows, expected.length);
+    return {duckdbAdoptedOrder: {rows: expected.length, cold}};
+  } finally { await rename(withheld, adoptedDatabase); }
 }

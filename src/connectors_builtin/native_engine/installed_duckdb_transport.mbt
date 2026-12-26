@@ -78,7 +78,56 @@ pub fn InstalledNativeWholeTransport::acquisition_label(
 }
 
 ///|
-/// The Host supplies the original RowRun and keeps its return callback.
+pub struct InstalledNativeWholeRead {
+  returned : Bool
+  failure : @driver.CooperativeSourceFailure?
+  ordered : ClientDuckDBOrderedRead?
+}
+
+///|
+async fn receive_installed_duckdb_columns(
+  command : @physical.CooperativeSourceCommand,
+  statement : @physical.NativeSourceStatement,
+  responses : @local.InstalledWholeSourceResponses,
+  width : Int32,
+  header_received : () -> Unit,
+  receive : (@row_source_host.RowPageCharge, String, String, Int32) -> Bool,
+) -> Bool noraise {
+  let mut fields = None
+  let accept = (columns : String, rows : Int32) => {
+    guard fields is Some(header) else { return false }
+    responses.accept(ticket => {
+      if receive(ticket, header, columns, rows) {
+        Ok(())
+      } else {
+        Err(@row_source_host.InvalidSpecification)
+      }
+    })
+    is Ok(_)
+  }
+  if !command(
+      statement,
+      header => {
+        fields = Some(header)
+        header_received()
+        true
+      },
+      (rows, columns) => accept(columns, rows),
+    ) {
+    return false
+  }
+  if responses.has_charge() {
+    // A field-only response still owes schema admission.
+    let empty_columns = Json::array(Array::make(width, Json::array([]))).stringify()
+    accept(empty_columns, 0)
+  } else {
+    fields is Some(_)
+  }
+}
+
+///|
+/// Read the whole input and, when its admitted extent leaves capacity, the
+/// exact ordered slice in the same physical transaction.
 pub async fn InstalledNativeWholeTransport::read(
   self : Self,
   source : @source.ResidentSourceConfiguration,
@@ -88,11 +137,16 @@ pub async fn InstalledNativeWholeTransport::read(
   responses : @local.InstalledWholeSourceResponses,
   current : () -> Bool,
   stopped : Ref[() -> Bool],
-) -> (Bool, @driver.CooperativeSourceFailure?) noraise {
+  prepared~ : @publication.PreparedClientProgram,
+  capacity~ : @local.ClientInstalledWholeSourceCapacity,
+) -> InstalledNativeWholeRead noraise {
   let physical = match source.physical {
     Native(operations) => operations.cooperative_read()
     Cooperative(read) => @driver.cooperative_source_with_failures(read)
   }
+  let used = Ref(0L)
+  let charge = Ref(0L)
+  let ordered = Ref(None)
   stopped.val = () => false
   let transport = physical(
     source.database_path,
@@ -100,44 +154,83 @@ pub async fn InstalledNativeWholeTransport::read(
     self.frame,
     self.bounds,
     async fn(command) noraise {
-      let mut fields : String? = None
-      let accept = (columns : String, rows : Int32) => {
-        guard fields is Some(header) else { return false }
-        responses.accept(ticket => {
-          accept_installed_duckdb_whole_source_page(
-            run, acquisition, ticket, header, columns, rows,
-          )
-        })
-        is Ok(_)
-      }
+      let header = Ref(0L)
+      let total = Ref(0)
+      let widest_frame = Ref(0L)
       let statement : @physical.NativeSourceStatement = {
         sql,
         parameters: [],
         max_rows: self.bounds.result.max_rows,
       }
-      if !command(
+      if !receive_installed_duckdb_columns(
+          command,
           statement,
-          header => {
-            fields = Some(header)
+          responses,
+          self.width,
+          () => header.val = charge.val,
+          (ticket, fields, columns, rows) => {
+            guard accept_installed_duckdb_whole_source_page(
+                run, acquisition, ticket, fields, columns, rows,
+              )
+              is Ok(_) else {
+              return false
+            }
+            if rows > 0 {
+              total.val += rows
+              widest_frame.val = Int64::max(widest_frame.val, charge.val)
+            }
             true
           },
-          (rows, columns) => accept(columns, rows),
-        ) {
+        ) ||
+        !current() {
         return false
       }
-      if responses.has_charge() {
-        // Empty streams still owe one schema validation on the charged header.
-        let empty_columns = Json::array(
-          Array::make(self.width, Json::array([])),
-        ).stringify()
-        return accept(empty_columns, 0)
+      match
+        prepare_installed_duckdb_ordered_read(
+          prepared,
+          run,
+          capacity,
+          source.database_schema,
+          source.table,
+          self.bounds.max_sql_bytes,
+          total.val,
+          total.val.to_int64() * self.width.to_int64(),
+          used.val,
+          self.bounds.result.max_rows,
+          self.bounds.result.max_cells.to_int64(),
+          self.bounds.transfer_bytes,
+          header.val,
+          widest_frame.val,
+        ) {
+        Ok(None) => true
+        Err(_) => false
+        Ok(Some(companion)) => {
+          ordered.val = Some(companion)
+          receive_installed_duckdb_columns(
+            command,
+            { ..statement, sql: installed_duckdb_ordered_statement(companion), },
+            responses,
+            self.width,
+            () => (),
+            (ticket, fields, columns, rows) => {
+              accept_installed_duckdb_ordered_page(
+                companion, ticket, fields, columns, rows,
+              )
+              is Ok(_)
+            },
+          )
+        }
       }
-      fields is Some(_)
     },
     current,
     {
       start: () => responses.start() is Ok(_),
-      charge: bytes => responses.meter(bytes) is Ok(_),
+      charge: bytes => {
+        guard responses.meter(bytes) is Ok(_) else { return false }
+        charge.val = bytes
+        used.val += bytes
+        true
+      },
     },
   )
   stopped.val = transport.closed
@@ -147,5 +240,5 @@ pub async fn InstalledNativeWholeTransport::read(
     Ok(_) => None
     Err((issue, _)) => Some(issue)
   }
-  (returned, failure)
+  { returned, failure, ordered: ordered.val, }
 }
