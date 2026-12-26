@@ -95,6 +95,14 @@ try {
   console.log('INSTALLED_READ_121_PHASE', 'submitted');
   const status = await run.wait({signal: AbortSignal.timeout(15000)});
   console.log('INSTALLED_READ_121_PHASE', 'terminal', status.status);
+  const view = await run.observeOwners();
+  assert.equal(view.ordering, 'owner_local');
+  const owner = view.owners.find(entry => entry.owner === 'run');
+  assert.equal(owner.kind, 'observed');
+  assert.equal(owner.history.kind, 'not_provided');
+  assert.equal(owner.snapshot.value.run_id, status.run_id);
+  assert.equal(owner.snapshot.value.status, status.status);
+  assert.deepEqual(view.revisionVector[0].owner, owner.ownerRef);
   const request = await client.lookupSubmission(submissionRef);
   console.log('INSTALLED_READ_121_PHASE', 'request-found');
   const result = run.result('answer');

@@ -175,6 +175,8 @@ pub fn client_installed_local_lookup_request(InstalledLocalSdkLease, String, Nod
 
 pub fn client_installed_local_lookup_submission(InstalledLocalSdkLease, String, () -> Double, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
 
+pub fn client_installed_local_observe_owners(InstalledLocalSdkLease, String, () -> Double, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, String]]
+
 pub fn client_installed_local_read(InstalledLocalSdkLease, String, (Bytes) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> Double, @js_async.AbortSignal, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_local_read_model_resume_recovery_page(InstalledLocalSdkLease, String, Double) -> Result[@client_host.NativeModelResumeRecoveryPage, InstalledLocalRuntimeIssue]

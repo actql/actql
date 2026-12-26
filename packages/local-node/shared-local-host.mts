@@ -87,6 +87,8 @@ type HostPort = RegisteredSdkPort & OptionAdmission & import('../../adapters/hos
     decide: CheckpointPorts['decide']):
     Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
+  clientInstalledLocalObserveOwners(lease: unknown, request: string, now: () => number, decide: CheckpointPorts['decide']):
+    Promise<MoonResult<string, string>>;
   clientInstalledLocalInspect(lease: unknown, request: string, decide: CheckpointPorts['decide']):
     Promise<MoonResult<string, string>>;
   clientInstalledLocalRunPlan(lease: unknown, request: string, decide: CheckpointPorts['decide']):
@@ -381,6 +383,11 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
           signal?.throwIfAborted();
           const reply = await host.clientInstalledLocalRunExplanation(lease, JSON.stringify(request),
             operation === 'run-explanation-context', decisionPort(signal));
+          return JSON.parse(requireHostOperationReply(reply));
+        }
+        if (operation === 'owner-observations') {
+          signal?.throwIfAborted();
+          const reply = await host.clientInstalledLocalObserveOwners(lease, JSON.stringify(request), Date.now, decisionPort(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'inspect-run' || operation === 'run-plan' || operation === 'lookup-control-operation') {
