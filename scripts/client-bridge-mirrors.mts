@@ -1,5 +1,5 @@
 // Link the shared initial-control policy into its Node receivers.
-import {dirname} from 'node:path';
+import {dirname, join} from 'node:path';
 import {buildSync} from 'esbuild';
 import {compileSynchronousFunctionRuntime} from './deferred-function-runtime.mjs';
 
@@ -9,6 +9,11 @@ export const initialControlPackage = 'initial_control_bootstrap';
 export const initialControlImageReader = 'adapters/host-node/initial-control-image-source.cjs';
 export const initialControlPhaseEnvelope = 'adapters/host-node/initial-control-phase-envelope.cjs';
 export const initialControlPolicyModules = [initialControlImageReader, initialControlPhaseEnvelope] as const;
+
+export function initialControlBuiltPolicy(repository: string): string {
+  return join(repository, '_build/js/release/build/actql/actql',
+    initialControlPackage, initialControlPackage + '.js');
+}
 
 export function linkInitialControlReceiver(receiver: Buffer, compiledPolicy: string): Buffer {
   const {exports} = compileSynchronousFunctionRuntime(compiledPolicy, {minify: true});

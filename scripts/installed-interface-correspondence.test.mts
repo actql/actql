@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {dirname, join, relative} from 'node:path';
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import {interfaceAttributes, javascriptInterface} from './interface-inventory.mjs';
@@ -12,6 +12,8 @@ import {installedInterfaceCorrespondence, assertInstalledDependencyClosure, asse
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {typescriptInterface} from './typescript-interface-inventory.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
+import {initialControlBuiltPolicy, initialControlImageReader, linkInitialControlReceiver}
+  from './client-bridge-mirrors.mjs';
 
 type Correspondence = Parameters<typeof installedInterfaceCorrespondence>[0];
 type BoundMember = Correspondence['bindings'][number];
@@ -79,6 +81,25 @@ test('normal package import rewriting uses the existing builder transformation',
   options.bindings[0].transform = 'local-node-public-imports';
   put(options.directory, 'entry.mjs', 'import {Client} from "@actql/sdk"; export const read = () => Client;');
   assert.equal(installedInterfaceCorrespondence(options).modules, 1);
+});
+
+test('installed initial control receiver retains its exact authored wrapper and linked policy', t => {
+  const {options, put, commit} = fixture(t);
+  const receiver = initialControlImageReader;
+  const author = Buffer.from('exports.read = () => loadInitialControlPolicy().permit();\n');
+  const policy = initialControlBuiltPolicy(options.repository);
+  put(options.repository, receiver, author);
+  commit();
+  put(options.repository, relative(options.repository, policy), 'export function permit() {return true;}');
+  const linked = linkInitialControlReceiver(author, policy);
+  put(options.directory, receiver, linked);
+  options.bindings.push({member: receiver, source: receiver, transform: 'local-node-initial-control'});
+  assert.equal(installedInterfaceCorrespondence(options).modules, 2);
+
+  put(options.repository, relative(options.repository, policy), 'export function permit() {return false;}');
+  put(options.directory, receiver, linkInitialControlReceiver(author, policy));
+  put(options.repository, relative(options.repository, policy), 'export function permit() {return true;}');
+  assert.throws(() => installedInterfaceCorrespondence(options), /Changed installed interface bytes/u);
 });
 
 test('changed installed bytes fail original-source comparison even when module names still match', t => {

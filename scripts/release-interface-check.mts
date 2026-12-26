@@ -20,6 +20,7 @@ import {buildLocalNodeAdapters, localNodeAdapterSourceInputs} from './build-loca
 import {buildLocalNodeAssets} from './build-local-node-assets.mjs';
 import {sourceInterfaceClosure} from './source-interface-closure.mjs';
 import {initialControlPackageOriginal} from './initial-control-package-images.mjs';
+import {initialControlPolicyModules} from './client-bridge-mirrors.mjs';
 
 import type {BinaryLike} from 'node:crypto';
 
@@ -138,8 +139,9 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
           assert.equal(hash(await readFile(archive)), item.originalSha256, 'Original archive changed during verification');
         } finally {await rm(scratch, {recursive: true});}
         for (const [member, source] of copies) {
-          bindings.set(member, {member, source,
-            ...(member.endsWith('.mjs') ? {transform: 'local-node-public-imports'} : {})});
+          const transform = initialControlPolicyModules.some(path => path === member)
+            ? 'local-node-initial-control' : member.endsWith('.mjs') ? 'local-node-public-imports' : undefined;
+          bindings.set(member, {member, source, transform});
         }
         for (const path of inputs.dataFiles) bindings.set(path, {member: path, source: path});
       }

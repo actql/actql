@@ -8,7 +8,7 @@ import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {assembleNodeDirectoryNative, buildNodeDirectoryNative, directoryNativeDescriptor, observeOrdinaryCompatibilityEngine}
   from './build-node-directory-native.mjs';
-import {initialControlPackage, initialControlPolicyModules, linkInitialControlReceiver}
+import {initialControlBuiltPolicy, initialControlPackage, initialControlPolicyModules, linkInitialControlReceiver}
   from './client-bridge-mirrors.mjs';
 import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from './initial-control-package-images.mjs';
@@ -236,8 +236,7 @@ for (const receiver of initialControlPolicyModules) {
   const initialControl = outputs.get(receiver);
   if (initialControl === undefined) continue;
   const built = compiledDirectory === undefined
-    ? join(inputs.coreRoot ?? root, '_build/js/release/build/actql/actql',
-      initialControlPackage, initialControlPackage + '.js')
+    ? initialControlBuiltPolicy(inputs.coreRoot ?? root)
     : join(compiledDirectory, 'js/release/build',
       inputs.runtimeInputs!.find(entry => entry.package === initialControlPackage)!.compiledFile);
   outputs.set(receiver, linkInitialControlReceiver(initialControl, built));

@@ -10,8 +10,11 @@ import ts from 'typescript';
 import {build} from 'esbuild';
 import {isConnectorTestFixture} from './check-connector-dispatch-boundary.mjs';
 import {installedInterfaceInventory} from './installed-interface-inventory.mjs';
+import {javascriptInterface} from './interface-inventory.mjs';
 import {ownerSourcePath, projectOwnerSources} from './interface-owner-source-projection.mjs';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
+import {initialControlBuiltPolicy, initialControlPolicyModules, linkInitialControlReceiver}
+  from './client-bridge-mirrors.mjs';
 import {checkedOriginalInterface} from './check-interface-owners.mjs';
 
 import type {BinaryLike} from 'node:crypto';
@@ -19,7 +22,8 @@ import type {BuildResult, Metafile, PluginBuild} from 'esbuild';
 
 type Inventory = ReturnType<typeof installedInterfaceInventory>;
 type Artifacts = Inventory['artifacts'];
-type Binding = {member: string; source: string; transform?: 'local-node-public-imports'};
+type Binding = {member: string; source: string;
+  transform?: 'local-node-public-imports' | 'local-node-initial-control'};
 type CorrespondenceOptions = {repository: string; directory: string; source: string;
   bindings: readonly Binding[]; artifacts?: readonly Artifacts[number][]; checkedSource?: object};
 type DependencyOptions = {directory: string; modules: readonly {module: string}[];
@@ -175,8 +179,12 @@ export function installedInterfaceCorrespondence({repository, directory, source,
   for (const binding of bindings) {
     assert(inside(binding.member) && inside(binding.source), 'Escaped installed interface binding');
     assert(!byMember.has(binding.member), `Duplicate installed interface binding: ${binding.member}`);
-    assert(binding.transform === undefined || binding.transform === 'local-node-public-imports',
-      'Unknown installed interface transformation');
+    assert(binding.transform === undefined || binding.transform === 'local-node-public-imports' ||
+      binding.transform === 'local-node-initial-control', 'Unknown installed interface transformation');
+    if (binding.transform === 'local-node-initial-control') {
+      assert(binding.source === binding.member && initialControlPolicyModules.some(path => path === binding.source),
+        'Unregistered installed initial control receiver');
+    }
     byMember.set(binding.member, binding);
   }
   for (const artifact of artifacts) assert.equal(artifact.sourceSha, source,
@@ -203,13 +211,21 @@ export function installedInterfaceCorrespondence({repository, directory, source,
     const {bytes} = originalInput(binding.source);
     if (checkedSource) assert.equal(input.sha256, digest(bytes),
       `Changed checked original source interface: ${binding.source}`);
-    const expected = binding.transform === 'local-node-public-imports'
-      ? Buffer.from(rewriteLocalNodePackageImports(bytes.toString('utf8'), binding.source)) : bytes;
+    let expected: Buffer = bytes;
+    if (binding.transform === 'local-node-public-imports') {
+      expected = Buffer.from(rewriteLocalNodePackageImports(bytes.toString('utf8'), binding.source));
+    } else if (binding.transform === 'local-node-initial-control') {
+      expected = linkInitialControlReceiver(bytes, initialControlBuiltPolicy(repository));
+    }
     assert.equal(module.sha256, digest(expected), `Changed installed interface bytes: ${module.module}`);
+    // The linked policy adds private operations. Check the complete linked
+    // interface while preserving the independently checked authored wrapper.
+    const expectedInterface = binding.transform === 'local-node-initial-control'
+      ? javascriptInterface(expected.toString('utf8')) : input;
     assert.deepEqual(module.exports, input.exports, `Changed installed interface exports: ${module.module}`);
-    assert.deepEqual(module.operations, input.operations, `Changed installed interface operations: ${module.module}`);
-    assert.deepEqual((module as {compilerFields?: readonly string[]}).compilerFields ?? [], input.compilerFields ?? [],
-      `Changed installed compiler representation: ${module.module}`);
+    assert.deepEqual(module.operations, expectedInterface.operations, `Changed installed interface operations: ${module.module}`);
+    assert.deepEqual((module as {compilerFields?: readonly string[]}).compilerFields ?? [],
+      expectedInterface.compilerFields ?? [], `Changed installed compiler representation: ${module.module}`);
     assert(!(input as {unresolvedSyntax?: readonly string[]}).unresolvedSyntax?.length,
       `Unresolved interface syntax: ${input.module}`);
     return input;
