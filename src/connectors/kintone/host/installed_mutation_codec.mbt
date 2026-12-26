@@ -36,7 +36,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
   }
   let form_read : @installed_effect.InstalledEffectMutationRead = {
     resource: self.form_resource,
-    checks_target: false,
+    role: Metadata,
     input: None,
     request: form,
     capacity: capacity.form,
@@ -54,7 +54,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
     operation: "kintone:records:target-read",
     max_request_bytes: profile.max_request_bytes,
     max_response_bytes: profile.form.max_bytes,
-    checks_target: true,
+    role: Target,
     input: None,
     capacity: capacity.target,
   }
@@ -134,7 +134,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
       }
       let target : @installed_effect.InstalledEffectMutationRead = {
         resource: selection.resource,
-        checks_target: true,
+        role: Target,
         input: None,
         request,
         capacity: capacity.target,

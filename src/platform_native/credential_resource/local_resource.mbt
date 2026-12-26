@@ -208,6 +208,7 @@ pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
   current : () -> Bool,
   exchange : NativeLocalCredentialExchange[Cause],
   observe_body : (Bytes) -> Observation,
+  allow_missing_target~ : Bool = false,
 ) -> Result[
   (NativeCredentialResponse, Observation),
   @effect.EffectSendFailure[NativeLocalCredentialExchangeIssue[Cause]],
@@ -221,7 +222,7 @@ pub async fn[Cause, Observation] observe_native_remote_credential_exchange(
     body,
     current,
     exchange,
-    allow_missing_target=false,
+    allow_missing_target=allow_missing_target && target.route is ExactPath,
     observe_body~,
   )
 }

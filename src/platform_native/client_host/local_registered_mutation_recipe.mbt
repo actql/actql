@@ -23,7 +23,7 @@ fn NativeEffectMutationExtents::operation_demand(
 ] {
   let members = [self.recovery, self.recovery]
   for check in codec.describe {
-    guard !check.checks_target &&
+    guard check.role == Metadata &&
       effect_mutation_operation_extent(check, self.metadata) is Ok(extent) else {
       return Err(Unsupported)
     }
@@ -34,7 +34,7 @@ fn NativeEffectMutationExtents::operation_demand(
   // not re-use the Preview's borrowed transport or its operation extent.
   for _ in 0..<2 {
     for recipe in codec.target_read_recipes {
-      let capacity = if recipe.checks_target {
+      let capacity = if recipe.role != Metadata {
         self.target
       } else {
         self.metadata
@@ -202,7 +202,7 @@ fn native_effect_mutation_extents(
     reads.push(check)
   }
   for check in reads {
-    if check.checks_target {
+    if check.role != Metadata {
       target_request = Int32::max(target_request, check.max_request_bytes)
       target_response = Int32::max(target_response, check.max_response_bytes)
       target_checks += 1

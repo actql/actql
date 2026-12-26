@@ -173,7 +173,7 @@ fn hubspot_update_read_operations(
   }
   let account : @installed_effect.InstalledEffectMutationRead = {
     resource: resources.0,
-    checks_target: false,
+    role: Metadata,
     input: None,
     request: {
       operation: "hubspot:account:details",
@@ -202,7 +202,7 @@ fn hubspot_update_read_operations(
   }
   let properties : @installed_effect.InstalledEffectMutationRead = {
     resource: resources.1,
-    checks_target: false,
+    role: Metadata,
     input: None,
     request: {
       operation: "hubspot:properties:read",
@@ -258,7 +258,7 @@ fn hubspot_update_read_operations(
         }
         let target_read : @installed_effect.InstalledEffectMutationRead = {
           resource: selection.resource,
-          checks_target: true,
+          role: Target,
           input: None,
           request: {
             operation: "hubspot:objects:batch-read",

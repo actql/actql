@@ -349,7 +349,7 @@ pub fn installed_hubspot_update_delivery_codec(
           operation: "hubspot:objects:batch-read",
           max_request_bytes: read.max_request_bytes,
           max_response_bytes: properties.max_bytes,
-          checks_target: true,
+          role: Target,
           input: None,
           capacity: target_capacity,
         },

@@ -332,6 +332,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       )
     }
     guard current() &&
+      (check.role != TargetOrNotFound || (row && self.plan.kind == "upsert")) &&
       portable_saved_effect_http_request(original.site.origin, request)
       is Ok((_, declared)) &&
       @connector_io.credential_request_target(request.path) is Some(target) else {
@@ -387,17 +388,24 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       self.transport.return_transport,
       current,
       receipt => {
-        let base = if check.checks_target {
+        let base = if check.role != Metadata {
           self.plan.extents.target
         } else {
           self.plan.extents.metadata
         }
         match
           fund_mutation_read_input(body, check, base, receipt.response.body) {
-          Ok(_) => (check.project)(receipt).map(value => Ok(value))
+          Ok(_) =>
+            match (check.project)(receipt) {
+              Some(Absent(_) as absent) if receipt.response.status == 404 &&
+                check.role == TargetOrNotFound => Some(Ok(absent))
+              Some(value) if receipt.response.status != 404 => Some(Ok(value))
+              _ => None
+            }
           Err(issue) => Some(Err(issue))
         }
       },
+      allow_missing_target=check.role == TargetOrNotFound,
     )
     match projected {
       Ok(observed) => observed
@@ -417,8 +425,8 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     let mut target = None
     for index, check in row.checks {
       match observe(check, true, index + 3, ordinal, row.logical_cid) {
-        Verified if !check.checks_target => ()
-        Before(_, _, _) | Absent(_) as observation if check.checks_target &&
+        Verified if check.role == Metadata => ()
+        Before(_, _, _) | Absent(_) as observation if check.role != Metadata &&
           target is None => target = Some(observation)
         _ => raise RejectedTarget
       }

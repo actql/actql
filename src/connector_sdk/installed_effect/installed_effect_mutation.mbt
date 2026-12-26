@@ -62,9 +62,19 @@ pub(all) struct InstalledEffectReadInput {
 }
 
 ///|
+/// A missing target is evidence only for a declared point read. A lookup
+/// with an empty successful result remains a regular Target read.
+#derive(Eq)
+pub(all) enum InstalledEffectMutationReadRole {
+  Metadata
+  Target
+  TargetOrNotFound
+}
+
+///|
 pub(all) struct InstalledEffectMutationRead {
   resource : String
-  checks_target : Bool
+  role : InstalledEffectMutationReadRole
   input : InstalledEffectReadInput?
   request : @http.Request
   capacity : @execution.ExecutionCapacity
@@ -98,7 +108,7 @@ pub(all) struct InstalledEffectMutationReadRecipe {
   operation : String
   max_request_bytes : Int32
   max_response_bytes : Int32
-  checks_target : Bool
+  role : InstalledEffectMutationReadRole
   input : InstalledEffectReadInput?
   capacity : @execution.ExecutionCapacity
 }
@@ -150,7 +160,7 @@ pub fn InstalledEffectMutationRead::recipe(
     operation: self.request.operation,
     max_request_bytes: self.request.max_request_bytes,
     max_response_bytes: self.request.max_response_bytes,
-    checks_target: self.checks_target,
+    role: self.role,
     input: self.input,
     capacity: self.capacity,
   }
@@ -206,7 +216,11 @@ pub fn InstalledEffectMutationCodec::prepare_candidate(
       let recipe = self.target_read_recipes[index]
       guard !recipe.resource.is_empty() &&
         check.resource == recipe.resource &&
-        check.checks_target == recipe.checks_target &&
+        check.role == recipe.role &&
+        (
+          check.role != TargetOrNotFound ||
+          (check.request.verb is Get && check.request.body.is_empty())
+        ) &&
         same_mutation_read_input(check.input, recipe.input) &&
         check.request.operation == recipe.operation &&
         check.request.max_request_bytes == recipe.max_request_bytes &&

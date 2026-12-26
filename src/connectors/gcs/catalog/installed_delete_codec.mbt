@@ -61,7 +61,7 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
     operation: "gcs:file:read",
     max_request_bytes: 0,
     max_response_bytes: metadata.max_bytes,
-    checks_target: true,
+    role: Target,
     input: None,
     capacity: target,
   }
@@ -125,7 +125,7 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
       }
       let check : @installed_effect.InstalledEffectMutationRead = {
         resource,
-        checks_target: true,
+        role: Target,
         input: None,
         request: target_request,
         capacity: target,

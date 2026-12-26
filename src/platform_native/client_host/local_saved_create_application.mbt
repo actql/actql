@@ -821,6 +821,7 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
   return_transport : async () -> Bool noraise,
   current : () -> Bool,
   project : (@connector_io.Receipt) -> T?,
+  allow_missing_target~ : Bool = false,
 ) -> T raise NativeLocalFileEffectTargetIssue {
   let grant = self.with_create_preparation_read(() => {
     issuer.prepare(scope, 1).map_err(_ => ObservationUnavailable)
@@ -863,6 +864,7 @@ async fn[T] NativeLocalStoreOperation::observe_registered_effect_preparation_htt
     bytes => {
       @local.charge_installed_effect_operation(body, bytes.length().to_int64())
     },
+    allow_missing_target~,
   )
 
   let projected = observed.map(pair => {

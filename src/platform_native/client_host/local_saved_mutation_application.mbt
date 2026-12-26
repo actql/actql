@@ -252,11 +252,11 @@ fn[Cause] NativeRegisteredMutationOriginal::saved_read(
         Err(_) => return None
       }
       match (check.project)(response) {
-        Some(Verified) if !check.checks_target => Some(true)
-        Some(WriteDenied) if !check.checks_target => Some(false)
-        Some(Before(_, version, _)) if check.checks_target =>
+        Some(Verified) if check.role == Metadata => Some(true)
+        Some(WriteDenied) if check.role == Metadata => Some(false)
+        Some(Before(_, version, _)) if check.role != Metadata =>
           Some(guard_version == Some(version))
-        Some(Absent(_)) if check.checks_target => Some(guard_version is None)
+        Some(Absent(_)) if check.role != Metadata => Some(guard_version is None)
         _ => None
       }
     },
@@ -333,7 +333,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
   }
   let member_checks = []
   for check in self.codec.describe {
-    guard !check.checks_target &&
+    guard check.role == Metadata &&
       effect_mutation_operation_extent(check, extents.metadata) is Ok(extent) else {
       return Err(HostAttestationUnavailable)
     }
@@ -345,7 +345,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
   let row_checks : Array[NativeRegisteredEffectRowCheck[Cause]] = []
   if rows.get(0) is Some(first) {
     for index, check in first.checks {
-      let capacity = if check.checks_target {
+      let capacity = if check.role != Metadata {
         extents.target
       } else {
         extents.metadata
@@ -355,11 +355,11 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
       }
       row_checks.push({
         extent,
-        checks_target: check.checks_target,
+        checks_target: check.role != Metadata,
         prepare: (ordinal, _) => {
           guard rows.get(ordinal).bind(row => row.checks.get(index))
             is Some(current) &&
-            current.checks_target == check.checks_target &&
+            current.role == check.role &&
             current.request.operation == check.request.operation else {
             return Err(HostAttestationUnavailable)
           }

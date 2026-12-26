@@ -104,7 +104,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
   }
   let describe : @installed_effect.InstalledEffectMutationRead = {
     resource,
-    checks_target: false,
+    role: Metadata,
     input: Some({
       maximum: describe_maximum,
       measure: body => {
@@ -163,7 +163,11 @@ fn SalesforceEffectPublication::write_mutation_codec(
     operation: @catalog.target_observation_grant_operation,
     max_request_bytes: 0,
     max_response_bytes: target.max_bytes,
-    checks_target: true,
+    role: if kind == "upsert" {
+      TargetOrNotFound
+    } else {
+      Target
+    },
     input: None,
     capacity: target_capacity,
   }
@@ -253,7 +257,15 @@ fn SalesforceEffectPublication::write_mutation_codec(
             [
               {
                 resource,
-                checks_target: true,
+                role: match
+                  @catalog.registered_missing_target_read(
+                    planned.request.operation,
+                    planned.request.path,
+                  ) {
+                  Some(read) if read.operation == request.operation &&
+                    read.path == request.path => TargetOrNotFound
+                  _ => Target
+                },
                 input: None,
                 request,
                 capacity: target_capacity,
