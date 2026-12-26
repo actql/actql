@@ -7,7 +7,7 @@ import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {createReadStream, type ReadStream} from 'node:fs';
-import {lstat, mkdir, readFile, readdir, writeFile, unlink} from 'node:fs/promises';
+import {lstat, mkdir, readFile, readdir, realpath, writeFile, unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -1716,7 +1716,10 @@ async function observeInstalledSourceFree(input: string, observationPath: string
   assert(expected?.localRuntime, 'Source-free installed acceptance requires a real Local runtime artifact');
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-source-free-install-',
     label: 'Native source-free Local external installation'});
-  const root = scratch.path, prefix = join(root, 'global'), project = join(root, 'project');
+  // The Native operator Home opens physical folders. An OS temporary-directory
+  // alias such as macOS /var must not become part of that test Home.
+  const root = await realpath(scratch.path);
+  const prefix = join(root, 'global'), project = join(root, 'project');
   const records: RecordedCommand[] = [];
   const registry = await openReleaseTestRegistry([{directory, manifest}]);
   const env: NodeJS.ProcessEnv = {...process.env};
