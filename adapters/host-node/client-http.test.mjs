@@ -44,6 +44,28 @@ async function withServer(handler, run) {
   }
 }
 
+test('HTTP Check rejects unpaired source surrogates before authorization or dispatch', async () => {
+  const handler = createClientHttpHandler({
+    authenticate: () => 'principal',
+    authorizeConnection() { assert.fail('Invalid source must not be authorized'); },
+    prepareRequest() { assert.fail('Invalid source must not be prepared'); },
+    check() { assert.fail('Invalid source must not be checked'); },
+  });
+  const connection = {mode: 'remote', owner: 'remote', consentRefs: [], runners: []};
+  await withServer(handler, async base => {
+    for (const text of ["SELECT '\ud800' AS label", "SELECT '\udfff' AS label", "SELECT '\ud800x\udfff' AS label"]) {
+      const reply = await fetch(`${base}/actql/client/0.1/check`, {
+        method: 'POST', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({connection, kind: 'text', scope: 'bound_input',
+          input: {text, format: 'sql'}, parameters: null}),
+        signal: AbortSignal.timeout(2000),
+      });
+      assert.equal(reply.status, 400);
+      assert.deepEqual(await reply.json(), {code: 'InvalidClientRequest'});
+    }
+  });
+});
+
 
 
 

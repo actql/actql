@@ -196,12 +196,16 @@ test('check protocol failure classification does not evaluate rejected reply acc
 
 test('check protocol failures do not brand input or transport refusal as a diagnosed reply', async t => {
   const refusal = new ClientError('ClientHostFailure');
-  const {value} = await client(t, () => { throw refusal; });
-  await assert.rejects(value.check('\ud800', {kind: 'text', scope: 'bound_input', format: 'sql'}), error => {
-    assert.equal((error as SdkFailure).code, 'InvalidCheckRequest');
-    assert.equal(explainCheckFailure(error), undefined);
-    assert.equal(getCheckFailureInput(error), undefined); return true;
-  });
+  const {value, calls} = await client(t, () => { throw refusal; });
+  for (const text of ["SELECT '\ud800' AS label", "SELECT '\udfff' AS label", "SELECT '\ud800x\udfff' AS label"]) {
+    await assert.rejects(value.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'}), error => {
+      assert.equal((error as SdkFailure).code, 'InvalidCheckRequest');
+      assert.equal(explainCheckFailure(error), undefined);
+      assert.equal(getCheckFailureInput(error), undefined);
+      return true;
+    });
+  }
+  assert.deepEqual(calls.map(({operation}) => operation), ['connect']);
   await assert.rejects(value.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'}), error => {
     assert.equal(error, refusal); assert.equal(explainCheckFailure(error), undefined); return true;
   });
