@@ -1,0 +1,167 @@
+///|
+#cfg(target="js")
+extern "js" fn observe_expired_review_scan_for_test(
+  refused : String,
+  record : (String) -> Unit,
+) -> () -> Unit =
+  #| (refused, record) => {
+  #|   const {StatementSync} = process.getBuiltinModule('node:sqlite');
+  #|   const proto = StatementSync.prototype;
+  #|   const original = Object.getOwnPropertyDescriptor(proto, 'iterate');
+  #|   Object.defineProperty(proto, 'iterate', {...original, value(...bindings) {
+  #|     if (bindings[0] === 'client_checkpoint_id_index' && this.sourceSQL.includes('record_key >')) {
+  #|       const after = bindings[1];
+  #|       record(after);
+  #|       if (after === refused) throw new Error('Original checkpoint page read failed');
+  #|     }
+  #|     return original.value.apply(this, bindings);
+  #|   }});
+  #|   return () => Object.defineProperty(proto, 'iterate', original);
+  #| }
+
+///|
+#cfg(target="js")
+fn recover_expired_review_page_for_test(
+  capture : NativeLocalJournalCapture,
+  authority : String,
+  refused : String,
+) -> Array[String] raise {
+  let runtime = local_runtime_empty(None)
+  runtime.ready = true
+  defer runtime.close().unwrap()
+  let host = capture.original_host().unwrap()
+  let retained_runtime = host.packaged_runtime
+  host.packaged_runtime = Some({
+    current: runtime,
+    installed_assets: (
+      @host.client_local_product_assets(),
+      native_values_work_test_installed_contracts(),
+    ),
+    files: [],
+    pair: None,
+    principal: "operator",
+    connection: "cli",
+    scope: "",
+  })
+  defer {
+    host.packaged_runtime = retained_runtime
+  }
+  let parent = host.session.parent
+  let name = @host.client_local_publication_results_directory()
+  let owner = match parent.inspect_directory(name).unwrap() {
+    Some(owner) => owner
+    None => parent.create_directory(name).unwrap()
+  }
+  let route = prepare_native_local_original_store_operation(
+    capture,
+    runtime,
+    PinnedJournal,
+  ).unwrap()
+  defer route.close_checked().unwrap()
+  let store = capture
+    .with_original_read(_ => {
+      route.activate().unwrap()
+      @publication_store.open_original_local_store_with_custody(
+        CombinedJournal(route.combined_journal_original().unwrap()),
+        Some(route.sqlite_original().unwrap()),
+        host.session.parent_path + "/" + name,
+        authority,
+        4096L,
+        8L,
+        65536L,
+        root_ownership=Some(owner),
+        root_primitives=@node_filesystem.node_local_filesystem(),
+      ).unwrap()
+    })
+    .unwrap()
+  defer assert_true(store.close().unwrap())
+  let observed : Array[String] = []
+  let restore = observe_expired_review_scan_for_test(refused, key => {
+    observed.push(key)
+  })
+  defer restore()
+  capture
+  .with_original_read(_ => {
+    capture.recover_unselected_expired_reviews_in_original_read(
+      store, "local", 10000L,
+    )
+  })
+  .unwrap()
+  observed
+}
+
+///|
+#cfg(target="js")
+test "expired review recovery retries the unfinished page on the retained SQLite journal" {
+  let (parent, _, _) = product_staging_test_roots()
+  let directory = parent + "/sdk-installation"
+  let filesystem = @node_filesystem.node_local_filesystem()
+  let authority = "sha256:" + "1".repeat(64)
+  let keys = [
+    "review-a", "review-b", "review-c", "review-d", "review-e", "review-f", "review-g",
+    "review-h", "review-i", "review-j", "review-k", "review-l", "review-m", "review-n",
+    "review-o", "review-p",
+  ]
+  let retained_preview = b"fixture preview witness"
+  let retained_locator = b"malformed checkpoint fixture"
+  exercise_initial_recovery_open(
+    directory,
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = capture.unwrap()
+      let host = capture.original_host().unwrap()
+      let database = host.database
+      database
+      .insert("effect_preview_custody", "retained-review", retained_preview)
+      .unwrap()
+      |> ignore
+      for key in keys {
+        database
+        .insert("client_checkpoint_id_index", key, retained_locator)
+        .unwrap()
+        |> ignore
+      }
+      let observed = recover_expired_review_page_for_test(
+        capture, authority, "review-g",
+      )
+      assert_eq(observed, [
+        "", "review-a", "review-b", "review-c", "review-d", "review-e", "review-f",
+        "review-g",
+      ])
+      assert_true(
+        database.read("native_expired_review_cursor", authority)
+        is Err(@sqlite.NotFound),
+      )
+      assert_eq(
+        database.read("effect_preview_custody", "retained-review").unwrap().body,
+        retained_preview,
+      )
+    },
+  )
+  exercise_initial_recovery_open(
+    directory,
+    parent,
+    filesystem,
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let capture = capture.unwrap()
+      let host = capture.original_host().unwrap()
+      let observed = recover_expired_review_page_for_test(
+        capture, authority, "no-fault",
+      )
+      assert_eq(observed, ["", ..keys[0:15]])
+      let saved = host.database
+        .read("native_expired_review_cursor", authority)
+        .unwrap()
+      assert_eq(saved.body, b"review-p")
+      assert_eq(
+        host.database.read("effect_preview_custody", "retained-review").unwrap().body,
+        retained_preview,
+      )
+    },
+  )
+}
