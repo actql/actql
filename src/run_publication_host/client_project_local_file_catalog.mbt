@@ -407,6 +407,16 @@ pub fn ClientProjectLocalCsvSelection::observed_extent_transport(
   )
   .map(pair => {
     let (transport, max_page_bytes) = pair
+    // The observed extent narrows the CSV response, but the same RowRun
+    // still opens its admitted page in this shared execution workspace.
+    let page = @row_host.row_input_acquisition_limits(self.acquisition).page
+    let transport = {
+      ..transport,
+      execution_bytes: Int64::max(
+        transport.execution_bytes,
+        page.max_bytes.to_int64(),
+      ),
+    }
     { ..self, source: { ..source, transport, max_page_bytes, }, }
   })
 }

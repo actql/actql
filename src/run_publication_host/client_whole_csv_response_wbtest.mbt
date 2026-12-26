@@ -156,6 +156,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   }
   fn prepare_selected(
     declared : @row_host.RowDeclaration,
+    page_limit : @row_host.RowPageLimits,
   ) -> @row_host.RowInputAcquisition {
     @row_host.prepare_row_input_acquisition(
       acquisition,
@@ -165,7 +166,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       declared,
       {
         max_rows: 3,
-        page,
+        page: page_limit,
         retention: {
           max_nodes: 128,
           max_text_bytes: 128,
@@ -182,7 +183,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       },
     ).unwrap()
   }
-  let selected = prepare_selected(declaration)
+  let selected = prepare_selected(declaration, page)
   let raw = b"id,name\n1,A\n2,B\n3,C\n"
   let source_limits : ClientProjectLocalCsvSourceLimits = {
     max_file_bytes: raw.length().to_int64(),
@@ -292,7 +293,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     is Err("one short"),
   )
   assert_true(
-    source.bind_input(prepare_selected(foreign.declaration))
+    source.bind_input(prepare_selected(foreign.declaration, page))
     is Err(Row(ForeignDeclaration)),
   )
   let csv = source.bind_input(selected).unwrap()
@@ -320,7 +321,31 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       "initial-one-short", "initial-exact", "transfer-one-short", "valid", "malformed",
       "failed-zero", "failed-prefix", "failed-unknown", "abandoned-before-offer",
       "abandoned-known", "abandoned-unknown", "valid-short", "valid-paged", "duplicate-paged",
+      "valid-small-extent",
     ] {
+    let (selected, csv, page) = if scenario == "valid-small-extent" {
+      let page = { ..page, max_bytes: extent_limits.max_page_bytes, }
+      let original = prepare_selected(declaration, page)
+      let observed = check
+        .prepare_csv_source(
+          acquisition,
+          account,
+          "reader",
+          extent_limits,
+          _ => Ok(()),
+          issue,
+        )
+        .unwrap()
+        .bind_input(original)
+        .unwrap()
+        .observed_extent_transport(raw.length().to_int64())
+        .unwrap()
+      assert_eq(observed.transport().transfer_bytes, raw.length().to_int64())
+      (original, observed, page)
+    } else {
+      (selected, csv, page)
+    }
+    let quote = csv.transport()
     let initial_only = scenario == "initial-one-short" ||
       scenario == "initial-exact"
     let ledger = @resources.create_ledger({
@@ -375,7 +400,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       stop_allowed.val
     }).unwrap()
     if scenario == "valid" {
-      let different_acquisition = prepare_selected(declaration)
+      let different_acquisition = prepare_selected(declaration, page)
       let other_csv = source.bind_input(different_acquisition).unwrap()
       assert_true(
         other_csv.prepare_response(borrow) is Err(Row(ForeignDeclaration)),
