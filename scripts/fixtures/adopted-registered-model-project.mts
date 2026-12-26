@@ -19,6 +19,7 @@ type Task = Readonly<{
   endpoint: string;
   apiMode?: string;
   sampling?: Readonly<{temperature: number; topP: number}>;
+  maxOutputTokens?: number;
   adapterCid: string;
   sdk: Readonly<{packageName: string; version: string; lockCid: string}>;
   instructions: string;
@@ -50,12 +51,13 @@ export function registeredTaskOriginals(task: Task, handling: Handling, template
     fields: Object.fromEntries(Object.entries(fields).map(([name, type]) => [name, {type, nullable: false}])),
   });
   const input = contract(task.input), output = contract(task.output);
+  const maxOutputTokens = task.maxOutputTokens ?? 100;
   const prompt = seal({version: 'actql-model-prompt/0.1',
     payload: {format: 'actql.openai_chat_prompt/0.1', instructions: task.instructions}});
   const body = {schema: 'actql.model_task/0.1', task_id: task.task, version: task.task,
     connector_id: task.provider, authored_model_selector: task.selector, task_kind: 'structured_generate',
     input_contract: input, input_schema_cid: cid(input), output_contract: output, output_schema_cid: cid(output),
-    prompt_template_cid: prompt.self_cid, generation_config: {max_output_tokens: 100,
+    prompt_template_cid: prompt.self_cid, generation_config: {max_output_tokens: maxOutputTokens,
       temperature: task.sampling?.temperature ?? 0, top_p: task.sampling?.topP ?? 1},
     max_items: 2, tool_policy: 'none', retrieval_policy: 'none', streaming: false,
     data_handling: {...handling.body, contract_cid: handling.cid}};
@@ -83,7 +85,7 @@ export function registeredTaskOriginals(task: Task, handling: Handling, template
       active_slots: 1, unsettled_slots: 1}});
   const document = {task: task.task, model: {provider: task.provider, name: task.selector},
     instructions: task.instructions, input: task.input, output: task.output,
-    limits: {max_items: 2, max_output_tokens: 100}};
+    limits: {max_items: 2, max_output_tokens: maxOutputTokens}};
   return {normalized, document, profile, execution: {contract_cid: execution.self_cid,
     contract: canonicalText(execution), prompt: canonicalText(prompt), retry_policy: canonicalText(retry),
     backoff: canonicalText(backoff)}};

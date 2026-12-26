@@ -679,6 +679,7 @@ if (adoptedRegistered && fresh) {
     return {task: document.task, provider: route.providerId, selector: route.selector,
       providerKind: route.name, credential: route.credentialReference, endpoint: registered.routes[0].endpoint,
       apiMode: route.apiMode, ...(route.apiMode === 'responses' ? {sampling: responsesSampling} : {}),
+      maxOutputTokens: document.limits.max_output_tokens,
       adapterCid: registered.adapter.cid, sdk: {packageName: registered.sdk.packageName,
         version: registered.sdk.version, lockCid: registered.lock.cid},
       instructions: document.instructions, input: document.input, output: document.output};
