@@ -54,9 +54,10 @@ test "Native Local explain grammar retains explicit format and separate paramete
 }
 
 ///|
-async test "Native explain refuses Remote before reading an absent input or connection" {
+async test "Remote explain requires an endpoint before reading connection files or input" {
   let parsed = command().parse(argv=[
-    "explain", "--program-file", "absent.sql", "--format", "sql",
+    "--mode", "remote", "--connection-file", "absent-connection.json", "--token-file",
+    "absent-token", "explain", "--program-file", "absent.sql", "--format", "sql",
   ])
   let issue = try {
     ignore(execute(parsed))
@@ -64,7 +65,7 @@ async test "Native explain refuses Remote before reading an absent input or conn
   } catch {
     ClientStop(message) => message
   }
-  assert_eq(issue, "operation requires an explicit Local configuration")
+  assert_eq(issue, "missing or repeated option --endpoint")
 }
 
 ///|

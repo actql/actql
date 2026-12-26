@@ -50,10 +50,11 @@ test "Native Local run refuses omitted original operation identities" {
 }
 
 ///|
-async test "Native run refuses Remote before connection files or input are read" {
+async test "Remote run requires an endpoint before reading connection files or input" {
   let parsed = command().parse(
     argv=[
-      "run", "--program-file", "absent.sql", "--format", "sql", "--submission-ref-file",
+      "--mode", "remote", "--connection-file", "absent-connection.json", "--token-file",
+      "absent-token", "run", "--program-file", "absent.sql", "--format", "sql", "--submission-ref-file",
       "absent.json", "--operation-attempt-id", "original",
     ],
     env=Map([]),
@@ -64,7 +65,7 @@ async test "Native run refuses Remote before connection files or input are read"
   } catch {
     ClientStop(message) => message
   }
-  assert_eq(issue, "operation requires an explicit Local configuration")
+  assert_eq(issue, "missing or repeated option --endpoint")
 }
 
 ///|

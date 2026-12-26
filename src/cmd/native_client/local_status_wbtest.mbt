@@ -97,17 +97,21 @@ test "public status Run position is the same original ID selection and is idempo
 }
 
 ///|
-async test "public status position preserves the Remote refusal before endpoint and file access" {
-  let parsed = command().parse(argv=["status", "original-run"], env=Map([]))
+async test "Remote positional status requires an endpoint before opening connection files" {
+  let parsed = command().parse(
+    argv=[
+      "--mode", "remote", "--connection-file", "absent-connection.json", "--token-file",
+      "absent-token", "status", "original-run",
+    ],
+    env=Map([]),
+  )
   let issue = try {
     ignore(execute(parsed))
     "unexpected success"
   } catch {
     ClientStop(message) => message
   }
-  assert_eq(
-    issue, "Original Local status selection is unavailable in Remote mode",
-  )
+  assert_eq(issue, "missing or repeated option --endpoint")
 }
 
 ///|

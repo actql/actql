@@ -25,10 +25,16 @@ test "public Result selects the original Run ID without file or attempt substitu
 }
 
 ///|
-async test "public Result refuses Remote before connection or input access" {
-  let parsed = command().parse(argv=["result", "original-run"], env=Map([]))
+async test "Remote Result requires an endpoint before opening connection files" {
+  let parsed = command().parse(
+    argv=[
+      "--mode", "remote", "--connection-file", "absent-connection.json", "--token-file",
+      "absent-token", "result", "original-run",
+    ],
+    env=Map([]),
+  )
   let reason = execute(parsed) catch { ClientStop(message) => message }
-  assert_eq(reason, "operation requires an explicit Local configuration")
+  assert_eq(reason, "missing or repeated option --endpoint")
 }
 
 ///|
