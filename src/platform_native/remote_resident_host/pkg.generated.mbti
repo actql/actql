@@ -658,6 +658,7 @@ pub(all) enum ResidentLocalEffectCaptureIssue {
 type ResidentOpenedSourceInput
 pub fn ResidentOpenedSourceInput::close_acquisition(Self) -> Bool
 pub fn ResidentOpenedSourceInput::original_capture(Self, @physical_resources.Ledger) -> Result[(Int32, @execution_query.CapturedInputSource, @physical_resources.Holding), ResidentSourceComputeIssue]
+pub fn ResidentOpenedSourceInput::query_identity_limits(Self) -> ResidentSourceIdentityLimits
 pub fn ResidentOpenedSourceInput::query_publication_evidence(Self, @execution_query.CapturedSourceRelationIdentity, @actql/actql/run_publication.RunEvidenceValue, String, String, String, context? : @host.NativeSourceEvidenceContext) -> Result[@actql/actql/run_publication.RunEvidenceValue, ResidentSourcePublicationObservationIssue]
 pub fn ResidentOpenedSourceInput::query_publication_limits(Self, @run_publication_host.PublicationOutputExportLimits) -> @run_publication_host.PublicationOutputExportLimits
 pub fn ResidentOpenedSourceInput::release_borrowed_capture(Self, @physical_resources.Ledger) -> Bool
@@ -700,7 +701,7 @@ pub(all) enum ResidentOutputIssue {
 }
 
 type ResidentPhysicalSourceInput
-pub fn ResidentPhysicalSourceInput::acquisition(Self, @physical_resources.Ledger, String, () -> Bool) -> ResidentSourceAcquisitionTask
+pub fn ResidentPhysicalSourceInput::acquisition(Self, @physical_resources.Ledger, String, () -> Bool, authorize_start? : (() -> Bool)?) -> ResidentSourceAcquisitionTask
 pub fn ResidentPhysicalSourceInput::matches_query_capacity(Self, @client_local_host.ClientInstalledCaptureCapacity) -> Bool
 pub fn ResidentPhysicalSourceInput::requirement(Self) -> @query_planning.QueryRequirement
 
@@ -965,6 +966,14 @@ pub(all) struct ResidentSourceConfiguration {
   evidence_contract_body : String
   fragment_contract_body : String
   ledger : @physical_resources.LedgerLimits
+}
+
+pub(all) struct ResidentSourceIdentityLimits {
+  max_rows : Int32
+  values : @execution_relation.ValueLimits
+  payload_wire : @execution_relation.RowWireLimits
+  logical_wire : @execution_relation.RowWireLimits
+  schema : @execution_relation.RelationSchemaIdentityLimits
 }
 
 pub(all) struct ResidentSourceInstallationDemand {

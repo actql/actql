@@ -4,6 +4,7 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Capture(@execution_query.CapturedSourceIssue)
   Logical(@host.ClientCapturedSourceLogicalIssue)
   Observation(@rows.RowHostIssue)
+  CatalogObservation(@resident.ResidentSourcePublicationObservationIssue)
   Installed(@local.ClientInstalledManagedRunIssue)
   Ledger(@resources.LedgerIssue)
   Invocation(@local.ClientClosedValuesPreparationIssue)
@@ -146,16 +147,16 @@ fn NativeLocalFileEffectEvidence::grow(
 fn NativeLocalFileEffectEvidence::identify(
   self : Self,
   source : @execution_query.CapturedInputSource,
-  bounds : @rows.RowInputLimits,
+  max_rows : Int32,
+  values : @execution.ValueLimits,
+  payload : @execution.RowWireLimits,
+  logical : @execution.RowWireLimits,
+  schema : @execution.RelationSchemaIdentityLimits,
 ) -> @execution_query.CapturedSourceRelationIdentity raise LocalDirectSourceEvidenceStop {
-  let wire = bounds.wire
   guard @execution_query.captured_source_cell_identity_start_capacity(source)
     is Some(initial) &&
     @execution_query.captured_source_cell_identity_workspace_slots(
-      source,
-      bounds.retention,
-      wire,
-      wire,
+      source, values, payload, logical,
     )
     is Some(slots) else {
     raise LocalDirectSourceEvidenceStop(Coverage)
@@ -164,21 +165,16 @@ fn NativeLocalFileEffectEvidence::identify(
   let scan = direct_source_original(
     @execution_query.start_captured_source_cell_identity(
       source,
-      bounds.max_rows,
-      bounds.retention,
-      wire,
-      wire,
-      {
-        max_fields: wire.max_columns,
-        max_bytes: wire.max_bytes,
-        max_nodes: wire.max_nodes,
-        max_depth: wire.max_depth,
-      },
-      bounds.retention.max_work,
+      max_rows,
+      values,
+      payload,
+      logical,
+      schema,
+      values.max_work,
       slots,
       // The retained dependency has a different ceiling from the acquired rows.
       Int32::min(
-        wire.max_bytes,
+        payload.max_bytes,
         @execution_query.CAPTURED_SOURCE_MAX_DEPENDENCY_BODY_BYTES,
       ),
     ).map_err(issue => Capture(issue)),
@@ -234,14 +230,18 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
   started : String,
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
+  catalog~ : Array[
+    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
+  ] = [],
 ) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   try {
-    let count = captured_inputs.length()
+    let count = captured_inputs.length() + catalog.length()
     let prepared = first.materials.prepared
     guard first._retained_models.is_empty() &&
       count > 0 &&
       count <= 1024 &&
-      count == input_originals.length() &&
+      captured_inputs.length() == input_originals.length() &&
+      (catalog.is_empty() || captured_inputs.is_empty()) &&
       @local.prepared_installed_effect_source_occurrences(
         plan,
         prepared,
@@ -296,7 +296,20 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
           @rows.row_input_acquisition_limits(acquisition)
         QueryEffectInput(_, bounds) => bounds
       }
-      let identity = held.identify(source, bounds)
+      let wire = bounds.wire
+      let identity = held.identify(
+        source,
+        bounds.max_rows,
+        bounds.retention,
+        wire,
+        wire,
+        {
+          max_fields: wire.max_columns,
+          max_bytes: wire.max_bytes,
+          max_nodes: wire.max_nodes,
+          max_depth: wire.max_depth,
+        },
+      )
       let logical = direct_source_original(
         (match original {
           WholeEffectInput(acquisition, _) =>
@@ -349,6 +362,51 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
             )
           }
         }).map_err(issue => Observation(issue)),
+      )
+      held.observations.push(evidence)
+    }
+    for index, (original, requirement) in catalog {
+      guard original.original_capture(held.ledger) is Ok((task, source, _)) &&
+        @host.client_direct_acquisition_occurrence_at(occurrences, index)
+        is Some((_, _, expected)) &&
+        task == expected &&
+        @local.prepared_installed_effect_managed_query_requirement(plan, index)
+        is Ok(planned) &&
+        physical_equal(planned, requirement) &&
+        @planning.query_requirement_source_evidence_facts(requirement)
+        is Some(facts) else {
+        return Err(Coverage)
+      }
+      held.captures.push(source)
+      let limits = original.query_identity_limits()
+      let identity = held.identify(
+        source,
+        limits.max_rows,
+        limits.values,
+        limits.payload_wire,
+        limits.logical_wire,
+        limits.schema,
+      )
+      let logical = direct_source_original(
+        @host.issue_captured_source_input_logical(
+          graph,
+          source,
+          identity,
+          requirement,
+          task~,
+        ).map_err(issue => Logical(issue)),
+      )
+      held.logicals.push(logical)
+      let evidence = direct_source_original(
+        original
+        .query_publication_evidence(
+          identity,
+          logical,
+          scope,
+          facts.source_data_policy_cid,
+          completed,
+        )
+        .map_err(issue => CatalogObservation(issue)),
       )
       held.observations.push(evidence)
     }

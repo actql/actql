@@ -13,6 +13,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   input : InstalledLocalSubmissionInput,
   submitted : InstalledLocalSubmissionReference,
   physical : InstalledLocalSourcePorts,
+  adopted_sources : @installed_host.NativeLocalInstalledSources?,
   preparation : @installed_host.NativeClientSubmittedPreparation,
   prepared : @host.PreparedClientEffectComputation,
   scope : String,
@@ -168,7 +169,25 @@ async fn InstalledLocalSubmission::run_file_effect(
         )
       _ => []
     }
-    let query_contracts = if source_inputs.is_empty() && site_sources.is_empty() {
+    let catalog_readers = if registered_plan is Some(_) &&
+      adopted_sources.bind(source => source.resident()) is Some(_) {
+      Some(
+        self.file.request_source_readers(
+          adopted_sources,
+          journal,
+          None,
+          declarations=sources,
+          cooperative=Some(registration => {
+            @engine.installed_engine_read(physical.engine, registration)
+          }),
+        ),
+      )
+    } else {
+      None
+    }
+    let query_contracts = if source_inputs.is_empty() &&
+      site_sources.is_empty() &&
+      catalog_readers is None {
       None
     } else {
       require_installed_local_submission(
@@ -224,6 +243,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 work => self.effect_work = Some(work),
                 () => self.body = None,
                 model_work=Some(() => self.model.work.get(0)),
+                catalog_readers~,
               )
             }
             (None, Some(files)) =>

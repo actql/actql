@@ -2509,6 +2509,8 @@ fn native_shared_file_effect_observes_and_previews(
     Err(Capture(_)) => fail("original Source identity scan refused")
     Err(Logical(_)) => fail("original Source logical binding refused")
     Err(Observation(_)) => fail("original Source observation refused")
+    Err(CatalogObservation(_)) =>
+      fail("unexpected Catalog observation in File evidence")
     Err(Invocation(PublicationInvocation(RunEvidenceReferenceMismatch(field)))) =>
       fail("original Source invocation reference mismatch: " + field)
     Err(Invocation(_)) => fail("original Source invocation refused")

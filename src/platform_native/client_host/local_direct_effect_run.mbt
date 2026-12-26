@@ -824,6 +824,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       current,
     )
     (started, (ports.clock)())
+  } else if !self.acquisition.catalog_queries.is_empty() {
+    let started = (ports.clock)()
+    self.capture_catalog_sources(
+      run,
+      operation,
+      start,
+      policy,
+      installation.namespace_id,
+      connection,
+      authorize,
+      () => self.read_lifetime.is_live() && (ports.owner_current)(),
+    )
+    (started, (ports.clock)())
   } else {
     self.capture_file_sources_in_original_read(
       journal, run, ports, authorize, progress,
@@ -1339,6 +1352,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
         run,
         bound,
         self.acquisition.captured_inputs,
+        catalog=self.acquisition.catalog_captures,
       ) {
       Ok(value) => value
       Err(issue) => raise NativeLocalDirectFileEffectIssue::Host(issue)
@@ -1347,7 +1361,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::capture_direct_effect_in_original_read
     self.effect_capture = Some(captured)
     // Opening the checked DAG already proved that a zero-input capture is
     // source-free. The selected Effect connector does not affect this proof.
-    let evidence = if self.acquisition.captured_inputs.is_empty() {
+    let evidence = if self.acquisition.captured_inputs.is_empty() &&
+      self.acquisition.catalog_captures.is_empty() {
       guard installation.source_free is Some(values) else {
         raise NativeLocalDirectFileEffectIssue::Evidence(Coverage)
       }

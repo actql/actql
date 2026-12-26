@@ -1144,6 +1144,7 @@ async fn InstalledLocalSubmission::run_computation(
         input,
         submitted,
         physical,
+        adopted_sources,
         preparation,
         effect,
         scope,

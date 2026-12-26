@@ -587,7 +587,7 @@ pub fn prepare_native_local_product_configuration_capture_in_current_read_contex
 
 pub fn prepare_native_local_project_http_configuration(@run_publication_host.ClientProjectConnections, Int32, String, (Int64, Int64) -> Bool, definition? : String?, transform? : ((String) -> String?)?) -> Result[NativeLocalProjectHttpConfiguration, NativeLocalProjectHttpConfigurationIssue]
 
-pub fn prepare_native_local_registered_effect_plan(Array[NativeLocalEffectSiteSource], @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, FixedArray[@client_local_host.ClientInstalledEffectOperationDemand], files? : Array[LocalProjectMockEffectSourceInput], model? : @client_local_host.ClientInstalledEffectModelDemand?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn prepare_native_local_registered_effect_plan(Array[NativeLocalEffectSiteSource], @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, FixedArray[@client_local_host.ClientInstalledEffectOperationDemand], files? : Array[LocalProjectMockEffectSourceInput], catalog? : Array[NativeLocalEffectCatalogQuery], model? : @client_local_host.ClientInstalledEffectModelDemand?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn prepare_native_local_retained_product_opening(String, Int32, @installed_arena_control.InstalledArenaHost, @installed_arena_control.InstalledArenaLocalHostResources, @installed_arena_control.InstalledArenaOriginalRead, @signature.Library, Int64, journal_open~ : (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue], root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue], shared? : Bool) -> NativeLocalRetainedProductOpening
 
@@ -710,6 +710,7 @@ pub(all) suberror NativeLocalFileEffectAcquisitionIssue {
   Advance(@row_source.NativeRelationFileIssue)
   InputUnavailable
   SiteRefused(NativeLocalSourceReadFailure)
+  CatalogRefused(@remote_resident_host.ResidentSourceComputeIssue)
 }
 
 pub(all) suberror NativeLocalFileEffectContentIssue {
@@ -2140,6 +2141,8 @@ pub fn NativeLocalEffectCaptureConstruction::yield_source_import_workspace(Self)
 
 type NativeLocalEffectCaptureFunding
 
+type NativeLocalEffectCatalogQuery
+
 pub(all) enum NativeLocalEffectCheckpointAction {
   Approve
   Reject
@@ -2175,7 +2178,7 @@ pub fn NativeLocalEffectCompilation::drive_file_effect_tasks(Self, @client_local
 pub fn NativeLocalEffectCompilation::is_source_free_create(Self) -> Bool
 pub fn NativeLocalEffectCompilation::issue_file_effect_values_evidence(Self, @client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, String, (NativeLocalFileEffectEvidence) -> Unit) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue]
 pub fn NativeLocalEffectCompilation::matches_model_work_before_store(Self, Array[NativeClientMockModelWork]) -> Bool
-pub fn NativeLocalEffectCompilation::open_file_effect_source_host(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@client_row_source_host.RowCapturedInput]) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG), @client_local_host.ClientInstalledManagedRunIssue]
+pub fn NativeLocalEffectCompilation::open_file_effect_source_host(Self, @client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, Array[@client_row_source_host.RowCapturedInput], catalog? : Array[(@remote_resident_host.ResidentOpenedSourceInput, @query_planning.QueryRequirement)]) -> Result[(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG), @client_local_host.ClientInstalledManagedRunIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_model_demand(Self) -> Result[@client_local_host.ClientInstalledEffectModelDemand, NativeLocalEffectModelDemandIssue]
 pub fn NativeLocalEffectCompilation::prepare_file_plan(Self, Array[LocalProjectMockWriteInstallation], @client_local_host.ClientInstalledSequenceContracts, @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], model? : @client_local_host.ClientInstalledEffectModelDemand?, query_contracts? : (String, String)?, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @client_local_host.ClientInstalledEffectManagedPlan raise NativeLocalFileEffectPlanIssue
 
@@ -2475,6 +2478,7 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
   Capture(@execution_query.CapturedSourceIssue)
   Logical(@run_publication_host.ClientCapturedSourceLogicalIssue)
   Observation(@client_row_source_host.RowHostIssue)
+  CatalogObservation(@remote_resident_host.ResidentSourcePublicationObservationIssue)
   Installed(@client_local_host.ClientInstalledManagedRunIssue)
   Ledger(@physical_resources.LedgerIssue)
   Invocation(@client_local_host.ClientClosedValuesPreparationIssue)
@@ -2626,6 +2630,8 @@ pub(all) enum NativeLocalFileEffectSourceOriginal {
 }
 
 pub struct NativeLocalFileEffectSources {
+  catalog_queries : Array[NativeLocalEffectCatalogQuery]
+  catalog_captures : Array[(@remote_resident_host.ResidentOpenedSourceInput, @query_planning.QueryRequirement)]
   sources : Array[@row_source.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
   returned_source_credentials : Array[@credential_resource.NativeReturnedSourceReadGrant]
@@ -5259,7 +5265,7 @@ pub(all) enum NativeRegisteredEffectPlan {
   Create(NativeRegisteredCreatePlan)
   Mutation(NativeRegisteredMutationPlan)
 }
-pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[NativeLocalEffectSiteSource], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : (() -> NativeClientMockModelWork?)?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
+pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[NativeLocalEffectSiteSource], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : (() -> NativeClientMockModelWork?)?, catalog_readers? : NativeLocalRequestSourceReaders?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 pub fn NativeRegisteredEffectPlan::bind_transport(Self, NativeLocalPackagedRuntime, NativeRegisteredCreateTransport[Unit], NativeLocalHttpSourceCleanup, Int32) -> NativeLocalRegisteredEffectTarget
 
 type NativeRegisteredEffectProfileSelection

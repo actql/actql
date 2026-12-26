@@ -147,7 +147,8 @@ fn[T] LocalCommandBusinessPreparation::report_file_effect_source_capture(
       stop("LocalOriginalSourceAdvanceUnavailable")
     }
     @local_host.NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-    | @local_host.NativeLocalFileEffectAcquisitionIssue::SiteRefused(_) =>
+    | @local_host.NativeLocalFileEffectAcquisitionIssue::SiteRefused(_)
+    | @local_host.NativeLocalFileEffectAcquisitionIssue::CatalogRefused(_) =>
       stop("LocalOriginalSourceCaptureUnavailable")
   }
 }

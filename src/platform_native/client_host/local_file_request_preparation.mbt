@@ -480,6 +480,112 @@ fn NativeLocalCatalogReadPort::select_catalog_query(
 }
 
 ///|
+struct NativeLocalEffectCatalogQuery {
+  source_ref : String
+  input : @local.ClientInstalledEffectSourceInput
+  scratch_bytes : Int64
+  selection : Ref[
+    (
+      @local.ClientInstalledCaptureCapacity,
+      @resident.ResidentPhysicalSourceInput,
+      @resident.ResidentSourceInstallationDemand,
+    )?,
+  ]
+}
+
+///|
+fn NativeLocalRequestSourceReaders::select_effect_catalog_queries(
+  self : Self,
+  prepared : @host.PreparedClientEffectComputation,
+  query_contracts : (String, String)?,
+  contracts : @local.ClientInstalledSequenceContracts,
+) -> Result[
+  Array[NativeLocalEffectCatalogQuery],
+  @local.ClientInstalledManagedRunIssue,
+] {
+  if !self.ports.any(port => port is CatalogRows(_)) {
+    return Ok([])
+  }
+  guard @host.select_client_effect_direct_acquisition_occurrences(
+      prepared,
+      @host.client_standard_effect_computation_limits().effects.max_work,
+    )
+    is Ok(direct) else {
+    return Err(ForeignOriginal)
+  }
+  let selected = []
+  let mut other = false
+  for index in 0..<@host.client_direct_acquisition_occurrence_count(direct) {
+    let (facts, reader) = self.select_query_occurrence(direct, index) catch {
+      FilePreparationStop(Selection) => {
+        other = true
+        continue
+      }
+      FilePreparationStop(_) => return Err(ForeignOriginal)
+    }
+    match reader {
+      SelectedCatalog(port, binding) =>
+        selected.push((index, facts, port, binding))
+      _ => other = true
+    }
+  }
+  if selected.is_empty() {
+    return Ok([])
+  }
+  // Row and Catalog inputs already share the Common Plan. Keep the existing
+  // one-kind custody rule until the same Work can return both physical forms.
+  guard !other &&
+    query_contracts is Some((query, evidence) as bodies) &&
+    @rows.admit_row_acquisition_contracts(query, evidence) is Ok(protocols) else {
+    return Err(Unsupported)
+  }
+  let (_, fragment, _) = @local.installed_sequence_bodies(contracts)
+  let queries = []
+  for (index, facts, port, binding) in selected {
+    let settings = port.original.settings
+    let receive = (settings.source_engine.query_receive)(settings.compute)
+    let selection = Ref(None)
+    let input = @local.prepare_installed_effect_registered_query_source_input({
+      rows: { source_ref: facts.source_ref, max_rows: receive.max_rows(), },
+      capture: requirement => {
+        if selection.val is Some((capacity, _, _)) {
+          if @local.installed_selected_query_matches(capacity, requirement) {
+            Some(capacity)
+          } else {
+            None
+          }
+        } else {
+          let original = port.select_catalog_query(
+            binding,
+            index,
+            requirement,
+            protocols,
+            bodies,
+            fragment,
+            Some(receive),
+          ) catch {
+            FilePreparationStop(_) => return None
+          }
+          selection.val = Some(original)
+          Some(original.0)
+        }
+      },
+    })
+    match input {
+      Ok(input) =>
+        queries.push({
+          source_ref: facts.source_ref,
+          input,
+          scratch_bytes: binding.memory_bytes,
+          selection,
+        })
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(queries)
+}
+
+///|
 fn collect_native_query_capture_inputs(
   prepared : @host.PreparedClientProgram,
   readers : NativeLocalRequestSourceReaders,

@@ -413,6 +413,7 @@ fn command_preparation_cleanup_cause(
             SourceEvidence(_) => "SourceIdentityEvidence"
             _ => "SourceIdentityObservation"
           }
+        CatalogObservation(_) => "SourceIdentityCatalogObservation"
         Read(issue) =>
           match issue {
             ForeignRun => "ReadForeignRun"

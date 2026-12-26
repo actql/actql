@@ -927,8 +927,16 @@ pub fn ResidentPhysicalSourceInput::acquisition(
   ledger : @resources.Ledger,
   nonce : String,
   current : () -> Bool,
+  authorize_start~ : (() -> Bool)? = None,
 ) -> ResidentSourceAcquisitionTask {
-  { input: self, ledger, nonce, may_open: current, current, transport: None, }
+  {
+    input: self,
+    ledger,
+    nonce,
+    may_open: authorize_start.unwrap_or(current),
+    current,
+    transport: None,
+  }
 }
 
 ///|

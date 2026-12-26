@@ -123,7 +123,20 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
     first.matches_model_work_before_store(business.model_work) else {
     stop("LocalOriginalEffectPlanUnavailable")
   }
-  let query_contracts = if first._retained_sources.is_empty() {
+  let catalog_readers = if self.configuration.sources.resident() is Some(_) {
+    Some(
+      business.file.request_source_readers(
+        Some(self.configuration.sources),
+        self.capture,
+        self.site,
+        declarations=self.file_source,
+      ),
+    )
+  } else {
+    None
+  }
+  let query_contracts = if first._retained_sources.is_empty() &&
+    catalog_readers is None {
     None
   } else {
     match runtime.query_contract_assets() {
@@ -148,6 +161,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         work => business.effect_model = Some(work),
         () => business.request_body = None,
         model_work=Some(() => business.model_work.get(0)),
+        catalog_readers~,
       ) {
       Ok((_, run)) => business.request_run = Some(run)
       Err(Plan(issue)) => {

@@ -99,10 +99,18 @@ pub fn ResidentSourceCompute::source_publication_observations(
 ///|
 // The acquisition can retain fields and rows outside any projected Result.
 // Use the original acquisition allowances for its evidence scan.
-fn resident_source_publication_limits(
+pub(all) struct ResidentSourceIdentityLimits {
+  max_rows : Int32
+  values : @execution.ValueLimits
+  payload_wire : @execution.RowWireLimits
+  logical_wire : @execution.RowWireLimits
+  schema : @execution.RelationSchemaIdentityLimits
+}
+
+///|
+fn resident_source_identity_limits(
   original : ResidentAcquiredSourceCapture,
-  result : @host.PublicationOutputExportLimits,
-) -> @host.PublicationOutputExportLimits {
+) -> ResidentSourceIdentityLimits {
   let (values, measurement, row_bytes, records) = match
     @duckdb_host.configured_capture_owner(original.setup) {
     Native(setup) => {
@@ -131,7 +139,6 @@ fn resident_source_publication_limits(
     max_bytes: Int32::min(measurement.max_bytes, row_bytes),
   }
   {
-    ..result,
     max_rows: @planning.query_requirement_guards(original.requirement).max_rows,
     values,
     payload_wire: payload,
@@ -148,6 +155,29 @@ fn resident_source_publication_limits(
       max_depth: records.max_depth,
     },
   }
+}
+
+///|
+fn resident_source_publication_limits(
+  original : ResidentAcquiredSourceCapture,
+  result : @host.PublicationOutputExportLimits,
+) -> @host.PublicationOutputExportLimits {
+  let limits = resident_source_identity_limits(original)
+  {
+    ..result,
+    max_rows: limits.max_rows,
+    values: limits.values,
+    payload_wire: limits.payload_wire,
+    logical_wire: limits.logical_wire,
+    schema: limits.schema,
+  }
+}
+
+///|
+pub fn ResidentOpenedSourceInput::query_identity_limits(
+  self : Self,
+) -> ResidentSourceIdentityLimits {
+  resident_source_identity_limits(self.evidence)
 }
 
 ///|
