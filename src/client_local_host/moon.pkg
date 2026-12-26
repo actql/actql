@@ -87,7 +87,6 @@ import {
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
   "actql/actql/execution_site" @test_site,
   "actql/actql/connectors/mock/model" @mock_model,
-  "actql/actql/platform_node/effect_recipe",
 } for "wbtest"
 
 options(

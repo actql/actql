@@ -123,7 +123,7 @@ test "Request published Subgraph support gap retains original typed cause and pu
 }
 
 ///|
-test "Request published malformed Subgraph stays protected and authority remains separate" {
+test "Request publishes invalid Subgraph input and keeps foreign or retired authority private" {
   let loader = request_diagnostic_test_loader(request_diagnostic_test_url())
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
@@ -171,7 +171,7 @@ test "Request published malformed Subgraph stays protected and authority remains
     let code = client_program_request_preparation_issue_code(result)
     @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(cause, "other_original_pipeline_refusal")
-    assert_eq(code, Some("source_rejected"))
+    assert_eq(code, Some("source_invalid_input"))
   }
   let (parent, receipt) = request_diagnostic_test_parent()
   let captured = request_subgraph_original_fixture_captured(

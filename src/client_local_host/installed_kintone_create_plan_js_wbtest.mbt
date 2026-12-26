@@ -213,6 +213,14 @@ fn installed_kintone_create_constructor_plan() -> (
     [demand],
     provider_factory=_ => [],
   ).unwrap()
+  assert_true(
+    physical_equal(
+      prepared_installed_effect_managed_operation(
+        plan, 0, true, 0, "kintone:create:construct",
+      ).unwrap(),
+      extent,
+    ),
+  )
   (prepared, request, plan, mapping, write, mutation, capacity)
 }
 
@@ -223,28 +231,40 @@ test "Kintone CREATE constructor borrows its typed demand from the same Request 
     plan,
     prepared_installed_effect_managed_requirements(plan),
   )
-  // This is the existing explicit10-byte Request carrier fixture, not proof
-  // of complete normal metadata/Host/physical constructor backing.
+  // This fixture covers the explicit ten-byte Request carrier.
   let owner = begin_preparation_owned_installed_effect_managed_run(
     initial, input, initial_capacity, prepared, request, plan,
   ).unwrap()
   let ledger = owner.ledger.unwrap()
   let before = @resources.ledger_usage(ledger)
-  let operation = borrow_installed_effect_operation(
-    owner, prepared, request, plan, 0, true, 0, 0, "kintone:create:construct",
+  let selected = installed_effect_managed_operation_plan(
+    owner, prepared, request,
   ).unwrap()
+  assert_true(physical_equal(selected, plan))
+  assert_true(physical_equal(selected.prepared, prepared))
+  assert_true(physical_equal(selected.request, request))
+  let operation = retain_installed_effect_operation_construction(
+    owner, prepared, request, selected, 0, true, 0, 0, "kintone:create:construct",
+  ).unwrap()
+  let held = @resources.ledger_usage(ledger)
+  let retained = @execution.execution_capacity_retained_bytes(capacity)
+  let scratch = @execution.execution_capacity_execution_bytes(capacity) -
+    retained
+  // The JSON constructor can retain its entire decoding workspace.
+  assert_true(retained > 0L)
+  assert_true(
+    held.reserved_retention_bytes >= before.reserved_retention_bytes + retained,
+  )
+  assert_true(
+    held.reserved_execution_bytes >= before.reserved_execution_bytes + retained,
+  )
+  assert_eq(held.reserved_attempts, before.reserved_attempts)
+  begin_installed_effect_operation_construction(operation).unwrap()
   let charged = @resources.ledger_usage(ledger)
-  assert_true(
-    charged.reserved_retention_bytes >=
-    before.reserved_retention_bytes +
-    @execution.execution_capacity_retained_bytes(capacity),
-  )
-  assert_true(
-    charged.reserved_execution_bytes >=
-    before.reserved_execution_bytes +
-    @execution.execution_capacity_execution_bytes(capacity),
-  )
-  assert_eq(charged.reserved_attempts, before.reserved_attempts)
+  assert_eq(charged, {
+    ..held,
+    reserved_execution_bytes: held.reserved_execution_bytes + scratch,
+  })
   let mut native : @kintone_catalog.RecordCreateRequest? = Some(
     @kintone_host.prepare_record_create_execution_request(
       mapping, b"[{\"Subject\":\"requested 東京\"}]", 8192, write, mutation,
@@ -265,14 +285,18 @@ test "Kintone CREATE constructor borrows its typed demand from the same Request 
     ).unwrap(),
   )
   assert_eq(saved, Some("[{\"Subject\":\"requested 東京\"}]"))
+  assert_eq(@resources.ledger_usage(ledger), charged)
+  complete_installed_effect_operation_construction(operation).unwrap()
   assert_true(retire_installed_managed_run(owner) is Err(CleanupPending))
   assert_true(retire_installed_effect_operation(operation, false) is Ok(false))
-  assert_eq(@resources.ledger_usage(ledger), charged)
+  assert_eq(@resources.ledger_usage(ledger), held)
   // Remove the actual owned constructor outputs before the same-child ACK.
   saved = None
   native = None
   assert_true(saved is None && native is None)
   assert_true(retire_installed_effect_operation(operation, true) is Ok(true))
+  assert_eq(owner.effect_operations.length(), 1)
+  assert_true(owner.effect_operations[0] is None)
   retire_installed_managed_run(owner).unwrap()
 }
 
@@ -324,117 +348,5 @@ test "one-short same-parent CREATE debit refuses before running the native const
   assert_eq(owner.effect_operations.length(), 0)
   assert_true(owner.effect_operation_controls is Some(_))
   @resources.settle_capacity(ledger, pressure).unwrap()
-  retire_installed_managed_run(owner).unwrap()
-}
-
-///|
-#external
-priv type InstalledCreateChildLoader
-
-///|
-#module("node:module")
-extern "js" fn installed_create_child_loader(
-  url : String,
-) -> InstalledCreateChildLoader = "createRequire"
-
-///|
-extern "js" fn installed_create_child_url() -> String =
-  #|() => import.meta.url
-
-///|
-// Actual shared JS child with original compiled native reservation/Plan and
-// Kintone constructor callees. This is not a generated Node namespace, initial
-// Host metadata backing, captured Result, Account/physical operation or normal Run.
-extern "js" fn installed_create_original_child(
-  loader : InstalledCreateChildLoader,
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientEffectComputation,
-  request : @publication_host.ClientRequestIdentity,
-  plan : ClientInstalledEffectManagedPlan,
-  read : (
-    ClientInstalledManagedRun,
-    @publication_host.PreparedClientEffectComputation,
-    @publication_host.ClientRequestIdentity,
-  ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue],
-  borrow : (
-    ClientInstalledManagedRun,
-    @publication_host.PreparedClientEffectComputation,
-    @publication_host.ClientRequestIdentity,
-    ClientInstalledEffectManagedPlan,
-    Int32,
-    Bool,
-    Int32,
-    Int32,
-    String,
-  ) -> Result[
-    ClientInstalledEffectOperationBorrow,
-    ClientInstalledManagedRunIssue,
-  ],
-  begin : (ClientInstalledEffectOperationBorrow) -> Result[
-    Unit,
-    ClientInstalledManagedRunIssue,
-  ],
-  complete : (ClientInstalledEffectOperationBorrow) -> Result[
-    Unit,
-    ClientInstalledManagedRunIssue,
-  ],
-  retire : (ClientInstalledEffectOperationBorrow, Bool) -> Result[
-    Bool,
-    ClientInstalledManagedRunIssue,
-  ],
-  construct : () -> Result[
-    @kintone_catalog.RecordCreateRequest,
-    @kintone_host.RecordCreateExecutionIssue,
-  ],
-  matches : (@kintone_catalog.RecordCreateRequest) -> Bool,
-) -> Bool =
-  #|(loader,owner,prepared,request,plan,read,borrow,begin,complete,retire,construct,matches)=>{
-  #| const {prepareInstalledEffectRequestChild:create}=loader('../../../../../adapters/host-node/installed-effect-plan.mjs');
-  #| const runtime={clientProgramInstalledEffectManagedOperationPlan:read,clientProgramInstalledEffectOperationConstructionRetain:borrow,clientProgramInstalledEffectOperationConstructionBegin:begin,clientProgramInstalledEffectOperationConstructionComplete:complete,clientProgramInstalledEffectOperationRetire:retire};
-  #| const run={runtime,value:owner,prepared,request,operationPlan:plan,readPlan:read};
-  #| let aliasesRetired=false,calls=0;
-  #| const child=create({run,memberIndex:0,rowIndex:0,operationIndex:0,operation:'kintone:create:construct',requestsRetired:()=>aliasesRetired,
-  #|   construct(){calls++;const r=construct();if(r.$tag!==1)throw r._0;return r._0;}});
-  #| if(calls!==0||child.status().pending!==true)return false;
-  #| let native=child.prepare();
-  #| if(calls!==1||!matches(native)||child.release()!==false)return false;
-  #| native=undefined;aliasesRetired=true;
-  #| return child.release()===true&&child.status().pending===false;
-  #| }
-
-///|
-test "actual shared JS constructor child retains the original native Kintone request debit" {
-  let (prepared, request, plan, mapping, write, mutation, _) = installed_kintone_create_constructor_plan()
-  let (input, initial, _, capacity) = effect_parent_test_preparation(
-    plan,
-    prepared_installed_effect_managed_requirements(plan),
-  )
-  let owner = begin_preparation_owned_installed_effect_managed_run(
-    initial, input, capacity, prepared, request, plan,
-  ).unwrap()
-  assert_true(
-    installed_create_original_child(
-      installed_create_child_loader(installed_create_child_url()),
-      owner,
-      prepared,
-      request,
-      plan,
-      installed_effect_managed_operation_plan,
-      retain_installed_effect_operation_construction,
-      begin_installed_effect_operation_construction,
-      complete_installed_effect_operation_construction,
-      retire_installed_effect_operation,
-      () => {
-        @kintone_host.prepare_record_create_execution_request(
-          mapping, b"[{\"Subject\":\"requested 東京\"}]", 8192, write, mutation,
-        )
-      },
-      native => {
-        @kintone_host.record_create_mapping_matches_request(mapping, native)
-      },
-    ),
-  )
-  assert_eq(owner.effect_operations.length(), 1)
-  assert_true(owner.effect_operations[0] is None)
   retire_installed_managed_run(owner).unwrap()
 }

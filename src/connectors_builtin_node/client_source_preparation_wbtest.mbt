@@ -192,7 +192,7 @@ test "checked Subgraph support gap retains its original implementation-limit cat
 }
 
 ///|
-test "checked malformed Subgraph and protected bindings do not become support gaps" {
+test "checked malformed Subgraph is invalid input while protected bindings stay rejected" {
   let context = @source_frontend.bind_query_context([], "visible-environment").unwrap()
   for
     call in [
@@ -213,7 +213,7 @@ test "checked malformed Subgraph and protected bindings do not become support ga
     )
     assert_eq(
       client_source_preparation_issue_code(Frontend(issue)),
-      "source_rejected",
+      "source_invalid_input",
     )
   }
   assert_eq(
