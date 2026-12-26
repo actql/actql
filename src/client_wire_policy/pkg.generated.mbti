@@ -22,6 +22,12 @@ pub fn valid_wait_revision(Double) -> Bool
 pub(all) struct HostObservationProfile {
   limits : FixedArray[ObservationLimit[Int32]]
   requiredAttributes : FixedArray[String]
+  version : String
+  validCid : (String) -> Bool
+  validRunId : (String) -> Bool
+  diagnostic : (ObservationSettings, String, String?) -> FixedArray[ObservationEvent]
+  admitRecord : (ObservationSettings, String, String, FixedArray[String]?, Bool) -> String
+  project : (ObservationSettings, ObservationFacts) -> FixedArray[ObservationAttribute]
   availableMeasurements : FixedArray[String]
   maxOperations : Int32
   maxCorrelations : Int32
@@ -30,9 +36,54 @@ pub(all) struct HostObservationProfile {
   select : (ObservationInput?) -> Result[ObservationSettings, String]
 }
 
+pub(all) enum ObservationAttribute {
+  Text(String, String)
+  Numeric(String, Double)
+  Flag(String, Bool)
+  Borrowed(String)
+}
+
+pub(all) struct ObservationEvent {
+  primaryOnly : Bool
+  name : String
+  operation : String
+  event : String
+}
+
 pub(all) struct ObservationEvents {
   keys : FixedArray[String]
   level : String?
+}
+
+pub(all) struct ObservationFacts {
+  diagnostic : ObservationEvent?
+  operation : String
+  event : String
+  outcome : String?
+  checkVerdict : String?
+  task : Double?
+  attempt : Double?
+  slot : Double?
+  revision : Double?
+  cleanupPending : Bool?
+  physicalStop : String?
+  primaryDiagnostic : ObservationFailure?
+  definition : String?
+  runId : String?
+  attemptCid : String?
+  ingress : Bool
+  httpMethod : String?
+  statusCode : Double?
+  borrowed : FixedArray[String]
+}
+
+pub(all) struct ObservationFailure {
+  code : String
+  phase : String
+  kind : String
+  task : Double?
+  unit : Double?
+  step : Double?
 }
 
 pub(all) struct ObservationInput {

@@ -18,7 +18,7 @@ type ConnectionConfig = Readonly<{
   scope: string; revision: string; selected: Readonly<ObservationLimits>;
   allowed: ReadonlySet<ObservationOperation>; correlation: boolean;
   correlations: ReadonlySet<ObservationCorrelation>; measurements: ReadonlySet<ObservationMeasurement>;
-  attributeExclusions: ReadonlySet<string>; eventLevel: 'lifecycle' | 'diagnostic';
+  settings: Parameters<typeof profile.project>[0];
 }> & {status?: HostObservationConnection['status']};
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
@@ -64,18 +64,20 @@ type JournalPort = Readonly<{
 }>;
 type ManagedResourceReader = () => SynchronousRuntimeData;
 
-export const observationVersion = 'actql-observation/0.1';
 const profile = hostObservationProfile(ledgerResourceObservationAttributes);
+export const observationVersion = profile.version;
 function observationLimitSnapshot(entries: typeof profile.limits) {
   return Object.freeze(Object.fromEntries(entries.map(({name, value}) => [name, value]))) as Readonly<ObservationLimits>;
 }
 export const observationLimits = observationLimitSnapshot(profile.limits);
 const connections = new WeakMap<ObservationConnection, ConnectionConfig>();
 const contexts = new AsyncLocalStorage<ObservationFrame | undefined>();
-const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value);
-const outcomes = new Set(['running', 'resuming', 'succeeded', 'failed', 'cancelled',
-  'waiting_checkpoint', 'needs_reconciliation', 'unknown', 'pending',
-  'confirmed', 'accepted', 'already_terminal', 'committed', 'rejected']);
+const cid = (value: unknown): value is string => typeof value === 'string' && profile.validCid(value);
+// The wire represents Double? by a tagged option and Bool? by false, true or -1.
+const absentNumber = Object.freeze({$tag: 0} as const);
+function wireNumber(value: unknown) {
+  return typeof value === 'number' ? {$tag: 1 as const, _0: value} : absentNumber;
+}
 const logicalBoundaryMarker = Symbol('installed logical observation shape');
 const managedResourceSnapshots = new WeakSet<object>();
 const selectedRowSnapshots = new WeakMap<object, string | undefined>();
@@ -96,33 +98,6 @@ function managedRunResources(wire: unknown) {
   managedResourceSnapshots.add(snapshot);
   return snapshot;
 }
-
-const events = Object.freeze({
-  dispatch_reserved: ['run', 'dispatch_reserved'],
-  acquisition_started: ['source', 'attempt_started'],
-  acquisition_completed: ['source', 'attempt_completed'],
-  acquisition_cleanup_started: ['cleanup', 'cleanup_started'],
-  acquisition_cleanup_completed: ['cleanup', 'cleanup_completed'],
-  computed: ['publication', 'result_committed'],
-  dispatch_failed: ['run', 'dispatch_failed'],
-  infer_waiting_checkpoint: ['approval', 'waiting_checkpoint'],
-  infer_needs_reconciliation: ['infer', 'needs_reconciliation'],
-  resume_claimed: ['recovery', 'resume_claimed'],
-  recovery_failed: ['recovery', 'recovery_failed'],
-  resume_failed: ['recovery', 'resume_failed'],
-  model_resume_failed: ['recovery', 'model_resume_failed'],
-  model_call_entered: ['infer', 'attempt_started'],
-  model_call_observed: ['infer', 'attempt_observed'],
-  model_call_replayed: ['recovery', 'attempt_replayed'],
-  checkpoint_resolved: ['approval', 'checkpoint_resolved'],
-  effect_application_observed: ['effect', 'application_observed'],
-  effect_write_observed: ['effect', 'write_observed'],
-});
-const recordEvents = new Set(['segment_started', 'segment_ended', 'check_completed',
-  'owner_observed', 'cancellation_requested', 'definition_admitted', 'physical_start_reserved', 'task_started', 'task_completed',
-  'transport_completed', 'acquisition_interval', 'resources_observed', 'selected_rows_observed',
-  'logical_boundary_observed', 'logical_boundary_unavailable',
-  ...Object.values(events).map(value => value[1])]);
 
 export function validObservationContext(value: unknown): value is ObservationContext {
   return value !== null && typeof value === 'object' &&
@@ -225,7 +200,7 @@ export function createHostObservationConnection(options: Partial<ConnectionOptio
   const config: ConnectionConfig = {deliver, currentContext, scope, revision: boundRevision, selected,
     allowed, correlation: settings.externalTrace,
     correlations: new Set(selectedCorrelation), measurements: new Set(selectedMeasurements),
-    attributeExclusions: new Set(attributeExclusions), eventLevel};
+    settings};
   const token = Object.freeze({status: () => config.status?.(),
     configuration: () => Object.freeze({scope, revision: boundRevision,
       limits: selected, operations: Object.freeze([...allowed]),
@@ -263,7 +238,7 @@ export function installHostObservation(connection: ObservationConnection | undef
   const queue: QueuedObservation[] = [], pending = new Set<PendingReturn>(), activeContexts = new Set<ObservationFrame>();
   const contextOwner = {};
   const runIdentityLimit = Symbol('RunIdentityLimit');
-  const observeRows = config.eventLevel === 'diagnostic' && config.allowed.has('run') &&
+  const observeRows = config.settings.eventLevel === 'diagnostic' && config.allowed.has('run') &&
     config.measurements.has('rows');
   let queuedBytes = 0, closed = false, pumping = false, sequence = 0, activeSegments = 0;
   let activeCallbacks = 0, callbackState: Readonly<{active: boolean}> = Object.freeze({active: false});
@@ -354,66 +329,34 @@ export function installHostObservation(connection: ObservationConnection | undef
     if ((original?.runIdentities?.size ?? 0) >=
         Math.min(config.selected.requestRecords, config.selected.segmentRecords)) throw runIdentityLimit;
     const id = runId?.(ref);
-    if (typeof id !== 'string' || id.length > 128) return undefined;
+    if (typeof id !== 'string' || !profile.validRunId(id)) return undefined;
     // Only an actual positive result from this installation's resolver is
     // retained, under the complete immutable Run tuple and this operation.
     // Missing/error observations and authority/current facts are not cached.
     if (original) (original.runIdentities ??= new Map()).set(key, id);
     return id;
   };
-  const emit = (operation: ObservationOperation, event: string, facts: ObservationFacts = {}, options: EmitOptions = {}) => {
+  const emit = (operation: ObservationOperation, event: string, facts: ObservationFacts = {}, options: EmitOptions = {},
+    diagnostic?: ReturnType<typeof profile.diagnostic>[number]) => {
     try {
-      if (closed || !config.allowed.has(operation)) return;
-      if (!recordEvents.has(event)) { drop('limited'); return; }
-      const logical = event === 'logical_boundary_observed' || event === 'logical_boundary_unavailable';
-      if (logical && (operation !== 'compute' || !config.correlations.has('task') ||
-          options.logicalBoundaryMarker !== logicalBoundaryMarker)) { drop('limited'); return; }
-      if (logical && Object.keys(options.logicalAttributes!).some(key => config.attributeExclusions.has(key))) {
-        drop('requiredAttributeExcluded'); return;
-      }
-      if (event === 'selected_rows_observed' && !selectedRowSnapshots.has(options.selectedRows as object)) {
-        drop('rowsUnavailable'); return;
-      }
-      if (profile.requiredAttributes.some(key => config.attributeExclusions.has(key))) {
-        drop('requiredAttributeExcluded'); return;
-      }
+      if (closed) return;
+      const logical = options.logicalBoundaryMarker === logicalBoundaryMarker ? options.logicalAttributes : undefined;
+      const rows = selectedRowSnapshots.has(options.selectedRows as object);
+      const admission = profile.admitRecord(config.settings, operation, event,
+        logical === undefined ? undefined : Object.keys(logical), rows);
+      if (admission === 'skip') return;
+      if (admission !== 'emit') {drop(admission); return;}
       const current = contexts.getStore();
       const context = options.preRun === undefined && current?.owner === contextOwner ? current : undefined;
       if (context && context.records >= Math.min(config.selected.requestRecords,
         config.selected.segmentRecords)) {context.records++; drop('limited'); return;}
       const ref = event === 'selected_rows_observed' ? facts.ref : facts.ref ?? context?.ref;
       if (context && cid(facts.ref?.runDefinitionCid)) context.ref = facts.ref;
-      const attributes: Attributes = { 'actql.operation': operation,
-        'actql.event': event, 'actql.observation.version': observationVersion };
-      if (outcomes.has(facts.outcome!)) attributes['actql.outcome'] = facts.outcome!;
-      if (['verified', 'invalid', 'undetermined'].includes(facts.checkVerdict!)) {
-        attributes['actql.check.verdict'] = facts.checkVerdict!;
-      }
-      if (config.correlations.has('task') && Number.isSafeInteger(facts.task) && facts.task! >= 0) {
-        attributes['actql.task.ordinal'] = facts.task!;
-      }
-      if (event === 'dispatch_failed' && config.eventLevel === 'diagnostic' &&
-          facts.primaryDiagnostic !== undefined) {
-        const failure = facts.primaryDiagnostic;
-        attributes['error.type'] = failure.code;
-        attributes['actql.failure.phase'] = failure.phase;
-        attributes['actql.failure.kind'] = failure.kind;
-        if (config.correlations.has('task')) {
-          if (Number.isSafeInteger(failure.task) && failure.task! >= 0) attributes['actql.task.ordinal'] = failure.task!;
-          if (Number.isSafeInteger(failure.unit) && failure.unit! >= 0) attributes['actql.unit.ordinal'] = failure.unit!;
-          if (Number.isSafeInteger(failure.step) && failure.step! >= 0) attributes['actql.step.ordinal'] = failure.step!;
-        }
-      }
-      if (config.correlations.has('attempt')) {
-        if (Number.isSafeInteger(facts.attempt) && facts.attempt! >= 0) attributes['actql.attempt.ordinal'] = facts.attempt!;
-        if (Number.isSafeInteger(facts.slot) && facts.slot! >= 0) attributes['actql.model.slot.ordinal'] = facts.slot!;
-      }
-      if (Number.isSafeInteger(facts.revision) && facts.revision! >= 0) attributes['actql.owner.revision'] = facts.revision!;
-      if (typeof facts.cleanupPending === 'boolean') attributes['actql.cleanup.pending'] = facts.cleanupPending;
-      if (outcomes.has(facts.physicalStop!)) attributes['actql.physical_stop'] = facts.physicalStop!;
-      if (managedResourceSnapshots.has(options.resources as object)) Object.assign(attributes, options.resources);
-      if (selectedRowSnapshots.has(options.selectedRows as object)) Object.assign(attributes, options.selectedRows);
-      if (logical) Object.assign(attributes, options.logicalAttributes);
+      const attributes: Attributes = {};
+      const borrowed: Attributes = {};
+      if (managedResourceSnapshots.has(options.resources as object)) Object.assign(borrowed, options.resources);
+      if (rows) Object.assign(borrowed, options.selectedRows);
+      if (logical) Object.assign(borrowed, logical);
       const parent = options.preRun?.parent ?? context?.trace;
       const record: Omit<ObservationRecord, 'link'> & {link?: ObservationContext} = {version: observationVersion, operation, event,
         sequence: sequence++, observedAt: Date.now(),
@@ -423,29 +366,30 @@ export function installHostObservation(connection: ObservationConnection | undef
           ? {} : {durationMs: options.durationMs}),
         ...(!config.correlation || parent === undefined ? {} : {parent}),
       };
+      let id: string | undefined;
       if (config.correlations.has('run') && cid(ref?.runDefinitionCid)) {
-        attributes['actql.run.definition_cid'] = ref!.runDefinitionCid;
-        const id = event === 'selected_rows_observed'
+        id = event === 'selected_rows_observed'
           ? selectedRowSnapshots.get(options.selectedRows as object)
           // Only the fixed logical supplier (guarded above by its private
           // marker) carries this already accepted Run's original identity.
           : logical && Object.hasOwn(facts, 'runId') ? facts.runId : resolveRunIdentity(context, ref);
-        if (typeof id === 'string' && id.length <= 128) attributes['actql.run.id'] = id;
       }
-      if (config.correlations.has('attempt') && cid(facts.attemptCid)) attributes['actql.model.attempt_cid'] = facts.attemptCid;
-      if (options.ingress === true && context?.http !== undefined) {
-        const method = context.http.method;
-        if (['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'].includes(method!)) {
-          attributes['http.request.method'] = method!;
-        } else attributes['http.request.method'] = '_OTHER';
-        attributes['http.route'] = '/actql/client/0.1/{operation}';
-        const code = context.http.response?.statusCode;
-        if (event === 'segment_ended' && Number.isInteger(code) && code! >= 100 && code! <= 599) {
-          attributes['http.response.status_code'] = code!;
-          if (code! >= 500) attributes['error.type'] = String(code);
-        }
-      }
-      for (const key of config.attributeExclusions) delete attributes[key];
+      const http = options.ingress === true ? context?.http : undefined;
+      const failure = facts.primaryDiagnostic;
+      const projected = profile.project(config.settings, {
+        diagnostic, operation, event, outcome: facts.outcome, checkVerdict: facts.checkVerdict,
+        task: wireNumber(facts.task), attempt: wireNumber(facts.attempt), slot: wireNumber(facts.slot),
+        revision: wireNumber(facts.revision), physicalStop: facts.physicalStop,
+        cleanupPending: typeof facts.cleanupPending === 'boolean' ? facts.cleanupPending : -1,
+        primaryDiagnostic: failure === undefined ? undefined : {
+          code: failure.code, phase: failure.phase, kind: failure.kind,
+          task: wireNumber(failure.task), unit: wireNumber(failure.unit), step: wireNumber(failure.step)},
+        definition: ref?.runDefinitionCid, runId: typeof id === 'string' ? id : undefined,
+        attemptCid: typeof facts.attemptCid === 'string' ? facts.attemptCid : undefined,
+        ingress: http !== undefined, httpMethod: http?.method, statusCode: wireNumber(http?.response?.statusCode),
+        borrowed: Object.keys(borrowed),
+      });
+      for (const field of projected) attributes[field._0] = field.$tag === 3 ? borrowed[field._0] : field._1;
       // Reserve space for both restored correlation contexts before reading
       // optional journal metadata. Neither contains arbitrary attribute data.
       const bytes = Buffer.byteLength(JSON.stringify(record)) + 384;
@@ -703,18 +647,9 @@ export function installHostObservation(connection: ObservationConnection | undef
       drop('rowsUnavailable');
     },
     diagnostic(name: string, detail?: ObservationFacts) {
-      const mapping = events[name as keyof typeof events];
-      // The same typed pre-Model or Model failure is selectable through the existing
-      // infer signal, without subscribing a work collector to Run lifecycle.
-      if (name === 'dispatch_failed' && config.eventLevel === 'diagnostic' && config.allowed.has('infer') &&
-          ['original_model_acquired_effect_evidence', 'original_effect_source_unit_result_export', 'original_effect_source_unit_artifact', 'original_infer_component']
-            .includes(detail?.primaryDiagnostic?.phase!)) {
-        emit('infer', 'dispatch_failed', {ref: detail!.ref, primaryDiagnostic: detail!.primaryDiagnostic});
+      for (const route of profile.diagnostic(config.settings, name, detail?.primaryDiagnostic?.phase)) {
+        emit(route.operation as ObservationOperation, route.event, detail, undefined, route);
       }
-      if (mapping) emit(mapping[0] as ObservationOperation, mapping[1], {ref: detail?.ref,
-        task: detail?.task, attempt: detail?.attempt, slot: detail?.slot,
-        attemptCid: detail?.attemptCid, outcome: detail?.outcome,
-        ...(name === 'dispatch_failed' ? {primaryDiagnostic: detail?.primaryDiagnostic} : {})});
     },
     status: () => Object.freeze({...counts, queued: queue.length,
       queuedBytes, active: pending.size, activeSegments, closed,

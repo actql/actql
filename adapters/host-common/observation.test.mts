@@ -196,6 +196,38 @@ test('dispatch failure observation forwards typed primary DATA and original occu
   assert.deepEqual(observer.status().loss, {});
 });
 
+test('Check, owner and Model diagnostics preserve ordered public attributes and independent ordinals', async () => {
+  const records: ObservationRecord[] = [];
+  const observer = installHostObservation(createHostObservationConnection({
+    include: ['check', 'run', 'infer'], events: {level: 'diagnostic'},
+    deliver: (record => records.push(record)) as CaptureRecord,
+  }), {journal: {observationStorage: () => ({
+    consume: () => ({accepted: true}),
+  } as ConsumeOnlyStorage as ObservationStorage)}, runId: () => 'original-run'})!;
+  const attemptCid = 'sha256:' + 'd'.repeat(64);
+  observer.checkCompleted('verified', 'succeeded', 4, undefined);
+  observer.emit('run', 'owner_observed', {ref, outcome: 'running', physicalStop: 'confirmed',
+    cleanupPending: false, revision: Number.MAX_SAFE_INTEGER, task: -1, slot: 1.5, attempt: Number.MAX_SAFE_INTEGER + 1});
+  const primaryDiagnostic = {code: 'MoonBitHostFailure', phase: 'original_infer_component', kind: 'unknown', unit: 0};
+  observer.diagnostic('dispatch_failed', {ref, primaryDiagnostic, outcome: 'failed', task: 4, slot: 0, attempt: 2,
+    attemptCid, body: 'private', revision: 1} as DiagnosticFacts);
+  await observer.close();
+
+  const base = (operation: string, event: string) => ({'actql.operation': operation, 'actql.event': event,
+    'actql.observation.version': 'actql-observation/0.1'});
+  const run = {'actql.run.definition_cid': ref.runDefinitionCid, 'actql.run.id': 'original-run'};
+  const diagnostic = {'error.type': primaryDiagnostic.code, 'actql.failure.phase': primaryDiagnostic.phase,
+    'actql.failure.kind': primaryDiagnostic.kind, 'actql.unit.ordinal': 0};
+  assert.equal(JSON.stringify(records.map(record => record.attributes)), JSON.stringify([
+    {...base('check', 'check_completed'), 'actql.outcome': 'succeeded', 'actql.check.verdict': 'verified'},
+    {...base('run', 'owner_observed'), 'actql.outcome': 'running', 'actql.owner.revision': Number.MAX_SAFE_INTEGER,
+      'actql.cleanup.pending': false, 'actql.physical_stop': 'confirmed', ...run},
+    {...base('infer', 'dispatch_failed'), ...diagnostic, ...run},
+    {...base('run', 'dispatch_failed'), 'actql.outcome': 'failed', 'actql.task.ordinal': 4, ...diagnostic,
+      'actql.attempt.ordinal': 2, 'actql.model.slot.ordinal': 0, ...run, 'actql.model.attempt_cid': attemptCid},
+  ]));
+});
+
 test('dispatch primary DATA respects lifecycle operation correlation and attribute exclusions', async () => {
   const failure = {code: 'MoonBitHostFailure', phase: 'original_model_acquired_effect_evidence',
     kind: 'invocation.foreign_captured_input', task: 4, unit: 2, step: 5};

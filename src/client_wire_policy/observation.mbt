@@ -52,6 +52,16 @@ pub(all) struct ObservationSettings {
 pub(all) struct HostObservationProfile {
   limits : FixedArray[ObservationLimit[Int32]]
   requiredAttributes : FixedArray[String]
+  version : String
+  validCid : (String) -> Bool
+  validRunId : (String) -> Bool
+  diagnostic : (ObservationSettings, String, String?) -> FixedArray[
+    ObservationEvent,
+  ]
+  admitRecord : (ObservationSettings, String, String, FixedArray[String]?, Bool) -> String
+  project : (ObservationSettings, ObservationFacts) -> FixedArray[
+    ObservationAttribute,
+  ]
   availableMeasurements : FixedArray[String]
   maxOperations : Int32
   maxCorrelations : Int32
@@ -272,6 +282,7 @@ pub fn host_observation_profile(
     "actql.rows.selection", "actql.rows.kind", "actql.rows.returned", "actql.rows.unrelated",
     "actql.rows.coverage", ..resources,
   ]
+  let diagnostics = observation_diagnostics()
   let groups : ObservationNames = {
     operations,
     correlations,
@@ -284,6 +295,18 @@ pub fn host_observation_profile(
   {
     limits: maxima,
     requiredAttributes: required,
+    version: observation_version,
+    validCid: observation_cid,
+    validRunId: observation_run_id,
+    diagnostic: (settings, name, phase) => {
+      settings.diagnostic(diagnostics, name, phase)
+    },
+    admitRecord: (settings, operation, event, logical, rows) => {
+      settings.admit_record(
+        required, diagnostics, operation, event, logical, rows,
+      )
+    },
+    project: (settings, facts) => settings.project(facts),
     availableMeasurements: ["duration", "resources", "rows"],
     maxOperations: operations.length(),
     maxCorrelations: correlations.length(),

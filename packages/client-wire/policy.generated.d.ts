@@ -128,10 +128,34 @@ type ObservationAdmission = Readonly<{$tag: 0; _0:
     correlation: boolean; externalTrace: boolean; attributeExclusions: readonly string[];
     eventLevel: 'lifecycle' | 'diagnostic';
   }>}>;
+type ObservationSettings = Extract<ObservationAdmission, {$tag: 1}>['_0'];
+type ObservationNumber = Readonly<{$tag: 0} | {$tag: 1; _0: number}>;
+type ObservationEvent = Readonly<{name: string; operation: string; event: string; primaryOnly: boolean}>;
+type ObservationFacts = Readonly<{
+  diagnostic: ObservationEvent | undefined;
+  operation: string; event: string; outcome: string | undefined; checkVerdict: string | undefined;
+  task: ObservationNumber; attempt: ObservationNumber; slot: ObservationNumber; revision: ObservationNumber;
+  cleanupPending: boolean | -1; physicalStop: string | undefined;
+  primaryDiagnostic: Readonly<{code: string; phase: string; kind: string;
+    task: ObservationNumber; unit: ObservationNumber; step: ObservationNumber}> | undefined;
+  definition: string | undefined; runId: string | undefined; attemptCid: string | undefined;
+  ingress: boolean; httpMethod: string | undefined; statusCode: ObservationNumber; borrowed: readonly string[];
+}>;
+type ObservationAttribute = Readonly<{$tag: 0; _0: string; _1: string} |
+  {$tag: 1; _0: string; _1: number} | {$tag: 2; _0: string; _1: boolean} | {$tag: 3; _0: string}>;
 export declare function hostObservationProfile(ledgerAttributes: readonly string[]): Readonly<{
   limits: ObservationLimits;
   requiredAttributes: readonly string[];
   availableMeasurements: readonly ('duration' | 'resources' | 'rows')[];
   maxOperations: number; maxCorrelations: number; maxMeasurements: number; maxAttributes: number;
+  version: 'actql-observation/0.1';
+  validCid(value: string): boolean;
+  validRunId(value: string): boolean;
+  diagnostic(settings: ObservationSettings, name: string, phase: string | undefined):
+    readonly ObservationEvent[];
+  admitRecord(settings: ObservationSettings, operation: string, event: string,
+    logical: readonly string[] | undefined, selectedRows: boolean):
+    'skip' | 'emit' | 'limited' | 'rowsUnavailable' | 'requiredAttributeExcluded';
+  project(settings: ObservationSettings, facts: ObservationFacts): readonly ObservationAttribute[];
   select(input: ObservationInput | undefined): ObservationAdmission;
 }>;

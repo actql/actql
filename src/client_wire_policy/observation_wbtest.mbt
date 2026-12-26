@@ -114,3 +114,81 @@ test "observation settings preserve ordered limits and keep malformed groups dis
     )
   }
 }
+
+///|
+test "observation admits private suppliers before resolving Run identity" {
+  let profile = host_observation_profile([])
+  let settings = (profile.select)(Some(observation_test_input())).unwrap()
+  let admit = profile.admitRecord
+  let logical = "logical_boundary_observed"
+  let key = "actql.logical_step.key"
+  assert_eq(admit(settings, "compute", logical, None, false), "limited")
+  assert_eq(admit(settings, "compute", logical, Some([key]), false), "emit")
+  assert_eq(
+    admit(
+      { ..settings, attributeExclusions: [key], },
+      "compute",
+      logical,
+      Some([key]),
+      false,
+    ),
+    "requiredAttributeExcluded",
+  )
+  assert_eq(
+    admit(settings, "run", "selected_rows_observed", None, false),
+    "rowsUnavailable",
+  )
+  assert_eq(admit(settings, "run", "not-an-event", None, true), "limited")
+  assert_eq(
+    admit({ ..settings, operations: [], }, "run", "not-an-event", None, false),
+    "skip",
+  )
+}
+
+///|
+test "observation projects only the original typed facts and the admitted HTTP metadata" {
+  let profile = host_observation_profile([])
+  let settings = (profile.select)(Some(observation_test_input())).unwrap()
+  let facts : ObservationFacts = {
+    operation: "run",
+    event: "segment_ended",
+    diagnostic: None,
+    outcome: Some("private"),
+    checkVerdict: None,
+    task: Some(-1.0),
+    attempt: Some(0.5),
+    slot: None,
+    revision: None,
+    cleanupPending: None,
+    physicalStop: None,
+    primaryDiagnostic: None,
+    definition: Some("sha256:" + "F".repeat(64)),
+    runId: Some("private"),
+    attemptCid: Some("sha256:" + "b".repeat(63)),
+    ingress: true,
+    httpMethod: Some("private"),
+    statusCode: Some(503.0),
+    borrowed: [],
+  }
+  let fields = (profile.project)(settings, facts)
+  assert_true(
+    fields
+    is [
+      Text("actql.operation", "run"),
+      Text("actql.event", "segment_ended"),
+      Text("actql.observation.version", "actql-observation/0.1"),
+      Text("http.request.method", "_OTHER"),
+      Text("http.route", "/actql/client/0.1/{operation}"),
+      Numeric("http.response.status_code", 503.0),
+      Text("error.type", "503"),
+    ],
+  )
+  let suppressed = (profile.project)(
+    {
+      ..settings,
+      attributeExclusions: ["http.request.method", "http.route", "error.type"],
+    },
+    { ..facts, statusCode: Some(600.0), },
+  )
+  assert_eq(suppressed.length(), 3)
+}
