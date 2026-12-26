@@ -587,6 +587,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
     entry.source_ref === 'connector://kintone/inquiries#records');
   assert(view);
   const issuer = 'kintone-update-fixture-key';
+  const principal = 'operator';
   const attestation = 'key/initial-host-attestation';
   const key = join(scratch.path, 'credential.key');
   await writeFile(key, generateKeyPairSync('ed25519').privateKey.export({format: 'pem', type: 'pkcs8'}),
@@ -605,7 +606,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
   const originalFormWire = canonicalJson({...metadata, connectorId: 'kintone', apiOrigin: api.origin});
   await adoptHttpsSiteForTest({
     directory, artifactDirectory: runtime, environment: env, profile, siteFile: name('site'),
-    sourceConnection: connection, sourceInOperatorConfig: true, initializeSigning: true,
+    sourceConnection: connection, principal, sourceInOperatorConfig: true, initializeSigning: true,
     realization: 'row-source-acquired', resources: ['form', resource], results: [authored.effect.resultName],
     site: {version: 'actql-installed-kintone-site/0.1', apiOrigin: api.origin, caPath: api.caPath,
       credentialAuthorityId: issuer, credentialKeyId: 'kintone-key', credentialPrivateKeyPath: key,
@@ -630,13 +631,14 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       const selection = config.native.local;
       selection.effect_http_installation = {profile_file: name('effect'), site_file: name('site'),
         publication_file: name('effect-form'), issuer_file: name('issuer')};
-      selection.initial_host_signing = {principal: 'operator', connection: 'cli', resource: attestation};
+      selection.initial_host_signing = {principal, connection: 'cli', resource: attestation};
+      selection.effect_review_readers = [principal];
       selection.installation_files.push(name('effect'), name('source'), name('issuer'), 'host.json');
       selection.installation_files.sort();
       const effect = {version: 'actql-installed-kintone-effect/0.1', connectorId: 'kintone',
         sourceProfilePath: file('source'), writes: [write]};
       const issue = {version: 'actql-config/0.1', native: {credential_issuer: {
-        enabled: true, issuer_authority: issuer, principal: 'operator', connection: 'cli',
+        enabled: true, issuer_authority: issuer, principal, connection: 'cli',
         max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z',
       }}};
       await Promise.all([
@@ -659,14 +661,17 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       const held = await execution.wait({signal: AbortSignal.timeout(15000)});
       assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
       assert.equal(held.checkpoint?.kind, 'effect_set');
+      const requestsBeforeReview = api.seen().length;
       const {items} = await client.checkpoints({checkpointId: held.checkpoint!.checkpoint_id});
       assert.equal(items.length, 1);
       const review = await client.reviewCheckpoint(items[0]);
       checkReview(JSON.parse(Buffer.from(review.bytes).toString('utf8')), items[0], execution.ref, authored.review);
+      assert.equal(api.seen().length, requestsBeforeReview);
       return {held, ref: execution.ref};
     } finally { await client.close(); }
   })();
   const before = provider.snapshot();
+  assert.equal(api.seen().filter(request => request.method === 'PUT').length, 0);
   assert.equal(before.writes, 0);
   assert.deepEqual({id: before.target?.id, name: before.target?.name}, authored.fixture.expected.before.target);
   const approval = native(configuration, 'approve', held.checkpoint!.checkpoint_id, '--wait', '--json');
