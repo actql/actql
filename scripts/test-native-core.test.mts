@@ -1060,8 +1060,7 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
   }
   // Keep the authored Project inputs at their original relative paths in
   // the isolated wrapper checkout.
-  for (const path of ['scripts/fixtures/configuration-wire.mjs',
-    'packages/native-cli/lib/project-template.mjs',
+  for (const path of ['packages/native-cli/lib/project-template.mjs',
     'adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs',
     'adapters/connectors/salesforce/test/mock-file-create.fixture.mjs',
     'adapters/host-node/fixtures/mock-nullable-update.fixture.mjs']) {
@@ -1085,6 +1084,8 @@ export function nativeProcessRegionFixture(namespace) {
 }
 `);
   mkdirSync(join(checkout, 'scripts/fixtures'));
+  copyFileSync(new URL('fixtures/configuration-wire.mjs', import.meta.url),
+    join(checkout, 'scripts/fixtures/configuration-wire.mjs'));
   copyFileSync(new URL('fixtures/native-file-task-boundary.json', import.meta.url),
     join(checkout, 'scripts/fixtures/native-file-task-boundary.json'));
   copyFileSync(new URL('fixtures/native-unclosed-sqlite.c', import.meta.url),
