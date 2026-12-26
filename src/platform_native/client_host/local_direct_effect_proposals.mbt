@@ -616,7 +616,16 @@ pub fn prepare_native_local_direct_effect_proposals(
         stage < unit else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
-      if !(acquisition.input_originals is [QueryEffectInput(_, _)]) {
+      if acquisition.input_originals is [_] {
+        // Whole and Query captures outlive the completed producer task in
+        // the same evidence that bound each source to its checked occurrence.
+        guard acquisition.captured_inputs is [input] &&
+          @rows.row_captured_input_source(input) is Some(source) &&
+          direct.captures is [original] &&
+          physical_equal(source, original) else {
+          raise NativeLocalEffectProposalStop::ImportsUnavailable
+        }
+      } else {
         // Borrow the original Resident input through the same checked handoff.
         guard acquisition.input_originals.is_empty() &&
           first.borrow_file_effect_captured_inputs(
