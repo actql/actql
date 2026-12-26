@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "actql/actql/connectors_builtin_node/engine"
+package "actql/actql/connectors_builtin/node_engine"
 
 import {
   "actql/actql/connectors/duckdb/adapter",

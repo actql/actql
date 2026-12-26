@@ -7,7 +7,7 @@ import {
   "actql/actql/client_infer_host" @infer,
   "actql/actql/client_local_preparation" @local,
   "actql/actql/client_local_host" @client,
-  "actql/actql/connectors_builtin_node/engine",
+  "actql/actql/connectors_builtin/node_engine" @engine,
   "actql/actql/physical_resources" @resources,
   "actql/actql/platform_native/client_host" @installed_host,
   "actql/actql/platform_native/filesystem" @local_filesystem,

@@ -32,12 +32,12 @@ function fixture(t: TestContext) {
   `);
   mkdirSync(join(root, 'src/client_values_host_abi'), {recursive: true});
   writeFileSync(join(root, 'src/client_values_host_abi/moon.pkg'),
-    'import { "actql/actql/connectors_builtin_node/engine" }');
+    'import { "actql/actql/connectors_builtin/node_engine" }');
   const residentHost = join(root, 'src/platform_native/remote_resident_host');
   mkdirSync(residentHost, {recursive: true});
   writeFileSync(join(residentHost, 'moon.pkg'), 'import {}');
   for (const path of ['src/connectors_builtin/local_carrier_dispatch.mbt',
-    'src/connectors_builtin_node/engine/moon.pkg', 'src/connectors_builtin_node/engine/installed_engine.mbt',
+    'src/connectors_builtin/node_engine/moon.pkg', 'src/connectors_builtin/node_engine/installed_engine.mbt',
     'src/connectors_builtin/broad_source/moon.pkg', 'src/connectors_builtin/broad_source/guarded_residual.mbt',
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin/transport_registry/moon.pkg','src/connectors_builtin/transport_registry/dispatch.mbt',
@@ -141,7 +141,7 @@ test('connector isolation preserves the actual common Client declaration package
     'src/connectors_builtin/http_sources/moon.pkg','src/connectors_builtin/http_sources/registry.mbt',
     'src/connectors_builtin/http_effects/moon.pkg','src/connectors_builtin/http_effects/registry.mbt',
     'src/connectors_builtin/broad_source/moon.pkg','src/connectors_builtin/broad_source/guarded_residual.mbt',
-    'src/connectors_builtin_node/engine/moon.pkg','src/connectors_builtin_node/engine/installed_engine.mbt',
+    'src/connectors_builtin/node_engine/moon.pkg','src/connectors_builtin/node_engine/installed_engine.mbt',
     'src/connectors_builtin_node/local_carrier_bridge.mbt','src/connectors_builtin_node/authorization_bridge.mbt',
     'src/connectors_builtin_node/client_infer_bridge.mbt','src/connectors_builtin_node/client_model_generation_config.mbt',
     'src/connectors_builtin_node/client_infer_original_composed.mbt',
