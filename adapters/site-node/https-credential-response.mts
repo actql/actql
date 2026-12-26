@@ -1,8 +1,9 @@
 import {request as httpsRequest, type RequestOptions} from 'node:https';
-import {maxHeaderSize, type ClientRequest, type IncomingMessage} from 'node:http';
+import type {ClientRequest, IncomingMessage} from 'node:http';
 import type {Socket} from 'node:net';
 import {types} from 'node:util';
-import {credentialHttpAuthorizationHeaders, credentialHttpBearerPrefix} from '@actql/client-wire';
+import {credentialHttpAuthorizationHeaders} from '@actql/client-wire';
+import {httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum} from '../host-common/node-http-request-validation.mjs';
 import type {CredentialHttpResponseLimits} from '../host-common/remote-credential-control.mjs';
 
 type Refuse = (code: string, cause?: unknown) => never;
@@ -48,18 +49,6 @@ type PhysicalResponse = Readonly<{
 }>;
 
 const nativePromiseThen = Promise.prototype.then;
-
-// The original Node process's existing default, also passed to its actual
-// parser below. This is an implementation bound, never a caller allowance.
-export const httpsCredentialResponseHeaderByteLimit = maxHeaderSize;
-
-// The actual bearer-header constructor and its logical backing quote use
-// the same fixed prefix. No credential material is exposed by this DATA.
-export const httpsCredentialAuthorizationPrefix = credentialHttpBearerPrefix();
-
-// Implementation geometry of this original observed binary reader, not a
-// configurable body cap, transfer allowance or authority.
-export const httpsCredentialResponseReadQuantum = 16_384;
 
 export function receive({hostname, port, path, method, body, bodyMediaType, requestBytes, secret,
   headers, ca, cert, key, signal, maxResponseBytes, responseLimits, binding,

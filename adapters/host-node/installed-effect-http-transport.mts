@@ -1,7 +1,7 @@
 import {exchangeLimits} from '../host-common/http-exchange.mjs';
 import {
   httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
-} from '../site-node/https-credential-response.mjs';
+} from '../host-common/node-http-request-validation.mjs';
 import {
   bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits,
 } from './original-model-http-transport.mjs';

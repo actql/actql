@@ -5,7 +5,7 @@ import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import {bindOriginalUndiciCredentialPort, standardOriginalModelAcquisitionLimits} from './original-model-http-transport.mjs';
-import {httpsCredentialResponseHeaderByteLimit} from '../site-node/https-credential-response.mjs';
+import {httpsCredentialResponseHeaderByteLimit} from '../host-common/node-http-request-validation.mjs';
 
 type InstalledSourceGzipResult =
   | {kind: 'decoded'; body: Uint8Array}

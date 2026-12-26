@@ -1,6 +1,14 @@
+import {maxHeaderSize} from 'node:http';
 import {types as nodeTypes} from 'node:util';
+import {credentialHttpBearerPrefix} from '@actql/client-wire';
 import {runtimeIsOk} from './compiler-binding.generated.mjs';
 import type {HttpRequestValidation} from './http-exchange.mjs';
+
+// Node's physical header bound and the response reader's quantum are sizing
+// inputs for the existing transport, independent of credential authorization.
+export const httpsCredentialResponseHeaderByteLimit = maxHeaderSize;
+export const httpsCredentialResponseReadQuantum = 16_384;
+export const httpsCredentialAuthorizationPrefix = credentialHttpBearerPrefix();
 
 const validations = new WeakMap<object, HttpRequestValidation>();
 

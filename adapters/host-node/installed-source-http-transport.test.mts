@@ -11,6 +11,19 @@ import {gzipSync} from 'node:zlib';
 import {fixtureCertificates, openHttpsExchangeFixture} from '../site-node/https-exchange-fixture.mjs';
 import {bindInstalledSourceHttp, createInstalledSourcePhysicalFiles,
   decodeInstalledSourceGzip, runInstalledSourceCredentialCommand} from './installed-source-http-transport.mjs';
+import type {OriginalResponse} from './original-model-http-transport.mjs';
+
+async function readSourceBody(response: OriginalResponse) {
+  const reader = response.body.getReader();
+  try {
+    const chunks: Uint8Array[] = [];
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      assert.ok(part.value instanceof Uint8Array);
+      chunks.push(part.value);
+    }
+    return Buffer.concat(chunks);
+  } finally {reader.releaseLock();}
+}
 
 test('the Source gzip port bounds all members and validates their framing', () => {
   const plain = Buffer.alloc(4096, 'a');
@@ -57,15 +70,7 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
     const result = await transport.invoke();
     assert.equal(result.status, 200);
     assert.equal(result.headers.get('x-source-remaining'), '7');
-    const reader = result.body.getReader();
-    try {
-      const chunks: Uint8Array[] = [];
-      for (let part = await reader.read(); !part.done; part = await reader.read()) {
-        assert.ok(part.value instanceof Uint8Array);
-        chunks.push(part.value);
-      }
-      assert.equal(Buffer.concat(chunks).toString('utf8'), '{"rows":[]}');
-    } finally {reader.releaseLock();}
+    assert.equal((await readSourceBody(result)).toString('utf8'), '{"rows":[]}');
   } finally {assert.equal(await transport.cleanup(), true); credential.bytes.fill(0);}
   assert.deepEqual(server.seen().map(({method, path, body, authorized}) => ({method, path, body, authorized})),
     [{method: 'POST', path: target, body, authorized: true}]);
@@ -76,6 +81,46 @@ test('an adopted JSON Source POST sends its exact target and body within the bor
     operation: scope.operation, resourceOrigin: scope.resource_origin, siteKey: scope.site_key,
     siteGeneration: scope.site_generation, connectorRegistration: scope.connector_registration, grantCid: grant,
   }]);
+});
+
+test('the installed Source returns exact response bytes and joins an oversized response without another request', async t => {
+  const allowed = Buffer.from(Array.from({length: 64}, (_, index) => 255 - index));
+  const oversized = Buffer.concat([allowed, Buffer.from([0])]);
+  const server = await openHttpsExchangeFixture(t, {routes: [
+    {method: 'GET', pathname: '/exact', handle: () => ({rawBody: allowed})},
+    {method: 'GET', pathname: '/excess', handle: () => ({rawBody: oversized})},
+  ]});
+  const files = createInstalledSourcePhysicalFiles();
+  t.after(() => files.close());
+  const physical = bindInstalledSourceHttp(files, () => 'fixture-token');
+  const scope = {
+    principal: 'operator', namespace_id: 'workspace', environment: 'test',
+    operation: 'fixture:query:read', resource_origin: server.origin,
+    site_key: 'fixture-site', site_generation: 1, connector_registration: 'fixture',
+  };
+  for (const path of ['/exact', '/excess']) {
+    const expires = Date.now() + 60_000;
+    const credential = await physical.resolve({$tag: 2}, 128, expires, scope, 'sha256:' + 'a'.repeat(64));
+    assert.equal(credential.kind, 'acquired');
+    const transport = await physical.prepare(server.ca, allowed.length, 0, server.origin,
+      server.origin + path, credential.bytes, {name: 'authorization', prefix: 'Bearer '},
+      expires, 30000, 'GET', [], [], [], '');
+    const read = async () => {
+      const response = await transport.invoke();
+      assert.equal(response.status, 200);
+      return readSourceBody(response);
+    };
+    try {
+      if (path === '/exact') assert.deepEqual(await read(), allowed);
+      else await assert.rejects(read, {code: 'UND_ERR_RES_EXCEEDED_MAX_SIZE'});
+    } finally {
+      assert.equal(await transport.cleanup(), true);
+      credential.bytes.fill(0);
+    }
+  }
+  assert.deepEqual(server.seen().map(({path, authorized}) => ({path, authorized})), [
+    {path: '/exact', authorized: true}, {path: '/excess', authorized: true},
+  ]);
 });
 
 test('an adopted Source resolves its named environment only when no Host resolver is supplied', async t => {

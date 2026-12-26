@@ -128,7 +128,7 @@ export {
   httpsCredentialAuthorizationPrefix,
   httpsCredentialResponseHeaderByteLimit,
   httpsCredentialResponseReadQuantum,
-} from './https-credential-response.mjs';
+} from '../host-common/node-http-request-validation.mjs';
 
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {
   throw Object.assign(new Error(code, {cause}), {code});
