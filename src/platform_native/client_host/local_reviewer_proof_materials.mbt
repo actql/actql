@@ -316,6 +316,9 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
   let has_original_read = match (self.key, reviewer.approval_scope) {
     (InitialReviewerKey(key), SavedApproval(_) | PreparationApproval(_)) =>
       key.original.original_read is Some(_)
+    (ConfiguredReviewerKey(key), PreparationApproval(held)) =>
+      key.account.capture is Some(capture) &&
+      physical_equal(capture, held.capture)
     (ConfiguredReviewerKey(key), ModelApproval(model)) =>
       key.account.capture is Some(capture) &&
       physical_equal(capture, model.capture)
@@ -343,11 +346,19 @@ pub fn NativeLocalReviewerProofMaterials::require_current(
   // hide an intervening cancellation or another control revision.
   let now = (reviewer.now)()
   if reviewer.approval_scope is PreparationApproval(held) {
-    guard self.key is InitialReviewerKey(key) &&
-      key.original.original_read is Some((capture, _)) &&
-      physical_equal(capture, held.capture) &&
+    let current_key = match self.key {
+      InitialReviewerKey(key) =>
+        key.original.original_read is Some((capture, _)) &&
+        physical_equal(capture, held.capture) &&
+        key.original.check_callback_current() is Ok(_)
+      ConfiguredReviewerKey(key) =>
+        key.account.capture is Some(capture) &&
+        physical_equal(capture, held.capture) &&
+        key.require_current_key() is Ok(_)
+      _ => false
+    }
+    guard current_key &&
       held.active(now) &&
-      key.original.check_callback_current() is Ok(_) &&
       reviewer.original_snapshot() is Ok(current) &&
       current == self.original else {
       return Err(ProofOriginal(Checkpoint(StaleRevision)))

@@ -6,7 +6,9 @@ fn reviewer_signing_test_cid(digit : String) -> String {
 ///|
 // Matching Native definitions only. These pure correspondence fixtures do not
 // execute key access, a Current supplier, a credential claim or a signature.
-fn reviewer_signing_current_fixture() -> (
+fn reviewer_signing_current_fixture(
+  kind~ : String = "effect_set",
+) -> (
   @credential_resource.NativeLocalSigningKeySelection,
   NativeLocalEffectReviewerSelection,
   @effect_resolution.NativeEffectReviewerRegistration,
@@ -15,6 +17,7 @@ fn reviewer_signing_current_fixture() -> (
     local_reviewer_selection_wire,
   ).unwrap()
   let wire = local_signing_account_key_wire
+    .replace_all(old="effect_set", new=kind)
     .replace_all(old="host_attestation", new="reviewer_proof")
     .replace_all(old="host-signer", new="operator")
     .replace_all(old="host-cli", new="cli")
@@ -135,4 +138,48 @@ test "Reviewer key correspondence rejects Host role and foreign connection witho
       ),
     )
   }
+}
+
+///|
+test "RunScope uses the selected reviewer key and its own current authority" {
+  let (key, installed, registration) = reviewer_signing_current_fixture(
+    kind="run_scope",
+  )
+  let (effect, _, _) = reviewer_signing_current_fixture()
+  let matches = (selected, scope, reviewer) => {
+    local_reviewer_signing_registration_matches(
+      selected,
+      scope,
+      registration.policy_cid,
+      registration.selection,
+      installed,
+      reviewer,
+      kind=@checkpoint.RunScope,
+    )
+  }
+  assert_true(matches(key, registration.authority_context_cid, registration))
+  assert_false(
+    matches(effect, registration.authority_context_cid, registration),
+  )
+  assert_false(
+    matches(key, registration.approval_authority_scope_cid, registration),
+  )
+  assert_false(
+    matches(key, registration.authority_context_cid, {
+      ..registration,
+      key_id: "other",
+    }),
+  )
+  assert_false(
+    matches(key, registration.authority_context_cid, {
+      ..registration,
+      reviewer_id: "other",
+    }),
+  )
+  assert_false(
+    matches(key, registration.authority_context_cid, {
+      ..registration,
+      public_key_pem: "other",
+    }),
+  )
 }

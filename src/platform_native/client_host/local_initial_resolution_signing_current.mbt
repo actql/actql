@@ -73,7 +73,12 @@ fn NativeLocalReviewerProofMaterials::initial_signing_current_after_original_sco
     self.proof.decision() == @checkpoint.Approved {
     return Err(OriginalSigningJournal(Checkpoint(NeedsOriginalContinuation)))
   }
-  guard self.key is (InitialReviewerKey(_) | ExternalEffectReviewerKey(_)) else {
+  guard self.key is (InitialReviewerKey(_) | ExternalEffectReviewerKey(_)) ||
+    (
+      self.key is ConfiguredReviewerKey(_) &&
+      self.reviewer.approval_scope is PreparationApproval(_) &&
+      scope.purpose == @credential.HostAttestation
+    ) else {
     return Err(OriginalSigningUnavailable)
   }
   let reviewer = self.reviewer
@@ -119,7 +124,7 @@ fn NativeLocalInitialSigningCurrent::require_locked(
   if !host.journal.transaction_active ||
     host.journal.fenced ||
     !self.authority.current_signing_for(host.journal, reviewer.request) ||
-    !self.attestation_reviewer_key_current() {
+    !self.attestation_reviewer_key_current(reads) {
     return Err(AuthorizationDenied)
   }
   let actual = match
@@ -152,7 +157,12 @@ fn NativeLocalInitialSigningCurrent::require_locked(
   // only while its actual original selection/key/account remains current.
   if !self.authority.current_signing_for(host.journal, reviewer.request) ||
     !reviewer.installed.current() ||
-    materials.key.finish_original_projection() is Err(_) {
+    !(match materials.key {
+      ConfiguredReviewerKey(original) =>
+        original.account.require_current_account() is Ok(_) &&
+        original.require_live_signing_projection() is Ok(_)
+      other => other.finish_original_projection() is Ok(_)
+    }) {
     return Err(AuthorizationDenied)
   }
   if self.original_use is Some((original, credential_use)) {
@@ -182,6 +192,7 @@ fn NativeLocalInitialSigningCurrent::require_locked(
 ///|
 fn NativeLocalInitialSigningCurrent::attestation_reviewer_key_current(
   self : Self,
+  reads : NativeClientJournalReadAccess?,
 ) -> Bool {
   let { reviewer, registration, key, .. } = self.materials
   let current = match key {
@@ -199,7 +210,30 @@ fn NativeLocalInitialSigningCurrent::attestation_reviewer_key_current(
         installed.operator_effect_selection(self.scope.checkpoint_kind, None)
         is Some(_)
       )
-    ConfiguredReviewerKey(_) => false
+    ConfiguredReviewerKey(original) =>
+      reviewer.approval_scope is PreparationApproval(held) &&
+      original.account.capture is Some(capture) &&
+      physical_equal(capture, held.capture) &&
+      original.account.kind == @checkpoint.RunScope &&
+      reviewer.installed.current() &&
+      original.account.scope == registration.authority_context_cid &&
+      original.account.account_configuration_cid == registration.policy_cid &&
+      // A full restore opens a new transaction. Borrow the authenticated
+      // installation row from this transaction and compare the same generation.
+      original.account.require_current_account() is Ok(_) &&
+      read_registered_reviewer_key_in_snapshot(
+        reviewer.host,
+        {
+          checkpoint_kind: @checkpoint.RunScope,
+          reviewer_configuration_file: Some(reviewer.installed.file),
+          key_configuration_file: original.account.file.name,
+        },
+        reviewer.installed,
+        reads,
+      )
+      is Ok((public_key, _, projection)) &&
+      public_key.cid() == original.public_key.cid() &&
+      projection == original.exported
   }
   current &&
   reviewer.installed.reviewer.reviewer_id == registration.reviewer_id &&
@@ -339,18 +373,13 @@ fn NativeLocalRegisteredSigningCurrent::require_locked(
     self.key.account.require_current_account() is Err(_) {
     return Err(AuthorizationDenied)
   }
-  guard self.scope.run_definition_cid is Some(original_run_cid) else {
+  guard self.scope.run_definition_cid == reviewer.original.run_definition_cid &&
+    @host.client_request_identity_relation(request, reviewer.request)
+    is @host.SameRequest else {
     return Err(CustodyLost)
   }
   let actual = match
-    local_reviewer_proof_snapshot_locked(
-      host.journal,
-      request,
-      original_run_cid,
-      self.scope.checkpoint_cid,
-      reads~,
-      checkpoint_kind=self.scope.checkpoint_kind,
-    ) {
+    reviewer.original_snapshot_locked(self.scope.checkpoint_cid, reads~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -373,6 +402,12 @@ fn NativeLocalRegisteredSigningCurrent::require_locked(
     return Err(AuthorizationDenied)
   }
   let deadline = match self.subject {
+    PreparationSigningSubject(held) if self.scope.checkpoint_kind ==
+      @checkpoint.RunScope &&
+      self.key.account.capture is Some(capture) &&
+      physical_equal(capture, held.capture) &&
+      held.material.signing_subject() == self.scope.subject =>
+      actual.artifact.checkpoint.expires_at
     ModelSigningSubject(model) => model.binding.approval_deadline()
     SavedSigningSubject(_) if self.scope.checkpoint_kind ==
       @checkpoint.EffectSet => actual.artifact.checkpoint.expires_at

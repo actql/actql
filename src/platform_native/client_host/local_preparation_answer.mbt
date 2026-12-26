@@ -173,34 +173,23 @@ fn NativeLocalPreparationSigningOriginal::admit_signed_answer(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let initial = match
-    host.restore_initial_signing_original(capture=Some(self.capture)) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionOriginal(issue))
-  }
-  let (binding, installed) = match
-    self.capture.bind_initial_checkpoint_reviewer(
+  let (binding, key, _) = match
+    self.capture.checkpoint_answer_key(
       host,
-      initial,
-      "host.json",
-      self.context.principal,
-      self.context.connection,
+      PreparationApproval(self),
       self.selection.reference,
       self.selection.request,
-      PreparationApproval(self),
-      () => @env.now().to_double(),
+      self.context.principal,
+      self.context.connection,
+      @checkpoint.RunScope,
+      "host.json",
     ) {
     Ok(value) => value
-    Err(issue) => return Err(SavedResolutionReviewer(issue))
-  }
-  let key = match
-    host.acquire_initial_reviewer_signing_key(initial, installed) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionKey(issue))
+    Err(issue) => return Err(issue)
   }
   let (authenticated, materials) = match
     binding.admit_signed_answer(
-      InitialReviewerKey(key),
+      key,
       proof,
       resolution_wire,
       native_checkpoint_limits(),

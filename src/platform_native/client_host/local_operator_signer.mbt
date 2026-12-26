@@ -153,7 +153,7 @@ fn NativeLocalJournalCapture::operator_effect_reviewer(
     settings.reviewer_file is Some(file) &&
     self.selected_configuration_in_original_read(file) is Ok(bytes) &&
     host.selected_checkpoint_reviewer(kind, file, bytes) is Ok(installed) &&
-    installed.reviewer.principal == principal &&
+    (kind == @checkpoint.RunScope || installed.reviewer.principal == principal) &&
     installed.reviewer.connection == connection &&
     installed.current() else {
     return None
@@ -177,7 +177,6 @@ fn NativeLocalSavedEffectReview::operator_answer_key(
     is Some(installed) &&
     installed.operator_effect_selection(kind, Some(name)) is Some(selected) &&
     self.capture.retained_operator_settings() is Some((settings, _, _)) &&
-    settings.effect_http_installation is Some(effects) &&
     self.bind_configured_effect_answer_reviewer(installed, () => {
       @env.now().to_double()
     })
@@ -190,7 +189,27 @@ fn NativeLocalSavedEffectReview::operator_answer_key(
     ) else {
     return None
   }
+  self.capture.registered_answer_key(
+    binding,
+    settings,
+    kind,
+    Some(private_file),
+  )
+}
+
+///|
+// A retained reviewer_file selects an existing key, never a new installation.
+// Both the signer and the verifier use this same original and Account.
+fn NativeLocalJournalCapture::registered_answer_key(
+  self : Self,
+  binding : NativeLocalEffectReviewerBinding,
+  settings : LocalHostSettings,
+  kind : @checkpoint.CheckpointKind,
+  private_file : String?,
+) -> (NativeLocalEffectReviewerBinding, NativeLocalSigningKeyOriginal, String)? {
+  let installed = binding.installed
   let host = installed.host
+  guard settings.effect_http_installation is Some(effects) else { return None }
   let mut issuer = None
   for effect in effects {
     guard effect.issuer is Some(file) &&
@@ -243,24 +262,38 @@ fn NativeLocalSavedEffectReview::operator_answer_key(
       None,
     )
     is Ok((_, _, projection)) &&
-    @filesystem.private_file_projection_name_matches(projection, private_file) else {
+    (
+      private_file is None ||
+      (
+        private_file is Some(file) &&
+        @filesystem.private_file_projection_name_matches(projection, file)
+      )
+    ) else {
     return None
   }
   let root = match host.session.settings.operator_host {
     Some(original) => original.root
     None => host.session.source_root
   }
-  guard root.restore_private_file_projection(projection) is Ok(_) &&
+  guard (
+      private_file is None ||
+      root.restore_private_file_projection(projection) is Ok(_)
+    ) &&
     host.acquire_signing_key_account(
-      self.capture.crypto,
+      self.crypto,
       installation.key_configuration_file,
       kind,
       reviewer=Some(binding.installed),
-      capture=Some(self.capture),
+      capture=Some(self),
     )
     is Ok(account) &&
-    account.scope ==
-    @host.client_request_authority_scope_cid(self.selected.request) &&
+    // Preparation authorizes the original caller and the independent
+    // reviewer separately. read_current_reviewer compares the key Account
+    // against the latter's authority_context_cid before signing.
+    (
+      kind == @checkpoint.RunScope ||
+      account.scope == @host.client_request_authority_scope_cid(binding.request)
+    ) &&
     account.restore_signing_key_original() is Ok(key) else {
     return None
   }

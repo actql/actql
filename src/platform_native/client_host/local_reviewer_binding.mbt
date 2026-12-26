@@ -342,7 +342,12 @@ fn NativeLocalHostConnection::bind_selected_effect_reviewer(
         original.context.connection == connection &&
         original.context.reviewer.key_id == installed.reviewer.key_id &&
         original.context.reviewer.reviewer_id == installed.reviewer.reviewer_id &&
-        installed.initial_original is Some(_) else {
+        original.capture.retained_operator_settings() is Some((settings, _, _)) &&
+        (match settings.reviewer_file {
+          Some(file) =>
+            installed.initial_original is None && installed.file == file
+          None => installed.initial_original is Some(_)
+        }) else {
         return Err(ReviewerUnavailable)
       }
       @checkpoint.RunScope

@@ -8,20 +8,18 @@ fn NativeLocalReviewerProofMaterials::original_signing_submission_scope_after_cu
 ) -> Result[String, NativeLocalReviewerProofMaterialsIssue] {
   let reviewer = self.reviewer
   if reviewer.approval_scope is PreparationApproval(preparation) {
-    guard self.key is InitialReviewerKey(key) &&
-      key.original.original_read is Some((capture, _)) &&
-      physical_equal(preparation.capture, capture) &&
-      preparation.selection.request == reviewer.request &&
+    // The subject reader just completed require_current, including the
+    // authenticated retained intent, exact waiting revision and key on this
+    // Read. Only immutable comparisons intervene. No new callback here.
+    guard preparation.selection.request == reviewer.request &&
       preparation.selection.reference.original.wire ==
       reviewer.reference.original.wire &&
       reviewer.original.run_definition_cid is None &&
-      reviewer.original_snapshot() is Ok(actual) &&
-      actual == self.original else {
+      native_client_submission_request_id(reviewer.reference) ==
+      @host.client_request_caller_id(reviewer.request) else {
       return Err(ProofUnavailable)
     }
-    return self
-      .require_current()
-      .map(_ => native_client_submission_request_id(reviewer.reference))
+    return Ok(native_client_submission_request_id(reviewer.reference))
   }
   // Only the initial key's SAME current captured Read may supply immutable
   // Host material. A configured/legacy caller retains its complete old path;

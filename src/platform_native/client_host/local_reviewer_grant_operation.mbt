@@ -73,7 +73,8 @@ pub fn NativeLocalReviewerProofMaterials::prepare_signing_grant_operation(
   guard self.key is ConfiguredReviewerKey(key) else {
     return Err(SigningGrantUnavailable)
   }
-  let scope = match self.prepare_signing_scope(attempt_id) {
+  let (scope, subject) = match
+    self.prepare_signing_scope_with_original_subject(attempt_id) {
     Ok(value) => value
     Err(issue) => return Err(SigningGrantMaterials(issue))
   }
@@ -118,15 +119,6 @@ pub fn NativeLocalReviewerProofMaterials::prepare_signing_grant_operation(
     ) {
     Ok(value) => value
     Err(issue) => return Err(SigningGrantJournal(issue))
-  }
-  let subject = match
-    self.reviewer.approval_scope.read_original_signing_subject_for(
-      self.reviewer.request,
-      self.reviewer.original.run_definition_cid,
-      self.original.artifact.checkpoint_cid,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(SigningGrantUnavailable)
   }
   let operation : NativeLocalReviewerSigningGrantOperation = {
     materials: self,
@@ -186,28 +178,22 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
     !materials.reviewer.installed.current() {
     return Err(AuthorizationDenied)
   }
-  guard scope.run_definition_cid is Some(original_run_cid) else {
+  guard scope.run_definition_cid ==
+    materials.reviewer.original.run_definition_cid else {
     return Err(CustodyLost)
   }
   match
-    host.check_signing_grant_original_locked(
+    host.check_registered_grant_locked(
       grant,
       self.original.request,
-      original_run_cid,
+      scope.run_definition_cid,
       reads~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   match
-    local_reviewer_proof_snapshot_locked(
-      host.journal,
-      self.original.request,
-      original_run_cid,
-      scope.checkpoint_cid,
-      reads~,
-      checkpoint_kind=scope.checkpoint_kind,
-    ) {
+    materials.reviewer.original_snapshot_locked(scope.checkpoint_cid, reads~) {
     Ok(actual) if actual == materials.original => ()
     Ok(_) => return Err(Checkpoint(StaleRevision))
     Err(issue) => return Err(issue)
@@ -360,6 +346,7 @@ pub fn NativeLocalReviewerSigningGrantOperation::adopt(
   let host = self.key.account.host
   let capture = match self.materials.reviewer.approval_scope {
     ModelApproval(model) => Some(model.capture)
+    PreparationApproval(held) => Some(held.capture)
     _ => None
   }
   let issuer = match
@@ -551,12 +538,9 @@ fn claim_registered_original_signing_locked(
 fn registered_signing_scope_supported(
   scope : @credential.LocalSigningCredentialScope,
 ) -> Bool {
-  match (scope.checkpoint_kind, scope.subject) {
-    (@checkpoint.ModelInvocation, @credential.ModelApprovalSigningSubject(..)) =>
-      true
-    (@checkpoint.EffectSet, @credential.RunInvocationSigningSubject(..))
-    | (@checkpoint.ReadAccess, @credential.ReadAccessSigningSubject(..)) =>
-      scope.purpose == @credential.ReviewerProof
-    _ => false
+  if scope.checkpoint_kind == @checkpoint.ModelInvocation {
+    return scope.subject is @credential.ModelApprovalSigningSubject(..)
   }
+  scope.purpose == @credential.ReviewerProof &&
+  initial_checkpoint_subject(scope)
 }

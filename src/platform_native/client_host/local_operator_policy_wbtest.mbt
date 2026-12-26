@@ -383,15 +383,42 @@ test "a registered reviewer grant cannot substitute the read, Effect or preparat
       checkpoint_kind: @checkpoint.ReadAccess,
     }),
   )
+  let held : @credential.LocalSigningCredentialScope = {
+    ..scope,
+    checkpoint_kind: @checkpoint.RunScope,
+    run_definition_cid: None,
+    subject: @credential.RunScopeSigningSubject(
+      prepare_attempt_id="prepare",
+      prepared_invocation_cid=cid,
+    ),
+  }
+  assert_true(registered_signing_scope_supported(held))
+  let grant = @credential.prepare_local_signing_credential_grant(
+    "issuer", held, 1000L, 1,
+  ).unwrap()
+  assert_eq(@credential.local_signing_credential_grant_scope(grant), held)
+  assert_true(
+    @credential.prepare_local_signing_credential_grant(
+      "issuer",
+      { ..held, run_definition_cid: Some(cid), },
+      1000L,
+      1,
+    )
+    is Err(_),
+  )
   assert_false(
     registered_signing_scope_supported({
-      ..scope,
-      checkpoint_kind: @checkpoint.RunScope,
-      run_definition_cid: None,
-      subject: @credential.RunScopeSigningSubject(
-        prepare_attempt_id="prepare",
-        prepared_invocation_cid=cid,
-      ),
+      ..held,
+      run_definition_cid: Some(cid),
     }),
+  )
+  assert_false(
+    registered_signing_scope_supported({
+      ..held,
+      purpose: @credential.HostAttestation,
+    }),
+  )
+  assert_false(
+    registered_signing_scope_supported({ ..held, subject: scope.subject, }),
   )
 }

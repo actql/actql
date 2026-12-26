@@ -121,6 +121,15 @@ fn NativeLocalInitialHostSigningAccount::matches_attestation_reviewer(
       installed.original_bytes == binding.installed.original_bytes &&
       key.original.exported == self.original.reviewer.exported &&
       key.original.control_body == self.original.reviewer.control_body
+    (None, ConfiguredReviewerKey(key)) =>
+      binding.approval_scope is PreparationApproval(held) &&
+      key.account.capture is Some(capture) &&
+      physical_equal(capture, held.capture) &&
+      self.original.reviewer.original_read is Some((owner, _)) &&
+      physical_equal(owner, capture) &&
+      key.public_key.raw32() is Ok(reviewer_key) &&
+      self.original.public_key.raw32() is Ok(host_key) &&
+      reviewer_key != host_key
     (None, ExternalEffectReviewerKey(installed)) =>
       physical_equal(installed, binding.installed) &&
       (
@@ -176,7 +185,8 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
     Ok(value) => value
     Err(_) => return Err(HostAttestationUnavailable)
   }
-  let host_key = if materials.key is ExternalEffectReviewerKey(_) {
+  let host_key = if materials.key
+    is (ExternalEffectReviewerKey(_) | ConfiguredReviewerKey(_)) {
     let public_key = account.original.public_key.cid()
     Some(NativeLocalReviewerKeyScopeFields::{
       account_configuration_cid: host.session.configuration.configuration_cid(),

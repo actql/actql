@@ -228,50 +228,19 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
         None => return Err(SavedResolutionUnavailable)
       }
   }
-  let (binding, key, issuer) = if original_scope is SavedApproval(saved) &&
-    saved.operator_signer is Some(name) {
-    guard artifact.checkpoint.kind
-      is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
-      physical_equal(saved.capture, self) &&
-      saved.operator_answer_key(name, artifact.checkpoint.kind)
-      is Some((binding, original, file)) else {
-      return Err(SavedResolutionUnavailable)
-    }
-    (
-      binding,
-      NativeLocalReviewerProofKey::ConfiguredReviewerKey(original),
-      Some(file),
-    )
-  } else {
-    if original_scope is SavedApproval(_) && host.uses_operator_signers() {
-      return Err(SavedResolutionUnavailable)
-    }
-    let initial = match
-      host.restore_initial_signing_original(capture=Some(self)) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionOriginal(issue))
-    }
-    let (binding, installed) = match
-      self.bind_initial_checkpoint_reviewer(
-        host,
-        initial,
-        host_configuration_file,
-        principal,
-        connection,
-        reference,
-        request,
-        original_scope,
-        () => @env.now().to_double(),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionReviewer(issue))
-    }
-    let key = match
-      host.acquire_initial_reviewer_signing_key(initial, installed) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedResolutionKey(issue))
-    }
-    (binding, NativeLocalReviewerProofKey::InitialReviewerKey(key), None)
+  let (binding, key, issuer) = match
+    self.checkpoint_answer_key(
+      host,
+      original_scope,
+      reference,
+      request,
+      principal,
+      connection,
+      artifact.checkpoint.kind,
+      host_configuration_file,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let actor = if issuer is Some(_) {
     binding.installed.reviewer.reviewer_id
@@ -439,7 +408,11 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     }
     match
       binding.admit_signed_answer(
-        ExternalEffectReviewerKey(binding.installed),
+        if original_scope is PreparationApproval(_) {
+          key
+        } else {
+          ExternalEffectReviewerKey(binding.installed)
+        },
         proof,
         candidate,
         limits,
@@ -747,7 +720,8 @@ fn prepare_saved_checkpoint_attestation(
   // Read/Resolve authority cannot become Host Sign authority. This existing
   // owner restores its independent actual initialized subject and Account.
   let account = match
-    (if materials.key is ExternalEffectReviewerKey(_) &&
+    (if materials.key
+      is (ExternalEffectReviewerKey(_) | ConfiguredReviewerKey(_)) &&
       binding.approval_scope.capture() is Some(capture) {
       host.restore_initial_host_account_for_configured_answer(
         capture,
@@ -1213,4 +1187,93 @@ pub fn NativeClientRunRecord::signed_effect_checkpoint_reply(
       verified.resolution_cid,
     ),
   )
+}
+
+///|
+fn NativeLocalJournalCapture::checkpoint_answer_key(
+  self : Self,
+  host : NativeLocalHostConnection,
+  original_scope : NativeLocalOriginalEffectApprovalScope,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  principal : String,
+  connection : String,
+  kind : @checkpoint.CheckpointKind,
+  host_configuration_file : String,
+) -> Result[
+  (NativeLocalEffectReviewerBinding, NativeLocalReviewerProofKey, String?),
+  NativeLocalSavedEffectResolutionIssue,
+] {
+  if original_scope is SavedApproval(saved) &&
+    saved.operator_signer is Some(name) {
+    guard kind is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+      physical_equal(saved.capture, self) &&
+      saved.operator_answer_key(name, kind) is Some((binding, original, file)) else {
+      return Err(SavedResolutionUnavailable)
+    }
+    Ok(
+      (
+        binding,
+        NativeLocalReviewerProofKey::ConfiguredReviewerKey(original),
+        Some(file),
+      ),
+    )
+  } else {
+    if original_scope is PreparationApproval(held) {
+      guard kind == @checkpoint.RunScope &&
+        physical_equal(held.capture, self) &&
+        self.retained_operator_settings() is Some((settings, _, _)) else {
+        return Err(SavedResolutionUnavailable)
+      }
+      if settings.reviewer_file is Some(_) {
+        guard self.operator_effect_reviewer(kind, principal, connection)
+          is Some(installed) &&
+          host.bind_selected_effect_reviewer(
+            self.crypto,
+            principal,
+            connection,
+            reference,
+            request,
+            original_scope,
+            () => @env.now().to_double(),
+            installed,
+          )
+          is Ok(binding) &&
+          self.registered_answer_key(binding, settings, kind, None)
+          is Some((_, key, issuer)) else {
+          return Err(SavedResolutionUnavailable)
+        }
+        return Ok((binding, ConfiguredReviewerKey(key), Some(issuer)))
+      }
+    }
+    if host.uses_operator_signers() {
+      return Err(SavedResolutionUnavailable)
+    }
+    let initial = match
+      host.restore_initial_signing_original(capture=Some(self)) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionOriginal(issue))
+    }
+    let (binding, installed) = match
+      self.bind_initial_checkpoint_reviewer(
+        host,
+        initial,
+        host_configuration_file,
+        principal,
+        connection,
+        reference,
+        request,
+        original_scope,
+        () => @env.now().to_double(),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
+    let key = match
+      host.acquire_initial_reviewer_signing_key(initial, installed) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionKey(issue))
+    }
+    Ok((binding, NativeLocalReviewerProofKey::InitialReviewerKey(key), None))
+  }
 }

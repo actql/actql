@@ -129,17 +129,31 @@ fn NativeLocalHostConnection::check_signing_grant_original_locked(
   expected_run : String,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
+  self.check_registered_grant_locked(grant, request, Some(expected_run), reads~)
+}
+
+///|
+fn NativeLocalHostConnection::check_registered_grant_locked(
+  self : Self,
+  grant : @credential.LocalSigningCredentialGrant,
+  request : @host.ClientRequestIdentity,
+  expected_run : String?,
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let scope = @credential.local_signing_credential_grant_scope(grant)
+  if expected_run is None && !registered_signing_scope_supported(scope) {
+    return Err(CustodyLost)
+  }
   match
     self.check_signing_grant_submission_locked(
       grant,
       request,
-      Some(expected_run),
+      expected_run,
       reads~,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let scope = @credential.local_signing_credential_grant_scope(grant)
   let key_file = match
     self.session.settings.files
     .iter()

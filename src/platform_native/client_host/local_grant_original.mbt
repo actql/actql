@@ -427,16 +427,7 @@ fn NativeLocalHostConnection::local_grant_custody(
     let scope = local_original_grant_facts(original.grant)
     // A preparation grant stays bound to its original attempt even after a
     // Run is created. Its Submission and exact locator are checked below.
-    let preparation = original.initial_issue is Some(_) &&
-      original.grant is SigningGrant(signing) &&
-      @credential.local_signing_credential_grant_scope(signing)
-      is {
-        checkpoint_kind: @checkpoint.RunScope,
-        run_definition_cid: None,
-        subject: @credential.RunScopeSigningSubject(..),
-        ..
-      }
-    let grant_run = if preparation {
+    let grant_run = if original.is_preparation_signing() {
       None
     } else {
       match retained_run {
@@ -470,11 +461,10 @@ fn NativeLocalHostConnection::local_grant_custody(
           reads~,
         )
       } else {
-        guard retained_run is Some(run) else { return Err(CustodyLost) }
-        self.check_signing_grant_original_locked(
+        self.check_registered_grant_locked(
           grant,
           original.request,
-          run,
+          retained_run,
           reads~,
         )
       }
@@ -921,18 +911,18 @@ fn NativeLocalHostConnection::lookup_local_grant_original_locked(
 ) -> Result[NativeLocalGrantOriginal?, NativeClientRunJournalIssue] {
   let request = reference.request
   let reads = Some(operations.reads)
-  let record = match self.journal.retained(request, reads~) {
-    Ok(Some(value)) => value
-    Ok(None) => return Err(CustodyLost)
-    Err(issue) => return Err(issue)
+  let retained_run = if reference.is_preparation_signing() {
+    // No Run exists before approval. The custody pass authenticates the
+    // same held submission and attempt, and the exact row is compared below.
+    None
+  } else {
+    match self.journal.retained(request, reads~) {
+      Ok(Some(value)) => Some(value)
+      Ok(None) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
   }
-  match
-    self.local_grant_custody(
-      crypto,
-      retained_run=Some(record),
-      capture~,
-      operations~,
-    ) {
+  match self.local_grant_custody(crypto, retained_run~, capture~, operations~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -986,4 +976,16 @@ fn NativeLocalCredentialIssuerBinding::append_owned_grant_original_locked(
     target~,
     operations=standalone_journal_access(self.host.database),
   )
+}
+
+///|
+fn NativeLocalGrantOriginal::is_preparation_signing(self : Self) -> Bool {
+  self.grant is SigningGrant(signing) &&
+  @credential.local_signing_credential_grant_scope(signing)
+  is {
+    checkpoint_kind: @checkpoint.RunScope,
+    run_definition_cid: None,
+    subject: @credential.RunScopeSigningSubject(..),
+    ..
+  }
 }
