@@ -2,7 +2,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {mkdir, open as openFile, stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {readBounded as readBoundedLocalMetadata} from '../../store-local/publication-store-io.mjs';
-import {PRIVATE_EVIDENCE_KEY_FILE} from '../local-continuation-evidence.mjs';
+import {PRIVATE_EVIDENCE_KEY_FILE} from './node-evidence-key.fixture.mjs';
 
 type PhysicalFailure = {code?: string; cleanupHandle?: unknown};
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {

@@ -8,7 +8,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
+import {openNodeEvidenceKey} from './fixtures/node-evidence-key.fixture.mjs';
 import {retainInstalledHostInitializationFailure} from './installed-host-cleanup.mjs';
 
 const authority = 'sha256:' + 'a'.repeat(64);

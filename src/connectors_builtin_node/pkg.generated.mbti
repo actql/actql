@@ -5103,8 +5103,6 @@ pub fn client_program_prepared_request_model_input_suffix(@client_local_host.Cli
 
 pub fn client_program_prepared_request_query_lowering(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal) -> ClientNodeReply[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), @client_local_host.ClientRequestQueryLoweringIssue]
 
-pub fn client_program_private_continuation_retention_shape(Bytes, String, Int32, Int32) -> String
-
 pub fn client_program_project_effect_review(@run_publication.EffectPreviewIdentity, String, String, Array[String], String, Int32, Int32, Int32, Int32?, Int32?, Int32?) -> Result[@run_publication.RunEvidenceValue, @run_publication.EffectReviewProjectionIssue]
 
 pub fn client_program_project_effect_review__js(@run_publication.EffectPreviewIdentity, String, String, FixedArray[String], String, Int32, Int32, Int32, Int32?, Int32?, Int32?) -> Result[@run_publication.RunEvidenceValue, @run_publication.EffectReviewProjectionIssue]

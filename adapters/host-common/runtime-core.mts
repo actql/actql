@@ -341,8 +341,6 @@ type DirectCommonBindings = Readonly<{
     max_nodes: number, max_depth: number): unknown;
   clientProgramPreparedLocalNormalizationEvidence(prepared: unknown, max_wire_bytes: number, max_nodes: number,
     max_depth: number): unknown;
-  clientProgramPrivateContinuationRetentionShape(bytes: Uint8Array, prepare_attempt_id: string,
-    max_wire_bytes: number, max_entries: number): string;
   clientProgramReadModelResponseProfile(wire: string, expected_cid: string, max_bytes: number, max_nodes: number,
     max_depth: number, max_members: number, max_work: number): unknown;
   clientProgramReadSavedComposedInferInputScope(compiled: unknown, definition: unknown, occurrence: unknown,
@@ -874,8 +872,6 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxDepth,
       )), limits);
     },
-    // Data-only private retention parser; no resource/custody/current grant.
-    privateContinuationRetentionShape: moon.clientProgramPrivateContinuationRetentionShape,
     admit(name: string, completeWire: string, limits: WireLimits) {
       limits = captureContractLimits(limits, 'publication contract');
       return inspect(checked(moon.strategyPublicationAdmit(

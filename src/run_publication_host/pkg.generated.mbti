@@ -547,8 +547,6 @@ pub fn check_client_model_read_frame_retained(ClientModelReadScope, ClientCompil
 
 pub fn check_client_node_model_preparation_layout(ClientNodeModelPreparationLayout?, ClientInferPlanGraph, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[Unit, ClientModelPreparationLayoutIssue]
 
-pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) -> Result[Unit, ClientPrivateContinuationRetentionIssue]
-
 pub fn[E] check_client_saved_model_source_acquisition(ClientLocalSavedRunOriginal, ClientSourceAcquisitionOriginals, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Bool, E) -> Bool
 
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
@@ -8504,11 +8502,6 @@ pub struct ClientPreparedModelWaitingMaterial {
   binding : @checkpoint_runtime.ModelCheckpointBinding
   review : @run_publication.RunEvidenceValue
   continuation : Bytes
-}
-
-pub(all) enum ClientPrivateContinuationRetentionIssue {
-  InvalidLedger
-  EntriesLimit
 }
 
 #derive(Eq, @debug.Debug)
