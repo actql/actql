@@ -316,18 +316,37 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     ).map(pair => (authored.environment, pair.0, pair.1))
   }
   if context.source is None && project is Some(original) {
-    let visibility = https_visibility.unwrap_or(
-      policy.source_diagnostic_visibility(journal),
-    )
-    match
-      self.prepare_project_directory(
-        journal,
-        context.environment,
-        principal,
-        scope,
-        original,
-        visibility=Some(visibility),
-      ) {
+    let selected = if checking {
+      match journal.project_source_selection_in_original_read() {
+        Ok(value) => value
+        Err(issue) => return Err(Authority(issue))
+      }
+    } else {
+      None
+    }
+    let prepared = match selected {
+      Some(selection) =>
+        journal.prepare_selected_project_file_check(
+          selection,
+          context.environment,
+          principal,
+          visibility=https_visibility,
+        )
+      None =>
+        self.prepare_project_directory(
+          journal,
+          context.environment,
+          principal,
+          scope,
+          original,
+          visibility=Some(
+            https_visibility.unwrap_or(
+              policy.source_diagnostic_visibility(journal),
+            ),
+          ),
+        )
+    }
+    match prepared {
       Ok(Some(prepared)) => return Ok(prepared)
       Ok(None) => ()
       Err(issue) => return Err(issue)

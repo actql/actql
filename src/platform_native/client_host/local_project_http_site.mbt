@@ -185,8 +185,12 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
     original_cid == account.configuration_cid() else {
     return Ok(original)
   }
+  let views = original.describe.declaration.views
   self
-  .prepare_standard_project_source_account(original.describe)
+  .prepare_standard_project_source_account(
+    views.length().to_int64(),
+    views.iter().map(view => (original.describe.connection, view.resource)),
+  )
   .map(read => {
     let describe = {
       ..original.describe,
@@ -202,24 +206,24 @@ fn NativeLocalJournalCapture::prepare_project_http_source(
 // control records are never used to authorize Run or Effect operations.
 fn NativeLocalJournalCapture::prepare_standard_project_source_account(
   self : Self,
-  source : NativeLocalSiteProfile,
+  count : Int64,
+  sources : Iter[(String, String)],
 ) -> Result[
   @authorization.AdmittedAccountConfiguration,
   NativeLocalAdoptionIssue,
 ] {
-  let views = source.declaration.views
-  guard @execution.preparation_array_representation(
-      2L,
-      views.length().to_int64(),
-      false,
-    ).bind(@execution.preparation_representation_cost)
+  guard count > 0L &&
+    count <= 2147483647L &&
+    @execution.preparation_array_representation(2L, count, false).bind(
+      @execution.preparation_representation_cost,
+    )
     is Some(bytes) &&
     self.fund_saved_result_read_metadata(bytes, bytes) else {
     return Err(ConfigurationLimit)
   }
-  let targets : Array[(String, String)] = Array(capacity=views.length())
-  for view in views {
-    targets.push((source.connection, view.resource))
+  let targets : Array[(String, String)] = Array(capacity=count.to_int())
+  for source in sources {
+    targets.push(source)
   }
   let prepare = (request : @authorization.AccountConfigurationConstruction) => {
     local_account_construction_cost(request.retained) is Some(retained) &&

@@ -198,49 +198,13 @@ fn NativeLocalJournalCapture::prepare_project_listings(
     Ok(None) => return Ok(None)
     Err(_) => return Err(Environment)
   }
-  let catalogs : Array[NativeLocalProjectListingCatalog] = []
-  for index in 0..<connections.count() {
-    guard connections.at(index) is Some((connection, "local", _)) else {
-      continue
-    }
-    let entry = match
-      connections.funded_local_files(
-        index,
-        project_file_listing_limits.max_path_bytes,
-        32,
-        units => fund(units).map_err(_ => Environment),
-        code => {
-          if code is @host.LocalIcebergUnsupported &&
-            visible(connection, "files") &&
-            journal.owner_project_current(selected) {
-            LocalIcebergUnsupported(connection)
-          } else {
-            Environment
-          }
-        },
-        working=Some(units => working(units).map_err(_ => Environment)),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    guard native_local_project_absolute_path(
-        selected.directory,
-        entry.root,
-        ordinary_file=true,
-        ordinary_directory=true,
-      )
-      is Some(root) &&
-      entry.catalog_specification_capacity(root, project_file_listing_limits)
-      is Ok(specification) &&
-      journal.fund_saved_result_read_metadata(specification, specification) &&
-      entry.prepare_catalog_specification(root, project_file_listing_limits)
-      is Ok(specification) &&
-      specification.construction_capacity() is Ok(capacity) &&
-      journal.fund_saved_result_read_metadata(capacity, capacity) &&
-      specification.issue() is Ok(catalog) else {
-      return Err(Environment)
-    }
-    catalogs.push({ catalog, content_version: entry.content_version, })
+  let current = () => journal.owner_project_current(selected)
+  let catalogs = match
+    journal.prepare_project_file_catalogs(connections, selected.directory, connection => {
+      visible(connection, "files") && current()
+    }) {
+    Ok(catalogs) => catalogs
+    Err(issue) => return Err(issue)
   }
   if catalogs.is_empty() {
     return Ok(None)
@@ -262,13 +226,155 @@ fn NativeLocalJournalCapture::prepare_project_listings(
   )
   .map_err(_ => Environment)
   .bind(check => {
-    let current = () => journal.owner_project_current(selected)
     native_project_listing_sources(
       original, catalogs, journal, scope, current, physical_workspace,
     )
     .map_err(_ => Environment)
     .map(site => Some({ check, site, }))
   })
+}
+
+///|
+fn NativeLocalJournalCapture::prepare_project_file_catalogs(
+  journal : Self,
+  connections : @host.ClientProjectConnections,
+  directory : String,
+  iceberg_visible : (String) -> Bool,
+) -> Result[
+  Array[NativeLocalProjectListingCatalog],
+  NativeLocalFilePreparationIssue,
+] {
+  let catalogs : Array[NativeLocalProjectListingCatalog] = []
+  for index in 0..<connections.count() {
+    guard connections.at(index) is Some((connection, "local", _)) else {
+      continue
+    }
+    let entry = match
+      connections.funded_local_files(
+        index,
+        project_file_listing_limits.max_path_bytes,
+        32,
+        units => {
+          journal
+          .fund_project_read_construction(units, true)
+          .map_err(_ => Environment)
+        },
+        code => {
+          if code is @host.LocalIcebergUnsupported &&
+            iceberg_visible(connection) {
+            LocalIcebergUnsupported(connection)
+          } else {
+            Environment
+          }
+        },
+        working=Some(units => {
+          journal
+          .fund_project_read_construction(units, false)
+          .map_err(_ => Environment)
+        }),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    guard native_local_project_absolute_path(
+        directory,
+        entry.root,
+        ordinary_file=true,
+        ordinary_directory=true,
+      )
+      is Some(root) &&
+      entry.catalog_specification_capacity(root, project_file_listing_limits)
+      is Ok(specification) &&
+      journal.fund_saved_result_read_metadata(specification, specification) &&
+      entry.prepare_catalog_specification(root, project_file_listing_limits)
+      is Ok(specification) &&
+      specification.construction_capacity() is Ok(capacity) &&
+      journal.fund_saved_result_read_metadata(capacity, capacity) &&
+      specification.issue() is Ok(catalog) else {
+      return Err(Environment)
+    }
+    catalogs.push({ catalog, content_version: entry.content_version, })
+  }
+  Ok(catalogs)
+}
+
+///|
+/// Project Check aliases from the selected File Catalog in the active Read.
+/// This static projection does not create a Source reader or open a data root.
+pub fn NativeLocalJournalCapture::prepare_selected_project_file_check(
+  journal : Self,
+  selection : NativeLocalProjectSourceSelection,
+  environment : @checked.CheckEnvironment,
+  principal : String,
+  visibility~ : ((String, String) -> Bool)? = None,
+) -> Result[
+  (
+    @checked.CheckEnvironment,
+    @source_publication.PreparedPublishedQueryEnvironment,
+    String,
+  )?,
+  NativeLocalFilePreparationIssue,
+] {
+  guard journal.opening is JournalAcquired(host) &&
+    selection.adoption_cid == host.adoption_cid &&
+    journal.configuration_in_original_read() is Ok(current) else {
+    return Err(Environment)
+  }
+  let visible = visibility.unwrap_or((_, _) => true)
+  let catalog_visible = original_read_resource_visibility(
+    Some(journal.read_account_memo(current)),
+    principal,
+  )
+  let catalogs = match
+    journal.prepare_project_file_catalogs(
+      selection.connections,
+      selection.directory,
+      connection => {
+        catalog_visible(connection, "files") && visible(connection, "files")
+      },
+    ) {
+    Ok(catalogs) => catalogs
+    Err(issue) => return Err(issue)
+  }
+  if catalogs.is_empty() {
+    return Ok(None)
+  }
+  let account = if visibility is None &&
+    selection.standard_account == Some(current.configuration_cid()) {
+    let views = catalogs
+      .iter()
+      .flat_map(binding => {
+        let declaration = binding.catalog.declaration
+        declaration.views
+        .iter()
+        .map(view => (declaration.connector_id, view.resource))
+      })
+    let count = catalogs
+      .iter()
+      .fold(init=0L, (count, binding) => {
+        count + binding.catalog.declaration.views.length().to_int64()
+      })
+    match journal.prepare_standard_project_source_account(count, views) {
+      Ok(account) => account
+      Err(issue) => return Err(Authority(issue))
+    }
+  } else {
+    current
+  }
+  @host.prepare_funded_client_project_local_file_check(
+    environment,
+    catalogs.map(binding => binding.catalog),
+    account,
+    principal,
+    units => journal.fund_project_read_construction(units, true),
+    _ => (),
+    prepare_working=Some(units => {
+      journal.fund_project_read_construction(units, false)
+    }),
+    visible~,
+  )
+  .map_err(_ => Environment)
+  .map(check => Some((check.environment, check.prepared, check.publication)))
 }
 
 ///|

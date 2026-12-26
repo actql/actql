@@ -176,12 +176,16 @@ fn LocalCheckContext::project_request(
   let scope = local_host_result(
     capture.authority_scope_cid_in_original_read(self.audience, self.connection),
   )
+  let selected_sources = local_host_result(
+    capture.project_source_selection_in_original_read(),
+  )
+  let project_directory = configuration.sources.allows_project_directory()
   let (environment, project) = original.project_directory_context(
     capture,
     self.environment,
     self.audience,
     scope,
-    eligible=configuration.sources.allows_project_directory(),
+    eligible=project_directory && selected_sources is None,
   )
   let http = local_host_result(
     capture.adopted_operator_https_source_in_original_read(
@@ -189,9 +193,6 @@ fn LocalCheckContext::project_request(
       self.audience,
       environment,
     ),
-  )
-  let selected_sources = local_host_result(
-    capture.project_source_selection_in_original_read(),
   )
   if original.project.bind(project => project.source_observation)
     is Some(observed) &&
@@ -213,6 +214,21 @@ fn LocalCheckContext::project_request(
         ),
       )
     None => None
+  }
+  let (environment, project) = match (authored_http, selected_sources) {
+    (None, Some(selection)) if project_directory =>
+      match
+        capture.prepare_selected_project_file_check(
+          selection,
+          environment,
+          self.audience,
+        ) {
+        Ok(Some((environment, publication, wire))) =>
+          (environment, Some((publication, wire)))
+        Ok(None) => (environment, project)
+        Err(issue) => local_command_file_preparation_failure(original, issue)
+      }
+    _ => (environment, project)
   }
   let (environment, publication, publication_wire) = match
     (authored_http, project, http, original.runtime) {
