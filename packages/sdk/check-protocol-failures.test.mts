@@ -62,6 +62,75 @@ test('check protocol failures distinguish unknown outcomes from malformed known 
   }
 });
 
+test('check accepts supported reason facts and rejects malformed facts at the SDK boundary', async t => {
+  for (const [reason, changes] of [
+    [{code: 'query_frame_invalid', facts: {issue: 'invalid_bounds'}},
+      [undefined, {}, {issue: 'reversed_preceding'},
+        {issue: 'invalid_bounds', requirement_index: 0}, {issue: 'expected_boolean'}]],
+    [{code: 'operation_parameter_invalid', facts: {parameter: 'before', domain: 'positive_safe_integer'}},
+      [undefined, {}, {parameter: 'before', domain: 'private_domain'},
+        {parameter: 'before', domain: 'positive_safe_integer', requirement_index: 0},
+        {parameter: 'before', domain: 'positive_safe_integer', value: 'private-value'}]],
+    [{code: 'expression_type_mismatch', facts: {expected_type: 'number'}},
+      [undefined, {}, {expected_type: 'private-field'},
+        {expected_type: 'number', actual_value: 'secret'}, {expected_type: 'number', parameter: 'private'}]],
+  ] as const) {
+    const report = {...fixture.report, inputs: [fixture.report.inputs[0]],
+      runnable: {verdict: 'no', reasons: [{code: reason.code}]}};
+    let reply = {...fixture, report: {...report, reasons: [reason]}};
+    const {value, calls} = await client(t, () => reply);
+    const check = () => value.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'});
+    const accepted = await check();
+    assert.equal(accepted.outcome, 'completed');
+    if (accepted.outcome === 'completed') assert.deepEqual(accepted.report.reasons, [reason]);
+    for (const facts of changes) {
+      reply = {...fixture, report: {...report, reasons: [{code: reason.code, facts}]}};
+      const error = await capture(check());
+      assert.equal(explainCheckFailure(error)?.problem, 'malformed_response');
+    }
+    assert.equal(calls.filter(call => call.operation === 'check').length, changes.length + 1);
+  }
+});
+
+test('check rejects malformed Host requirements and text locations at the SDK boundary', async t => {
+  for (const [name, input, requirementChanges] of [
+    ['capacity-required', 'SELECT 1 AS n', [
+      {supplier: 'caller'}, {schema_cid: `sha256:${'0'.repeat(64)}`}, {private_policy: 'private-setting'}]],
+    ['numeric-profile-required', 'SELECT SUM(1) AS n', [
+      {profile_cid: `sha256:${'0'.repeat(64)}`}, {supplier: 'caller'}, {contributors: 'private-values'}]],
+  ] as const) {
+    const original = JSON.parse(readFileSync(new URL(
+      `../client-wire/fixtures/check-${name}.json`, import.meta.url), 'utf8'));
+    let reply = original;
+    const {value} = await client(t, () => reply);
+    const check = () => value.check(input, {kind: 'text', scope: 'bound_input', format: 'sql'});
+    const accepted = await check();
+    assert.equal(accepted.outcome, 'completed');
+    if (accepted.outcome === 'completed') {
+      assert.deepEqual(accepted.report.requirements, original.report.requirements);
+    }
+    const [requirement] = original.report.requirements;
+    const source = original.report.inputs[0];
+    const location = {kind: 'text', document_id: 'source', revision: source.revision,
+      precision: 'exact', start_byte: 0, end_byte: 1};
+    const changes = [
+      ...requirementChanges.map(change => ({...requirement, facts: {...requirement.facts, ...change}})),
+      {...requirement, location},
+    ];
+    for (const changed of changes) {
+      reply = {...original, report: {...original.report, requirements: [changed]}};
+      assert.equal(explainCheckFailure(await capture(check()))?.problem, 'malformed_response');
+    }
+    for (const report of [
+      {...original.report, verdict: 'invalid', reasons: [requirement], requirements: []},
+      {...original.report, inputs: [{...source, byte_length: source.byte_length + 1}]},
+    ]) {
+      reply = {...original, report};
+      assert.equal(explainCheckFailure(await capture(check()))?.problem, 'malformed_response');
+    }
+  }
+});
+
 test('check protocol failures retain each original submitted snapshot only under its real error', async t => {
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
