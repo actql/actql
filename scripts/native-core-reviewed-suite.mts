@@ -63,13 +63,14 @@ const caseKey = (source: string, name: unknown) => JSON.stringify([source, name]
 
 export function selectReviewedNativeCoreCases(inventory: {records: readonly CompilerRecord[]}) {
   assert(Array.isArray(inventory?.records), 'Actual compiler case inventory required');
-  const records = inventory.records.filter(record => reviewedNativeCoreFiles.some(file => file.source === record.source));
+  const expected = reviewedNativeCoreFiles.flatMap(file => file.names.map(name => caseKey(file.source, name)));
+  const reviewed = new Set(expected);
+  const records = inventory.records.filter(record => reviewed.has(caseKey(record.source, record.entry[2].name)));
   const names = new Set<string>(), indexes = new Set<string>();
   for (const record of records) {
     const [driver, file, test] = record.entry;
-    const reviewed = reviewedNativeCoreFiles.find(file => file.source === record.source);
     const nameKey = caseKey(record.source, test.name), indexKey = caseKey(record.source, test.index);
-    const directory = dirname(reviewed!.source);
+    const directory = dirname(record.source);
     const packageName = 'actql/actql/' + directory.slice('src/'.length);
     assert.deepEqual(JSON.parse(driver), [packageName, 'whitebox'], 'Foreign reviewed Native driver');
     assert.equal(file, record.source.split('/').at(-1));
@@ -81,11 +82,9 @@ export function selectReviewedNativeCoreCases(inventory: {records: readonly Comp
       'Reviewed Native cases cannot be skipped or reclassified');
     assert(Number.isSafeInteger(test.index) && test.index >= 0 && !indexes.has(indexKey),
       'Duplicate or invalid reviewed Native case index');
-    assert(reviewed!.names.includes(test.name as string) && !names.has(nameKey),
-      'Unknown or duplicate reviewed Native case');
+    assert(!names.has(nameKey), 'Duplicate reviewed Native case');
     names.add(nameKey); indexes.add(indexKey);
   }
-  const expected = reviewedNativeCoreFiles.flatMap(file => file.names.map(name => caseKey(file.source, name)));
   assert.deepEqual([...names].sort(), expected.sort(),
     'Missing reviewed Native case');
   return records;

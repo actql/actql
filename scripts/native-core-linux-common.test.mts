@@ -156,7 +156,10 @@ test('reviewed compiler selection refuses changed cases without adopting physica
     'keyed_read_profile_wbtest.mbt',
   ]);
   const sibling = {...records[0], source: 'src/platform_native/row_source/capture_physical_scoped_wbtest.mbt'};
-  assert.deepEqual(selectReviewedNativeCoreCases({records: [sibling, ...records]}), records);
+  const unreviewed = structuredClone(records[0]);
+  unreviewed.entry[2].name = 'another test in the reviewed source';
+  unreviewed.entry[2].index = 99;
+  assert.deepEqual(selectReviewedNativeCoreCases({records: [sibling, unreviewed, ...records]}), records);
   const mutations: ((values: CompilerRecord[]) => unknown)[] = [
     values => values.pop(), values => values.push(structuredClone(values[0])),
     values => {values[0].entry[2].name = 'unreviewed replacement';},
