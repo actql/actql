@@ -195,7 +195,7 @@ fn owned_request_matches_scope(
     SigningScope(_) => false
     RemoteScope(_) => verb != @http.Delete
     LocalScope(direct_scope) =>
-      connector_http_method(verb).name() == direct_scope.request_method &&
+      verb.connector_method().name() == direct_scope.request_method &&
       path == direct_scope.request_path &&
       @credential.local_credential_request_body_cid(body) ==
       Ok(direct_scope.request_body_cid)

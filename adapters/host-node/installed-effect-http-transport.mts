@@ -1,4 +1,4 @@
-import {credentialHttpRequestHeaderLimit} from '@actql/client-wire';
+import {credentialHttpRequestHeaderLimit, credentialTokenFits, effectHttpOriginal, validCredentialGrantCid} from '@actql/client-wire';
 import {
   httpsCredentialAuthorizationPrefix, httpsCredentialResponseHeaderByteLimit, httpsCredentialResponseReadQuantum,
 } from '../host-common/node-http-request-validation.mjs';
@@ -53,23 +53,21 @@ function refuse(code: string): never {throw Object.assign(new Error(code), {code
 // physical extent. The prepared callback matches data and lends transport.
 export function bindInstalledEffectHttpExchange(request: InstalledRequest, credential: SiteCredential,
   grantCid: string, signal: AbortSignal, current: () => void): InstalledEffectHttpExchange {
-  if (!/^sha256:[0-9a-f]{64}$/u.test(grantCid)) refuse('InvalidInstalledEffectCredentialOriginal');
+  if (typeof grantCid !== 'string' || !validCredentialGrantCid(grantCid)) refuse('InvalidInstalledEffectCredentialOriginal');
   const {origin, path, method, operation, body, maxRequestBytes, maxResponseBytes} = request;
-  if (!origin.startsWith('https://') || credential.scope.resourceOrigin !== origin ||
-      (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'PUT' && method !== 'DELETE') ||
-      (method === 'DELETE' && ((body !== undefined && body !== '') || maxRequestBytes !== 0))) {
+  const {resourceOrigin} = credential.scope;
+  if (typeof resourceOrigin !== 'string' || (body !== undefined && typeof body !== 'string')) {
     refuse('ForeignInstalledEffectTransport');
   }
+  const matchMethod = effectHttpOriginal(origin, resourceOrigin, path, method, request.secretPath, body ?? '',
+    maxRequestBytes, request.headers);
+  if (!matchMethod) refuse('ForeignInstalledEffectTransport');
   const trust = credential.ca;
   if (trust !== undefined && (!(trust instanceof Uint8Array) || trust.byteLength === 0)) {
     refuse('ForeignInstalledEffectTransport');
   }
   const ca = trust === undefined ? undefined : Buffer.from(trust.buffer, trust.byteOffset, trust.byteLength);
   const endpoint = origin + path;
-  // Use the same header order as NativeCredentialExchangeRequest.
-  const headers = [...request.headers];
-  if (!headers.some(([name]) => name === 'accept')) headers.push(['accept', 'application/json']);
-  if (method !== 'GET' && method !== 'DELETE') headers.push(['content-type', 'application/json']);
   const maxHeaderBytes = httpsCredentialResponseHeaderByteLimit;
   const readQuantum = Math.min(maxResponseBytes, httpsCredentialResponseReadQuantum);
   const maxReads = standardOriginalModelAcquisitionLimits.maxReads;
@@ -79,10 +77,8 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
     names: readonly string[], values: readonly string[], wireBody: string) => {
     current();
     signal.throwIfAborted();
-    if (url !== endpoint || verb !== method || wireBody !== (body ?? '') ||
-        names.length !== headers.length || values.length !== headers.length ||
-        !headers.every(([name, value], index) => names[index] === name && values[index] === value) ||
-        secretPath !== request.secretPath) {
+    const admittedMethod = matchMethod(url, secretPath, verb, names, values, wireBody);
+    if (admittedMethod === undefined) {
       refuse('ForeignInstalledEffectTransport');
     }
     const now = credential.now();
@@ -101,7 +97,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
       if (!Number.isSafeInteger(observed) || observed >= expiresAt) refuse('InstalledEffectCredentialExpired');
     };
     try {
-      const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method, responseLimits,
+      const prepareOriginal = bindOriginalUndiciCredentialPort({endpoint, origin, path, method: admittedMethod, responseLimits,
         requestLimits: {maxBytes: Math.max(1, maxRequestBytes), maxHeaderBytes,
           maxHeaders: credentialHttpRequestHeaderLimit() + 3},
         physicalAcquisitionLimits: standardOriginalModelAcquisitionLimits,
@@ -112,7 +108,7 @@ export function bindInstalledEffectHttpExchange(request: InstalledRequest, crede
             ...credential.scope, operation, grantCid, secretPath: selection, expiresAtMilliseconds,
           }), live);
           assertCurrent();
-          if (typeof token !== 'string' || token.length > credential.maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
+          if (typeof token !== 'string' || !credentialTokenFits(token, credential.maxSecretBytes)) {
             return refuse('RemoteCredentialSecretUnavailable');
           }
           const auth = credential.authentication ?? {name: 'authorization', prefix: httpsCredentialAuthorizationPrefix};

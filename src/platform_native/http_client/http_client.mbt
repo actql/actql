@@ -50,21 +50,25 @@ pub(all) struct NativeHttpHeader {
 }
 
 ///|
+pub fn NativeHttpMethod::connector_method(self : Self) -> @io.Method {
+  match self {
+    Get => Get
+    Post => Post
+    Put => Put
+    Patch => Patch
+    Delete => Delete
+  }
+}
+
+///|
 pub fn native_credential_request_headers(
   declared : @io.CredentialRequestHeaders?,
   verb : NativeHttpMethod,
 ) -> Array[NativeHttpHeader] {
-  let headers : Array[NativeHttpHeader] = declared
-    .map(headers => headers.entries())
-    .unwrap_or([])
-    .map(entry => { name: entry.0, value: entry.1, })
-  if !headers.any(header => header.name == "accept") {
-    headers.push({ name: "accept", value: "application/json", })
-  }
-  if !(verb is (Get | Delete)) {
-    headers.push({ name: "content-type", value: "application/json", })
-  }
-  headers
+  @io.credential_exchange_headers(
+    declared.map(headers => headers.entries()).unwrap_or([]),
+    verb.connector_method(),
+  ).map(entry => { name: entry.0, value: entry.1, })
 }
 
 ///|

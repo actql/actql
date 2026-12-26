@@ -121,6 +121,7 @@ pub(all) enum NativeHttpMethod {
   Patch
   Delete
 }
+pub fn NativeHttpMethod::connector_method(Self) -> @connector_io.Method
 
 pub(all) struct NativeHttpResponse {
   status : Int32

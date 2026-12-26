@@ -209,3 +209,78 @@ test "one asynchronous read can bind only nonoverlapping declared routes" {
     credential_read_routes_overlap(ExactOrChildPath, jobs, ChildPath, jobs),
   )
 }
+
+///|
+test "credential exchange binds the admitted header sequence, target and body" {
+  let declared = [("accept", "application/custom"), ("if-match", "v1")]
+  let original = effect_http_original(
+    "https://host", "https://host", "/a?q=x", "PATCH", "selected", "{}", 2.0, declared,
+  ).unwrap()
+  declared.clear()
+  let names = FixedArray::from_array(["accept", "if-match", "content-type"])
+  let values = FixedArray::from_array([
+    "application/custom", "v1", "application/json",
+  ])
+  assert_true(
+    original.matches(
+      "https://host/a?q=x", "selected", "PATCH", names, values, "{}",
+    ),
+  )
+  assert_false(
+    original.matches("https://host/a", "selected", "PATCH", names, values, "{}"),
+  )
+  assert_false(
+    original.matches(
+      "https://host/a?q=x", "selected", "PATCH", names, values, "[]",
+    ),
+  )
+  assert_false(
+    original.matches(
+      "https://host/a?q=x", "other", "PATCH", names, values, "{}",
+    ),
+  )
+  assert_false(
+    original.matches(
+      "https://host/a?q=x", "selected", "PUT", names, values, "{}",
+    ),
+  )
+  values[1] = "v2"
+  assert_false(
+    original.matches(
+      "https://host/a?q=x", "selected", "PATCH", names, values, "{}",
+    ),
+  )
+  assert_true(
+    effect_http_original(
+      "https://host",
+      "https://foreign",
+      "/",
+      "POST",
+      "s",
+      "{}",
+      2.0,
+      [],
+    )
+    is None,
+  )
+  assert_true(
+    effect_http_original(
+      "https://host",
+      "https://host",
+      "/",
+      "DELETE",
+      "s",
+      "",
+      1.0,
+      [],
+    )
+    is None,
+  )
+  assert_eq(credential_exchange_headers([], Delete), [
+    ("accept", "application/json"),
+  ])
+  assert_true(credential_token_fits("!~", 2.0))
+  for value in ["", "abc", "a ", "a\n", "\u007f", "é"] {
+    assert_false(credential_token_fits(value, 2.0))
+  }
+}

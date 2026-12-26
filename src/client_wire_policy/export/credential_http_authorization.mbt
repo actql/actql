@@ -18,3 +18,45 @@ pub fn credential_http_authorization_headers(
 pub fn credential_http_bearer_prefix() -> String {
   @http.rest_bearer_auth().header().1
 }
+
+///|
+#export_name("credentialTokenFits")
+pub fn credential_token_fits(token : String, maximum : Double) -> Bool {
+  @http.credential_token_fits(token, maximum)
+}
+
+///|
+#export_name("validCredentialGrantCid")
+pub fn valid_credential_grant_cid(cid : String) -> Bool {
+  @policy.wire_cid(cid)
+}
+
+///|
+#export_name("effectHttpOriginal")
+pub fn effect_http_original(
+  origin : String,
+  resource_origin : String,
+  path : String,
+  verb_name : String,
+  selection : String,
+  body : String,
+  limit : Double,
+  headers : FixedArray[FixedArray[String]],
+) -> ((String, String, String, FixedArray[String], FixedArray[String], String) -> String?)? {
+  let declared = []
+  for pair in headers {
+    guard pair.length() == 2 else { return None }
+    declared.push((pair[0], pair[1]))
+  }
+  @http.effect_http_original(
+    origin, resource_origin, path, verb_name, selection, body, limit, declared,
+  ).map(original => {
+    (url, secret, verb, names, values, wire) => {
+      if original.matches(url, secret, verb, names, values, wire) {
+        Some(verb)
+      } else {
+        None
+      }
+    }
+  })
+}

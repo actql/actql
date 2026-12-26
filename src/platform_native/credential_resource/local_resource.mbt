@@ -137,7 +137,7 @@ pub fn NativeLocalCredentialExchangeRequest::bounded_http_request(
 ) -> @io.Request {
   {
     operation: self.operation,
-    verb: connector_http_method(self.verb),
+    verb: self.verb.connector_method(),
     path: self.path,
     headers: @http.native_credential_request_headers(
       self.request_headers,

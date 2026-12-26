@@ -7,7 +7,7 @@ pub(all) struct RunReferenceFacts {
 }
 
 ///|
-fn wire_cid(value : String) -> Bool {
+pub fn wire_cid(value : String) -> Bool {
   if value.length() != 71 || !value.has_prefix("sha256:") {
     return false
   }

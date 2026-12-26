@@ -1,3 +1,4 @@
+import {credentialTokenFits} from '@actql/client-wire';
 import {execFile} from 'node:child_process';
 import {constants as cryptoConstants, createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -180,7 +181,7 @@ export function bindInstalledSourceHttp(files: ReturnType<typeof createInstalled
         token = process.env[selection._0];
       }
       if (Date.now() >= expiresAt) throw new TypeError('SourceCredentialExpired');
-      if (typeof token !== 'string' || token.length > maxSecretBytes || !/^[\x21-\x7e]+$/u.test(token)) {
+      if (typeof token !== 'string' || !credentialTokenFits(token, maxSecretBytes)) {
         throw new TypeError('SourceCredentialUnavailable');
       }
       return {kind: 'acquired', bytes: Buffer.from(token, 'ascii')};

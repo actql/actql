@@ -26,6 +26,8 @@ pub fn valid_wait_condition_text(String) -> Bool
 
 pub fn valid_wait_revision(Double) -> Bool
 
+pub fn wire_cid(String) -> Bool
+
 pub fn workspace_matches(String?, String) -> Bool
 
 // Errors

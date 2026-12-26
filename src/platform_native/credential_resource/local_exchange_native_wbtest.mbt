@@ -140,7 +140,7 @@ async fn assert_missing_target_return(
   let sqlite = @sqlite.load_library(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
   ).unwrap()
-  let verb_name = connector_http_method(verb).name()
+  let verb_name = verb.connector_method().name()
   let database = sqlite
     .open_database(
       root + "/local-credential-missing-target-" + verb_name + ".sqlite",

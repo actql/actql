@@ -99,9 +99,10 @@ pub fn native_local_http_source_command_credential(
   async fn() noraise {
     guard cache.resolve(30000.0, () => Ok(clock()), async fn() noraise {
         guard command.refresh(run, clear) is Some(token) &&
-          token.length() <= max_secret_bytes &&
-          token.iter().all(unit => unit >= '!' && unit <= '~') &&
-          !token.is_empty() else {
+          @connector_io.credential_token_fits(
+            token,
+            max_secret_bytes.to_double(),
+          ) else {
           return Err(())
         }
         Ok(token)

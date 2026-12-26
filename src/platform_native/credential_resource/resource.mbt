@@ -124,24 +124,13 @@ struct NativeCredentialResourceService {
 }
 
 ///|
-fn connector_http_method(verb : @http.NativeHttpMethod) -> @io.Method {
-  match verb {
-    Get => Get
-    Post => Post
-    Put => Put
-    Patch => Patch
-    Delete => Delete
-  }
-}
-
-///|
 fn valid_operation(
   value : NativeCredentialOperation,
   host_resolver~ : Bool = false,
   signed_patch~ : Bool = false,
 ) -> Bool {
   @io.valid_credential_request_bytes(
-    connector_http_method(value.verb),
+    value.verb.connector_method(),
     0,
     value.max_request_bytes,
   ) &&
@@ -786,7 +775,7 @@ fn prepare_native_credential_resource_owned_scope(
     }
   }
   guard @io.client_credential_http_admission(
-      connector_http_method(verb).name(),
+      verb.connector_method().name(),
       operation.path,
       !body.is_empty(),
       body.length().to_double(),
@@ -975,7 +964,7 @@ fn prepare_native_credential_resource_owned_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let http_method = connector_http_method(verb)
+  let http_method = verb.connector_method()
   if send_time >= expires_at {
     if record_credential_http_outcome(
         service,
@@ -1058,7 +1047,7 @@ fn finish_native_credential_resource_failure(
     service,
     prepared.grant_cid,
     prepared.use_id,
-    connector_http_method(prepared.request.verb),
+    prepared.request.verb.connector_method(),
     evidence,
   ).map(_ => ())
 }
@@ -1084,7 +1073,7 @@ fn finish_native_credential_resource_response(
     ..
   } = prepared
   let verb = request.verb
-  let http_method = connector_http_method(verb)
+  let http_method = verb.connector_method()
   if raw_custody is Some(custody) {
     // Preserve claimed until the same raw response is durable and readable.
     match custody.persist(response.status, response.body) {

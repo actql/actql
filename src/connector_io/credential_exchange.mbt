@@ -1,0 +1,90 @@
+///|
+/// A command, environment entry or Host callback supplies the same visible
+/// ASCII credential. Whitespace stripping belongs to the file reader.
+pub fn credential_token_fits(token : String, maximum : Double) -> Bool {
+  !token.is_empty() &&
+  token.length().to_double() <= maximum &&
+  token.iter().all(unit => unit >= '!' && unit <= '~')
+}
+
+///|
+/// Preserve declared order. An explicit Accept replaces the default. The
+/// installed operation owns the JSON media type for methods with a body.
+pub fn credential_exchange_headers(
+  declared : Array[(String, String)],
+  verb : Method,
+) -> Array[(String, String)] {
+  let fields = declared.copy()
+  if !fields.any(header => header.0 == "accept") {
+    fields.push(("accept", "application/json"))
+  }
+  if !(verb is (Get | Delete)) {
+    fields.push(("content-type", "application/json"))
+  }
+  fields
+}
+
+///|
+/// The grant and its original use are held by the Credential owner. This
+/// projection binds the physical prepare call before any secret is borrowed.
+pub struct EffectHttpOriginal {
+  priv endpoint : String
+  priv verb : Method
+  priv secret_path : String
+  priv body : String
+  priv headers : Array[(String, String)]
+}
+
+///|
+pub fn effect_http_original(
+  origin : String,
+  resource_origin : String,
+  path : String,
+  verb_name : String,
+  secret_path : String,
+  body : String,
+  max_request_bytes : Double,
+  declared : Array[(String, String)],
+) -> EffectHttpOriginal? {
+  guard origin.has_prefix("https://") &&
+    origin == resource_origin &&
+    credential_method(verb_name) is Some(verb) else {
+    return None
+  }
+  if verb is Delete && (!body.is_empty() || max_request_bytes != 0.0) {
+    return None
+  }
+  Some({
+    endpoint: origin + path,
+    verb,
+    secret_path,
+    body,
+    headers: credential_exchange_headers(declared, verb),
+  })
+}
+
+///|
+pub fn EffectHttpOriginal::matches(
+  self : Self,
+  url : String,
+  selection : String,
+  verb_name : String,
+  names : FixedArray[String],
+  values : FixedArray[String],
+  body : String,
+) -> Bool {
+  guard self.endpoint == url &&
+    self.secret_path == selection &&
+    self.verb.name() == verb_name &&
+    self.body == body &&
+    names.length() == self.headers.length() &&
+    values.length() == names.length() else {
+    return false
+  }
+  for index, pair in self.headers {
+    if pair.0 != names[index] || pair.1 != values[index] {
+      return false
+    }
+  }
+  true
+}

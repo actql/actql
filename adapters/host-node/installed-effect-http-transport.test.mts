@@ -34,6 +34,9 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
   const {prepare, maxResponseBytes, readQuantum, maxReads} = f.bind();
 
   const refused: Parameters<typeof prepare>[] = [
+    [f.url, secretPath, f.expiresAt, 'PATCH', names, values, body],
+    [f.url, secretPath, f.expiresAt, 'POST', names, ['foreign', ...values.slice(1)], body],
+    [f.url, secretPath, f.expiresAt, 'POST', [...names].reverse(), [...values].reverse(), body],
     [f.url + '/wrong', secretPath, f.expiresAt, 'POST', names, values, body],
     [f.url, 'foreign-token', f.expiresAt, 'POST', names, values, body],
     [f.url, secretPath, f.expiresAt, 'POST', names, values, body + ' '],
@@ -43,7 +46,14 @@ test('the Native prepare callback borrows the enrolled resolver and starts exact
     await assert.rejects(prepare(...args), {code: 'ForeignInstalledEffectTransport'});
   }
   await assert.rejects(prepare(f.url, secretPath, 0, 'POST', names, values, body), {code: 'InstalledEffectCredentialExpired'});
+  assert.throws(() => f.bind({...f.credential, scope: {...f.scope, resourceOrigin: 'https://foreign.invalid'}}),
+    {code: 'ForeignInstalledEffectTransport'});
   assert.deepEqual(scopes, []);
+  for (const token of ['', 'a b', 'a\n', 'é', 'x'.repeat(f.credential.maxSecretBytes + 1)]) {
+    const invalid = f.bind({...f.credential, resolveSecret: () => token});
+    await assert.rejects(invalid.prepare(f.url, secretPath, f.expiresAt, 'POST', names, values, body),
+      {code: 'RemoteCredentialSecretUnavailable'});
+  }
 
   const transport = await prepare(f.url, secretPath, f.expiresAt, 'POST', names, values, body);
   t.after(() => transport.cleanup());

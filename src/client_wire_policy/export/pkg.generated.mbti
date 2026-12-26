@@ -30,9 +30,13 @@ pub fn credential_http_bearer_prefix() -> String
 
 pub fn credential_http_request_header_limit() -> Int32
 
+pub fn credential_token_fits(String, Double) -> Bool
+
 pub fn default_http_request_bytes() -> Int32
 
 pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
+
+pub fn effect_http_original(String, String, String, String, String, String, Double, FixedArray[FixedArray[String]]) -> ((String, String, String, FixedArray[String], FixedArray[String], String) -> String?)?
 
 pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool
 
@@ -95,6 +99,8 @@ pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String)
 pub fn set_unmatched_owner_cursors(WireValue, FixedArray[Int32]) -> Unit
 
 pub fn valid_client_submission_label(String, Int32) -> Bool
+
+pub fn valid_credential_grant_cid(String) -> Bool
 
 pub fn valid_inspect_host_input(Bool, () -> Bool) -> Bool
 

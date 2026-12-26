@@ -2395,6 +2395,12 @@ export declare function ownerCursorExpiry(now: number, maxAge: number): number;
 export declare function ownerCursorTime(expiry: number, now: () => number): 'cursor_mismatch' | 'cursor_expired' | 'matched';
 export declare function acceptedCredentialHttpStatus(accepted: boolean,
   status: () => number | undefined, requestedRange: boolean): boolean;
+export declare function credentialTokenFits(token: string, maximum: number): boolean;
+export declare function validCredentialGrantCid(cid: string): boolean;
+export declare function effectHttpOriginal(origin: string, resourceOrigin: string, path: string, method: string,
+  selection: string, body: string, limit: number, headers: readonly (readonly [string, string])[]):
+  ((url: string, secret: string, verb: string, names: readonly string[], values: readonly string[], body: string) =>
+    'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | undefined) | undefined;
 export declare function credentialHttpBearerPrefix(): string;
 export declare function credentialHttpAuthorizationHeaders(
   presentation: string, secret: string): readonly (readonly [string, string])[];
