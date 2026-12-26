@@ -102,13 +102,11 @@ pub fn client_has_retained_connector_publication(
   directory : String,
   exists : (String) -> Bool,
 ) -> Bool {
-  exists(
-    directory +
-    "/" +
-    @host.client_local_journal_state_directory() +
-    "/" +
-    @host.client_local_journal_database_filename(),
-  )
+  let state = directory + "/" + @host.client_local_journal_state_directory()
+  // The retained opening owns the retired-root refusal too. A missing
+  // database alone does not distinguish a fresh publisher from an old Host.
+  exists(state + "/" + @host.client_local_journal_database_filename()) ||
+  (exists(directory + "/requests") && !exists(state))
 }
 
 ///|

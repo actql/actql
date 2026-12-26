@@ -109,9 +109,6 @@ function openPublicationJournal(io: LocalIo, root: string, name: string, maxBody
 export async function publishConnectorProfile(effect: boolean, profilePath: string | undefined,
   {directory, signal, resolveSecret}: ProfileOptions) {
   signal?.throwIfAborted();
-  if (profilePath === undefined || !isAbsolute(profilePath)) {
-    throw new ClientError(effect ? 'InvalidInstalledEffectProfile' : 'InvalidInstalledSourceProfile');
-  }
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principal = userInfo().username;
   const filesystemUrl = new URL('../../_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
@@ -121,15 +118,6 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     import('./installed-source-http-transport.mjs'),
   ]);
   if (componentCid === undefined) throw new ClientError('LocalRuntimeComponentObservationUnavailable');
-  const limits = host.clientConnectorPublicationInputLimits();
-  const original = Buffer.from(await readBoundedConfigurationUtf8(profilePath, {maxBytes: limits.profile}));
-  const profile = checked(host.clientReadConnectorPublicationProfile(original, effect));
-  const sitePath = host.clientConnectorPublicationProfileSitePath(profile);
-  const originalSite = Buffer.from(await readBoundedConfigurationUtf8(sitePath, {maxBytes: limits.site}));
-  const environment = host.clientConnectorPublicationProfileNeedsEnvironment(profile)
-    ? await readFile(new URL('../../spec/local-check-environment.json', import.meta.url))
-    : new Uint8Array(0);
-  const prepared = checked(host.clientPrepareConnectorProfilePublication(profile, originalSite, principal, environment));
   const filesystem = io.nodeLocalFilesystem(openLocalAdvisoryLock);
   const crypto = io.nodeLocalCrypto();
   const hasRetained = () => host.clientHasRetainedConnectorPublication(root,
@@ -144,19 +132,6 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
   const pending = new Set<number>();
   let writer: FileHandle | undefined;
   let temporary: string | undefined;
-  const observed = (account: string) => {
-    try {
-      if (retained === undefined) {
-        if (hasRetained()) return undefined;
-      } else if (host.clientCheckRetainedConnectorPublicationAccount(retained.original, Buffer.from(account)).$tag === 0) {
-        return undefined;
-      }
-      return {profile: readOriginal(profilePath, original.length, pending),
-        site: readOriginal(sitePath, originalSite.length, pending)};
-    } catch {
-      return undefined;
-    }
-  };
   const close = async () => {
     for (const descriptor of pending) {
       closeSync(descriptor);
@@ -173,6 +148,31 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
     await sourceFiles.close();
   };
   try {
+    if (profilePath === undefined || !isAbsolute(profilePath)) {
+      throw new ClientError(effect ? 'InvalidInstalledEffectProfile' : 'InvalidInstalledSourceProfile');
+    }
+    const limits = host.clientConnectorPublicationInputLimits();
+    const original = Buffer.from(await readBoundedConfigurationUtf8(profilePath, {maxBytes: limits.profile}));
+    const profile = checked(host.clientReadConnectorPublicationProfile(original, effect));
+    const sitePath = host.clientConnectorPublicationProfileSitePath(profile);
+    const originalSite = Buffer.from(await readBoundedConfigurationUtf8(sitePath, {maxBytes: limits.site}));
+    const environment = host.clientConnectorPublicationProfileNeedsEnvironment(profile)
+      ? await readFile(new URL('../../spec/local-check-environment.json', import.meta.url))
+      : new Uint8Array(0);
+    const prepared = checked(host.clientPrepareConnectorProfilePublication(profile, originalSite, principal, environment));
+    const observed = (account: string) => {
+      try {
+        if (retained === undefined) {
+          if (hasRetained()) return undefined;
+        } else if (host.clientCheckRetainedConnectorPublicationAccount(retained.original, Buffer.from(account)).$tag === 0) {
+          return undefined;
+        }
+        return {profile: readOriginal(profilePath, original.length, pending),
+          site: readOriginal(sitePath, originalSite.length, pending)};
+      } catch {
+        return undefined;
+      }
+    };
     const result = await host.clientPublishInstalledConnectorProfile(
     prepared, filesystem, crypto, componentCid,
     prepare, resolveCredential, typeof resolveSecret === 'function',
