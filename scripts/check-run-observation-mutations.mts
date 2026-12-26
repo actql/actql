@@ -151,13 +151,13 @@ const mutations: Mutation[] = [
   ...['replacement', 'mutation'].map(fault => ({
     name: `connection profile verification admits ${fault} of the captured context`,
     path: 'packages/sdk/internal/client.mjs',
-    file: 'adapters/host-node/client-profile-observation.test.mjs',
+    file: 'packages/sdk/profile-observation.test.mjs',
     from: '    profile = captureResponse(profile);',
     to: fault === 'replacement'
       ? '    profile = structuredClone(captureResponse(profile));'
       : '    profile = captureResponse(profile); structuredClone(profile);',
-    targets: ['local', 'https'].map(entrance => target(
-      `${entrance}: profile ${fault} clone cannot replace the original context`, `profile-public-${fault}`)),
+    targets: [target(`connection: profile admission does not invoke a redundant ${fault} conversion`,
+      `profile-public-${fault}`)],
   })),
   ...originalSnapshotFaults.map(([operations, path, from, to]) => ({
     name: `verification conversion changes the captured ${operations.join('/')} snapshot`,

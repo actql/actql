@@ -115,7 +115,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-original-plan-journal.test.mjs
 !/adapters/host-node/client-owner-observations.test.mjs
 !/adapters/host-node/client-preparation-disclosure.test.mjs
-!/adapters/host-node/client-profile-observation.test.mjs
 !/adapters/host-node/client-program-bridge.test.mjs
 !/adapters/host-node/client-publication-capacity.test.mjs
 !/adapters/host-node/client-publication-preparation-phase.test.mjs

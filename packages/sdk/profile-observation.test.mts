@@ -65,8 +65,9 @@ for (const fault of ['replacement', 'mutation']) {
       return copy;
     };
     const client = await connect(profile()); t.after(() => client.close());
+    assert.equal(client.profile.scopeRef, 'principal', `[check-mutation:profile-public-${fault}]`);
+    assert.equal(conversions, 0, `[check-mutation:profile-public-${fault}]`);
     assert.deepEqual(client.profile, profile());
-    assert.equal(conversions, 0);
   });
 }
 
@@ -78,5 +79,19 @@ for (const kind of ['Date', 'Proxy']) {
     const client = await connect(reply); t.after(() => client.close());
     assert.deepEqual(client.profile, profile());
     assert.equal(serializations, 0);
+  });
+}
+
+for (const fault of ['missing-scope', 'invalid-row-limit']) {
+  test(`connection: malformed profile ${fault} cannot start checking`, async () => {
+    const reply = profile();
+    if (fault === 'missing-scope') Reflect.deleteProperty(reply, 'scopeRef');
+    else reply.limits.maxRows = 0;
+    await assert.rejects(connect(reply), error => {
+      assert.equal((error as {code?: unknown}).code, 'InvalidHostProfile');
+      assert.equal(sdk.explainCheckFailure(error), undefined);
+      assert.equal(sdk.getCheckFailureInput(error), undefined);
+      return true;
+    });
   });
 }
