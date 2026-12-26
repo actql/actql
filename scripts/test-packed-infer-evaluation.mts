@@ -38,6 +38,8 @@ async ({root, directory, run, recordTarball}) => {
   {cwd: root, env, timeout: 60000});
   const files = [
     'adapters/host-node/infer-evaluation-public.test.mjs',
+    'adapters/host-node/fixtures/infer-checkpoint-exit.fixture.mjs',
+    'scripts/fixtures/committed-model-settlement.fixture.mjs',
     'adapters/host-node/fixtures/sqlite-open-record.fixture.mjs',
     'adapters/host-node/source-multi-infer-evidence-public.test.mjs',
     'adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs',

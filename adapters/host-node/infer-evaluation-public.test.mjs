@@ -6,12 +6,13 @@ import {createRequire, registerHooks} from 'node:module';
 import {DatabaseSync as ObservedDatabaseSync, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
 import {createServer as httpServer} from 'node:http';
 import {createServer as httpsServer} from 'node:https';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {tmpdir, userInfo} from 'node:os';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {packedInferHttpPeer} from '../../scripts/fixtures/packed-infer-http-peer.mjs';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {createCaptureSink} from '../../examples/infer-evaluation/capture-sink.mjs';
@@ -46,14 +47,19 @@ after(() => {
 
 const runtime = process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS === undefined ? undefined :
   JSON.parse(await readFile(process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS, 'utf8'));
-const {connect} = runtime === undefined
+const {connect, signCheckpointAnswer} = runtime === undefined
   ? await (await import('./fixtures/source-node-client.mjs')).prepareSourceNodeClient({assemble: true, includeOtel: true, duckdb: false})
   : await import(runtime.client);
 const {openInstalledRemoteHttpHost} = await import(runtime?.httpHost ?? '../../packages/local-node/http-host.mjs');
 const {createNodeHostObservability} = await import(runtime?.observation ?? '../../packages/otel-node/index.mjs');
-const {program, expected, configuration, canonical, cid} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
-const {providerBindingOriginals} = await import(runtime?.providerFixture ?? '../../scripts/fixtures/model-provider-binding-fixture.mjs');
-const base = JSON.parse(await readFile(runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
+const {program, expected, canonical, cid} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
+function adopt(directory, endpoint, mode, certificate, ...options) {
+  const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER ??
+    fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
+  const environment = runtime?.environment ?? fileURLToPath(new URL('../../spec/local-check-environment.json', import.meta.url));
+  execFileSync(process.execPath, [adopter, directory, endpoint, mode, certificate,
+    '--base-environment=' + environment, '--result-answer', ...options], {timeout: 30000, stdio: 'inherit'});
+}
 const target = 'captured';
 const candidates = [{id: 'A', target, instructions: 'Classify exact lowercase urgent.'},
   {id: 'B', target, instructions: 'Classify urgency without case sensitivity.'}];
@@ -64,10 +70,9 @@ const limits = {trials: 3, providerCalls: 3, evaluatorCalls: 3, retainedBytes: 1
 const initialized = async action => {
   try {return await action();} catch (error) {
     const cause = error.primaryFailure ?? error.cause ?? error;
-    throw new Error(`Synthetic Host initialization: ${cause.code ?? cause.message}`, {cause});
+    throw new Error(`Synthetic Host initialization: ${cause.code ?? cause.message ?? error.code ?? error.message}`, {cause});
   }
 };
-const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 const legacyDatabase = /(?:^|\/)(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u;
 
 async function countAnswerWrites(answer) {
@@ -131,35 +136,19 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       } finally {setDefaultCACertificates(initialCertificates);}
     });
     const contexts = new Map(), runs = new Map(), pids = [];
-    const owner = userInfo().username;
-    const keys = generateKeyPairSync('ed25519');
-    const privateKey = keys.privateKey.export({type: 'pkcs8', format: 'pem'});
-    const publicKey = keys.publicKey.export({type: 'spki', format: 'pem'});
     let physicalCalls = 0;
-    let egressAfterFirstCall = 0;
     const callCount = deferred === 'multi' ? 2 : 1;
-    const interruptedSettlement = deferred === 'settlement' ? Promise.withResolvers() : undefined;
-    let settlementResponseLost = false;
-    let certificate;
-    if (!deferred || transport === 'https') {
-      execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
-        '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
-        '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});
-      certificate = await readFile(join(root, 'host.crt'));
-      setDefaultCACertificates([...initialCertificates, certificate.toString()]);
-    }
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
+      '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});
+    const certificate = await readFile(join(root, 'host.crt'));
+    setDefaultCACertificates([...initialCertificates, certificate.toString()]);
     if (observationMode === 'sampling-zero') {
       collector = httpServer((request, response) => {
         otlpRequests++; request.resume(); response.end();
       }).listen(0, '127.0.0.1');
       await once(collector, 'listening');
     }
-    const ordinaryGrants = {entry_id: 'allow', outcome: 'allow', principal: {all: true},
-      connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []};
-    const model = {principal: {all: true}, connection: {any_of: ['models/packed']},
-      resource: {all: true}, operation: {any_of: ['infer']}};
-    const grants = deferred ? [{entry_id: 'a-review-model', outcome: 'delegate', ...model, exclusions: []},
-      {...ordinaryGrants, exclusions: [model]}] : [ordinaryGrants];
     for (const candidate of deferred ? [candidates[0]]
       : [...candidates, {id: 'limited', target, instructions: candidates[0].instructions}]) {
       const directory = join(root, candidate.id, 'host');
@@ -171,26 +160,28 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
           (facts.purpose !== 'external_evaluation' || sendAllowed)});
       const captureScopes = [], reports = [];
       let installed, account;
-      if (deferred) {
-        installed = configuration(base, {instructions: candidate.instructions, callCount});
-      } else {
+      {
         const tls = {key: await readFile(join(root, 'host.key')), cert: certificate};
-        const peer = packedInferHttpPeer(tls, text => {
+        const peer = packedInferHttpPeer(tls, async text => {
           physicalCalls++;
+          if (deferred === 'multi' && physicalCalls === 1) {
+            // A later source edit must not replace the adopted egress original
+            // between the two slots covered by this one signed scope.
+            const file = join(directory, 'source/model-policy.json');
+            const policy = JSON.parse(await readFile(file, 'utf8'));
+            assert.equal(policy.provider_region, 'explicit-fixture-region');
+            await writeFile(file, canonical({...policy, provider_region: 'outside-approved-region'}));
+          }
           const urgent = candidate.id === 'A' ? text === 'urgent' : text.toLowerCase() === 'urgent';
           return {id: 'independent-fixture-request', risk: urgent ? 'high' : 'low'};
         }, {instructions: candidate.instructions});
         peers.push(peer);
         peer.server.listen(0, '127.0.0.1');
         await once(peer.server, 'listening');
-        const adopter = process.env.ACTQL_TEST_INFER_SOURCE_ADOPTER ??
-          fileURLToPath(new URL('../../scripts/fixtures/native-source-infer-adoption.mjs', import.meta.url));
-        execFileSync(process.execPath, [adopter, directory,
-          `https://localhost:${peer.server.address().port}/v1/chat/completions`,
+        adopt(directory, `https://localhost:${peer.server.address().port}/v1/chat/completions`,
           transport === 'https' ? 'remote' : 'local', join(root, 'host.crt'),
-          '--base-environment=' + (runtime?.environment ?? fileURLToPath(new URL('../../spec/local-check-environment.json', import.meta.url))),
-          '--instructions=' + candidate.instructions, '--result-answer', '--retained-model-runs=2'],
-          {timeout: 30000, stdio: 'inherit'});
+          '--instructions=' + candidate.instructions, '--retained-model-runs=2',
+          ...(deferred ? ['--delegate-model'] : []), ...(callCount > 1 ? ['--model-items=' + callCount] : []));
         const environment = JSON.parse(await readFile(join(directory, 'source/environment.json'), 'utf8'));
         const [task] = environment.model_task_contracts;
         installed = {taskCid: task.contract_cid, promptTemplateCid: task.prompt_template_cid};
@@ -215,69 +206,21 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
               return sink.record(receipt);
             },
           }},
-        ...(deferred ? {
-        hostCapacityPolicy: base.host_policy_profile.capacity,
-        authorization: {...(checkpointServices ? {
-          ...(deferred === 'settlement' ? {leaseMs: 1000} : deferred ? {leaseMs: 15000} : {}),
-          ...(interruptedSettlement ? {faultInjection(step) {
-            if (step !== 'infer_model_settlement_committed' || settlementResponseLost) return;
-            settlementResponseLost = true;
-            interruptedSettlement.resolve();
-            throw new Error('ModelSettlementResponseLost');
-          }} : {}),
-          reviewReaders: [owner],
-          hostKey: {keyId: 'evidence-fixture-host', privateKey},
-          reviewers: [{keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
-            principalId: owner, publicKey}]} : {}), accountConfiguration: canonical({
-          version: 'actql-execution-account-config/0.1', account_id: 'evidence-fixture-owner',
-          entries: grants,
-        })}, modelInstallation: installed.installation,
-        llm: {transport: moon => [{providerId: 'models/packed',
-          bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
-          invoke() {assert.fail('unprepared call');},
-          validatePrompt(taskCid, selector, wire) {
-            return taskCid === installed.taskCid && selector === 'packed-risk-model' &&
-              JSON.parse(wire).instructions === candidate.instructions;
-          },
-          quantityCapacity: {limits: {tokens: 33n * BigInt(callCount), costUnits: 0n, durationMs: 500n * BigInt(callCount)},
-            perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
-          observeEgress: () => {
-            const afterFirst = deferred === 'multi' && physicalCalls > 0;
-            if (afterFirst) egressAfterFirstCall++;
-            return {_0: 'public', _1: afterFirst ? 'outside-approved-region' : 'fixture-region', _2: false, _3: false};
-          },
-          physicalPreflight: request => {
-            const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
-            const renderedInput = canonical({instructions: candidate.instructions, text});
-            const contextManifest = canonical({promptTemplateCid: JSON.parse(installed.installation.environmentWire)
-              .model_task_contracts[0].prompt_template_cid, selectedFields: ['text'],
-              retrievalPolicy: 'none', knownExternalContext: [], providerHiddenContext: 'unknown'});
-            return moon.clientProgramModelRequestPreflight(() => ({_0: true,
-              _1: checked(moon.clientProgramModelPhysicalEvidencePlan(request, 1000n, 33n, 0n, 500n,
-                renderedInput, contextManifest, () => {
-                  physicalCalls++;
-                  const payload = JSON.parse(renderedInput);
-                  assert.deepEqual(Object.keys(payload), ['instructions', 'text']);
-                  const urgent = candidate.id === 'A' ? payload.text === 'urgent' : payload.text.toLowerCase() === 'urgent';
-                  return moon.clientProgramModelResponse(request, canonical({risk: urgent ? 'high' : 'low', reason: null}),
-                    'packed-risk-model', 'independent-fixture-request', 1n, 2n, new Date().toISOString());
-                }))}), () => true);
-          },
-        }]}} : {})};
-      async function openCandidate(options = installation) {
+      };
+      async function openCandidate() {
         let host, server, client;
         if (transport === 'https') {
-          host = await initialized(() => openInstalledRemoteHttpHost({...options,
-            ...(deferred ? {} : {authorization: {
+          host = await initialized(() => openInstalledRemoteHttpHost({...installation,
+            authorization: {
               principal: 'operator', connection: 'cli', realization: 'source-free-values',
               currentAccount: subject => subject === 'operator' ? account : undefined,
-            }}),
-            authenticate: header => header === 'Bearer synthetic-evaluator-fixture' ? (deferred ? owner : 'operator') : undefined}));
+            },
+            authenticate: header => header === 'Bearer synthetic-evaluator-fixture' ? 'operator' : undefined}));
           server = httpsServer({key: await readFile(join(root, 'host.key')), cert: certificate}, host.handler).listen(0, '127.0.0.1');
           await once(server, 'listening');
           client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
             token: 'synthetic-evaluator-fixture', durability: 'durable'});
-        } else client = await initialized(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation: options}));
+        } else client = await initialized(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation}));
         const resource = {client, server, host, telemetry, installation};
         resources.add(resource);
         return resource;
@@ -294,19 +237,20 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       const {openCandidate} = contexts.values().next().value;
       let resource = resources.values().next().value;
       const {client, installation} = resource;
-      async function reopen(options) {
+      async function reopen() {
         await closeConnection(resource);
-        resource = await openCandidate(options);
+        resource = await openCandidate();
         return resource.client;
       }
-      function readModelResume() {
+      function readModelResume(authoredRun) {
         const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
         try {
           const stored = journal.prepare("SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
           const row = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
           const run = JSON.parse(Buffer.from(row.body).toString('utf8'));
           const checkpoint = JSON.parse(run.checkpoint);
-          return {settlements: stored.rows, intent: JSON.parse(checkpoint.resume_intent)};
+          assert.equal(JSON.parse(run.run_definition).run_definition_cid, authoredRun.ref.runDefinitionCid);
+          return {settlements: stored.rows, resolution: checkpoint.resolution_cid, intent: JSON.parse(checkpoint.resume_intent)};
         } finally {journal.close();}
       }
       const authored = structuredClone(program);
@@ -326,18 +270,25 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       const review = await client.reviewCheckpoint(checkpoint, {maxBytes: 65536});
       assert.equal(review.checkpointCid, checkpoint.checkpointCid);
       assert.ok(review.bytes.byteLength > 0);
-      let reopened = await reopen(deferred === 'retry' ? {
-        ...installation, authorization: {...installation.authorization, resumeAfterAnswer: false},
-      } : installation);
+      assert.equal(checkpoint.subject.runDefinitionCid, run.ref.runDefinitionCid);
+      const {displayed_scope: scope} = JSON.parse(new TextDecoder().decode(review.bytes));
+      assert.equal(scope.model_invocation_scope_cid, checkpoint.requiredArtifact.cid);
+      assert.equal(scope.model_call_slot_cids.length, callCount);
+      assert.equal(new Set(scope.model_call_slot_cids).size, callCount);
+      let reopened = await reopen();
       let attached = await reopened.attach(run.ref);
+      assert.deepEqual(attached.ref, run.ref);
       const waiting = await attached.status();
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert.deepEqual((await reopened.checkpoints()).items, items);
       assert.deepEqual(await reopened.reviewCheckpoint(checkpoint, {maxBytes: 65536}), review);
       assert.equal(physicalCalls, 0);
 
-      const signer = {keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
-        sign: bytes => sign(null, bytes, keys.privateKey)};
+      const source = join(installation.directory, 'source');
+      const {native: {model_reviewer: {key_id: keyId, reviewer_id: reviewerId}}} =
+        JSON.parse(await readFile(join(source, 'model-reviewer.json'), 'utf8'));
+      const privateKey = await readFile(join(source, keyId + '.pem'));
+      const signer = {keyId, reviewerId, sign: bytes => sign(null, bytes, privateKey)};
       if (deferred === 'resume') {
         const [modelStage] = program.stages;
         const values = {...program, id: 'mixed-model-checkpoint-values', stages: [{
@@ -379,32 +330,45 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         assert.deepEqual((await reopened.checkpoints()).items, items);
         assert.deepEqual(await reopened.reviewCheckpoint(checkpoint, {maxBytes: 65536}), review);
       }
-      const {result: receipt, writes: acceptedWrites} = await countAnswerWrites(() =>
-        reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}));
-      assert.equal(receipt.results[0].status, 'committed');
-      assert.ok(acceptedWrites > 0);
-      let detachedLease;
-      if (deferred === 'retry') {
-        assert.equal((await attached.status()).status, 'resuming');
-        assert.equal(physicalCalls, 0);
-        reopened = await reopen();
-        attached = await reopened.attach(run.ref);
-      }
-      if (interruptedSettlement) {
-        await interruptedSettlement.promise;
-        assert.equal(physicalCalls, 1);
-        assert.equal((await attached.status()).status, 'resuming');
+      let signed, detachedLease;
+      if (deferred === 'retry' || deferred === 'settlement') {
+        const answer = await signCheckpointAnswer(checkpoint, 'approved', signer);
+        signed = [answer];
+        await writeFile(join(root, 'answer.json'), JSON.stringify({signed: answer, ref: run.ref,
+          directory: installation.directory}), {mode: 0o600});
         await closeConnection(resource);
-        const {settlements, intent} = readModelResume();
-        assert.equal(settlements, 1);
-        assert.equal(intent.state, 'claimed');
-        detachedLease = intent;
+        const child = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/infer-checkpoint-exit.fixture.mjs',
+          import.meta.url)), root, deferred], {stdio: 'inherit', signal: t.signal});
+        const [code, signal] = await once(child, 'exit');
+        assert.equal(signal, null);
+        assert.equal(code, deferred === 'retry' ? 72 : 73);
+        const {settlements, resolution, intent} = readModelResume(run);
+        assert.equal(resolution, JSON.parse(answer.resolutionWire).resolution_cid);
+        assert.equal(settlements, deferred === 'retry' ? 0 : 1);
+        assert.equal(physicalCalls, settlements);
+        assert.equal(intent.state, deferred === 'retry' ? 'pending' : 'claimed');
         resource = await openCandidate();
         reopened = resource.client;
         attached = await reopened.attach(run.ref);
+        assert.deepEqual(attached.ref, run.ref);
+        assert.equal((await attached.status()).status, 'resuming');
+        assert.equal(physicalCalls, settlements);
+        if (deferred === 'settlement') {
+          detachedLease = intent;
+          await new Promise(resolve => setTimeout(resolve, Math.max(0, Number(intent.lease_expires_ms) - Date.now())));
+        }
+      } else {
+        const {result: receipt, writes: acceptedWrites} = await countAnswerWrites(() =>
+          reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}));
+        assert.equal(receipt.results[0].status, 'committed');
+        assert.ok(acceptedWrites > 0);
+        signed = receipt.signed;
       }
       const deadline = Date.now() + 10000;
-      let terminal = await attached.status();
+      // Only an explicit reconciliation can resume a detached approval.
+      // status() and wait() observe the retained Run without claiming it.
+      let terminal = deferred === 'retry' || deferred === 'settlement'
+        ? await attached.reconcile({signal: AbortSignal.timeout(10000)}) : await attached.status();
       while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 20));
         terminal = await attached.status();
@@ -414,22 +378,30 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       assert.deepEqual(await attached.result('answer').all(), resultRows);
       assert.equal(physicalCalls, callCount);
       if (detachedLease !== undefined) {
-        const {settlements, intent} = readModelResume();
+        const {settlements, intent} = readModelResume(run);
         assert.equal(settlements, 1);
         assert.equal(intent.state, 'completed');
         assert.notEqual(intent.claimant, detachedLease.claimant);
         assert.equal(BigInt(intent.generation), BigInt(detachedLease.generation) + 1n);
-        assert.ok(BigInt(intent.lease_expires_ms) >= BigInt(detachedLease.lease_expires_ms) + BigInt(installation.authorization.leaseMs));
+        // claim_original_model_work uses the installed lease, including on recovery.
+        const leaseMs = 60000n;
+        assert.ok(BigInt(intent.lease_expires_ms) >= BigInt(detachedLease.lease_expires_ms) + leaseMs);
       }
 
-      const duplicate = await reopened.resolveCheckpoints(receipt.signed);
+      const originalCalls = () => readOriginalModelCalls(join(installation.directory, 'state', 'client.sqlite3'),
+        run.ref.runDefinitionCid, callCount);
+      const saved = originalCalls();
+      assert.equal(saved.runId, checkpoint.subject.runId);
+      assert.deepEqual(saved.calls.map(call => call.kind), scope.model_call_slot_cids.map(() => 'saved'));
+      const duplicate = await reopened.resolveCheckpoints(signed);
       assert.equal(duplicate.results[0].status, 'duplicate');
       const retained = await reopen();
       const restored = await retained.attach(run.ref);
       assert.equal((await restored.status()).revision, terminal.revision);
       assert.deepEqual(await restored.result('answer').all(), resultRows);
       assert.equal(physicalCalls, callCount);
-      assert.equal(egressAfterFirstCall, 0);
+      assert.deepEqual(restored.ref, run.ref);
+      assert.deepEqual(originalCalls(), saved);
       assertCombinedStoreOpens(t, firstOpen);
       complete = true;
       return;
@@ -656,21 +628,17 @@ test('public HTTPS with configured signing and no Model reopens the same Run wit
   const key = await readFile(join(directory, 'host.key'));
   const cert = await readFile(join(directory, 'host.crt'));
   setDefaultCACertificates([...originalCertificates, cert.toString()]);
-  const {privateKey: signingKey} = generateKeyPairSync('ed25519');
-  const {publicKey: reviewerKey} = generateKeyPairSync('ed25519');
-  const principals = new Map([['Bearer owner', userInfo().username],
+  const hostDirectory = join(directory, 'host');
+  adopt(hostDirectory, '', 'remote', join(directory, 'host.crt'), '--signing-only');
+  const account = await readFile(join(hostDirectory, 'source/account.json'));
+  const principals = new Map([['Bearer owner', 'operator'],
     ['Bearer reader', 'checkpoint-reader'], ['Bearer reviewer', 'checkpoint-reviewer']]);
   const installation = {
-    directory: join(directory, 'host'), hostCapacityPolicy: base.host_policy_profile.capacity,
+    directory: hostDirectory,
     authenticate: header => principals.get(header),
     authorization: {
-      accountConfiguration: canonical({version: 'actql-execution-account-config/0.1', account_id: 'signed-https-owner',
-        entries: [{entry_id: 'owner', outcome: 'allow', principal: {all: true}, connection: {all: true},
-          resource: {all: true}, operation: {all: true}, exclusions: []}]}),
-      hostKey: {keyId: 'host', privateKey: signingKey.export({type: 'pkcs8', format: 'pem'})},
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: 'checkpoint-reviewer',
-        publicKey: reviewerKey.export({type: 'spki', format: 'pem'})}],
-      reviewReaders: ['checkpoint-reader'],
+      principal: 'operator', connection: 'cli', realization: 'source-free-values',
+      currentAccount: subject => [...principals.values()].includes(subject) ? account : undefined,
     },
   };
   async function open() {
@@ -697,51 +665,52 @@ test('public HTTPS with configured signing and no Model reopens the same Run wit
   resources.delete(original.resource);
 
   const reopened = await open();
-  const retained = await (await reopened.as('owner')).attach(run.ref);
+  const owner = await reopened.as('owner');
+  const retained = await owner.attach(run.ref);
+  assert.deepEqual(retained.ref, run.ref);
+  assert.deepEqual((await owner.checkpoints()).items, []);
   assert.equal((await retained.status()).status, 'succeeded');
   assert.deepEqual(await retained.result('answer').all(), [{id: 17}]);
   for (const role of ['reader', 'reviewer']) {
     const participant = await reopened.as(role);
-    assert.deepEqual((await participant.checkpoints()).items, []);
+    // A peer has exact Checkpoint lookup but cannot enumerate the owner's index.
+    await assert.rejects(participant.checkpoints(), {code: 'ClientConnectionDenied', status: 403});
+    assert.deepEqual((await participant.checkpoints({checkpointId: 'missing-checkpoint'})).items, []);
     assert.throws(() => participant.newSubmission({nonce: role}), {code: 'SubmissionEpochUnavailable'});
   }
   assertCombinedStoreOpens(t, firstOpen);
 });
 
-test('public Local installs a Raw Model provider on the combined Store', async () => {
+test('public Local installs a Raw Model provider on the combined Store', async t => {
   const firstOpen = sqliteOpens.length;
   const directory = await mkdtemp(join(tmpdir(), 'actql-raw-model-store-'));
   let client;
-  let registrations = 0;
+  let requests = 0;
+  const server = httpServer();
   try {
-    const installed = configuration(base);
-    client = await connect({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory, hostCapacityPolicy: base.host_policy_profile.capacity,
-        authorization: {accountConfiguration: canonical({
-          version: 'actql-execution-account-config/0.1', account_id: 'raw-model-store',
-          entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
-            connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
-        })},
-        modelInstallation: installed.installation,
-        llm: {transport() {
-          registrations++;
-          return [{providerId: 'models/packed', entryPersistence: 'async',
-            bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
-            validatePrompt: () => true, physicalPreflight: () => assert.fail('Installation cannot send'),
-            quantityCapacity: {limits: {tokens: 1n, costUnits: 0n, durationMs: 1n},
-              perAttempt: {tokens: 1n, costUnits: 0n, durationMs: 1n}},
-            rawCaptureSelection: {profile: {}, installation: {sdk: null}, probability: undefined,
-              retention: {}, metadata: {}, clock: {}, data: {}, selectedAt: 'selected',
-              availableUntil: 'available', deleteBy: 'delete', extensionCeilingAt: 'ceiling',
-              metadataDeleteBy: 'metadata', selectionAvailable: () => true}}];
-        }},
-      }});
-    assert.equal(registrations, 1);
-    const opens = sqliteOpens.slice(firstOpen);
-    assert.ok(opens.some(path => path.endsWith('/state/client.sqlite3')));
-    assert.deepEqual(opens.filter(path => legacyDatabase.test(path)), []);
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
+      '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost'], {cwd: directory, stdio: 'ignore'});
+    server.on('connection', () => { requests++; });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const host = join(directory, 'host');
+    adopt(host, `https://localhost:${server.address().port}/v1/chat/completions`, 'local', join(directory, 'host.crt'));
+    const {native: {local}} = JSON.parse(await readFile(join(host, 'source/config.json'), 'utf8'));
+    assert.equal(local.model_http_installations.length, 1);
+    const [registration] = local.model_http_installations;
+    assert.equal(registration.provider_id, 'models/packed');
+    const {entries} = JSON.parse(await readFile(join(host, 'source/account.json'), 'utf8'));
+    assert.equal(entries.filter(entry => entry.outcome === 'allow' &&
+      entry.operation.any_of?.includes('model_raw_capture')).length, 1);
+    client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {directory: host}});
+    assertCombinedStoreOpens(t, firstOpen);
+    await client.close();
+    client = undefined;
+    assert.equal(requests, 0);
   } finally {
     await client?.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
     await rm(directory, {recursive: true, force: true});
   }
 });

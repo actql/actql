@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, generateKeyPairSync} from 'node:crypto';
 import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {canonicalText} from '../check-canonical-json.mjs';
@@ -74,6 +74,32 @@ const source = acquired !== undefined
     ...(options.includes('--result-answer') ? {resultName: 'answer'} : {}),
     ...(secondModelScope ? {resultNames: ['answer', 'other']} : {}),
   });
+if (options.includes('--signing-only')) {
+  assert.equal(mode, 'remote');
+  const config = await read(join(source, 'config.json'));
+  const account = await read(join(source, 'account.json'));
+  const reviewer = 'checkpoint-reviewer', reader = 'checkpoint-reader';
+  const file = 'effect-reviewer.json';
+  const {publicKey} = generateKeyPairSync('ed25519');
+  const reviewerFile = {version: 'actql-config/0.1', native: {effect_reviewer: {
+    enabled: true, principal: reviewer, connection: 'cli', key_id: 'reviewer', reviewer_id: 'reviewer',
+    public_key_pem: publicKey.export({type: 'spki', format: 'pem'}),
+  }}};
+  config.native.local.reviewer_file = file;
+  config.native.local.effect_review_readers = [reader];
+  config.native.local.installation_files.push(file);
+  config.native.local.installation_files.sort();
+  for (const subject of [reader, reviewer]) {
+    account.entries.push({...residentSourceFixturePermission(subject, 'run', 'read'), principal: {any_of: [subject]}});
+  }
+  account.entries.sort((left: {entry_id: string}, right: {entry_id: string}) =>
+    left.entry_id.localeCompare(right.entry_id));
+  for (const [name, value] of Object.entries({[file]: reviewerFile, 'config.json': config, 'account.json': account})) {
+    await writeFile(join(source, name), canonicalText(value));
+  }
+  await adoptNativeLocalForTest({runtime, directory, configurationDirectory: source, cwd: directory, initializeSigning: true});
+  process.exit(0);
+}
 const instructions = options.find(option => option.startsWith('--instructions='))?.slice('--instructions='.length);
 const prompt = {
   version: 'actql-model-prompt/0.1',
