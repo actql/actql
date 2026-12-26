@@ -27,6 +27,7 @@ priv struct NativeSavedModelSuccessSelection {
   scope_cid : String
   observation_cid : String
   dependency : NativeModelEntryDependency?
+  require_raw : Bool
 }
 
 ///|
@@ -490,6 +491,25 @@ fn NativeClientRunJournal::read_saved_model_settlement_locked(
 }
 
 ///|
+fn native_saved_model_success_locations(
+  count : Int32,
+  response_role : @model.ModelCallSettlementEvidenceLocation?,
+  require_raw : Bool?,
+) -> (Int32?, Int32?)? {
+  guard response_role is Some(location) else { return None }
+  match location.role {
+    "model_raw_response" if require_raw != Some(false) &&
+      (count == 8 || count == 9) =>
+      Some((Some(6), if count == 9 { Some(7) } else { None }))
+    "model_capture_bundle" if require_raw != Some(true) && count == 7 =>
+      Some((None, None))
+    "model_attachment_admission" if require_raw != Some(true) && count == 8 =>
+      Some((None, Some(6)))
+    _ => None
+  }
+}
+
+///|
 /// Read one settled call from the caller's entered Journal snapshot. A
 /// response replay can use a deferred Read without reserving a writer.
 fn read_native_model_settlement_in_snapshot(
@@ -514,7 +534,7 @@ fn read_native_model_settlement_in_snapshot(
         attempt,
         slot >= 0 &&
         saved_effect_capture_cid_valid(scope) &&
-        saved_effect_capture_cid_valid(raw) &&
+        raw.map(saved_effect_capture_cid_valid).unwrap_or(true) &&
         saved_effect_capture_cid_valid(bundle),
       )
     ResumeSettlement(recorded) =>
@@ -620,13 +640,27 @@ fn read_native_model_settlement_in_snapshot(
     SavedFailure(_, _) if count == 7 || count == 8 =>
       (Some(5), if count == 8 { Some(6) } else { None })
     DependentSuccess(_, expected) if slot == expected.slot &&
-      scope_cid == expected.scope_cid &&
-      (count == 8 || count == 9) =>
-      (Some(6), if count == 9 { Some(7) } else { None })
-    ReferencedSuccess(scope, (original, _, _, _)) if slot == original &&
-      scope_cid == scope &&
-      (count == 8 || count == 9) =>
-      (Some(6), if count == 9 { Some(7) } else { None })
+      scope_cid == expected.scope_cid =>
+      match
+        native_saved_model_success_locations(
+          count,
+          read_location(6),
+          Some(expected.require_raw),
+        ) {
+        Some(value) => value
+        None => return Err(CustodyLost)
+      }
+    ReferencedSuccess(scope, (original, _, raw, _)) if slot == original &&
+      scope_cid == scope =>
+      match
+        native_saved_model_success_locations(
+          count,
+          read_location(6),
+          Some(raw is Some(_)),
+        ) {
+        Some(value) => value
+        None => return Err(CustodyLost)
+      }
     ResumeSettlement(recorded) if slot == recorded.slot &&
       scope_cid == @publication.model_invocation_scope_cid(recorded.scope) =>
       match resume_location {
@@ -635,17 +669,18 @@ fn read_native_model_settlement_in_snapshot(
           (count == 7 || count == 8) =>
           (Some(5), if count == 8 { Some(6) } else { None })
         Some(location) if location.role == "model_invocation_evidence" =>
-          match read_location(6) {
-            Some(raw) if raw.role == "model_raw_response" &&
-              (count == 8 || count == 9) =>
-              (Some(6), if count == 9 { Some(7) } else { None })
-            Some(bundle) if !recorded.require_raw &&
-              count == 7 &&
-              bundle.role == "model_capture_bundle" => (None, None)
-            Some(attachment) if !recorded.require_raw &&
-              count == 8 &&
-              attachment.role == "model_attachment_admission" => (None, Some(6))
-            _ => return Err(CustodyLost)
+          match
+            native_saved_model_success_locations(
+              count,
+              read_location(6),
+              if recorded.require_raw {
+                Some(true)
+              } else {
+                None
+              },
+            ) {
+            Some(value) => value
+            None => return Err(CustodyLost)
           }
         _ => return Err(CustodyLost)
       }
@@ -686,7 +721,7 @@ fn read_native_model_settlement_in_snapshot(
     SavedFailure(_, expected) if raw_cid == Some(expected) => None
     DependentSuccess(_, expected) if selected[5] == expected.observation_cid =>
       Some({ observation_cid: selected[5], bundle_cid: selected[count - 1], })
-    ReferencedSuccess(_, (_, _, raw, bundle)) if raw_cid == Some(raw) &&
+    ReferencedSuccess(_, (_, _, raw, bundle)) if raw_cid == raw &&
       selected[count - 1] == bundle =>
       Some({ observation_cid: selected[5], bundle_cid: bundle, })
     ResumeSettlement(_) if raw_index == Some(5) => None

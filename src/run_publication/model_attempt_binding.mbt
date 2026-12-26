@@ -369,9 +369,8 @@ pub fn verify_model_attempt_success_raw(
 }
 
 ///|
-/// Verify the retained metadata of an original successful producer under
-/// the caller's authenticated same-Store read. No invocation or policy is
-/// recreated from the retained reference.
+/// Verify the retained metadata of a successful HTTP producer and its
+/// required Raw descriptor under the caller's authenticated Store read.
 pub fn verify_retained_model_http_success(
   definition : PublicationContract,
   scope_cid : String,
@@ -384,10 +383,38 @@ pub fn verify_retained_model_http_success(
   observation : RunEvidenceValue,
   raw : RunEvidenceValue,
 ) -> Result[Unit, RunEvidenceValueIssue] {
-  guard valid_contract_cid(store_authority_cid) &&
-    contract_string_from_value(raw.value, "store_authority_cid") ==
-    Some(store_authority_cid) else {
-    return Err(RunEvidenceReferenceMismatch("model_success_raw"))
+  verify_retained_model_success(
+    definition,
+    scope_cid,
+    store_authority_cid,
+    slot,
+    attempt,
+    accounting,
+    outcome,
+    authority,
+    observation,
+    Some(raw),
+  )
+}
+
+///|
+/// Verify the retained metadata of an original successful producer under
+/// the caller's authenticated same-Store read. The caller selects whether the
+/// original proof required Raw before reading the settlement.
+pub fn verify_retained_model_success(
+  definition : PublicationContract,
+  scope_cid : String,
+  store_authority_cid : String,
+  slot : BoundModelSlotCapture,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  observation : RunEvidenceValue,
+  raw : RunEvidenceValue?,
+) -> Result[Unit, RunEvidenceValueIssue] {
+  guard valid_contract_cid(store_authority_cid) else {
+    return Err(RunEvidenceReferenceMismatch("model_success"))
   }
   check_retained_model_call_entry_scope(
     definition,
@@ -402,10 +429,36 @@ pub fn verify_retained_model_http_success(
     )
   })
   .bind(evidence => {
-    verify_model_attempt_success_raw_original(
-      evidence, definition, scope_cid, observation, raw,
-    )
+    match raw {
+      Some(raw) => {
+        guard contract_string_from_value(raw.value, "store_authority_cid") ==
+          Some(store_authority_cid) else {
+          return Err(RunEvidenceReferenceMismatch("model_success_raw"))
+        }
+        verify_model_attempt_success_raw_original(
+          evidence, definition, scope_cid, observation, raw,
+        )
+      }
+      None => verify_model_attempt_success_without_raw(evidence, observation)
+    }
   })
+}
+
+///|
+/// A typed successful response whose authenticated settlement never held a
+/// Raw descriptor cannot stand in for a provider response with Raw evidence.
+pub fn verify_model_attempt_success_without_raw(
+  evidence : BoundModelAttemptEvidence,
+  observation : RunEvidenceValue,
+) -> Result[Unit, RunEvidenceValueIssue] {
+  guard contract_string_from_value(
+      observation.value,
+      "raw_response_artifact_cid",
+    )
+    is None else {
+    return Err(RunEvidenceReferenceMismatch("model_success_raw"))
+  }
+  verify_model_slot_success_observation(evidence.slot, observation)
 }
 
 ///|

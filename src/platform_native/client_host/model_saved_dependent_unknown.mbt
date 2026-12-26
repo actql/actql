@@ -166,7 +166,7 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
     @publication.run_evidence_value_identity(observation) {
     return Err(CustodyLost)
   }
-  @publication.verify_retained_model_http_success(
+  @publication.verify_retained_model_success(
     run.definition,
     original.scope_cid,
     store_authority,
@@ -176,6 +176,6 @@ fn NativeLocalJournalCapture::verify_saved_dependent_model_success(
     leaves[1],
     original.authority,
     observation,
-    leaves[4],
+    leaves.get(4),
   ).map_err(_ => CustodyLost)
 }

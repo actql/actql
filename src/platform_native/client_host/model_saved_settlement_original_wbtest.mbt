@@ -7,6 +7,7 @@ fn saved_model_journal_rows(
   observation~ : String? = None,
   dependency~ : NativeModelEntryDependency? = None,
   attachment~ : Bool = false,
+  retain_raw~ : Bool = true,
 ) -> (String, String, Bytes, Bytes) raise {
   let id = @publication.publication_contract_identity(run.definition)
   let context = @publication.publication_contract_json(run.definition)
@@ -98,7 +99,9 @@ fn saved_model_journal_rows(
   if observation is Some(cid) {
     roles.push(("model_invocation_evidence", cid))
   }
-  roles.push(("model_raw_response", raw_cid))
+  if retain_raw {
+    roles.push(("model_raw_response", raw_cid))
+  }
   if attachment {
     roles.push(("model_attachment_admission", fixed))
   }
@@ -248,7 +251,7 @@ test "dependent Model success Journal points select the exact originating slot a
           (
             0,
             "sha256:" + "6".repeat(64),
-            "sha256:" + "7".repeat(64),
+            Some("sha256:" + "7".repeat(64)),
             "sha256:" + "8".repeat(64),
           ),
         ],
@@ -291,7 +294,18 @@ test "dependent Model success Journal points select the exact originating slot a
     observation=Some(observation_cid),
     dependency=Some(dependency),
   )
-  for (attempt, _, entry, settlement) in [first, adjacent, failure, dependent] {
+  let mock = saved_model_journal_rows(
+    run,
+    store,
+    binding,
+    4,
+    observation=Some(observation_cid),
+    retain_raw=false,
+  )
+  for
+    (attempt, _, entry, settlement) in [
+      first, adjacent, failure, dependent, mock,
+    ] {
     database.insert("client_model_call_originals", attempt, entry).unwrap()
     |> ignore
     database
@@ -319,6 +333,7 @@ test "dependent Model success Journal points select the exact originating slot a
     scope_cid,
     observation_cid,
     dependency: None,
+    require_raw: true,
   }
   let requested = DependentSuccess(first.0, exact)
   let selected = select(store, requested, first_cap).unwrap()
@@ -516,7 +531,43 @@ test "dependent Model success Journal points select the exact originating slot a
     )
   }
   let bundle = "sha256:" + "c".repeat(64)
-  let original_a = ReferencedSuccess(scope_cid, (0, first.0, first.1, bundle))
+  let mock_cap = mock.2.length().to_int64() + mock.3.length().to_int64()
+  let mock_selection = { ..exact, slot: 4, require_raw: false, }
+  let mock_success = select(
+    store,
+    DependentSuccess(mock.0, mock_selection),
+    mock_cap,
+  ).unwrap()
+  assert_eq(mock_success.raw_cid, None)
+  assert_eq(mock_success.success.unwrap().observation_cid, observation_cid)
+  assert_eq(
+    select(
+      store,
+      ReferencedSuccess(scope_cid, (4, mock.0, None, bundle)),
+      mock_cap,
+    ).unwrap().success.unwrap().bundle_cid,
+    bundle,
+  )
+  assert_true(
+    select(
+      store,
+      DependentSuccess(mock.0, { ..mock_selection, require_raw: true, }),
+      mock_cap,
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(
+    select(
+      store,
+      ReferencedSuccess(scope_cid, (0, first.0, None, bundle)),
+      first_cap,
+    )
+    is Err(CustodyLost),
+  )
+  let original_a = ReferencedSuccess(
+    scope_cid,
+    (0, first.0, Some(first.1), bundle),
+  )
   assert_eq(
     select(store, original_a, first_cap).unwrap().success.unwrap().bundle_cid,
     bundle,
@@ -529,17 +580,17 @@ test "dependent Model success Journal points select the exact originating slot a
   )
   for
     reference in [
-      ReferencedSuccess(scope_cid, (0, adjacent.0, first.1, bundle)),
-      ReferencedSuccess(scope_cid, (0, first.0, adjacent.1, bundle)),
-      ReferencedSuccess(scope_cid, (0, first.0, first.1, adjacent.1)),
-      ReferencedSuccess(second_observation, (0, first.0, first.1, bundle)),
-      ReferencedSuccess(scope_cid, (2, failure.0, failure.1, bundle)),
+      ReferencedSuccess(scope_cid, (0, adjacent.0, Some(first.1), bundle)),
+      ReferencedSuccess(scope_cid, (0, first.0, Some(adjacent.1), bundle)),
+      ReferencedSuccess(scope_cid, (0, first.0, Some(first.1), adjacent.1)),
+      ReferencedSuccess(second_observation, (0, first.0, Some(first.1), bundle)),
+      ReferencedSuccess(scope_cid, (2, failure.0, Some(failure.1), bundle)),
     ] {
     assert_true(select(store, reference, dependent_cap) is Err(CustodyLost))
   }
   let from_prior_model = ReferencedSuccess(
     scope_cid,
-    (3, dependent.0, dependent.1, bundle),
+    (3, dependent.0, Some(dependent.1), bundle),
   )
   assert_eq(
     select(store, from_prior_model, dependent_cap).unwrap().raw_cid,

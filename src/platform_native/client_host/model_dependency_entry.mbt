@@ -173,7 +173,10 @@ fn emit_native_model_entry_dependency(
       @encode.key(writer, "bundle_cid")
       @encode.string_value(writer, bundle)
       @encode.key(writer, "raw_cid")
-      @encode.string_value(writer, raw)
+      match raw {
+        Some(cid) => @encode.string_value(writer, cid)
+        None => @encode.null_value(writer)
+      }
       @encode.key(writer, "slot")
       @encode.number_value(writer, slot.to_double())
       @encode.end_object(writer)
@@ -241,10 +244,18 @@ fn decode_native_dependent_entry_producer(
       is Ok(fields) &&
       native_model_output_policy_cid(fields, "attempt_cid") is Some(attempt) &&
       native_model_output_policy_cid(fields, "bundle_cid") is Some(bundle) &&
-      native_model_output_policy_cid(fields, "raw_cid") is Some(raw) &&
+      @decode.lookup(fields, "raw_cid") is Some(raw_value) &&
       native_dependent_entry_index(fields, "slot") is Some(slot) &&
       slot > previous else {
       return None
+    }
+    let raw = if @decode.is_null(raw_value) {
+      None
+    } else {
+      guard native_model_output_policy_cid(fields, "raw_cid") is Some(cid) else {
+        return None
+      }
+      Some(cid)
     }
     slots.push((slot, attempt, raw, bundle))
     previous = slot

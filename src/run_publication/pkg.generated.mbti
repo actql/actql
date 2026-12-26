@@ -1806,6 +1806,8 @@ pub fn verify_model_attempt_reported_raw(BoundModelAttemptEvidence, BoundModelIn
 
 pub fn verify_model_attempt_success_raw(BoundModelAttemptEvidence, BoundModelInvocationScope, RunEvidenceValue, BoundModelRawResponse) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn verify_model_attempt_success_without_raw(BoundModelAttemptEvidence, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
+
 pub fn verify_model_observation_slots(RunEvidenceValue, Array[BoundModelSlotCapture]) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn verify_model_slot_attachment_admission(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue?) -> Result[Unit, RunEvidenceValueIssue]
@@ -1817,6 +1819,8 @@ pub fn verify_model_slot_no_response_failure(BoundModelSlotCapture, String) -> R
 pub fn verify_model_slot_success_observation(BoundModelSlotCapture, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn verify_retained_model_http_success(PublicationContract, String, String, BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
+
+pub fn verify_retained_model_success(PublicationContract, String, String, BoundModelSlotCapture, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue?) -> Result[Unit, RunEvidenceValueIssue]
 
 // Errors
 pub(all) suberror ClientCompletedEffectPublicationIssue {

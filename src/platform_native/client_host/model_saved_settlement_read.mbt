@@ -309,7 +309,7 @@ fn require_saved_model_read_current(
 }
 
 ///|
-type NativeCompletedModelDependencySlot = (Int32, String, String, String)
+type NativeCompletedModelDependencySlot = (Int32, String, String?, String)
 
 ///|
 /// One completed producer's authenticated durable references. Multiple
@@ -344,7 +344,7 @@ fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? 
 
 ///|
 /// Authenticate all entered successful slots on this one completed Work.
-/// Borrow the same Journal transaction and stored Raw/bundle for every point.
+/// Borrow the same Journal transaction and stored response evidence for every point.
 /// The retained summary contains original references and no response bytes.
 fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   self : Self,
@@ -358,17 +358,30 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     self.active is Some(active) &&
     physical_equal(held.owner, active) &&
     self.scope is Some(scope) &&
-    self.admission is Some(dispatch) &&
-    self.provider_role is PortableHttp(http) &&
-    http.output_used &&
-    http.registration is Some(registration) &&
-    @host.client_model_raw_capture_matches(registration, dispatch, scope) &&
+    self.original_model_store() is Some(store) &&
     self.capture.original_resources is Some(resources) &&
     @infer.stopped_attempt_count(active) is Some(count) &&
     count > 0 &&
     count <= self._retained_limits.model.max_items &&
     maximum_bundle_bytes > 0 else {
     return Err(ForeignOriginal)
+  }
+  let registration = match self.provider_role {
+    PortableHttp(http) => {
+      guard http.output_used &&
+        http.registration is Some(registration) &&
+        self.admission is Some(dispatch) &&
+        @host.client_model_raw_capture_matches(registration, dispatch, scope) else {
+        return Err(ForeignOriginal)
+      }
+      Some(registration)
+    }
+    Mock(profile) => {
+      guard @environment.model_mock_profile_current(profile) else {
+        return Err(ForeignOriginal)
+      }
+      None
+    }
   }
   match self.observe_model_step_in_original_read(physical=false) {
     Ok(_) => ()
@@ -380,7 +393,6 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let store = http.store
   let (store_authority, device, inode) = match store.custody_location() {
     Ok(value) => value
     Err(issue) => return Err(Store(issue))
@@ -478,6 +490,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
                 scope_cid,
                 observation_cid,
                 dependency,
+                require_raw: registration is Some(_),
               }),
               self.capture.max_snapshot_bytes,
               reads,
@@ -487,8 +500,8 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
           }
           match
             self.verify_completed_dependency_store(
-              resources, http, scope, model, evidence, observation, original, slot,
-              limits, key, operations, remaining,
+              resources, store, registration, scope, model, evidence, observation,
+              original, slot, limits, key, operations, remaining,
             ) {
             Ok(value) => slots.push(value)
             Err(issue) => return Err(issue)
@@ -510,8 +523,6 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     .bind(_ => {
       guard self.scope is Some(current) &&
         physical_equal(current, scope) &&
-        http.registration is Some(current) &&
-        physical_equal(current, registration) &&
         @infer.stopped_attempt_count(active) == Some(count) else {
         return Err(ForeignOriginal)
       }
@@ -524,15 +535,21 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
 fn NativeClientMockModelWork::completed_dependency_current(
   self : Self,
   held : @infer.OutputUse,
-  registration : @host.ClientModelRawCaptureRegistration,
+  registration : @host.ClientModelRawCaptureRegistration?,
 ) -> Result[@model.ModelExecution, NativeClientMockModelIssue] {
   match self.capture.check_current_in_original_read() {
     Ok(_) => ()
     Err(issue) => return Err(Original(issue))
   }
-  match @host.check_client_model_raw_capture_current(registration) {
-    Ok(_) => ()
-    Err(issue) => return Err(Transport(RawPolicy(issue)))
+  match (self.provider_role, registration) {
+    (PortableHttp(http), Some(original)) if http.registration is Some(current) &&
+      physical_equal(original, current) =>
+      if @host.check_client_model_raw_capture_current(original) is Err(issue) {
+        return Err(Transport(RawPolicy(issue)))
+      }
+    (Mock(profile), None) if @environment.model_mock_profile_current(profile) =>
+      ()
+    _ => return Err(ForeignOriginal)
   }
   guard self.active is Some(active) &&
     physical_equal(active, held.owner) &&
@@ -558,7 +575,8 @@ fn NativeClientMockModelWork::completed_dependency_current(
 fn NativeClientMockModelWork::verify_completed_dependency_store(
   self : Self,
   resources : NativeLocalJournalOriginalResources,
-  http : NativeClientModelHttpWork,
+  store : @publication_store.Store,
+  registration : @host.ClientModelRawCaptureRegistration?,
   scope : @publication.BoundModelInvocationScope,
   model : @model.ModelExecution,
   evidence : @model.ModelAttemptEvidence,
@@ -576,7 +594,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   let accounting = @model.model_attempt_accounting(evidence)
   let outcome = @model.model_attempt_outcome(evidence)
   guard original.success is Some(success) &&
-    http.registration is Some(registration) &&
+    (original.raw_cid is Some(_)) == (registration is Some(_)) &&
     @publication.model_invocation_scope_slot(scope, slot)
     is Some((slot_cid, _, _)) &&
     original.slot_cid == slot_cid &&
@@ -593,7 +611,7 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   }
   let capture = self.capture
   let wire = match
-    with_saved_model_read(http.store, operations.publication_read, read => {
+    with_saved_model_read(store, operations.publication_read, read => {
       let leaves = match
         capture.read_saved_model_leaves(
           resources,
@@ -620,36 +638,54 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
         )
         is Ok(bound) &&
         success.observation_cid ==
-        @publication.run_evidence_value_identity(observation) &&
-        @publication.bind_model_raw_response(
-          @host.client_model_raw_capture_policy(registration),
-          leaves[4],
-          scope,
-          slot,
-          original.attempt,
-          original.authority,
-        )
-        is Ok(raw) &&
-        @publication.verify_model_attempt_success_raw(
-          bound,
-          scope,
-          leaves[3],
-          raw,
-        )
-        is Ok(_) else {
+        @publication.run_evidence_value_identity(observation) else {
         return Err(CustodyLost)
       }
-      let (point, layout) = match
-        read.model_entered_raw_read_construction(raw) {
-        Err(issue) => return Err(PublicationObservation(issue))
-        Ok(value) => value
-      }
-      if capture.fund_saved_model_store_read(resources, layout, retained=false)
-        is Err(issue) {
-        return Err(issue)
-      }
-      if read.verify_original(point, capture.crypto, key) is Err(issue) {
-        return Err(PublicationObservation(issue))
+      match registration {
+        Some(registration) => {
+          guard @publication.bind_model_raw_response(
+              @host.client_model_raw_capture_policy(registration),
+              leaves[4],
+              scope,
+              slot,
+              original.attempt,
+              original.authority,
+            )
+            is Ok(raw) &&
+            @publication.verify_model_attempt_success_raw(
+              bound,
+              scope,
+              leaves[3],
+              raw,
+            )
+            is Ok(_) else {
+            return Err(CustodyLost)
+          }
+          let (point, layout) = match
+            read.model_entered_raw_read_construction(raw) {
+            Err(issue) => return Err(PublicationObservation(issue))
+            Ok(value) => value
+          }
+          if capture.fund_saved_model_store_read(
+              resources,
+              layout,
+              retained=false,
+            )
+            is Err(issue) {
+            return Err(issue)
+          }
+          if read.verify_original(point, capture.crypto, key) is Err(issue) {
+            return Err(PublicationObservation(issue))
+          }
+        }
+        None =>
+          if @publication.verify_model_attempt_success_without_raw(
+              bound,
+              leaves[3],
+            )
+            is Err(_) {
+            return Err(CustodyLost)
+          }
       }
       capture.read_saved_model_store_leaf(
         resources,
@@ -697,12 +733,11 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
     Err(@model.Ledger(_) | @model.WorkLimit) => return Err(CapacityExceeded)
     Err(_) => return Err(CustodyLost)
   }
-  guard original.raw_cid is Some(raw) else { return Err(CustodyLost) }
   Ok(
     (
       slot,
       @publication.run_evidence_value_identity(attempt),
-      raw,
+      original.raw_cid,
       success.bundle_cid,
     ),
   )
