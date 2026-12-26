@@ -64,8 +64,9 @@ pub fn prepare_native_local_file_effect_operation_demand(
       let program = @checked.effect_program_static_checked_computation(
         @host.prepared_client_effect_computation_candidate(prepared),
       )
-      guard @checked.unit_count(program) == 1 &&
-        @host.prepared_client_effect_infer_count(prepared) == Some(0) else {
+      // A Model in this Unit supplies the same checked Result port as a
+      // pure projection. CREATE still uses the original insertion controls.
+      guard @checked.unit_count(program) == 1 else {
         raise NativeLocalFileEffectPlanIssue::TargetUnavailable
       }
     }
@@ -344,9 +345,6 @@ pub fn native_local_effect_import_construction(
   let imports = @checked.unit_result_import_count(program, unit)
     .unwrap_or(0)
     .to_int64()
-  if model is Some(_) && imports == 0L {
-    return (empty, empty)
-  }
   let direct = @host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap_or_else(() => {
@@ -359,6 +357,7 @@ pub fn native_local_effect_import_construction(
   // The native keyed compatibility issuer still uses its original Source
   // contract. Managed producer Units use their checked inventory at any count.
   if model is Some(_) &&
+    imports > 0L &&
     (units == 0L || (native_keyed_import is Some(_) && units > 2L)) {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   }
@@ -547,8 +546,9 @@ pub fn native_local_effect_import_construction(
   } else {
     maximum
   }
-  // Direct starts with the existing warm recipe and grows on actual bodies.
-  (if model is Some(_) { initial } else { empty }, maximum)
+  // Inline Model and direct capture start with the existing warm recipe.
+  // Each still retains its own publication evidence as the capture grows.
+  (if model is Some(_) && imports > 0L { initial } else { empty }, maximum)
 }
 
 ///|

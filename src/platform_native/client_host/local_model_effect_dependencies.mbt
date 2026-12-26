@@ -161,18 +161,21 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   append_model_scope(acquired)
   retain(model)
   append_originals(model_dependencies)
-  if !self.model_source_units.is_empty() && proposals.source_imports.is_empty() {
+  // The first Read also owns the relations used by an inline Model. Its
+  // dependency closure needs those originals even without a producer Unit.
+  let captured_source = self.model_read.map_or(false, read => {
+    !read.captures.is_empty()
+  })
+  if proposals.source_imports.is_empty() &&
+    (captured_source || !self.model_source_units.is_empty()) {
     guard self.model_read is Some(read) &&
-      read.identities.length() == self.acquisition.captured_inputs.length() else {
+      read.identities.length() == read.captures.length() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
     for index, identity in read.identities {
-      guard @rows.row_captured_input_source(
-          self.acquisition.captured_inputs[index],
-        )
-        is Some(source) &&
-        @execution_query.captured_source_relation_dependency_bodies(
-          identity, source,
+      guard @execution_query.captured_source_relation_dependency_bodies(
+          identity,
+          read.captures[index],
         )
         is Some((relation, schema)) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
