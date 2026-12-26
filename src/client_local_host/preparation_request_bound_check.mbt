@@ -37,12 +37,24 @@ pub fn[I] original_failed_query_documents(
       owner.phase == QuerySyntaxFailed ||
       owner.phase == QueryLoweringFailed ||
       owner.phase == ProgramCheck
-    ) &&
-    owner.query_syntax is Some(query) else {
+    ) else {
     return None
   }
-  let declarations = query.refusal_inputs.bind(inputs => inputs.declarations)
-  let parameters = query.refusal_inputs.bind(inputs => inputs.parameters)
+  let (document, format, declarations, parameters) = if owner.query_syntax
+    is Some(query) {
+    (
+      query.document,
+      query.format,
+      query.refusal_inputs.bind(inputs => inputs.declarations),
+      query.refusal_inputs.bind(inputs => inputs.parameters),
+    )
+  } else if owner.phase == ProgramCheck &&
+    owner.program_check is Some(child) &&
+    child.submitted_program is RejectedDocument(document, format, parameters) {
+    (document, format, None, parameters)
+  } else {
+    return None
+  }
   guard (owner.native_query_declarations is Some(_)) ==
     (declarations is Some(_)) &&
     (owner.native_parameters is Some(_)) == (parameters is Some(_)) else {
@@ -59,8 +71,8 @@ pub fn[I] original_failed_query_documents(
     }
   }
   Some({
-    document: query.document,
-    format: query.format,
+    document,
+    format,
     declarations: declarations.map(body => @utf8.decode(body)),
     parameters: parameters.map(body => @utf8.decode(body)),
   }) catch {

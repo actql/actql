@@ -516,7 +516,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
         store_targets,
         command_targets,
         source_input,
-        submitted_program=owner.submitted_program,
+        submitted_program=owner.submitted_program.intent(),
         debug_graph_work=Some(remaining),
       ),
     ) catch {
@@ -549,7 +549,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
         store_targets,
         command_targets,
         source_input,
-        submitted_program=owner.submitted_program,
+        submitted_program=owner.submitted_program.intent(),
       ),
     ) catch {
       issue => Err(issue)

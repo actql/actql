@@ -113,7 +113,7 @@ fn prepare_catalog_source(
   source_preparation~ : @stages.Source? = None,
   collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
   retain_rejected_source_resolution~ : ((@sourceviews.Resolved) -> Unit)? = None,
-) -> @context.ProgramSourceIdentity raise SourceFailure {
+) -> (@context.ProgramSourceIdentity, @sourceviews.PipelineInputs) raise SourceFailure {
   let source = prepare_catalog_stage_source(program, limits, source_preparation)
   let (views, locals) = match
     @context.prepare_source_registrations(
@@ -128,7 +128,7 @@ fn prepare_catalog_source(
     Ok(v) => v
     Err(e) => raise Registration(e)
   }
-  prepare_registered_catalog_source(
+  let identity = prepare_registered_catalog_source(
     views,
     locals,
     supplied,
@@ -150,6 +150,7 @@ fn prepare_catalog_source(
     }
     issue => raise issue
   }
+  (identity, views)
 }
 
 ///|

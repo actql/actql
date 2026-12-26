@@ -134,6 +134,25 @@ priv struct ProgramCheckArguments {
 }
 
 ///|
+// The original structured submission is either available for compilation or
+// borrowed for a rejected Check report. Only the former carries an intent.
+priv enum CheckedSubmission {
+  Absent
+  Submitted(@publication_host.ClientSubmittedIntent)
+  RejectedDocument(String, @frontend.Format, BytesView?)
+}
+
+///|
+fn CheckedSubmission::intent(
+  self : Self,
+) -> @publication_host.ClientSubmittedIntent? {
+  match self {
+    Submitted(intent) => Some(intent)
+    _ => None
+  }
+}
+
+///|
 /// Later constructor DATA on the existing original capacity. Source/index/Program
 /// backing and the caller's immutable input association remain outside this
 /// record; its own packet neither creates nor closes a Resource owner.
@@ -176,7 +195,7 @@ struct ClientProgramCheckPreparation[I, P] {
   // Mapping result. This is DATA, never a compiled body, Run or apply permit.
   mut static_effect_check : ClientStaticEffectCheckData?
   mut compiled_effect : @publication_host.PreparedClientEffectComputation?
-  mut submitted_program : @publication_host.ClientSubmittedIntent?
+  mut submitted_program : CheckedSubmission
   mut effect_targets : (
     @update_targets.UpdateTargetPublication?,
     @update_targets.StoreTargetPublication?,
@@ -333,7 +352,7 @@ fn[I, P] new_program_check_preparation(
     effect_candidate: None,
     static_effect_check: None,
     compiled_effect: None,
-    submitted_program: None,
+    submitted_program: Absent,
     effect_targets: None,
     compilation_known_work: 0L,
     _observed_semantic_check_calls: 0L,
@@ -434,7 +453,7 @@ fn[I, P] transfer_program_check_input(
   owner.effect_candidate = None
   owner.static_effect_check = None
   owner.compiled_effect = None
-  owner.submitted_program = None
+  owner.submitted_program = Absent
   owner.effect_targets = None
   owner.compilation_known_work = 0L
   owner.binding_inventory = None

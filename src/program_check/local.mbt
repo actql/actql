@@ -80,9 +80,9 @@ fn construct_local_after_declarations(
   } else {
     None
   }
-  let identity = match environment_start {
-    Some(Registered(_, _, _, _, views, locals)) =>
-      prepare_registered_catalog_source(
+  let (identity, views) = match environment_start {
+    Some(Registered(_, _, _, _, views, locals)) => {
+      let result = prepare_registered_catalog_source(
         views,
         locals,
         supplied,
@@ -100,6 +100,8 @@ fn construct_local_after_declarations(
       ) catch {
         e => raise Source(e)
       }
+      (result, views)
+    }
     _ =>
       prepare_catalog_source(
         program,
@@ -141,7 +143,14 @@ fn construct_local_after_declarations(
     calendar~,
     text_rank~,
   ) catch {
-    e => raise Closure(e)
+    e => {
+      // Closure failed after the complete Catalog had selected its views.
+      // Keep that resolution for disclosure, never resolve a filtered Catalog.
+      if retain_rejected_source_resolution is Some(retain) {
+        retain(@sourceviews.pipeline_resolution(views))
+      }
+      raise Closure(e)
+    }
   }
   let units = build_units(
     contracts,

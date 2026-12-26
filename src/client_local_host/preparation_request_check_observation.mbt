@@ -665,6 +665,12 @@ fn[I] project_request_semantic_check_observation(
             parameters_bytes,
             correlation_ref,
             selector_namespace,
+            resolution=if outcome is @checked.Rejected(diagnostic) &&
+              @checked.diagnostic_cause(diagnostic) is Closure(_) {
+              registry.bind(@checked.parsed_check_source_resolution)
+            } else {
+              None
+            },
             original_parameters~,
             original_document~,
             document_format~,

@@ -540,3 +540,76 @@ test "funded Source Request preserves an explicitly empty parameter declaration 
   )
   close_funded_request_source(access, initial, parent, input)
 }
+
+///|
+test "structured Source refusal borrows the original frame and supplied parameters" {
+  let text =
+    #|{"version":"actql/0.1","id":"fixture.analytic_frame_parameter","params":{"before":{"type":"number","nullable":false},"after":{"type":"number","nullable":false}},"stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"remote","filter":{"gt":[{"field":"id"},{"literal":0}]}},{"select":["amount","id"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["amount","id"]}}},{"id":"main","inputs":{"records":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"records","analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"first"}],"functions":{"first":{"fn":"first_value","expr":{"field":"amount"}}},"frame":{"start":{"following":{"$param":"before"}},"end":{"following":{"$param":"after"}}}}},{"select":["id","first"]},{"sort":[{"field":"id","dir":"asc","nulls":"first"}],"as":"ordered"}],"results":{"rows":{"from":"ordered","fields":["id","first"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let parameters =
+    #|{"after":1,"before":2}
+  let (_, access, initial, parent, input) = funded_request_source_parent(
+    "{\"kind\":\"aql\",\"input\":{\"format\":\"json\",\"text\":" +
+    Json::string(text).stringify() +
+    "},\"parameters\":" +
+    parameters +
+    "}",
+  )
+  let (environment, publication, selected) = resident_source_regression_publication()
+  let terminal = match
+    check_request_owned_submitted_intent(
+      parent,
+      input,
+      environment,
+      selected,
+      public_primary=true,
+    ) {
+    Err(Request(CheckOutcome(@checked.Rejected(_)) as issue)) => issue
+    _ => fail("the original Check must refuse the reversed frame")
+  }
+  assert_true(original_failed_query_documents(parent, [3], publication) is None)
+  let documents = original_failed_query_documents(parent, input, publication).unwrap()
+  assert_eq(documents.document, text)
+  assert_true(documents.format is @frontend.Json)
+  assert_true(documents.declarations is None)
+  assert_eq(documents.parameters, Some(parameters))
+  let project = fn(visible) {
+    project_local_bound_check(
+      parent,
+      input,
+      Err(terminal),
+      documents.document,
+      documents.format,
+      documents.parameters,
+      documents.declarations,
+      {
+        publication_wire: visible,
+        reference: "ctx:" + "a".repeat(64),
+        revision: "rev:" + "b".repeat(64),
+        declarations_revision: None,
+        parameters_revision: Some("rev:" + "d".repeat(64)),
+        correlation: "corr:" + "e".repeat(32),
+        registered_mappings: @local_preparation.RegisteredEffectCheckMappings::empty(),
+      },
+    ).unwrap()
+  }
+  let hidden = "{\"environmentCid\":\"" +
+    @checked.checking_environment_cid(environment) +
+    "\",\"aliases\":[]}"
+  let foreign = publication.replace(
+    old="sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+    new="sha256:" + "0".repeat(64),
+  )
+  for omitted in [hidden, foreign] {
+    let masked = project(omitted)
+    assert_true(masked.contains("unresolved_protected"))
+    assert_true(
+      authored_query_refusal_report(masked, "ClientProgramInvalidInput") is None,
+    )
+  }
+  let wire = project(publication)
+  assert_true(wire.contains("query_frame_invalid"))
+  assert_true(
+    authored_query_refusal_report(wire, "ClientProgramInvalidInput") is Some(_),
+  )
+  close_funded_request_source(access, initial, parent, input)
+}

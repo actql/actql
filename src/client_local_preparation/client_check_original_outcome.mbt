@@ -27,6 +27,7 @@ pub fn client_program_project_original_check_outcome(
   parameters_bytes : Int32,
   correlation_ref : String,
   selector_namespace : ClientCheckSourceSelectorNamespace?,
+  resolution~ : @acquisition.Resolved? = None,
   original_parameters~ : String? = None,
   original_document~ : String? = None,
   document_format~ : @syntax.Format = Json,
@@ -105,7 +106,23 @@ pub fn client_program_project_original_check_outcome(
             check_program_public_text(entry, "sourceRef") == Some(expected)
           })
         }
-        None => false
+        None =>
+          // An omitted view is visible only through the original selection.
+          // The visible alias set alone cannot establish uniqueness.
+          if resolution is Some(resolved) &&
+            physical_equal(@acquisition.inputs(resolved), inputs) &&
+            @acquisition.at(resolved, index) is Some(selected) &&
+            physical_equal(@acquisition.declaration(selected), input) {
+            let view = @acquisition.selected_name(selected)
+            let reference = "connector://\{input.connector}/\{input.resource}#\{view}"
+            aliases.any(entry => {
+              check_program_public_text(entry, "sourceRef") == Some(reference) &&
+              check_program_public_text(entry, "sourceViewContractCid") ==
+              Some(@acquisition.selected_cid(selected))
+            })
+          } else {
+            false
+          }
       }
       if !(unregistered is Some(original) && physical_equal(original, input)) &&
         !visible {

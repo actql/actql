@@ -258,6 +258,25 @@ pub fn[I] check_request_owned_submitted_intent(
           })
         }
       }
+      if kind == "aql" &&
+        owner.query_syntax is None &&
+        issue is CheckOutcome(@checked.Rejected(_)) &&
+        owner.program_check is Some(child) &&
+        @frontend.select_format(
+          (reader.text)((reader.field)(selected, "format")),
+        )
+        is Ok(format) &&
+        (format == @frontend.Json || format == @frontend.Yaml) {
+        // Structured Sources have no Query syntax child. Borrow the text and
+        // parameter slice from the same funded parse until the report is made.
+        child.submitted_program = RejectedDocument(
+          (reader.text)((reader.field)(selected, "text")),
+          format,
+          supplied
+          .bind(node => node)
+          .map(node => original_wire[node.span.start_byte:node.span.end_byte]),
+        )
+      }
       return Err(Request(issue))
     }
     Ok(_) => ()
@@ -278,7 +297,7 @@ pub fn[I] check_request_owned_submitted_intent(
     if @publication_host.client_submitted_intent_requests_read_only(original) {
       return Err(Preparation(SourceInput(Source(ReadOnly))))
     }
-    child.submitted_program = owner.submitted_intent
+    child.submitted_program = Submitted(original)
   }
   Ok(program_limits)
 }
