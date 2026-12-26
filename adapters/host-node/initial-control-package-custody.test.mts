@@ -542,12 +542,10 @@ test('the public Local factory enters the selected direct Chat module after the 
   const index = readFileSync(new URL('../../packages/local-node/index.mjs', import.meta.url));
   const sharedHost = 'shared-local-host.mjs';
   const sharedHostSource = Buffer.from('export function connectSharedLocal(){throw Error("UnexpectedSharedLocalConnect");}' +
-    'export function openSharedLocalHost(){throw Error("UnexpectedSharedLocalOpen");}');
+    'export function openSharedLocalHost(){throw Error("UnexpectedSharedLocalOpen");}' +
+    'export function openSharedProjectPublication(){throw Error("UnexpectedProjectPublication");}');
   writeFileSync(join(f.root, sharedHost), sharedHostSource);
-  const connectors = 'adapters/host-node/installed-connectors.mjs';
-  const connectorsSource = Buffer.from('export function createInstalledConnectorTable(){}');
   writeFileSync(join(f.root, 'index.mjs'), index);
-  writeFileSync(join(f.root, connectors), connectorsSource);
   const sdk = join(f.directory, 'node_modules/@actql/sdk');
   mkdirSync(sdk, {recursive:true});
   const sdkManifest = Buffer.from(JSON.stringify({name:'@actql/sdk',version:'1.0.0',type:'module',main:'./index.mjs'}));
@@ -567,7 +565,6 @@ test('the public Local factory enters the selected direct Chat module after the 
     original.include(inventory);
     inventory.images = inventory.images.map(image => image.path === 'index.mjs' ? fact('index.mjs', index) :
       image.path === sharedHost ? fact(sharedHost, sharedHostSource) : image);
-    inventory.images.push(fact(connectors, connectorsSource));
     const binding = inventory.packages.push({name:'@actql/sdk',version:'1.0.0',dependencies:[],
       images:[fact('package.json', sdkManifest),fact('index.mjs', sdkIndex)]}) - 1;
     inventory.dependencies.push({name:'@actql/sdk',package:binding});

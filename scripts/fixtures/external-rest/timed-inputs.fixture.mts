@@ -1,6 +1,5 @@
 // Independently authored rows and wall-clock observations, never product output.
 import assert from 'node:assert/strict';
-import {externalRestProgram} from './provider.fixture.mjs';
 import type {Execution, RunReference} from '@actql/sdk';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -8,10 +7,6 @@ type WallInstant = Pick<ReturnType<typeof wallObservation>, 'milliseconds'>;
 type TimedRowsCheck = {requestKind: 'values' | 'source'; phase: 'read' | 'saved';
   before: WallInstant; after: WallInstant; originalRows?: readonly Row[]};
 type Explanation = Awaited<ReturnType<Execution['explain']>>;
-type SourceStage = ReturnType<typeof externalRestProgram>['stages'][number];
-type TimedSourceStage = Omit<SourceStage, 'steps'> & {
-  steps: (SourceStage['steps'][number] | {from: string; derive: {observed: {current_timestamp: []}}; as: string})[];
-};
 
 const valueRows = Object.freeze([{id: 1, label: 'e\u0301'}, {id: 2, label: '東京'}]);
 const sourceRows = Object.freeze([
@@ -29,15 +24,6 @@ export function timedValuesProgram() {
     {from: 'ordered', derive: {observed: {current_timestamp: []}}, as: 'timed'}],
     results: {rows: {from: 'timed', fields: ['id', 'label', 'observed']}}}],
     results: {rows: {from: {stage: 'main', result: 'rows'}}}};
-}
-
-export function timedSourceProgram(connectorId: string) {
-  const program = externalRestProgram(connectorId);
-  program.id = 'timed-external-rest-read';
-  const stage: TimedSourceStage = program.stages[0];
-  stage.steps.push({from: 'selected', derive: {observed: {current_timestamp: []}}, as: 'timed'});
-  stage.results.rows = {from: 'timed', fields: ['id', 'amount', 'note', 'observed']};
-  return program;
 }
 
 export function wallObservation() {

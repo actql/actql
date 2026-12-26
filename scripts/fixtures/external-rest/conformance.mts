@@ -12,7 +12,7 @@ type ReadInputs = CloseInputs & {assertRows: (rows: DynamicRow[]) => void};
 type CaptureInputs = ReadInputs & {
   publicSdk: Pick<typeof import('@actql/sdk'), 'getSubmissionInput'> &
     Partial<Pick<typeof import('@actql/sdk'), 'getSubmissionCheckObservation'>>;
-  program: Record<string, unknown>;
+  program: Record<string, unknown> | string;
   parameters?: NonNullable<Parameters<Client['start']>[1]>['parameters'] | null;
   programInput?: boolean;
 };
@@ -85,7 +85,8 @@ export async function captureStandardRestRead(client: Pick<Client, 'start' | 'st
     const bindings = parameters === null ? {} : {parameters};
     // Start admits the bound Program and its protected sources. A static
     // Check cannot attest to resolution of those sources.
-    const pending = programInput ? client.start(program, bindings)
+    const pending = typeof program === 'string' ? client.startSource(program, {format: 'sql', ...bindings})
+      : programInput ? client.start(program, bindings)
       : client.startSource(JSON.stringify(program), {format: 'json', ...bindings});
     // Observe this SAME original pending before even the synchronous getter
     // can throw. This observation neither retries nor classifies acceptance.

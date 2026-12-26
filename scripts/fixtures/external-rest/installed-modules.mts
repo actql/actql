@@ -1,34 +1,15 @@
-// Normal installed export resolution only. This creates no Host, reader,
-// authority or package installation, and never falls back to checkout code.
+// Verify the offered package originals before any installed consumer runs.
 import assert from 'node:assert/strict';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {realpath, readFile, lstat, mkdtemp, rm} from 'node:fs/promises';
-import {createRequire} from 'node:module';
-import {dirname, isAbsolute, join, relative, sep} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {dirname, isAbsolute, join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {CLIENT_PACKAGES} from '../../packed-client-packages.mjs';
 import {unpack, inventory} from '../../package-release.mjs';
 
 import type {BenchmarkPackageManifest} from '../../node-benchmark-evidence.mjs';
-import type {HostInstallation} from '@actql/local-node';
-
-// Historical external-loader fixture input. The adopted SDK refuses inline arrays.
-export type ExternalRestFixtureInstallation = Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath'> &
-  Readonly<{sourceProfilePaths?: readonly [string, string, ...string[]]}>;
 
 type ArchiveOffer = Pick<BenchmarkPackageManifest['packages'][number], 'name' | 'file' | 'bytes' | 'sha256' | 'integrity'>;
-type ModuleSelection = {consumerRoot: string} & ({builtin: 'notion'; connectorPackage?: never} |
-  {builtin?: never; connectorPackage: string});
-type ModulePaths = Readonly<{node: string; host: string; sdk: string; connector: string | undefined}>;
-type LoadedModules = Readonly<{
-  connect(input: import('@actql/node').NodeConnectionOptions | string): ReturnType<typeof import('@actql/node').connect>;
-  publicSdk: typeof import('@actql/sdk');
-  paths: ModulePaths;
-  loadedInstallationExports: readonly string[];
-}> & (Readonly<{builtin: 'notion'; connectorTable?: never}> |
-  Readonly<{builtin?: never; connectorTable: ReturnType<typeof import('@actql/local-node').createInstalledConnectorTable>}>);
-
 type CohortSelection = Readonly<{manifestPath: string; manifestSha256: string; sourceSha: string; sourceTree: string}>;
 
 type BoundCohort = {
@@ -46,11 +27,6 @@ type CohortOffer = {
   tarballs?: {package: string; file: string; bytes: number; sha256: string; sha512: string}[];
 };
 type Producer = {revision: string; tarballs: Record<string, string>};
-
-const inside = (root: string, path: string) => {
-  const suffix = relative(root, path);
-  return suffix !== '..' && !suffix.startsWith('..' + sep) && !isAbsolute(suffix);
-};
 
 const ordinaryRestPackages = Object.freeze([
   '@actql/client-wire', '@actql/local-node', '@actql/node', '@actql/run-host-core', '@actql/sdk',
@@ -141,74 +117,4 @@ export async function prepareExternalRestCohort({manifestPath, manifestSha256, s
   } finally {
     await rm(scratch, {recursive: true, force: true});
   }
-}
-
-export async function resolveExternalRestModules({consumerRoot, connectorPackage, builtin}: ModuleSelection): Promise<ModulePaths> {
-  assert(isAbsolute(consumerRoot), 'An actual installed consumer root is required');
-  assert(builtin===undefined ? /^@actql-connectors\/[a-z][a-z0-9-]*$/u.test(connectorPackage)
-    : builtin==='notion'&&connectorPackage===undefined, 'An explicit generated or selected built-in connector is required');
-  const moduleRoot = join(consumerRoot, 'node_modules');
-  const moduleStat = await lstat(moduleRoot);
-  assert(moduleStat.isDirectory() && !moduleStat.isSymbolicLink(),
-    'StandardRestWorkspaceAliasRefused:node_modules');
-  const modules = await realpath(moduleRoot);
-  assert.equal(modules, moduleRoot, 'StandardRestWorkspaceAliasRefused:node_modules');
-  const consumer = createRequire(join(consumerRoot, 'package.json'));
-  const resolveNormal = async (require: NodeJS.Require, name: string) => {
-    const path = await realpath(require.resolve(name));
-    assert(inside(modules, path), `StandardRestWorkspaceAliasRefused:${name}`);
-    return path;
-  };
-  const node = await resolveNormal(consumer, '@actql/node');
-  const host = await resolveNormal(consumer, '@actql/local-node');
-  const connector = builtin===undefined ? await resolveNormal(consumer, connectorPackage) : undefined;
-  const nodeRequire = createRequire(node), hostRequire = createRequire(host);
-  const sdk = await resolveNormal(nodeRequire, '@actql/sdk');
-  assert.equal(await resolveNormal(hostRequire, '@actql/sdk'), sdk, 'StandardRestSdkNamespaceMismatch');
-  if(connector!==undefined)assert.equal(await resolveNormal(createRequire(connector), '@actql/local-node'), host,
-    'StandardRestConnectorHostMismatch');
-  return Object.freeze({node, host, sdk, connector});
-}
-
-export async function loadExternalRestModules(options: ModuleSelection): Promise<LoadedModules> {
-  // The caller verifies its ordinary cohort once before selecting this helper.
-  const paths = await resolveExternalRestModules(options);
-  const node = await import(pathToFileURL(paths.node).href);
-  const host = await import(pathToFileURL(paths.host).href);
-  if(options.builtin==='notion'){
-    assert.equal(typeof node.connect,'function');
-    // No replacement table: connect selects the original normally packaged
-    // built-in installation and its actual provider/Common namespace.
-    return Object.freeze({connect:(options: Parameters<LoadedModules['connect']>[0])=>Reflect.apply(node.connect,node,[options]) as ReturnType<LoadedModules['connect']>,
-      publicSdk:createRequire(paths.node)('@actql/sdk'),paths,
-      loadedInstallationExports:Object.freeze([]),builtin:'notion'});
-  }
-  assert.equal(typeof node.connect, 'function');
-  assert.equal(typeof host.createInstalledConnectorTable, 'function');
-  const {entries, installationExports} = await inspectGeneratedRestInstallation(paths.connector!);
-  const connectorTable = host.createInstalledConnectorTable(entries);
-  // Same canonical Node require-context as the installed public caller. The
-  // conformance helper captures its original getter once before start/await.
-  const publicSdk = createRequire(paths.node)('@actql/sdk');
-  return Object.freeze({connect: (options: Parameters<LoadedModules['connect']>[0]) => Reflect.apply(node.connect, node, [options]) as ReturnType<LoadedModules['connect']>,
-    publicSdk, connectorTable, paths, loadedInstallationExports: installationExports});
-}
-
-export async function inspectGeneratedRestInstallation(path: string) {
-  const connector = await import(pathToFileURL(path).href);
-  assert(Array.isArray(connector.installedConnectors) && connector.installedConnectors.length === 1);
-  assert.equal(connector.installedConnectors[0].providerBundle, undefined);
-  assert.equal(connector.installedConnectors[0].effect, undefined);
-  // The package root is deliberately lazy. Force the generated installation
-  // itself to load before declaring its normal public entrance available.
-  const source = connector.installedConnectors[0].source;
-  assert.equal(typeof source?.load, 'function');
-  const installation = await Reflect.apply(source.load, source, []) as Record<string, unknown> | undefined;
-  const installationExports = ['check', 'identityParts', 'load', 'publish'];
-  for (const name of installationExports) assert.equal(typeof installation?.[name], 'function');
-  return {entries: connector.installedConnectors, installationExports: Object.freeze(installationExports)};
-}
-
-export async function loadComposedRestPublicHost(nodeEntry: string): Promise<typeof import('@actql/node')> {
-  return import(pathToFileURL(nodeEntry).href);
 }

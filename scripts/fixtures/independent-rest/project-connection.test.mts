@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {access, readFile, stat, unlink, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import test, {type TestContext} from 'node:test';
-import {pathToFileURL} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import type {RestConnectorOptions} from '@actql/local-node';
 import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
+import {observeOwnScopedStateFds} from '../external-rest/conformance.mjs';
+import {externalRestProvider} from '../external-rest/provider.fixture.mjs';
+import {publishStandardRestBarrier} from '../external-rest/publish-barrier.mjs';
 import {exerciseDecoderRefusals} from './decode-page-refusal.mjs';
+import {loadInstalledRestProject} from './installed-project.mjs';
 
 const execute = promisify(execFile);
 const rows = [{id: 'one', label: 'first'}, {id: 'two', label: 'second'}];
@@ -49,9 +53,7 @@ async function restProject() {
   const installation = process.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER;
   assert(installation, 'Select the matching installed CLI and SDK');
   const consumer = resolve(installation);
-  const locate = createRequire(join(consumer, 'package.json')).resolve;
-  const {connect}: typeof import('@actql/node') = await import(pathToFileURL(locate('@actql/node')).href);
-  const {publishSource}: typeof import('@actql/local-node') = await import(pathToFileURL(locate('@actql/local-node')).href);
+  const {connect, publishSource} = await loadInstalledRestProject(consumer);
   const cli = join(consumer, 'node_modules', 'actql', 'bin', 'actql.mjs');
 
   const scratch = await createOwnedScratch({
@@ -110,7 +112,7 @@ async function restProject() {
     return {submission, run: ref, state, pid, replay: launch};
   };
   const readCold = async ({submission, run, pid}: Awaited<ReturnType<typeof submit>>,
-    attempt = 'independent-rest-cold') => {
+    attempt = 'independent-rest-cold', name = 'entries') => {
     const runFile = `${attempt}-run.json`;
     const submissionFile = `${attempt}-submission.json`;
     await Promise.all([
@@ -118,7 +120,7 @@ async function restProject() {
       writeFile(join(scratch.path, submissionFile), JSON.stringify(submission), {flag: 'wx'}),
     ]);
     const cold = native('read', '--ref-file', runFile, '--submission-ref-file', submissionFile,
-      '--result-name', 'entries', '--attempt-id', attempt, '--purpose', 'cli-read',
+      '--result-name', name, '--attempt-id', attempt, '--purpose', 'cli-read',
       '--format', 'jsonl', '--max-output-bytes', '65536');
     assert(cold.child.pid);
     assert.notEqual(cold.child.pid, pid);
@@ -126,8 +128,88 @@ async function restProject() {
   };
 
   const publish = () => publishSource({directory, projectDirectory: scratch.path});
-  return {scratch, directory, native, openLocal, select, submit, submitViaCli, readCold, publish};
+  return {scratch, directory, consumer, native, openLocal, select, submit, submitViaCli, readCold, publish};
 }
+
+test('the public Project retains a two-page Run and cancels a later read at the held second page', async t => {
+  const project = await restProject();
+  const root = project.scratch.path;
+  const initial = externalRestProvider({pageSize: 2});
+  const cancelled = externalRestProvider({pageSize: 2});
+  const stop = new AbortController();
+  let provider = initial;
+  const token = 'customer-rest-fixture-token';
+  const site = await openHttpsExchangeFixture(t, {
+    credential: {name: 'authorization', value: `Bearer ${token}`},
+    routes: [{method: 'GET', pathname: '/v1/customers', async handle(request) {
+      assert(request.authorized);
+      assert.equal(request.body, '');
+      assert(request.method && request.path);
+      const reply = provider.handle({method: request.method, target: request.path});
+      if (provider === cancelled && request.query.after !== undefined) {
+        await publishStandardRestBarrier(join(root, 'page2-entered.json'), JSON.stringify({page: 2, replyHeld: true}));
+        const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(30_000)]);
+        while (true) {
+          try { await access(join(root, 'cancel-returned.json')); break; }
+          catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            await delay(10, undefined, {signal});
+          }
+        }
+      }
+      return {status: reply.statusCode, rawBody: Buffer.from(reply.body)};
+    }}],
+  });
+  t.after(() => project.scratch.close());
+  const descriptor = join(root, 'case.json');
+  const definition = join(root, 'customers.json');
+  const connection = {connector: 'acme', definition: './customers.json', api_origin: site.origin, ca_path: site.caPath,
+    credentials: {token: {path: './customers.token'}}};
+  await writeFile(definition, await readFile(new URL('./customers.json', import.meta.url)), {flag: 'wx'});
+  await writeFile(join(root, 'customers.token'), token, {mode: 0o600, flag: 'wx'});
+  await writeFile(descriptor, JSON.stringify({family: 'rest', connection: 'crm', consumerRoot: project.consumer,
+    installation: {directory: project.directory}, outputRoot: root, stateRoots: [project.directory]}), {flag: 'wx'});
+  const run = async (phase: 'read' | 'saved' | 'cancel') => {
+    const entry = phase === 'cancel' ? 'cancel-consumer.mjs' : 'consumer.mjs';
+    const child = execute(process.execPath, [
+      fileURLToPath(new URL(`../external-rest/${entry}`, import.meta.url)), descriptor, phase,
+    ], {cwd: root, timeout: 45_000, maxBuffer: 64 * 1024});
+    await child;
+    assert(child.child.pid);
+    return child.child.pid;
+  };
+
+  // The two valid bindings designate the same alias. Preserve both occurrences
+  // in the input and require the Project reader to reject them before any GET.
+  const binding = `"crm":${JSON.stringify(connection)}`;
+  await writeFile(join(root, 'connectors.json'),
+    `{"version":"actql-connectors/0.1","connections":{${binding},${binding}}}`, {mode: 0o600, flag: 'wx'});
+  await assert.rejects(project.publish(), {code: 'InstalledSourceInitializationUnavailable'});
+  assert(observeOwnScopedStateFds([project.directory]).scopedStateFd0);
+  await project.select('crm', connection);
+  await project.publish();
+  await unlink(definition);
+  assert.deepEqual(site.seen(), []);
+  const pid = await run('read');
+  initial.assertRequests();
+  const saved = await run('saved');
+  assert.notEqual(saved, pid);
+  const reference = JSON.parse(await readFile(join(root, 'read', 'original-reference.json'), 'utf8'));
+  const {input} = JSON.parse(await readFile(join(root, 'read', 'original-submission-input.json'), 'utf8'));
+  const rows = await project.readCold({run: reference, submission: input.submissionRef, pid}, 'customer-cold', 'rows');
+  initial.assertRows(rows);
+  initial.assertRequests();
+  assert.equal(site.seen().length, 2);
+
+  provider = cancelled;
+  try { await run('cancel'); }
+  finally { stop.abort(); }
+  const next = JSON.parse(await readFile(join(root, 'cancel', 'original-reference-before-cancel.json'), 'utf8'));
+  assert.notDeepEqual(next, reference);
+  cancelled.assertRequests();
+  assert.equal(site.seen().length, 4);
+  project.scratch.passed();
+});
 
 test('a definition-only REST connection reads two pages through Native CLI and Local SDK', async t => {
   const project = await restProject();

@@ -61,9 +61,8 @@ export function connectSharedLocal(options) {
   return Promise.resolve(Object.freeze({originalClient: true}));
 }
 export const openSharedLocalHost = () => {throw new Error('Unselected');};
+export const openSharedProjectPublication = () => {throw new Error('Unselected');};
 `);
-    await writeFile(join(host, 'installed-connectors.mjs'),
-      'export const createInstalledConnectorTable = () => {throw new Error("Unselected");};\n');
     if (provider !== undefined) await writeFile(join(local, 'index.mjs'), provider);
   }
   return {scratch, directory, local};

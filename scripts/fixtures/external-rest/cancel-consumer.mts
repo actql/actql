@@ -6,15 +6,15 @@ import {join, resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {observeOwnScopedStateFds} from './conformance.mjs';
 import {cancelStandardRestAtPageBarrier} from './cancel-conformance.mjs';
-import {externalRestProgram, externalRestProvider} from './provider.fixture.mjs';
-import {loadExternalRestModules} from './installed-modules.mjs';
+import {projectCustomersQuery, externalRestProvider} from './provider.fixture.mjs';
+import {loadInstalledRestProject} from '../independent-rest/installed-project.mjs';
 
 import type {Client} from '@actql/node';
 
 type Configuration = {
-  consumerRoot: string; outputRoot: string; connectorPackage: string; connectorId: string; stateRoots: string[];
+  consumerRoot: string; outputRoot: string; connection: string; stateRoots: string[];
   installation: {directory: string};
-  fixtureSecretPath: string; mode?: string;
+  mode?: string;
 };
 
 const [configurationPath, phase] = process.argv.slice(2);
@@ -22,13 +22,11 @@ assert(configurationPath && phase === 'cancel',
   'Usage: consumer.mjs <fresh-own-configuration.json> cancel');
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const consumerRoot = resolve(configuration.consumerRoot);
-const {connect, publicSdk, paths: productModules,
-  loadedInstallationExports} = await loadExternalRestModules({consumerRoot,
-  connectorPackage: configuration.connectorPackage});
+const {connect, publicSdk, paths: productModules} = await loadInstalledRestProject(consumerRoot);
 const outputRoot = resolve(configuration.outputRoot, phase);
 await mkdir(outputRoot, {recursive: true});
 await writeFile(join(outputRoot, 'installation-module.json'), JSON.stringify({
-  productModules, loadedInstallationExports, generatedInstallationLoaded: true,
+  productModules,
   HostOpened: false,
 }, null, 2) + '\n', {flag: 'wx'});
 const startedAt = new Date().toISOString(), started = performance.now();
@@ -36,17 +34,9 @@ const sourceProfileKeys = ['directory'];
 assert(configuration.installation && Object.keys(configuration.installation)
   .every(key => sourceProfileKeys.includes(key)), 'Only original public installation configuration is accepted');
 externalRestProvider({mode: configuration.mode});
-let secretResolutions = 0;
 let client: Client;
 try {
-  client = await connect({mode: 'local', owner: 'local', installation: {
-    directory: configuration.installation.directory,
-    // One ordinary Host secret resolver, outside all author/provider code.
-    async resolveSourceSecret() {
-      secretResolutions++;
-      return readFile(configuration.fixtureSecretPath, 'utf8');
-    },
-  }});
+  client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: configuration.installation});
 } catch (failure) {
   const cause = failure as {name?: unknown; message?: unknown; code?: unknown} | null | undefined;
   await writeFile(join(outputRoot, 'connect-failure.json'), JSON.stringify({clientReturned: false,
@@ -58,7 +48,7 @@ try {
 }
 const connected = performance.now();
 const outcome = await cancelStandardRestAtPageBarrier(client, {publicSdk,
-  program: externalRestProgram(configuration.connectorId), outputRoot,
+  program: projectCustomersQuery(configuration.connection), outputRoot,
   stateRoots: configuration.stateRoots,
   pageEnteredPath: join(configuration.outputRoot, 'page2-entered.json'),
   cancellationReturnedPath: join(configuration.outputRoot, 'cancel-returned.json')});
@@ -66,7 +56,7 @@ await writeFile(join(outputRoot, 'consumer-binding.json'), JSON.stringify({
   phase, startedAt, endedAt: new Date().toISOString(),
   connectMs: connected - started, wholeConsumerMs: performance.now() - started,
   productModules,
-  secretResolutions, reference: outcome!.reference,
+  reference: outcome!.reference,
   actualPublicCloseAndFdFacts: 'first-close.json',
   instrumentedOrPerformanceAcceptance: false,
 }, null, 2) + '\n', {flag: 'wx'});

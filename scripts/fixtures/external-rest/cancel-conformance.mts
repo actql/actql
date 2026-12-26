@@ -12,7 +12,7 @@ import {publishStandardRestBarrier} from './publish-barrier.mjs';
 import type {Client, Execution} from '@actql/sdk';
 
 type Sdk = Pick<typeof import('@actql/sdk'), 'getSubmissionInput' | 'explainCancellation'>;
-type Inputs = {publicSdk: Sdk; program: unknown; outputRoot: string; stateRoots: readonly string[];
+type Inputs = {publicSdk: Sdk; program: string; outputRoot: string; stateRoots: readonly string[];
   pageEnteredPath: string; cancellationReturnedPath: string};
 type Submission = {value: Execution; failed?: never} | {failed: true; cause: unknown};
 type Answer = Awaited<ReturnType<Execution['cancel']>>;
@@ -38,7 +38,7 @@ async function awaitPageBarrier(path: string, signal: AbortSignal): Promise<Barr
   }
 }
 
-export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'startSource' | 'close'>,
+export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'startSource' | 'lookupSubmission' | 'attach' | 'close'>,
   {publicSdk, program, outputRoot, stateRoots, pageEnteredPath, cancellationReturnedPath}: Inputs) {
   const getSubmissionInput = publicSdk?.getSubmissionInput;
   const explainCancellation = publicSdk?.explainCancellation;
@@ -47,9 +47,9 @@ export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'star
     value = await withInstalledFamilyFirstClose(client, join(outputRoot, 'first-close.json'), async () => {
       assert.equal(typeof getSubmissionInput, 'function');
       assert.equal(typeof explainCancellation, 'function');
-      const pending = client.startSource(JSON.stringify(program), {format: 'json'});
+      const pending = client.startSource(program, {format: 'sql'});
       const settled = Promise.resolve(pending).then<Submission, Submission>(value => ({value}), cause => ({failed: true, cause}));
-      let input: unknown;
+      let input: ReturnType<Sdk['getSubmissionInput']>;
       try { input = Reflect.apply(getSubmissionInput, publicSdk, [pending]); }
       catch (cause) {
         await save(outputRoot, 'original-submission-input.json',
@@ -57,15 +57,23 @@ export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'star
         throw cause;
       }
       await save(outputRoot, 'original-submission-input.json', {available: input !== undefined, input});
-      assert.notEqual(input, undefined, 'OriginalStandardRestSubmissionInputUnavailable');
-      const submission = await settled;
-      if (submission.failed) throw submission.cause;
-      const execution = submission.value;
-      const reference = structuredClone(execution.ref);
+      assert(input?.submissionRef, 'OriginalStandardRestSubmissionInputUnavailable');
+      // Local submission can remain pending through acquisition. The held page
+      // proves the request arrived. Only the Host can identify its admitted Run.
+      const stop = new AbortController();
+      try {
+        const page = awaitPageBarrier(pageEnteredPath, AbortSignal.any([stop.signal, AbortSignal.timeout(30000)]));
+        const barrier = await Promise.race([page, pending.then(() => page)]);
+        assert.equal(barrier.page, 2);
+        assert.equal(barrier.replyHeld, true);
+      } finally { stop.abort(); }
+      const lookup = await client.lookupSubmission(input.submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.submissionRef, input.submissionRef);
+      const reference = lookup.admission.ref;
+      const execution = await client.attach(reference);
+      assert.deepEqual(execution.ref, reference);
       await save(outputRoot, 'original-reference-before-cancel.json', reference);
-      const barrier = await awaitPageBarrier(pageEnteredPath, AbortSignal.timeout(30000));
-      assert.equal(barrier.page, 2);
-      assert.equal(barrier.replyHeld, true);
       const before = await execution.status();
       await save(outputRoot, 'state-before-cancel.json', before);
       assert.equal(before.status, 'running');
@@ -92,6 +100,9 @@ export async function cancelStandardRestAtPageBarrier(client: Pick<Client, 'star
       assert.deepEqual((answer as Accepted).cancellation.ref, reference);
       assert.deepEqual((answer as Accepted).cancellation.cancelRef,
         {...reference, cancelId: options.cancelId, expectedRevision: options.expectedRevision});
+      const submission = await settled;
+      if (submission.failed) throw submission.cause;
+      assert.deepEqual(submission.value.ref, reference);
       const state = await execution.wait();
       await save(outputRoot, 'terminal-state.json', state);
       assert.equal(state.status, 'cancelled');

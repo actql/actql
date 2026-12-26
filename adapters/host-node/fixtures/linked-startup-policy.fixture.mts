@@ -7,7 +7,7 @@ import {initialControlPackage, linkInitialControlReceiver} from '../../../script
 
 const root = new URL('../../../', import.meta.url);
 const policy = fileURLToPath(new URL(
-  `_build/js/release/build/${initialControlPackage}/${initialControlPackage}.js`, root));
+  `_build/js/release/build/actql/actql/${initialControlPackage}/${initialControlPackage}.js`, root));
 
 export function linkedStartupModule(relativePath: string) {
   return linkInitialControlReceiver(readFileSync(new URL(relativePath, root)), policy);

@@ -5,36 +5,34 @@ import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {captureStandardRestRead, recoverStandardRestRead, observeOwnScopedStateFds} from './conformance.mjs';
-import {externalRestProgram, externalRestProvider} from './provider.fixture.mjs';
+import {projectCustomersQuery, externalRestProvider} from './provider.fixture.mjs';
 import {assertAuthorRestRows, type AuthorRestCase} from './conformance-input.mjs';
-import {loadExternalRestModules, type ExternalRestFixtureInstallation} from './installed-modules.mjs';
+import {loadInstalledRestProject} from '../independent-rest/installed-project.mjs';
+import type {LocalHostInstallation} from '@actql/local-node';
 import {notionUsersProgram,notionUsersProvider} from './notion-users.fixture.mjs';
 
 import type {Client, DynamicRow, RunReference} from '@actql/node';
 type Configuration = {
-  consumerRoot: string; outputRoot: string; connectorId: string; connectorPackage: string;
-  family?: string; installation: ExternalRestFixtureInstallation; fixtureSecretPath: string; stateRoots: string[];
+  consumerRoot: string; outputRoot: string;
+  installation: Pick<LocalHostInstallation, 'authorization' | 'directory' | 'sourceProfilePath'>;
+  stateRoots: string[];
   author?: Pick<AuthorRestCase, 'program' | 'parameters' | 'expected'>; mode?: string;
-};
+} & ({family: 'notion-users'; connectorId: string; fixtureSecretPath: string} | {family: 'rest'; connection: string});
 
 const [configurationPath, phase] = process.argv.slice(2);
 assert(configurationPath && (phase === 'read' || phase === 'saved'),
   'Usage: consumer.mjs <fresh-own-configuration.json> read|saved');
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const consumerRoot = resolve(configuration.consumerRoot);
-const {connect, publicSdk, connectorTable, paths: productModules,
-  loadedInstallationExports} = await loadExternalRestModules(configuration.family === 'notion-users'
-    ? {consumerRoot, builtin: 'notion'}
-    : {consumerRoot, connectorPackage: configuration.connectorPackage});
+const {connect, publicSdk, paths: productModules} = await loadInstalledRestProject(consumerRoot);
 const outputRoot = resolve(configuration.outputRoot, phase);
 await mkdir(outputRoot, {recursive: true});
 await writeFile(join(outputRoot, 'installation-module.json'), JSON.stringify({
-  productModules, loadedInstallationExports, generatedInstallationLoaded: configuration.family!=='notion-users',
-  ...(configuration.family==='notion-users'?{builtinInstallationSelected:'notion'}:{}),
-  HostOpened: false,
+  productModules, HostOpened: false,
 }, null, 2) + '\n', {flag: 'wx'});
 const startedAt = new Date().toISOString(), started = performance.now();
-const sourceProfileKeys = ['authorization', 'directory', 'sourceProfilePath', 'sourceProfilePaths'];
+const sourceProfileKeys = configuration.family === 'notion-users'
+  ? ['authorization', 'directory', 'sourceProfilePath'] : ['authorization', 'directory'];
 assert(configuration.installation && Object.keys(configuration.installation)
   .every(key => sourceProfileKeys.includes(key)), 'Only original public installation configuration is accepted');
 const author = configuration.author;
@@ -54,15 +52,14 @@ if (phase === 'saved') {
 let secretResolutions = 0;
 let client: Client;
 try {
-  client = await connect({mode: 'local', owner: 'local', installation: {
+  const installation = configuration.family === 'notion-users' ? {
     ...configuration.installation,
-    ...(connectorTable===undefined?{}:{connectorTable}),
-    // One ordinary Host secret resolver, outside all author/provider code.
     async resolveSourceSecret() {
       secretResolutions++;
       return readFile(configuration.fixtureSecretPath, 'utf8');
     },
-  }});
+  } : configuration.installation;
+  client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
 } catch (failure) {
   const cause = failure as {name?: unknown; message?: unknown; code?: unknown} | null | undefined;
   await writeFile(join(outputRoot, 'connect-failure.json'), JSON.stringify({clientReturned: false,
@@ -79,7 +76,7 @@ let outcome;
 if (phase === 'read') {
   outcome = await captureStandardRestRead(client, {...common, publicSdk,
     program: author?.program ?? (configuration.family==='notion-users'
-      ? notionUsersProgram(configuration.connectorId) : externalRestProgram(configuration.connectorId)),
+      ? notionUsersProgram(configuration.connectorId) : projectCustomersQuery(configuration.connection)),
     parameters: author?.parameters, programInput: author !== undefined});
 } else {
   // The parent must spawn this phase asynchronously while it owns TLS. It

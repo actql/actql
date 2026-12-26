@@ -5,11 +5,6 @@ export type {HostCapacityPolicy, HostLookupExecutionPolicy,
   HostRequestValuePolicySubject, HostRequestValuePolicyValue,
   HostRequestValuePolicyVerifier} from './host-policy.js';
 
-declare const installedConnectorTableBrand: unique symbol;
-/** An admitted, process-local table of trusted Host installation loaders. */
-export type InstalledConnectorTable = Readonly<{
-  [installedConnectorTableBrand]: true;
-}>;
 export type InstalledConnectorEntry = Readonly<{
   name: string;
   registration?: string;

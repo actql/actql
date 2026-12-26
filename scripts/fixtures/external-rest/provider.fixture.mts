@@ -27,33 +27,37 @@ export function externalRestProgram(connectorId: string) {
     results: {rows: {from: {stage: 'read', result: 'rows'}}}};
 }
 
-export function externalRestProvider({mode = 'paged'}: Readonly<{mode?: string}> = {}) {
+export function projectCustomersQuery(connection: string, timed = false) {
+  const observed = timed ? ', CURRENT_TIMESTAMP() AS observed' : '';
+  return `SELECT id, amount, note${observed} FROM ${connection}.customers |> RESULT rows`;
+}
+
+export function externalRestProvider({mode = 'paged', pageSize}: Readonly<{mode?: string; pageSize?: number}> = {}) {
   if (!['empty', 'one', 'paged', 'provider-error', 'cursor-cycle', 'oversized'].includes(mode)) {
     throw new Error('UnknownExternalRestFixtureMode');
   }
   const requests: RestRequest[] = [];
+  const firstPage = pageSize === undefined ? '/v1/customers' : `/v1/customers?limit=${pageSize}`;
+  const secondPage = firstPage + (pageSize === undefined ? '?' : '&') + 'after=page-2';
   return Object.freeze({
     handle({method, target}: RestRequest) {
       assert.equal(method, 'GET');
-      const url = new URL(target, 'https://fixture.invalid');
-      assert.equal(url.pathname, '/v1/customers');
-      const query = [...url.searchParams];
-      assert(query.length === 0 || query.length === 1 && query[0][0] === 'after' && query[0][1] === 'page-2');
+      assert(target === firstPage || target === secondPage);
       requests.push({method, target});
       if (mode === 'provider-error') return reply({error: 'unavailable'}, 503);
       if (mode === 'empty') return reply({data: [], next_cursor: null});
       if (mode === 'one') return reply({data: [rows[0]], next_cursor: null});
       if (mode === 'oversized') return {statusCode: 200, body: ' '.repeat(257)};
-      if (url.searchParams.has('after')) return reply({data: [rows[2]],
+      if (target === secondPage) return reply({data: [rows[2]],
         next_cursor: mode === 'cursor-cycle' ? 'page-2' : null});
       return reply({data: rows.slice(0, 2), next_cursor: 'page-2'});
     },
     requests() { return requests.map(value => ({...value})); },
     assertRequests() {
       assert.deepEqual(requests, [
-        {method: 'GET', target: '/v1/customers'},
+        {method: 'GET', target: firstPage},
         ...(['paged', 'cursor-cycle'].includes(mode)
-          ? [{method: 'GET', target: '/v1/customers?after=page-2'}] : []),
+          ? [{method: 'GET', target: secondPage}] : []),
       ]);
     },
     assertRows(actual: unknown) {

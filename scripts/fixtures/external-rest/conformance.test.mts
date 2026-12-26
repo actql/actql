@@ -212,21 +212,33 @@ test('an original failed wait cannot be replaced by later successful status or r
 // They supply no product Run, authority, provider or physical-stop evidence.
 function cancellationPorts(events: string[]) {
   const reference = {run: 'synthetic-marker-only'};
+  const submissionRef = {nonce: 'original'};
+  const pending = Promise.withResolvers<{ref: typeof reference}>();
   const execution = {ref: reference,
     status: async () => ({status: 'running', result_available: false,
       control: {physical_stop: 'unknown', revision: 2}}),
     cancel: async (options: {cancelId: string; expectedRevision: number}) => {
       events.push('cancel');
+      pending.resolve(execution);
       return {kind: 'accepted', cancellation: {kind: 'accepted', ref: reference,
         cancelRef: {...reference, cancelId: options.cancelId, expectedRevision: options.expectedRevision}}};
     },
     wait: async () => {events.push('wait');return {status: 'cancelled', result_available: false,
       control: {cancellation_requested: true, physical_stop: 'confirmed'}};},
   };
-  const pending = Promise.resolve(execution);
-  return {client: {startSource() {events.push('start');return pending;},
+  return {client: {startSource() {events.push('start');return pending.promise;},
+    async lookupSubmission(ref: unknown) {
+      assert.deepEqual(ref, submissionRef);
+      events.push('lookup');
+      return {kind: 'ready', submissionRef, admission: {ref: reference}};
+    },
+    async attach(ref: unknown) {
+      assert.deepEqual(ref, reference);
+      events.push('attach');
+      return execution;
+    },
     close: async () => {events.push('close');}},
-  publicSdk: {getSubmissionInput(value: unknown) {assert.equal(value, pending);return {original: 'synthetic'};},
+  publicSdk: {getSubmissionInput(value: unknown) {assert.equal(value, pending.promise);return {submissionRef};},
     explainCancellation: (answer: {kind: string}) => ({kind: answer.kind})}};
 }
 
@@ -251,7 +263,7 @@ test('REST cancel marker stays absent until the original write has complete byte
   syncBuiltinESMExports();
   const ports = cancellationPorts(events);
   const flight = cancelStandardRestAtPageBarrier(ports.client as unknown as CancelClient, {publicSdk: ports.publicSdk as unknown as CancelSdk,
-    program: {}, outputRoot: f.outputRoot, stateRoots: [f.state],
+    program: 'SELECT id FROM crm.customers |> RESULT rows', outputRoot: f.outputRoot, stateRoots: [f.state],
     pageEnteredPath, cancellationReturnedPath: marker});
   const observed = flight.then<{value: Awaited<typeof flight>; error?: never}, {error: unknown}>
     (value => ({value}), error => ({error}));
@@ -265,7 +277,7 @@ test('REST cancel marker stays absent until the original write has complete byte
     const value: {returned: boolean; answer: {kind: string}} = JSON.parse(await readFile(marker, 'utf8'));
     assert.equal(value.returned, true);assert.equal(value.answer.kind, 'accepted');
     await assert.rejects(readFile(marker + '.pending'), {code: 'ENOENT'});
-    assert.deepEqual(events, ['start', 'cancel', 'wait', 'close']);
+    assert.deepEqual(events, ['start', 'lookup', 'attach', 'cancel', 'wait', 'close']);
   } finally {
     release.resolve();await observed;
     t.mock.restoreAll();syncBuiltinESMExports();
@@ -280,7 +292,7 @@ test('REST cancel marker refuses replacement and keeps the original complete mar
     const events: string[] = [], ports = cancellationPorts(events), outputRoot = join(f.root, 'attempt-' + index);
     await mkdir(outputRoot);
     const flight = cancelStandardRestAtPageBarrier(ports.client as unknown as CancelClient, {publicSdk: ports.publicSdk as unknown as CancelSdk,
-      program: {}, outputRoot, stateRoots: [f.state], pageEnteredPath, cancellationReturnedPath: marker});
+      program: 'SELECT id FROM crm.customers |> RESULT rows', outputRoot, stateRoots: [f.state], pageEnteredPath, cancellationReturnedPath: marker});
     if (index === 0) await flight;
     else await assert.rejects(flight, {code: 'EEXIST'});
     assert.equal(events.filter(value => value === 'cancel').length, 1);
@@ -296,7 +308,7 @@ test('REST cancel keeps malformed published page markers as failure without pars
   const pageEnteredPath = join(f.root, 'page-entered.json');
   await writeFile(pageEnteredPath, '{');
   await assert.rejects(cancelStandardRestAtPageBarrier(ports.client as unknown as CancelClient, {publicSdk: ports.publicSdk as unknown as CancelSdk,
-    program: {}, outputRoot: f.outputRoot, stateRoots: [f.state], pageEnteredPath,
+    program: 'SELECT id FROM crm.customers |> RESULT rows', outputRoot: f.outputRoot, stateRoots: [f.state], pageEnteredPath,
     cancellationReturnedPath: join(f.root, 'must-not-exist.json')}), SyntaxError);
   assert.deepEqual(events, ['start', 'close']);
   await assert.rejects(readFile(join(f.root, 'must-not-exist.json')), {code: 'ENOENT'});

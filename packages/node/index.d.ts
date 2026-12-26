@@ -1,6 +1,6 @@
 import type {HostInstallation} from '@actql/local-node';
 export type {HostCapacityPolicy, HostLookupExecutionPolicy,
-  InstalledConnectorTable, InferEvidenceCaptureScope, HostDecider, HostDecisionView, SourceDecider,
+  InferEvidenceCaptureScope, HostDecider, HostDecisionView, SourceDecider,
   SourceDecisionView} from '@actql/local-node';
 import type {Client, ConnectionOptions, ConnectionStringOptions, Durability} from '@actql/sdk';
 

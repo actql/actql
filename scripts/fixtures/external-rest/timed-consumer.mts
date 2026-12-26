@@ -6,22 +6,21 @@ import {join, resolve} from 'node:path';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {loadExternalRestModules, type ExternalRestFixtureInstallation} from './installed-modules.mjs';
 import {resolveInstalledCompletionModules} from './timed-installed-context.fixture.mjs';
 import {createTimedLogicalObservation, assertTimedLogicalObservation} from './logical-observation.fixture.mjs';
-import {timedValuesProgram, timedSourceProgram, assertTimedRows, wallObservation,
+import {projectCustomersQuery} from './provider.fixture.mjs';
+import {timedValuesProgram, assertTimedRows, wallObservation,
   assertTimedValuesExplanation} from './timed-inputs.fixture.mjs';
 
 import * as installedFamilyRead from './fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs';
 import type {Client, DynamicRow, Execution, RunReference} from '@actql/sdk';
-import type {NodeConnectionOptions} from '@actql/node';
-import type {InstalledConnectorTable} from '@actql/local-node';
+import type {LocalHostInstallation} from '@actql/local-node';
 import type {HostObservationConnection, createHostObservationConnection as observationFactory} from '@actql/local-node/observation';
 
-type Configuration = {outputRoot: string; requestKind: 'values' | 'source'; consumerRoot: string;
-  connectorId: string; connectorPackage: string; fixtureSecretPath: string; stateRoots: readonly string[];
-  installation: ExternalRestFixtureInstallation;
-  executionProfile?: 'debug'; logicalObservation?: true};
+type Configuration = {outputRoot: string; consumerRoot: string; stateRoots: readonly string[];
+  installation: Pick<LocalHostInstallation, 'authorization' | 'directory'>;
+  executionProfile?: 'debug'; logicalObservation?: true} &
+  ({requestKind: 'values'} | {requestKind: 'source'; connection: string});
 type Status = Awaited<ReturnType<Execution['status']>>;
 type ReadState = Status & {status: 'succeeded'; result_available: true; run_id: string};
 type Explanation = Awaited<ReturnType<Execution['explain']>>;
@@ -52,13 +51,11 @@ const scalarFailure = (failure: unknown) => {
 };
 const initialReport = {requestKind, phase, counters: {installedResolutionAttempts: 0, publicStart: 0,
   publicStartSource: 0, publicAttach: 0, publicWait: 0, publicStatus: 0, publicResultAll: 0,
-  publicClose: 0, publicExplain: 0, secretResolutions: 0}, firstCloseAcknowledged: false,
+  publicClose: 0, publicExplain: 0}, firstCloseAcknowledged: false,
   compilerInvocations: {observable: false, value: null},
   internalModuleInitializationCount: {observable: false, value: null},
-  generatedInstallationLoadBoundary: {required: requestKind === 'source', observed: false},
   performanceAcceptance: false};
 const report: typeof initialReport & {
-  generatedInstallationLoadBoundary: {loadedInstallationExports?: readonly string[]; initializationCount?: string};
   firstCloseFailure?: ReturnType<typeof scalarFailure>; primary?: ReturnType<typeof scalarFailure>;
   logicalObservationPersistenceFailure?: ReturnType<typeof scalarFailure>; physicalStop?: string;
   structuralExplanation?: ReturnType<typeof assertTimedValuesExplanation>;
@@ -78,42 +75,23 @@ try {
     assert.equal(configuration.logicalObservation, true);
     assert.equal(requestKind, 'values', 'LogicalMetadataSelectionIsSourceFreeOnly');
   }
-  let connect: (options: NodeConnectionOptions) => Promise<Client>;
-  let publicSdk: typeof import('@actql/sdk'), connectorTable: InstalledConnectorTable | undefined;
-  let productModules: Awaited<ReturnType<typeof resolveInstalledCompletionModules>> |
-    Awaited<ReturnType<typeof loadExternalRestModules>>['paths'];
-  let loadedInstallationExports: readonly string[] | undefined;
   report.counters.installedResolutionAttempts++;
-  if (requestKind === 'source') {
-    const modules = await loadExternalRestModules({consumerRoot: resolve(configuration.consumerRoot),
-      connectorPackage: configuration.connectorPackage});
-    ({connect, publicSdk, connectorTable, paths: productModules, loadedInstallationExports} = modules);
-    report.generatedInstallationLoadBoundary = {required: true, observed: true,
-      loadedInstallationExports, initializationCount: 'UNOBSERVABLE'};
-  } else {
-    const modules: Awaited<ReturnType<typeof resolveInstalledCompletionModules>> & {observation?: string} = await resolveInstalledCompletionModules(resolve(configuration.consumerRoot),
-      {observation: configuration.logicalObservation === true});
-    publicSdk = createRequire(modules.node)('@actql/sdk');
-    ({connect} = await import(pathToFileURL(modules.node).href) as Pick<typeof import('@actql/node'), 'connect'>);
-    productModules = modules;
-    if (modules.observation !== undefined) {
-      const {createHostObservationConnection} = await import(pathToFileURL(modules.observation).href) as
-        {createHostObservationConnection: typeof observationFactory};
-      assert.equal(typeof createHostObservationConnection, 'function');
-      logicalObservation = createTimedLogicalObservation(createHostObservationConnection);
-    }
-    assert(!Object.hasOwn(configuration.installation, 'sourceProfilePath'));
-    assert(!Object.hasOwn(configuration.installation, 'sourceProfilePaths'));
+  const productModules = await resolveInstalledCompletionModules(resolve(configuration.consumerRoot),
+    {observation: configuration.logicalObservation === true});
+  const publicSdk: typeof import('@actql/sdk') = createRequire(productModules.node)('@actql/sdk');
+  const {connect}: typeof import('@actql/node') = await import(pathToFileURL(productModules.node).href);
+  if ('observation' in productModules && typeof productModules.observation === 'string') {
+    const {createHostObservationConnection} = await import(pathToFileURL(productModules.observation).href) as
+      {createHostObservationConnection: typeof observationFactory};
+    assert.equal(typeof createHostObservationConnection, 'function');
+    logicalObservation = createTimedLogicalObservation(createHostObservationConnection);
   }
   // Capture the public getter from the SAME installed namespace once, before
   // the Host awaits and before the original submission pending is produced.
   const getSubmissionInput = publicSdk.getSubmissionInput;
   assert.equal(typeof getSubmissionInput, 'function');
-  await save('installation-module.json', {productModules, loadedInstallationExports,
-    generatedInstallationLoadBoundary: report.generatedInstallationLoadBoundary, HostOpened: false});
-  const keys = requestKind === 'source'
-    ? ['authorization', 'directory', 'sourceProfilePath', 'sourceProfilePaths']
-    : ['authorization', 'directory'];
+  await save('installation-module.json', {productModules, HostOpened: false});
+  const keys = ['authorization', 'directory'];
   assert(configuration.installation && Object.keys(configuration.installation).every(key => keys.includes(key)));
   let original: PriorRead | undefined;
   if (phase === 'saved') {
@@ -131,10 +109,6 @@ try {
     client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation: {
       ...configuration.installation,
       ...(logicalObservation === undefined ? {} : {observation: logicalObservation.connection}),
-      ...(requestKind === 'source' ? {connectorTable, async resolveSourceSecret() {
-        report.counters.secretResolutions++;
-        return readFile(configuration.fixtureSecretPath, 'utf8');
-      }} : {}),
     }});
   } catch (cause) {
     await save('connect-failure.json', {clientReturned: false, publicCloseAttempted: false,
@@ -157,14 +131,16 @@ try {
     const before = wallObservation();
     let execution: Execution;
     if (phase === 'read') {
-      const program = requestKind === 'values' ? timedValuesProgram() : timedSourceProgram(configuration.connectorId);
       let pending;
       if (requestKind === 'values') {
+        const program = timedValuesProgram();
         report.counters.publicStart++;
         pending = Object.hasOwn(configuration, 'executionProfile')
           ? currentClient.start(program, {executionProfile: configuration.executionProfile}) : currentClient.start(program);
+      } else {
+        report.counters.publicStartSource++;
+        pending = currentClient.startSource(projectCustomersQuery(configuration.connection, true), {format: 'sql'});
       }
-      else {report.counters.publicStartSource++; pending = currentClient.startSource(JSON.stringify(program), {format: 'json'});}
       const settled: Promise<Settlement> = Promise.resolve(pending).then(value => ({value}),
         cause => ({failed: true as const, cause}));
       let input: unknown;
@@ -229,7 +205,6 @@ try {
   assert.equal(report.counters.publicStatus, 1); assert.equal(report.counters.publicResultAll, 1);
   assert.equal(report.counters.publicExplain, requestKind === 'values' ? 1 : 0);
   assert.equal(report.counters.publicClose, 1);
-  if (phase === 'saved' || requestKind === 'values') assert.equal(report.counters.secretResolutions, 0);
   report.passed = true;
 } catch (cause) {
   primary = cause; report.passed = false; report.primary = scalarFailure(cause);
@@ -259,8 +234,7 @@ try {
   }
   await save('timed-consumer-report.json', report);
   await save('consumer-binding.json', {phase, requestKind,
-    secretResolutions: report.counters.secretResolutions, counters: report.counters,
-    generatedInstallationLoadBoundary: report.generatedInstallationLoadBoundary,
+    counters: report.counters,
     compilerInvocations: report.compilerInvocations,
     internalModuleInitializationCount: report.internalModuleInitializationCount});
   await save('outcome.json', {passed: report.passed === true && primary === undefined,

@@ -61,9 +61,8 @@ export function connectSharedLocal(options) {
   return Promise.resolve(Object.freeze({selected: options}));
 }
 export const openSharedLocalHost = () => { throw new Error('Not selected'); };
+export const openSharedProjectPublication = () => { throw new Error('Not selected'); };
 `);
-  await writeFile(join(packages, 'local-node/adapters/host-node/installed-connectors.mjs'),
-    'export const createInstalledConnectorTable = () => {throw new Error("Not selected");};\n');
   const node: NodeRouting = await import(pathToFileURL(join(packages, 'node/index.mjs')).href);
   const local: Routing = await import(pathToFileURL(join(packages, 'local-node/index.mjs')).href);
   const physical: Physical = await import(pathToFileURL(join(packages,

@@ -7,7 +7,8 @@ import {mkdtemp, mkdir, writeFile, rm, symlink, realpath, rename} from 'node:fs/
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {loadExternalRestModules, resolveExternalRestModules, verifyExternalRestTarballs} from './installed-modules.mjs';
+import {verifyExternalRestTarballs} from './installed-modules.mjs';
+import {loadInstalledRestProject} from '../independent-rest/installed-project.mjs';
 import * as normalCohort from './installed-modules.mjs';
 import {externalRestConfiguration} from './configuration.mjs';
 import {externalRestProvider} from './provider.fixture.mjs';
@@ -32,15 +33,6 @@ test('Notion normal fixture refuses wrong query and unobserved version before cl
   assert.equal(notionUsersProgram('notion-users').stages[0].inputs.users.resource,'users');
 });
 
-test('Notion normal built-in resolution is explicit and never substitutes an external package', async t => {
-  const f=await fixture(t);
-  const selected=await resolveExternalRestModules({consumerRoot:f.consumerRoot,builtin:'notion'});
-  assert.equal(selected.connector,undefined);assert(selected.node.includes('/node_modules/@actql/node/'));
-  await assert.rejects(resolveExternalRestModules(
-    {consumerRoot: f.consumerRoot, builtin: 'notion', connectorPackage: '@actql-connectors/acme'} as unknown as
-    Parameters<typeof resolveExternalRestModules>[0]));
-});
-
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'actql-rest-module-resolution-'));
   t.after(() => rm(root, {recursive: true, force: true}));
@@ -54,7 +46,7 @@ async function fixture(t: TestContext) {
     await writeFile(join(path, 'index.mjs'), 'throw new Error("A source-only resolver must not import this module");\n');
     return path;
   };
-  for (const name of ['@actql/node', '@actql/local-node', '@actql/sdk', '@actql-connectors/acme']) await put(name);
+  for (const name of ['@actql/node', '@actql/local-node', '@actql/sdk']) await put(name);
   return {root, consumerRoot, modules, put};
 }
 
@@ -255,47 +247,47 @@ test('REST selected tar preflight refuses changed bytes, wrong SRI, escaped path
 
 test('REST ordinary module preflight resolves one installed Node SDK and Host without executing fake exports', async t => {
   const f = await fixture(t);
-  const paths = await resolveExternalRestModules({consumerRoot: f.consumerRoot, connectorPackage: '@actql-connectors/acme'});
+  const paths = await resolveInstalledCompletionModules(f.consumerRoot);
   assert.deepEqual(paths, {node: join(f.modules, '@actql/node/index.mjs'),
-    host: join(f.modules, '@actql/local-node/index.mjs'), sdk: join(f.modules, '@actql/sdk/index.mjs'),
-    connector: join(f.modules, '@actql-connectors/acme/index.mjs')});
+    host: join(f.modules, '@actql/local-node/index.mjs'), sdk: join(f.modules, '@actql/sdk/index.mjs')});
 });
 
 test('REST ordinary preflight refuses a second SDK namespace or workspace entry before imports', async t => {
   const f = await fixture(t), nested = join(f.modules, '@actql/local-node/node_modules');
   await f.put('@actql/sdk', nested);
-  await assert.rejects(resolveExternalRestModules({consumerRoot: f.consumerRoot, connectorPackage: '@actql-connectors/acme'}),
-    /StandardRestSdkNamespaceMismatch/u);
+  await assert.rejects(resolveInstalledCompletionModules(f.consumerRoot),
+    /CompletionSdkNamespaceMismatch/u);
   await rm(nested, {recursive: true});
   await rm(join(f.modules, '@actql/node'), {recursive: true});
   const outside = await f.put('@actql/node', join(f.root, 'workspace'));
   await symlink(outside, join(f.modules, '@actql/node'));
-  await assert.rejects(resolveExternalRestModules({consumerRoot: f.consumerRoot, connectorPackage: '@actql-connectors/acme'}),
-    /StandardRestWorkspaceAliasRefused/u);
+  await assert.rejects(resolveInstalledCompletionModules(f.consumerRoot),
+    /CompletionWorkspaceAliasRefused/u);
 });
 
-test('REST installed entrance loads the actual lazy installation and preserves its original import failure', async t => {
+test('REST refuses a different Local Host under the installed Node client before imports', async t => {
   const f = await fixture(t);
-  await writeFile(join(f.modules, '@actql/node/index.mjs'), 'export function connect() {throw new Error("NoHostInMechanism");}\n');
-  await writeFile(join(f.modules, '@actql/local-node/index.mjs'), 'export const createInstalledConnectorTable = entries => ({entries});\n');
-  await writeFile(join(f.modules, '@actql/sdk/index.mjs'), 'export function getSubmissionInput() {}\n');
-  await writeFile(join(f.modules, '@actql-connectors/acme/index.mjs'),
-    'export const installedConnectors = [{source:{async load(){throw new Error("OriginalGeneratedInstallationImportFailure");}}}];\n');
-  await assert.rejects(loadExternalRestModules({consumerRoot: f.consumerRoot,
-    connectorPackage: '@actql-connectors/acme'}), /OriginalGeneratedInstallationImportFailure/u);
+  await f.put('@actql/local-node', join(f.modules, '@actql/node/node_modules'));
+  await assert.rejects(loadInstalledRestProject(f.consumerRoot), /StandardRestHostNamespaceMismatch/u);
 });
 
-test('REST installed entrance checks every generated installation export before Host construction', async t => {
+test('REST preserves an installed public module failure without falling back to a workspace', async t => {
   const f = await fixture(t);
-  await writeFile(join(f.modules, '@actql/node/index.mjs'), 'export function connect() {throw new Error("NoHostInMechanism");}\n');
-  await writeFile(join(f.modules, '@actql/local-node/index.mjs'), 'export const createInstalledConnectorTable = entries => ({entries});\n');
+  await writeFile(join(f.modules, '@actql/node/index.mjs'), 'throw new Error("OriginalNodeImportFailure");\n');
+  await assert.rejects(loadInstalledRestProject(f.consumerRoot), /OriginalNodeImportFailure/u);
+});
+
+test('REST loads only public Project exports without opening a Host or loading connector code', async t => {
+  const f = await fixture(t);
+  await f.put('@actql-connectors/acme');
+  await writeFile(join(f.modules, '@actql/node/index.mjs'), 'export function connect() { throw Error("UnexpectedConnect"); }\n');
+  await writeFile(join(f.modules, '@actql/local-node/index.mjs'),
+    'export function publishSource() { throw Error("UnexpectedPublication"); }\n');
   await writeFile(join(f.modules, '@actql/sdk/index.mjs'), 'export function getSubmissionInput() {}\n');
-  await writeFile(join(f.modules, '@actql-connectors/acme/index.mjs'),
-    'export const installedConnectors = [{source:{async load(){return {check(){},identityParts(){},load(){},publish(){}};}}}];\n');
-  const loaded = await loadExternalRestModules({consumerRoot: f.consumerRoot,
-    connectorPackage: '@actql-connectors/acme'});
-  assert.deepEqual(loaded.loadedInstallationExports, ['check', 'identityParts', 'load', 'publish']);
-  assert.equal((loaded.connectorTable as unknown as {entries: readonly unknown[]}).entries.length, 1);
+  const {paths, connect, publishSource} = await loadInstalledRestProject(f.consumerRoot);
+  assert.deepEqual(paths, await resolveInstalledCompletionModules(f.consumerRoot));
+  assert.equal(typeof connect, 'function');
+  assert.equal(typeof publishSource, 'function');
 });
 
 test('REST ordinary preflight refuses a symlinked module root before any product import', async t => {
@@ -304,8 +296,7 @@ test('REST ordinary preflight refuses a symlinked module root before any product
   const shared = join(workspace, 'node_modules');
   await rename(f.modules, shared);
   await symlink(shared, f.modules);
-  await assert.rejects(resolveExternalRestModules({consumerRoot: f.consumerRoot,
-    connectorPackage: '@actql-connectors/acme'}), /StandardRestWorkspaceAliasRefused/u);
+  await assert.rejects(loadInstalledRestProject(f.consumerRoot), /CompletionWorkspaceAliasRefused/u);
 });
 
 test('REST application DATA preserves explicit Account and original CA/key paths without tuning or service ports', () => {

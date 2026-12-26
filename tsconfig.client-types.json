@@ -22,7 +22,7 @@
     "packages/sdk/index.mts",
     "packages/sdk/host-port.mts",
     "packages/client-wire/index.d.ts",
-    "scripts/fixtures/installed-connector-table.typecheck.mts"
+    "scripts/fixtures/independent-rest/project.typecheck.mts"
   ],
   "include": [
     "packages/sdk/**/*.typecheck.*",
