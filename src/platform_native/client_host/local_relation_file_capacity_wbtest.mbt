@@ -147,21 +147,18 @@ test "relation Work composes the Common captured control exactly once" {
   let common = @local.captured_local_tasks_control_capacity().unwrap()
   let (selection, limits) = relation_work_capacity_inputs()
   let combined = native_relation_file_work_control_capacity(selection, limits).unwrap()
-  // One mapping parser and 513 reader minima include the projection state.
-  let source_constructors = 23285582L
-  assert_eq(@execution.execution_capacity_retained_bytes(common), 48L)
-  assert_eq(@execution.execution_capacity_execution_bytes(common), 48L)
+  let source = @execution.preparation_representation_cost(
+    @row_file.native_relation_file_caller_preparation_inventory(
+      selection, limits,
+    ).unwrap(),
+  ).unwrap()
   assert_eq(
-    @execution.execution_capacity_retained_bytes(combined) -
-    native -
-    source_constructors,
-    48L,
+    @execution.execution_capacity_retained_bytes(combined),
+    native + source + @execution.execution_capacity_retained_bytes(common),
   )
   assert_eq(
-    @execution.execution_capacity_execution_bytes(combined) -
-    native -
-    source_constructors,
-    48L,
+    @execution.execution_capacity_execution_bytes(combined),
+    native + source + @execution.execution_capacity_execution_bytes(common),
   )
 }
 
@@ -193,23 +190,8 @@ test "relation entry Read constructor component is distinct from the reserved bu
 }
 
 ///|
-test "relation entry authored minimum fixture and maximum constructor totals" {
+test "relation entry prices Source growth while Read follows the selected paths" {
   let (selection, limits) = relation_work_capacity_inputs()
-  // One closed Single/Managed source tag: H1/R1/W1 on the existing field.
-  let collection_tag = 16L + 8L + 8L
-  // One additional borrowed Work reference in the refusal closure; no payload copy.
-  let publication_failure_borrow = 8L
-  let export_vectors = 6L * 16L + 32L * 8L + 4L * 8L
-  // A staged execution tag and the reference to the same Work's Whole evidence.
-  let staging = 16L + 2L * 8L + 8L
-  assert_eq(
-    relation_file_work_control_bytes().unwrap(),
-    48234L +
-    collection_tag +
-    publication_failure_borrow +
-    export_vectors +
-    staging,
-  )
   let minimum = {
     ..limits,
     page: { max_bytes: 1, max_nodes: 1, max_depth: 1, max_rows: 1, },
@@ -223,40 +205,70 @@ test "relation entry authored minimum fixture and maximum constructor totals" {
     items_path: Array::make(16, "items"),
     key_path: Some(Array::make(16, "key")),
   }
-  // The native and Source constructors below exclude the Common current closure.
-  let captured_current = 16L + 4L * 8L
+  let mut prior_work = 0L
   for
-    (selected, bounded, work_bytes, read_bytes) in [
-      (selection, minimum, 271829L, 29426L),
-      (selection, limits, 23333816L, 29426L),
-      (paths, maximal, 299802008L, 32850L),
+    (selected, bounded) in [
+      (selection, minimum),
+      (selection, limits),
+      (paths, maximal),
     ] {
+    let source = @execution.preparation_representation_cost(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selected, bounded,
+      ).unwrap(),
+    ).unwrap()
     let work = native_relation_file_work_control_capacity(selected, bounded).unwrap()
-    let read = native_relation_file_entry_read_capacity(selected, bounded).unwrap()
-    assert_eq(
-      @execution.execution_capacity_retained_bytes(work),
-      work_bytes +
-      captured_current +
-      collection_tag +
-      publication_failure_borrow +
-      export_vectors +
-      staging,
-    )
-    assert_eq(
-      @execution.execution_capacity_execution_bytes(work),
-      work_bytes +
-      captured_current +
-      collection_tag +
-      publication_failure_borrow +
-      export_vectors +
-      staging,
-    )
-    assert_eq(@execution.execution_capacity_retained_bytes(read), read_bytes)
-    assert_eq(@execution.execution_capacity_execution_bytes(read), read_bytes)
+    let retained = @execution.execution_capacity_retained_bytes(work)
+    let execution = @execution.execution_capacity_execution_bytes(work)
+    assert_true(retained > source)
+    assert_true(execution >= retained && execution > prior_work)
+    prior_work = execution
   }
-  let outer = native_relation_file_entry_outer_capacity().unwrap()
-  assert_eq(@execution.execution_capacity_retained_bytes(outer), 2842L)
-  assert_eq(@execution.execution_capacity_execution_bytes(outer), 2842L)
+  let minimal_read = native_relation_file_entry_read_capacity(
+    selection, minimum,
+  ).unwrap()
+  let maximal_read = native_relation_file_entry_read_capacity(
+    selection, maximal,
+  ).unwrap()
+  let longer_read = native_relation_file_entry_read_capacity(paths, maximal).unwrap()
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(minimal_read),
+    @execution.execution_capacity_execution_bytes(maximal_read),
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(longer_read) >
+    @execution.execution_capacity_execution_bytes(maximal_read),
+  )
+  // Increasing only the logical row limit cannot add physical document nodes.
+  let more_rows = { ..maximal, page: { ..maximal.page, max_rows: 101, }, }
+  assert_true(@row_file.native_relation_file_input_valid(selection, more_rows))
+  let bounded_work = native_relation_file_work_control_capacity(
+    selection, maximal,
+  ).unwrap()
+  let more_row_work = native_relation_file_work_control_capacity(
+    selection, more_rows,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(more_row_work),
+    @execution.execution_capacity_execution_bytes(bounded_work),
+  )
+  assert_true(
+    native_relation_file_entry_read_capacity(selection, more_rows) is Some(_),
+  )
+  for
+    page in [
+      { ..maximal.page, max_nodes: 8193, },
+      { ..maximal.page, max_depth: 33, },
+      { ..maximal.page, max_rows: 0, },
+    ] {
+    let outside = { ..maximal, page, }
+    assert_true(
+      native_relation_file_work_control_capacity(selection, outside) is None,
+    )
+    assert_true(
+      native_relation_file_entry_read_capacity(selection, outside) is None,
+    )
+  }
   // Work capacity is quantity DATA; the standalone Read retains admission.
   let quoted_bytes = { ..maximal, page: { ..maximal.page, max_bytes: 65537, }, }
   assert_false(

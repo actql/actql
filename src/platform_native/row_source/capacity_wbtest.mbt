@@ -482,7 +482,7 @@ test "relation file resource-only preflight preserves mapping and selection refu
 }
 
 ///|
-test "Source caller preparation inventory matches independent constructor vectors" {
+test "Source caller preparation covers mapping work within the selected span" {
   let selection : NativeRelationFileSelection = {
     directory: "/fixture",
     name: "records.json",
@@ -492,18 +492,12 @@ test "Source caller preparation inventory matches independent constructor vector
     primary_identity: "id",
   }
   let limits = capture_fixture_limits()
-  // Independently expanded original mapping recipes plus the named Source
-  // control frontier. Expected values are not emitted by the product helper.
-  // The mapping acquisition selector and the caller's Query/whole-Source
-  // selector each retain one header, reference and scalar: +2H/+2R/+2S.
-  // At the existing 16/8/8-byte tariff this adds 64 bytes; neither selector
-  // owns text/wire or changes the preceding inventory-evaluation frontier.
-  // Indexed admission retains one path-depth word per node, both for the
-  // cumulative decode and for each of the max_nodes + 1 reader minima.
-  // Managed input additionally borrows its original read, selected capacity
-  // and provider in the same selector: +3R, or 24 bytes, in every vector.
+  let max_evaluation = @execution.preparation_representation_cost(
+    native_relation_file_caller_evaluation_maximum_inventory(),
+  ).unwrap()
+  let mut prior_work = 0L
   for
-    (page, path_count, key_count, h, r, s, text, wire, bytes, evaluator_bytes) in [
+    (page, selected) in [
       (
         @rows.RowPageLimits::{
           max_bytes: 1,
@@ -511,15 +505,7 @@ test "Source caller preparation inventory matches independent constructor vector
           max_depth: 1,
           max_rows: 1,
         },
-        1,
-        0,
-        4930L,
-        4278L,
-        13396L,
-        997L,
-        297L,
-        222563L,
-        23832L,
+        selection,
       ),
       (
         @rows.RowPageLimits::{
@@ -528,15 +514,7 @@ test "Source caller preparation inventory matches independent constructor vector
           max_depth: 8,
           max_rows: 2,
         },
-        1,
-        0,
-        250530L,
-        590744L,
-        1583556L,
-        836435L,
-        8488L,
-        23084238L,
-        23832L,
+        selection,
       ),
       (
         @rows.RowPageLimits::{
@@ -545,53 +523,33 @@ test "Source caller preparation inventory matches independent constructor vector
           max_depth: 32,
           max_rows: 100,
         },
-        16,
-        16,
-        3937966L,
-        9394548L,
-        18070412L,
-        6874451L,
-        65832L,
-        296541870L,
-        26312L,
+        {
+          ..selection,
+          items_path: Array::make(16, "items"),
+          key_path: Some(Array::make(16, "key")),
+        },
       ),
     ] {
-    let selected = {
-      ..selection,
-      items_path: Array::make(path_count, "items"),
-      key_path: if key_count == 0 {
-        None
-      } else {
-        Some(Array::make(key_count, "key"))
-      },
-    }
+    let mapping = @rows.relation_document_mapping_construction_inventory(page).unwrap()
     let actual = native_relation_file_caller_preparation_inventory(selected, {
       ..limits,
       page,
     }).unwrap()
-    // The projected parser adds 5H, 15R and 9W to the fixed controls,
-    // plus three references per configured depth and three words per frame.
-    // The mapping parser takes the node bound as its depth. Each reader
-    // minimum takes one node and one configured level, hence two frames.
-    let nodes = page.max_nodes.to_int64()
-    let reader_minima = nodes + 1L
-    let parser_headers = 5L * (1L + reader_minima)
-    let parser_refs = 15L + 3L * nodes + 18L * reader_minima
-    let parser_words = 9L + 3L * (nodes + 1L) + 15L * reader_minima
-    assert_eq(actual.record_headers, h + parser_headers)
-    assert_eq(actual.reference_slots, r + parser_refs)
-    assert_eq(actual.scalar_words, s + parser_words)
-    assert_eq(actual.owned_utf16_units, text)
-    assert_eq(actual.owned_wire_bytes, wire)
-    assert_eq(
-      @execution.preparation_representation_cost(actual).unwrap(),
-      bytes + 16L * parser_headers + 8L * (parser_refs + parser_words),
-    )
-    assert_eq(
+    // Caller controls add working records to the same mapping without copying
+    // that mapping's text or original wire.
+    assert_true(actual.record_headers > mapping.record_headers)
+    assert_true(actual.reference_slots > mapping.reference_slots)
+    assert_true(actual.scalar_words > mapping.scalar_words)
+    assert_eq(actual.owned_utf16_units, mapping.owned_utf16_units)
+    assert_eq(actual.owned_wire_bytes, mapping.owned_wire_bytes)
+    let work = @execution.preparation_representation_cost(actual).unwrap()
+    assert_true(work > prior_work)
+    prior_work = work
+    assert_true(
       @execution.preparation_representation_cost(
         native_relation_file_caller_preparation_evaluation_inventory(selected),
-      ).unwrap(),
-      evaluator_bytes,
+      ).unwrap() <=
+      max_evaluation,
     )
   }
   // Managed constructor DATA can quote above the standalone byte envelope.

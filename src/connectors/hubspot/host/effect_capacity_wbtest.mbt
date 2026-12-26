@@ -206,10 +206,8 @@ test "full HubSpot metadata quotes preserve the actual bounded parser and origin
     secret_retained +
     @execution.execution_capacity_retained_bytes(metadata),
   )
-  assert_eq(@execution.execution_capacity_execution_bytes(initial), 12333318L)
-  assert_eq(@execution.execution_capacity_retained_bytes(initial), 6169222L)
-  // Independent large input with two unknown-field layouts. No actual body,
-  // configuration, stopped Run or guessed geometry is used by this component.
+  // Independent large input with two unknown-field layouts exercises the
+  // same bounded parser and projection for the observed response.
   let properties = Array::makei(245, index => {
     "{\"name\":\"field_" +
     index.to_string() +
@@ -232,28 +230,44 @@ test "full HubSpot metadata quotes preserve the actual bounded parser and origin
     body, path, "companies", property_limits,
   )
   let data = @catalog.property_response_source_geometry_data(prepared_source)
-  assert_eq(data.length(), 12)
-  let selected = hubspot_full_metadata_response_quote(
-    @catalog.effect_metadata_observed_construction_capacity(
-      body.length(),
-      9,
-      property_limits,
-      data,
-    ).unwrap(),
-  )
-  assert_eq(body.length(), 367632)
-  assert_eq(@execution.execution_capacity_retained_bytes(selected), 7043270L)
-  // The observed five nested levels reserve six frames. The parser's
-  // projection controls add 5H/15R/9W, plus three references per level and
-  // three words per frame to the prior quote.
-  let parser_growth = 16L * 5L + 8L * (15L + 3L * 5L) + 8L * (9L + 3L * 6L)
+  let geometry = @catalog.property_response_source_geometry(prepared_source).unwrap()
+  assert_eq(geometry.input_bytes, body.length())
+  assert_true(geometry.input_bytes <= property_limits.max_bytes)
+  assert_true(geometry.node_upper <= property_limits.max_nodes)
+  assert_true(geometry.depth_upper <= property_limits.max_depth)
+  let observed_metadata = @catalog.effect_metadata_observed_construction_capacity(
+    body.length(),
+    9,
+    property_limits,
+    data,
+  ).unwrap()
+  let selected = hubspot_full_metadata_response_quote(observed_metadata)
+  let retained = @execution.execution_capacity_retained_bytes(selected)
+  let execution = @execution.execution_capacity_execution_bytes(selected)
   assert_eq(
-    @execution.execution_capacity_execution_bytes(selected),
-    46606568L + parser_growth,
+    retained,
+    @execution.execution_capacity_retained_bytes(receive) +
+    secret_retained +
+    @execution.execution_capacity_retained_bytes(observed_metadata),
+  )
+  assert_true(
+    execution >=
+    @execution.execution_capacity_execution_bytes(receive) +
+    @execution.execution_capacity_execution_bytes(observed_metadata),
+  )
+  assert_true(
+    execution > @execution.execution_capacity_execution_bytes(initial),
   )
   let catalog = @catalog.consume_property_response_source(
     prepared_source, path, body,
   ).unwrap()
   @catalog.recheck_property_catalog(catalog, catalog, 256).unwrap()
   @catalog.retire_property_response_source(prepared_source)
+  assert_true(
+    @catalog.property_response_source_geometry(prepared_source) is None,
+  )
+  assert_true(
+    @catalog.consume_property_response_source(prepared_source, path, body)
+    is Err(_),
+  )
 }

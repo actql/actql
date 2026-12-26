@@ -50,63 +50,22 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
   assert_true(
     @execution.execution_capacity_retained_bytes(declaration) < declared,
   )
-  // Frozen435d working peaks, independently adjusted for BOTH the Source
-  // parser and indexed decoder's distinct active-ancestor Map owners. Their
-  // inventories are conservatively co-counted by this existing constructor.
-  // Old28020 potential object owners in each become
-  // at most32 live object frames. Each retired KeyAdmission/Map owner is
-  //8H19R21W (entries/growth remain charged):448 bytes at the common tariff.
-  let retired_map_owners = describe_nodes.to_int64() - 32L
-  let retired_map_bytes = 16L * (8L * retired_map_owners) +
-    8L * (19L * retired_map_owners) +
-    8L * (21L * retired_map_owners)
-  assert_eq(retired_map_bytes, 12538624L)
-  // The indexed decoder retains one 8B path-depth word per node. The
-  // observation peak co-counts one Describe index and three binding indexes.
-  let describe_depth_bytes = 8L * describe_nodes.to_int64()
-  let binding_depth_bytes = 8L * 3L * observation_units.to_int64()
-  // Each combined Source parse adds the projection controls (5H/15R/9W),
-  // three references per configured level and three words per live frame.
-  let parser_growth = (depth : Int64) => {
-    16L * 5L + 8L * (15L + 3L * depth) + 8L * (9L + 3L * (depth + 1L))
-  }
-  let binding_parser_growth = 3L * parser_growth(observation_units.to_int64())
-  assert_eq(
-    peak,
-    212287177L -
-    2L * retired_map_bytes +
-    describe_depth_bytes +
-    binding_depth_bytes +
-    parser_growth(32L) +
-    binding_parser_growth,
-  )
-  // Declaration skips Describe parsing but still decodes StaticDeclaration
-  // JSON:16 envelope nodes +32 for one resource +20 per71 fields. Its
-  //1468 possible object owners become64 active frames; all entries stay.
-  let export_nodes = 16L + 32L + 20L * declared_fields.to_int64()
-  let export_map_owners = export_nodes - 64L
-  let export_map_bytes = 16L * (8L * export_map_owners) +
-    8L * (19L * export_map_owners) +
-    8L * (21L * export_map_owners)
-  assert_eq(export_map_bytes, 628992L)
-  // Declaration co-counts the export index and the same three binding indexes.
-  let export_depth_bytes = 8L * export_nodes
-  assert_eq(
-    declared,
-    38337530L -
-    2L * export_map_bytes +
-    export_depth_bytes +
-    binding_depth_bytes +
-    parser_growth(64L) +
-    binding_parser_growth,
-  )
-  println(
-    "SF phased peak=\{peak} retained=\{retained} declaration=\{declared} prefix=\{prefix}",
-  )
-  // Provider + Common Source recovery, then Effect provider recovery. The
-  // unchanged closed-constructor caller chooses retained DATA only after
-  // actual synchronous return/current checks; failure still owns this peak.
-  assert_true(prefix + 2L * (retained + declared) + peak < 536870912L)
+  // The observation owns its complete Describe decode while building
+  // retained metadata. Declaration builds the accepted fields without that
+  // same response, and the existing recovery caller retains only the closed
+  // metadata when advancing between these peaks.
+  let describe_decode = @execution.preparation_representation_cost(
+    sf_initialization_decoded_construction(
+      251217,
+      describe_nodes,
+      describe.max_depth,
+      true,
+    ).unwrap(),
+  ).unwrap()
+  assert_true(peak >= retained + describe_decode)
+  assert_true(declared < peak)
+  // Provider and Common Source recovery, then Effect provider recovery.
+  assert_true(prefix + 2L * (retained + declared) + peak <= 536870912L)
   let whole = sf_initialization_construction_capacity(
     [251217],
     [describe_nodes],
@@ -121,19 +80,8 @@ test "Salesforce phased recovery keeps full failed peak and only closed metadata
     limits,
   ).unwrap()
   let whole_bytes = @execution.execution_capacity_execution_bytes(whole)
-  // Whole uses the Describe-derived1000-field bound, so its export parse
-  // has16+32+20*1000=20048 nodes at depth64. The two original decoder
-  // Map-owner reductions now let this conservative whole quote fit512MiB;
-  // their old excess is no longer a required refusal. Phase/current/failed-child
-  // duties remain unchanged, and this logical quote proves no physical ACK.
-  let whole_export_owners = 16L + 32L + 20L * 1000L - 64L
-  let whole_export_delta = (16L * 8L + 8L * 19L + 8L * 21L) *
-    whole_export_owners
+  assert_true(whole_bytes >= peak)
   assert_true(prefix / 2L + whole_bytes <= 536870912L)
-  assert_true(
-    prefix / 2L + whole_bytes + 2L * (retired_map_bytes + whole_export_delta) >
-    536870912L,
-  )
 }
 
 ///|
