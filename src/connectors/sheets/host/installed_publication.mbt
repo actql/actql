@@ -3,49 +3,67 @@ pub fn publish_installed_sheets_profile(
   input : @local.InstalledHttpProfilePublicationInput,
 ) -> Result[@local.InstalledHttpProfilePublication, String] {
   let origin = input.site.origin
-  let limits : @catalog.Limits = {
-    max_bytes: 2000000,
-    max_nodes: 200000,
-    max_depth: 32,
-    max_cells: 6400,
-  }
+  let limits = sheets_range_original_limits()
   guard origin.strip_prefix("https://") is Some(authority) &&
     @catalog.admit_sheets_publication_site(input.site_fields, limits)
     is Some(site) else {
     return Err("InvalidInstalledPublicationSite")
   }
   let rows = site.range.end_row - site.range.start_row
-  let sources = if input.effect {
-    guard rows <= 100 &&
-      @decode.lookup_original_field(input.profile, "sources").bind(
-        installed_sheets_append_sources,
-      )
-      is Some(sources) else {
-      return Err("InvalidInstalledEffectProfile")
+  let (sources, range_choice) = if input.effect {
+    let sources = @decode.lookup_original_field(input.profile, "sources")
+    let range = @decode.lookup_original_field(input.profile, "rangeCommand")
+    guard rows <= 100 else { return Err("InvalidInstalledEffectProfile") }
+    match (sources, range) {
+      (Some(value), None) if installed_sheets_append_sources(value)
+        is Some(sources) => (Some(sources), None)
+      (None, Some(value)) if sheets_range_profile_choice(value) is Some(clear) =>
+        (None, Some(clear))
+      _ => return Err("InvalidInstalledEffectProfile")
     }
-    Some(sources)
   } else {
     let profile = @local.installed_http_source_profile(
       input.profile,
       origin_units=origin.length(),
     )
-    guard sheets_source_profile(profile) is Ok((_, _, None)) &&
+    guard sheets_source_profile(profile) is Ok((_, _, range_choice)) &&
       profile.dimensions is Some(size) &&
       rows <= Int32::min(size.rows, size.page_size) else {
       return Err("InvalidInstalledSourceProfile")
     }
-    None
+    (None, range_choice)
   }
-  guard @local.restore_installed_primitive_row_declaration(
-      input.connector_id,
-      "sheets",
-      "sheets/0.1",
-      site.views(false).stringify(),
-      None,
-      (_, _) => true,
-    )
-    is Ok(declaration) else {
-    return Err("InstalledSourcePublicationUnavailable")
+  let (declaration, commands) = if range_choice is Some(clear) {
+    guard sheets_range_effect_declaration(
+        site.with_catalog(""),
+        input.connector_id,
+        origin,
+        clear,
+        limits,
+        (_, _) => true,
+      )
+      is Ok((declaration, command)) else {
+      return Err("InstalledSourcePublicationUnavailable")
+    }
+    let summary : Json = {
+      "resource": Json(command.resource),
+      "commandRef": Json(command.mapping_ref),
+      "commandCid": Json(command.mapping_cid),
+    }
+    (declaration, [summary])
+  } else {
+    guard @local.restore_installed_primitive_row_declaration(
+        input.connector_id,
+        "sheets",
+        "sheets/0.1",
+        site.views(false).stringify(),
+        None,
+        (_, _) => true,
+      )
+      is Ok(declaration) else {
+      return Err("InstalledSourcePublicationUnavailable")
+    }
+    (declaration, [])
   }
   let publication = site.with_catalog(declaration.catalog_cid)
   let (mappings, summaries) = if sources is Some(sources) {
@@ -83,7 +101,11 @@ pub fn publish_installed_sheets_profile(
     max_retained_response_bytes: limits.max_bytes.to_int64(),
     reads: [
       {
-        resource: "rows",
+        resource: if range_choice is Some(_) {
+          "range_target"
+        } else {
+          "rows"
+        },
         request: {
           operation: "sheets:grid:read",
           verb,
@@ -105,7 +127,11 @@ pub fn publish_installed_sheets_profile(
           receipt.response.body,
           site.spreadsheet_id,
           site.range,
-          site.append_sheet_id,
+          if range_choice is Some(_) {
+            site.range.sheet_id
+          } else {
+            site.append_sheet_id
+          },
           site.columns,
           limits,
         )
@@ -117,13 +143,35 @@ pub fn publish_installed_sheets_profile(
       }
       // The bytes selected for adoption are the existing publication record.
       // The caller also needs the Mapping summary returned by publishEffect.
-      if input.effect {
+      if !input.effect {
+        let (schemas, capabilities) = @local.row_declaration_evidence_members(
+          declaration,
+        ) catch {
+          _ => return Err("InstalledSourcePublicationUnavailable")
+        }
+        fields["declared"] = {
+          "catalog_cid": Json(declaration.catalog_cid),
+          "catalog": Json(declaration.catalog),
+          "source_views": Json::array(declaration.view_bodies.map(Json::string)),
+          "contracts": Json::array(declaration.contracts.map(Json::string)),
+          "manifest_entry": Json(declaration.manifest_entry),
+          "evidence_schemas": Json::array(schemas.map(Json::string)),
+          "evidence_capabilities": Json::array(capabilities.map(Json::string)),
+        }
+      } else if commands.is_empty() {
         fields["mappings"] = Json::array(summaries)
+      } else {
+        fields["commands"] = Json::array(commands)
       }
       Ok({
         declaration,
         mappings,
-        seal: _ => Ok({ original: @utf8.encode(original), document, }),
+        seal: environment => {
+          if environment is Some(cid) {
+            fields["environmentCid"] = Json(cid)
+          }
+          Ok({ original: @utf8.encode(original), document, })
+        },
       })
     },
   })

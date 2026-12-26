@@ -9,12 +9,17 @@ import {adoptNativeLocalForTest} from './native-local-adoption.mjs';
 type SiteSelection = Readonly<{
   profile: object; site: object; sourceConnection: string; siteFile: string; resources: readonly string[];
 }>;
+type EffectSelection = Readonly<{
+  profile: Readonly<{accountConfigurationWire: string}>;
+  publicationFile: string;
+  issuer: string;
+  reviewer: Readonly<{principal: string; id: string; keyId: string; publicKey: string}>;
+}>;
 
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
   sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [],
   siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false, prepareOperator,
-  initializeSigning = false,
-  selectedConfiguration = {},
+  initializeSigning = false, selectedConfiguration = {}, effect,
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number; cancellation?: boolean;
@@ -22,10 +27,12 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   principal?: string; prepareOperator?: (configurationDirectory: string) => Promise<void>;
   initializeSigning?: boolean;
   selectedConfiguration?: Readonly<Record<string, string>>;
+  effect?: EffectSelection;
   artifactDirectory?: string;
 }) {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
-  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultBytes});
+  const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultBytes,
+    configuredHttps: effect === undefined ? undefined : true});
   const read = async (name: string) => JSON.parse(await readFile(join(source, name), 'utf8'));
   const write = (name: string, document: object) => writeFile(join(source, name), canonicalJson(document));
   const configFile = 'config.json';
@@ -65,6 +72,38 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
       ...permission(`vendor-${index}-read`, resource, 'read'), connection: {any_of: [connection]},
     }))].map(entry => ({...entry, principal: {any_of: [principal]}}))
     .toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
+  if (effect !== undefined) {
+    const {reviewer, issuer, publicationFile} = effect;
+    assert(Object.hasOwn(selectedConfiguration, publicationFile), 'Select the original Effect publication');
+    const authored = JSON.parse(effect.profile.accountConfigurationWire);
+    account.account_id = authored.account_id;
+    config.native.local.account_id = authored.account_id;
+    const connection = 'cli', attestation = 'key/initial-host-attestation';
+    const scope = (entry: ReturnType<typeof permission>, subject = principal) =>
+      ({...entry, principal: {any_of: [subject]}});
+    account.entries = [...account.entries, ...authored.entries,
+      scope(permission('effect-owner-resolve', 'run', 'resolve')),
+      scope(permission('effect-peer-resolve', 'run', ['read', 'resolve']), reviewer.principal),
+      scope(permission('effect-host-attestation', attestation, 'sign')),
+      scope(permission('effect-credential-issuer', 'credential/' + issuer, 'issue')),
+    ].toSorted((left, right) => left.entry_id.localeCompare(right.entry_id));
+    const files = {profile_file: 'effect-profile.json', site_file: siteFile,
+      publication_file: publicationFile, issuer_file: 'effect-issuer.json'};
+    const reviewerFile = 'effect-reviewer.json';
+    Object.assign(config.native.local, {effect_http_installation: files, reviewer_file: reviewerFile,
+      effect_review_readers: [reviewer.principal],
+      initial_host_signing: {principal, connection, resource: attestation}});
+    config.native.local.installation_files.push(files.profile_file, files.issuer_file, reviewerFile, 'host.json');
+    const native = (members: object) => ({version: 'actql-config/0.1', native: members});
+    await Promise.all([
+      write(files.profile_file, {...effect.profile, siteProfilePath: join(source, siteFile),
+        publicationPath: join(source, publicationFile), accountConfigurationWire: canonicalJson(account)}),
+      write(files.issuer_file, native({credential_issuer: {enabled: true, issuer_authority: issuer,
+        principal, connection, max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z'}})),
+      write(reviewerFile, native({effect_reviewer: {enabled: true, principal: reviewer.principal,
+        connection, key_id: reviewer.keyId, reviewer_id: reviewer.id, public_key_pem: reviewer.publicKey}})),
+    ]);
+  }
   const retained = await read('read-installation.json');
   retained.native.result_read.principal = principal;
   retained.native.result_read.result_names = [...results].sort();
@@ -84,7 +123,8 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
     writeFile(join(source, 'environment.json'), environment),
   ]);
   await prepareOperator?.(source);
-  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source, initializeSigning});
+  await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source,
+    initializeSigning: initializeSigning || effect !== undefined});
   return readFile(join(source, 'account.json'));
 }
 

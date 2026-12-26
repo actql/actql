@@ -907,6 +907,7 @@ pub struct RowDeclaration {
   manifest_entry_cid : String
   // private fields
 }
+pub fn RowDeclaration::with_command_catalog(Self, String, String, Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RowDeclarationIssue {

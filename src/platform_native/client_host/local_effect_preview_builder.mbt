@@ -174,10 +174,12 @@ fn native_local_effect_preview_change(
   before : Json,
   proposal : Json?,
   pending : String,
+  command~ : Bool = false,
 ) -> Json {
-  let (after, intended_changes) : (Json, Json) = match proposal {
-    Some(value) => (value, value)
-    None => ({ "state": "absent" }, { "state": "not_applicable" })
+  let (after, intended_changes) : (Json, Json) = match (command, proposal) {
+    (true, Some(value)) => ({ "state": "not_applicable" }, value)
+    (false, Some(value)) => (value, value)
+    (_, None) => ({ "state": "absent" }, { "state": "not_applicable" })
   }
   {
     "target_row_identity": identity,
@@ -385,6 +387,7 @@ fn build_native_local_effect_preview(
       let deleting = descriptor.2 == "delete"
       let creating = descriptor.2 == "create"
       let upserting = descriptor.2 == "upsert"
+      let command = descriptor.2 == "command"
       guard descriptor.0 == index &&
         descriptor.6 is Some(result_name) &&
         entry._retained_artifact is Some(artifact) else {
@@ -392,7 +395,13 @@ fn build_native_local_effect_preview(
       }
       let (target, binding, permissions) = match registered_targets {
         Some(originals) => {
-          guard (creating || deleting || upserting || descriptor.2 == "update") &&
+          guard (
+              creating ||
+              deleting ||
+              upserting ||
+              command ||
+              descriptor.2 == "update"
+            ) &&
             originals.get(index) is Some(selected) &&
             selected.rows.length() == entry.rows.length() else {
             fail_native_local_effect_preview(TargetMapping)
@@ -501,6 +510,8 @@ fn build_native_local_effect_preview(
             }
             let (before, target_guard) : (Json, Json) = match
               (row.before_wire, row.version_cid) {
+              (None, None) if command =>
+                ({ "state": "not_applicable" }, { "state": "not_applicable" })
               (None, None) if creating || upserting =>
                 ({ "state": "absent" }, { "state": "not_applicable" })
               (Some(wire), Some(version)) if !creating => {
@@ -519,7 +530,12 @@ fn build_native_local_effect_preview(
             }
             changes.push(
               native_local_effect_preview_change(
-                row_identity, target_guard, before, proposal, pending,
+                row_identity,
+                target_guard,
+                before,
+                proposal,
+                pending,
+                command~,
               ),
             )
           }
@@ -665,8 +681,6 @@ fn build_native_local_effect_preview(
         "effect_id": Json::string(descriptor.1),
         "effect_kind": Json::string(descriptor.2),
         "target": Json::string(descriptor.3),
-        "mapping": Json::string(descriptor.4),
-        "resolved_mapping_contract_cid": Json::string(descriptor.5),
         "effect_identity_cid": Json::string(
           @host.client_effect_local_identity_cid(identity),
         ),
@@ -674,14 +688,17 @@ fn build_native_local_effect_preview(
         "result_artifact_cid": Json::string(
           @host.client_effect_local_result_artifact_cid(artifact),
         ),
-        "preview_strength": "full_diff",
+        "preview_strength": if command {
+          Json("exact")
+        } else {
+          Json("full_diff")
+        },
         "source_binding_cid": Json::string(binding),
         "capability_evidence_cid": Json::string(capability),
         "authority_scope_cid": Json::string(
           @scope.logical_request_scope_authority(scope),
         ),
         "required_permissions": permissions,
-        "approval": "required",
         "on_item_failure": Json::string(descriptor.7),
         "write_footprint": footprint,
         "count": Json::number(changes.length().to_double()),
@@ -691,23 +708,33 @@ fn build_native_local_effect_preview(
         "effect_member_preview_cid": Json::string(pending),
         "executed": false,
       }
-      let rules = @stage_results.effect_static_candidate_mapping_rules(
-        @checked.effect_program_static_effects(
-          @host.prepared_client_effect_computation_candidate(materials.prepared),
-        ),
-      )
-      let terminal = @stage_results.effect_plan_terminal_for_member(
-        rules, index, max_fields, max_work,
-      ).unwrap_or_else(() => {
-        raise NativeLocalEffectPreviewIssue::PlanUnavailable
-      })
-      if terminal is Some(terminal) {
-        let cid = @stage_results.effect_plan_pipeline_cid(
-          terminal, max_bytes, max_nodes, max_depth,
-        ) catch {
-          _ => raise NativeLocalEffectPreviewIssue::PlanUnavailable
+      if command {
+        body["contract"] = Json(descriptor.4)
+        body["resolved_command_contract_cid"] = Json(descriptor.5)
+      } else {
+        body["mapping"] = Json(descriptor.4)
+        body["resolved_mapping_contract_cid"] = Json(descriptor.5)
+        body["approval"] = Json("required")
+        let rules = @stage_results.effect_static_candidate_mapping_rules(
+          @checked.effect_program_static_effects(
+            @host.prepared_client_effect_computation_candidate(
+              materials.prepared,
+            ),
+          ),
+        )
+        let terminal = @stage_results.effect_plan_terminal_for_member(
+          rules, index, max_fields, max_work,
+        ).unwrap_or_else(() => {
+          raise NativeLocalEffectPreviewIssue::PlanUnavailable
+        })
+        if terminal is Some(terminal) {
+          let cid = @stage_results.effect_plan_pipeline_cid(
+            terminal, max_bytes, max_nodes, max_depth,
+          ) catch {
+            _ => raise NativeLocalEffectPreviewIssue::PlanUnavailable
+          }
+          body["effect_plan_logical_cid"] = Json::string(cid)
         }
-        body["effect_plan_logical_cid"] = Json::string(cid)
       }
       effects.push(Json::object(body))
     }

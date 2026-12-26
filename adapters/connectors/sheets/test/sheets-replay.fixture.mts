@@ -32,7 +32,7 @@ export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: 
   let resolvedSecrets = 0;
   const resolve = async () => { resolvedSecrets++; return 'fixture-only-secret'; };
   const open = () => connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, resolveSourceSecret: resolve}});
+    installation: {directory, resolveSourceSecret: resolve, resolveEffectSecret: resolve}});
   if (expectedRefusal !== undefined) {
     await assert.rejects(async () => {
       const client = await open();

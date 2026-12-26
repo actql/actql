@@ -27,6 +27,7 @@ pub struct InstalledPublishedMutationRegistration {
   source_profile : String
   write_fields : Array[String]
   admits_writes : (@decode.Cursor) -> Bool
+  supports_kind : ((@decode.Cursor, String) -> Bool)?
   declaration : (
     @installed_effect.InstalledHttpEffectPublishedOriginalInput,
     (String) -> Bool,
@@ -248,6 +249,9 @@ pub fn select_installed_http_effect_mapping(
   kind : String,
   target : String,
 ) -> (String, InstalledHttpEffectRegistration)? {
+  if kind == "command" {
+    return select_installed_http_effect_operation(registration, kind, target)
+  }
   guard target.has_prefix("connector://") &&
     target.rev_find("/") is Some(separator) &&
     separator > "connector://".length() &&

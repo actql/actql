@@ -331,8 +331,14 @@ fn registered_effect_original_mapping(
   target : String,
   profile_units : Int32,
   fund : (Int64, Int64) -> Bool,
+  command~ : Bool = false,
 ) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
-  let count = @environment.member_count(environment, MappingContracts)
+  let group : @environment.Section = if command {
+    CommandContracts
+  } else {
+    MappingContracts
+  }
+  let count = @environment.member_count(environment, group)
   let working = operator_metadata_price(
     operator_metadata_units(
       8L * count.to_int64(),
@@ -352,15 +358,26 @@ fn registered_effect_original_mapping(
     return Err(ConfigurationLimit)
   }
   for index in 0..<count {
-    guard @environment.member_at(environment, MappingContracts, index)
-      is Some(mapping) else {
+    guard @environment.member_at(environment, group, index) is Some(mapping) else {
       continue
     }
     let body = @environment.member_body(mapping)
-    if @decode.open_object(body) is Ok(fields) &&
+    guard @decode.open_object(body) is Ok(fields) else { continue }
+    let matches = if command {
+      epoch_text(fields, "contract_cid") == Some(mapping_cid) &&
+      epoch_text(fields, "command_id") == Some(mapping_ref) &&
+      @decode.lookup(fields, "target").bind(value => {
+        @decode.lookup_original_field(value, "resource_kind").bind(kind => {
+          @decode.text(kind).to_option()
+        })
+      }) ==
+      Some(target)
+    } else {
       epoch_text(fields, "mapping_contract_cid") == Some(mapping_cid) &&
       epoch_text(fields, "mapping_ref") == Some(mapping_ref) &&
-      epoch_text(fields, "target_ref") == Some(target) {
+      epoch_text(fields, "target_ref") == Some(target)
+    }
+    if matches {
       return Ok(body)
     }
   }

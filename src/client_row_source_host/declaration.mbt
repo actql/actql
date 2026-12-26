@@ -49,6 +49,18 @@ pub struct RowDeclaration {
 }
 
 ///|
+/// Carry a Catalog that adds Commands to the original Source views. The
+/// Check Environment admits the complete Catalog and Command bodies together.
+pub fn RowDeclaration::with_command_catalog(
+  self : Self,
+  catalog : String,
+  catalog_cid : String,
+  contracts : Array[String],
+) -> Self {
+  { ..self, catalog, catalog_cid, contracts, }
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum RowDeclarationIssue {
   InvalidConnectorId

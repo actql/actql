@@ -511,20 +511,26 @@ pub fn prepare_native_local_direct_effect_proposals(
   }
   let projection_workspace = if registered {
     let proposal = held.members[0].plan
-    let fields = match
-      @strategy.captured_effect_create_proposal_assignment_count(proposal) {
-      Some(fields) => Some(fields)
-      None => @strategy.captured_effect_proposal_plan_field_only_count(proposal)
+    let quote = match
+      @strategy.captured_effect_command_proposal_field_count(proposal) {
+      Some(fields) =>
+        installed_command_projection_workspace(fields, proposal_wire)
+      None => {
+        let fields = match
+          @strategy.captured_effect_create_proposal_assignment_count(proposal) {
+          Some(fields) => Some(fields)
+          None =>
+            @strategy.captured_effect_proposal_plan_field_only_count(proposal)
+        }
+        fields.bind(fields => {
+          @local.installed_effect_capture_field_projection_workspace(
+            fields,
+            proposal_wire.max_depth,
+          ).map(@execution.execution_capacity_execution_bytes)
+        })
+      }
     }
-    let projection = fields
-      .bind(fields => {
-        @local.installed_effect_capture_field_projection_workspace(
-          fields,
-          proposal_wire.max_depth,
-        )
-      })
-      .unwrap_or_else(() => raise NativeLocalEffectProposalStop::Unavailable)
-    @execution.execution_capacity_execution_bytes(projection)
+    quote.unwrap_or_else(() => raise NativeLocalEffectProposalStop::Unavailable)
   } else {
     0L
   }
@@ -1016,11 +1022,12 @@ fn registered_effect_proposal_wire(
   codec : @source.ParseLimits?,
   max_bytes : Int32,
 ) -> @execution.RowWireLimits {
-  match
-    (
-      codec,
-      @strategy.captured_effect_create_proposal_assignment_count(proposal),
-    ) {
+  let fields = match
+    @strategy.captured_effect_create_proposal_assignment_count(proposal) {
+    Some(fields) => Some(fields)
+    None => @strategy.captured_effect_command_proposal_field_count(proposal)
+  }
+  match (codec, fields) {
     (Some(codec), Some(fields)) =>
       {
         ..wire,
@@ -1032,6 +1039,32 @@ fn registered_effect_proposal_wire(
       }
     _ => wire
   }
+}
+
+///|
+fn installed_command_projection_workspace(
+  fields : Int32,
+  limits : @execution.RowWireLimits,
+) -> Int64? {
+  guard @local.installed_effect_capture_field_projection_workspace(
+      fields,
+      limits.max_depth,
+    )
+    is Some(projected) &&
+    native_effect_proposal_write_workspace(
+      0L,
+      projected.execution_bytes,
+      limits.max_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      limits.max_bytes,
+    )
+    is Some(encoded) else {
+    return None
+  }
+  // The target writer returns before the argument writer starts. Keep the
+  // complete target wire live alongside the second writer and projections.
+  Some(encoded.execution_bytes)
 }
 
 ///|

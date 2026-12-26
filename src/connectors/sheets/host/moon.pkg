@@ -19,4 +19,5 @@ import {
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/sha256" @sha,
   "actql/actql/source_value" @source,
+  "moonbitlang/core/json",
 } for "wbtest"

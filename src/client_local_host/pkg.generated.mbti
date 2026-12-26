@@ -2110,6 +2110,8 @@ pub fn return_logical_observation_record(ClientLogicalObservationRecord) -> Unit
 
 pub fn[I] return_request_original_explanation(ClientRequestOriginalExplanation[I]) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
+pub fn row_declaration_evidence_members(@client_row_source_host.RowDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure
+
 pub let sealed_capture_replay_chunk_bytes : Int32
 
 pub fn sealed_capture_row_bound(@run_publication_host.PublicationOutputExport, Array[String], Int64) -> Int32?

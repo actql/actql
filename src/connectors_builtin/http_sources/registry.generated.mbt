@@ -13,6 +13,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         selected_files: Some(@bigquery.bigquery_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @bigquery.admit_bigquery_http_source),
+        publication_profile_fields: [],
         publication: None,
       },
     ),
@@ -36,6 +37,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
           Fixed(@gcs.gcs_source_origin),
           @gcs.admit_gcs_registered_http_source,
         ),
+        publication_profile_fields: [],
         publication: None,
       },
     ),
@@ -54,6 +56,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             @local.installed_http_source_admission,
           )
         }),
+        publication_profile_fields: [],
         publication: Some(
           @local.Static(@github.prepare_github_repository_publication),
         ),
@@ -74,6 +77,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             @local.installed_http_source_admission,
           )
         }),
+        publication_profile_fields: [],
         publication: None,
       },
     ),
@@ -92,6 +96,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             @local.installed_http_source_admission,
           )
         }),
+        publication_profile_fields: [],
         publication: None,
       },
     ),
@@ -110,6 +115,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             @local.installed_http_source_admission,
           )
         }),
+        publication_profile_fields: [],
         publication: None,
       },
     ),
@@ -135,6 +141,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
           Configured,
           @salesforce.admit_installed_salesforce_http_source,
         ),
+        publication_profile_fields: [],
         publication: Some(
           @local.Observed(@salesforce.publish_installed_salesforce_profile),
         ),
@@ -151,6 +158,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         selected_files: Some(@sheets.sheets_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @sheets.admit_sheets_source),
+        publication_profile_fields: ["rangeCommand"],
         publication: Some(
           @local.Observed(@sheets.publish_installed_sheets_profile),
         ),
@@ -171,6 +179,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             @local.installed_http_source_admission,
           )
         }),
+        publication_profile_fields: [],
         publication: None,
       },
     ),
@@ -185,6 +194,7 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         selected_files: Some(@snowflake.snowflake_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @snowflake.admit_snowflake_http_source),
+        publication_profile_fields: [],
         publication: None,
       },
     ),

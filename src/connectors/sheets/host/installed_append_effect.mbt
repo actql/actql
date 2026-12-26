@@ -337,6 +337,21 @@ fn read_published_sheets_append(
   InstalledSheetsAppendOriginal,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
+  sheets_effect_publication_wire(input).bind(wire => {
+    restore_installed_sheets_append(
+      wire,
+      input.connector_id,
+      input.site,
+      input.writes,
+      input.fund,
+    )
+  })
+}
+
+///|
+fn sheets_effect_publication_wire(
+  input : @installed_effect.InstalledHttpEffectPublishedOriginalInput,
+) -> Result[String, @installed_effect.InstalledHttpEffectDeclarationIssue] {
   let bytes = input.publication_bytes.length()
   guard bytes > 0 && bytes <= 1048576 else { return Err(InvalidConfiguration) }
   guard @installed_effect.preparation_representation_cost({
@@ -353,13 +368,7 @@ fn read_published_sheets_append(
   let wire = @utf8.decode(input.publication_bytes) catch {
     _ => return Err(InvalidConfiguration)
   }
-  restore_installed_sheets_append(
-    wire,
-    input.connector_id,
-    input.site,
-    input.writes,
-    input.fund,
-  )
+  Ok(wire)
 }
 
 ///|

@@ -64,6 +64,7 @@ pub fn read_native_local_connector_publication_profile(
     if source.publication is Some(@local.Observed(_)) {
       fields.push("resources")
       fields.push("metadataResources")
+      fields.append(source.publication_profile_fields)
     }
   }
   guard @decode.closed_object(original, fields) is Ok(fields) &&

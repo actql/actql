@@ -197,7 +197,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
     @publication.effect_preview_member_capability_evidence_cid(preview, 0)
     is Some(capability_cid) &&
     @publication.effect_preview_member_resolved_contract(preview, 0)
-    is Some(Mapping(mapping, mapping_cid)) &&
+    is Some(contract) &&
     @canonical.object_field(value, "invocation_cid")
     is Some(@canonical.String(invocation_cid)) &&
     @canonical.object_field(value, "effects") is Some(@canonical.Array(effects)) &&
@@ -205,6 +205,11 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
     @canonical.object_field(member_value, "target")
     is Some(@canonical.String(target)) else {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
+  }
+  let (mapping, mapping_cid) = match contract {
+    Mapping(reference, cid) if kind != "command" => (reference, cid)
+    Command(reference, cid) if kind == "command" => (reference, cid)
+    _ => return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   if count > @host.CLIENT_EFFECT_DISPATCH_RUN_ROWS {
     return Err(

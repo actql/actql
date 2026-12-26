@@ -305,7 +305,16 @@ pub(all) struct InstalledHttpEffectPublishedOriginalInput {
   site : InstalledHttpEffectPublishedSite
   publication : @decode.Cursor
   publication_bytes : Bytes
+  project_scope : InstalledHttpEffectProjectScope?
   fund : (Int64, Int64) -> Bool
+}
+
+///|
+/// Original project and issuer identities for selectors produced by its Source.
+pub(all) struct InstalledHttpEffectProjectScope {
+  managed_root : String
+  issuer : String
+  signing_key : String
 }
 
 ///|

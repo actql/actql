@@ -14,13 +14,26 @@ fn sheets_source_profile(
   }
   let command = match @decode.field(fields, "rangeCommand") {
     Missing => None
-    Present(value) if @decode.boolean(value).to_option() == Some(true) =>
-      Some(false)
-    Present(value) if @decode.text(value).to_option() == Some("clear") =>
-      Some(true)
-    _ => return Err(Profile)
+    ExplicitNull => return Err(Profile)
+    Present(value) => {
+      guard sheets_range_profile_choice(value) is Some(clear) else {
+        return Err(Profile)
+      }
+      Some(clear)
+    }
   }
   Ok((connector_id, path, command))
+}
+
+///|
+fn sheets_range_profile_choice(value : @decode.Cursor) -> Bool? {
+  if @decode.boolean(value).to_option() == Some(true) {
+    Some(false)
+  } else if @decode.text(value).to_option() == Some("clear") {
+    Some(true)
+  } else {
+    None
+  }
 }
 
 ///|

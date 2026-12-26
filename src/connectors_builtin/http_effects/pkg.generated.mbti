@@ -92,6 +92,7 @@ pub struct InstalledPublishedMutationRegistration {
   source_profile : String
   write_fields : Array[String]
   admits_writes : (@decode_core.Cursor) -> Bool
+  supports_kind : ((@decode_core.Cursor, String) -> Bool)?
   declaration : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
   delivery : (@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, Int32) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
   credential_command : ((@installed_effect.InstalledHttpEffectPublishedSite) -> @client_local_host.InstalledHttpSourceCommandCredential?)?

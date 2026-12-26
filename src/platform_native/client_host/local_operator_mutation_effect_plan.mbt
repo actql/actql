@@ -6,6 +6,7 @@ priv struct NativeRegisteredMutationOriginal {
   publication_cid : String?
   site : NativeRegisteredCreateSite
   authentication : @connector_io.RestAuth
+  command_permissions : Array[String]?
   codec : @installed_effect.InstalledEffectMutationCodec
   selection : @installed_effect.InstalledEffectMappingSelection
 }
@@ -61,7 +62,7 @@ pub struct NativeRegisteredMutationPlan {
   priv original : NativeRegisteredMutationOriginal
   priv extents : NativeEffectMutationExtents
   demand : @local.ClientInstalledEffectOperationDemand
-  priv mapping_policy : @environment.MappingPermissionSelection
+  priv permissions : Array[String]
   priv effect_id : String
   priv kind : String
   priv context_cid : String
@@ -108,11 +109,17 @@ pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
         @host.prepared_client_effect_computation_candidate(prepared),
       ),
     )
-    let mapping_policy = match
-      @host.client_effect_member_mapping_policy(prepared, stage, id, max_work) {
-      Ok(policy) => policy
-      Err(WorkLimit) => return Err(ConfigurationLimit)
-      Err(_) => return Err(CustodyLost)
+    let permissions = match original.command_permissions {
+      Some(permissions) => permissions
+      None =>
+        match
+          @host.client_effect_member_mapping_policy(
+            prepared, stage, id, max_work,
+          ) {
+          Ok(policy) => @environment.mapping_permission_names(policy)
+          Err(WorkLimit) => return Err(ConfigurationLimit)
+          Err(_) => return Err(CustodyLost)
+        }
     }
     guard native_effect_mutation_extents(
         original.codec,
@@ -131,7 +138,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
         original,
         extents,
         demand,
-        mapping_policy,
+        permissions,
         effect_id: id,
         kind,
         context_cid,
@@ -212,6 +219,7 @@ fn NativeLocalJournalCapture::select_registered_mutation_in_original_read(
               site,
               publication,
               host.session.source_body,
+              host.session.managed_root_path(),
               kind,
               target,
               mapping_ref,
@@ -354,6 +362,7 @@ fn registered_linked_effect_material(
               connector_id: linked.connector_id,
               binding_units: binding_units.to_int64(),
               publication_cid: None,
+              command_permissions: None,
               selection,
               codec,
               site: {
@@ -382,6 +391,7 @@ fn registered_published_effect_material(
   site : NativeLocalSelectedFile,
   publication : NativeLocalSelectedFile,
   account : Bytes,
+  managed_root : String?,
   kind : String,
   target : String,
   mapping_ref : String,
@@ -389,15 +399,23 @@ fn registered_published_effect_material(
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   adopted_published_effect_original(
-    installation, registration, profile, site, publication, account, fund,
+    installation, registration, profile, site, publication, account, managed_root,
+    fund,
   ).bind(original => {
+    guard registration.supports_kind.map_or(true, supports => {
+      supports(original.input.writes, kind)
+    }) else {
+      return Ok(None)
+    }
     let connector_id = original.input.connector_id
     let prefix = "connector://" + connector_id + "/"
-    guard target.has_prefix(prefix) else { return Ok(None) }
-    let resource = target.unsafe_substring(
-      start=prefix.length(),
-      end=target.length(),
-    )
+    let command = kind == "command"
+    let resource = if command {
+      target
+    } else {
+      guard target.has_prefix(prefix) else { return Ok(None) }
+      target.unsafe_substring(start=prefix.length(), end=target.length())
+    }
     let selection : @installed_effect.InstalledEffectMappingSelection = {
       resource,
       mapping_ref,
@@ -417,8 +435,16 @@ fn registered_published_effect_material(
       target,
       profile.body.length(),
       fund,
+      command~,
     ).bind(mapping => {
-      guard effect_mutation_binding_units(mapping, selection, scope)
+      if command &&
+        @decode.lookup_original_field(mapping, "connector_id").bind(value => {
+          @decode.text(value).to_option()
+        }) !=
+        Some(connector_id) {
+        return Ok(None)
+      }
+      guard effect_mutation_binding_units(mapping, selection, scope, command~)
         is Some(binding_units) else {
         return Err(ConfigurationLimit)
       }
@@ -438,6 +464,35 @@ fn registered_published_effect_material(
         is Some(publication_cid) else {
         return Err(ConfigurationLimit)
       }
+      let command_permissions = if command {
+        guard @decode.lookup_original_field(mapping, "permissions")
+          is Some(fields) &&
+          @decode.array_length(fields) is Some(count) else {
+          return Err(CustodyLost)
+        }
+        guard @execution.preparation_array_representation(
+            1L,
+            count.to_int64(),
+            false,
+          ).bind(@execution.preparation_representation_cost)
+          is Some(storage) &&
+          fund(storage, storage) else {
+          return Err(ConfigurationLimit)
+        }
+        let permissions = Array(capacity=count)
+        for index in 0..<count {
+          guard @decode.element_at(fields, index).bind(value => {
+              @decode.text(value).to_option()
+            })
+            is Some(value) else {
+            return Err(CustodyLost)
+          }
+          permissions.push(value)
+        }
+        Some(permissions)
+      } else {
+        None
+      }
       (registration.delivery)(
         original.input,
         environment,
@@ -446,24 +501,33 @@ fn registered_published_effect_material(
         binding_units,
       )
       .map_err(local_effect_declaration_issue)
-      .map(codec => {
-        Some({
-          installation,
-          connector_id,
-          binding_units: binding_units.to_int64(),
-          publication_cid: Some(publication_cid),
-          codec,
-          authentication: @connector_io.rest_bearer_auth(),
-          selection,
-          site: {
-            origin: site.origin,
-            connection: original.site.connection,
-            credential: site.credential,
-            certificate_authority_path: site.ca_path,
-            credential_environment,
-            credential_command,
-          },
-        })
+      .bind(codec => {
+        let selected = codec.binding.selection
+        guard selected.mapping_ref == mapping_ref &&
+          selected.mapping_cid == mapping_cid &&
+          (command || selection == selected) else {
+          return Err(CustodyLost)
+        }
+        Ok(
+          Some({
+            installation,
+            connector_id,
+            binding_units: binding_units.to_int64(),
+            publication_cid: Some(publication_cid),
+            command_permissions,
+            codec,
+            authentication: @connector_io.rest_bearer_auth(),
+            selection: selected,
+            site: {
+              origin: site.origin,
+              connection: original.site.connection,
+              credential: site.credential,
+              certificate_authority_path: site.ca_path,
+              credential_environment,
+              credential_command,
+            },
+          }),
+        )
       })
     })
   })

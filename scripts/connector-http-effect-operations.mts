@@ -63,7 +63,7 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
   for (const name of Object.keys(value).sort()) {
     const operation = value[name];
     if (!operationName(name) || !record(operation) ||
-        !['create', 'update', 'delete', 'upsert'].includes(operation.mappingKind as string) ||
+        !['create', 'update', 'delete', 'upsert', 'command'].includes(operation.mappingKind as string) ||
         (operation.resource !== undefined && !identifier(operation.resource))) throw invalid();
     const mappingKind = operation.mappingKind as string;
     const resource = operation.resource as string | undefined;
@@ -91,8 +91,10 @@ export function readHttpEffectOperations(value: unknown, wire: string, path: str
           !['version', 'connectorId', 'accountConfigurationWire', 'siteProfilePath', 'publicationPath'].includes(field)) ||
         new Set(writeFields).size !== writeFields.length)) throw invalid();
     const command = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'credential_command');
+    const kindSelector = mode === 'PublishedMutation' && Object.hasOwn(bindings, 'supports_kind');
     const fields = [...handlerFields[mode], ...(original === undefined ? [] : linkedOriginalFields[original]),
-      ...(catalogPackage === undefined ? [] : observedCatalogFields), ...(command ? ['credential_command'] : [])];
+      ...(catalogPackage === undefined ? [] : observedCatalogFields), ...(command ? ['credential_command'] : []),
+      ...(kindSelector ? ['supports_kind'] : [])];
     const defaultPackage = handler.package;
     if (!only(bindings, fields) || !fields.every(field => {
       const reference = bindingReference(bindings[field], defaultPackage);
@@ -158,6 +160,8 @@ export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEn
       for (const field of handlerFields[handler.mode]) renderBinding(field, '  ');
       if (handler.mode === 'PublishedMutation') {
         declarations.push(`  write_fields: ${literal(handler.writeFields ?? ['writes'])},`);
+        if (handler.bindings.supports_kind === undefined) declarations.push('  supports_kind: None,');
+        else renderBinding('supports_kind', '  ', true);
         if (handler.bindings.credential_command === undefined) declarations.push('  credential_command: None,');
         else renderBinding('credential_command', '  ', true);
         if (handler.catalogPackage === undefined) declarations.push('  catalog: None,');

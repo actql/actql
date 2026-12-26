@@ -100,6 +100,7 @@ test "published Salesforce Effect restores the installed mapping without provide
   assert_eq(selected.resource, "Test_Record__c")
   assert_eq(selected.fields, ["Name"])
   let input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+    project_scope: None,
     connector_id: "salesforce",
     writes: test_effect_publication_writes(test_effect_publication_profile),
     site: test_published_effect_site(),

@@ -1,5 +1,9 @@
 ///|
-pub using @row_source_host {type RowMapping, type RowMappingSource}
+pub using @row_source_host {
+  type RowMapping,
+  type RowMappingSource,
+  row_declaration_evidence_members,
+}
 
 ///|
 /// Quote and prepare the original create-from-result Mapping with the same

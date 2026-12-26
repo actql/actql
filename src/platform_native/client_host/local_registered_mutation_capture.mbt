@@ -381,7 +381,8 @@ async fn NativeRegisteredMutationSubmission::observe_target(
         (Some(wire), Some(version), recovery)
       Some(Absent(recovery)) if self.plan.kind == "upsert" =>
         (None, None, recovery)
-      None if self.plan.kind == "create" => (None, None, None)
+      None if self.plan.kind == "create" || self.plan.kind == "command" =>
+        (None, None, None)
       _ => raise RejectedTarget
     }
     if recovery is Some(original_wire) {
@@ -406,7 +407,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     binding: capture.binding_cid,
     connection: original.site.connection,
     resource: original.selection.resource,
-    permissions: @environment.mapping_permission_names(self.plan.mapping_policy),
+    permissions: self.plan.permissions,
     capability: capture.capability,
     footprint: capture.footprint.stringify(),
     rows: FixedArray::from_array(rows),

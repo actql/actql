@@ -10,7 +10,8 @@ import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/dec
 import type {AdoptPublishedSheetsSite} from './sheets-public-acceptance.fixture.mjs';
 
 export function createPublishedSheetsSiteAdopter(adopter: string | undefined): AdoptPublishedSheetsSite {
-  return async ({root, profile, site, sourceConnection, principal, resources, cancellation}) => {
+  return async ({root, profile, site, sourceConnection, principal, resources, cancellation,
+    effectProfilePath, reviewer}) => {
     assert(adopter && isAbsolute(adopter), 'Sheets Site requires the checkout adoption helper');
     const packageDirectory = dirname(fileURLToPath(import.meta.resolve('@actql/local-node')));
     const directory = join(root, 'adopted');
@@ -20,6 +21,7 @@ export function createPublishedSheetsSiteAdopter(adopter: string | undefined): A
       gridRange: Readonly<Record<string, number>>}>;
     const publicationName = 'publication.json';
     const publication = await readFile(sheetsProfile.publicationPath, 'utf8');
+    const effect = JSON.parse(await readFile(effectProfilePath, 'utf8')) as Readonly<{accountConfigurationWire: string}>;
     const adoptedProfile = {...profile, siteProfilePath: join(configuration, 'site.json'),
       publicationPath: join(configuration, publicationName)};
     const at = (relative: string) => pathToFileURL(join(packageDirectory, relative));
@@ -61,6 +63,8 @@ export function createPublishedSheetsSiteAdopter(adopter: string | undefined): A
       selectedConfiguration: {[publicationName]: publication},
       realization: 'row-source-acquired', principal,
       siteFile: 'site.json', resources, results: ['answer'], cancellation,
+      effect: {profile: effect, publicationFile: publicationName, reviewer,
+        issuer: (site as Readonly<{credentialAuthorityId: string}>).credentialAuthorityId},
       artifactDirectory: join(packageDirectory, '_build/local-runtime'),
     }), {flag: 'wx', mode: 0o600});
     const {stdout: account} = await promisify(execFile)(process.execPath, [adopter, input],

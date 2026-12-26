@@ -203,6 +203,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
   let saved = (appearance.seal)(Some("environment")).unwrap()
   let original_bytes = @utf8.decode(saved.original)
   let input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+    project_scope: None,
     connector_id: "sheet-book",
     site: effect_site,
     writes: sources_cursor,
@@ -347,6 +348,52 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
       option.stringify() +
       "}"
     let command_publication = publication_wire(final_cid)
+    let range_profile = "{\"rangeCommand\":" + option.stringify() + "}"
+    let range_publication = publish_installed_sheets_profile({
+      connector_id: "sheet-book",
+      principal: "owner",
+      profile: sheets_adoption_cursor(range_profile),
+      effect: true,
+      site: source_site,
+      site_fields: @decode.open_object(publication_site).unwrap(),
+    }).unwrap()
+    assert_eq(range_publication.reads[0].resource, "range_target")
+    let generation = (range_publication.observe)(
+      {
+        run_invocation_cid: "invocation",
+        dispatch_request_cid: "dispatch",
+        occurrence: "metadata",
+      },
+      [
+        {
+          use_cid: "use",
+          response: {
+            accepted: true,
+            status: 200,
+            headers: [],
+            body: b"{\"spreadsheetId\":\"book\",\"sheets\":[{\"properties\":{\"sheetId\":0,\"sheetType\":\"GRID\",\"gridProperties\":{\"rowCount\":4,\"columnCount\":2}}}]}",
+          },
+        },
+      ],
+    ).unwrap()
+    assert_eq(generation.declaration.catalog_cid, final_cid)
+    assert_true(generation.mappings.is_empty())
+    let sealed_range = (generation.seal)(Some("command-environment")).unwrap()
+    let sealed_original = @utf8.decode(sealed_range.original)
+    assert_eq(@json.parse(sealed_original), @json.parse(command_publication))
+    let range_input : @installed_effect.InstalledHttpEffectPublishedOriginalInput = {
+      ..input,
+      writes: sheets_adoption_cursor(option.stringify()),
+      publication: sheets_adoption_cursor(sealed_original),
+      publication_bytes: sealed_range.original,
+    }
+    let adopted_range = installed_sheets_effect_declaration(range_input, _ => {
+        true
+      })
+      .unwrap()
+      .unwrap()
+    assert_eq(adopted_range.0.catalog, generation.declaration.catalog)
+    assert_true(adopted_range.1.is_empty())
     let range = match
       admit_sheets_source(
         {

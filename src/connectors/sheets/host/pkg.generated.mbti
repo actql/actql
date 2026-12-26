@@ -19,6 +19,8 @@ pub fn admit_sheets_source(@client_local_host.InstalledHttpSourceAdoption, @clie
 
 pub fn admits_installed_sheets_append(@decode_core.Cursor) -> Bool
 
+pub fn admits_installed_sheets_effect(@decode_core.Cursor) -> Bool
+
 pub fn installed_sheets_append_codec(@catalog.SheetsSourcePublication, String, String, @installed_effect.InstalledEffectMappingSelection) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn installed_sheets_append_declaration(@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
@@ -26,6 +28,12 @@ pub fn installed_sheets_append_declaration(@installed_effect.InstalledHttpEffect
 pub fn installed_sheets_append_delivery(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, Int32) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 
 pub fn installed_sheets_append_sources(@decode_core.Cursor) -> Array[@client_row_source_host.RowMappingSource]?
+
+pub fn installed_sheets_effect_declaration(@installed_effect.InstalledHttpEffectPublishedOriginalInput, (String) -> Bool) -> Result[(@client_row_source_host.RowDeclaration, Array[String])?, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
+pub fn installed_sheets_effect_delivery(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, String, @installed_effect.InstalledEffectMappingSelection, Int32) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
+pub fn installed_sheets_effect_supports_kind(@decode_core.Cursor, String) -> Bool
 
 pub fn installed_sheets_range_codec(@catalog.SheetsSourcePublication, String, String, @installed_effect.InstalledEffectMappingSelection, String, Bool, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
 

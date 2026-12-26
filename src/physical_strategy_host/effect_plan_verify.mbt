@@ -230,6 +230,13 @@ pub fn captured_effect_proposal_plan_staged_rows(
 }
 
 ///|
+pub fn captured_effect_command_proposal_field_count(
+  value : CapturedEffectProposalPlan,
+) -> Int32? {
+  value.command.map(@results.effect_command_input_field_count)
+}
+
+///|
 /// Borrow the checked projection width from the same prepared plan. A
 /// command, create or typed literal keeps the caller's original full quote.
 pub fn captured_effect_proposal_plan_field_only_count(

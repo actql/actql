@@ -205,6 +205,7 @@ fn adopted_published_effect_original(
   site : NativeLocalSelectedFile,
   publication : NativeLocalSelectedFile,
   account : Bytes,
+  managed_root : String?,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[NativeRegisteredPublishedOriginal, NativeLocalAdoptionIssue] {
   local_operator_http_effect_cursor(profile.body, fund).bind(cursor => {
@@ -246,6 +247,11 @@ fn adopted_published_effect_original(
           },
           publication: published,
           publication_bytes: publication.body,
+          project_scope: managed_root.map(root => {
+            managed_root: root,
+            issuer: credential.issuer,
+            signing_key: credential.signing_key,
+          }),
           fund,
         },
       })
@@ -371,6 +377,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
             site,
             publication,
             host.session.source_body,
+            host.session.managed_root_path(),
             fund,
           ).bind(original => {
             (registration.declaration)(original.input, resource => {

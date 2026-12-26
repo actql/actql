@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {generateKeyPairSync, sign} from 'node:crypto';
+import {createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign} from 'node:crypto';
 import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
@@ -30,7 +30,11 @@ type Custody = Readonly<{
   root: string; closers?: Close[]; rangeCommand?: RangeCommand; acceptanceComplete?: boolean;
   diagnostic?: (message: string) => void; preserveScratch?: boolean;
 }>;
-type ConnectedLocal = Readonly<{client: Client; as?: never; close?: never}>;
+type ConnectedLocal = Readonly<{
+  client: Client;
+  signer: Omit<NonNullable<NonNullable<Parameters<Client['resolveCheckpoints']>[1]>['signer']>, 'authorityScopeCid'>;
+  as?: never; close?: never;
+}>;
 type ConnectedRemote = Readonly<{client?: never; as(token: string): Promise<Client>; close(): Promise<void>}>;
 type Connection = ConnectedLocal | ConnectedRemote;
 type PreparedAppend<Connected extends Connection> = Readonly<{first: Connected; execution: Execution; state: RunState}>;
@@ -61,6 +65,8 @@ export type AdoptPublishedSheetsSite = (input: Readonly<{
   principal: string;
   resources: readonly string[];
   cancellation: boolean;
+  effectProfilePath: string;
+  reviewer: Readonly<{principal: string; id: string; keyId: string; publicKey: string}>;
 }>) => Promise<Readonly<{directory: string; account: Uint8Array}>>;
 
 type Acceptance = Readonly<{
@@ -100,7 +106,17 @@ await mkdir(scratch, {recursive: true});
 const tlsRoot = await mkdtemp(join(scratch, 'tls-'));
 const tls = await fixtureCertificates(tlsRoot);
 setDefaultCACertificates([...getCACertificates('default'), tls.ca.toString('utf8')]);
-after(() => closeSheetsAcceptanceCustody({root: tlsRoot}));
+const priorHome = process.env.HOME;
+const operatorHome = join(tlsRoot, 'operator');
+const operatorConfig = join(operatorHome, '.config', 'actql');
+await mkdir(operatorConfig, {recursive: true, mode: 0o700});
+await writeFile(join(operatorConfig, 'host.json'), canonicalJson({version: 'actql-host/0.1'}), {mode: 0o600});
+process.env.HOME = operatorHome;
+after(async () => {
+  if (priorHome === undefined) delete process.env.HOME;
+  else process.env.HOME = priorHome;
+  await closeSheetsAcceptanceCustody({root: tlsRoot});
+});
 const owner = userInfo().username;
 const resumeLeaseMs = 10000;
 const pollIntervalMs = 25;
@@ -112,6 +128,7 @@ const resumedOutcomePolls = outcomePolls + Math.ceil((resumeLeaseMs + 100) / pol
 const secret = async () => 'fixture-only-secret';
 const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem'});
 const reviewerKeys = generateKeyPairSync('ed25519');
+const reviewerPrincipal = 'reviewer-principal';
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
   sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
 const entry = (entry_id: string, outcome: string, connection: string, resource: string, operation: string) => ({
@@ -188,7 +205,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     tokenEnvironment: 'ACTQL_TEST_SHEETS_TOKEN', caPath: api.caPath};
   await writeFile(siteProfilePath, JSON.stringify(site));
   const connection = `sheets:${new URL(api.origin).host}/book`;
-  let account = configuration(connection, commit, rangeCommand);
+  const account = configuration(connection, commit, rangeCommand);
   const base = {siteProfilePath, publicationPath: join(root, 'publication.json'),
     connectorId: 'sheet-book', accountConfigurationWire: account};
   const sourceProfilePath = join(root, 'source.json'), effectProfilePath = join(root, 'effect.json');
@@ -220,25 +237,29 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     }
   };
   let adoptedSite: ReturnType<AdoptPublishedSheetsSite> | undefined;
+  let currentAccount: Uint8Array | undefined;
   const adopted = (cancellation: boolean) => adoptedSite ??= adoptPublishedSite({
     root, profilePath: sourceProfilePath, profile: sourceProfile, site, sourceConnection: connection,
     principal: owner, resources: rangeCommand ? ['rows', 'range_target'] : ['rows'], cancellation,
+    effectProfilePath, reviewer: {principal: reviewerPrincipal, id: signer.reviewerId,
+      keyId: signer.keyId, publicKey: String(pem(reviewerKeys.publicKey))},
   });
 
   async function openLocal(cancellation: boolean): Promise<ConnectedLocal> {
     const {directory} = await adopted(cancellation);
     const client = await connectLocal({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory, resolveSourceSecret: secret, authorization: {observe}}});
+      installation: {directory, resolveSourceSecret: secret, resolveEffectSecret: secret, authorization: {observe}}});
     closers.push(() => client.close());
-    return {client};
+    return {client, signer: await sheetsLocalSigner(directory)};
   }
 
   async function openRemote(cancellation: boolean): Promise<ConnectedRemote> {
     const {directory, account} = await adopted(cancellation);
-    const host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: secret,
+    const host = await openInstalledRemoteHttpHost({directory, resolveSourceSecret: secret, resolveEffectSecret: secret,
       authorization: {principal: owner, connection: 'cli', realization: 'row-source-acquired', observe,
-        currentAccount: principal => principal === owner || principal === 'reviewer-principal' ? account : undefined},
-      authenticate: header => new Map([['Bearer owner-token', owner], ['Bearer reviewer-token', 'reviewer-principal']])
+        currentAccount: principal => principal === owner || principal === reviewerPrincipal
+          ? currentAccount ?? account : undefined},
+      authenticate: header => new Map([['Bearer owner-token', owner], ['Bearer reviewer-token', reviewerPrincipal]])
         .get(header ?? '')});
     const server = createServer({key: tls.key, cert: tls.cert}, host.handler);
     let closed = false;
@@ -328,10 +349,21 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
       }
     },
     async revoke() {
-      account = configuration(connection, 'deny', rangeCommand);
-      const profile = JSON.parse(await readFile(effectProfilePath, 'utf8'));
-      await writeFile(effectProfilePath, JSON.stringify({...profile, accountConfigurationWire: account}));
+      const {account} = await adopted(true);
+      const original = JSON.parse(Buffer.from(account).toString('utf8'));
+      currentAccount = Buffer.from(canonicalJson({...original, entries: original.entries.map(
+        (entry: Readonly<{entry_id: string}>) => entry.entry_id === 'append' || entry.entry_id === 'range-effect'
+          ? {...entry, outcome: 'deny'} : entry)}));
     }};
+}
+
+async function sheetsLocalSigner(directory: string) {
+  const key = createPrivateKey(await readFile(join(directory, 'state', 'local-signing-key.pem')));
+  const body = createPublicKey(key).export({type: 'spki', format: 'der'}).subarray(-32).toString('base64');
+  const keyId = 'sha256:' + createHash('sha256').update(canonicalJson({
+    algorithm: 'ed25519', public_key: body, version: 'actql-local-signing-public-key/0.1',
+  })).digest('hex');
+  return {keyId, reviewerId: owner, sign: (bytes: Uint8Array) => sign(null, bytes, key)};
 }
 
 async function approve(host: Connection, execution: Execution) {
@@ -340,7 +372,7 @@ async function approve(host: Connection, execution: Execution) {
   assert.equal(checkpoints.length, 1, 'one Set approval, not one approval per row');
   assert.equal(checkpoints[0].kind, 'effect_set');
   const answer = await reviewer.resolveCheckpoints([{checkpoint: checkpoints[0], decision: 'approved'}],
-    {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
+    {signer: {...(host.client ? host.signer : signer), authorityScopeCid: execution.ref.authorityScopeCid}});
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
 }
 type Setup = Awaited<ReturnType<typeof installation>>;

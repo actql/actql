@@ -1,5 +1,5 @@
 ///|
-test "checked Mapping targets select the declared HTTP Effect operation" {
+test "checked Mapping and Command targets select the declared HTTP Effect operation" {
   assert_true(
     select_installed_http_effect_mapping(
       "github", "create", "connector://gh-fixture/issue_comments",
@@ -23,6 +23,16 @@ test "checked Mapping targets select the declared HTTP Effect operation" {
       "salesforce", "update", "connector://crm/Test_Record__c",
     )
     is Some(("record.update", PublishedMutation(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping("sheets", "command", "sheet_range")
+    is Some(("range.command", PublishedMutation(_))),
+  )
+  assert_true(
+    select_installed_http_effect_mapping(
+      "sheets", "command", "connector://sheet-book/range_target",
+    )
+    is None,
   )
   assert_true(
     select_installed_http_effect_mapping(

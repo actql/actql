@@ -693,10 +693,13 @@ fn NativeRegisteredEffectRecoveryMember::matches_preview_member(
   Some(self.binding_cid) &&
   @publication.effect_preview_member_capability_evidence_cid(preview, index) ==
   Some(self.capability_cid) &&
-  @publication.effect_preview_member_resolved_contract(preview, index)
-  is Some(Mapping(reference, cid)) &&
-  reference == self.mapping &&
-  cid == self.mapping_cid
+  (match @publication.effect_preview_member_resolved_contract(preview, index) {
+    Some(Command(reference, cid)) if self.kind == "command" =>
+      reference == self.mapping && cid == self.mapping_cid
+    Some(Mapping(reference, cid)) if self.kind != "command" =>
+      reference == self.mapping && cid == self.mapping_cid
+    _ => false
+  })
 }
 
 ///|

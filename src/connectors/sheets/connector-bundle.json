@@ -26,7 +26,8 @@
       },
       "keylessResource": "rows",
       "selectedFiles": "sheets_source_selected_files",
-      "profilePublication": "publish_installed_sheets_profile"
+      "profilePublication": "publish_installed_sheets_profile",
+      "publicationProfileFields": ["rangeCommand"]
     }
   },
   "effect": {
@@ -36,12 +37,18 @@
         "resource": "append_rows",
         "mode": "PublishedMutation",
         "package": "host",
-        "writeFields": ["sources"],
+        "writeFields": ["sources", "rangeCommand"],
         "bindings": {
-          "admits_writes": "admits_installed_sheets_append",
-          "declaration": "installed_sheets_append_declaration",
-          "delivery": "installed_sheets_append_delivery"
+          "admits_writes": "admits_installed_sheets_effect",
+          "supports_kind": "installed_sheets_effect_supports_kind",
+          "declaration": "installed_sheets_effect_declaration",
+          "delivery": "installed_sheets_effect_delivery"
         }
+      },
+      "range.command": {
+        "mappingKind": "command",
+        "resource": "sheet_range",
+        "implementation": "row.append"
       }
     },
     "profileVersion": "actql-installed-sheets-effect/0.1"

@@ -61,7 +61,15 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
         (
           row.guard_version_cid is Some(_) ||
           input.selected_effect.kind == "create" ||
-          input.selected_effect.kind == "upsert"
+          input.selected_effect.kind == "upsert" ||
+          (
+            input.selected_effect.kind == "command" &&
+            @publication.effect_preview_row_states_not_applicable(
+              preview,
+              0,
+              row.source_index,
+            )
+          )
         ) &&
         @publication.effect_preview_ordered_row_identity(preview, 0, ordinal)
         is Some(row_preview_cid) &&

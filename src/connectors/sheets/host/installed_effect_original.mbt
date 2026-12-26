@@ -52,34 +52,22 @@ pub struct InstalledSheetsRangeOriginal {
 }
 
 ///|
-/// Restore the Command and its ResourceRef authority from the selected Site
-/// and original Catalog. This uses the same Account context as the Source
-/// that supplied the command target.
-pub fn restore_installed_sheets_range(
-  wire : String,
+fn sheets_range_original_limits() -> @catalog.Limits {
+  { max_bytes: 2000000, max_nodes: 200000, max_depth: 32, max_cells: 6400, }
+}
+
+///|
+fn sheets_range_effect_declaration(
+  publication : @catalog.SheetsSourcePublication,
   connector_id : String,
   origin : String,
-  site_fields : Map[String, @decode.Cursor],
-  site : @local.InstalledHttpSourceSiteRead,
   clear : Bool,
+  limits : @catalog.Limits,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  InstalledSheetsRangeOriginal,
+  (@local.RowDeclaration, @installed_effect.InstalledEffectMappingSelection),
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
-  let publication = match
-    read_installed_sheets_effect_publication(
-      wire, connector_id, origin, site_fields, fund,
-    ) {
-    Ok(publication) => publication
-    Err(issue) => return Err(issue)
-  }
-  let limits : @catalog.Limits = {
-    max_bytes: 2000000,
-    max_nodes: 200000,
-    max_depth: 32,
-    max_cells: 6400,
-  }
   let declaration = match
     @local.restore_installed_relation_row_declaration(
       connector_id,
@@ -111,24 +99,61 @@ pub fn restore_installed_sheets_range(
     fund(quote.retained_bytes, quote.execution_bytes) else {
     return Err(ConfigurationCapacity)
   }
-  guard publication.restore_range_command(
+  guard publication.range_command_declaration(
       connector_id,
       declaration.catalog,
       declaration.contracts,
       clear,
       limits,
     )
-    is Some((mapping_ref, mapping_cid)) &&
+    is Some((catalog, catalog_cid, contracts, mapping_ref, mapping_cid)) else {
+    return Err(InvalidConfiguration)
+  }
+  Ok(
+    (
+      declaration.with_command_catalog(catalog, catalog_cid, contracts),
+      { resource: "range_target", mapping_ref, mapping_cid, },
+    ),
+  )
+}
+
+///|
+/// Restore the Command and its ResourceRef authority from the selected Site
+/// and original Catalog. This uses the same Account context as the Source
+/// that supplied the command target.
+pub fn restore_installed_sheets_range(
+  wire : String,
+  connector_id : String,
+  origin : String,
+  site_fields : Map[String, @decode.Cursor],
+  site : @local.InstalledHttpSourceSiteRead,
+  clear : Bool,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  InstalledSheetsRangeOriginal,
+  @installed_effect.InstalledHttpEffectDeclarationIssue,
+] {
+  let publication = match
+    read_installed_sheets_effect_publication(
+      wire, connector_id, origin, site_fields, fund,
+    ) {
+    Ok(publication) => publication
+    Err(issue) => return Err(issue)
+  }
+  let limits = sheets_range_original_limits()
+  let (declaration, command) = match
+    sheets_range_effect_declaration(
+      publication, connector_id, origin, clear, limits, fund,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard declaration.catalog_cid == publication.catalog_cid &&
     sheets_range_original_binding(publication, origin, site, limits)
     is Some(binding_cid) else {
     return Err(InvalidConfiguration)
   }
-  Ok({
-    publication,
-    declaration,
-    command: { resource: "range_target", mapping_ref, mapping_cid, },
-    binding_cid,
-  })
+  Ok({ publication, declaration, command, binding_cid, })
 }
 
 ///|
@@ -138,22 +163,52 @@ fn sheets_range_original_binding(
   site : @local.InstalledHttpSourceSiteRead,
   limits : @catalog.Limits,
 ) -> String? {
-  guard site.site.origin == origin &&
-    site.managed_root is Some(root) &&
-    @catalog.range_source_account_context(root, site.principal, limits)
-    is Ok(context) else {
+  guard site.site.origin == origin && site.managed_root is Some(root) else {
     return None
   }
   let credential = site.site.credential
-  @catalog.range_site_binding_cid(
-    context,
-    publication.range_binding(origin),
+  sheets_range_binding_cid(
+    publication,
+    origin,
+    root,
+    site.principal,
     credential.site_key,
     credential.site_generation,
     credential.namespace_id,
     credential.environment,
     credential.issuer,
     credential.signing_key,
+    limits,
+  )
+}
+
+///|
+fn sheets_range_binding_cid(
+  publication : @catalog.SheetsSourcePublication,
+  origin : String,
+  root : String,
+  principal : String,
+  site_key : String,
+  site_generation : Int32,
+  namespace_id : String,
+  environment : String,
+  issuer : String,
+  signing_key : String,
+  limits : @catalog.Limits,
+) -> String? {
+  guard @catalog.range_source_account_context(root, principal, limits)
+    is Ok(context) else {
+    return None
+  }
+  @catalog.range_site_binding_cid(
+    context,
+    publication.range_binding(origin),
+    site_key,
+    site_generation,
+    namespace_id,
+    environment,
+    issuer,
+    signing_key,
     limits,
   ).to_option()
 }

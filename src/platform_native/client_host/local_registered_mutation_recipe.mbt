@@ -292,8 +292,16 @@ fn effect_mutation_binding_units(
   mapping : @decode.Cursor,
   selection : @installed_effect.InstalledEffectMappingSelection,
   scope_fields : Array[String],
+  command~ : Bool = false,
 ) -> Int32? {
-  guard @decode.lookup_original_field(mapping, "writable_fields")
+  guard @decode.lookup_original_field(
+      mapping,
+      if command {
+        "permissions"
+      } else {
+        "writable_fields"
+      },
+    )
     is Some(fields) &&
     @decode.array_length(fields) is Some(count) else {
     return None

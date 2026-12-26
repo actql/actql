@@ -283,6 +283,28 @@ pub fn SheetsSourcePublication::restore_range_command(
   clear : Bool,
   limits : Limits,
 ) -> (String, String)? {
+  guard self.original_range_catalog(
+      connector_id, base_catalog, base_contracts, clear, limits,
+    )
+    is Some(restored) &&
+    restored.cid == self.catalog_cid &&
+    restored.command is Object(command) &&
+    command.get("command_id") is Some(String(reference)) &&
+    command.get("contract_cid") is Some(String(cid)) else {
+    return None
+  }
+  Some((reference, cid))
+}
+
+///|
+fn SheetsSourcePublication::original_range_catalog(
+  self : Self,
+  connector_id : String,
+  base_catalog : String,
+  base_contracts : Array[String],
+  clear : Bool,
+  limits : Limits,
+) -> RangePublishedCatalog? {
   let columns = range_columns_json(self.columns).stringify()
   let range = range_json_value(self.range).stringify()
   let command = if clear {
@@ -291,18 +313,39 @@ pub fn SheetsSourcePublication::restore_range_command(
     range_command_json(connector_id, columns, range, limits)
   }
   guard command is Ok(command) else { return None }
-  guard range_catalog_with_command(
-      base_catalog,
-      base_contracts.map(Json::string),
-      command,
-      limits,
+  range_catalog_with_command(
+    base_catalog,
+    base_contracts.map(Json::string),
+    command,
+    limits,
+  ).to_option()
+}
+
+///|
+/// Reproduce the Catalog and Command from the original range and ordered
+/// schema. Publication and replay both use this exact declaration.
+pub fn SheetsSourcePublication::range_command_declaration(
+  self : Self,
+  connector_id : String,
+  base_catalog : String,
+  base_contracts : Array[String],
+  clear : Bool,
+  limits : Limits,
+) -> (String, String, Array[String], String, String)? {
+  guard self.original_range_catalog(
+      connector_id, base_catalog, base_contracts, clear, limits,
     )
-    is Ok(restored) &&
-    restored.cid == self.catalog_cid &&
+    is Some(restored) &&
     restored.command is Object(command) &&
     command.get("command_id") is Some(String(reference)) &&
-    command.get("contract_cid") is Some(String(cid)) else {
+    command.get("contract_cid") is Some(String(cid)) &&
+    range_canonical(restored.catalog, limits) is Ok(catalog) else {
     return None
   }
-  Some((reference, cid))
+  let contracts = []
+  for original in restored.contracts {
+    guard range_canonical(original, limits) is Ok(wire) else { return None }
+    contracts.push(wire)
+  }
+  Some((catalog, restored.cid, contracts, reference, cid))
 }

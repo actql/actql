@@ -32,6 +32,7 @@ pub(all) struct InstalledHttpSourceRegistration {
   selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   project_profile_parameters : Array[@connector_io.ProjectHttpProfileParameter]
   reader : InstalledHttpSourceReader
+  publication_profile_fields : Array[String]
   publication : @client_local_host.InstalledHttpPublication?
 }
 

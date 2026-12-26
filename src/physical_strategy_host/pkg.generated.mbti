@@ -193,6 +193,8 @@ pub fn captured_effect_checked_proposal_row_selector(CapturedEffectCheckedPropos
 
 pub fn captured_effect_command_key_validation_matches(CapturedEffectCommandKeyValidation, CapturedEffectInputs, Int32, @stage_results.EffectCommandInputBinding) -> Bool
 
+pub fn captured_effect_command_proposal_field_count(CapturedEffectProposalPlan) -> Int32?
+
 pub fn captured_effect_command_requires_input_key(CapturedEffectInputs, Int32, Int32) -> Result[Bool, CapturedEffectCommandKeyIssue]
 
 pub fn captured_effect_create_proposal_assignment_count(CapturedEffectProposalPlan) -> Int32?

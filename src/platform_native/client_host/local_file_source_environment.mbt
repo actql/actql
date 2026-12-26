@@ -119,6 +119,9 @@ pub fn native_local_file_check_environment(
     let mappings = native_local_file_environment_array(
       original, "mapping_contracts",
     )
+    let commands = native_local_file_environment_array(
+      original, "command_contracts",
+    )
     let manifest = match body.get("connector_manifest") {
       Some(Object(fields)) => fields
       None =>
@@ -136,7 +139,9 @@ pub fn native_local_file_check_environment(
       declaration : @rows.RowDeclaration,
       prepare_capability : (Json) -> Json raise LocalFilePreparationStop,
     ) raise {
-      catalogs.push(native_local_file_environment_json(declaration.catalog))
+      let catalog = native_local_file_environment_json(declaration.catalog)
+      catalogs.push(catalog)
+      commands.append(native_local_file_environment_array(catalog, "commands"))
       for wire in declaration.contracts {
         contracts.push(native_local_file_environment_json(wire))
       }
@@ -210,6 +215,7 @@ pub fn native_local_file_check_environment(
         ("schema_snapshots", schemas),
         ("connector_capabilities", capabilities),
         ("mapping_contracts", mappings),
+        ("command_contracts", commands),
       ] {
       body[key] = local_project_mock_members(values)
     }

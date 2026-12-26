@@ -138,6 +138,7 @@ fn registered_source_mutation_material(
               selection,
               binding_units: binding_units.to_int64(),
               publication_cid: Some(publication.content_cid),
+              command_permissions: None,
               codec,
               authentication: (registration.authentication)(),
               site: {
