@@ -159,7 +159,9 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
   const execute = DatabaseSync.prototype.exec;
   const write = StatementSync.prototype.run;
   const point = StatementSync.prototype.get;
+  const batch = StatementSync.prototype.iterate;
   let key: string | undefined, pending = false, completed = false;
+  let savedBody: Uint8Array | undefined;
   let writes = 0, lostReplies = 0, exactReads = 0;
   const bindings = (args: unknown[]): unknown[] => args[0] !== null && typeof args[0] === 'object'
     ? Object.values(args[0]) : args;
@@ -167,17 +169,27 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
     const result = Reflect.apply(write, this, args);
     const operands = bindings(args);
     if (operands[0] === namespace && typeof operands[1] === 'string' && /INSERT/iu.test(this.sourceSQL)) {
+      assert(operands[2] instanceof Uint8Array);
       key = operands[1];
+      savedBody = Buffer.from(operands[2]);
       pending = true;
       writes++;
     }
     return result;
   };
+  const observeExactRead = (args: unknown[]) => {
+    const [originalNamespace, originalKey, revision, body] = bindings(args);
+    if (lostReplies > 0 && originalNamespace === namespace && originalKey === key &&
+        (revision === 0 || revision === 0n) && savedBody !== undefined &&
+        body instanceof Uint8Array && Buffer.compare(body, savedBody) === 0) exactReads++;
+  };
   StatementSync.prototype.get = function(this: StatementSync, ...args: unknown[]) {
-    const operands = bindings(args);
-    if (lostReplies > 0 && operands[0] === namespace && operands[1] === key &&
-        operands.some(value => value instanceof Uint8Array)) exactReads++;
+    observeExactRead(args);
     return Reflect.apply(point, this, args);
+  };
+  StatementSync.prototype.iterate = function(this: StatementSync, ...args: unknown[]) {
+    observeExactRead(args);
+    return Reflect.apply(batch, this, args);
   };
   DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(execute, this, [sql]);
@@ -192,6 +204,7 @@ test('Local confirms a lost execution attempt reply and completes the same Run',
     DatabaseSync.prototype.exec = execute;
     StatementSync.prototype.run = write;
     StatementSync.prototype.get = point;
+    StatementSync.prototype.iterate = batch;
     if (completed) await rm(root, {recursive: true, force: true});
     else t.diagnostic(`Failure custody retained at ${root}`);
   });
