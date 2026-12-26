@@ -25,8 +25,14 @@ export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: 
     JSON.parse(await readFile(configPath, 'utf8')) as ReplayInput;
   if (alternatePrincipal !== undefined) {
     const original = os.userInfo;
-    // Only this fresh fixture process observes a different OS identity.
-    Object.defineProperty(os, 'userInfo', {value: () => ({...original(), username: alternatePrincipal})});
+    // The adopted Local Host checks effective file ownership. Keep this
+    // fresh process's account name and effective UID on the same identity.
+    assert.ok(process.geteuid);
+    const uid = process.geteuid() === 1 ? 2 : 1;
+    Object.defineProperty(process, 'geteuid', {value: () => uid});
+    Object.defineProperty(os, 'userInfo', {value: (options?: {encoding?: string}) => ({
+      ...original(), uid, username: options?.encoding === 'buffer' ? Buffer.from(alternatePrincipal) : alternatePrincipal,
+    })});
     syncBuiltinESMExports();
   }
   let resolvedSecrets = 0;
@@ -42,7 +48,7 @@ export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: 
       assert.ok(error instanceof Error);
       const observed = error as Error & {code?: unknown; cleanupHandle?: {status(): {pending: unknown}}};
       assert.equal(observed.code, expectedRefusal);
-      assert.equal(observed.cleanupHandle?.status().pending, false);
+      assert.equal(observed.cleanupHandle, undefined, 'a refused opening retains no cleanup owner');
       return true;
     });
     assert.equal(resolvedSecrets, 0);

@@ -151,7 +151,10 @@ const configuration = (connection: string, commit: ApprovalPolicy = 'delegate', 
     entry('append', commit, connection, 'append_rows', 'effect'),
     entry('append-read', 'allow', connection, 'append_rows', 'read'),
     entry('read', 'allow', connection, 'rows', 'read'),
-    ...(rangeCommand ? [entry('range-read', rangeRead ? 'allow' : 'deny', connection, 'range_target', 'read'),
+    // Publication always needs the publisher's metadata read. The separate
+    // adopted observer has no matching read when this grant is restricted.
+    ...(rangeCommand ? [{...entry('range-read', 'allow', connection, 'range_target', 'read'),
+      ...(rangeRead ? {} : {principal: {any_of: [owner]}})},
       entry('range-effect', commit, connection, 'range_target', 'effect')] : []),
     // Status and Named Result inspection have their own Account tuples;
     // the business Source read and Run acceptance write grant neither.
@@ -268,7 +271,8 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     assert(declared, 'adopt the declaration returned by the original Source publication');
     return adoptedSite ??= adoptPublishedSite({
       root, profile: sourceProfile, site, sourceConnection: connection, declared,
-      principal: owner, resources: rangeCommand && rangeRead ? ['rows', 'range_target'] : ['rows'], cancellation,
+      principal: rangeRead ? owner : 'protected-reader',
+      resources: rangeCommand && rangeRead ? ['rows', 'range_target'] : ['rows'], cancellation,
       ...(publishedEffect === undefined ? {} : {effect: publishedEffect}),
     });
   };
@@ -359,7 +363,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
       async function replay(observeReadOnly?: true) {
         await writeFile(configPath, JSON.stringify({ref, expectedStatus,
           observeReadOnly,
-          ...(refusal === undefined ? {} : {expectedRefusal: 'InstalledHostJournalCleanupPending'}),
+          ...(refusal === undefined ? {} : {expectedRefusal: 'LocalHostOpeningUnavailable'}),
           ...(refusal === 'different-principal' ? {alternatePrincipal: `${owner}-different`} : {}),
           ...(expectedRows === undefined ? {} : {expectedRows}),
           directory: selectedDirectory}), {mode: 0o600});
