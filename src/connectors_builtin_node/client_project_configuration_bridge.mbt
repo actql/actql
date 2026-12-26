@@ -55,49 +55,6 @@ pub fn client_project_connections_admit(
 }
 
 ///|
-#export_name("clientProjectConnectionsOriginalWire")
-pub fn client_project_connections_original_wire(
-  value : @publication_host.ClientProjectConnections,
-) -> String {
-  value.original_wire()
-}
-
-///|
-#export_name("clientProjectConnectionsCount")
-pub fn client_project_connections_count(
-  value : @publication_host.ClientProjectConnections,
-) -> Int32 {
-  value.count()
-}
-
-///|
-#export_name("clientProjectConnectionsName")
-pub fn client_project_connections_name(
-  value : @publication_host.ClientProjectConnections,
-  index : Int32,
-) -> String? {
-  value.at(index).map(entry => entry.0)
-}
-
-///|
-#export_name("clientProjectConnectionsConnector")
-pub fn client_project_connections_connector(
-  value : @publication_host.ClientProjectConnections,
-  index : Int32,
-) -> String? {
-  value.at(index).map(entry => entry.1)
-}
-
-///|
-#export_name("clientProjectConnectionsEntryOriginalJson")
-pub fn client_project_connections_entry_original_json(
-  value : @publication_host.ClientProjectConnections,
-  index : Int32,
-) -> String? {
-  value.at(index).map(entry => entry.2)
-}
-
-///|
 #export_name("clientProjectNewSalesforceMockAliases")
 pub fn client_project_new_salesforce_mock_aliases(
   connections : @publication_host.ClientProjectConnections,
@@ -197,14 +154,6 @@ pub fn client_project_configuration_state_directory(
   value : @publication_host.ClientProjectConfiguration,
 ) -> String {
   value.state_directory()
-}
-
-///|
-#export_name("clientProjectConfigurationConnectorsFile")
-pub fn client_project_configuration_connectors_file(
-  value : @publication_host.ClientProjectConfiguration,
-) -> String? {
-  value.connectors_file()
 }
 
 ///|

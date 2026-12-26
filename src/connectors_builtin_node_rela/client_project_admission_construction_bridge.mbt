@@ -34,18 +34,6 @@ pub fn client_project_catalog_admission_construction_capacity(
 }
 
 ///|
-#export_name("clientProjectConnectionsAdmissionConstructionCapacity")
-pub fn client_project_connections_admission_construction_capacity(
-  wire : String,
-) -> @execution.ExecutionCapacity? {
-  client_project_admission_capacity(
-    @publication_host.client_project_connections_admission_construction_inventory(
-      wire,
-    ),
-  )
-}
-
-///|
 /// Quote the SAME catalogue entry before its parser/projector is invoked.
 #export_name("clientProjectCatalogRelationDeclarationConstructionCapacity")
 pub fn client_project_catalog_relation_declaration_construction_capacity(

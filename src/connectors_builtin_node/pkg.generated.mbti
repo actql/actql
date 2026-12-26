@@ -6354,8 +6354,6 @@ pub fn client_project_catalog_relation_declaration_input(@run_publication_host.C
 
 pub fn client_project_configuration_admit(String) -> Result[@run_publication_host.ClientProjectConfiguration, @run_publication_host.ClientProjectConfigurationIssue]
 
-pub fn client_project_configuration_connectors_file(@run_publication_host.ClientProjectConfiguration) -> String?
-
 pub fn client_project_configuration_lock_file(@run_publication_host.ClientProjectConfiguration) -> String?
 
 pub fn client_project_configuration_mock_answer_count(@run_publication_host.ClientProjectConfiguration) -> Int32
@@ -6374,21 +6372,9 @@ pub fn client_project_configuration_selected_profile(@run_publication_host.Clien
 
 pub fn client_project_configuration_state_directory(@run_publication_host.ClientProjectConfiguration) -> String
 
-pub fn client_project_connections_admission_construction_capacity(String) -> @execution_relation.ExecutionCapacity?
-
 pub fn client_project_connections_admit(String) -> Result[@run_publication_host.ClientProjectConnections, @run_publication_host.ClientProjectBindingsIssue]
 
-pub fn client_project_connections_connector(@run_publication_host.ClientProjectConnections, Int32) -> String?
-
-pub fn client_project_connections_count(@run_publication_host.ClientProjectConnections) -> Int32
-
-pub fn client_project_connections_entry_original_json(@run_publication_host.ClientProjectConnections, Int32) -> String?
-
 pub fn client_project_connections_local_file_entry(@run_publication_host.ClientProjectConnections, Int32, Int32, Int32) -> Result[String, String]
-
-pub fn client_project_connections_name(@run_publication_host.ClientProjectConnections, Int32) -> String?
-
-pub fn client_project_connections_original_wire(@run_publication_host.ClientProjectConnections) -> String
 
 pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead, Bool, Int32, Int32, Int32) -> Result[(String, String, String, (String, String, String, String?, String?)?, (@client_local_host.ClientRequestExplanationDecisions, String)?)?, @journal.HostError]
 
