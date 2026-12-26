@@ -274,44 +274,87 @@ async fn NativeClientMockModelWork::drive_cooperative_model_http(
   let authorization_refused = Ref(false)
   let requested = Ref(false)
   let stop : Ref[(() -> Unit)?] = Ref(None)
-  let observed = operation.with_physical_stop(
-    () => {
-      requested.val = true
-      if stop.val is Some(notify) {
-        notify()
-      }
-    },
-    () => {
-      invoke(
-        policy,
-        ca,
-        () => {
-          if requested.val || call.cancelled {
-            return false
+  let request_return = () => {
+    requested.val = true
+    if stop.val is Some(notify) {
+      notify()
+    }
+  }
+  let send = async fn() noraise {
+    invoke(
+      policy,
+      ca,
+      () => {
+        if requested.val || call.cancelled {
+          return false
+        }
+        if !self.authorize_waiting_cooperative_model_dispatch(
+            operation, physical,
+          ) {
+          authorization_refused.val = true
+          return false
+        }
+        match operation.return_for_model_wait() {
+          Ok(_) => true
+          Err(issue) => {
+            handoff_failure.val = Some(issue)
+            false
           }
-          if !self.authorize_waiting_cooperative_model_dispatch(
-              operation, physical,
-            ) {
-            authorization_refused.val = true
-            return false
-          }
-          match operation.return_for_model_wait() {
-            Ok(_) => true
-            Err(issue) => {
-              handoff_failure.val = Some(issue)
-              false
-            }
-          }
-        },
-        notify => {
-          stop.val = Some(notify)
-          if requested.val {
-            notify()
-          }
-        },
-      )
-    },
-  )
+        }
+      },
+      notify => {
+        stop.val = Some(notify)
+        if requested.val {
+          notify()
+        }
+      },
+    )
+  }
+  let observed = operation.with_physical_stop(request_return, () => {
+    guard self.resumption is None &&
+      self.first_start is Some(start) &&
+      start.target_claim is Some(claim) &&
+      claim.entered else {
+      return Some(send())
+    }
+    claim.wait_for_target_model(
+      send,
+      async fn(pending) noraise {
+        if requested.val || call.cancelled {
+          return false
+        }
+        if operation.enter_after_model_wait() is Err(issue) {
+          handoff_failure.val = Some(issue)
+          return false
+        }
+        if !pending() {
+          return true
+        }
+        // Re-enter only the existing physical call's journal scope. The
+        // common Model observation renews its owner and checks the Run cut.
+        let renewed = self.with_waiting_cooperative_model_http(
+          operation,
+          physical,
+          () => Ok(()),
+          _ => (),
+          _ => (),
+        )
+        if operation.return_for_model_wait() is Err(issue) {
+          handoff_failure.val = Some(issue)
+          return false
+        }
+        renewed is Ok(_)
+      },
+      request_return,
+    )
+  })
+  guard observed is Some(observed) else {
+    // No transport return was observed. Keep the entered child outstanding.
+    if operation.enter_after_model_wait() is Err(issue) {
+      return Err(operation_issue(issue))
+    }
+    return Err(model_issue(CleanupPending))
+  }
   call.io = match observed.stop_pending {
     Some(stop) => StopPending(stop)
     None => Stopped
@@ -563,4 +606,44 @@ async fn NativeModelCooperativeCall::confirm_stop(self : Self) -> Bool noraise {
     }
     NotStarted | Stopped => true
   }
+}
+
+///|
+/// A pending Model call cannot drive the scheduler's next step. Lend its
+/// existing owner a wake-up for each renewal, and join the last wake-up
+/// before the caller observes a transport return. Refusal asks the same
+/// physical operation to stop and never fabricates its acknowledgement.
+async fn NativeLocalTargetReadClaim::wait_for_target_model(
+  self : Self,
+  send : async () -> NativeModelCooperativeHttpObservation noraise,
+  renew : async (() -> Bool) -> Bool noraise,
+  request_return : () -> Unit,
+) -> NativeModelCooperativeHttpObservation? noraise {
+  let observed : Ref[NativeModelCooperativeHttpObservation?] = Ref(None)
+  let pending = () => observed.val is None
+  @async.with_task_group(group => {
+    group.spawn_bg(
+      async fn() {
+        while pending() {
+          let due = self.lease.renew_after_ms()
+          let delay = due - (self.clock)()
+          if delay > 0L {
+            @async.sleep(Int64::min(delay, self.lease.lease_ms).to_int())
+            continue
+          }
+          if !renew(pending) || self.lease.renew_after_ms() <= due {
+            if pending() {
+              request_return()
+            }
+            return
+          }
+        }
+      },
+      no_wait=true,
+    )
+    observed.val = Some(send())
+  }) catch {
+    _ => request_return()
+  }
+  observed.val
 }

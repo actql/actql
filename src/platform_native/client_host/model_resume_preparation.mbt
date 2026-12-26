@@ -240,6 +240,14 @@ fn NativeClaimedModelResume::renew_after_ms(self : Self) -> Int64 {
 pub fn NativeClientMockModelWork::original_model_renew_after_ms(
   self : Self,
 ) -> Int64? {
+  if self.resumption is None &&
+    self.first_start is Some(start) &&
+    start.target_claim is Some(claim) &&
+    claim.entered &&
+    claim.ledger_revision is None &&
+    claim.replaced_wait is None {
+    return Some(claim.lease.renew_after_ms())
+  }
   guard self.resumption is Some(resumed) &&
     self.observation_time is Some(at) &&
     resumed.owner is CheckpointOwner(claim) &&

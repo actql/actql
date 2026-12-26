@@ -300,9 +300,14 @@ fn NativeClientRunJournal::effect_resume_fence_with_operations(
 }
 
 ///|
-fn NativeClientEffectResumeClaim::renewal_due(self : Self, now : Int64) -> Bool {
+fn NativeClientEffectResumeClaim::renew_after_ms(self : Self) -> Int64 {
   let interval = Int64::max(1L, self.lease_ms / 3L)
-  now >= self.acknowledged_expiry_ms - self.lease_ms + interval
+  self.acknowledged_expiry_ms - self.lease_ms + interval
+}
+
+///|
+fn NativeClientEffectResumeClaim::renewal_due(self : Self, now : Int64) -> Bool {
+  now >= self.renew_after_ms()
 }
 
 ///|
@@ -315,6 +320,7 @@ fn NativeClientRunJournal::renew_effect_resume_with_operations(
   current : () -> Bool,
   clock : () -> Int64,
   operations : NativeClientJournalOperationAccess,
+  target_owner~ : NativeClientWorkFirstStart? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard physical_equal(self.database, operations.reads.database) else {
     return Err(CustodyLost)
@@ -327,14 +333,32 @@ fn NativeClientRunJournal::renew_effect_resume_with_operations(
       let now = clock()
       let record = match self.observe_effect_resume_locked(claim, now, reads~) {
         Ok(ResumeCurrent(record)) => record
+        Ok(ResumeSettlementOnly) if target_owner is Some(_) =>
+          return Err(AuthorizationDenied)
         Ok(ResumeSettlementOnly) => return Ok(None)
         Ok(ResumeStale) => return Err(Checkpoint(StaleRevision))
         Err(issue) => return Err(issue)
       }
       guard record.checkpoint is Some(checkpoint) &&
-        checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
         checkpoint.resume_intent is Some(intent) else {
         return Err(CustodyLost)
+      }
+      match target_owner {
+        None => {
+          guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet else {
+            return Err(CustodyLost)
+          }
+        }
+        Some(start) => {
+          guard start.target_claim is Some(owner) &&
+            physical_equal(owner.lease, claim) &&
+            checkpoint.artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+            @host.client_effect_run_checkpoint(checkpoint.artifact) &&
+            intent.lease_expires_ms == claim.acknowledged_expiry_ms &&
+            start.owns_target_model_run(record) else {
+            return Err(Checkpoint(StaleRevision))
+          }
+        }
       }
       let expires = match
         @checkpoint.resume_lease_deadline(now, claim.lease_ms) {
@@ -355,8 +379,8 @@ fn NativeClientRunJournal::renew_effect_resume_with_operations(
           resume_intent: Some({ ..intent, lease_expires_ms: expires, }),
         }),
       }
-      match self.save_observed_run(next, record, operations) {
-        Ok(_) => ()
+      let revision = match self.save_observed_run(next, record, operations) {
+        Ok(saved) => saved.revision
         Err(issue) => return Err(issue)
       }
       let before_commit = clock()
@@ -368,13 +392,16 @@ fn NativeClientRunJournal::renew_effect_resume_with_operations(
         @checkpoint.resumed_approval_current(claim.approval, at) else {
         return Err(AuthorizationDenied)
       }
-      Ok(Some(expires))
+      Ok(Some((expires, revision)))
     },
     reads~,
   )
   .map(acknowledged => {
-    if acknowledged is Some(expires) {
+    if acknowledged is Some((expires, revision)) {
       claim.acknowledged_expiry_ms = expires
+      if target_owner is Some(start) {
+        start.observed_revision = revision
+      }
     }
   })
 }

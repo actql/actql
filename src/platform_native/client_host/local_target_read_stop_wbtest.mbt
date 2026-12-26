@@ -313,3 +313,130 @@ test "target Source failure and an expired entered generation settle only their 
     db.close_checked().unwrap()
   }
 }
+
+///|
+async test "a pending Model keeps the same entered target claim beyond thirty seconds" {
+  let (fixture, start, clock) = entered_target_read_test("target-model-renew")
+  let { journal, database, request, .. } = fixture
+  let operations = journal_test_operation_access(database, [])
+  let owner = start.target_claim.unwrap()
+  let lease = owner.lease
+  let initial = clock.val
+  let revision = start.observed_revision
+  let renew = current => {
+    journal.renew_effect_resume_with_operations(
+      lease,
+      current,
+      owner.clock,
+      operations,
+      target_owner=Some(start),
+    )
+  }
+  clock.val += 9999L
+  renew(() => start.target_model_current()).unwrap()
+  assert_eq(start.observed_revision, revision)
+  clock.val += 1L
+  assert_true(renew(() => false) is Err(AuthorizationDenied))
+  assert_eq(lease.acknowledged_expiry_ms, initial + 30000L)
+  assert_true(
+    journal.renew_effect_resume_with_operations(
+      lease,
+      () => true,
+      owner.clock,
+      operations,
+    )
+    is Err(CustodyLost),
+  )
+  let mut sends = 0
+  let mut stops = 0
+  let mut renewals = 0
+  let result = owner.wait_for_target_model(
+    async fn() noraise {
+      sends += 1
+      for _ in 0..<10 {
+        if renewals == 3 || stops != 0 {
+          break
+        }
+        @async.sleep(0)
+      }
+      {
+        start: HttpEntered,
+        receipt: None,
+        transport_eof: true,
+        stop_pending: None,
+      }
+    },
+    pending => {
+      guard pending() && renew(() => start.target_model_current()) is Ok(_) else {
+        return false
+      }
+      renewals += 1
+      clock.val += if renewals == 3 { 5000L } else { 10000L }
+      true
+    },
+    () => stops += 1,
+  )
+  assert_true(result is Some({ start: HttpEntered, transport_eof: true, .. }))
+  assert_eq((sends, stops, renewals), (1, 0, 3))
+  assert_eq(clock.val - initial, 35000L)
+  assert_eq(lease.acknowledged_expiry_ms, initial + 60000L)
+  assert_eq(start.observed_revision, revision + 3L)
+  let run = journal.retained(request).unwrap().unwrap()
+  assert_true(start.owns_target_model_run(run))
+  let checkpoint = run.checkpoint.unwrap()
+  let intent = checkpoint.resume_intent.unwrap()
+  assert_eq(checkpoint.source_read_entered_generation, Some(1L))
+  assert_eq(intent.generation, 1L)
+  assert_eq(intent.claimant, "reader")
+  assert_eq(intent.lease_expires_ms, lease.acknowledged_expiry_ms)
+  assert_true(checkpoint.effect_ledger.is_empty())
+  clock.val = intent.lease_expires_ms
+  assert_true(renew(() => true) is Err(Checkpoint(StaleRevision)))
+  assert_eq(start.observed_revision, run.revision)
+  assert_false(start.owns_target_model_run(run))
+  database.close_checked().unwrap()
+}
+
+///|
+test "an unacknowledged target renewal cannot advance the live owner" {
+  let (fixture, start, clock) = entered_target_read_test("target-model-ack")
+  let { database, journal, request, .. } = fixture
+  let access = journal_test_operation_access(database, [])
+  let operations = {
+    ..access,
+    reads: {
+      ..access.reads,
+      transaction: step => {
+        let observed = (access.reads.transaction)(step)
+        if step is JournalCommit && observed is Ok(_) {
+          Err(ScopeStep(@sqlite.Commit, OriginalResourceScopePending, None))
+        } else {
+          observed
+        }
+      },
+    },
+  }
+  let claim = start.target_claim.unwrap()
+  let previous = claim.lease.acknowledged_expiry_ms
+  let before = start.observed_revision
+  clock.val += 10000L
+  assert_true(
+    journal.renew_effect_resume_with_operations(
+      claim.lease,
+      () => start.target_model_current(),
+      claim.clock,
+      operations,
+      target_owner=Some(start),
+    )
+    is Err(_),
+  )
+  assert_eq(claim.lease.acknowledged_expiry_ms, previous)
+  assert_eq(start.observed_revision, before)
+  let row = database
+    .read("client_runs", @host.client_request_scope_cid(request))
+    .unwrap()
+  let original = read_run_record(row).unwrap()
+  assert_eq(original.revision, before + 1L)
+  assert_false(start.owns_target_model_run(original))
+  database.close_checked().unwrap()
+}

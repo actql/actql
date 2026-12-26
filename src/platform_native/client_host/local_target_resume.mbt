@@ -637,15 +637,35 @@ fn NativeClientMockModelWork::owns_initial_model_run(
   self : Self,
   record : NativeClientRunRecord,
 ) -> Bool {
-  guard self.first_start is Some(start) && start.target_claim is Some(claim) else {
+  guard self.first_start is Some(start) && start.target_claim is Some(_) else {
     return record.checkpoint is None
   }
+  start.request == self.request &&
+  start.owns_target_model_run(record) &&
+  start.target_model_current()
+}
+
+///|
+fn NativeClientWorkFirstStart::owns_target_model_run(
+  self : Self,
+  record : NativeClientRunRecord,
+) -> Bool {
+  self.target_claim is Some(claim) &&
   claim.entered &&
   claim.ledger_revision is None &&
-  start.request == self.request &&
+  claim.replaced_wait is None &&
+  record.request == self.request &&
+  @publication.publication_contract_identity(record.definition) ==
+  self.definition_cid &&
   record.effect_material_originals is Some(_) &&
-  start.owns_execution(record) &&
+  self.owns_execution(record)
+}
+
+///|
+fn NativeClientWorkFirstStart::target_model_current(self : Self) -> Bool {
+  self.target_claim is Some(claim) &&
+  self.target_reads is Some(bound) &&
+  bound.request == self.request &&
   claim.current_before_commit() &&
-  start.target_reads is Some(bound) &&
   bound.permits.all(item => (item.1)())
 }

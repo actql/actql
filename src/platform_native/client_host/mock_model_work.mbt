@@ -338,6 +338,33 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           scope == @host.client_request_authority_scope_cid(self.request)) {
           return Err(Journal(AuthorizationDenied))
         }
+        if self.resumption is None &&
+          self.first_start is Some(start) &&
+          start.target_claim is Some(claim) &&
+          claim.entered &&
+          claim.lease.renewal_due((claim.clock)()) {
+          guard start.request == self.request &&
+            physical_equal(start.journal, host.journal) else {
+            return Err(Journal(ForeignRun))
+          }
+          let current = () => {
+            !self.closing &&
+            !self.closed &&
+            self.current_model_execution_account(host, material) is Ok(account) &&
+            account.configuration_cid() == claim.review.configuration_cid &&
+            start.target_model_current()
+          }
+          if host.journal.renew_effect_resume_with_operations(
+              claim.lease,
+              current,
+              claim.clock,
+              operations,
+              target_owner=Some(start),
+            )
+            is Err(issue) {
+            return Err(Journal(issue))
+          }
+        }
         let record = match
           host.journal.retained(self.request, reads=Some(operations.reads)) {
           Ok(Some(value)) => value
