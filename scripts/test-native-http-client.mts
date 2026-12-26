@@ -29,6 +29,7 @@ import {
   readdir,
   rename,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import {join} from 'node:path';
@@ -325,6 +326,7 @@ let nativeApplicationInputManifestBody: string | undefined;
 let nativeApplicationOutputRequestBody: string | undefined;
 let nativeApplicationOutputManifestBody: string | undefined;
 let productTransferService: RunningTransfer | undefined;
+let inputStoreSender: CapturedCommand | undefined;
 let stopProductTransferService: ((running: RunningTransfer | undefined, signal?: NodeJS.Signals) => Promise<void>) | undefined;
 let observeStalePoll!: () => void;
 const stalePollObserved = new Promise<void>(resolve => {
@@ -2210,6 +2212,39 @@ verification: try {
     await running.stopping;
   };
 
+  const waitForSealedStoreUpload = async (origin: string, request: unknown, envelopePath: string,
+    sender?: CapturedCommand) => {
+    await writeFile(envelopePath, transferControl.admissionEnvelopeJson(request), {mode: 0o600});
+    const requestCid = transferControl.identity(request);
+    const manifestCid = transferControl.requestProjection(request)[7];
+    let lastStoreObservation;
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      if (sender !== undefined && (sender.child.exitCode !== null || sender.child.signalCode !== null)) {
+        assert.fail(`Native Store sender exited before receive: ${JSON.stringify(await sender.completed)}`);
+      }
+      const observed = await runCapturedIn('curl', [
+        '--silent', '--show-error', '--fail', '--max-time', '2',
+        '--request', 'POST',
+        '--cert', join(root, 'client.crt'),
+        '--key', join(root, 'client.key'),
+        '--cacert', join(root, 'ca.crt'),
+        '--header', 'content-type: application/json',
+        '--header', `actql-transfer-cid: ${requestCid}`,
+        '--header', `actql-manifest-cid: ${manifestCid}`,
+        '--data-binary', `@${envelopePath}`,
+        `${origin}/v1/transfer-store/uploads`,
+      ], {}, undefined, undefined).completed;
+      lastStoreObservation = observed;
+      if (observed.code === 0) {
+        const reply = transferControl.admitStoreUploadReplyJson(observed.stdout, request, 'admission');
+        if (transferControl.storeUploadReplyProjection(reply)[2] === '1') return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.fail(`native Store upload did not seal: ${JSON.stringify(lastStoreObservation)}`);
+  };
+
   const applicationRoot = join(root, 'remote-application');
   const applicationTransferRoot = join(root, 'remote-application-transfer');
   const applicationPublicationRoot =
@@ -2472,7 +2507,7 @@ verification: try {
   const inputRequestCid = transferControl.identity(inputTransfer);
   const inputManifestCid = transferControl.requestProjection(inputTransfer)[7];
   let inputReads = 0;
-  let replayStoreInput: (() => Promise<void>) | undefined;
+  let storeInput: {origin: string; finish: () => Promise<void>} | undefined;
   let observedDirectReceiptCid: string | undefined;
   if (inputRoute === 'direct') {
     const receiverConfiguration: TransferServiceConfiguration = {
@@ -2567,18 +2602,44 @@ verification: try {
     }
   } else {
     const original = join(applicationRoot, 'store-input');
-    await mkdir(original, {mode: 0o700});
+    const storeRoot = join(productTransferRoot, 'input-store');
+    await Promise.all([mkdir(original, {mode: 0o700}), mkdir(storeRoot)]);
     await Promise.all([
       writeFile(join(original, 'request.json'), inputRequestBody, {mode: 0o600}),
       writeFile(join(original, 'manifest.json'), inputManifestBody, {mode: 0o600}),
       ...inputChunks.map((bytes, index) =>
         writeFile(join(original, `chunk-${index}`), bytes, {mode: 0o600})),
     ]);
+    const certificatePath = join(root, `${inputCredential}.crt`);
+    const store = await startProductTransferService({
+      mode: 'store',
+      host: nativeHttpHost,
+      port: nativeTransferPort,
+      keyPath: join(root, 'server.key'),
+      certificatePath: join(root, 'server.crt'),
+      caPath: join(root, 'ca.crt'),
+      root: storeRoot,
+      journalPath: join(productTransferRoot, 'input-store-journal'),
+      sourceAuthority: {certificatePath, siteKey: inputSourceSite, siteGeneration: 1},
+      destinationAuthority: {certificatePath, siteKey: applicationSite, siteGeneration: 1},
+      destinationSiteKey: applicationSite,
+      destinationSiteGeneration: 1,
+      sourceGrantCid,
+      destinationGrantCid,
+      routeCapabilityCid,
+      maxControlBytes: 131072,
+      maxManifestBytes: 4096,
+      maxChunks: 8,
+      maxBytes: 1048576,
+      maxFrameBytes: 4096,
+      maxObjects: 32,
+    });
+    productTransferService = store;
     const sendArguments = [
       '--mode', 'send-store',
       '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
       '--http-library', library,
-      '--origin', nativeHttpOrigin,
+      '--origin', store.origin,
       '--ca', join(root, 'ca.crt'),
       '--cert', join(root, `${inputCredential}.crt`),
       '--key', join(root, `${inputCredential}.key`),
@@ -2593,20 +2654,45 @@ verification: try {
       '--max-manifest-bytes', '4096',
       '--max-bytes', '1048576',
     ];
-    const sendOriginal = async (expectedReads: number) => {
-      const sent = await runCaptured(transferReceiver, sendArguments).completed;
+    const checkSend = async (sending: CapturedCommand, expectedReads: number) => {
+      const sent = await sending.completed;
       assert.equal(sent.code, 0, sent.stderr);
       assert.deepEqual(JSON.parse(sent.stdout), {
         request_cid: inputRequestCid,
         read_chunks: expectedReads,
       });
-      assert.equal(nativeStoreTransferChunks, inputChunks.length);
     };
-    await sendOriginal(inputChunks.length);
-    inputReads = inputChunks.length;
-    replayStoreInput = () => sendOriginal(0);
+    const sender = runCaptured(transferReceiver, sendArguments);
+    inputStoreSender = sender;
+    void sender.completed.catch(() => {});
+    await waitForSealedStoreUpload(store.origin, inputTransfer, join(original, 'envelope.json'), sender);
+    const snapshot = async () => {
+      const locations = (await readdir(storeRoot)).sort().map(name => join(storeRoot, name));
+      return await Promise.all(locations.map(async location => {
+        const [bytes, identity] = await Promise.all([readFile(location), stat(location, {bigint: true})]);
+        return {location, bytes, inode: identity.ino, modified: identity.mtimeNs};
+      }));
+    };
+    const material = await snapshot();
+    assert.deepEqual(material.map(chunk => chunk.bytes), inputChunks);
+    assert.equal(sender.child.exitCode, null, 'The Store sender is waiting for the destination receipt');
+    assert.equal(sender.child.signalCode, null);
+    const stopInputStore = stopProductTransferService;
+    storeInput = {
+      origin: store.origin,
+      async finish() {
+        await checkSend(sender, inputChunks.length);
+        inputStoreSender = undefined;
+        inputReads = inputChunks.length;
+        await stopInputStore(store);
+        productTransferService = undefined;
+        // With the original Store closed, a successful replay can only use
+        // the sender's own durable acknowledgement.
+        await checkSend(runCaptured(transferReceiver, sendArguments), 0);
+        assert.deepEqual(await snapshot(), material);
+      },
+    };
   }
-  assert.equal(inputReads, inputChunks.length);
   nativeApplicationInputRequestBody = inputRequestBody;
   nativeApplicationInputManifestBody = inputManifestBody;
   const inputUseId = inputRoute === 'direct' ? 'direct-destination' :
@@ -2623,13 +2709,13 @@ verification: try {
     '--sqlite-library', testEnvironment.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,
     '--journal', applicationTransferJournal,
     '--root', applicationTransferRoot,
-    ...(inputRoute === 'direct' ? [
+    ...(storeInput === undefined ? [
       '--request-root', applicationRoot,
       '--request-file', 'transfer-request.json',
       '--manifest-file', 'transfer-manifest.json',
     ] : [
       '--http-library', library,
-      '--origin', nativeHttpOrigin,
+      '--origin', storeInput.origin,
       '--ca', join(root, 'ca.crt'),
       '--cert', join(root, 'client.crt'),
       '--key', join(root, 'client.key'),
@@ -2648,7 +2734,8 @@ verification: try {
   const receivedRun = runCaptured(transferReceiver, receiveArguments);
   const received = await receivedRun.completed;
   assert.equal(received.code, 0, received.stderr);
-  if (replayStoreInput !== undefined) await replayStoreInput();
+  await storeInput?.finish();
+  assert.equal(inputReads, inputChunks.length);
   const inputBindingBody = received.stdout.trim();
   if (observedDirectReceiptCid !== undefined) {
     assert.equal(JSON.parse(inputBindingBody).destination_receipt_cid, observedDirectReceiptCid);
@@ -3090,42 +3177,7 @@ verification: try {
           productTransferRoot,
           'store-restart-admission.json',
         );
-        await writeFile(
-          envelopePath,
-          transferControl.admissionEnvelopeJson(transferRequest),
-          {mode: 0o600},
-        );
-        const projection = transferControl.requestProjection(transferRequest);
-        let sealed = false;
-        let lastStoreObservation;
-        const sealDeadline = Date.now() + 60_000;
-        while (Date.now() < sealDeadline && !sealed) {
-          const observed = await runCapturedIn('curl', [
-            '--silent', '--show-error', '--max-time', '2',
-            '--request', 'POST',
-            '--cert', join(root, 'client.crt'),
-            '--key', join(root, 'client.key'),
-            '--cacert', join(root, 'ca.crt'),
-            '--header', 'content-type: application/json',
-            '--header',
-            `actql-transfer-cid: ${transferControl.identity(transferRequest)}`,
-            '--header', `actql-manifest-cid: ${projection[7]}`,
-            '--data-binary', `@${envelopePath}`,
-            `${transferServiceOrigin}/v1/transfer-store/uploads`,
-          ], {}, undefined, undefined).completed;
-          lastStoreObservation = observed;
-          if (observed.code === 0) {
-            sealed = JSON.parse(observed.stdout).sealed === true;
-          }
-          if (!sealed) await new Promise(resolve => setTimeout(resolve, 20));
-        }
-        assert.equal(
-          sealed,
-          true,
-          `native Store upload did not seal: ${JSON.stringify(
-            lastStoreObservation,
-          )}`,
-        );
+        await waitForSealedStoreUpload(transferServiceOrigin, transferRequest, envelopePath);
         await stopProductTransferService(productTransferService, 'SIGKILL');
         const restartedConfiguration = {
           ...transferServiceConfiguration,
@@ -3149,7 +3201,7 @@ verification: try {
           '--manifest-url',
           `${nativeHttpOrigin}/v1/native-application/output/manifest`,
           '--request-cid', transferControl.identity(transferRequest),
-          '--manifest-cid', projection[7],
+          '--manifest-cid', transferControl.requestProjection(transferRequest)[7],
           '--use-id', 'native-application-output-use',
           '--max-chunks', '8',
           '--max-manifest-bytes', '4096',
@@ -3263,6 +3315,12 @@ verification: try {
   await stopProductTransferService(productTransferService);
   productTransferService = undefined;
 } finally {
+  if (inputStoreSender !== undefined) {
+    if (inputStoreSender.child.exitCode === null && inputStoreSender.child.signalCode === null) {
+      inputStoreSender.child.kill('SIGTERM');
+    }
+    await inputStoreSender.completed.catch(() => undefined);
+  }
   if (effectReviewServer !== undefined) {
     effectReviewServer.close();
     await once(effectReviewServer, 'close');
