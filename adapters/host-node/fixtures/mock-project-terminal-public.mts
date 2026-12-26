@@ -72,7 +72,7 @@ interface TerminalClient {
   close(): Promise<void>;
 }
 type DiagnosticObserver = (event: string, detail: unknown) => void;
-type Connect = (options: {mode: 'local'; profile: 'mock'; installation: {
+type Connect = (options: {mode: 'local'; profile?: 'mock'; installation: {
   directory: string;
   observation: unknown;
   authorization: {observe: DiagnosticObserver; siteKey?: string; accountConfiguration?: string};
@@ -267,9 +267,9 @@ export async function runTerminalMockWorkflow({phase, variant, handoffPath, conn
     report.originalDiagnostics!.push(selected);
   };
   try {
-    await mkdir(state, {recursive: true});
+    await mkdir(state, {recursive: true, mode: 0o700});
     const before = await observeDescriptors(roots);assert.equal(before.pid, process.pid);assert.equal(before.openPaths.length, 0);
-    client = await connect({mode: 'local', profile: 'mock',
+    client = await connect({mode: 'local', ...(phase === 'capture' ? {profile: 'mock'} : {}),
       installation: {directory: state, observation: work.connection, authorization: accountScenario === 'default'
         ? {observe} : {...terminalContentOperatorAuthorization(),observe}}});
     if (phase === 'capture') {
