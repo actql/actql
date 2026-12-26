@@ -12,10 +12,13 @@ export async function exercisePublicSubmissionParameters(client: Pick<Client, 'n
   submissionOutcome: typeof getSubmissionOutcome) {
   const source = 'SELECT @n AS answer';
   const parameterDeclarations = {n: {type: 'number', nullable: false}};
-  for (const {nonce, parameters, code, classification} of cases) {
+  for (const item of cases) {
+    const {nonce, parameters, code, classification} = item;
     const submissionRef = client.newSubmission({nonce});
+    const declarations = 'declarations' in item ? item.declarations : parameterDeclarations;
     let refusal: ReturnType<typeof getSubmissionOutcome>;
-    await assert.rejects(client.startSource(source, {format: 'sql', parameterDeclarations, parameters, submissionRef}),
+    await assert.rejects(client.startSource(source,
+      {format: 'sql', parameterDeclarations: declarations, parameters, submissionRef}),
       (error: {code?: string}) => {
         assert.equal(error.code, 'SubmissionNotAccepted', nonce);
         refusal = submissionOutcome(error);
@@ -23,7 +26,7 @@ export async function exercisePublicSubmissionParameters(client: Pick<Client, 'n
         assert.deepEqual(refusal.submissionRef, submissionRef, nonce);
         assert.deepEqual(refusal.problem, {code, classification}, nonce);
         return true;
-      });
+      }, nonce);
     assert.deepEqual(await client.lookupSubmission(submissionRef), refusal, nonce);
   }
 }
