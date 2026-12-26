@@ -1,5 +1,5 @@
 ///|
-test "Node Local authenticates and seals the existing continuation evidence envelope" {
+test "Node Local authenticates the Native continuation and Effect capture envelopes" {
   let library = @signature.bind_local_crypto(node_local_crypto()).unwrap()
   let key = Bytes::makei(32, i => i.to_byte())
   let cid = "sha256:" + "0".repeat(64)
@@ -9,6 +9,15 @@ test "Node Local authenticates and seals the existing continuation evidence enve
   assert_eq(
     library.open_private_evidence(key, "continuation_record", cid, known),
     Ok(plain),
+  )
+  let capture = b"{\"version\":\"actql-private-publication-evidence/0.1\",\"nonce\":\"AAECAwQFBgcICQoL\",\"tag\":\"Kl0I/chTHRBRVhomWM83vQ==\",\"ciphertext\":\"KWOicrOA72v/KOHqxYxVCPW/41GeGDpRXg6d8WgbZQ==\"}"
+  assert_eq(
+    library.open_private_evidence(key, "effect_capture", cid, capture),
+    Ok(plain),
+  )
+  assert_true(
+    library.open_private_evidence(key, "continuation_record", cid, capture)
+    is Err(CipherRejected),
   )
   let envelope = library
     .seal_private_evidence(key, "continuation_record", cid, plain)

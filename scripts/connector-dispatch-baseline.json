@@ -281,7 +281,7 @@
   "packages/local-node/index.d.ts": 2,
   "packages/local-node/package.json": 1,
   "packages/local-node/shared-local-host.mts": 3,
-  "packages/local-node/staged-adapters.d.ts": 120,
+  "packages/local-node/staged-adapters.d.ts": 95,
   "packages/native-cli/lib/project-template.mts": 40,
   "packages/native-cli/package.json": 1,
   "packages/node/host-policy.typecheck.mts": 3,

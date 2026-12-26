@@ -317,54 +317,6 @@
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
-      "token": "actql-remote-managed-output-subject/0.2",
-      "contextSha256": "8731afff03245737ebadf403f6b1de1f56f9448776fd3e8256b030189031d4f9",
-      "line": 9,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "99c4b3e0064a0abea1d4fe9cec3c24dd1d393b663744fd09e20fbde2c9adedd3",
-      "line": 9,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
-      "token": "actql-remote-managed-output-subject/0.2",
-      "contextSha256": "f6ca97f4aafccd04279d884756d7fdd63741cc0118200bdb83c026d5846452fb",
-      "line": 9,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "2cc6cf9f0a84c0f8f7a5d3081fb39fbf7c0f8df9679cc6ace469f35207adf9e8",
-      "line": 9,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "34244a7fe967c9b9a8f5c370e76542af2eaafba923a683ad277433dcf5ebfe4e",
-      "line": 9,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
-      "path": "packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "a3dbd899a2d0f48fe382ca8c99a9e5412271cef22267b36001a0302e70a7a7d4",
-      "line": 9,
-      "count": 1,
-      "reason": "Pre-existing non-baseline occurrence at 53d081ac7; compatibility debt preserved, not approved for new use."
-    },
-    {
       "path": "packages/run-host-core/dist/client_values_host_abi.js",
       "token": "actql-remote-dispatch-request/0.2",
       "contextSha256": "d0c79fa1a9e09b4ff98b8131875f6d3d1f4578dc7c52af22745bb2237293caf5",
@@ -1769,14 +1721,6 @@
       "token": "actql.mapping_contract/0.2",
       "contextSha256": "2333dfdcd641544d10024d72fa78a11f07ffbcabc09185934066d7472d3b8b5e",
       "line": 282,
-      "count": 1,
-      "reason": "Approved ordered File key decision in Connectors and portable Hosts section 8. This exact occurrence describes, implements, or tests the closed tuple Mapping; the original scalar and collection-only Mapping bodies retain their initial version."
-    },
-    {
-      "path": "src/connectors_builtin_node/client_relation_update_mapping_wbtest.mbt",
-      "token": "actql.mapping_contract/0.2",
-      "contextSha256": "4eb036894588a7dde7fadba930819b4b07fc976bc1b66d2549f3d6f910bf51d3",
-      "line": 118,
       "count": 1,
       "reason": "Approved ordered File key decision in Connectors and portable Hosts section 8. This exact occurrence describes, implements, or tests the closed tuple Mapping; the original scalar and collection-only Mapping bodies retain their initial version."
     }
