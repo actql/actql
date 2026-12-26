@@ -60,6 +60,8 @@ pub fn prepared_published_request_copy_geometry(PreparedPublishedQueryEnvironmen
 
 pub fn prepared_published_required_catalog(PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment) -> Result[@program_check.PreparedSourceCatalog, PreparedPublicationIssue]
 
+pub async fn[Target, Grant, Receipt, Observed, Output, Cause] publish_http_declaration(ArrayView[Target], HttpDeclarationPublicationPorts[Target, Grant, Receipt, Observed, Output, Cause], () -> Cause, (Cause, Cause) -> Cause) -> Result[Output, Cause]
+
 pub async fn[Grant, Reply, Prepared, Output, Cause] publish_http_source(HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause], () -> Cause, (Cause, Cause) -> Cause) -> Result[Output, Cause]
 
 pub fn published_command_targets(@program_check.CheckEnvironment, String) -> Result[@query_program.CommandTargetPublication?, PublicationIssue]
@@ -98,6 +100,16 @@ pub(all) struct AdoptedStoreCommandProjection {
   mapping_member_cid : String
   resource_kind : String
   resource_wire : String
+}
+
+pub(all) struct HttpDeclarationPublicationPorts[Target, Grant, Receipt, Observed, Output, Cause] {
+  authorize : async (Target) -> Result[Grant?, Cause]
+  send : async (Target, Grant) -> Result[Receipt, Cause]
+  observe : async (Target, Receipt) -> Result[Observed, Cause]
+  current : async () -> Result[Unit, Cause]
+  save : async (ArrayView[Observed]) -> Result[Output, Cause]
+  close : async () -> Result[Unit, Cause]
+  retain : async (Cause) -> Result[Cause, Cause]
 }
 
 pub(all) struct HttpSourcePublicationPorts[Grant, Reply, Prepared, Output, Cause] {

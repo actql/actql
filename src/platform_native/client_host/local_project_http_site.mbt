@@ -367,6 +367,39 @@ pub fn NativeLocalProjectHttpSources::prepare_request_check_in_original_read(
 }
 
 ///|
+/// Publish the current checked declarations selected by the same adopted
+/// Project and Account used for a normal Source request.
+pub fn NativeLocalProjectHttpSources::publication_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+) -> Result[String, NativeLocalAdoptionIssue] {
+  journal.with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard host.project_source_selection_is_current(
+      self.selection_cid,
+      operations.reads,
+    ) else {
+      return Err(CustodyLost)
+    }
+    journal
+    .bind_adopted_sdk_run_policy_in_original_read()
+    .bind(policy => {
+      journal
+      .adopted_sdk_request_environment_in_original_read(policy)
+      .bind(base => {
+        self
+        .prepare_request_check_in_original_read(
+          journal,
+          base.environment,
+          policy,
+          None,
+        )
+        .map(check => check.publication)
+      })
+    })
+  })
+}
+
+///|
 fn NativeLocalJournalCapture::prepare_project_http_check(
   self : Self,
   inputs : Array[(String, NativeLocalHttpSourceOriginal)],

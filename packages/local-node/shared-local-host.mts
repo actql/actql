@@ -9,6 +9,7 @@ import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
+import {publishConnectorDeclaration, type ConnectorDeclarationPublicationAbi} from './connector-declaration-publication.mjs';
 import type {InstalledProjectDirectoryAbi} from '../../adapters/host-node/installed-project-directory.mjs';
 import type {HostDecider, RestConnectorOptions} from './index.js';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
@@ -34,7 +35,9 @@ type Options = Parameters<typeof import('./index.d.ts').connect>[0];
 type MoonResult<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
 type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 type RestPageDecoder = (rowsJson: string) => string | undefined;
-type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi & InstalledProjectDirectoryAbi & {
+type InstalledRestPageDecoder = (rowsJson: string, received: (rowsJson: string) => void) => void;
+type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
+  InstalledProjectDirectoryAbi & ConnectorDeclarationPublicationAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
@@ -44,8 +47,10 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientInstallLocalRegisteredSdk(host: unknown, providerOriginal: (id: string) => string | undefined, prepare: (provider: string, selector: string,
     credential: string, admission: unknown, projection: RegisteredSdkProjection, generation: unknown,
     limits: RegisteredSdkPhysicalLimits) => RegisteredSdkAttempt | undefined): boolean;
-  clientConfigureInstalledProjectRest(host: unknown, projectDirectory: string | undefined,
-    decoder: (connection: string) => RestPageDecoder | undefined): Promise<MoonResult<boolean, string>>;
+  clientConfigureInstalledProjectRest(host: unknown, projectDirectory: string,
+    select: (connection: string, receive: (decoder: InstalledRestPageDecoder) => void) => void):
+    Promise<MoonResult<boolean, string>>;
+  clientPublishInstalledProjectSource(host: unknown): MoonResult<string, string>;
   clientCloseInstalledLocalRuntime(host: unknown): Promise<MoonResult<unknown>>;
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown, OperationIssue>;
   clientSealInstalledLocalSdk(lease: unknown): void;
@@ -163,12 +168,18 @@ function selectedRestConnectors(options: RestConnectorOptions | undefined) {
     });
   }
   return {
-    directory: options.projectDirectory === undefined ? undefined : resolve(options.projectDirectory),
-    decoder: (connection: string) => decoders.get(connection),
+    directory: options.projectDirectory === undefined ? '' : resolve(options.projectDirectory),
+    select(connection: string, receive: (decoder: InstalledRestPageDecoder) => void) {
+      const decode = decoders.get(connection);
+      if (decode !== undefined) receive((rows, projected) => {
+        const result = decode(rows);
+        if (result !== undefined) projected(result);
+      });
+    },
   };
 }
 
-async function openInstalledLocalHost(options: Options, ownedByClient: boolean) {
+async function openInstalledLocalHost(options: Options, ownedByClient: boolean, beforeInstall?: () => void) {
   const frames = new URL('./adapters/host-node/in-process-result.mjs', import.meta.url);
   const registeredSdk = new URL('./adapters/host-node/verified-model-sdk.mjs', import.meta.url);
   const {host, componentCid} = await loadInstalledNodeHostAbi<HostPort>();
@@ -203,12 +214,13 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
   let observeOperation: SiteInitialization['observeOperation'];
   let discoverSite: SiteInitialization['discover'];
   try {
+    beforeInstall?.();
     const {installProjectDirectory}: typeof import('../../adapters/host-node/installed-project-directory.mjs') =
       await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
     installProjectDirectory(host, original);
     if (restConnectors !== undefined) {
       const configured = await host.clientConfigureInstalledProjectRest(
-        original, restConnectors.directory, restConnectors.decoder);
+        original, restConnectors.directory, restConnectors.select);
       requireInstalledHostOperation(configured, openFailure);
     }
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
@@ -415,11 +427,29 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       throw cause;
     }
   }
-  return Object.freeze({connect, async close() {await closeHost();}});
+  return Object.freeze({connect,
+    publishProjectSource(current: () => void) {
+      const unexpectedTarget = () => {throw new ClientError('UnexpectedProjectPublicationTarget');};
+      return publishConnectorDeclaration(host, [], {
+        authorize: unexpectedTarget,
+        send: unexpectedTarget,
+        observe: unexpectedTarget,
+        current,
+        save: () => JSON.parse(requireHostOperationReply(host.clientPublishInstalledProjectSource(original))) as unknown,
+        async close() {await closeHost();},
+        retain: cause => retainInstalledHostInitializationFailure(cause, {initialControl: {close: closeHost}}),
+      });
+    },
+    async close() {await closeHost();}});
 }
 
-export function openSharedLocalHost(options: Options) {
-  return openInstalledLocalHost(options, false);
+export async function openSharedLocalHost(options: Options) {
+  const {connect, close} = await openInstalledLocalHost(options, false);
+  return Object.freeze({connect, close});
+}
+
+export function openSharedProjectPublication(options: Options, beforeInstall: () => void) {
+  return openInstalledLocalHost(options, false, beforeInstall);
 }
 
 export async function connectSharedLocal(options: Options) {

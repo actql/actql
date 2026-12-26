@@ -71,7 +71,7 @@ pub fn client_close_installed_local_runtime(InstalledLocalRuntime) -> @js_async.
 
 pub fn client_close_installed_local_sdk(InstalledLocalSdkLease) -> @js_async.Promise[Result[Unit, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_configure_installed_project_rest(InstalledLocalRuntime, String?, (String) -> ((String) -> String?)?) -> @js_async.Promise[Result[Bool, String]]
+pub fn client_configure_installed_project_rest(InstalledLocalRuntime, String, (String, ((String, (String) -> Unit) -> Unit) -> Unit) -> Unit) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_drive_authorized_result(@run_publication_js.JsResultDeliveryIO) -> @js_async.Promise[@run_publication_js.JsResultDeliveryRowReply]
 
@@ -206,6 +206,10 @@ pub fn client_original_credential_http_exchange((String, String, Double, String,
 pub fn client_prepare_configured_https_request_body(ConfiguredHttpsRequestBody, String) -> Result[Unit, InstalledLocalRuntimeIssue]
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
+
+pub fn client_publish_connector_declaration(FixedArray[String], (String) -> @js_async.Promise[ConnectorPublicationValue], (String, ConnectorPublicationValue) -> @js_async.Promise[ConnectorPublicationValue], (String, ConnectorPublicationValue) -> @js_async.Promise[ConnectorPublicationValue], () -> @js_async.Promise[ConnectorPublicationValue], (FixedArray[ConnectorPublicationValue]) -> @js_async.Promise[ConnectorPublicationValue], () -> @js_async.Promise[ConnectorPublicationValue], (ConnectorPublicationValue) -> @js_async.Promise[ConnectorPublicationValue]) -> @js_async.Promise[ConnectorPublicationValue]
+
+pub fn client_publish_installed_project_source(InstalledLocalRuntime) -> Result[String, String]
 
 pub fn client_reserve_configured_https_request_body(ConfiguredHttpsRequestBody, Int32, Int32, Int32, Int32) -> Result[Unit, InstalledLocalRuntimeIssue]
 
@@ -2868,6 +2872,9 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 type ConfiguredHttpsRequestBody
 
 #external
+pub type ConnectorPublicationValue
+
+#external
 pub type InstalledLocalCheckReply
 
 #external
@@ -3128,6 +3135,8 @@ pub using @client_host {type NativeLocalConfiguredHttpsOpening as InstalledLocal
 pub type InstalledLocalModelHttpPrepare = (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport]
 
 pub type InstalledRegisteredSdkPrepare = (String, String, String, @model_execution.AdmittedStructuredModelProvider, (String, String, String, String, String, String, String), (String, Double, Double, Int64, Int64?), @check_environment.ModelResponseProfileLimits) -> InstalledRegisteredSdkAttempt
+
+pub type InstalledRestPageDecoder = (String, (String) -> Unit) -> Unit
 
 pub type JsDecodeInstalledHttpSourceBody = (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody
 
