@@ -1,6 +1,9 @@
 ///|
 priv enum InstalledLocalFileEffectOrigin {
-  SubmittedEffect(InstalledLocalSubmissionReference)
+  SubmittedEffect(
+    InstalledLocalSubmissionReference,
+    @installed_host.NativeClientSubmittedIntentRecord,
+  )
   ResumedTargetRead(@installed_host.NativeLocalTargetReadRecovery)
 }
 
@@ -36,7 +39,7 @@ async fn InstalledLocalSubmission::run_file_effect(
   }
   let max_bytes = installation.store_record_bytes.to_int()
   let (reference, target_recovery) = match origin {
-    SubmittedEffect(submitted) => (submitted.reference, None)
+    SubmittedEffect(submitted, _) => (submitted.reference, None)
     ResumedTargetRead(target) => (target.selected.reference(), Some(target))
   }
   let request_id = @installed_host.native_client_submission_request_id(
@@ -65,7 +68,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       Ok(PrepareCompiledRun(retention, issued_at, until)) =>
         (retention, issued_at, until)
       Ok(ObserveAcceptedRun) => {
-        guard origin is SubmittedEffect(submitted) else {
+        guard origin is SubmittedEffect(submitted, _) else {
           return Err(PublicationUnavailable)
         }
         return installed_local_observe_accepted_reply(
@@ -163,7 +166,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         ),
       )
     }
-    let first = require_installed_local_submission(
+    let first = match
       @installed_host.compile_native_local_effect(
         preparation,
         scope,
@@ -178,8 +181,15 @@ async fn InstalledLocalSubmission::run_file_effect(
         source_inputs~,
         registered_mapping=registered_plan is Some(_),
         values=installation.source_free,
-      ).map_err(_ => UnsupportedProfile),
-    )
+      ) {
+      Ok(compilation) => compilation
+      Err(NormalizationProfileNotInstalled) if origin
+        is SubmittedEffect(submitted, original) =>
+        return installed_local_record_preparation_refusal(
+          journal, policy, original, submitted, "ClientProgramUnsupported",
+        )
+      Err(_) => return Err(UnsupportedProfile)
+    }
     let site = physical.site.map(ports => {
       (ports, () => self.connection.is_open())
     })
@@ -385,7 +395,7 @@ async fn InstalledLocalSubmission::run_file_effect(
       is Some(admitted) else {
       return Err(PublicationUnavailable)
     }
-    guard origin is SubmittedEffect(submitted) else {
+    guard origin is SubmittedEffect(submitted, _) else {
       return installed_local_ready_outcome(
         admitted,
         reference,

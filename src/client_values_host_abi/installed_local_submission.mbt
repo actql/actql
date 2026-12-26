@@ -857,6 +857,27 @@ fn installed_local_submit_capacity_refusal(
 }
 
 ///|
+fn installed_local_record_preparation_refusal(
+  journal : @installed_host.NativeLocalJournalCapture,
+  policy : @installed_host.NativeLocalRunPolicyBinding,
+  original : @installed_host.NativeClientSubmittedIntentRecord,
+  submitted : InstalledLocalSubmissionReference,
+  code : String,
+) -> Result[String, InstalledLocalSubmissionIssue] {
+  journal
+  .record_local_preparation_refusal_in_original_read(
+    policy,
+    original,
+    (code, @host.client_submit_problem_classification(code)),
+    () => @env.now().to_double(),
+  )
+  .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
+  .bind(record => {
+    installed_local_preparation_failed_reply(record, submitted, "recorded")
+  })
+}
+
+///|
 fn installed_local_preparation_failed_reply(
   record : @installed_host.NativeClientSubmittedIntentRecord,
   submitted : InstalledLocalSubmissionReference,
@@ -1257,7 +1278,7 @@ async fn InstalledLocalSubmission::run_computation(
         policy,
         installation,
         input,
-        SubmittedEffect(submitted),
+        SubmittedEffect(submitted, original),
         physical,
         adopted_sources,
         preparation,
@@ -1330,21 +1351,9 @@ async fn InstalledLocalSubmission::run_computation(
           guard cause.preparation_refusal_code() is Some(code) else {
             return Err(issue)
           }
-          // The original Request preparation returned its loan. Persist the
-          // definite refusal before acknowledging it to either transport.
-          return journal
-            .record_local_preparation_refusal_in_original_read(
-              policy,
-              original,
-              (code, @host.client_submit_problem_classification(code)),
-              () => @env.now().to_double(),
-            )
-            .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-            .bind(record => {
-              installed_local_preparation_failed_reply(
-                record, submitted, "recorded",
-              )
-            })
+          return installed_local_record_preparation_refusal(
+            journal, policy, original, submitted, code,
+          )
         }
         Err(issue) => return Err(issue)
       }

@@ -108,11 +108,10 @@ test "checked Effect header binds exact Mapping reference and target" {
     "mapping:crm.account.v1",
   )
   assert_true(@stage_results.effect_mapping_shape_at(selected, 2) is None)
-  assert_eq(
-    @stage_results.effect_mapping_shape_issue_kind(
-      @stage_results.bind_effect_mapping_shapes(bindings, mappings, 1).unwrap_err(),
-    ),
-    WorkLimit,
+  let limited = @stage_results.bind_effect_mapping_shapes(bindings, mappings, 1).unwrap_err()
+  assert_eq(@stage_results.effect_mapping_shape_issue_kind(limited), WorkLimit)
+  assert_false(
+    @stage_results.effect_static_input_invalid(MappingShapes(limited)),
   )
 }
 
@@ -135,6 +134,11 @@ test "foreign Mapping reference and target fail before Preview" {
     let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
     let issue = @stage_results.bind_effect_mapping_shapes(bindings, mappings, 2).unwrap_err()
     assert_eq(@stage_results.effect_mapping_shape_issue_kind(issue), expected)
+    if expected is MissingMapping {
+      assert_true(
+        @stage_results.effect_static_input_invalid(MappingShapes(issue)),
+      )
+    }
     assert_eq(@stage_results.effect_mapping_shape_issue_stage(issue), 0)
     assert_eq(@stage_results.effect_mapping_shape_issue_effect(issue), "create")
   }

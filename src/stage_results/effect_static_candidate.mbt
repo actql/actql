@@ -28,6 +28,8 @@ pub(all) enum EffectStaticCandidateIssue {
 /// recorded as a rejection. Work, contract and ownership failures stay distinct.
 pub fn effect_static_input_invalid(issue : EffectStaticCandidateIssue) -> Bool {
   match issue {
+    MappingShapes(issue) =>
+      effect_mapping_shape_issue_kind(issue) is MissingMapping
     MappingLiterals(issue) =>
       effect_mapping_literal_issue_kind(issue)
       is (IncompatibleLiteral(_) | RejectedNull(_))
