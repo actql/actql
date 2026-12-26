@@ -597,7 +597,7 @@ fn NativeRegisteredCreatePlan::capture_rows(
 fn NativeRegisteredCreateCapture::seal_recovery(
   self : Self,
   keys : FixedArray[@effect.EffectDispatchKey],
-) -> @mock_review.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
+) -> @host.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
   guard keys.length() == self.rows.length() else { raise RequestUnavailable }
   let limits = native_checkpoint_limits()
   let rows = Array(capacity=keys.length())

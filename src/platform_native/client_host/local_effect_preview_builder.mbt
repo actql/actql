@@ -559,7 +559,8 @@ fn build_native_local_effect_preview(
         }
         FilePreviewTarget(selected, owner, mapping) => {
           let (changes, requests) = if creating {
-            let (changes, requests, retained) = construction.prepare_mock_file_create_preview(
+            let (changes, requests, retained) = construction.prepare_file_create_preview(
+              selected.codec,
               entry.rows,
               (
                 run_cid,
@@ -1071,8 +1072,9 @@ fn NativeLocalEffectCaptureConstruction::fund_create_row_inventory(
 ///|
 // Common assigns an occurrence to each original proposed value, including
 // repeated values. Only the physical request uses the derived storage key.
-fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
+fn NativeLocalEffectCaptureConstruction::prepare_file_create_preview(
   self : Self,
+  codec : @installed_effect.InstalledFileEffectCodec,
   rows : Array[(String, String)],
   originals : (String, String, String, String),
   pending : String,
@@ -1104,7 +1106,7 @@ fn NativeLocalEffectCaptureConstruction::prepare_mock_file_create_preview(
       }),
     )
     .require_native_local_preview_proposal(report)
-    let (change, request_cid) = @mock_review.file_create_preview_row(
+    let (change, request_cid) = (codec.create_preview)(
       native_local_effect_preview_json(wire),
       native_local_effect_preview_json(correlation_wire),
       (run, binding, identity, mapping),

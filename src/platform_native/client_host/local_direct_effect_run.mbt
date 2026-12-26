@@ -1182,7 +1182,7 @@ async fn[ScopeIssue] seal_effect_connector_recovery_in_original_read(
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   progress : () -> Unit raise Error,
   registered : NativeLocalRegisteredEffectPorts?,
-) -> Array[@mock_review.EffectConnectorRecovery] raise Error {
+) -> Array[@host.EffectConnectorRecovery] raise Error {
   guard registered is Some(physical) else { return [] }
   guard captures.length() == physical.target.members.length() &&
     captures.length() == preview._retained_keys.length() &&

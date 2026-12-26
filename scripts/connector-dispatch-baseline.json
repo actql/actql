@@ -446,7 +446,7 @@
   "src/platform_native/client_host/local_salesforce_preparation.mbt": 1,
   "src/platform_native/client_host/local_salesforce_preparation_wbtest.mbt": 27,
   "src/platform_native/client_host/local_saved_policy_canonical_wbtest.mbt": 16,
-  "src/platform_native/client_host/moon.pkg": 6,
+  "src/platform_native/client_host/moon.pkg": 5,
   "src/platform_native/client_host/native_test/request_effect_test.mbt": 1,
   "src/platform_native/client_host/submitted_effect_fixture_wbtest.mbt": 1,
   "src/platform_native/credential_resource/guarded_write_native_wbtest.mbt": 14,

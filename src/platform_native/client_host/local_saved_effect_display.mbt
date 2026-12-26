@@ -252,7 +252,7 @@ pub fn NativeClientMockModelWork::display_preview_in_original_read(
 
 ///|
 /// Display the exact waiting record retained by either original command.
-pub fn NativeMockEffectReview::display_preview_in_original_read(
+pub fn NativeLocalEffectReview::display_preview_in_original_read(
   saved : Self,
   capture : NativeLocalJournalCapture,
   first : NativeClientWorkFirstStart,

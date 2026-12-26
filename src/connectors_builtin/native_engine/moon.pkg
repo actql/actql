@@ -2,6 +2,8 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/connectors_builtin" @builtin,
+  "actql/actql/connector_sdk/installed_effect",
+  "actql/actql/connectors/mock/file_effect",
   "actql/actql/connector_sdk" @connector,
   "actql/actql/connectors/duckdb/adapters/native" @library,
   "actql/actql/connectors/duckdb/acquisition" @duckdb_query,

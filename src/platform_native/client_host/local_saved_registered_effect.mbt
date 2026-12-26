@@ -34,7 +34,7 @@ priv struct NativeRegisteredEffectSavedCreateMaterial {
 /// The caller reserves the recovery extent before projecting row values.
 priv struct NativeRegisteredEffectRecoveryRead {
   selected_effect : NativeRegisteredEffectRecoveryMember
-  recovery : @mock_review.EffectConnectorRecovery
+  recovery : @host.EffectConnectorRecovery
   rows : FixedArray[NativeRegisteredEffectRecoveryRow]
   after_value : (Int32) -> @canonical.CanonicalValue?
   wire_limits : @checkpoint.WireLimits
@@ -162,7 +162,7 @@ fn[Cause] NativeRegisteredEffectSet::application_capacity(
 ///|
 fn registered_effect_set_row_count(
   preview : @publication.EffectPreviewIdentity,
-  recoveries : Array[@mock_review.EffectConnectorRecovery],
+  recoveries : Array[@host.EffectConnectorRecovery],
   row_keys : Array[Array[@effect.EffectDispatchKey]],
 ) -> Result[Int32, NativeClientRunJournalIssue] {
   let size = @publication.effect_preview_member_count(preview)

@@ -182,7 +182,7 @@ fn NativeRegisteredMutationCapture::seal_recovery(
   member_index : Int32,
   keys : FixedArray[@effect.EffectDispatchKey],
   fund : (Int64, Int64) -> Bool,
-) -> @mock_review.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
+) -> @host.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
   guard self.rows.length() == keys.length() else { raise RequestUnavailable }
   let original = self.plan.original
   let limits = native_checkpoint_limits()

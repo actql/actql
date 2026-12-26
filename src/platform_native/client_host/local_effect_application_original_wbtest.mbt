@@ -85,6 +85,19 @@ test "Native retained application keys follow execution order without reissuing 
 
 ///|
 test "saved File requests use the original execution order for measurement and delivery" {
+  let codec = @native_engine.registered_file_effect_codec(
+    "declared_file", "declared_file/0.1",
+  ).unwrap()
+  assert_true(
+    @native_engine.registered_file_effect_codec(
+      "unselected", "declared_file/0.1",
+    )
+    is None,
+  )
+  assert_true(
+    @native_engine.registered_file_effect_codec("declared_file", "foreign")
+    is None,
+  )
   let (_, preview, _) = native_application_projection_fixture()
   let root = @canonical.from_json(
     @json.parse(native_application_projection_template()),
@@ -109,42 +122,26 @@ test "saved File requests use the original execution order for measurement and d
   ]
   for ordinal, (target, guard_byte, request_cid) in expected {
     let row = native_effect_ordered_row_original(preview, root, 0, ordinal).unwrap()
-    let projection = @mock_review.file_request_from_preview(
-      preview,
-      0,
-      ordinal,
-      row,
-      definition,
-      binding,
-      mapping,
-      "update",
-      ordered_key=false,
+    let projection = (codec.project)(
+      preview, 0, ordinal, row, definition, binding, mapping, "update", false,
     ).unwrap()
-    let (bytes, nodes, depth) = projection.measure(316, 32, 8).unwrap()
+    let (bytes, nodes, depth) = (projection.measure)(316, 32, 8).unwrap()
     assert_eq(bytes, 316)
-    let (request, cid, identity, changes, version) = projection
-      .materialize(bytes, nodes, depth)
-      .unwrap()
+    let (request, cid, identity, changes, version) = (projection.materialize)(
+      bytes, nodes, depth,
+    ).unwrap()
     assert_eq(@utf8.encode(request).length(), bytes)
     assert_eq(cid, request_cid)
     assert_eq(identity, target)
     assert_eq(changes, "{\"value\":2}")
     assert_eq(version, "sha256:" + guard_byte.repeat(64))
-    assert_true(projection.measure(bytes - 1, nodes, depth) is None)
-    assert_true(projection.materialize(bytes - 1, nodes, depth) is None)
-    assert_true(projection.measure(bytes, nodes - 1, depth) is None)
-    assert_true(projection.materialize(bytes, nodes, depth - 1) is None)
+    assert_true((projection.measure)(bytes - 1, nodes, depth) is None)
+    assert_true((projection.materialize)(bytes - 1, nodes, depth) is None)
+    assert_true((projection.measure)(bytes, nodes - 1, depth) is None)
+    assert_true((projection.materialize)(bytes, nodes, depth - 1) is None)
     assert_true(
-      @mock_review.file_request_from_preview(
-        preview,
-        0,
-        ordinal,
-        row,
-        definition,
-        binding,
-        mapping,
-        "update",
-        ordered_key=true,
+      (codec.project)(
+        preview, 0, ordinal, row, definition, binding, mapping, "update", true,
       )
       is None,
     )
@@ -318,7 +315,7 @@ test "registered Effect Set keeps equal row identities scoped to the original me
   let keys = @local.confirm_installed_effect_preview_dispatch_keys(
     preview, dispatch,
   ).unwrap()
-  let original : @mock_review.EffectConnectorRecovery = {
+  let original : @host.EffectConnectorRecovery = {
     kind: "update",
     observation_cid: "sha256:" + "1".repeat(64),
     wire: "{}",

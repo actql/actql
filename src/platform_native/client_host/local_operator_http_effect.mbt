@@ -931,7 +931,7 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
   self : Self,
   saved_member : NativeRegisteredEffectRecoveryMember,
   evidence : NativeEffectApplicationEvidence,
-  recovery : @mock_review.EffectConnectorRecovery,
+  recovery : @host.EffectConnectorRecovery,
 ) -> Result[
   NativeRegisteredEffectSavedCreateMaterial?,
   NativeLocalAdoptionIssue,

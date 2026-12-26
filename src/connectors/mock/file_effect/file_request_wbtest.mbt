@@ -199,7 +199,7 @@ test "Native file CREATE preview binds duplicate values to distinct original ins
     "sha256:23a00a374859db7ccb0c94132175f032c8028b8036c329a8a8e62b1f51009056", "sha256:49fb10fef1da246e539ca472e1217ea4e8905c623779be4421a728171be86dc7",
   ]
   for index, (_, correlation) in rows {
-    let (change, request) = file_create_preview_row(
+    let (change, request) = (file_effect_codec.create_preview)(
       @json.parse(after),
       @json.parse(correlation),
       original,

@@ -299,8 +299,7 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
           current,
           member_index,
           row_ordinal,
-          installation.binding,
-          installation.write.mapping.mapping_cid,
+          installation,
           retained_units,
           retained_rows.length(),
           {
@@ -371,7 +370,7 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
       ).unwrap_or_else(() => {
         raise NativeLocalSavedEffectFileRowsIssue::TargetUnavailable
       })
-      let outcome_template = @mock_review.file_outcome_wire(
+      let outcome_template = (installation.codec.outcome)(
         identity,
         if row_binding.provider.has_ordered_key() {
           target

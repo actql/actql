@@ -25,17 +25,14 @@ struct NativeLocalSavedEffectApprovalOriginal {
   checkpoint : @checkpoint.PersistedCheckpoint
   unit_definition_cid : String
   authority : String
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
+  connector_recovery : Array[@host.EffectConnectorRecovery]
 }
 
 ///|
 fn saved_effect_connector_recovery(
   fields : @decode.ObjectView,
   preview : @publication.EffectPreviewIdentity,
-) -> Result[
-  Array[@mock_review.EffectConnectorRecovery],
-  NativeClientRunJournalIssue,
-] {
+) -> Result[Array[@host.EffectConnectorRecovery], NativeClientRunJournalIssue] {
   guard @decode.lookup(fields, "connector_recovery") is Some(cursor) else {
     return Ok([])
   }
@@ -43,7 +40,7 @@ fn saved_effect_connector_recovery(
     entries.length() == @publication.effect_preview_member_count(preview) else {
     return Err(CustodyLost)
   }
-  let recovered : Array[@mock_review.EffectConnectorRecovery] = []
+  let recovered : Array[@host.EffectConnectorRecovery] = []
   for index, entry in entries {
     guard @decode.closed_object(entry, [
         "member_index", "kind", "observation_cid", "wire",
@@ -70,10 +67,10 @@ fn saved_effect_review_fields_from_cursor(
   let names = [
     "version", "provider", "request_scope_cid", "authority_scope_cid", "request_id",
     "run_definition_wire", "invocation_wire", "result_manifest_wire", "computation_receipt_wire",
-    "review_projection_cid", "authoring_context_cid", "captured_run_wire", "captured_run_cid",
-    "result_definition_wires", "result_artifact_wires", "result_derivation_wires",
-    "result_ordering_wires", "result_retention_wires", "result_schema_wires", "result_codec_cids",
-    "connector_recovery", "preview_wire_cid",
+    "review_projection_cid", "authoring_context_cid", "captured_run_cid", "result_definition_wires",
+    "result_artifact_wires", "result_derivation_wires", "result_ordering_wires",
+    "result_retention_wires", "result_schema_wires", "result_codec_cids", "connector_recovery",
+    "preview_wire_cid",
   ]
   let fields = match @decode.closed_object(cursor, names) {
     Ok(value) => value
@@ -84,22 +81,12 @@ fn saved_effect_review_fields_from_cursor(
       return Err(CustodyLost)
     }
   }
-  let capture_valid = match epoch_text(fields, "version") {
-    Some("actql-native-local-effect-review/0.1") =>
-      @decode.lookup(fields, "captured_run_cid") is None &&
-      epoch_text(fields, "captured_run_wire") is Some(wire) &&
-      !wire.is_empty()
-    Some("actql-native-local-effect-review-reference/0.1") =>
-      @decode.lookup(fields, "captured_run_wire") is None &&
-      epoch_text(fields, "captured_run_cid") is Some(cid) &&
-      saved_effect_capture_cid_valid(cid)
-    _ => false
-  }
-  guard saved_effect_preview_wire_cid(fields) is Ok(_) else {
-    return Err(CustodyLost)
-  }
-  if !capture_valid ||
-    epoch_text(fields, "provider") != Some("native-local-project-mock") {
+  guard epoch_text(fields, "version") ==
+    Some(@host.CLIENT_EFFECT_REVIEW_REFERENCE_VERSION) &&
+    epoch_text(fields, "provider") == Some(@host.CLIENT_EFFECT_CAPTURE_PROVIDER) &&
+    epoch_text(fields, "captured_run_cid") is Some(cid) &&
+    saved_effect_capture_cid_valid(cid) &&
+    saved_effect_preview_wire_cid(fields) is Ok(_) else {
     return Err(CustodyLost)
   }
   for name in ["result_definition_wires", "result_artifact_wires"] {
@@ -113,7 +100,7 @@ fn saved_effect_review_fields_from_cursor(
       }
     }
   }
-  // Old review DATA remains inspectable. Execution separately requires the
+  // A refusal can inspect the original data. Execution separately requires the
   // complete original publication group; a partial or malformed group never
   // receives a replacement contract/schema inferred from Preview.
   let publication_names = [
@@ -325,7 +312,7 @@ fn saved_effect_approval_original_from_fields(
   effect_limits : @host.ClientEffectComputationLimits,
   publication_present : Bool,
   schema_cursors~ : Array[@decode.Cursor] = [],
-  capture_wire~ : String? = None,
+  capture_wire~ : String,
 ) -> Result[NativeLocalSavedEffectApprovalOriginal, NativeLocalAdoptionIssue] {
   if epoch_text(fields, "run_definition_wire") !=
     Some(@publication.publication_contract_json(materials.run_definition)) {
@@ -415,32 +402,18 @@ fn saved_effect_approval_original_from_fields(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let captured_result = match capture_wire {
-    None =>
-      saved_effect_review_contract(
-        fields, "captured_run_wire", "captured_run", wire_limits,
-      )
-    Some(wire) => {
-      guard epoch_text(fields, "captured_run_cid") is Some(cid) else {
-        return Err(Journal(CustodyLost))
-      }
-      match
-        @publication.admit_publication_contract(
-          "captured_run",
-          wire,
-          wire_limits.max_wire_bytes,
-          wire_limits.max_nodes,
-          wire_limits.max_depth,
-        ) {
-        Ok(value) if @publication.publication_contract_identity(value) == cid &&
-          @publication.publication_contract_json(value) == wire => Ok(value)
-        _ => Err(CustodyLost)
-      }
-    }
-  }
-  let captured = match captured_result {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
+  guard epoch_text(fields, "captured_run_cid") is Some(cid) &&
+    @publication.admit_publication_contract(
+      "captured_run",
+      capture_wire,
+      wire_limits.max_wire_bytes,
+      wire_limits.max_nodes,
+      wire_limits.max_depth,
+    )
+    is Ok(captured) &&
+    @publication.publication_contract_identity(captured) == cid &&
+    @publication.publication_contract_json(captured) == capture_wire else {
+    return Err(Journal(CustodyLost))
   }
   let (preview, preview_original) = match
     @host.admit_client_effect_review_checkpoint_preview_with_original(

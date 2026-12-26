@@ -30,7 +30,7 @@ fn saved_effect_review_codec_fixture() -> String {
   (
     // Codec DATA only: these deliberately are not admitted computation bodies,
     // a persisted Checkpoint, a current approval scope or a signing authority.
-    #|{"version":"actql-native-local-effect-review/0.1","provider":"native-local-project-mock","request_scope_cid":"request-scope","authority_scope_cid":"authority","request_id":"request","run_definition_wire":"run original","invocation_wire":"invocation original","result_manifest_wire":"manifest original","computation_receipt_wire":"receipt original","captured_run_wire":"capture original","review_projection_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","authoring_context_cid":"authoring original","preview_wire_cid":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","result_definition_wires":["definition one","definition two"],"result_artifact_wires":["artifact one","artifact two"]}
+    #|{"version":"actql-native-local-effect-review-reference/0.1","provider":"native-local-effect","request_scope_cid":"request-scope","authority_scope_cid":"authority","request_id":"request","run_definition_wire":"run original","invocation_wire":"invocation original","result_manifest_wire":"manifest original","computation_receipt_wire":"receipt original","captured_run_cid":"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","review_projection_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","authoring_context_cid":"authoring original","preview_wire_cid":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","result_definition_wires":["definition one","definition two"],"result_artifact_wires":["artifact one","artifact two"]}
   )
 }
 
@@ -72,14 +72,15 @@ test "Native saved review wire refuses missing duplicate foreign and malformed f
   let original = saved_effect_review_codec_fixture()
   for
     (old, replacement) in [
-      ("\"version\":\"actql-native-local-effect-review/0.1\",", ""),
+      ("\"version\":\"actql-native-local-effect-review-reference/0.1\",", ""),
       (
         "\"request_id\":\"request\"", "\"request_id\":\"request\",\"request_id\":\"other\"",
       ),
       (
         "\"request_id\":\"request\"", "\"request_id\":\"request\",\"extra\":true",
       ),
-      ("native-local-project-mock", "foreign-provider"),
+      ("native-local-effect", "foreign-provider"),
+      ("native-local-effect", "native-local-project-mock"),
       ("[\"definition one\",\"definition two\"]", "[1]"),
       ("[\"artifact one\",\"artifact two\"]", "null"),
     ] {
@@ -98,16 +99,16 @@ test "Native saved review wire refuses missing duplicate foreign and malformed f
 }
 
 ///|
-test "Native saved review preserves complete original publication metadata without upgrading legacy DATA" {
+test "Native saved review requires the whole publication group when present" {
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 4096,
     max_nodes: 128,
     max_depth: 4,
   }
-  let legacy = saved_effect_review_codec_fixture()
+  let minimal = saved_effect_review_codec_fixture()
   let suffix =
     #|,"result_derivation_wires":["derivation one","derivation two"],"result_ordering_wires":["ordering one","ordering two"],"result_retention_wires":["retention one","retention two"],"result_schema_wires":["schema one","schema two"],"result_codec_cids":["codec one","codec two"]}
-  let current = legacy[0:legacy.length() - 1].to_owned() + suffix
+  let current = minimal[0:minimal.length() - 1].to_owned() + suffix
   let fields = saved_effect_review_fields(current, limits).unwrap()
   assert_eq(saved_effect_review_texts(fields, "result_schema_wires").unwrap(), [
     "schema one", "schema two",
@@ -118,9 +119,9 @@ test "Native saved review preserves complete original publication metadata witho
     )
     is Err(CustodyLost),
   )
-  let old_fields = saved_effect_review_fields(legacy, limits).unwrap()
+  let minimal_fields = saved_effect_review_fields(minimal, limits).unwrap()
   assert_true(
-    saved_effect_review_texts(old_fields, "result_schema_wires")
+    saved_effect_review_texts(minimal_fields, "result_schema_wires")
     is Err(CustodyLost),
   )
   for
@@ -190,21 +191,14 @@ test "Native saved review admits exactly one version-bound original Capture" {
     max_nodes: 64,
     max_depth: 4,
   }
-  let cid = "sha256:" + "a".repeat(64)
-  let legacy = saved_effect_review_codec_fixture()
+  let cid = "sha256:" + "e".repeat(64)
+  let current = saved_effect_review_codec_fixture()
   let inline = "\"captured_run_wire\":\"capture original\","
   let reference = "\"captured_run_cid\":\"" + cid + "\","
-  let reference_version = legacy.replace_all(
-    old="actql-native-local-effect-review/0.1",
-    new="actql-native-local-effect-review-reference/0.1",
+  let inline_version = current.replace_all(
+    old="actql-native-local-effect-review-reference/0.1",
+    new="actql-native-local-effect-review/0.1",
   )
-  let current = reference_version.replace_all(old=inline, new=reference)
-  let old_fields = saved_effect_review_fields(legacy, limits).unwrap()
-  assert_eq(
-    epoch_text(old_fields, "captured_run_wire"),
-    Some("capture original"),
-  )
-  assert_true(@decode.lookup(old_fields, "captured_run_cid") is None)
   let new_fields = saved_effect_review_fields(current, limits).unwrap()
   assert_eq(epoch_text(new_fields, "captured_run_cid"), Some(cid))
   assert_true(@decode.lookup(new_fields, "captured_run_wire") is None)
@@ -214,10 +208,11 @@ test "Native saved review admits exactly one version-bound original Capture" {
   )
   for
     wire in [
-      legacy.replace_all(old=inline, new=reference),
-      legacy.replace_all(old=inline, new=inline + reference),
-      legacy.replace_all(old=inline, new=""),
-      reference_version,
+      inline_version,
+      inline_version.replace_all(old=reference, new=inline),
+      inline_version.replace_all(old=reference, new=inline + reference),
+      inline_version.replace_all(old=reference, new=""),
+      current.replace_all(old=reference, new=inline),
       current.replace_all(old=reference, new=""),
       current.replace_all(
         old=reference,
@@ -233,7 +228,7 @@ test "Native saved review admits exactly one version-bound original Capture" {
 }
 
 ///|
-test "Native Mock review reference keeps the measured wire and saved reader shape" {
+test "File and registered Effects use one measured capture reference with distinct Review authority" {
   // Keep the original codec inputs fixed across changes to the compiler.
   let request = @host.admit_source_free_client_request_identity_record(
     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "mock-review-wire-request",
@@ -254,8 +249,13 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
   let review = "Preview \"雪\" \\\n"
   let projection_cid = "sha256:" + @sha.hex(@utf8.encode(review))
   let authoring = "sha256:" + "c".repeat(64)
-  let emit = (writer, preview_wire_cid) => {
-    @mock_review.emit_effect_review_reference(
+  let recovery : @host.EffectConnectorRecovery = {
+    kind: "original",
+    observation_cid: "sha256:" + "b".repeat(64),
+    wire: "observed data",
+  }
+  let emit = (writer, preview_wire_cid, review_projection_cid) => {
+    @host.emit_client_effect_capture_reference(
       writer,
       request,
       first,
@@ -270,17 +270,18 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
       first,
       second,
       first,
-      projection_cid,
       authoring,
       preview_wire_cid,
+      connector_recovery=[recovery],
+      review_projection_cid~,
     )
   }
   let preview_cid = "sha256:" + "d".repeat(64)
   let measure = @encode.measuring_writer(65536, 128, 4)
-  emit(measure, preview_cid)
+  emit(measure, preview_cid, Some(projection_cid))
   let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
   let writer = @encode.writer(bytes, nodes, depth)
-  emit(writer, preview_cid)
+  emit(writer, preview_cid, Some(projection_cid))
   let wire = @encode.finish(writer)
   assert_eq(@utf8.encode(wire).length(), bytes)
   let fields = saved_effect_review_fields(wire, {
@@ -289,6 +290,13 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
     max_depth: depth,
   }).unwrap()
   assert_eq(epoch_text(fields, "request_id"), Some("mock-review-wire-request"))
+  assert_eq(epoch_text(fields, "provider"), Some("native-local-effect"))
+  let (_, preview, _) = native_application_projection_fixture()
+  let restored = saved_effect_connector_recovery(fields, preview).unwrap()
+  assert_eq(restored.length(), 1)
+  assert_eq(restored[0].kind, recovery.kind)
+  assert_eq(restored[0].observation_cid, recovery.observation_cid)
+  assert_eq(restored[0].wire, recovery.wire)
   assert_eq(
     epoch_text(fields, "captured_run_cid"),
     Some(@publication.publication_contract_identity(first)),
@@ -301,6 +309,26 @@ test "Native Mock review reference keeps the measured wire and saved reader shap
     max_nodes: 128,
     max_depth: 4,
   }
+  let direct = @encode.writer(65536, 128, 4)
+  emit(direct, preview_cid, None)
+  let direct_wire = @encode.finish(direct)
+  assert_true(
+    direct_wire.contains(
+      "\"version\":\"actql-native-local-effect-capture-reference/0.1\"",
+    ),
+  )
+  assert_true(direct_wire.contains("\"provider\":\"native-local-effect\""))
+  assert_false(direct_wire.contains("\"review_projection_cid\":"))
+  assert_true(
+    saved_effect_review_fields(direct_wire, limits) is Err(CustodyLost),
+  )
+  let swapped = saved_effect_review_fields(
+    wire.replace_all(old="\"member_index\":0", new="\"member_index\":1"),
+    limits,
+  ).unwrap()
+  assert_true(
+    saved_effect_connector_recovery(swapped, preview) is Err(CustodyLost),
+  )
   let digest_entry = "\"preview_wire_cid\":\"" + preview_cid + "\","
   for
     candidate in [

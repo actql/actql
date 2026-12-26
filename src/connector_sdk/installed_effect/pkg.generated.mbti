@@ -7,6 +7,7 @@ import {
   "actql/actql/connector_io",
   "actql/actql/decode_core",
   "actql/actql/execution_relation",
+  "actql/actql/run_publication",
   "actql/actql/source_value",
   "moonbitlang/core/json",
 }
@@ -165,6 +166,20 @@ pub(all) enum InstalledEffectTargetObservation {
   Verified
   Before(String, String, String?)
   Absent(String?)
+}
+
+pub(all) struct InstalledFileEffectCodec {
+  registration : String
+  revision : String
+  preview_request : (String, String, @json.Json, @json.Json, @json.Json, String, Int32, Int32, Int32, Bool, Bool) -> Result[String, Unit]
+  create_preview : (@json.Json, @json.Json, (String, String, String, String), String, Int32, Int32, Int32) -> Result[(@json.Json, String), Unit]
+  project : (@run_publication.EffectPreviewIdentity, Int32, Int32, @canonical_json.CanonicalValue, @run_publication.PublicationContract, String, String, String, Bool) -> InstalledFileEffectProjection?
+  outcome : (String, @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> String?
+}
+
+pub(all) struct InstalledFileEffectProjection {
+  measure : (Int32, Int32, Int32) -> (Int32, Int32, Int32)?
+  materialize : (Int32, Int32, Int32) -> (String, String, String, String, String)?
 }
 
 pub(all) struct InstalledHttpEffectCreate {

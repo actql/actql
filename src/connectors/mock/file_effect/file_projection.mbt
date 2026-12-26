@@ -1,7 +1,7 @@
 ///|
 // Admit one bounded canonical request. DELETE uses the same five original
 // identity/guard fields without an authored value. Callers fund construction.
-pub fn file_preview_request_wire(
+fn file_preview_request_wire(
   binding : String,
   mapping : String,
   target : Json,
@@ -11,8 +11,8 @@ pub fn file_preview_request_wire(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  deleting~ : Bool = false,
-  inserting~ : Bool = false,
+  deleting : Bool,
+  inserting : Bool,
 ) -> Result[String, Unit] {
   if (deleting && !(value is Null)) ||
     (
@@ -90,7 +90,7 @@ pub fn file_preview_request_wire(
 ///|
 // Pure prepared DATA only. The caller matches the SAME actual physical ACK
 // before recording it; this template grants no outcome or published Result.
-pub fn file_outcome_wire(
+fn file_outcome_wire(
   identity : String,
   ordered_identity : @canonical.CanonicalValue?,
   max_bytes : Int32,

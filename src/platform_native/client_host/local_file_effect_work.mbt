@@ -21,7 +21,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut proposals : NativeLocalEffectProposals?
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
-  mut source_review : NativeMockEffectReview?
+  mut source_review : NativeLocalEffectReview?
   mut _retained_direct_holdings : NativeEffectCaptureHoldings?
   mut _retained_direct_publication : (
     @publication_store.Store,
@@ -258,7 +258,7 @@ pub fn NativeLocalFileEffectWork::build_computation(
 fn NativeLocalFileEffectWork::original_effect_materials(
   self : Self,
   store_authority : String,
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery],
+  connector_recovery : Array[@host.EffectConnectorRecovery],
 ) -> (() -> NativeLocalEffectReviewMaterials)? {
   guard self.proposals is Some(proposals) &&
     proposals.materials is Some(materials) &&
@@ -309,7 +309,7 @@ fn NativeLocalFileEffectWork::save_review_in_original_read(
   direct_current : (() -> Bool)?,
   max_bytes : Int32,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
-  connector_recovery~ : Array[@mock_review.EffectConnectorRecovery] = [],
+  connector_recovery~ : Array[@host.EffectConnectorRecovery] = [],
 ) -> Result[
   @host.ClientCheckpointWaitingProjection,
   NativeLocalEffectReviewSaveIssue,

@@ -9,7 +9,7 @@ pub(all) enum NativeClientMockEffectReviewIssue {
 // A child of the original command. Store owns encryption/persistence/retirement;
 // Journal owns waiting. This record retains their partial outcomes before the
 // next call/Read return. It issues no new Run, execution or approval authority.
-struct NativeMockEffectReview {
+struct NativeLocalEffectReview {
   _retained_store : @publication_store.Store
   holdings : NativeEffectCaptureHoldings
   preview_wire_cid : String
@@ -143,7 +143,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   principal : String,
   current_time : () -> String,
   owner_current : () -> Bool,
-  retain : (NativeMockEffectReview) -> Unit,
+  retain : (NativeLocalEffectReview) -> Unit,
   store : @publication_store.Store,
   allowed : @host.ClientEffectAllowedRun,
   binding : @publication.EffectCaptureHoldingBinding,
@@ -170,7 +170,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[@host.ClientCheckpointWaitingProjection, NativeClientMockModelIssue] {
   try {
-    let saved : NativeMockEffectReview = {
+    let saved : NativeLocalEffectReview = {
       _retained_store: store,
       holdings: NativeEffectCaptureHoldings::new(),
       preview_wire_cid,
@@ -438,7 +438,7 @@ fn NativeClientMockModelWork::close_effect_review(
 }
 
 ///|
-pub fn NativeMockEffectReview::close(
+pub fn NativeLocalEffectReview::close(
   saved : Self,
 ) -> Result[Bool, NativeClientMockModelIssue] {
   if saved.waiting is Some(_) {

@@ -17,7 +17,7 @@ pub(all) struct NativeLocalEffectReviewMaterials {
   authoring_cid : String
   store_authority : String
   snapshots : Array[@publication.CapturedResultSnapshot]
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
+  connector_recovery : Array[@host.EffectConnectorRecovery]
 }
 
 ///|
@@ -25,10 +25,10 @@ fn NativeLocalEffectReviewMaterials::emit_continuation(
   self : Self,
   writer : @encode.Writer,
   request : @host.ClientRequestIdentity,
-  review_projection_cid : String,
+  review_projection_cid : String?,
   preview_wire_cid : String,
 ) -> Unit raise @encode.EncodeFailure {
-  @mock_review.emit_effect_review_reference(
+  @host.emit_client_effect_capture_reference(
     writer,
     request,
     self.materials.run_definition,
@@ -43,10 +43,10 @@ fn NativeLocalEffectReviewMaterials::emit_continuation(
     self.manifest,
     self.receipt,
     self.captured,
-    review_projection_cid,
     self.authoring_cid,
     preview_wire_cid,
     connector_recovery=self.connector_recovery,
+    review_projection_cid~,
   )
 }
 
@@ -63,25 +63,7 @@ fn NativeLocalEffectReviewMaterials::emit_direct_continuation(
     @host.client_effect_compilation_unit_id(self.materials.compilation),
     @publication.effect_preview_semantic_identity(self.preview_identity),
     provider => {
-      @mock_review.emit_native_effect_capture_reference(
-        provider,
-        request,
-        self.materials.run_definition,
-        self.invocation,
-        self.definitions,
-        self.artifacts,
-        self.derivations,
-        self.orderings,
-        self.retentions,
-        self.schema_wires,
-        self.codec_cids,
-        self.manifest,
-        self.receipt,
-        self.captured,
-        self.authoring_cid,
-        preview_wire_cid,
-        self.connector_recovery,
-      )
+      self.emit_continuation(provider, request, None, preview_wire_cid)
     },
   )
 }
@@ -142,7 +124,7 @@ pub(all) struct NativeLocalDirectEffectReviewOwner {
   principal : String
   current_time : () -> String
   owner_current : () -> Bool
-  retain : (NativeMockEffectReview) -> Unit
+  retain : (NativeLocalEffectReview) -> Unit
 }
 
 ///|
@@ -336,7 +318,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     original.emit_continuation(
       measure,
       first.request,
-      review_projection_cid,
+      Some(review_projection_cid),
       preview_wire_cid,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
@@ -362,7 +344,7 @@ fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     original.emit_continuation(
       writer,
       first.request,
-      review_projection_cid,
+      Some(review_projection_cid),
       preview_wire_cid,
     )
     let continuation = @encode.finish(writer)

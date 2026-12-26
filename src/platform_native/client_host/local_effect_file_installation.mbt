@@ -4,6 +4,7 @@
 pub(all) struct LocalProjectMockWriteInstallation {
   _retained_source : LocalProjectMockSourceDeclaration
   write : LocalProjectMockWriteDeclaration
+  codec : @installed_effect.InstalledFileEffectCodec
   binding : String
   owner : (String, String)
   target : String
@@ -168,6 +169,14 @@ pub fn local_project_mock_write_installations(
   Array[LocalProjectMockWriteInstallation],
   NativeLocalFileWriteInstallationIssue,
 ] {
+  let declaration = source._retained_declaration
+  guard @native_engine.registered_file_effect_codec(
+      declaration.connector_registration,
+      declaration.connector_version,
+    )
+    is Some(codec) else {
+    return Err(ForeignOriginal)
+  }
   let result : Array[LocalProjectMockWriteInstallation] = []
   let binding = match
     local_project_mock_file_cid({
@@ -219,7 +228,14 @@ pub fn local_project_mock_write_installations(
       _ => None
     }
     guard target is Some(String(target)) else { return Err(ForeignOriginal) }
-    result.push({ _retained_source: source, write, binding, owner, target, })
+    result.push({
+      _retained_source: source,
+      write,
+      codec,
+      binding,
+      owner,
+      target,
+    })
   }
   Ok(result)
 }

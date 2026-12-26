@@ -42,7 +42,7 @@ struct NativeClientMockModelWork {
   mut settlement_raw_funding : @publication.BoundModelRawResponse?
   mut settlement : NativeMockModelSettlement?
   mut acknowledged_http_call : NativeModelCooperativeCall?
-  mut effect_review : NativeMockEffectReview?
+  mut effect_review : NativeLocalEffectReview?
   mut publication_capacity : @model.OriginalModelPublicationCapacity?
   mut publication_retained : Int64
   mut publication_execution : Int64

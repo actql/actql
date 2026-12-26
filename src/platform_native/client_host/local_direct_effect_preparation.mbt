@@ -754,7 +754,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
   account_cid : String,
   registered : NativeLocalRegisteredEffectPorts?,
   installations : Array[LocalProjectMockWriteInstallation],
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery],
+  connector_recovery : Array[@host.EffectConnectorRecovery],
   current : () -> Bool,
 ) -> Result[NativeDirectEffectPrepared, NativeLocalSavedEffectAnswerIssue] {
   guard self.source_start is Some(first) &&
@@ -1122,7 +1122,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
   account_cid : String,
   registered : NativeLocalRegisteredEffectPorts?,
   installations : Array[LocalProjectMockWriteInstallation],
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery],
+  connector_recovery : Array[@host.EffectConnectorRecovery],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
 ) -> Unit raise Error {

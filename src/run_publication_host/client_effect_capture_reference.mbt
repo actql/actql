@@ -7,12 +7,18 @@ pub(all) struct EffectConnectorRecovery {
 }
 
 ///|
-// One emitter supplies both the allocation-free measurement and exact private
-// continuation bytes. It borrows the already captured originals; it performs
-// no semantic checking, Source read, compilation, Model or Result execution.
-pub fn emit_effect_review_reference(
+pub const CLIENT_EFFECT_REVIEW_REFERENCE_VERSION : String = "actql-native-local-effect-review-reference/0.1"
+
+///|
+pub const CLIENT_EFFECT_CAPTURE_PROVIDER : String = "native-local-effect"
+
+///|
+/// Both Review and direct delivery reference the same captured Run. This
+/// emitter borrows original DATA for measurement and writing. It grants no
+/// authority and never invokes a connector, Model, Source or Store.
+pub fn emit_client_effect_capture_reference(
   writer : @encode.Writer,
-  request : @host.ClientRequestIdentity,
+  request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
@@ -25,72 +31,23 @@ pub fn emit_effect_review_reference(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured : @publication.PublicationContract,
-  review_projection_cid : String,
   authoring_cid : String,
   preview_wire_cid : String,
   connector_recovery~ : Array[EffectConnectorRecovery] = [],
-) -> Unit raise @encode.EncodeFailure {
-  emit_native_effect_capture_reference(
-    writer,
-    request,
-    definition,
-    invocation,
-    definitions,
-    artifacts,
-    derivations,
-    orderings,
-    retentions,
-    schema_wires,
-    codec_cids,
-    manifest,
-    receipt,
-    captured,
-    authoring_cid,
-    preview_wire_cid,
-    connector_recovery,
-    review_projection_cid=Some(review_projection_cid),
-  )
-}
-
-///|
-/// The installed direct continuation borrows all the same checked capture
-/// references without a Review or approval projection.
-pub fn emit_native_effect_capture_reference(
-  writer : @encode.Writer,
-  request : @host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  schema_wires : Array[String],
-  codec_cids : Array[String],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured : @publication.PublicationContract,
-  authoring_cid : String,
-  preview_wire_cid : String,
-  connector_recovery : Array[EffectConnectorRecovery],
   review_projection_cid~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
-  let (version, provider) = match review_projection_cid {
-    Some(_) =>
-      (
-        "actql-native-local-effect-review-reference/0.1", "native-local-project-mock",
-      )
-    None =>
-      ("actql-native-local-effect-capture-reference/0.1", "native-local-effect")
+  let version = match review_projection_cid {
+    Some(_) => CLIENT_EFFECT_REVIEW_REFERENCE_VERSION
+    None => "actql-native-local-effect-capture-reference/0.1"
   }
   @encode.begin_object(writer)
   for
     (key, value) in [
       ("version", version),
-      ("provider", provider),
-      ("request_scope_cid", @host.client_request_scope_cid(request)),
-      ("authority_scope_cid", @host.client_request_authority_scope_cid(request)),
-      ("request_id", @host.client_request_caller_id(request)),
+      ("provider", CLIENT_EFFECT_CAPTURE_PROVIDER),
+      ("request_scope_cid", client_request_scope_cid(request)),
+      ("authority_scope_cid", client_request_authority_scope_cid(request)),
+      ("request_id", client_request_caller_id(request)),
       (
         "run_definition_wire",
         @publication.publication_contract_json(definition),

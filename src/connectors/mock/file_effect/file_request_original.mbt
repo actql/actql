@@ -1,21 +1,21 @@
 ///|
 /// A borrowed projection of one checked Preview row. It contains no authority,
 /// physical operation, reservation or Store owner. The Host funds both passes.
-pub struct FileRequest {
-  priv binding : String
-  priv mapping : String
-  priv identity : String
-  priv target : @canonical.CanonicalValue
-  priv value : @canonical.CanonicalValue?
-  priv guarded : (@canonical.CanonicalValue, String)?
-  priv ordered_target : @canonical.CanonicalValue?
+priv struct FileRequest {
+  binding : String
+  mapping : String
+  identity : String
+  target : @canonical.CanonicalValue
+  value : @canonical.CanonicalValue?
+  guarded : (@canonical.CanonicalValue, String)?
+  ordered_target : @canonical.CanonicalValue?
 }
 
 ///|
 /// The caller has matched the original member, Mapping, binding and execution
 /// ordinal. CREATE assigns its own key. UPSERT keeps the full ordered key even
 /// when the original observation completed without a row.
-pub fn file_request_from_preview(
+fn file_request_from_preview(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,
   row_ordinal : Int32,
@@ -172,7 +172,7 @@ fn FileRequest::emit(
 
 ///|
 /// Measure the canonical body without allocating its text or issuing a CID.
-pub fn FileRequest::measure(
+fn FileRequest::measure(
   self : Self,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -190,7 +190,7 @@ pub fn FileRequest::measure(
 ///|
 /// Use the selected Preview, including its old row version, after the caller
 /// has funded the measured request, changes and digest.
-pub fn FileRequest::materialize(
+fn FileRequest::materialize(
   self : Self,
   max_bytes : Int32,
   max_nodes : Int32,

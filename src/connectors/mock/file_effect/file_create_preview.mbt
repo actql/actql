@@ -1,6 +1,6 @@
 ///|
 /// Compose the approved row data and its physical request commitment.
-pub fn file_create_preview_row(
+fn file_create_preview_row(
   after : Json,
   correlation : Json,
   originals : (String, String, String, String),

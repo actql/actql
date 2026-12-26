@@ -88,7 +88,7 @@ priv struct NativeEffectApplicationEvidence {
   preview_wire : String
   wire_limits : @checkpoint.WireLimits
   row_keys : Array[Array[@effect.EffectDispatchKey]]
-  connector_recovery : Array[@mock_review.EffectConnectorRecovery]
+  connector_recovery : Array[@host.EffectConnectorRecovery]
 }
 
 ///|
@@ -454,8 +454,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   current : () -> Bool,
   member_index : Int32,
   row_ordinal : Int32,
-  binding : String,
-  mapping : String,
+  installation : LocalProjectMockWriteInstallation,
   retained_request_units : Int64,
   retained_requests : Int32,
   request_limits : @checkpoint.WireLimits,
@@ -464,6 +463,8 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   (String, String, String, String, String),
   NativeLocalInitialHostAttestationIssue,
 ] {
+  let binding = installation.binding
+  let mapping = installation.write.mapping.mapping_cid
   guard current() &&
     retained_request_units >= 0L &&
     retained_requests >= 0 &&
@@ -491,16 +492,16 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   // The outer request has at most six keys; canonical children use ordered
   // keys. Each active canonical container retains one rest cursor and at most
   // one pending key/value cursor, bounded by the admitted traversal depth.
-  // Both passes retain the connector projection (seven borrowed references)
-  // and its optional holder while the writer traverses the original row.
+  // Retain the seven borrowed references, the two codec functions and their
+  // selected row, plus the two optional holders across projection and use.
   guard limits.max_depth >= 1 &&
     limits.max_depth < 1073741823 &&
     @encode.text_writer_construction_inventory(0, 6, limits.max_depth)
     is Some(measurement) &&
     @shape.collection_construction_extent({
-      records: 4L * limits.max_depth.to_int64() + 10L,
-      record_references: 8L * limits.max_depth.to_int64() + 24L,
-      record_words: 4L * limits.max_depth.to_int64() + 8L,
+      records: 4L * limits.max_depth.to_int64() + 14L,
+      record_references: 8L * limits.max_depth.to_int64() + 29L,
+      record_words: 4L * limits.max_depth.to_int64() + 10L,
       reference_arrays: 1L,
       reference_items: 2L * (limits.max_depth.to_int64() + 1L),
       scalar_arrays: 0L,
@@ -552,7 +553,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   if !current() {
     return Err(HostAttestationUnavailable)
   }
-  guard @mock_review.file_request_from_preview(
+  guard (installation.codec.project)(
       original.preview,
       member_index,
       row_ordinal,
@@ -561,10 +562,10 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
       binding,
       mapping,
       kind,
-      ordered_key~,
+      ordered_key,
     )
     is Some(projection) &&
-    projection.measure(
+    (projection.measure)(
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,
@@ -625,7 +626,7 @@ fn NativeLocalJournalCapture::prepare_application_file_request_in_original_read(
   if !current() {
     return Err(HostAttestationUnavailable)
   }
-  guard projection.materialize(
+  guard (projection.materialize)(
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,

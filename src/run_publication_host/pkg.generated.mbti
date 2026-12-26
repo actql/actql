@@ -73,6 +73,8 @@ pub const CLIENT_EFFECT_CAPTURE_CUSTODY : String = "effect_capture_custody"
 
 pub const CLIENT_EFFECT_CAPTURE_LOCATOR_BYTES : Int32 = 72
 
+pub const CLIENT_EFFECT_CAPTURE_PROVIDER : String = "native-local-effect"
+
 pub const CLIENT_EFFECT_DISPATCH_RUN_ROWS : Int32 = 200
 
 pub const CLIENT_EFFECT_LEDGER_COMPANION_NODES : Int32 = 1120
@@ -82,6 +84,8 @@ pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
 pub const CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE : String = "client_effect_ledger_entries"
 
 pub const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416
+
+pub const CLIENT_EFFECT_REVIEW_REFERENCE_VERSION : String = "actql-native-local-effect-review-reference/0.1"
 
 pub const CLIENT_EFFECT_RUN_EXPLANATION_BYTES : Int32 = 65536
 
@@ -2836,6 +2840,8 @@ pub fn decode_client_submitted_name_row(Bytes) -> Result[ClientSubmittedNameRow,
 pub fn decode_native_client_run_journal_row_with_checkpoint_companion(Bytes, (ClientRequestIdentity, @run_publication.PublicationContract)?, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[(ClientRunJournalEncoding, String?, String?, Bool, Bool?), ClientJournalDecodingIssue]
 
 pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_effect_http_once(async () -> Result[@effect_application.EffectSendClaim[Ticket, Retained], Issue] noraise, (Ticket) -> @effect_application.EffectLedgerEntry, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32, Issue, async (Ticket, @connector_io.Receipt) -> Result[Recorded, Issue] noraise, (Ticket, Cause) -> Recorded, async (Ticket) -> Result[Observed, Issue] noraise, (Observed, @connector_io.HttpBodyReadIssue[Cause]) -> Recorded) -> Result[@effect_application.EffectSendClaim[Recorded, Retained], Issue]
+
+pub fn emit_client_effect_capture_reference(@encode_core.Writer, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, connector_recovery? : Array[EffectConnectorRecovery], review_projection_cid? : String?) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_client_installed_effect_continuation(@encode_core.Writer, @run_publication.PublicationContract, String, String, (@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure, target? : @canonical_json.CanonicalValue?, requested_stop_cid? : String?) -> Unit raise @encode_core.EncodeFailure
 
@@ -10965,6 +10971,12 @@ type ClientWholeModelTerminalRecorder
 type CommittedReadContext
 pub fn CommittedReadContext::prepare_publication(Self, @run_publication.PublicationCommitStoreRows, @run_publication.CommittedPublicationLimits) -> Result[@run_publication.CommittedPublicationPlan, @run_publication.CommittedPublicationIssue]
 pub fn CommittedReadContext::publication_request(Self) -> @run_publication.PublicationRequestContext
+
+pub(all) struct EffectConnectorRecovery {
+  kind : String
+  observation_cid : String
+  wire : String
+}
 
 type LocalSDKDeliveryDeletionFence
 pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes

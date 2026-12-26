@@ -17,7 +17,6 @@ import {
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local",
   "actql/actql/connectors/local/driver",
-  "actql/actql/connectors/mock/review",
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/connectors_builtin",
   "actql/actql/connectors_builtin/http_sources",
@@ -904,6 +903,7 @@ pub(all) struct LocalProjectMockWriteDeclaration {
 pub(all) struct LocalProjectMockWriteInstallation {
   _retained_source : LocalProjectMockSourceDeclaration
   write : LocalProjectMockWriteDeclaration
+  codec : @installed_effect.InstalledFileEffectCodec
   binding : String
   owner : (String, String)
   target : String
@@ -2091,7 +2091,7 @@ pub(all) struct NativeLocalDirectEffectReviewOwner {
   principal : String
   current_time : () -> String
   owner_current : () -> Bool
-  retain : (NativeMockEffectReview) -> Unit
+  retain : (NativeLocalEffectReview) -> Unit
 }
 
 pub struct NativeLocalDiscoveryCatalogSite {
@@ -2417,6 +2417,10 @@ pub fn NativeLocalEffectResumeOriginal::retain_cancelled_file_save_in_original_r
 pub fn NativeLocalEffectResumeOriginal::retire_read_aliases(Self) -> Unit
 pub fn NativeLocalEffectResumeOriginal::settle_saved_publication_in_original_read(Self, NativeLocalObservedRunState, Array[@actql/actql/run_publication.PublicationContract], Double) -> Result[NativeClientSavedRunState, NativeLocalSavedEffectPublicationIssue]
 
+type NativeLocalEffectReview
+pub fn NativeLocalEffectReview::close(Self) -> Result[Bool, NativeClientMockModelIssue]
+pub fn NativeLocalEffectReview::display_preview_in_original_read(Self, NativeLocalJournalCapture, NativeClientWorkFirstStart, @actql/actql/run_publication.PublicationContract, String, () -> Bool, String, String, String) -> Result[@canonical_json.CanonicalValue, NativeLocalAdoptionIssue]
+
 pub(all) struct NativeLocalEffectReviewMaterials {
   materials : @run_publication_host.ClientEffectRunMaterials
   invocation : @actql/actql/run_publication.PublicationContract
@@ -2435,7 +2439,7 @@ pub(all) struct NativeLocalEffectReviewMaterials {
   authoring_cid : String
   store_authority : String
   snapshots : Array[@actql/actql/run_publication.CapturedResultSnapshot]
-  connector_recovery : Array[@review.EffectConnectorRecovery]
+  connector_recovery : Array[@run_publication_host.EffectConnectorRecovery]
 }
 
 pub(all) enum NativeLocalEffectReviewSaveIssue {
@@ -2683,7 +2687,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut proposals : NativeLocalEffectProposals?
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
-  mut source_review : NativeMockEffectReview?
+  mut source_review : NativeLocalEffectReview?
   mut _retained_direct_holdings : NativeEffectCaptureHoldings?
   mut _retained_direct_publication : (@publication_store.Store, NativeFileEffectPublication)?
   read_lifetime : @checkpoint_runtime.EffectReadLifetime
@@ -4819,10 +4823,6 @@ pub(all) enum NativeLocalWorkerResourceObservation {
   UnresolvedNotRecorded(String)
   UnresolvedRecorded(String, @host_bootstrap.NativePreparedDomainTransport, @physical_resources.UnresolvedBackedExecutionOriginal)
 }
-
-type NativeMockEffectReview
-pub fn NativeMockEffectReview::close(Self) -> Result[Bool, NativeClientMockModelIssue]
-pub fn NativeMockEffectReview::display_preview_in_original_read(Self, NativeLocalJournalCapture, NativeClientWorkFirstStart, @actql/actql/run_publication.PublicationContract, String, () -> Bool, String, String, String) -> Result[@canonical_json.CanonicalValue, NativeLocalAdoptionIssue]
 
 pub enum NativeModelCompletionOwner {
   CheckpointOwner(NativeClaimedModelResume)

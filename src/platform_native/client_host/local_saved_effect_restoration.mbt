@@ -320,11 +320,9 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
       restoration.capacity = combined
     }
   }
-  if @decode.lookup(fields, "captured_run_cid") is Some(_) {
-    match self.prepare_saved_capture_reference_key(fields, packet, now) {
-      Ok(key) => restoration.capture_reference_key = Some(key)
-      Err(issue) => return Err(issue)
-    }
+  match self.prepare_saved_capture_reference_key(fields, packet, now) {
+    Ok(key) => restoration.capture_reference_key = Some(key)
+    Err(issue) => return Err(issue)
   }
   Ok(restoration.capacity)
 }
@@ -537,7 +535,7 @@ fn NativeLocalSavedEffectReview::require_saved_capture_current(
 ///|
 /// Complete the reference on the same entered Read after the first Journal
 /// flight returns. The Store read must finish before the Journal can check the
-/// original checkpoint again. Inline records skip this path.
+/// original checkpoint again.
 fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   self : NativeLocalSavedEffectReview,
   journal : NativeLocalStoreOperation,
@@ -549,11 +547,9 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     restoration.phase is Prepared else {
     return Err(StoreOperationCapture(OriginalResourceScopePending))
   }
-  guard epoch_text(restoration.fields, "captured_run_cid") is Some(cid) else {
-    return Ok(restoration.capacity)
-  }
   let capture = self.capture
-  guard restoration.capture_reference_key is Some(key) &&
+  guard epoch_text(restoration.fields, "captured_run_cid") is Some(cid) &&
+    restoration.capture_reference_key is Some(key) &&
     restoration.capture_wire is None &&
     physical_equal(journal.receiver.capture, capture) &&
     journal.receiver.domain is StoreRunObservationDomain &&
@@ -796,18 +792,14 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     NativeLocalAdoptionIssue,
   ] {
     let fields = restoration.fields
-    if @decode.lookup(fields, "captured_run_cid") is Some(_) &&
-      (!capture_ready || restoration.capture_wire is None) {
+    guard capture_ready && restoration.capture_wire is Some(capture_wire) else {
       return Err(Journal(CustodyLost))
     }
     let input_units = Int32::max(
       wire.length(),
       restoration.packet.materials_wire.length(),
     )
-    let input_units = match restoration.capture_wire {
-      None => input_units
-      Some(captured) => Int32::max(input_units, captured.length())
-    }
+    let input_units = Int32::max(input_units, capture_wire.length())
     guard native_saved_material_input_raw(input_units) is Some(raw) else {
       return Err(ConfigurationLimit)
     }
@@ -908,7 +900,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       effect_limits,
       publication_present,
       schema_cursors=restoration.schema_cursors,
-      capture_wire=restoration.capture_wire,
+      capture_wire~,
     )
   })()
   restoration.candidate = Some(result)
