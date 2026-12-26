@@ -51,10 +51,36 @@ fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
         1024,
         20,
       )
+    } else if !self.acquisition.catalog_captures.is_empty() {
+      guard self.model_read is Some(read) &&
+        self.acquisition.catalog_captures.get(source_index)
+        is Some((_, requirement)) &&
+        @planning.query_requirement_source_evidence_facts(requirement)
+        is Some(facts) &&
+        read.captures.get(source_index) is Some(captured) &&
+        read.identities.get(source_index) is Some(identity) &&
+        read.logicals.get(source_index) is Some(logical) &&
+        read.observations.get(source_index) is Some(observed) else {
+        refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+      }
+      @host.issue_client_effect_acquired_evidence(
+        self._retained_prepared,
+        captured,
+        identity,
+        requirement,
+        logical,
+        observed,
+        @host.client_request_authority_scope_cid(self.first.request),
+        facts.source_data_policy_cid,
+        retention,
+        16384,
+        1024,
+        20,
+        unit=stage,
+      )
     } else {
       guard self.model_read is Some(read) &&
-        self.acquisition.captured_inputs.get(source_index) is Some(input) &&
-        @rows.row_captured_input_source(input) is Some(captured) &&
+        read.captures.get(source_index) is Some(captured) &&
         read.identities.get(source_index) is Some(identity) &&
         read.logicals.get(source_index) is Some(logical) &&
         read.observations.get(source_index) is Some(observed) &&

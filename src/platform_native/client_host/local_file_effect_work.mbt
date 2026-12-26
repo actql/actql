@@ -88,6 +88,7 @@ pub(all) struct NativeLocalEffectModelRead {
   read : @host.ClientModelReadPreparation
   mut consumer : @host.ClientModelReadConsumer?
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
+  captures : Array[@execution_query.CapturedInputSource]
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
   logicals : Array[@publication.RunEvidenceValue]
   observations : Array[@publication.RunEvidenceValue]
@@ -581,6 +582,8 @@ pub fn NativeLocalFileEffectWork::close_request(
   self.keyed_reads.clear()
   self.keyed_reads.shrink_to_fit()
   if self.model_read is Some(held) {
+    held.captures.clear()
+    held.captures.shrink_to_fit()
     held.identities.clear()
     held.identities.shrink_to_fit()
     held.logicals.clear()

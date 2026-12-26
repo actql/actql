@@ -260,27 +260,36 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_source_results(
         continue
       }
       let producer = @strategy.data_edge_producer(edge)
-      let root = held.roots
-        .iter()
-        .find_first(root => root.task == producer)
-        .unwrap_or_else(() => {
+      let input = @strategy.data_edge_input(edge)
+      let bound = if self.acquisition.catalog_captures.is_empty() {
+        guard held.roots.iter().find_first(root => root.task == producer)
+          is Some(root) &&
+          @execution.completed_segment_inputs_output(
+            root.completed.unwrap(),
+            root.sequence,
+            root.bindings,
+          )
+          is Some(output) else {
           refuse_model_effect_input(
             "LocalOriginalModelSourceComputeUnavailable",
           )
+        }
+        @execution.bind_completed_input(
+          model_owner,
+          input,
+          @execution.generated_sequence_owner(root.sequence),
+          output,
+        ).to_option()
+      } else {
+        // The acquired Query already completed this producer. Its original
+        // output and current capture are the binding for the checked DAG edge.
+        held.captures
+        .get(producer)
+        .bind(source => {
+          @execution_query.bind_captured_source(source, model_owner, input).to_option()
         })
-      let output = @execution.completed_segment_inputs_output(
-        root.completed.unwrap(),
-        root.sequence,
-        root.bindings,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourceComputeUnavailable")
-      })
-      let bound = @execution.bind_completed_input(
-        model_owner,
-        @strategy.data_edge_input(edge),
-        @execution.generated_sequence_owner(root.sequence),
-        output,
-      ).unwrap_or_else(() => {
+      }
+      let bound = bound.unwrap_or_else(() => {
         refuse_model_effect_input("LocalOriginalModelSourceComputeUnavailable")
       })
       let read = @execution.prepare_producer_read(

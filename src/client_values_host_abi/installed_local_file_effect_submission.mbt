@@ -112,6 +112,10 @@ async fn InstalledLocalSubmission::run_file_effect(
         }),
       )
       guard !source_inputs.is_empty() ||
+        (
+          registered_plan is Some(_) &&
+          adopted_sources.bind(original => original.resident()) is Some(_)
+        ) ||
         !@host.client_infer_occurrence_has_captured_sources(occurrence) else {
         return Err(UnsupportedProfile)
       }

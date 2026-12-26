@@ -9,8 +9,8 @@ fn[T] Result::require_model_effect_source_identity(
 }
 
 ///|
-// This record H1/R7/W3; the returned construction tuple also borrows the
-// SAME installed Plan (one additional reference). eight arrays for retained evidence, capture/original
+// This record H1/R8/W3; the returned construction tuple also borrows the
+// SAME installed Plan (one additional reference). Eight arrays for retained evidence, capture/original
 // projections, root inventory and a quote-input/receiver-read vector reused
 // across nonoverlapping phases; optional consumer/scan/result frames.
 // Root/provider/port controls use the existing composed-root quote before
@@ -27,11 +27,72 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
   }
   @execution.preparation_representation_cost({
     record_headers: 14L + 3L * count.to_int64() + 8L * array.record_headers,
-    reference_slots: 52L + 7L * count.to_int64() + 8L * array.reference_slots,
+    reference_slots: 53L + 7L * count.to_int64() + 8L * array.reference_slots,
     scalar_words: 11L + 2L * count.to_int64() + 8L * array.scalar_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })
+}
+
+///|
+fn NativeLocalFileEffectWork::prepare_model_effect_catalog_sources(
+  self : Self,
+  held : NativeLocalEffectModelRead,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  observed_at : String,
+) -> Array[@planning.QueryRequirement] raise NativeLocalFileEffectModelIssue {
+  let prepared = self._retained_prepared
+  let request = self.first.request
+  let ledger = @local.installed_effect_source_acquisition_ledger(
+      run, prepared, request,
+    )
+    .map_err(issue => NativeLocalEffectSourceIdentityIssue::Installed(issue))
+    .require_model_effect_source_identity()
+  let graph = @strategy.checked_effect_computation_graph(
+    @host.prepared_client_effect_computation_graph(prepared),
+  )
+  let authority = @host.client_request_authority_scope_cid(request)
+  let requirements = []
+  for index, (original, requirement) in self.acquisition.catalog_captures {
+    guard original.original_capture(ledger) is Ok((task, source, _)) &&
+      task == index &&
+      @local.prepared_installed_effect_managed_query_requirement(plan, index)
+      is Ok(selected) &&
+      physical_equal(selected, requirement) &&
+      @planning.query_requirement_source_evidence_facts(requirement)
+      is Some(facts) else {
+      refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+    }
+    held.captures.push(source)
+    let identity = self.identify_model_effect_capture(held, source, index)
+    held.identities.push(identity)
+    let logical = @host.issue_captured_source_input_logical(
+        graph,
+        source,
+        identity,
+        requirement,
+        task~,
+      )
+      .map_err(issue => NativeLocalEffectSourceIdentityIssue::Logical(issue))
+      .require_model_effect_source_identity()
+    held.logicals.push(logical)
+    let observation = original
+      .query_publication_evidence(
+        identity,
+        logical,
+        authority,
+        facts.source_data_policy_cid,
+        observed_at,
+      )
+      .map_err(issue => {
+        NativeLocalEffectSourceIdentityIssue::CatalogObservation(issue)
+      })
+      .require_model_effect_source_identity()
+    held.observations.push(observation)
+    requirements.push(requirement)
+  }
+  requirements
 }
 
 ///|
@@ -69,22 +130,16 @@ fn NativeLocalEffectModelRead::grow(
 }
 
 ///|
-// Only the exact no-keyed checked graph enters this branch. The existing
-// Source/Row issuers admit the original whole-input tuples; no request,
-// synthetic ContentRef, provider observation or received rows are invented.
-fn NativeLocalFileEffectWork::prepare_model_effect_whole_source(
+// Measure the retained physical capture in the Model's original Read. The
+// caller still owns the checked source selection and its evidence issuer.
+fn NativeLocalFileEffectWork::identify_model_effect_capture(
   self : Self,
   held : NativeLocalEffectModelRead,
+  source : @execution_query.CapturedInputSource,
   index : Int32,
-  observed_at : String,
-) -> Unit raise NativeLocalFileEffectModelIssue {
+) -> @execution_query.CapturedSourceRelationIdentity raise NativeLocalFileEffectModelIssue {
   let limits = self.first._retained_models[0]._retained_limits
-  guard self.acquisition.sources.get(index) is Some(capture) &&
-    self.acquisition.captured_inputs.get(index) is Some(input) &&
-    @rows.row_captured_input_source(input) is Some(source) &&
-    self.acquisition.input_originals.get(index)
-    is Some(WholeEffectInput(original, acquisition)) &&
-    held.scan is None else {
+  guard held.scan is None else {
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   }
   let controls = model_effect_read_controls(index + 1).unwrap_or_else(() => {
@@ -175,8 +230,30 @@ fn NativeLocalFileEffectWork::prepare_model_effect_whole_source(
   let identity = @execution_query.finish_captured_source_cell_identity(scan)
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Capture(issue))
     .require_model_effect_source_identity()
-  held.identities.push(identity)
   held.scan = None
+  identity
+}
+
+///|
+// Only the exact no-keyed checked graph enters this branch. The existing
+// Source/Row issuers admit the original whole-input tuples; no request,
+// synthetic ContentRef, provider observation or received rows are invented.
+fn NativeLocalFileEffectWork::prepare_model_effect_whole_source(
+  self : Self,
+  held : NativeLocalEffectModelRead,
+  index : Int32,
+  observed_at : String,
+) -> Unit raise NativeLocalFileEffectModelIssue {
+  let limits = self.first._retained_models[0]._retained_limits
+  guard self.acquisition.sources.get(index) is Some(capture) &&
+    self.acquisition.captured_inputs.get(index) is Some(input) &&
+    @rows.row_captured_input_source(input) is Some(source) &&
+    self.acquisition.input_originals.get(index)
+    is Some(WholeEffectInput(original, acquisition)) else {
+    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+  }
+  let identity = self.identify_model_effect_capture(held, source, index)
+  held.identities.push(identity)
   let graph = @strategy.checked_effect_computation_graph(
     @host.prepared_client_effect_computation_graph(self._retained_prepared),
   )

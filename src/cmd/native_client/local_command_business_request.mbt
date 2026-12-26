@@ -517,7 +517,9 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     )
     if http is Some((occurrence, _, _)) &&
       @run_host.client_infer_occurrence_has_captured_sources(occurrence) &&
-      source_inputs.is_empty() {
+      source_inputs.is_empty() &&
+      !(registered_effect is Some(_) &&
+      self.configuration.sources.resident() is Some(_)) {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
     let first = local_effect_first_compilation(

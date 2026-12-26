@@ -2246,6 +2246,7 @@ pub(all) struct NativeLocalEffectModelRead {
   read : @run_publication_host.ClientModelReadPreparation
   mut consumer : @run_publication_host.ClientModelReadConsumer?
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
+  captures : Array[@execution_query.CapturedInputSource]
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
   logicals : Array[@actql/actql/run_publication.RunEvidenceValue]
   observations : Array[@actql/actql/run_publication.RunEvidenceValue]

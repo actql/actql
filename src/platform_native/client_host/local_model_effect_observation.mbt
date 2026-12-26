@@ -29,27 +29,21 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_model_effect_host(
     ).unwrap_or_else(() => {
       refuse_model_effect_input("LocalOriginalEffectContinuationUnavailable")
     })
-    let sources = self.acquisition.captured_inputs.map(input => {
-      @rows.row_captured_input_source(input).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalEffectContinuationUnavailable")
-      })
+    let read = self.model_read.unwrap_or_else(() => {
+      refuse_model_effect_input("LocalOriginalEffectContinuationUnavailable")
     })
     let (host, captured, _) = @local.open_installed_effect_retained_model_host(
         run,
         self.first.bound,
-        sources,
+        read.captures,
         compiled,
         self.first.definition,
         self.model_graph(),
         output,
         completed,
-        source_results=self.model_read
-          .map(held => {
-            held.roots.map(root => {
-              (root.task, root.sequence, root.bindings, root.completed.unwrap())
-            })
-          })
-          .unwrap_or([]),
+        source_results=read.roots.map(root => {
+          (root.task, root.sequence, root.bindings, root.completed.unwrap())
+        }),
       )
       .unwrap_or_else(() => {
         refuse_model_effect_input("LocalOriginalEffectContinuationUnavailable")

@@ -300,6 +300,14 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
         Err(issue) => return Err(Plan(issue))
       }
   }
+  if first._retained_models is [selected] &&
+    @host.client_infer_occurrence_has_captured_sources(
+      selected.graph.occurrence,
+    ) &&
+    first._retained_sources.is_empty() &&
+    catalog.is_empty() {
+    return Err(Plan(Unsupported))
+  }
   prepare_native_local_registered_effect_plan(
     sources,
     first.materials.prepared,

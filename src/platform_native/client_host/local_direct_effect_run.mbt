@@ -655,27 +655,40 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     is Err(issue) {
     raise NativeLocalFileEffectModelIssue::Start(issue)
   }
-  let (started, completed) = self.capture_file_sources_in_original_read(
-    journal,
-    run,
-    ports,
-    fn(source_connection, resource) raise Error {
-      if work.require_source_in_original_read(
-          connection,
-          source_connection,
-          resource,
-          https_write~,
-        )
-        is Err(issue) {
-        raise NativeLocalFileEffectModelIssue::Authority(issue)
-      }
-    },
-    fn() raise Error {
+  let authorize = fn(source_connection, resource) raise Error {
+    if work.require_source_in_original_read(
+        connection,
+        source_connection,
+        resource,
+        https_write~,
+      )
+      is Err(issue) {
+      raise NativeLocalFileEffectModelIssue::Authority(issue)
+    }
+  }
+  let (started, completed) = if self.acquisition.catalog_queries.is_empty() {
+    self.capture_file_sources_in_original_read(journal, run, ports, authorize, fn() raise Error {
       if work.require_effect_read_progress_in_original_read() is Err(issue) {
         raise NativeLocalFileEffectModelIssue::Authority(issue)
       }
-    },
-  )
+    })
+  } else {
+    guard work.first_start is Some(start) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    let started = (ports.clock)()
+    self.capture_catalog_sources(
+      run,
+      operation,
+      start,
+      policy,
+      installation.namespace_id,
+      connection,
+      authorize,
+      () => self.read_lifetime.is_live() && (ports.owner_current)(),
+    )
+    (started, (ports.clock)())
+  }
   guard self.scope is Some(scope) else {
     raise NativeLocalFileEffectContentIssue::Preparation(
       "LocalOriginalModelContentUnavailable",
