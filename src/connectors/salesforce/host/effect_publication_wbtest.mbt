@@ -131,14 +131,14 @@ test "published Salesforce Source lends the original funded Catalog" {
         resources,
         test_publication_declaration_limits,
         fund,
-      ).0,
+      ),
     ) catch {
       issue => Err(issue)
     }
   }
   let resources = ["Test_Record__c"]
   let funded = Ref(0)
-  let original = restore(source_wire, 1, resources, quote => {
+  let (original, catalog, _) = restore(source_wire, 1, resources, quote => {
     funded.val = funded.val + 1
     @execution.execution_capacity_retained_bytes(quote) > 0L &&
     @execution.execution_capacity_execution_bytes(quote) > 0L
@@ -151,6 +151,18 @@ test "published Salesforce Source lends the original funded Catalog" {
   )
   assert_eq(declaration.views[0].resource, "Test_Record__c")
   assert_true(declaration.views[0].fields.contains("Id"))
+  assert_eq(
+    catalog.observation_cid,
+    "sha256:c4a397a9a9a0d72f5ba448a806fc3b47bb16dccdea62018a29b146472a06ad05",
+  )
+  assert_true(catalog.snapshot_truncated)
+  assert_false(catalog.snapshot_complete)
+  assert_eq(catalog.size, 1)
+  assert_eq((catalog.entry)(0), ("Test_Record__c", "described"))
+  assert_true((catalog.inspect)("Test_Record__c", 10000) is Some(Ready(_)))
+  assert_true(
+    (catalog.inspect)("Contact", 10000) is Some(CatalogRequired("not_observed")),
+  )
   for stop_at in [1, 2] {
     let seen = Ref(0)
     assert_true(
@@ -177,11 +189,14 @@ test "published Salesforce Source lends the original funded Catalog" {
     "}",
   ]
   for wire in alternate_layouts {
-    let equivalent = restore(wire, 1, resources, _ => true).unwrap()
+    let (equivalent, equivalent_catalog, _) = restore(wire, 1, resources, _ => {
+      true
+    }).unwrap()
     assert_eq(
       installed_salesforce_row_declaration(equivalent).unwrap().catalog_cid,
       declaration.catalog_cid,
     )
+    assert_eq(equivalent_catalog.observation_cid, catalog.observation_cid)
   }
   let invalid_fields = [
     "{\"unexpected\":true," + source_wire[1:].to_owned(),

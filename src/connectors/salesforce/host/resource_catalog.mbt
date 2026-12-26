@@ -25,15 +25,46 @@ pub fn restore_installed_salesforce_resource_catalog(
   ).map(declaration => {
     (
       declaration,
-      {
-        observation,
-        snapshot: @catalog.project_resource_catalog(
-          observation,
-          declaration.declaration.catalog_cid,
-        ),
-      },
+      installed_salesforce_resource_catalog(observation, declaration),
     )
   })
+}
+
+///|
+fn installed_salesforce_resource_catalog(
+  observation : @catalog.CatalogObservation,
+  declaration : InstalledSalesforceDeclaration,
+) -> InstalledSalesforceResourceCatalog {
+  {
+    observation,
+    snapshot: @catalog.project_resource_catalog(
+      observation,
+      declaration.declaration.catalog_cid,
+    ),
+  }
+}
+
+///|
+fn InstalledSalesforceResourceCatalog::discovery_catalog(
+  self : Self,
+) -> @local.InstalledDiscoveryCatalog {
+  let (snapshot_truncated, snapshot_complete) = self.listing_flags()
+  {
+    observation_cid: self.observation_cid(),
+    snapshot_truncated,
+    snapshot_complete,
+    size: self.listing_size(),
+    entry: index => self.listing_entry(index),
+    valid_inspection: salesforce_resource_inspection_request,
+    inspect: (name, max_bytes) => {
+      match self.inspect(name, max_bytes) {
+        Ok(Ready(body)) =>
+          Some(@local.InstalledDiscoveryInspection::Ready(body))
+        Ok(CatalogRequired(reason)) => Some(CatalogRequired(reason))
+        Err(_) => None
+      }
+    },
+  }
 }
 
 ///|

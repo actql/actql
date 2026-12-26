@@ -92,7 +92,7 @@ pub fn restore_installed_salesforce_declaration(InstalledSalesforceSite, @catalo
 
 pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue]
 
-pub fn restore_selected_salesforce_source_publication(InstalledSalesforceSite, @decode_core.Cursor, String, Array[String], @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> (InstalledSalesforceDeclaration, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue
+pub fn restore_selected_salesforce_source_publication(InstalledSalesforceSite, @decode_core.Cursor, String, Array[String], @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> (InstalledSalesforceDeclaration, @client_local_host.InstalledDiscoveryCatalog, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue
 
 pub fn salesforce_catalog_effect_writes(@decode_core.Cursor) -> Bool
 

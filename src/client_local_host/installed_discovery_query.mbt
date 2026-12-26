@@ -62,7 +62,27 @@ pub(all) struct InstalledDiscoveryQueryPage {
 }
 
 ///|
+pub(all) enum InstalledDiscoveryInspection {
+  Ready(String)
+  CatalogRequired(String)
+}
+
+///|
+/// Metadata from the same adopted publication used by the Source. The
+/// Host must apply current disclosure authority before returning it.
+pub(all) struct InstalledDiscoveryCatalog {
+  observation_cid : String
+  snapshot_truncated : Bool
+  snapshot_complete : Bool
+  size : Int32
+  entry : (Int32) -> (String, String)
+  valid_inspection : (String, Int32) -> Bool
+  inspect : (String, Int32) -> InstalledDiscoveryInspection?
+}
+
+///|
 pub(all) struct InstalledDiscoveryQueryDefinition {
+  catalog : InstalledDiscoveryCatalog
   describe_bytes : Int32
   display_bytes : Int32
   prepare : (InstalledDiscoveryQueryRequest, InstalledDiscoveryQuerySubject) -> Result[

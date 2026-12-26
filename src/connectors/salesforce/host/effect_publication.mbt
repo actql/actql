@@ -239,7 +239,13 @@ fn restore_salesforce_publication_declaration(
   resources : Array[String],
   declaration_limits : @catalog.DeclarationLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
-) -> (InstalledSalesforceDeclaration, Array[Int32], @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue {
+  resource_catalog~ : Bool = false,
+) -> (
+  InstalledSalesforceDeclaration,
+  @catalog.CatalogObservation,
+  Array[Int32],
+  @catalog.DescribeLimits,
+) raise SalesforceEffectPublicationIssue {
   let fields = require_effect_publication(
     @decode.closed_object(source, published_salesforce_source_fields),
   )
@@ -375,6 +381,7 @@ fn restore_salesforce_publication_declaration(
       describe_limits,
       observation_bytes,
       declaration_limits,
+      resource_catalog~,
     )
     is Some(quote) &&
     fund(quote) else {
@@ -391,6 +398,7 @@ fn restore_salesforce_publication_declaration(
     Ok(value) =>
       (
         value,
+        observation,
         bodies.map(body => body.map(Bytes::length).unwrap_or(0)),
         describe_limits,
       )
@@ -409,17 +417,30 @@ pub fn restore_selected_salesforce_source_publication(
   resources : Array[String],
   declaration_limits : @catalog.DeclarationLimits,
   fund : (@execution.ExecutionCapacity) -> Bool,
-) -> (InstalledSalesforceDeclaration, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue {
+) -> (
+  InstalledSalesforceDeclaration,
+  @local.InstalledDiscoveryCatalog,
+  @catalog.DescribeLimits,
+) raise SalesforceEffectPublicationIssue {
   guard @decode.lookup_original_field(publication, "resource_states").bind(
       @decode.array_length,
     )
     is Some(_) else {
     raise InvalidSalesforceEffectPublication
   }
-  let (declaration, _, describe_limits) = restore_salesforce_publication_declaration(
-    site, publication, connector_id, resources, declaration_limits, fund,
+  let (declaration, observation, _, describe_limits) = restore_salesforce_publication_declaration(
+    site,
+    publication,
+    connector_id,
+    resources,
+    declaration_limits,
+    fund,
+    resource_catalog=true,
   )
-  (declaration, describe_limits)
+  let discovery = installed_salesforce_resource_catalog(
+    observation, declaration,
+  )
+  (declaration, discovery.discovery_catalog(), describe_limits)
 }
 
 ///|
@@ -467,7 +488,7 @@ fn restore_salesforce_effect_publication(
       resources.push(request.0)
     }
   }
-  let (declaration, describe_bytes, describe_limits) = restore_salesforce_publication_declaration(
+  let (declaration, _, describe_bytes, describe_limits) = restore_salesforce_publication_declaration(
     site,
     require_effect_publication(@decode.required(record, "source")),
     connector_id,

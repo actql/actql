@@ -31,7 +31,12 @@ fn admit_salesforce_source_definition(
   site : InstalledSalesforceSite,
   api_version : String,
 ) -> Result[
-  (@local.InstalledHttpSourceDefinition, @catalog.DescribeLimits, Int32),
+  (
+    @local.InstalledHttpSourceDefinition,
+    @local.InstalledDiscoveryCatalog,
+    @catalog.DescribeLimits,
+    Int32,
+  ),
   @local.InstalledHttpSourceInstallationIssue,
 ] {
   let (fields, path) = match salesforce_query_profile(adoption.profile) {
@@ -47,7 +52,7 @@ fn admit_salesforce_source_definition(
   let resources = effect_publication_texts(resources) catch {
     _ => return Err(Profile)
   }
-  let (original, describe_limits) = restore_selected_salesforce_source_publication(
+  let (original, catalog, describe_limits) = restore_selected_salesforce_source_publication(
     site,
     publication.cursor,
     connector_id,
@@ -85,7 +90,9 @@ fn admit_salesforce_source_definition(
         original, routes, selection, api_version, describe_limits, 4096,
       )
     },
-  ).map(definition => (definition, describe_limits, size.declaration_bytes))
+  ).map(definition => {
+    (definition, catalog, describe_limits, size.declaration_bytes)
+  })
 }
 
 ///|
@@ -133,8 +140,9 @@ pub fn admit_installed_salesforce_http_source(
     _ => return Err(Site)
   }
   admit_salesforce_source_definition(adoption, binding, api_version).map(original => {
-    let (definition, describe_limits, observation_bytes) = original
+    let (definition, catalog, describe_limits, observation_bytes) = original
     let discovery : @local.InstalledDiscoveryQueryDefinition = {
+      catalog,
       describe_bytes: describe_limits.max_bytes,
       display_bytes: salesforce_peek_max_display_bytes,
       prepare: (input, subject) => {
