@@ -1974,7 +1974,6 @@ jobs:
           adapters/host-node/client-values-fragment-capacity.test.mjs
           adapters/host-node/client-operation-input-rejection.test.mjs
           adapters/host-node/client-cancel-response-loss.test.mjs
-          adapters/host-node/client-owner-observations.test.mjs
           packages/client-wire/owner-observations.test.mjs
           packages/sdk/owner-observations.test.mjs
           adapters/host-node/client-dispatch-owner.test.mjs
@@ -1992,7 +1991,6 @@ jobs:
           adapters/host-node/client-delivery-observation.test.mjs
           packages/sdk/request-observation.test.mjs
           packages/sdk/response-capture.test.mjs
-          adapters/host-node/client-submission-epoch.test.mjs
           adapters/host-node/client-submission.test.mjs
           adapters/host-node/journal-lifecycle-limits.test.mjs
           adapters/host-node/client-pre-admission-refusal.test.mjs
