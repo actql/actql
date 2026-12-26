@@ -773,6 +773,25 @@ pub fn client_program_project_original_static_effect_check(
   } else {
     None
   }
+  let documents : CheckDocuments = {
+    scope: BoundInput,
+    structured_program: input_kind == "program",
+    program_pointer: None,
+    source_revision: input_revision,
+    source_bytes: input_bytes,
+    declarations_revision,
+    declarations_bytes,
+    parameters_revision,
+    parameters_bytes,
+  }
+  // An absent authored Mapping has no resolved rule to test for visibility.
+  // Report only the common input refusal, without naming the private target.
+  if result is Err(Static(MappingShapes(_)) as issue) &&
+    check_static_effect_type_issue(findings, issue) is Some(stop) {
+    return check_outcome_json(
+      findings, stop, context_ref, correlation_ref, documents,
+    )
+  }
   let headers = @checked.effect_computation_headers(candidate)
   let mut issue_visible = false
   for index in 0..<@syntax.effect_header_count(headers) {
@@ -917,15 +936,5 @@ pub fn client_program_project_original_static_effect_check(
       Report
     }
   }
-  check_outcome_json(findings, stop, context_ref, correlation_ref, {
-    scope: BoundInput,
-    structured_program: input_kind == "program",
-    program_pointer: None,
-    source_revision: input_revision,
-    source_bytes: input_bytes,
-    declarations_revision,
-    declarations_bytes,
-    parameters_revision,
-    parameters_bytes,
-  })
+  check_outcome_json(findings, stop, context_ref, correlation_ref, documents)
 }

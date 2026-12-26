@@ -388,6 +388,13 @@ test "static native Request preserves original private Source and authored Effec
         .unwrap()
     }
     assert_eq(actual, expected)
+    assert_false(actual.contains("private"))
+    assert_false(actual.contains("mapping:missing.v1"))
+    if document == effect {
+      assert_true(actual.contains("\"code\":\"query_invalid\""), msg=actual)
+    } else {
+      assert_true(actual.contains("unresolved_protected"), msg=actual)
+    }
     assert_true(
       owner.compiled_program is None && owner.submitted_intent is None,
     )
