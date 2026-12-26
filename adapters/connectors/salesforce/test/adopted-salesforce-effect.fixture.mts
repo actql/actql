@@ -598,6 +598,7 @@ function registerSalesforceQueryEffectTest(inferQuery: boolean) {
           {from: 'rows', assert_rows: {unique_by: ['id']}},
           {infer: {contract: model.configured.task.task_id, key: 'id', on_non_success: 'fail',
             input: {text: {field: 'amount'}}}, as: 'classified'},
+          {filter: "outcome = 'ok'"},
         ] : []), {derive: {
           record_id: "CASE WHEN id = 1 THEN '" + id + "' ELSE 'unexpected' END",
           next_name: nextName,
