@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/client_wire_policy" @wire_policy,
   "actql/actql/source_frontend",
   "actql/actql/query_syntax",
   "actql/actql/client_source_publication" @source_publication,

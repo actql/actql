@@ -835,15 +835,10 @@ async fn InstalledLocalRuntime::describe_original_result(
         fields.get("maxWireBytes") is Some(Number(bytes, ..)) &&
         fields.get("maxNodes") is Some(Number(nodes, ..)) &&
         fields.get("maxDepth") is Some(Number(depth, ..)) &&
-        bytes >= 1.0 &&
-        bytes <= 1048576.0 &&
-        bytes == bytes.to_int().to_double() &&
-        nodes >= 1.0 &&
-        nodes <= 10000.0 &&
-        nodes == nodes.to_int().to_double() &&
-        depth >= 1.0 &&
-        depth <= 64.0 &&
-        depth == depth.to_int().to_double() {
+        @wire_policy.request_limits().accepts_description(
+          { bytes, nodes, depth, },
+          ResultDescription,
+        ) {
         let describe = (selected : InstalledLocalSavedReadSelection) => {
           selected.binding.describe_saved_result_in_original_read(
             selected.original,

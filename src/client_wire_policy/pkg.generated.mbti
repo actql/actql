@@ -58,6 +58,12 @@ pub(all) struct DescriptionLimits {
   maxDepth : Int32
 }
 
+pub(all) enum DescriptionRequestKind {
+  ResultDescription
+  StaticPlan
+  InteractiveRun
+}
+
 pub(all) struct HostObservationProfile {
   limits : FixedArray[ObservationLimit[Int32]]
   requiredAttributes : FixedArray[String]
@@ -182,6 +188,7 @@ pub(all) struct RequestLimits {
   description : DescriptionLimits
 }
 pub fn RequestLimits::accepts(Self, ClientRequest) -> Bool
+pub fn RequestLimits::accepts_description(Self, RequestExtent, DescriptionRequestKind) -> Bool
 
 pub(all) struct ResourceLimits {
   maxQueryLength : Int32

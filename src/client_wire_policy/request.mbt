@@ -104,6 +104,13 @@ pub(all) struct RequestExtent {
 }
 
 ///|
+pub(all) enum DescriptionRequestKind {
+  ResultDescription
+  StaticPlan
+  InteractiveRun
+}
+
+///|
 pub(all) enum RunRead {
   View
   Sample(Bool, String, String, Bool)
@@ -140,14 +147,21 @@ fn bounded(value : Double, maximum : Int32, minimum~ : Int32 = 1) -> Bool {
 }
 
 ///|
-fn RequestExtent::fits(
+pub fn RequestLimits::accepts_description(
   self : Self,
-  limits : DescriptionLimits,
-  minimum~ : Int32 = 1,
+  extent : RequestExtent,
+  kind : DescriptionRequestKind,
 ) -> Bool {
-  bounded(self.bytes, limits.maxWireBytes, minimum~) &&
-  bounded(self.nodes, limits.maxNodes) &&
-  bounded(self.depth, limits.maxDepth)
+  let limits = self.description
+  let minimum = if kind is InteractiveRun { 1024 } else { 1 }
+  let maximum = if kind is ResultDescription {
+    limits.maxWireBytes
+  } else {
+    65536
+  }
+  bounded(extent.bytes, maximum, minimum~) &&
+  bounded(extent.nodes, limits.maxNodes) &&
+  bounded(extent.depth, limits.maxDepth)
 }
 
 ///|
@@ -194,7 +208,6 @@ fn distinct_request_names(
 
 ///|
 pub fn RequestLimits::accepts(self : Self, request : ClientRequest) -> Bool {
-  let interactive = { ..self.description, maxWireBytes: 65536, }
   match request {
     Submit(id, input) => request_text(id) && self.program(input)
     Intent(nonce, cid, attempt, input, parameters) =>
@@ -207,9 +220,11 @@ pub fn RequestLimits::accepts(self : Self, request : ClientRequest) -> Bool {
       (scope == "template_only" || (scope == "bound_input" && parameters)) &&
       self.program(input, check=true)
     Plan(input, parameters, extent) =>
-      parameters && extent.fits(interactive) && self.program(input)
+      parameters &&
+      self.accepts_description(extent, StaticPlan) &&
+      self.program(input)
     Interactive(target, read, extent) =>
-      extent.fits(interactive, minimum=1024) &&
+      self.accepts_description(extent, InteractiveRun) &&
       (match read {
         View => true
         Sample(next, role, by, port) =>
@@ -262,7 +277,10 @@ pub fn RequestLimits::accepts(self : Self, request : ClientRequest) -> Bool {
       format is ("json" | "jsonl" | "csv") &&
       (
         extent is None ||
-        (extent is Some(value) && value.fits(self.description))
+        (
+          extent is Some(value) &&
+          self.accepts_description(value, ResultDescription)
+        )
       )
   }
 }

@@ -1,19 +1,13 @@
 ///|
-fn client_inspect_within(
-  value : Double,
-  minimum : Double,
-  maximum : Double,
-) -> Bool {
-  value >= minimum && value <= maximum && value == value.to_int().to_double()
-}
-
-///|
 pub fn client_inspect_limits_valid(
   bytes : Double,
   nodes : Double,
   depth : Double,
 ) -> Bool {
-  bytes >= 1024.0 && client_static_plan_limits_valid(bytes, nodes, depth)
+  @wire_policy.request_limits().accepts_description(
+    { bytes, nodes, depth, },
+    InteractiveRun,
+  )
 }
 
 ///|
@@ -22,9 +16,10 @@ pub fn client_static_plan_limits_valid(
   nodes : Double,
   depth : Double,
 ) -> Bool {
-  client_inspect_within(bytes, 1.0, 65536.0) &&
-  client_inspect_within(nodes, 1.0, 10000.0) &&
-  client_inspect_within(depth, 1.0, 64.0)
+  @wire_policy.request_limits().accepts_description(
+    { bytes, nodes, depth, },
+    StaticPlan,
+  )
 }
 
 ///|
