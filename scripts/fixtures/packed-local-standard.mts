@@ -153,6 +153,16 @@ if (mode === 'initial') {
   for (const selection of [['small'], ['small', 'other']] as const) {
     const directory = resolve(consumerRoot, 'csv-project-' + selection.length);
     const originalIssueProject = selection.length === 1;
+    const files = selection.map(resource => ({
+      path: resource + '.csv', bytes: Buffer.from(data[resource]), media_type: 'text/csv',
+    }));
+    if (!originalIssueProject) {
+      files.push(
+        {path: 'txt', bytes: Buffer.from([0, 0xff, 1]), media_type: 'application/octet-stream'},
+        {path: 'constructor', bytes: Buffer.from([1, 0xff, 0]), media_type: 'application/octet-stream'},
+        {path: 'README.md', bytes: Buffer.from('original bytes\n'), media_type: 'text/markdown'},
+      );
+    }
     await mkdir(resolve(directory, 'data'), {recursive: true});
     await writeFile(resolve(directory, 'actql.config.json'), JSON.stringify({
       version: 'actql-config/0.1', connectors: './connectors.json',
@@ -166,12 +176,13 @@ if (mode === 'initial') {
     }
     await writeFile(resolve(directory, 'connectors.json'), JSON.stringify({
       version: 'actql-connectors/0.1', connections: {local: {connector: 'local', root: './data',
+        ...(originalIssueProject ? {} : {version: 'content'}),
         tables: Object.fromEntries(selection.map(resource => [resource, {
           path: resource + '.csv', key: ['id'], columns: {id: 'int64', name: 'string'},
         }]))}},
     }) + '\n', {flag: 'wx'});
-    for (const resource of selection) {
-      await writeFile(resolve(directory, 'data', resource + '.csv'), data[resource], {flag: 'wx'});
+    for (const {path, bytes} of files) {
+      await writeFile(resolve(directory, 'data', path), bytes, {flag: 'wx'});
     }
     await assert.rejects(stat(resolve(directory, '.actql')), {code: 'ENOENT'});
     process.chdir(directory);
@@ -190,8 +201,12 @@ if (mode === 'initial') {
             {name: 'name', contract: {type: 'string', nullable: false}},
           ]);
         }
-        const listing = await project.aql('FROM LIST_FILES(local) |> SELECT path |> ORDER BY path');
-        assert.deepEqual(await listing.all(), [...selection].sort().map(resource => ({path: resource + '.csv'})));
+        const columns = originalIssueProject ? 'path' : 'path, media_type, size_bytes, version';
+        const listing = await project.aql('FROM LIST_FILES(local) |> SELECT ' + columns + ' |> ORDER BY path');
+        const expectedListing = files.map(({path, bytes, media_type}) => originalIssueProject ? {path} : {
+          path, media_type, size_bytes: bytes.length, version: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+        });
+        assert.deepEqual(await listing.all(), expectedListing.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
         if (originalIssueProject) {
           const csv = resolve('data', 'small.csv');
           const writeGeneration = async (contents: string) => {
@@ -230,8 +245,8 @@ if (mode === 'initial') {
           }
         }
       } finally { await project.close(); }
-      for (const resource of selection) {
-        assert.equal(await readFile(resolve('data', resource + '.csv'), 'utf8'), data[resource]);
+      for (const {path, bytes} of files) {
+        assert.deepEqual(await readFile(resolve('data', path)), bytes);
       }
     } finally { process.chdir(consumerRoot); }
   }
