@@ -14,7 +14,7 @@ priv enum LocalCsvWholeResponsePhase {
 }
 
 ///|
-/// One page for the existing cleanup-bound Whole read. The installed Project
+/// One file response for the existing cleanup-bound Whole read. The installed Project
 /// owner supplies its exact selected table and declaration before opening the
 /// original Root. This record grants no path, Source or file-read authority.
 pub struct LocalCsvWholeResponse {
@@ -256,32 +256,50 @@ pub fn accept_local_csv_whole_response(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  // This response reserved exactly one page; its settled raw bytes become
-  // the charge for the typed page without another debit or provider attempt.
+  // Only the first logical page consumes the file's physical receipt.
+  // Subsequent pages admit derived rows with zero additional transfer.
   guard row_run_response_charge_current(response.borrow, charge) &&
     row_input_read_current(run, read) else {
     return Err(Row(InvalidState))
   }
   charge.received_bytes = observed
   let table = response.table
-  let page = match
-    encode_local_csv_page(
-      body,
-      table.column_names,
-      table.integer_columns,
-      table.keys,
-      response.max_bytes,
-      response.max_bytes,
-      response.max_rows,
-      response.max_page_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      abort_row_run(run)
-      return Err(Csv(issue))
-    }
+  let per_row_nodes = table.column_names.length().to_int64() + 1L
+  let rows_per_page = Int32::min(
+    read.page_limits.max_rows,
+    ((read.page_limits.max_nodes.to_int64() - 1L) / per_row_nodes).to_int(),
+  )
+  let first = Ref(Some(charge))
+  let delivered = visit_local_csv_pages(
+    body,
+    table.column_names,
+    table.integer_columns,
+    table.keys,
+    response.max_bytes,
+    response.max_bytes,
+    response.max_rows,
+    response.max_page_bytes,
+    rows_per_page,
+    wire => {
+      let ticket = match first.val {
+        Some(original) => {
+          first.val = None
+          original
+        }
+        None =>
+          match charge_row_run_page(run, b"") {
+            Ok(ticket) => ticket
+            Err(issue) => return Err(Row(issue))
+          }
+      }
+      accept_charged_row_run_page(run, ticket, @utf8.encode(wire))
+      .map(_ => ())
+      .map_err(issue => Row(issue))
+    },
+    issue => Csv(issue),
+  )
+  if delivered is Err(_) {
+    abort_row_run(run)
   }
-  accept_charged_row_run_page(run, charge, @utf8.encode(page)).map_err(issue => {
-    Row(issue)
-  })
+  delivered
 }

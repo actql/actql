@@ -309,7 +309,7 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     scenario in [
       "initial-one-short", "initial-exact", "transfer-one-short", "valid", "malformed",
       "failed-zero", "failed-prefix", "failed-unknown", "abandoned-before-offer",
-      "abandoned-known", "abandoned-unknown", "valid-short",
+      "abandoned-known", "abandoned-unknown", "valid-short", "valid-paged", "duplicate-paged",
     ] {
     let initial_only = scenario == "initial-one-short" ||
       scenario == "initial-exact"
@@ -351,6 +351,11 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       continue
     }
     let run = started.unwrap()
+    let page = if scenario.has_suffix("-paged") {
+      { ..page, max_rows: 1, }
+    } else {
+      page
+    }
     @row_host.begin_row_run_with_page_limits(run, page, 3).unwrap()
     let borrow = @row_host.borrow_row_input_run_responses(run, selected).unwrap()
     let stop_count = Ref(0)
@@ -465,12 +470,17 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
       assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
       continue
     }
-    if scenario == "malformed" {
-      let malformed = b"id,name\n1,A\n02,B\n3,C"
-      assert_eq(malformed.length(), raw.length())
+    if scenario == "malformed" || scenario == "duplicate-paged" {
+      let (invalid, expected) = if scenario == "duplicate-paged" {
+        (b"id,name\n1,A\n2,B\n1,C\n", @row_host.DuplicateLocalCsvKey)
+      } else {
+        (b"id,name\n1,A\n02,B\n3,C", @row_host.InvalidLocalCsvInt64)
+      }
+      assert_eq(invalid.length(), raw.length())
       assert_true(
-        @row_host.accept_local_csv_whole_response(receiver, malformed)
-        is Err(Csv(InvalidLocalCsvInt64)),
+        @row_host.accept_local_csv_whole_response(receiver, invalid)
+        is Err(Csv(issue)) &&
+        issue == expected,
       )
       assert_true(
         @row_host.accept_local_csv_whole_response(receiver, raw)

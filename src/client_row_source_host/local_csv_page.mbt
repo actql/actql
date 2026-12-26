@@ -149,21 +149,58 @@ pub fn encode_local_csv_page(
   max_rows : Int32,
   max_page_bytes : Int32,
 ) -> Result[String, LocalCsvPageIssue] {
+  let page = Ref("")
+  visit_local_csv_pages(
+    bytes,
+    column_names,
+    integer_columns,
+    keys,
+    max_bytes,
+    max_field_bytes,
+    max_rows,
+    max_page_bytes,
+    max_rows,
+    wire => {
+      page.val = wire
+      Ok(())
+    },
+    issue => issue,
+    single_page=true,
+  ).map(_ => page.val)
+}
+
+///|
+// Split only at validated record boundaries. Header, row count and key
+// uniqueness belong to the file and survive every logical page.
+fn[E] visit_local_csv_pages(
+  bytes : Bytes,
+  column_names : Array[String],
+  integer_columns : Array[Bool],
+  keys : Array[String],
+  max_bytes : Int32,
+  max_field_bytes : Int32,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  rows_per_page : Int32,
+  deliver : (String) -> Result[Unit, E],
+  refuse : (LocalCsvPageIssue) -> E,
+  single_page~ : Bool = false,
+) -> Result[Int32, E] {
   if max_bytes <= 0 || max_field_bytes <= 0 || max_rows <= 0 {
-    return Err(InvalidLocalCsvLimits)
+    return Err(refuse(InvalidLocalCsvLimits))
   }
   if bytes.length() > max_bytes {
-    return Err(LocalCsvBytesLimit)
+    return Err(refuse(LocalCsvBytesLimit))
   }
   let width = column_names.length()
   if width == 0 || width != integer_columns.length() {
-    return Err(InvalidLocalCsvColumns)
+    return Err(refuse(InvalidLocalCsvColumns))
   }
   let declared : Map[String, Bool] = Map([])
   for index in 0..<width {
     let name = column_names[index]
     if name.is_empty() || name.contains("\u0000") || declared.contains(name) {
-      return Err(InvalidLocalCsvColumns)
+      return Err(refuse(InvalidLocalCsvColumns))
     }
     declared[name] = integer_columns[index]
   }
@@ -176,12 +213,12 @@ pub fn encode_local_csv_page(
     0
   }
   if offset == bytes.length() {
-    return Err(InvalidLocalCsvHeader)
+    return Err(refuse(InvalidLocalCsvHeader))
   }
   let cursor = { bytes, offset, width, max_field_bytes, }
   let header = match read_local_csv_record(cursor) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(refuse(issue))
   }
   let header_positions : Map[String, Int32] = Map([])
   let exact_integers : Array[Bool] = []
@@ -189,7 +226,7 @@ pub fn encode_local_csv_page(
     let name = header[index]
     guard declared.get(name) is Some(integer) &&
       !header_positions.contains(name) else {
-      return Err(InvalidLocalCsvHeader)
+      return Err(refuse(InvalidLocalCsvHeader))
     }
     header_positions[name] = index
     exact_integers.push(integer)
@@ -198,29 +235,30 @@ pub fn encode_local_csv_page(
   for key in keys {
     guard header_positions.get(key) is Some(index) &&
       !key_fields.contains(index) else {
-      return Err(InvalidLocalCsvKey)
+      return Err(refuse(InvalidLocalCsvKey))
     }
     key_fields.push(index)
   }
   let observed_keys : Map[String, Unit] = Map([])
-  let page = StringBuilder()
+  let mut page = StringBuilder()
   page.write_char('[')
   let mut count = 0
+  let mut page_rows = 0
   let mut used_bytes = 2
   while cursor.offset < bytes.length() {
     let record = match read_local_csv_record(cursor) {
       Ok(value) => value
-      Err(issue) => return Err(issue)
+      Err(issue) => return Err(refuse(issue))
     }
     if count == max_rows {
-      return Err(LocalCsvRowsLimit)
+      return Err(refuse(LocalCsvRowsLimit))
     }
     let row : Map[String, Json] = Map([])
     for index in 0..<width {
       let text = record[index]
       if exact_integers[index] &&
         (text.length() > 20 || @scalar.read_decimal_int64(text) is Err(_)) {
-        return Err(InvalidLocalCsvInt64)
+        return Err(refuse(InvalidLocalCsvInt64))
       }
       row[header[index]] = Json::string(text)
     }
@@ -229,31 +267,43 @@ pub fn encode_local_csv_page(
         key_fields.map(index => Json::string(record[index])),
       ).stringify()
       if observed_keys.contains(identity) {
-        return Err(DuplicateLocalCsvKey)
+        return Err(refuse(DuplicateLocalCsvKey))
       }
       observed_keys[identity] = ()
     }
     let row_wire = Json::object(row).stringify()
-    let separator_bytes = if count == 0 { 0 } else { 1 }
-    guard max_page_bytes >= used_bytes &&
-      max_page_bytes - used_bytes >= separator_bytes &&
-      @scalar.admit_utf8_length(
-        row_wire,
-        max_page_bytes - used_bytes - separator_bytes,
-      )
-      is Ok(row_bytes) else {
-      return Err(LocalFilesPageBytesLimit)
+    guard rows_per_page > 0 &&
+      max_page_bytes >= 2 &&
+      @scalar.admit_utf8_length(row_wire, max_page_bytes - 2) is Ok(row_bytes) else {
+      return Err(refuse(LocalFilesPageBytesLimit))
     }
-    if separator_bytes == 1 {
+    if page_rows > 0 &&
+      (page_rows == rows_per_page || row_bytes >= max_page_bytes - used_bytes) {
+      if single_page {
+        return Err(refuse(LocalFilesPageBytesLimit))
+      }
+      page.write_char(']')
+      match deliver(page.to_string()) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+      page = StringBuilder()
+      page.write_char('[')
+      page_rows = 0
+      used_bytes = 2
+    }
+    if page_rows > 0 {
       page.write_char(',')
+      used_bytes += 1
     }
     page.write_string(row_wire)
-    used_bytes += row_bytes + separator_bytes
+    used_bytes += row_bytes
+    page_rows += 1
     count += 1
   }
   if used_bytes > max_page_bytes {
-    return Err(LocalFilesPageBytesLimit)
+    return Err(refuse(LocalFilesPageBytesLimit))
   }
   page.write_char(']')
-  Ok(page.to_string())
+  deliver(page.to_string()).map(_ => count)
 }
