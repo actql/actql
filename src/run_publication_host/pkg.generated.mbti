@@ -119,6 +119,8 @@ pub const CLIENT_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
 
 pub const CONFIGURED_HTTPS_JOURNAL_STORAGE_BYTES : Int64 = 67108864
 
+pub const STANDARD_MODEL_REQUEST_BYTES : Int64 = 65536
+
 pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?
 
 pub fn admit_client_check_environment_from_wire(@check_environment.WireEnvironment, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile? : @numeric_reduction.Profile?, graph? : Bool) -> @program_check.CheckEnvironment?
@@ -1758,6 +1760,8 @@ pub fn client_local_product_sdk_bootstrap_with_account(String, String, Bytes, (@
 pub fn client_local_product_sdk_bootstrap_with_installed_account(String, String, @execution_authorization.AdmittedAccountConfiguration, Bytes, String, String, ClientLocalProductBootstrapProfile) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_sdk_bootstrap_with_standard_account(String, String, @execution_authorization.AdmittedAccountConfiguration, Bytes, String, String) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
+
+pub fn client_local_product_sdk_environment_matches(String, String) -> Bool
 
 pub fn client_local_product_sdk_file_bootstrap_originals(String, String, Array[ClientProjectLocalFileCatalog], (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 

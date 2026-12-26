@@ -232,16 +232,9 @@ pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
       let selected_environment = @utf8.decode(environment.body) catch {
         _ => return Err(CustodyLost)
       }
-      guard (
-          selected_environment == assets.environment ||
-          (
-            @host.client_local_product_default_environment(
-              assets.environment,
-              ordinary=true,
-            )
-            is Ok((selected, _)) &&
-            selected_environment == selected
-          )
+      guard @host.client_local_product_sdk_environment_matches(
+          assets.environment,
+          selected_environment,
         ) &&
         result_policy.body == @utf8.encode(assets.result_policy) &&
         @local.admit_client_local_shared_compute_original(

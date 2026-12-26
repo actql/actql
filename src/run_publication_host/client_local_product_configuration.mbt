@@ -241,13 +241,18 @@ fn product_cid(wire : String) -> String {
 }
 
 ///|
+/// Shared by the first Local adoption and the Infer execution ceiling.
+/// A smaller adopted ceiling still limits every individual request.
+pub const STANDARD_MODEL_REQUEST_BYTES : Int64 = 65536L
+
+///|
 /// Select the default checking policy before first Local adoption. Installed
 /// policy originals are restored as issued. Ordinary materialization is
 /// bounded by the execution and publication capacities.
 pub fn client_local_product_default_environment(
   wire : String,
   ordinary~ : Bool,
-  model_request_bytes~ : Int64? = None,
+  model_request_bytes~ : Int64? = Some(STANDARD_MODEL_REQUEST_BYTES),
 ) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
   let value = @json.parse(wire) catch { _ => return Err(UnsupportedAsset) }
   guard value is Object(body) &&
@@ -272,6 +277,30 @@ pub fn client_local_product_default_environment(
     body["evidence_bundle_cid"] = Json::string(cid)
     product_wire(value).map(environment => (environment, cid))
   })
+}
+
+///|
+/// Match the exact installed bytes. Ordinary adoption can retain the packaged
+/// Model ceiling or select the standard one. Neither match rewrites the policy.
+pub fn client_local_product_sdk_environment_matches(
+  packaged : String,
+  adopted : String,
+) -> Bool {
+  if adopted == packaged {
+    return true
+  }
+  for ceiling in [Some(STANDARD_MODEL_REQUEST_BYTES), None] {
+    if client_local_product_default_environment(
+        packaged,
+        ordinary=true,
+        model_request_bytes=ceiling,
+      )
+      is Ok((selected, _)) &&
+      adopted == selected {
+      return true
+    }
+  }
+  false
 }
 
 ///|

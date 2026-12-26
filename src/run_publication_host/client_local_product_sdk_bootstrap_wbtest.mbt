@@ -70,6 +70,37 @@ test "explicit SDK bootstrap adds bounded read originals with the exact installe
     original_capacity.get("max_artifact_rows"),
     Some(Json::number(1000)),
   )
+  assert_eq(
+    original_capacity.get("max_model_request_bytes_per_item"),
+    Some(Json::number(1000)),
+  )
+  assert_eq(
+    selected_capacity.get("max_model_request_bytes_per_item"),
+    Some(Json::number(65536)),
+  )
+  let (bounded, _) = client_local_product_default_environment(
+    old.environment,
+    ordinary=true,
+    model_request_bytes=None,
+  ).unwrap()
+  assert_true(
+    client_local_product_sdk_environment_matches(old.environment, bounded),
+  )
+  assert_true(
+    client_local_product_sdk_environment_matches(
+      old.environment,
+      fresh.original.environment,
+    ),
+  )
+  let (foreign, _) = client_local_product_default_environment(
+    old.environment,
+    ordinary=true,
+    model_request_bytes=Some(65537L),
+  ).unwrap()
+  assert_false(
+    client_local_product_sdk_environment_matches(old.environment, foreign),
+  )
+  original_capacity["max_model_request_bytes_per_item"] = Json::number(65536)
   ignore(original_capacity.remove("max_artifact_rows"))
   assert_eq(selected_capacity.get("max_artifact_rows"), None)
   ignore(original_fields.remove("evidence_bundle_cid"))

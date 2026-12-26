@@ -102,7 +102,8 @@ test "Content input wire retains the explicit per-request byte ceiling" {
   assert_true(refused)
   @admitted.cancel_wire_emit(cursor)
   assert_true(live.val)
-  let installed = @encode.measuring_writer(65536, 65536, 65536)
+  let bytes = @publication_host.STANDARD_MODEL_REQUEST_BYTES.to_int()
+  let installed = @encode.measuring_writer(bytes, bytes, bytes)
   let cursor = @admitted.start_wire_emit(value, installed)
   let mut complete = false
   for _ in 0..<1024 {

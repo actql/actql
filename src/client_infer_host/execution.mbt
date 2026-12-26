@@ -1946,7 +1946,7 @@ pub fn sealing_observation(active : Execution) -> Bool {
 }
 
 ///|
-let standard_model_request_bytes : Int64 = 65536L
+let standard_model_request_bytes : Int64 = @publication_host.STANDARD_MODEL_REQUEST_BYTES
 
 ///|
 let standard_model_response_bytes : Int64 = 65536L
