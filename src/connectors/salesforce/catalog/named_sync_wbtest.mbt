@@ -96,3 +96,58 @@ test "a named describe-only observation is incomplete and records no listing" {
   assert_eq(catalog_http_failure(404, b"[]", 100), NotFound)
   assert_eq(catalog_http_failure(403, b"[]", 100), PermissionDenied)
 }
+
+///|
+test "a write refresh selects each positive Describe from the same named publication" {
+  let names = ["First__c", "Second__c", "Unavailable__c"]
+  let sync = begin_named_catalog_sync(names).unwrap()
+  let limits = named_describe_limits()
+  let body = name => {
+    @utf8.encode(
+      "{\"name\":\"" +
+      name +
+      "\",\"queryable\":true,\"createable\":true,\"updateable\":true,\"fields\":[{\"name\":\"Id\",\"type\":\"id\",\"nillable\":false}]}",
+    )
+  }
+  let left = body(names[0])
+  let right = body(names[1])
+  catalog_sync_describe(sync, names[0], left, limits).unwrap()
+  catalog_sync_describe(sync, names[1], right, limits).unwrap()
+  catalog_sync_unavailable(sync, names[2], NotFound).unwrap()
+  finish_catalog_sync(sync).unwrap()
+  let binding = observation_test_binding()
+  let original = prepare_catalog_observation(
+    sync,
+    binding,
+    "",
+    [Some("sha256:" + "1".repeat(64)), Some("sha256:" + "2".repeat(64)), None],
+    [
+      Some(catalog_response_sha256(left)),
+      Some(catalog_response_sha256(right)),
+      None,
+    ],
+    8192,
+  ).unwrap()
+  let refresh = (resource, response) => {
+    refresh_named_catalog_http_observation(
+      original,
+      resource,
+      200,
+      response,
+      "sha256:" + "3".repeat(64),
+      limits,
+      8192,
+    )
+  }
+  for i in 0..<2 {
+    let current = refresh(names[i], body(names[i])).unwrap()
+    assert_eq(current.names, [names[i]])
+    assert_true(current.binding == original.binding)
+    assert_true(refresh(names[i], body(names[1 - i])) is Err(_))
+  }
+  assert_true(refresh(names[2], body(names[2])) is Err(InvalidNamedResource))
+  assert_true(
+    refresh("Other__c", body("Other__c")) is Err(InvalidNamedResource),
+  )
+  assert_eq(original.names, names)
+}

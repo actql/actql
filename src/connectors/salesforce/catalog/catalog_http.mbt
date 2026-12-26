@@ -134,9 +134,16 @@ pub fn refresh_named_catalog_http_observation(
   describe : DescribeLimits,
   max_observation_bytes : Int32,
 ) -> Result[CatalogObservation, NamedCatalogHttpObservationIssue] {
-  guard original.names is [name] && name == resource else {
-    return Err(InvalidNamedResource)
+  // A publication can contain several mappings. Borrow only the named
+  // resource's positive Describe, leaving the other originals untouched.
+  let described = for index, name in original.names {
+    if name == resource {
+      break original.outcomes.get(index) is Some(Described(_))
+    }
+  } nobreak {
+    false
   }
+  guard described else { return Err(InvalidNamedResource) }
   project_named_catalog_http_observation(
     original.binding,
     resource,
