@@ -1,3 +1,4 @@
+// Generated from HTTP Effect declarations.
 supported_targets = "+js+wasm+native"
 
 import {
@@ -7,9 +8,9 @@ import {
   "actql/actql/decode_core" @decode,
   "actql/actql/connector_sdk/installed_effect",
   "actql/actql/connector_io" @http,
-  "actql/actql/connectors/github/catalog" @github,
-  "actql/actql/connectors/gcs/catalog" @gcs,
-  "actql/actql/connectors/hubspot/catalog" @hubspot,
-  "actql/actql/connectors/salesforce/host" @salesforce,
+  "actql/actql/connectors/gcs/catalog" @gcs_catalog,
+  "actql/actql/connectors/github/catalog" @github_catalog,
+  "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
+  "actql/actql/connectors/salesforce/host" @salesforce_host,
   "actql/actql/connectors/salesforce/catalog",
 }

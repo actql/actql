@@ -13,6 +13,7 @@ import {readHostBundles, generateInstallations, generateInstallationTypes, modul
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {checkDeclaredList, checkDeclaredReadRequests} from './connector-declared-list.mjs';
 import {installedSourceProfiles} from './connector-host-bundle-contract.mjs';
+import {renderHttpEffectRegistry} from './connector-http-effect-operations.mjs';
 export {checkHostBundle, readHostBundles, generateInstallations, generateInstallationTypes} from './connector-host-bundles.mjs';
 
 import type {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
@@ -152,6 +153,10 @@ const registryDirectory = profilesOutput !== undefined && adapter === 'connector
   ? join(sourceRoot, assembly, 'http_sources') : undefined;
 const registryOutputs = registryDirectory === undefined ? []
   : [join(registryDirectory, 'registry.generated.mbt'), join(registryDirectory, 'moon.pkg')];
+const effectRegistryDirectory = profilesOutput !== undefined && adapter === 'connectors-builtin' && options.names === undefined
+  ? join(sourceRoot, assembly, 'http_effects') : undefined;
+const effectRegistryOutputs = effectRegistryDirectory === undefined ? []
+  : [join(effectRegistryDirectory, 'registry.generated.mbt'), join(effectRegistryDirectory, 'moon.pkg')];
 const declaredLists = withInstallations ? (selection ?? []).flatMap(({name: connector, moonHttpSource, host, path}) =>
   (moonHttpSource?.listAssets ?? []).map(({input, name, output}) => {
     const relativeAsset = `src/connectors/${connector}/${input}`;
@@ -205,7 +210,7 @@ const declaredReads = buildInputs === undefined ? installations.flatMap(entry =>
   return [{input: join(root, input), portable,
     output: join(sourceRoot, requestPackage, 'read_requests.generated.mbt')}];
 }) : [];
-const outputs = [output, ...registryOutputs, ...portableSources.map(entry => entry.output),
+const outputs = [output, ...registryOutputs, ...effectRegistryOutputs, ...portableSources.map(entry => entry.output),
   ...declaredLists.map(list => list.output),
   ...declaredReads.map(entry => entry.output),
   ...portableData.map(entry => entry.output),
@@ -702,6 +707,12 @@ const httpSourceOutputs = httpSource === undefined ? [] : [
   [registryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
     {input: httpSource.manifest, encoding: 'utf8'})],
 ];
+const httpEffects = effectRegistryDirectory === undefined ? undefined : renderHttpEffectRegistry(selection!);
+const httpEffectOutputs = httpEffects === undefined ? [] : [
+  [effectRegistryOutputs[0]!, execFileSync(formatter, ['-'], {input: httpEffects.registry, encoding: 'utf8'})],
+  [effectRegistryOutputs[1]!, execFileSync(formatter, ['-', '-file-type', 'pkg'],
+    {input: httpEffects.manifest, encoding: 'utf8'})],
+];
 const portableSourceOutputs = portableSources.map(({name, output}) => {
   const declared = installations.find(entry => entry.name === name);
   const profile = declared?.commonSourceProfile ?? declared?.source?.profileVersion;
@@ -736,7 +747,7 @@ const portableSourceOutputs = portableSources.map(({name, output}) => {
 if (!options.reuseComputeAssembly) {
   checkComputeAssembly(root, write, {selection, directory:assembly, buildInputs});
 }
-for (const [path, text] of [[output, source], ...httpSourceOutputs, ...portableSourceOutputs, ...portableData.map(({output, text}) => [output, text]),
+for (const [path, text] of [[output, source], ...httpSourceOutputs, ...httpEffectOutputs, ...portableSourceOutputs, ...portableData.map(({output, text}) => [output, text]),
   ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
   ...(installationSource === undefined ? [] : [[installationOutput, installationSource],
     [installationTypesOutput, installationTypes!]]),

@@ -24,6 +24,18 @@
     }
   },
   "effect": {
+    "operations": {
+      "object.delete": {
+        "mappingKind": "delete",
+        "resource": "objects",
+        "mode": "SavedMutation",
+        "package": "catalog",
+        "bindings": {
+          "profile_fields": "gcs_saved_effect_profile_fields",
+          "admit": "admit_installed_gcs_saved_effect"
+        }
+      }
+    },
     "node": {
       "profileVersion": "actql-installed-gcs-effect/0.1",
       "module": "adapters/connectors/gcs/host/installed-gcs-effect.mjs",

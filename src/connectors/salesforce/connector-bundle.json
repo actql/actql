@@ -36,6 +36,28 @@
     }
   },
   "effect": {
+    "operations": {
+      "record.create": {
+        "mappingKind": "create",
+        "mode": "PublishedMutation",
+        "package": "host",
+        "catalogPackage": "catalog",
+        "bindings": {
+          "admits_writes": "salesforce_catalog_effect_writes",
+          "admit_target": "admit_installed_salesforce_effect_target",
+          "catalog_connection": "installed_effect_catalog_connection",
+          "project_catalog": "project_installed_effect_catalog"
+        }
+      },
+      "record.update": {
+        "mappingKind": "update",
+        "implementation": "record.create"
+      },
+      "record.upsert": {
+        "mappingKind": "upsert",
+        "implementation": "record.create"
+      }
+    },
     "node": {
       "profileVersion": "actql-installed-salesforce-effect/0.1",
       "module": "adapters/connectors/salesforce/host/installed-salesforce-effect-installation.mjs",

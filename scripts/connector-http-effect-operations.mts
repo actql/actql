@@ -1,0 +1,145 @@
+import {lstatSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {parseDocument} from 'yaml';
+import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
+
+const handlerFields = {
+  Create: ['site_version', 'originals', 'target', 'admit', 'declaration'],
+  SavedMutation: ['profile_fields', 'admit'],
+  PublishedMutation: ['admits_writes', 'admit_target', 'catalog_connection', 'project_catalog'],
+  LinkedMutation: ['select_source', 'site_reference', 'check_publication', 'mapping', 'mapping_path',
+    'recovery_kind', 'recovery_rows', 'bind_row', 'transports'],
+} as const;
+
+type EffectHandler = {
+  mode: keyof typeof handlerFields;
+  package: string;
+  bindings: Record<string, string>;
+  siteFields?: string[];
+  catalogPackage?: string;
+};
+export type HttpEffectOperation = {
+  name: string;
+  mappingKind: string;
+  resource?: string;
+  implementation: string;
+  handler?: EffectHandler;
+};
+
+const identifier = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z][a-z0-9_]*$/.test(value);
+const operationName = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(value);
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const only = (value: Record<string, unknown>, keys: readonly string[]) =>
+  Object.keys(value).every(key => keys.includes(key));
+
+export function readHttpEffectOperations(value: unknown, wire: string, path: string, connector: string): HttpEffectOperation[] {
+  const invalid = () => new Error(`Invalid shared HTTP Effect operations: ${path}`);
+  // JSON.parse accepts repeated object keys. Check the original before
+  // treating operation names and bindings as a closed inventory.
+  if (parseDocument(wire, {uniqueKeys: true}).errors.length > 0 ||
+      !identifier(connector) || !record(value) || Object.keys(value).length === 0) throw invalid();
+
+  const operations: HttpEffectOperation[] = [];
+  for (const name of Object.keys(value).sort()) {
+    const operation = value[name];
+    if (!operationName(name) || !record(operation) ||
+        !['create', 'update', 'delete', 'upsert'].includes(operation.mappingKind as string) ||
+        (operation.resource !== undefined && !identifier(operation.resource))) throw invalid();
+    const mappingKind = operation.mappingKind as string;
+    const resource = operation.resource as string | undefined;
+    if (operations.some(existing => existing.mappingKind === mappingKind &&
+        (existing.resource === undefined || resource === undefined || existing.resource === resource))) throw invalid();
+    const {mappingKind: _, resource: __, ...handler} = operation;
+    if (Object.hasOwn(handler, 'implementation')) {
+      if (!only(handler, ['implementation']) || !operationName(handler.implementation)) throw invalid();
+      operations.push({name, mappingKind, resource, implementation: handler.implementation});
+      continue;
+    }
+    if (!only(handler, ['mode', 'package', 'bindings', 'siteFields', 'catalogPackage']) ||
+        typeof handler.mode !== 'string' || !Object.hasOwn(handlerFields, handler.mode) ||
+        !identifier(handler.package) || !record(handler.bindings)) throw invalid();
+    const mode = handler.mode as keyof typeof handlerFields;
+    const fields = handlerFields[mode];
+    const {bindings, catalogPackage, siteFields} = handler;
+    if (!only(bindings, fields) || !fields.every(field => identifier(bindings[field])) ||
+        !lstatSync(join(dirname(path), handler.package, 'moon.pkg'), {throwIfNoEntry: false})?.isFile()) throw invalid();
+    if (mode === 'PublishedMutation' ? !identifier(catalogPackage) ||
+        !lstatSync(join(dirname(path), catalogPackage, 'moon.pkg'), {throwIfNoEntry: false})?.isFile() :
+        catalogPackage !== undefined) throw invalid();
+    if (mode === 'Create' ? mappingKind !== 'create' || !Array.isArray(siteFields) ||
+        siteFields.length === 0 || !siteFields.every(field =>
+          typeof field === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) ||
+        new Set(siteFields).size !== siteFields.length : siteFields !== undefined) throw invalid();
+    operations.push({name, mappingKind, resource, implementation: name,
+      handler: {mode, package: handler.package, bindings: bindings as Record<string, string>,
+        siteFields: siteFields as string[] | undefined, catalogPackage: catalogPackage as string | undefined}});
+  }
+  for (const operation of operations) {
+    const implementation = operations.find(candidate => candidate.name === operation.implementation)?.handler;
+    if (implementation === undefined || (implementation.mode === 'Create' && operation.mappingKind !== 'create')) {
+      throw invalid();
+    }
+  }
+  return operations;
+}
+
+export function renderHttpEffectRegistry(selection: readonly ConnectorManifestEntry[]) {
+  const imports = new Set([
+    '  "actql/actql/client_local_host" @local,',
+    '  "actql/actql/client_row_source_host" @rows,',
+    '  "actql/actql/connectors_builtin/http_sources",',
+    '  "actql/actql/decode_core" @decode,',
+    '  "actql/actql/connector_sdk/installed_effect",',
+    '  "actql/actql/connector_io" @http,',
+  ]);
+  const catalogPackages = new Set<string>();
+  const declarations: string[] = [];
+  const entries: string[] = [];
+  const literal = JSON.stringify;
+  for (const {name, httpEffectOperations: operations} of selection) {
+    if (operations === undefined) continue;
+    const symbol = (operation: string) => name + '_effect_' +
+      operations.findIndex(candidate => candidate.name === operation);
+    for (const {name: operation, handler} of operations) {
+      if (handler === undefined) continue;
+      const alias = name + '_' + handler.package;
+      imports.add(`  "actql/actql/connectors/${name}/${handler.package}" @${alias},`);
+      if (handler.catalogPackage !== undefined) {
+        catalogPackages.add(`  "actql/actql/connectors/${name}/${handler.catalogPackage}" @catalog,`);
+      }
+      declarations.push('///|',
+        `let ${symbol(operation)} : InstalledHttpEffectRegistration = ${handler.mode}({`);
+      if (handler.siteFields !== undefined) {
+        declarations.push(`  site_fields: ${literal(handler.siteFields)},`,
+          `  connection: HttpsAuthorityAndSiteFields(${literal(handler.siteFields)}),`);
+      }
+      if (handler.mode === 'SavedMutation' || handler.mode === 'PublishedMutation') {
+        declarations.push(`  source_profile: @http_sources.installed_http_source_profile_version(${literal(name)}),`);
+      }
+      for (const field of handlerFields[handler.mode]) {
+        declarations.push(`  ${field}: @${alias}.${handler.bindings[field]},`);
+      }
+      declarations.push('})', '');
+    }
+    entries.push(`  (${literal(name)}, [`);
+    for (const operation of operations) {
+      entries.push('    {', `      name: ${literal(operation.name)},`,
+        `      mapping_kind: ${literal(operation.mappingKind)},`,
+        `      resource: ${operation.resource === undefined ? 'None' : `Some(${literal(operation.resource)})`},`,
+        `      implementation: ${literal(operation.implementation)},`,
+        `      handler: ${symbol(operation.implementation)},`, '    },');
+    }
+    entries.push('  ]),');
+  }
+  if (catalogPackages.size > 1) throw new Error('Incompatible published Effect catalog types');
+  const header = '// Generated from HTTP Effect declarations.';
+  return {
+    registry: [header, '', ...declarations, '///|',
+      'let installed_http_effect_operations : Map[String, Array[InstalledHttpEffectOperation]] = Map([',
+      ...entries, '])', ''].join('\n'),
+    manifest: [header, 'supported_targets = "+js+wasm+native"', '', 'import {', ...imports, ...catalogPackages, '}', ''].join('\n'),
+  };
+}

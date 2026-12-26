@@ -16,6 +16,24 @@
     }
   },
   "effect": {
+    "operations": {
+      "record.update": {
+        "mappingKind": "update",
+        "mode": "LinkedMutation",
+        "package": "catalog",
+        "bindings": {
+          "select_source": "installed_update_source_reference",
+          "site_reference": "read_installed_update_site_reference",
+          "check_publication": "check_installed_update_publication",
+          "mapping": "registered_update_mapping_original",
+          "mapping_path": "registered_update_mapping_path",
+          "recovery_kind": "registered_update_recovery_kind",
+          "recovery_rows": "registered_update_recovery_rows",
+          "bind_row": "bind_registered_update_request",
+          "transports": "registered_update_transport"
+        }
+      }
+    },
     "node": {
       "profileVersion": "actql-installed-hubspot-effect/0.1",
       "module": "adapters/connectors/hubspot/host/installed-hubspot-effect.mjs",

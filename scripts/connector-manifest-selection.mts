@@ -4,6 +4,7 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 
 import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
+import {readHttpEffectOperations, type HttpEffectOperation} from './connector-http-effect-operations.mjs';
 
 type JsonObject = Record<string, unknown>;
 type NodeContribution = {module: string; export: string};
@@ -29,6 +30,7 @@ export type ConnectorDeclarations = {
   portableAcquisitionPackage?: string;
   portableReadRequestsPackage?: string;
   moonHttpSource?: MoonHttpSource;
+  httpEffectOperations?: HttpEffectOperation[];
   restDefinition?: string;
   moonbitData?: {package: string; declarations: Record<string, string>; original: string[]};
 };
@@ -120,7 +122,8 @@ function effectRole(value: unknown, path: string) {
 }
 
 export function readConnectorBundle(path: string): ConnectorDeclarations {
-  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  const wire = readFileSync(path, 'utf8');
+  const value: unknown = JSON.parse(wire);
   if (!record(value) || !hasOnly(value, ['compute', 'installation', 'acquisition', 'effect', 'moonbitData', 'portableReadRequestsPackage'])) {
     throw new Error(`Invalid Connector bundle manifest: ${path}`);
   }
@@ -175,7 +178,13 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   } else {
     source = nodeRole(acquisition, 'source', path);
   }
-  const effect = effectRole(value.effect, path);
+  let effectDeclaration = value.effect;
+  if (record(effectDeclaration) && Object.hasOwn(effectDeclaration, 'operations')) {
+    const {operations, ...roles} = effectDeclaration;
+    result.httpEffectOperations = readHttpEffectOperations(operations, wire, path, id);
+    effectDeclaration = roles;
+  }
+  const effect = effectRole(effectDeclaration, path);
   const installation = value.installation;
   if (result.moonHttpSource !== undefined && (!record(installation) ||
       (installation.registration !== undefined && installation.registration !== id) ||

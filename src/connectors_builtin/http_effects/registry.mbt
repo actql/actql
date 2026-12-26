@@ -83,7 +83,7 @@ pub struct InstalledSavedMutationRegistration {
 }
 
 ///|
-priv enum InstalledHttpEffectRegistration {
+pub(all) enum InstalledHttpEffectRegistration {
   Create(InstalledCreateRegistration)
   SavedMutation(InstalledSavedMutationRegistration)
   PublishedMutation(InstalledPublishedMutationRegistration)
@@ -91,63 +91,69 @@ priv enum InstalledHttpEffectRegistration {
 }
 
 ///|
-let installed_http_effect_registrations : Map[
-  String,
-  InstalledHttpEffectRegistration,
-] = Map([
-  (
-    "github",
-    Create({
-      site_version: @github.installed_site_version,
-      site_fields: ["owner", "repo"],
-      connection: HttpsAuthorityAndSiteFields(["owner", "repo"]),
-      originals: @github.admit_installed_comment_originals,
-      target: @github.admit_installed_comment_target,
-      admit: @github.admit_installed_comment_create,
-      declaration: @github.installed_comment_declaration,
-    }),
-  ),
-  (
-    "gcs",
-    SavedMutation({
-      source_profile: @http_sources.installed_http_source_profile_version("gcs"),
-      profile_fields: @gcs.gcs_saved_effect_profile_fields,
-      admit: @gcs.admit_installed_gcs_saved_effect,
-    }),
-  ),
-  (
-    "salesforce",
-    PublishedMutation({
-      source_profile: @http_sources.installed_http_source_profile_version(
-        "salesforce",
-      ),
-      admits_writes: @salesforce.salesforce_catalog_effect_writes,
-      admit_target: @salesforce.admit_installed_salesforce_effect_target,
-      catalog_connection: @salesforce.installed_effect_catalog_connection,
-      project_catalog: @salesforce.project_installed_effect_catalog,
-    }),
-  ),
-  (
-    "hubspot",
-    LinkedMutation({
-      select_source: @hubspot.installed_update_source_reference,
-      site_reference: @hubspot.read_installed_update_site_reference,
-      check_publication: @hubspot.check_installed_update_publication,
-      mapping: @hubspot.registered_update_mapping_original,
-      mapping_path: @hubspot.registered_update_mapping_path,
-      recovery_kind: @hubspot.registered_update_recovery_kind,
-      recovery_rows: @hubspot.registered_update_recovery_rows,
-      bind_row: @hubspot.bind_registered_update_request,
-      transports: @hubspot.registered_update_transport,
-    }),
-  ),
-])
+priv struct InstalledHttpEffectOperation {
+  name : String
+  mapping_kind : String
+  resource : String?
+  implementation : String
+  handler : InstalledHttpEffectRegistration
+}
+
+///|
+pub fn installed_http_effect_operation(
+  registration : String,
+  operation : String,
+) -> InstalledHttpEffectRegistration? {
+  installed_http_effect_operations
+  .get(registration)
+  .bind(operations => {
+    operations
+    .iter()
+    .find_first(candidate => candidate.name == operation)
+    .map(candidate => candidate.handler)
+  })
+}
+
+///|
+/// Match the admitted Mapping's kind and resource against the operation table.
+pub fn select_installed_http_effect_operation(
+  registration : String,
+  mapping_kind : String,
+  resource : String,
+) -> (String, InstalledHttpEffectRegistration)? {
+  guard installed_http_effect_operations.get(registration) is Some(operations) else {
+    return None
+  }
+  let mut selected = None
+  for candidate in operations {
+    if candidate.mapping_kind == mapping_kind &&
+      (candidate.resource is None || candidate.resource == Some(resource)) {
+      guard selected is None else { return None }
+      selected = Some((candidate.name, candidate.handler))
+    }
+  }
+  selected
+}
+
+///|
+/// Profile admission can borrow one shared implementation to restore its
+/// originals before the checked Mapping selects an operation.
+fn installed_http_effect_profile_handler(
+  registration : String,
+) -> InstalledHttpEffectRegistration? {
+  guard installed_http_effect_operations.get(registration) is Some(operations) &&
+    operations is [first, ..] &&
+    operations.all(operation => operation.implementation == first.implementation) else {
+    return None
+  }
+  Some(first.handler)
+}
 
 ///|
 pub fn installed_create_registration(
   registration : String,
 ) -> InstalledCreateRegistration? {
-  match installed_http_effect_registrations.get(registration) {
+  match installed_http_effect_profile_handler(registration) {
     Some(Create(create)) => Some(create)
     _ => None
   }
@@ -157,7 +163,7 @@ pub fn installed_create_registration(
 pub fn installed_saved_effect_original(
   registration : String,
 ) -> InstalledSavedMutationRegistration? {
-  match installed_http_effect_registrations.get(registration) {
+  match installed_http_effect_profile_handler(registration) {
     Some(SavedMutation(admit)) => Some(admit)
     _ => None
   }
@@ -167,7 +173,7 @@ pub fn installed_saved_effect_original(
 pub fn installed_published_effect_mutation(
   registration : String,
 ) -> InstalledPublishedMutationRegistration? {
-  match installed_http_effect_registrations.get(registration) {
+  match installed_http_effect_profile_handler(registration) {
     Some(PublishedMutation(mutation)) => Some(mutation)
     _ => None
   }
@@ -177,7 +183,7 @@ pub fn installed_published_effect_mutation(
 pub fn installed_linked_effect_mutation(
   registration : String,
 ) -> InstalledLinkedMutationRegistration? {
-  match installed_http_effect_registrations.get(registration) {
+  match installed_http_effect_profile_handler(registration) {
     Some(LinkedMutation(mutation)) => Some(mutation)
     _ => None
   }

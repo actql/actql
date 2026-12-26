@@ -86,6 +86,44 @@ test('Read-only and Effect-only selection generates no dummy Compute or opposite
     {version: 'actql-installed-writer-effect/0.1'}), {code: 'InvalidInstalledSourceProfile'});
 });
 
+test('named HTTP Effect operations preserve the installed profile and reject ambiguous declarations', t => {
+  const root = fixture(t);
+  const manifest = hostBundleInput(host(root, 'writer', ['effect']));
+  const path = 'src/connectors/writer/connector-bundle.json';
+  put(root, 'src/connectors/writer/catalog/moon.pkg', 'supported_targets = "+js+wasm+native"\n');
+  const update = {
+    mappingKind: 'update', resource: 'records', mode: 'SavedMutation', package: 'catalog',
+    bindings: {admit: 'admit_saved', profile_fields: 'saved_profile_fields'},
+  };
+  const operations = {
+    'record.update': update,
+    'record.delete': {mappingKind: 'delete', resource: 'records', implementation: 'record.update'},
+  };
+  const wire = JSON.stringify({...manifest, effect: {...manifest.effect, operations}});
+  put(root, path, wire);
+  const [selected] = connectorManifestSelection(root, {names: ['writer']});
+  assert.deepEqual(selected?.httpEffectOperations?.map(({name, mappingKind, resource, implementation}) =>
+    ({name, mappingKind, resource, implementation})), [
+    {name: 'record.delete', mappingKind: 'delete', resource: 'records', implementation: 'record.update'},
+    {name: 'record.update', mappingKind: 'update', resource: 'records', implementation: 'record.update'},
+  ]);
+  assert.equal(readHostBundles(root, {names: ['writer']})[0]?.effect?.profileVersion,
+    'actql-installed-writer-effect/0.1');
+
+  const invalid = [
+    {...operations, 'another.update': {...update, resource: undefined}},
+    {...operations, 'record.delete': {...operations['record.delete'], implementation: 'foreign.delete'}},
+    {...operations, 'record.update': {...update, mode: 'Unknown'}},
+    {...operations, 'record.update': {...update, package: '../other'}},
+  ];
+  for (const declarations of invalid) {
+    put(root, path, JSON.stringify({...manifest, effect: {...manifest.effect, operations: declarations}}));
+    assert.throws(() => readHostBundles(root, {names: ['writer']}), /Invalid shared HTTP Effect operations/);
+  }
+  put(root, path, wire.replace('"record.update":', '"record.update":{},"record.update":'));
+  assert.throws(() => readHostBundles(root, {names: ['writer']}), /Invalid shared HTTP Effect operations/);
+});
+
 test('a portable Source projects the same installation identity as the Node role', t => {
   const root = fixture(t);
   const installation = host(root, 'reader', ['source']);

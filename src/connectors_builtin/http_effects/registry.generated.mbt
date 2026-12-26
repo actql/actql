@@ -1,0 +1,112 @@
+// Generated from HTTP Effect declarations.
+
+///|
+let gcs_effect_0 : InstalledHttpEffectRegistration = SavedMutation({
+  source_profile: @http_sources.installed_http_source_profile_version("gcs"),
+  profile_fields: @gcs_catalog.gcs_saved_effect_profile_fields,
+  admit: @gcs_catalog.admit_installed_gcs_saved_effect,
+})
+
+///|
+let github_effect_0 : InstalledHttpEffectRegistration = Create({
+  site_fields: ["owner", "repo"],
+  connection: HttpsAuthorityAndSiteFields(["owner", "repo"]),
+  site_version: @github_catalog.installed_site_version,
+  originals: @github_catalog.admit_installed_comment_originals,
+  target: @github_catalog.admit_installed_comment_target,
+  admit: @github_catalog.admit_installed_comment_create,
+  declaration: @github_catalog.installed_comment_declaration,
+})
+
+///|
+let hubspot_effect_0 : InstalledHttpEffectRegistration = LinkedMutation({
+  select_source: @hubspot_catalog.installed_update_source_reference,
+  site_reference: @hubspot_catalog.read_installed_update_site_reference,
+  check_publication: @hubspot_catalog.check_installed_update_publication,
+  mapping: @hubspot_catalog.registered_update_mapping_original,
+  mapping_path: @hubspot_catalog.registered_update_mapping_path,
+  recovery_kind: @hubspot_catalog.registered_update_recovery_kind,
+  recovery_rows: @hubspot_catalog.registered_update_recovery_rows,
+  bind_row: @hubspot_catalog.bind_registered_update_request,
+  transports: @hubspot_catalog.registered_update_transport,
+})
+
+///|
+let salesforce_effect_0 : InstalledHttpEffectRegistration = PublishedMutation({
+  source_profile: @http_sources.installed_http_source_profile_version(
+    "salesforce",
+  ),
+  admits_writes: @salesforce_host.salesforce_catalog_effect_writes,
+  admit_target: @salesforce_host.admit_installed_salesforce_effect_target,
+  catalog_connection: @salesforce_host.installed_effect_catalog_connection,
+  project_catalog: @salesforce_host.project_installed_effect_catalog,
+})
+
+///|
+let installed_http_effect_operations : Map[
+  String,
+  Array[InstalledHttpEffectOperation],
+] = Map([
+  (
+    "gcs",
+    [
+      {
+        name: "object.delete",
+        mapping_kind: "delete",
+        resource: Some("objects"),
+        implementation: "object.delete",
+        handler: gcs_effect_0,
+      },
+    ],
+  ),
+  (
+    "github",
+    [
+      {
+        name: "issue_comment.create",
+        mapping_kind: "create",
+        resource: Some("issue_comments"),
+        implementation: "issue_comment.create",
+        handler: github_effect_0,
+      },
+    ],
+  ),
+  (
+    "hubspot",
+    [
+      {
+        name: "record.update",
+        mapping_kind: "update",
+        resource: None,
+        implementation: "record.update",
+        handler: hubspot_effect_0,
+      },
+    ],
+  ),
+  (
+    "salesforce",
+    [
+      {
+        name: "record.create",
+        mapping_kind: "create",
+        resource: None,
+        implementation: "record.create",
+        handler: salesforce_effect_0,
+      },
+      {
+        name: "record.update",
+        mapping_kind: "update",
+        resource: None,
+        implementation: "record.create",
+        handler: salesforce_effect_0,
+      },
+      {
+        name: "record.upsert",
+        mapping_kind: "upsert",
+        resource: None,
+        implementation: "record.create",
+        handler: salesforce_effect_0,
+      },
+    ],
+  ),
+])
