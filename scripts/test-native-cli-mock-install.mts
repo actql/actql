@@ -481,7 +481,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       }));
       fileCreate = await observe('file-create-scenarios', async () => ({
         caseSha256: createHash('sha256').update(await readFile(new URL(
-          '../adapters/host-node/fixtures/mock-file-create.fixture.mjs', import.meta.url))).digest('hex'),
+          '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs', import.meta.url))).digest('hex'),
         ...await runNativeFileCreateMockScenarios({root, launcherTimings: 'required', run: runScenarioCommand}),
       }));
       fileNamedResults = await observe('file-named-results', () => runNativeFileNamedResults({
