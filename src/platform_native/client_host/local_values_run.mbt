@@ -946,7 +946,6 @@ fn select_native_local_source_inputs(
         @host.prepared_client_serialization_occurrences(prepared).is_empty() ||
         (
           !model &&
-          file is Some(_) &&
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
         )
       ) {

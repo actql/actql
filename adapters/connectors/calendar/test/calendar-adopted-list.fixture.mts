@@ -123,8 +123,28 @@ async function assertSdkResult(execution: Execution) {
   assert.deepEqual(await result.all(), rows);
 }
 
+async function assertSerializedCalendar(execution: Execution) {
+  const bytes = Buffer.from(rows.map(({id, summary}) => JSON.stringify({id, summary})).join('\n') + '\n');
+  const [row, extra] = await execution.result(resultName).all();
+  assert(row && extra === undefined);
+  assert.equal(row.name, 'calendar.jsonl');
+  assert.equal(row.media_type, 'application/x-ndjson');
+  assert.equal(row.row_count, rows.length);
+  assert.equal(row.size_bytes, bytes.length);
+  const content = row.content;
+  if (content === null || typeof content !== 'object') throw new TypeError('Expected saved Content reference');
+  assert.equal(Reflect.get(content, '$actql_ref'), 'content');
+  const metadata = Reflect.get(content, 'metadata');
+  if (metadata === null || typeof metadata !== 'object') throw new TypeError('Expected saved Content metadata');
+  assert.equal(metadata.content_cid, 'sha256:' + createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(metadata.size_bytes, bytes.length);
+  assert.equal(metadata.truncated, false);
+  return row;
+}
+
 async function readCold(inputPath: string) {
-  const {directory, ref, runId}: {directory: string; ref: RunReference; runId: string} =
+  const {directory, ref, runId, serialized}: {directory: string; ref: RunReference; runId: string;
+    serialized?: Awaited<ReturnType<typeof assertSerializedCalendar>>} =
     JSON.parse(await readFile(inputPath, 'utf8'));
   const {connect} = await connectInstalled();
   let credentialReads = 0;
@@ -139,7 +159,8 @@ async function readCold(inputPath: string) {
     const state = await execution.status();
     assertClean(state);
     assert.equal(state.run_id, runId);
-    await assertSdkResult(execution);
+    if (serialized === undefined) await assertSdkResult(execution);
+    else assert.deepEqual(await assertSerializedCalendar(execution), serialized);
   } finally {
     await client.close();
   }
@@ -708,6 +729,41 @@ if (process.argv[2] === coldMode) {
   assert(process.argv[3]);
   await readFileComputeCold(process.argv[3]);
 } else {
+  test('adopted Calendar SERIALIZE publishes the same Content after a cold read', async t => {
+    const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
+    const {connect} = await connectInstalled();
+    const source = 'FROM calendar.calendars |> SELECT id, summary |> ASSERT UNIQUE BY (id)' +
+      " |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'calendar.jsonl', max_rows = 2, max_bytes = 512)" +
+      ' |> RESULT ' + resultName;
+    const original = join(scratch.path, 'serialized-run.json');
+    const saved = await (async () => {
+      await using client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+        installation: {directory}});
+      const submissionRef = client.newSubmission({nonce: 'calendar-serialize'});
+      const execution = await client.startSource(source, {format: 'aql-text', submissionRef});
+      const state = await execution.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+      assertClean(state);
+      const serialized = await assertSerializedCalendar(execution);
+      return {directory, ref: execution.ref, runId: state.run_id, serialized};
+    })();
+    await writeFile(original, JSON.stringify(saved), {flag: 'wx'});
+    assert.deepEqual(requests(), expectedRequests);
+    const {stdout} = await execute(process.execPath, [fileURLToPath(import.meta.url), coldMode, original],
+      {timeout: 30_000});
+    const {pid: coldPid, runId, credentialReads} = JSON.parse(stdout);
+    assert.notEqual(coldPid, process.pid);
+    assert.equal(credentialReads, 0);
+    assert.equal(runId, saved.runId);
+    const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+    const result = execute(process.execPath, [cli, '--mode', 'local', '--config-root', configuration,
+      '--config-file', 'config.json', 'result', runId, '--result', resultName, '--format', 'jsonl'],
+    {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
+    assert(result.child.pid);
+    assert.notEqual(result.child.pid, coldPid);
+    assert.deepEqual((await result).stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [saved.serialized]);
+    assert.deepEqual(requests(), expectedRequests);
+    scratch.passed();
+  });
   test('CLI adopts Calendar for Local SDK and HTTPS and preserves the old Run on readoption',
     testProjectCalendarReadoption);
   test('CLI readoption does not grant Calendar read to an explicit Account', testProjectCalendarExplicitAccount);
