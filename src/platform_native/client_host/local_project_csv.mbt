@@ -93,6 +93,35 @@ fn project_csv_generation(
 }
 
 ///|
+// Return the original Root while its Read is still entered. Once the file is
+// closed, only the owned response and RowRun state may leave this scope.
+fn[T] with_project_csv_file(
+  cleanup : NativeLocalHttpSourceCleanup,
+  path : String,
+  primitives : @filesystem.LocalRootPrimitives?,
+  transfer_limit : Int64,
+  return_file : () -> Bool,
+  read : (@filesystem.Root, String, @filesystem.NativeFileGeneration) -> Result[
+    T,
+    NativeLocalSourceReadFailure,
+  ],
+) -> Result[T, NativeLocalSourceReadFailure] {
+  defer ignore(return_file())
+  guard cleanup.open_named_file(path, 512, false, primitives)
+    is Ok((directory, file)) else {
+    return Err(SourceUnavailable)
+  }
+  let generation = match project_csv_generation(directory, file) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if generation.size > transfer_limit {
+    return Err(FileReadLimit(TransferLimit))
+  }
+  read(directory, file, generation)
+}
+
+///|
 fn read_project_csv(
   journal : NativeLocalJournalCapture,
   project : NativeLocalPreparedProjectFiles,
@@ -195,69 +224,73 @@ fn read_project_csv(
           parent + "/" + name
         }
         stopped.val = false
-        guard cleanup.open_named_file(path, 512, false, primitives)
-          is Ok((directory, file)) else {
-          return Err(SourceUnavailable)
+        let opened = with_project_csv_file(
+          cleanup,
+          path,
+          primitives,
+          transfer_limit,
+          return_file,
+          (directory, file, generation) => {
+            guard selected.observed_extent_transport(generation.size)
+              is Some(extent) else {
+              return Err(SourceUnavailable)
+            }
+            let transport = extent.transport()
+            let run = match
+              @local.start_installed_whole_source_read_rows(
+                read,
+                acquisition,
+                "project-csv-" + slot.occurrence.to_string(),
+                _ => stopped.val,
+                transport.transfer_bytes,
+                transport.execution_bytes,
+                expected_ledger=Some(input.ledger),
+              ) {
+              Ok(run) => run
+              Err(
+                Acquisition(
+                  Physical(
+                    TransferLimit
+                    | RetentionLimit
+                    | ExecutionLimit as issue,
+                  ),
+                ),
+              ) => return Err(FileReadLimit(issue))
+              Err(_) => return Err(SourceUnavailable)
+            }
+            guard @rows.begin_row_run_with_page_limits(
+                run,
+                limits.page,
+                transport.max_rows.to_int(),
+              )
+              is Ok(_) &&
+              @rows.borrow_row_input_run_responses(run, acquisition)
+              is Ok(borrow) &&
+              @rows.bind_row_run_response_borrow_cleanup(borrow, return_file)
+              is Ok(_) &&
+              extent.prepare_response(borrow) is Ok((_, _, receiver)) &&
+              @rows.begin_local_csv_whole_response(receiver) is Ok(_) else {
+              return Err(SourceUnavailable)
+            }
+            let body = local_adoption_reader_result(
+                directory.open_file_reader_with_custody(file, generation),
+              )
+              .bind(reader => local_adoption_read_reader(reader, generation))
+              .map(value => value.0)
+            match body {
+              Err(ReadAcquisitionFailure(failure)) =>
+                cleanup.retain(() => failure.retry_cleanup() is Ok(_))
+              Err(ReadPending(reader, _)) =>
+                cleanup.retain(() => reader.close() is Ok(_))
+              _ => ()
+            }
+            Ok((run, borrow, receiver, body))
+          },
+        )
+        let (run, borrow, receiver, body) = match opened {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
         }
-        let generation = match project_csv_generation(directory, file) {
-          Ok(original) => original
-          Err(issue) => {
-            ignore(return_file())
-            return Err(issue)
-          }
-        }
-        if generation.size > transfer_limit {
-          return Err(FileReadLimit(TransferLimit))
-        }
-        guard selected.observed_extent_transport(generation.size)
-          is Some(extent) else {
-          return Err(SourceUnavailable)
-        }
-        let transport = extent.transport()
-        let run = match
-          @local.start_installed_whole_source_read_rows(
-            read,
-            acquisition,
-            "project-csv-" + slot.occurrence.to_string(),
-            _ => stopped.val,
-            transport.transfer_bytes,
-            transport.execution_bytes,
-            expected_ledger=Some(input.ledger),
-          ) {
-          Ok(run) => run
-          Err(
-            Acquisition(
-              Physical(TransferLimit | RetentionLimit | ExecutionLimit as issue),
-            ),
-          ) => return Err(FileReadLimit(issue))
-          Err(_) => return Err(SourceUnavailable)
-        }
-        guard @rows.begin_row_run_with_page_limits(
-            run,
-            limits.page,
-            transport.max_rows.to_int(),
-          )
-          is Ok(_) &&
-          @rows.borrow_row_input_run_responses(run, acquisition) is Ok(borrow) &&
-          @rows.bind_row_run_response_borrow_cleanup(borrow, return_file)
-          is Ok(_) &&
-          extent.prepare_response(borrow) is Ok((_, _, receiver)) &&
-          @rows.begin_local_csv_whole_response(receiver) is Ok(_) else {
-          return Err(SourceUnavailable)
-        }
-        let body = local_adoption_reader_result(
-            directory.open_file_reader_with_custody(file, generation),
-          )
-          .bind(reader => local_adoption_read_reader(reader, generation))
-          .map(value => value.0)
-        match body {
-          Err(ReadAcquisitionFailure(failure)) =>
-            cleanup.retain(() => failure.retry_cleanup() is Ok(_))
-          Err(ReadPending(reader, _)) =>
-            cleanup.retain(() => reader.close() is Ok(_))
-          _ => ()
-        }
-        stopped.val = cleanup.close()
         guard body is Ok(bytes) && stopped.val && (input.current)() else {
           let observed = if body is Ok(bytes) {
             Some(bytes.length().to_int64())
