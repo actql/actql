@@ -18,6 +18,7 @@ import {declaredSourceFixtureEnvironment} from '../../../../scripts/fixtures/dec
 import {adoptHttpsSiteForTest} from '../../../../scripts/fixtures/native-https-site-adoption.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {graphqlRoute} from './github-graphql.fixture.mjs';
+import {observeGithubSourcePublication} from './github-source-publication-journal.fixture.mjs';
 import {restoreGitHubDeclaration, type GitHubDeclarationRuntime} from './github-publication.fixture.mjs';
 import {githubSourceFixtureClose} from './github-standard-host-cleanup.fixture.mjs';
 
@@ -76,7 +77,7 @@ const scenarios = [
 ] as const;
 type Scenario = typeof scenarios[number];
 const exhaustedQuota = {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790000000'};
-async function adopt(t: TestContext, scenario: Scenario, resource: string) {
+async function adopt(t: TestContext, scenario: Scenario, resource: string, observePublication: boolean) {
   const comment = ({id, body}: typeof commentRows[number]) => ({
     id, nodeId: `IC_${id}`, author: null, body,
     createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z',
@@ -164,10 +165,11 @@ async function adopt(t: TestContext, scenario: Scenario, resource: string) {
     writeFile(publicationProfile, canonicalJson({...profile, siteProfilePath: publishedSite,
       publicationPath: publishedOriginal})),
   ]);
-  const publication = await publishSource({
-    directory: join(scratch.path, 'publication-state'),
-    sourceProfilePath: publicationProfile,
-  });
+  const publicationDirectory = join(scratch.path, 'publication-state');
+  const publish = () => publishSource({directory: publicationDirectory, sourceProfilePath: publicationProfile});
+  const publication = observePublication
+    ? await observeGithubSourcePublication(publicationDirectory, site.journalRoot, publish)
+    : await publish();
   assert.deepEqual(publication, expectedPublication);
   assert.deepEqual(JSON.parse(await readFile(publishedOriginal, 'utf8')), expectedPublication);
   const [published, ...extra] = provider.seen();
@@ -253,7 +255,8 @@ for (const {mode, scenario} of modes.flatMap(mode => scenarios.map(scenario => (
     const expectedRows = scenario === 'comments' ? commentRows : scenario === 'pull-requests' ? pullRows
       : scenario === 'success' ? rows : undefined;
     const program = githubProgram(resource, scenario === 'comments' ? commentFields : fields);
-    const {directory, configuration, provider, scratch, account} = await adopt(t, scenario, resource);
+    const {directory, configuration, provider, scratch, account} = await adopt(t, scenario, resource,
+      mode === 'local' && scenario === 'success');
     let secretReads = 0;
     const resolveSourceSecret = scenario === 'success' ? async () => {
       secretReads++;
