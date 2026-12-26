@@ -1,6 +1,7 @@
 ///|
 struct Store {
   root : @filesystem.Root
+  writer_entrance : NativePublicationStoreEntrance?
   mut lock : @filesystem.Lock?
   mut writer_loan : NativePublicationWriterLoan?
   database : @sqlite.Database
@@ -1657,6 +1658,7 @@ fn open_store_owned_with_custody(
   Ok({
     root,
     lock,
+    writer_entrance: entrance,
     writer_loan,
     database,
     operation_original,
@@ -6959,6 +6961,7 @@ fn Store::return_pending_writers(
 pub fn Store::close(
   self : Store,
   recover_private_results~ : Bool = true,
+  return_writer_to~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.pending_result_delivery is Some(_) {
     // The retained child has its own close/return ACK before parent cleanup.
@@ -7039,7 +7042,7 @@ pub fn Store::close(
   }
   self.with_write(
     fn(store_write) {
-      self.close_in_scope(store_write, recover_private_results~)
+      self.close_in_scope(store_write, recover_private_results~, return_writer_to~)
     },
     cleanup_work=true,
     final_close=true,
@@ -7052,9 +7055,18 @@ fn Store::close_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
   recover_private_results~ : Bool = true,
+  return_writer_to~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(false)
+  }
+  if return_writer_to is Some(target) {
+    guard !self.retiring &&
+      self.writer_entrance is Some(original) &&
+      physical_equal(original, target) &&
+      target.held is None && self.lock is Some(_) && self.writer_loan is None else {
+      return Err(StateCollision)
+    }
   }
   if self.close_saved_result_material_in_scope() is Err(issue) {
     return Err(issue)
@@ -7135,7 +7147,7 @@ fn Store::close_in_scope(
     loan.stores -= 1
     self.writer_loan = None
     self.lock = None
-  } else if self.lock is Some(lock) {
+  } else if return_writer_to is None && self.lock is Some(lock) {
     if lock.close_checked() is Err(issue) {
       return Err(Filesystem(issue))
     }
@@ -7143,6 +7155,12 @@ fn Store::close_in_scope(
   match self.root.close() {
     Ok(_) => ()
     Err(issue) => return Err(Filesystem(issue))
+  }
+  // An approved continuation keeps the exact writer across Store scopes.
+  // Only return it after this Store has finished all fallible cleanup.
+  if return_writer_to is Some(target) {
+    target.held = self.lock
+    self.lock = None
   }
   self.closed = true
   Ok(true)

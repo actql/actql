@@ -738,7 +738,9 @@ pub fn Store::observe_allocation(
 pub fn Store::close(
   _self : Store,
   recover_private_results~ : Bool = true,
+  return_writer_to~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Bool, NativePublicationStoreIssue] {
+  ignore(return_writer_to)
   let _ = recover_private_results
   Err(UnsupportedTarget)
 }

@@ -215,6 +215,10 @@ fn LocalCommandPreparationOriginal::close_run_observation(
   mode~ : LocalCommandObservationClose = CloseObservation,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.run_observation is Some(original) else { return Ok(()) }
+  if mode == ReturnObservationForContinuation &&
+    (self.publication_entrance is None || original.store is None) {
+    return Err(CommandRunObservationPending)
+  }
   if self.journal_read_open || self.phase_open {
     return Err(CommandRunObservationPending)
   }
@@ -259,11 +263,18 @@ fn LocalCommandPreparationOriginal::close_run_observation(
   }
   if original.store is Some(store) {
     match
-      store.close(recover_private_results=!original.private_results_recovered) {
+      store.close(
+        recover_private_results=!original.private_results_recovered,
+        return_writer_to=if mode == ReturnObservationForContinuation {
+          self.publication_entrance
+        } else {
+          None
+        },
+      ) {
       Err(issue) => return Err(CommandRunObservationStore(issue))
       Ok(first) => {
         original.store = None
-        if mode == RequireFirstObservationClose && !first {
+        if mode != CloseObservation && !first {
           return Err(CommandRunObservationPending)
         }
       }

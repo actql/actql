@@ -322,3 +322,51 @@ test "Native Store entrance hands the same held flock to the Store until close" 
   succeeding.close_checked().unwrap()
   competitor.close().unwrap()
 }
+
+///|
+test "Native approval returns its exact flock to the continuation without an unlocked interval" {
+  let (library, path) = store_open_custody_fixture("approval-writer")
+  let parent = @filesystem.open_private_root(path).unwrap()
+  let owner = parent.create_directory("results").unwrap()
+  let store_path = path + "/results"
+  let entrance = reserve_native_publication_store_entrance(
+    parent,
+    parent.private_ownership().unwrap(),
+    "results",
+    store_path,
+    owner,
+  ).unwrap()
+  let lock = entrance.held.unwrap()
+  parent.close().unwrap()
+  let competitor = @filesystem.open_root(store_path).unwrap()
+  let open = existing => {
+    open_store_owned_with_custody(
+      StandaloneJournal(library),
+      store_path,
+      native_payload_cid("approval-writer"),
+      128L,
+      4L,
+      4096L,
+      existing,
+      root_ownership=Some(owner),
+      entrance=Some(entrance),
+    ).unwrap()
+  }
+  let observation = open(false)
+  assert_true(observation.close(return_writer_to=Some(entrance)).unwrap())
+  assert_true(physical_equal(entrance.held.unwrap(), lock))
+  assert_true(
+    competitor.acquire_lock(publication_store_lock_name)
+    is Err(@filesystem.AdvisoryLockHeld),
+  )
+  let resumed = open(true)
+  assert_true(physical_equal(resumed.lock.unwrap(), lock))
+  assert_true(entrance.held is None)
+  assert_true(resumed.close().unwrap())
+  competitor
+  .acquire_lock(publication_store_lock_name)
+  .unwrap()
+  .close_checked()
+  .unwrap()
+  competitor.close().unwrap()
+}

@@ -45,7 +45,7 @@ test "pinned publication writer survives either Store returning first without an
       @run_host.ClientPublicationClockConfirmation::new(),
     ),
   )
-  let open_store = (writer_lender, root_primitives) => {
+  let open_store = (writer_lender, root_primitives, entrance) => {
     let original = database
       .managed_store_operation({
         route: _ => 0,
@@ -69,6 +69,7 @@ test "pinned publication writer survives either Store returning first without an
         existing=true,
         root_ownership=Some(results),
         writer_lender?,
+        entrance~,
         root_primitives~,
       ),
       original,
@@ -79,7 +80,7 @@ test "pinned publication writer survives either Store returning first without an
     open_advisory_lock: Some((_, _, _) => {
       Err(@filesystem.Lock("original writer refused"))
     }),
-  })
+  }, None)
   guard refused is Err(CleanupRequired(failure)) else {
     fail("A configured advisory refusal must not supply a writer loan")
   }
@@ -90,10 +91,10 @@ test "pinned publication writer survives either Store returning first without an
   assert_false(database.matches_original_store_operation(refused_route))
 
   for lender_first in [true, false] {
-    let (lender, lender_route) = open_store(None, without_advisory)
+    let (lender, lender_route) = open_store(None, without_advisory, None)
     let lender = lender.unwrap()
     database.return_pinned_store_operation(lender_route).unwrap()
-    let (borrower, borrower_route) = open_store(Some(lender), without_advisory)
+    let (borrower, borrower_route) = open_store(Some(lender), without_advisory, None)
     let borrower = borrower.unwrap()
     let loan = lender.writer_loan.unwrap()
     assert_true(physical_equal(loan, borrower.writer_loan.unwrap()))
@@ -114,4 +115,42 @@ test "pinned publication writer survives either Store returning first without an
     database.return_pinned_store_operation(remaining_route).unwrap()
     assert_eq(loan.stores, 0)
   }
+
+  // A checkpoint observation hands its writer back before the continuation
+  // opens the same Journal with its own operation. No second lock is taken.
+  let lock = parent.acquire_exclusive_lock_with_custody("writer").unwrap()
+  let entrance : NativePublicationStoreEntrance = {
+    path: path + "/results",
+    ownership: results,
+    held: Some(lock),
+  }
+  let (observed, first) = open_store(None, without_advisory, Some(entrance))
+  let observed = observed.unwrap()
+  let foreign = { ..entrance, held: None, }
+  assert_true(observed.close(return_writer_to=Some(foreign)) is Err(StateCollision))
+  assert_true(foreign.held is None && entrance.held is None)
+  assert_true(physical_equal(observed.lock.unwrap(), lock))
+  assert_true(observed.close(return_writer_to=Some(entrance)).unwrap())
+  database.return_pinned_store_operation(first).unwrap()
+  assert_true(physical_equal(entrance.held.unwrap(), lock))
+  assert_true(observed.lock is None)
+  let (resumed, second) = open_store(None, without_advisory, Some(entrance))
+  let resumed = resumed.unwrap()
+  assert_true(entrance.held is None)
+  assert_true(physical_equal(resumed.lock.unwrap(), lock))
+  database.return_pinned_store_operation(second).unwrap()
+  let (borrower, third) = open_store(Some(resumed), without_advisory, None)
+  let borrower = borrower.unwrap()
+  database.return_pinned_store_operation(third).unwrap()
+  database.bind_original_store_operation(second).unwrap()
+  assert_true(resumed.close(return_writer_to=Some(entrance)) is Err(StateCollision))
+  assert_true(entrance.held is None)
+  assert_true(resumed.close().unwrap())
+  database.return_pinned_store_operation(second).unwrap()
+  database.bind_original_store_operation(third).unwrap()
+  assert_true(borrower.close().unwrap())
+  database.return_pinned_store_operation(third).unwrap()
+  entrance.close().unwrap()
+  let available = parent.acquire_exclusive_lock_with_custody("writer").unwrap()
+  available.close_checked().unwrap()
 }
