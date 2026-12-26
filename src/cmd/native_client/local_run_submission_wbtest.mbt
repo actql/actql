@@ -134,3 +134,24 @@ test "Native Result byte refusal omits lookup guidance only with confirmed recla
     " (reconcile with lookup-request; do not resend this operation)",
   )
 }
+
+///|
+fn local_intent_wire(
+  root : String,
+  operation : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  let intent = construct_local_business_intent(
+    operation,
+    child,
+    (file, json) => {
+      let text = local_input_text_file(root, file, 65536L)
+      if json {
+        ignore(json_file_text(text, file, 65536L))
+      }
+      text
+    },
+    _ => (),
+  )
+  @run_host.client_submitted_intent_wire(intent)
+}

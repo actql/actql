@@ -43,20 +43,37 @@ fn LocalCommandPreparationOriginal::business_input_text(
     business.request_read_failure is None else {
     stop("LocalBusinessOriginalUnavailable")
   }
+  read_local_business_input(
+    input.root,
+    selected,
+    json,
+    self.profile.diagnostic_ceiling,
+    units => self.reserve_business_intake(units),
+    failure => business.request_read_failure = Some(failure),
+  )
+}
+
+///|
+fn read_local_business_input(
+  root : String,
+  selected : String,
+  json : Bool,
+  diagnostics : Int32,
+  reserve : (Int64) -> Unit raise ClientStop,
+  retain : (@files.NativeBoundedTextFailure) -> Unit,
+) -> String raise ClientStop {
   // Paths are original argument DATA. The Request's fixed entry is already
   // backed; reserve their actual variable storage before path resolution.
-  self.reserve_business_intake(
-    input.root.length().to_int64() + selected.length().to_int64(),
-  )
-  let location = local_input_file_location(input.root, selected)
+  reserve(root.length().to_int64() + selected.length().to_int64())
+  let location = local_input_file_location(root, selected)
   let text = match
     @files.read_observed_ordinary_text_file_in_current_read_context_with_custody(
       location.root,
       location.name,
-      self.profile.diagnostic_ceiling,
+      diagnostics,
       bytes => {
         try {
-          self.reserve_business_intake(bytes)
+          reserve(bytes)
           true
         } catch {
           ClientStop(_) => false
@@ -64,7 +81,7 @@ fn LocalCommandPreparationOriginal::business_input_text(
       },
     ) {
     Err(failure) => {
-      business.request_read_failure = Some(failure)
+      retain(failure)
       stop("LocalInputReadUnavailable")
     }
     Ok(text) => text
@@ -116,11 +133,58 @@ fn LocalCommandPreparationOriginal::construct_business_intent(
   if input.retained_intent is Some(intent) {
     return intent
   }
-  let child = input.arguments
-  let operation = input.operation
+  construct_local_business_intent(
+    input.operation,
+    input.arguments,
+    (file, json) => self.business_input_text(input, file, json),
+    units => self.reserve_business_intake(units),
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::construct_replayed_business_intent(
+  self : Self,
+  root : String,
+  operation : String,
+  child : @argparse.Matches,
+) -> @run_host.ClientSubmittedIntent raise ClientStop {
+  let reserve = fn(units : Int64) raise ClientStop {
+    guard @execution.checked_preparation_add_product(0L, units, 6L)
+      is Some(quoted_units) else {
+      stop("LocalInputExtentUnavailable")
+    }
+    command_preparation_result(
+      self.prepare_project_text_payload(quoted_units),
+      stage=Some("replayed-submission-intake"),
+    )
+  }
+  construct_local_business_intent(
+    operation,
+    child,
+    (file, json) => {
+      read_local_business_input(
+        root,
+        file,
+        json,
+        self.profile.diagnostic_ceiling,
+        reserve,
+        failure => self.read_failure = Some(failure),
+      )
+    },
+    reserve,
+  )
+}
+
+///|
+fn construct_local_business_intent(
+  operation : String,
+  child : @argparse.Matches,
+  read : (String, Bool) -> String raise ClientStop,
+  reserve_inline : (Int64) -> Unit raise ClientStop,
+) -> @run_host.ClientSubmittedIntent raise ClientStop {
   let query = local_quick_query_requested(operation, child)
   let program = if operation == "start" {
-    self.business_input_text(input, required(child, "program-file"), true)
+    read(required(child, "program-file"), true)
   } else {
     let format = if query {
       if operation == "sql" {
@@ -136,10 +200,10 @@ fn LocalCommandPreparationOriginal::construct_business_intent(
     }
     let text = if query {
       let text = required(child, "query")
-      self.reserve_business_intake(text.length().to_int64() * 3L)
+      reserve_inline(text.length().to_int64() * 3L)
       text
     } else {
-      self.business_input_text(input, required(child, "program-file"), false)
+      read(required(child, "program-file"), false)
     }
     let declarations = match optional(child, "parameter-declarations-file") {
       None => ""
@@ -147,8 +211,7 @@ fn LocalCommandPreparationOriginal::construct_business_intent(
         if format != "aql-text" && format != "sql" {
           stop("external declarations require aql-text or sql")
         }
-        ",\"parameterDeclarations\":" +
-        self.business_input_text(input, file, true)
+        ",\"parameterDeclarations\":" + read(file, true)
       }
     }
     "{\"text\":" +
@@ -159,7 +222,7 @@ fn LocalCommandPreparationOriginal::construct_business_intent(
     "}"
   }
   let parameters = match optional(child, "parameters-file") {
-    Some(file) => self.business_input_text(input, file, true)
+    Some(file) => read(file, true)
     None => "null"
   }
   let stop_before = match native_requested_stop_before(child) {

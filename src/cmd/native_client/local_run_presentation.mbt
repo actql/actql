@@ -381,7 +381,7 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
 ) -> LocalCommandPresentation raise ClientStop {
   let settings = configuration.settings
   let original_store_held = self.publication_entrance is Some(_)
-  let preflight = local_explicit_submission_preflight(
+  let preflight = self.local_explicit_submission_preflight(
     host,
     capture,
     settings,
