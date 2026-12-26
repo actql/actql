@@ -1421,6 +1421,16 @@ fn original_composed_keyed_consumer(
       .length(),
       2,
     )
+    @strategy.bind_captured_effect_completed_keyed_input(
+      host, task, step, right,
+    ).unwrap()
+    assert_eq(@strategy.captured_next_managed_producers(captured_run), [0, -1])
+    let supplied = @strategy.captured_supplied_task_input(
+      captured_run,
+      task,
+      input_index=1,
+    ).unwrap()
+    assert_true(@execution.supplied_relation_read_same_binding(supplied, right))
     let read = @strategy.captured_task_input(
       captured_run,
       task,
@@ -1430,7 +1440,7 @@ fn original_composed_keyed_consumer(
     ).unwrap()
     let inputs = [
       @local.managed_provider_relation_input(read),
-      @local.managed_provider_supplied_relation_input(right),
+      @local.managed_provider_supplied_relation_input(supplied),
     ]
     assert_eq(inputs.length(), 2)
     let foreign_binding = @execution.bind_completed_input(
