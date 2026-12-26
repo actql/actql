@@ -88,6 +88,8 @@ pub fn project_installed_effect_catalog(@catalog.CatalogSync, @catalog.LocalCata
 
 pub fn[T] project_write_effect_declaration(@connector_sdk.CapabilityImplementations[T], @connector_sdk.CapabilityRegistration, String, @catalog.WriteCapabilityEvidence) -> Result[@connector_sdk.EffectDeclaration[T], @connector_sdk.EffectDeclarationIssue]
 
+pub fn publish_installed_salesforce_profile(@client_local_host.InstalledHttpProfilePublicationInput) -> Result[@client_local_host.InstalledHttpProfilePublication, String]
+
 pub fn published_salesforce_member_footprint(Array[SalesforcePublishedWriteRequest]) -> @json.Json?
 
 pub fn recheck_installed_salesforce_input_projection(InstalledSalesforceDeclaration, @client_row_source_host.RowInputAcquisition, @catalog.CatalogObservation, Int32) -> Result[@catalog.ReadProjection, InstalledSalesforceIssue]

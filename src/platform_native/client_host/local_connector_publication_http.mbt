@@ -1,6 +1,6 @@
 ///|
 /// These operations bind original physical files and the existing HTTP
-/// transport. The publication supplies the single signed metadata use.
+/// transport. The publication supplies each signed metadata use.
 pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
   filesystem : @filesystem.LocalRootPrimitives
   crypto : @crypto.Library
@@ -11,6 +11,7 @@ pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
   prepare : (NativeLocalHttpSourcePhysical) -> NativeLocalHttpSourceTransport[
     PhysicalIssue,
   ]
+  has_secret_resolver : Bool
   current : () -> Bool
   on_stop : (() -> Unit) -> () -> Unit
   refusal : (String) -> Issue
@@ -21,9 +22,14 @@ pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
 async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_metadata(
   self : Self,
   request : @connector_io.Request,
+  occurrence : @local.InstalledHttpProfilePublicationOccurrence,
+  ordinal : Int32,
+  revision : String,
+  command : @local.InstalledHttpSourceCommandCredential?,
   physical : NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue],
   cleanup : NativeLocalHttpSourceCleanup,
-) -> Result[@connector_io.Response, Issue] noraise {
+  opened : Ref[@credential_resource.NativeSourceReadCredentialIssuer?],
+) -> Result[@connector_io.Receipt, Issue] noraise {
   let refuse = physical.refusal
   let site = self.site
   let source = site.credential
@@ -45,18 +51,26 @@ async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_met
         Err(issue) => return Err(issue)
       }
   }
-  let issuer = match self.open_metadata_issuer(physical, cleanup) {
-    Ok(issuer) => issuer
-    Err(issue) => return Err(issue)
+  let issuer = match opened.val {
+    Some(issuer) => issuer
+    None =>
+      match self.open_metadata_issuer(physical, cleanup) {
+        Ok(issuer) => {
+          opened.val = Some(issuer)
+          issuer
+        }
+        Err(issue) => return Err(issue)
+      }
   }
-  guard current() && physical.crypto.random_bytes(32) is Ok(nonce) else {
-    return Err(refuse("InstalledSourcePublicationUnavailable"))
+  let dispatch = if ordinal == 0 {
+    occurrence.dispatch_request_cid
+  } else {
+    http_source_binding_cid([
+      occurrence.dispatch_request_cid,
+      ordinal.to_string(),
+      request.path,
+    ])
   }
-  let invocation = http_source_binding_cid([
-    "actql-connector-publication-exchange/0.1",
-    self.declaration.catalog_cid,
-    @sha.hex(nonce),
-  ])
   let scope : @credential_resource.NativeCredentialScope = {
     principal: self.principal,
     namespace_id: source.namespace_id,
@@ -64,13 +78,13 @@ async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_met
     site_key: source.site_key,
     site_generation: source.site_generation,
     runtime_bundle_cid: physical.runtime_cid,
-    connector_registration: self.declaration.connector_registration,
-    connector_revision: self.publication.revision,
+    connector_registration: self.profile.registration,
+    connector_revision: revision,
     resource_origin: site.origin,
     operation: request.operation,
-    run_invocation_cid: invocation,
+    run_invocation_cid: occurrence.run_invocation_cid,
     task_attempt: 0,
-    dispatch_request_cid: invocation,
+    dispatch_request_cid: dispatch,
   }
   let verb : @http.NativeHttpMethod = if request.verb is Get {
     Get
@@ -112,7 +126,11 @@ async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_met
   let transport = (physical.prepare)({
     origin: site.origin,
     secret: site.secret,
-    command: None,
+    command: if site.secret is Resolver && !physical.has_secret_resolver {
+      command
+    } else {
+      None
+    },
     key_pair: None,
     authentication: @connector_io.rest_bearer_auth(),
     ca,
@@ -147,7 +165,7 @@ async fn[PhysicalIssue, Issue] NativeLocalPreparedConnectorPublication::send_met
   }
   clear_native_local_http_source_token(token)
   response
-  .map(value => value.0.response.response)
+  .map(value => value.0.response)
   .map_err(issue => {
     match issue {
       Credential(PossiblySent(issue)) | Credential(DefinitelyNotSent(issue)) =>

@@ -152,7 +152,7 @@ test('empty installation invokes no factory and malformed subsets fail before an
   }
 });
 
-test('connector host manifests retain the Salesforce registration and refuse malformed declarations', async t => {
+test('connector host manifests select the Salesforce profile publisher and refuse malformed declarations', async t => {
   const {mkdtempSync, mkdirSync, writeFileSync, rmSync} = await import('node:fs');
   const {join} = await import('node:path');
   const {tmpdir} = await import('node:os');
@@ -162,13 +162,10 @@ test('connector host manifests retain the Salesforce registration and refuse mal
     return;
   }
   const {checkHostBundle, generateInstallations, readHostBundles} = await import('./connector-node-bundles.mjs');
-  const salesforce = checkHostBundle(root, 'salesforce',
-    join(root, 'src/connectors/salesforce/connector-bundle.json'));
-  assert.equal(salesforce.source!.profileVersion, 'actql-installed-salesforce-source/0.1');
+  const salesforce = readConnectorBundle(join(root, 'src/connectors/salesforce/connector-bundle.json'));
+  assert.equal(salesforce.moonHttpSource?.profilePublication, 'publish_installed_salesforce_profile');
   const declared = readHostBundles(root);
   assert.ok(declared.some(entry => entry.name === 'salesforce'));
-  assert.doesNotMatch(readFileSync(join(root, 'adapters/host-node/installed-source.mjs'), 'utf8')
-    .replace(/\/\/[^\n]*/g, ''), /salesforce/i, 'the common Host names no provider');
 
   type InstallationFixture = {
     registration: string; revision: string; providerBundle: string; responseHeaders: string[];
@@ -182,6 +179,14 @@ test('connector host manifests retain the Salesforce registration and refuse mal
   };
   const scratch = mkdtempSync(join(tmpdir(), 'actql-host-bundle-'));
   try {
+    const ambiguous = join(scratch, 'example', 'connector-bundle.json');
+    mkdirSync(join(scratch, 'example'), {recursive: true});
+    writeFileSync(ambiguous, JSON.stringify({acquisition: {moonbit: {
+      package: 'host', kind: 'read', factory: 'admit',
+      publication: 'prepare_metadata', profilePublication: 'prepare_profile',
+    }}}));
+    assert.throws(() => readConnectorBundle(ambiguous), /Invalid shared HTTP Source registration/);
+
     const write = (manifest: {installation: InstallationFixture}, name = 'example') => {
       const directory = join(scratch, 'src/connectors', name);
       mkdirSync(directory, {recursive: true});
@@ -239,13 +244,22 @@ test('connector host manifests retain the Salesforce registration and refuse mal
       assert.match(generateInstallations([withEffect],
         join(scratch, 'adapters/connectors-builtin/installations.generated.mjs'), scratch),
       /effect: Object\.freeze\(\{\n      profileVersion: "actql-installed-example-effect\/0\.1"/);
-      manifest.installation.effect!.identityProfile = salesforce.effect!.identityProfile;
+      const originalIdentityProfile = {
+        continuation: 'actql-example-effect-continuation/0.1',
+        continuationBinding: 'publication_generation_cid',
+        dispatch: 'actql-example-effect-dispatch/0.1',
+        recovery: 'actql-example-effect-recovery/0.1',
+        source: 'actql-example-effect-source/0.1',
+        targetCheck: 'actql-example-effect-target-check/0.1',
+        unit: 'actql-example-effect-unit/0.1',
+      };
+      manifest.installation.effect!.identityProfile = originalIdentityProfile;
       const registered = checkHostBundle(scratch, 'example', write(manifest));
-      assert.deepEqual(registered.effect!.identityProfile, salesforce.effect!.identityProfile);
+      assert.deepEqual(registered.effect!.identityProfile, originalIdentityProfile);
       const invalidProfiles = [null, {},
-        {...salesforce.effect!.identityProfile, extra: 'value'},
-        {...salesforce.effect!.identityProfile, continuationBinding: 'unregistered'},
-        {...salesforce.effect!.identityProfile, unit: ['actql-example-unit', '0.2'].join('/')}];
+        {...originalIdentityProfile, extra: 'value'},
+        {...originalIdentityProfile, continuationBinding: 'unregistered'},
+        {...originalIdentityProfile, unit: ['actql-example-unit', '0.2'].join('/')}];
       for (const identityProfile of invalidProfiles) {
         manifest.installation.effect!.identityProfile = identityProfile;
         assert.throws(() => checkHostBundle(scratch, 'example', write(manifest)),

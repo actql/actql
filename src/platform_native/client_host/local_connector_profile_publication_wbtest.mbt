@@ -34,48 +34,61 @@ async test "registered profile publication uses the authorized metadata target a
   let retained = b"{\"id\":\"original\"}"
   let original : NativeLocalPreparedConnectorPublication = {
     site,
-    publication: {
-      connection: "fixture:example.test",
-      resource: "records",
-      revision: "fixture/0.1",
-      views,
-      request: {
-        operation: "fixture:metadata:read",
-        verb: Post,
-        path: "/metadata",
-        headers: [],
-        response_headers: [],
-        body: b"{}",
-        max_request_bytes: 1024,
-        max_response_bytes: 1024,
+    plan: Static(
+      {
+        connection: "fixture:example.test",
+        resource: "records",
+        revision: "fixture/0.1",
+        views,
+        request: {
+          operation: "fixture:metadata:read",
+          verb: Post,
+          path: "/metadata",
+          headers: [],
+          response_headers: [],
+          body: b"{}",
+          max_request_bytes: 1024,
+          max_response_bytes: 1024,
+        },
+        observe: (catalog, response) => {
+          guard catalog == declaration.catalog_cid &&
+            response.accepted &&
+            response.status == 200 &&
+            response.body == retained else {
+            return Err("UnexpectedObservation")
+          }
+          Ok({ original: retained, document: { "id": "original" }, })
+        },
       },
-      observe: (catalog, response) => {
-        guard catalog == declaration.catalog_cid &&
-          response.accepted &&
-          response.status == 200 &&
-          response.body == retained else {
-          return Err("UnexpectedObservation")
-        }
-        Ok({ original: retained, document: { "id": "original" }, })
-      },
-    },
-    declaration,
+      declaration,
+      None,
+    ),
     profile,
     principal: "operator",
     account: @authorization.admit_account_configuration_json(account).unwrap(),
-    mappings: None,
     site_wire,
   }
   let sends = Ref(0)
   let saves : Array[String] = []
   let closed = Ref(0)
   let physical : NativeLocalConnectorPublicationPorts[String] = {
-    send: (site, request) => {
-      assert_eq(site.origin, "https://example.test")
+    occurrence: () => {
+      Ok({
+        run_invocation_cid: "run",
+        dispatch_request_cid: "dispatch",
+        occurrence: "publish",
+      })
+    },
+    send: (request, _, ordinal, revision, _) => {
+      assert_eq(ordinal, 0)
+      assert_eq(revision, "fixture/0.1")
       assert_eq(request.verb.name(), "POST")
       assert_eq(request.path, "/metadata")
       sends.val += 1
-      Ok({ accepted: true, status: 200, headers: [], body: retained, })
+      Ok({
+        response: { accepted: true, status: 200, headers: [], body: retained, },
+        use_cid: "use",
+      })
     },
     current: wire => {
       assert_eq(wire, account)
@@ -98,6 +111,27 @@ async test "registered profile publication uses the authorized metadata target a
     { ..original, principal: "other-user", } :
     NativeLocalPreparedConnectorPublication).publish(physical)
   assert_eq(denied, Err("ExecutionAuthorizationDenied"))
+  guard original.plan is Static(metadata, _, _) else {
+    fail("expected the fixture's original plan")
+  }
+  let group : NativeLocalPreparedConnectorPublication = {
+    ..original,
+    plan: Observed(
+      {
+        connection: metadata.connection,
+        revision: metadata.revision,
+        command: None,
+        reads: [
+          { resource: "records", request: metadata.request, },
+          { resource: "different-records", request: metadata.request, },
+        ],
+        max_retained_response_bytes: 2048L,
+        observe: (_, _) => Err("UnexpectedObservation"),
+      },
+      None,
+    ),
+  }
+  assert_eq(group.publish(physical), Err("ExecutionAuthorizationDenied"))
   assert_eq(sends.val, 0)
   assert_true(saves.is_empty())
   let published = original.publish(physical).unwrap()
@@ -105,11 +139,11 @@ async test "registered profile publication uses the authorized metadata target a
   assert_eq(saves.length(), 1)
   assert_eq(saves, ["{\"id\":\"original\"}"])
   assert_eq(published.stringify(), "{\"id\":\"original\"}")
-  assert_eq(closed.val, 2)
+  assert_eq(closed.val, 3)
   let retained_causes = []
   let interrupted = original.publish({
     ..physical,
-    send: (_, _) => Err("transport lost"),
+    send: (_, _, _, _, _) => Err("transport lost"),
     close: () => Err("original exchange still pending"),
     retain: cause => {
       retained_causes.push(cause)

@@ -62,13 +62,22 @@ pub fn client_connector_publication_profile_site_path(
 }
 
 ///|
+#export_name("clientConnectorPublicationProfileNeedsEnvironment")
+pub fn client_connector_publication_profile_needs_environment(
+  profile : @installed_host.NativeLocalConnectorPublicationProfile,
+) -> Bool {
+  profile.needs_check_environment()
+}
+
+///|
 #export_name("clientPrepareConnectorProfilePublication")
 pub fn client_prepare_connector_profile_publication(
   profile : @installed_host.NativeLocalConnectorPublicationProfile,
   site : Bytes,
   principal : String,
+  environment : Bytes,
 ) -> Result[@installed_host.NativeLocalPreparedConnectorPublication, String] {
-  profile.prepare(site, principal)
+  profile.prepare(site, principal, environment_wire=environment)
 }
 
 ///|
@@ -119,6 +128,8 @@ pub fn client_publish_installed_connector_profile(
   runtime_cid : String,
   prepare : JsPrepareInstalledHttpSource,
   resolve : JsResolveInstalledHttpSource,
+  has_secret_resolver : Bool,
+  run_command : JsRunSourceCredentialCommand,
   decode : JsDecodeInstalledHttpSourceBody,
   open_journal : (String, String) -> Result[
     @profile_sqlite.Database,
@@ -176,8 +187,15 @@ pub fn client_publish_installed_connector_profile(
         })
       },
       prepare: inputs => {
-        configured_http_source_transport(inputs, prepare, resolve, None, decode)()
+        configured_http_source_transport(
+          inputs,
+          prepare,
+          resolve,
+          Some(run_command),
+          decode,
+        )()
       },
+      has_secret_resolver,
       current,
       on_stop,
       refusal: connector_publication_failure,

@@ -20,6 +20,7 @@ export type MoonHttpSource = {
   keylessResource?: string;
   selectedFiles?: string;
   publication?: string;
+  profilePublication?: string;
   listAssets: {input: string; name: string; output: string}[];
 };
 export type ConnectorDeclarations = {
@@ -53,11 +54,13 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
   const invalid = () => new Error(`Invalid shared HTTP Source registration: ${path}`);
   if (!record(value) || !hasOnly(value, [
     'package', 'factory', 'definition', 'kind', 'origin', 'siteFields', 'connection',
-    'keylessResource', 'selectedFiles', 'listAssets', 'projectProfileParameters', 'publication',
+    'keylessResource', 'selectedFiles', 'listAssets', 'projectProfileParameters', 'publication', 'profilePublication',
   ]) || !identifier(value.package) ||
     (value.kind !== 'read' && value.kind !== 'pages' && value.kind !== 'list' && value.kind !== 'rest') ||
     (value.projectProfileParameters !== undefined && !identifier(value.projectProfileParameters)) ||
+    (value.publication !== undefined && value.profilePublication !== undefined) ||
     (value.publication !== undefined && !identifier(value.publication)) ||
+    (value.profilePublication !== undefined && !identifier(value.profilePublication)) ||
     (value.selectedFiles !== undefined && !identifier(value.selectedFiles)) ||
     (value.keylessResource !== undefined && !identifier(value.keylessResource))) throw invalid();
   const factory = value.kind === 'rest' ? value.definition : value.factory;
@@ -91,6 +94,7 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
     ...(value.projectProfileParameters === undefined ? {} : {projectProfileParameters: value.projectProfileParameters}),
     ...(value.selectedFiles === undefined ? {} : {selectedFiles: value.selectedFiles}),
     ...(value.publication === undefined ? {} : {publication: value.publication}),
+    ...(value.profilePublication === undefined ? {} : {profilePublication: value.profilePublication}),
     ...(value.keylessResource === undefined ? {} : {keylessResource: value.keylessResource}),
     ...(connection === undefined ? {} : {connection: connection as InstalledConnection}),
   };

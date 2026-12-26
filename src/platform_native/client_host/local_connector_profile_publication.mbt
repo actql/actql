@@ -30,16 +30,38 @@ pub fn read_native_local_connector_publication_profile(
   let fields = [
     "version", "connectorId", "accountConfigurationWire", "publicationPath", "siteProfilePath",
   ]
+  guard decode_connector_publication_input(wire, 8 * 1024 * 1024)
+    is Some(original) &&
+    @decode.lookup_original_field(original, "version").bind(value => {
+      @decode.text(value).to_option()
+    })
+    is Some(version) else {
+    return Err(invalid)
+  }
+  let found = if effect {
+    @builtin.installed_effect_registration(version)
+  } else {
+    @builtin.installed_source_registration(version)
+  }
+  guard found is Some(registration) &&
+    @http_sources.installed_http_source_registration(
+      @http_sources.installed_http_source_profile_version(registration),
+    )
+    is Some(source) &&
+    source.publication is Some(_) else {
+    return Err(unsupported)
+  }
   if effect {
     fields.push("writes")
   } else {
     fields.push("limits")
     fields.push("queryAliases")
+    if source.publication is Some(@local.Observed(_)) {
+      fields.push("resources")
+      fields.push("metadataResources")
+    }
   }
-  guard decode_connector_publication_input(wire, 8 * 1024 * 1024)
-    is Some(original) &&
-    @decode.closed_object(original, fields) is Ok(fields) &&
-    @decode.nonempty_text_field(fields, "version") is Some(version) &&
+  guard @decode.closed_object(original, fields) is Ok(fields) &&
     @decode.nonempty_text_field(fields, "connectorId") is Some(connector_id) &&
     @decode.nonempty_text_field(fields, "accountConfigurationWire")
     is Some(account_wire) &&
@@ -49,12 +71,6 @@ pub fn read_native_local_connector_publication_profile(
     is Some(publication_path) else {
     return Err(invalid)
   }
-  let found = if effect {
-    @builtin.installed_effect_registration(version)
-  } else {
-    @builtin.installed_source_registration(version)
-  }
-  guard found is Some(registration) else { return Err(unsupported) }
   Ok({
     registration,
     connector_id,
@@ -93,22 +109,31 @@ fn decode_connector_publication_input(
 ///|
 pub struct NativeLocalPreparedConnectorPublication {
   site : @local.InstalledHttpSourceSite
-  publication : @local.InstalledHttpSourcePublication
-  declaration : @rows.RowDeclaration
   priv profile : NativeLocalConnectorPublicationProfile
   priv principal : String
   priv account : @authorization.AdmittedAccountConfiguration
-  priv mappings : Array[@rows.RowMapping]?
+  priv plan : NativeLocalConnectorPublicationPlan
   priv site_wire : Bytes
 }
 
 ///|
+priv enum NativeLocalConnectorPublicationPlan {
+  Static(
+    @local.InstalledHttpSourcePublication,
+    @rows.RowDeclaration,
+    Array[@rows.RowMapping]?,
+  )
+  Observed(@local.InstalledHttpProfilePublication, @checked.CheckEnvironment?)
+}
+
+///|
 /// Borrow the physical request and codec from the registered Source. An Effect
-/// uses the same declaration and the Create handler selected by its profile.
+/// uses the declaration and command mappings selected by its profile.
 pub fn NativeLocalConnectorPublicationProfile::prepare(
   self : Self,
   site_wire : Bytes,
   principal : String,
+  environment_wire~ : Bytes = b"",
 ) -> Result[NativeLocalPreparedConnectorPublication, String] {
   let unsupported = if self.effect {
     "InstalledEffectPublicationUnsupported"
@@ -119,7 +144,6 @@ pub fn NativeLocalConnectorPublicationProfile::prepare(
       @http_sources.installed_http_source_profile_version(self.registration),
     )
     is Some(source) &&
-    source.publication is Some(publish) &&
     source.reader.prepare() is Ok(reader) else {
     return Err(unsupported)
   }
@@ -138,7 +162,55 @@ pub fn NativeLocalConnectorPublicationProfile::prepare(
     is Ok(account) else {
     return Err("InvalidInstalledPublicationAccount")
   }
-  publish(self.connector_id, site.origin, site_document).bind(publication => {
+  let plan : NativeLocalConnectorPublicationPlan = if source.publication
+    is Some(@local.Observed(publish)) {
+    guard @decode.open_object(site_document) is Ok(site_fields) else {
+      return Err("InvalidInstalledPublicationSite")
+    }
+    let publication = match
+      publish({
+        connector_id: self.connector_id,
+        principal,
+        profile: self.original,
+        effect: self.effect,
+        site,
+        site_fields,
+      }) {
+      Ok(publication) => publication
+      Err(cause) => return Err(cause)
+    }
+    let environment = if self.effect {
+      let body = @utf8.decode(environment_wire) catch {
+        _ => return Err("InstalledEffectPublicationEnvironmentUnavailable")
+      }
+      let maximum = 4000000
+      guard decode_connector_publication_input(environment_wire, maximum)
+        .bind(value => {
+          @decode.lookup_original_field(value, "evidence_bundle_cid")
+        })
+        .bind(value => @decode.text(value).to_option())
+        is Some(evidence) &&
+        admit_native_local_check_environment(
+          body.trim_end().to_owned(),
+          evidence,
+        )
+        is Some(environment) else {
+        return Err("InstalledEffectPublicationEnvironmentUnavailable")
+      }
+      Some(environment)
+    } else {
+      None
+    }
+    Observed(publication, environment)
+  } else {
+    guard source.publication is Some(@local.Static(publish)) else {
+      return Err(unsupported)
+    }
+    let publication = match
+      publish(self.connector_id, site.origin, site_document) {
+      Ok(publication) => publication
+      Err(cause) => return Err(cause)
+    }
     guard @rows.restore_relation_row_declaration(
         self.connector_id,
         self.registration,
@@ -169,17 +241,20 @@ pub fn NativeLocalConnectorPublicationProfile::prepare(
     } else {
       None
     }
-    Ok({
-      site,
-      publication,
-      declaration,
-      profile: self,
-      principal,
-      account,
-      mappings,
-      site_wire,
-    })
-  })
+    Static(publication, declaration, mappings)
+  }
+  Ok({ site, profile: self, principal, account, plan, site_wire, })
+}
+
+///|
+pub fn NativeLocalConnectorPublicationProfile::needs_check_environment(
+  self : Self,
+) -> Bool {
+  self.effect &&
+  @http_sources.installed_http_source_registration(
+    @http_sources.installed_http_source_profile_version(self.registration),
+  )
+  is Some({ publication: Some(@local.Observed(_)), .. })
 }
 
 ///|
@@ -200,8 +275,15 @@ pub fn NativeLocalPreparedConnectorPublication::originals_current(
 
 ///|
 priv struct NativeLocalConnectorPublicationPorts[Failure] {
-  send : async (@local.InstalledHttpSourceSite, @connector_io.Request) -> Result[
-    @connector_io.Response,
+  send : async (
+    @connector_io.Request,
+    @local.InstalledHttpProfilePublicationOccurrence,
+    Int32,
+    String,
+    @local.InstalledHttpSourceCommandCredential?,
+  ) -> Result[@connector_io.Receipt, Failure]
+  occurrence : () -> Result[
+    @local.InstalledHttpProfilePublicationOccurrence,
     Failure,
   ]
   current : async (String) -> Result[Unit, Failure]
@@ -216,42 +298,87 @@ async fn[Failure] NativeLocalPreparedConnectorPublication::publish(
   self : Self,
   ports : NativeLocalConnectorPublicationPorts[Failure],
 ) -> Result[Json, Failure] {
-  let publication = self.publication
+  let (connection, revision, reads, limit, command) = match self.plan {
+    Static(publication, _, _) =>
+      (
+        publication.connection,
+        publication.revision,
+        FixedArray::from_array([
+          @local.InstalledHttpProfilePublicationRead::{
+            resource: publication.resource,
+            request: publication.request,
+          },
+        ]),
+        publication.request.max_response_bytes.to_int64(),
+        None,
+      )
+    Observed(publication, _) =>
+      (
+        publication.connection,
+        publication.revision,
+        publication.reads,
+        publication.max_retained_response_bytes,
+        publication.command,
+      )
+  }
   let refusal = () => (ports.refusal)("ExecutionAuthorizationDenied")
   @source_publication.publish_http_source(
     {
       authorize: () => {
-        match
-          @authorization.evaluate_account(self.account, {
-            principal: self.principal,
-            connection: publication.connection,
-            resource: publication.resource,
-            operation: "read",
-          }) {
-          Allow(_) => Ok(Some(()))
-          _ => Ok(None)
+        for read in reads {
+          match
+            @authorization.evaluate_account(self.account, {
+              principal: self.principal,
+              connection,
+              resource: read.resource,
+              operation: "read",
+            }) {
+            Allow(_) => ()
+            _ => return Ok(None)
+          }
         }
+        (ports.occurrence)().map(occurrence => Some(occurrence))
       },
-      send: _ => {
-        match (ports.current)(self.profile.account_wire) {
-          Ok(_) => (ports.send)(self.site, publication.request)
-          Err(cause) => Err(cause)
+      send: occurrence => {
+        let mut remaining = limit
+        let receipts = []
+        for index, read in reads {
+          if (ports.current)(self.profile.account_wire) is Err(cause) {
+            return Err(cause)
+          }
+          guard remaining > 0L else {
+            return Err((ports.refusal)("ConnectorPublicationResponseLimit"))
+          }
+          let maximum = Int64::min(
+            remaining,
+            read.request.max_response_bytes.to_int64(),
+          ).to_int()
+          let request = { ..read.request, max_response_bytes: maximum, }
+          match (ports.send)(request, occurrence, index, revision, command) {
+            Ok(receipt) => {
+              guard receipt.response.body.length() <= maximum else {
+                return Err((ports.refusal)("ConnectorPublicationResponseLimit"))
+              }
+              remaining -= receipt.response.body.length().to_int64()
+              receipts.push(receipt)
+            }
+            Err(cause) => return Err(cause)
+          }
         }
+        Ok((occurrence, FixedArray::from_array(receipts)))
       },
-      observe: response => {
-        (publication.observe)(self.declaration.catalog_cid, response).map_err(
-          ports.refusal,
-        )
+      observe: observed => {
+        let (occurrence, receipts) = observed
+        self.observe_publication(occurrence, receipts).map_err(ports.refusal)
       },
       save: (_, observation) => {
         match (ports.current)(self.profile.account_wire) {
           Err(cause) => Err(cause)
-          Ok(_) => {
-            let document = self.document(observation.document)
-            (ports.save)(self.profile.publication_path, observation.original).map(_ =>
-                document,
+          Ok(_) =>
+            (ports.save)(self.profile.publication_path, observation.original).map(_ => {
+                observation.document
+              },
             )
-          }
         }
       },
       close: ports.close,
@@ -272,9 +399,35 @@ pub async fn[PhysicalIssue, Failure] NativeLocalPreparedConnectorPublication::pu
   retain : async (Failure, () -> Bool) -> Result[Failure, Failure],
 ) -> Result[Json, Failure] {
   let cleanup = NativeLocalHttpSourceCleanup::new()
+  let issuer : Ref[@credential_resource.NativeSourceReadCredentialIssuer?] = Ref(
+    None,
+  )
   let return_http = () => cleanup.close()
   self.publish({
-    send: (_, request) => self.send_metadata(request, physical, cleanup),
+    occurrence: () => {
+      guard physical.crypto.random_bytes(32) is Ok(nonce) else {
+        return Err((physical.refusal)("InstalledSourcePublicationUnavailable"))
+      }
+      let invocation = http_source_binding_cid([
+        "actql-connector-publication-exchange/0.1",
+        physical.runtime_cid,
+        @sha.hex(self.profile.original_wire),
+        @sha.hex(self.site_wire),
+        @sha.hex(nonce),
+      ])
+      Ok({
+        run_invocation_cid: invocation,
+        dispatch_request_cid: http_source_binding_cid([
+          invocation, "publication",
+        ]),
+        occurrence: "publish-" + @sha.hex(nonce),
+      })
+    },
+    send: (request, occurrence, ordinal, revision, command) => {
+      self.send_metadata(
+        request, occurrence, ordinal, revision, command, physical, cleanup, issuer,
+      )
+    },
     current,
     save: write,
     close: () => {
@@ -290,17 +443,42 @@ pub async fn[PhysicalIssue, Failure] NativeLocalPreparedConnectorPublication::pu
 }
 
 ///|
-fn NativeLocalPreparedConnectorPublication::document(
+fn NativeLocalPreparedConnectorPublication::observe_publication(
   self : Self,
-  original : Json,
-) -> Json {
-  guard self.mappings is Some(mappings) && original is Object(fields) else {
-    return original
+  occurrence : @local.InstalledHttpProfilePublicationOccurrence,
+  receipts : FixedArray[@connector_io.Receipt],
+) -> Result[@local.InstalledHttpSourcePublicationObservation, String] {
+  match self.plan {
+    Static(publication, declaration, mappings) =>
+      (publication.observe)(declaration.catalog_cid, receipts[0].response).map(observation => {
+        guard mappings is Some(mappings) &&
+          observation.document is Object(fields) else {
+          return observation
+        }
+        let output = fields.copy()
+        output["mappings"] = @http_effects.published_http_create_mappings(
+          declaration.connector_id,
+          mappings,
+        )
+        { ..observation, document: Json::object(output), }
+      })
+    Observed(publication, base) =>
+      (publication.observe)(occurrence, receipts).bind(generation => {
+        let cid = match base {
+          None => None
+          Some(base) => {
+            guard native_local_file_check_environment(base, [], None, linked=[
+                (generation.declaration, generation.mappings),
+              ])
+              is Ok(environment) else {
+              return Err("InstalledEffectPublicationEnvironmentUnavailable")
+            }
+            Some(
+              @environment.cid(@checked.checking_environment_wire(environment)),
+            )
+          }
+        }
+        (generation.seal)(cid)
+      })
   }
-  let output = fields.copy()
-  output["mappings"] = @http_effects.published_http_create_mappings(
-    self.declaration.connector_id,
-    mappings,
-  )
-  Json::object(output)
 }

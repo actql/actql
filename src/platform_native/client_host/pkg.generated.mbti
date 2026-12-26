@@ -2017,6 +2017,7 @@ pub(all) struct NativeLocalConnectorPublicationHttp[PhysicalIssue, Issue] {
   open_journal : (String, String) -> Result[@sqlite.Database, Issue]
   read_ca : async (String) -> Result[Bytes, Issue] noraise
   prepare : (NativeLocalHttpSourcePhysical) -> NativeLocalHttpSourceTransport[PhysicalIssue]
+  has_secret_resolver : Bool
   current : () -> Bool
   on_stop : (() -> Unit) -> () -> Unit
   refusal : (String) -> Issue
@@ -2031,7 +2032,8 @@ pub struct NativeLocalConnectorPublicationProfile {
   account_wire : String
   // private fields
 }
-pub fn NativeLocalConnectorPublicationProfile::prepare(Self, Bytes, String) -> Result[NativeLocalPreparedConnectorPublication, String]
+pub fn NativeLocalConnectorPublicationProfile::needs_check_environment(Self) -> Bool
+pub fn NativeLocalConnectorPublicationProfile::prepare(Self, Bytes, String, environment_wire? : Bytes) -> Result[NativeLocalPreparedConnectorPublication, String]
 
 type NativeLocalCooperativeResidentSourceInstallation
 pub fn NativeLocalCooperativeResidentSourceInstallation::original(Self) -> NativeLocalRuntimeSourceOriginal
@@ -3697,8 +3699,6 @@ pub fn NativeLocalPreparationRawReader::lookup(Self, String) -> Result[@credenti
 
 pub struct NativeLocalPreparedConnectorPublication {
   site : @client_local_host.InstalledHttpSourceSite
-  publication : @client_local_host.InstalledHttpSourcePublication
-  declaration : @client_row_source_host.RowDeclaration
   // private fields
 }
 pub fn NativeLocalPreparedConnectorPublication::account_wire(Self) -> String

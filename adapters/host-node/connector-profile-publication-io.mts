@@ -25,9 +25,12 @@ type PublicationHost = Readonly<{
   clientCloseInstalledLocalRuntime(original: unknown): Promise<Reply<unknown>>;
   clientReadConnectorPublicationProfile(wire: Uint8Array, effect: boolean): Reply<unknown>;
   clientConnectorPublicationProfileSitePath(profile: unknown): string;
-  clientPrepareConnectorProfilePublication(profile: unknown, wire: Uint8Array, principal: string): Reply<unknown>;
+  clientConnectorPublicationProfileNeedsEnvironment(profile: unknown): boolean;
+  clientPrepareConnectorProfilePublication(profile: unknown, wire: Uint8Array, principal: string,
+    environment: Uint8Array): Reply<unknown>;
   clientPublishInstalledConnectorProfile(prepared: unknown, filesystem: unknown, crypto: unknown, runtime: string,
-    prepare: SourceHttp['prepare'], resolve: SourceHttp['resolve'], decode: typeof Transport.decodeInstalledSourceGzip,
+    prepare: SourceHttp['prepare'], resolve: SourceHttp['resolve'], hasSecretResolver: boolean,
+    runCommand: typeof Transport.runInstalledSourceCredentialCommand, decode: typeof Transport.decodeInstalledSourceGzip,
     journal: (root: string, name: string) => Reply<unknown>, ca: (path: string) => Promise<Uint8Array>,
     readCurrent: (account: string) => Originals | undefined, live: () => boolean, cancellation: () => unknown,
     onStop: OnStop, stageWrite: (path: string, bytes: Uint8Array) => Promise<CommitFile>, close: () => Promise<void>,
@@ -113,7 +116,10 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
   const profile = checked(host.clientReadConnectorPublicationProfile(original, effect));
   const sitePath = host.clientConnectorPublicationProfileSitePath(profile);
   const originalSite = Buffer.from(await readBoundedConfigurationUtf8(sitePath, siteLimit));
-  const prepared = checked(host.clientPrepareConnectorProfilePublication(profile, originalSite, principal));
+  const environment = host.clientConnectorPublicationProfileNeedsEnvironment(profile)
+    ? await readFile(new URL('../../spec/local-check-environment.json', import.meta.url))
+    : new Uint8Array(0);
+  const prepared = checked(host.clientPrepareConnectorProfilePublication(profile, originalSite, principal, environment));
   const filesystem = io.nodeLocalFilesystem(openLocalAdvisoryLock);
   const crypto = io.nodeLocalCrypto();
   const hasRetained = () => host.clientHasRetainedConnectorPublication(root,
@@ -159,7 +165,8 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
   try {
     const result = await host.clientPublishInstalledConnectorProfile(
     prepared, filesystem, crypto, componentCid,
-    prepare, resolveCredential, transport.decodeInstalledSourceGzip,
+    prepare, resolveCredential, typeof resolveSecret === 'function',
+    transport.runInstalledSourceCredentialCommand, transport.decodeInstalledSourceGzip,
     (directory, name) => openPublicationJournal(io, directory, name),
     async path => Buffer.from(await readBoundedConfigurationUtf8(path, siteLimit)),
     observed, () => !signal?.aborted, () => signal?.reason,

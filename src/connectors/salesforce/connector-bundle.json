@@ -21,7 +21,8 @@
           "orgId"
         ]
       },
-      "selectedFiles": "salesforce_source_selected_files"
+      "selectedFiles": "salesforce_source_selected_files",
+      "profilePublication": "publish_installed_salesforce_profile"
     }
   },
   "effect": {

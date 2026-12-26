@@ -11,7 +11,7 @@ pub(all) struct InstalledHttpSourceRegistration {
   ])?
   project_profile_parameters : Array[@http.ProjectHttpProfileParameter]
   reader : InstalledHttpSourceReader
-  publication : @local.InstalledHttpSourcePublisher?
+  publication : @local.InstalledHttpPublication?
 }
 
 ///|

@@ -54,7 +54,9 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
             @local.installed_http_source_admission,
           )
         }),
-        publication: Some(@github.prepare_github_repository_publication),
+        publication: Some(
+          @local.Static(@github.prepare_github_repository_publication),
+        ),
       },
     ),
     (
@@ -133,7 +135,9 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
           Configured,
           @salesforce.admit_installed_salesforce_http_source,
         ),
-        publication: None,
+        publication: Some(
+          @local.Observed(@salesforce.publish_installed_salesforce_profile),
+        ),
       },
     ),
     (

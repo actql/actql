@@ -5,7 +5,6 @@ import {
   "actql/actql/client_local_host",
   "actql/actql/connector_io",
   "actql/actql/connector_sdk/read_sequence/declared_list",
-  "actql/actql/decode_core",
 }
 
 // Values
@@ -33,7 +32,7 @@ pub(all) struct InstalledHttpSourceRegistration {
   selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   project_profile_parameters : Array[@connector_io.ProjectHttpProfileParameter]
   reader : InstalledHttpSourceReader
-  publication : ((String, String, @decode_core.Cursor) -> Result[@client_local_host.InstalledHttpSourcePublication, String])?
+  publication : @client_local_host.InstalledHttpPublication?
 }
 
 pub struct PreparedHttpSourceReader {

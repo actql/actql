@@ -3310,6 +3310,46 @@ pub(all) enum InstalledHttpListVerification {
   AfterEveryPage(InstalledHttpListObservation)
 }
 
+pub(all) struct InstalledHttpProfilePublication {
+  connection : String
+  revision : String
+  command : InstalledHttpSourceCommandCredential?
+  reads : FixedArray[InstalledHttpProfilePublicationRead]
+  max_retained_response_bytes : Int64
+  observe : (InstalledHttpProfilePublicationOccurrence, FixedArray[@connector_io.Receipt]) -> Result[InstalledHttpProfilePublicationGeneration, String]
+}
+
+pub(all) struct InstalledHttpProfilePublicationGeneration {
+  declaration : @client_row_source_host.RowDeclaration
+  mappings : Array[String]
+  seal : (String?) -> Result[InstalledHttpSourcePublicationObservation, String]
+}
+
+pub(all) struct InstalledHttpProfilePublicationInput {
+  connector_id : String
+  principal : String
+  profile : @decode_core.Cursor
+  effect : Bool
+  site : InstalledHttpSourceSite
+  site_fields : @decode_core.ObjectView
+}
+
+pub(all) struct InstalledHttpProfilePublicationOccurrence {
+  run_invocation_cid : String
+  dispatch_request_cid : String
+  occurrence : String
+}
+
+pub(all) struct InstalledHttpProfilePublicationRead {
+  resource : String
+  request : @connector_io.Request
+}
+
+pub(all) enum InstalledHttpPublication {
+  Static((String, String, @decode_core.Cursor) -> Result[InstalledHttpSourcePublication, String])
+  Observed((InstalledHttpProfilePublicationInput) -> Result[InstalledHttpProfilePublication, String])
+}
+
 pub(all) struct InstalledHttpQuotaRefusal {
   remaining_header : String
   retry_after_header : String
@@ -4069,6 +4109,8 @@ pub type ClientInstalledCapturePlanInvocation = (@run_publication_host.ClientQue
 pub type ClientInstalledCatalogQueryRead = async (ClientInstalledPendingSourceSlot, @physical_resources.Ledger) -> Result[(@query_planning.QueryRequirement, @execution_query.CapturedInputSource, @physical_resources.Holding), LocalValuesExecutionIssue] noraise
 
 pub type InstalledHttpAsyncQueryRecord = (InstalledHttpAsyncQueryObservation) -> Bool
+
+pub type InstalledHttpProfilePublisher = (InstalledHttpProfilePublicationInput) -> Result[InstalledHttpProfilePublication, String]
 
 pub type InstalledHttpSourceExchange[Issue] = async (@connector_io.Request, Int32, () -> Bool, (Bytes) -> Result[@client_row_source_host.RowPageCharge, @client_row_source_host.RowHostIssue]) -> Result[(InstalledHttpSourceObservation, @client_row_source_host.RowPageCharge), Issue] noraise
 
