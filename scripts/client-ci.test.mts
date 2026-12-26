@@ -21,7 +21,6 @@ import {parse} from 'yaml';
 import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
   type ExpressionStatement,
   type Identifier, type Literal, type TemplateLiteral} from 'acorn';
-import {runRestActualCommon} from './ci-rest-actual-common.mjs';
 import {stagePackedModelDiagnostic, stagePackedSingleInferFixtures} from './packed-fixture-support.mjs';
 import {runPackedSingleInferCases} from './packed-single-infer-cases.mjs';
 import {readOriginalModelCalls, stopAfterCommittedModelSettlement} from './fixtures/committed-model-settlement.fixture.mjs';
@@ -57,7 +56,6 @@ type SerializedEvent = Record<string, unknown>;
 type CompositionExpectation = typeof compositionExpectations & {
   sourceReadSessions: readonly number[]; effectWriteCounts: readonly number[]; restartBoundaries: readonly string[];
 };
-type RestRunOptions = Parameters<NonNullable<NonNullable<Parameters<typeof runRestActualCommon>[0]>['run']>>[2];
 type SdkFixtureConnect = typeof import('../packages/sdk/host-port.mjs').connectInProcess;
 type SyncFixtureConnect = (options: Parameters<SdkFixtureConnect>[0], transport: {
   perform(operation: string, request: TakenHostRequest): unknown;
@@ -107,31 +105,6 @@ for (const status of [0, 73]) test(`normal provider owner ${status === 0 ? 'cont
   }
 });
 
-test('catalogue compiled projection cannot hide a preceding or selected consumer failure', t => {
-  const file = 'adapters/local-node/declared-project-catalog.actual.test.mjs';
-  const gate = jobs.host.steps.find(step => step.run?.split(/\s+/u).includes(file));
-  const directory = mkdtempSync(join(tmpdir(), 'actql-catalogue-common-ci-')), bin = join(directory, 'bin');
-  t.after(() => rmSync(directory, {recursive: true, force: true}));mkdirSync(bin);
-  const calls = join(directory, 'calls.jsonl');
-  writeFileSync(join(bin, 'node'), '#!' + process.execPath + '\n' +
-    'const fs = require("node:fs"), args = process.argv.slice(2);\n' +
-    'const role = args.includes(' + JSON.stringify(file) + ') ? "catalogue" : ' +
-      'args.includes("scripts/ci-rest-actual-common.mjs") ? "rest" : "model";\n' +
-    'fs.appendFileSync(process.env.CALLS, JSON.stringify({role, runtime:process.env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME})+"\\n");\n' +
-    'process.exit(role === process.env.FAIL_ROLE ? 73 : 0);\n', {mode: 0o755});
-  for (const failed of ['', 'model', 'rest', 'catalogue']) {
-    writeFileSync(calls, '');
-    const result = run(gate!.run!, {PATH: bin + ':' + process.env.PATH, CALLS: calls, FAIL_ROLE: failed,
-      ACTQL_TEST_PROJECT_PROFILE_RUNTIME: '/original/host/connectors_builtin_node.js'});
-    assert.equal(result.error, undefined);assert.equal(result.signal, null);
-    assert.equal(result.status, failed ? 73 : 0, result.stderr);
-    const observed = readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-    assert.deepEqual(observed.map(row => row.role), failed === 'model' ? ['model'] :
-      failed === 'rest' ? ['model', 'rest'] : ['model', 'rest', 'catalogue']);
-    assert(observed.every(row => row.runtime === '/original/host/connectors_builtin_node.js'));
-  }
-});
-
 test('the Model HTTP and encrypted response suites run after their shared Host and SDK preparation', t => {
   const steps = jobs.host.steps;
   const suites = ['adapters/host-node/model-current-cut-ffi.test.mjs', 'adapters/host-node/infer-sdk-raw-store.test.mjs',
@@ -165,78 +138,34 @@ test('the Model HTTP and encrypted response suites run after their shared Host a
   }
 });
 
-for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${status === 0 ? 'success' : 'failure'} and the original Common input`, () => {
-  const env = Object.freeze({ACTQL_METADATA_COMMON_RUNTIME: '/original/host/connectors_builtin_node.js'});
-  const calls: {kind: string; args: readonly string[]; options: RestRunOptions}[] = [];
-  const discovery: {files: readonly string[]; pattern: RegExp}[] = [];
-  assert.equal(runRestActualCommon({env, discover: (files, pattern, options) => {
-    discovery.push({files, pattern});
-    assert.equal(options.cwd, root);
-    assert.equal(options.env, env);
-    return 9;
-  }, run: (kind, args, options) => {
-    calls.push({kind, args, options});return status;
-  }}), status);
-  const files = ['adapters/host-node/rest-source-page-typed.test.mjs',
-    'adapters/site-node/installation-metadata-https.integration.test.mjs'];
-  assert.deepEqual(calls.map(({args}) => args[2]), status === 0 ? files : files.slice(0, 1));
-  for (const [index, {kind, args, options}] of calls.entries()) {
-    assert.equal(kind, 'node');
-    assert.equal(args.length, 3);
-    assert.equal(args[0], '--test-name-pattern');
-    assert.deepEqual(discovery[index], {files: [files[index]], pattern: new RegExp(args[1], 'u')});
-    assert(options);
-    assert.equal(options.expectedTests, 9);
-    assert.equal(options.requireAllPassed, true);
-    assert(options.timeout! > 0 && options.timeout! <= 120000);
-    assert.equal(options.cwd, root);
-    assert.equal(options.env, env);
-  }
-});
-
-test('REST compiled-boundary runner cannot turn absent or relative Common input into skipped acceptance', () => {
-  for (const runtime of [undefined, '', 'relative/Common.js']) {
-    let calls = 0;
-    assert.throws(() => runRestActualCommon({env: {ACTQL_METADATA_COMMON_RUNTIME: runtime},
-      run: () => {calls++;return 0;}}), /original prepared Host Common/u);
-    assert.equal(calls, 0);
-  }
-});
-
-test('Host REST controls reuse the Model Common build and cannot run after the preceding gate fails', t => {
+test('Host REST coverage runs against the common reader and publication owner', t => {
+  const model = 'adapters/host-node/model-task-candidate-binding.actual.test.mjs';
+  const reader = 'src/client_local_host/installed_declared_http_list_wbtest.mbt';
+  const continuation = 'src/connector_read/read_wbtest.mbt';
+  const publication = 'src/platform_native/client_host/local_connector_profile_publication_wbtest.mbt';
   const steps = jobs.host.steps;
-  const gates = steps.filter(step => step.run?.split(/\s+/u).includes('scripts/ci-rest-actual-common.mjs'));
-  const [gate] = gates, preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  const directory = mkdtempSync(join(tmpdir(), 'actql-rest-common-ci-')), bin = join(directory, 'bin');
-  t.after(() => rmSync(directory, {recursive: true, force: true}));mkdirSync(bin);
-  const callsPath = join(directory, 'calls.txt');
-  writeFileSync(join(bin, 'node'), `#!${process.execPath}\n` +
-    "const {appendFileSync} = require('node:fs');\n" +
-    "const args = process.argv.slice(2);\n" +
-    "appendFileSync(process.env.ACTQL_CI_CALLS, JSON.stringify(args) + '\\n');\n" +
-    "if (args.includes(process.env.ACTQL_CI_FAIL_INPUT)) process.exit(73);\n", {mode: 0o755});
-  const modelFile = 'adapters/host-node/installed-project-model-task-funding.actual.test.mjs';
-  const restScript = 'scripts/ci-rest-actual-common.mjs';
-  const catalogueFile = 'adapters/local-node/declared-project-catalog.actual.test.mjs';
-  for (const failedInput of ['', modelFile, restScript, catalogueFile]) {
-    writeFileSync(callsPath, '');
-    const result = run(gate!.run!, {PATH: bin + ':' + process.env.PATH,
-      ACTQL_CI_CALLS: callsPath, ACTQL_CI_FAIL_INPUT: failedInput});
-    assert.equal(result.error, undefined);assert.equal(result.signal, null);
-    assert.equal(result.status, failedInput ? 73 : 0, result.stderr);
-    const calls = readFileSync(callsPath, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-    const selected = (input: string) => calls.filter(args => args.includes(input));
-    assert.equal(selected(modelFile).length, 1);
-    assert.equal(selected(restScript).length, failedInput === modelFile ? 0 : 1);
-    assert.equal(selected(catalogueFile).length,
-      failedInput === modelFile || failedInput === restScript ? 0 : 1);
-    assert.equal(selected(modelFile)[0][0], 'scripts/local-checks.mjs');
-    assert.equal(calls[0], selected(modelFile)[0]);
-    if (selected(restScript).length) assert.equal(calls[1], selected(restScript)[0]);
-    if (selected(catalogueFile).length) {
-      assert.equal(selected(catalogueFile)[0][0], 'scripts/local-checks.mjs');
-      assert.equal(calls.at(-1), selected(catalogueFile)[0]);
-    }
+  const producer = steps.findIndex(step => step.id === 'host-runtime-preparation');
+  const gate = steps.find(step => step.run?.includes(reader));
+  assert(gate?.run);
+  assert(producer >= 0 && steps.indexOf(gate) > producer);
+  assert(gate.if?.includes("steps.host-runtime-preparation.outcome == 'success'"));
+  const directory = mkdtempSync(join(tmpdir(), 'actql-rest-common-ci-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  const calls = join(directory, 'calls');
+  for (const tool of ['node', 'moon']) {
+    writeFileSync(join(directory, tool), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n' +
+      '[ "$FAIL_TOOL" != "' + tool + '" ] || exit 73\n', {mode: 0o755});
+  }
+  const commands = ['scripts/local-checks.mjs test node -- ' + model,
+    ['test --frozen --target js -j 2', reader, continuation, publication].join(' ')];
+  for (const failed of ['', 'node', 'moon']) {
+    writeFileSync(calls, '');
+    const result = run(gate.run, {PATH: directory + ':' + process.env.PATH, CALLS: calls, FAIL_TOOL: failed});
+    assert.equal(result.error, undefined);
+    assert.equal(result.signal, null);
+    assert.equal(result.status, failed ? 73 : 0, result.stderr);
+    assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'),
+      failed === 'node' ? commands.slice(0, 1) : commands);
   }
 });
 

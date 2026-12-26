@@ -277,7 +277,6 @@
   "adapters/site-node/https-credential-response.mts": 1,
   "adapters/site-node/https-exchange-fixture.test.mts": 1,
   "adapters/site-node/installation-metadata-credential-journal.integration.test.mts": 8,
-  "adapters/site-node/installation-metadata-https.integration.test.mts": 3,
   "adapters/site-node/runtime-bundle-retention.test.mts": 2,
   "adapters/site-node/runtime-bundle-store.test.mts": 6,
   "adapters/store-local/local-sqlite-state-directory.mts": 1,
