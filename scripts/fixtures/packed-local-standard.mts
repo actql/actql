@@ -33,14 +33,19 @@ const hook = registerHooks({resolve(specifier, context, next) {
 let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
+const {openLocalHost} = await import('@actql/local-node');
 const mode = process.argv[2];
 const options: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
   installation: {directory: resolve('state')}};
-const client = await connect(options);
+const host = await openLocalHost(options);
+let client: Client | undefined;
 let sibling: Client | undefined;
+let submissionRef: SubmissionReference;
+let ref: RunReference;
 try {
-  sibling = await connect(options);
-  const submissionRef: SubmissionReference = mode === 'restart'
+  client = await host.connect();
+  sibling = await host.connect();
+  submissionRef = mode === 'restart'
     ? JSON.parse(await readFile('submission.json', 'utf8'))
     : client.newSubmission({nonce: 'standard-local'});
   if (mode !== 'restart') await writeFile('submission.json', JSON.stringify(submissionRef));
@@ -48,6 +53,7 @@ try {
     ? await client.attach(JSON.parse(await readFile('run.json', 'utf8')) as RunReference)
     : await client.startSource(await readFile('values.json', 'utf8'),
       {format: 'json', submissionRef});
+  ref = execution.ref;
   assert.equal((await execution.wait()).status, 'succeeded');
   const result = execution.result('answer');
   assert.deepEqual((await result.describe()).columns,
@@ -68,20 +74,22 @@ try {
   assert.equal(paused.rowsYielded(), 1);
   assert.deepEqual(await (await sibling.attach(execution.ref)).result('answer').all(),
     [{id: 1}, {id: 2}]);
-  await sibling.close();
-  const reopened = await connect(options);
-  try {
-    const found = await reopened.lookupSubmission(submissionRef);
-    assert.equal(found.kind, 'ready');
-    assert.deepEqual(found.submissionRef, submissionRef);
-    assert.deepEqual(found.admission.ref, execution.ref);
-    assert.deepEqual(await (await reopened.attach(found.admission.ref)).result('answer').all(),
-      [{id: 1}, {id: 2}]);
-    const repeated = await reopened.startSource(await readFile('values.json', 'utf8'),
-      {format: 'json', submissionRef});
-    assert.deepEqual(repeated.ref, execution.ref);
-  } finally { await reopened.close(); }
-} finally { await client.close(); await sibling?.close(); }
+} finally {
+  try { await client?.close(); await sibling?.close(); }
+  finally { await host.close(); }
+}
+const reopened = await connect(options);
+try {
+  const found = await reopened.lookupSubmission(submissionRef);
+  assert.equal(found.kind, 'ready');
+  assert.deepEqual(found.submissionRef, submissionRef);
+  assert.deepEqual(found.admission.ref, ref);
+  assert.deepEqual(await (await reopened.attach(found.admission.ref)).result('answer').all(),
+    [{id: 1}, {id: 2}]);
+  const repeated = await reopened.startSource(await readFile('values.json', 'utf8'),
+    {format: 'json', submissionRef});
+  assert.deepEqual(repeated.ref, ref);
+} finally { await reopened.close(); }
 assert.equal(networkCalls, 0, 'Local Values and retained Results must not use the network');
 assert.deepEqual(physicalLoads, [], 'unselected DuckDB must not be resolved or loaded');
 hook.deregister();
