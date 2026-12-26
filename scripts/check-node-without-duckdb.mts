@@ -32,6 +32,11 @@ for (const path of [
   cpSync(join(root,path),destination,{recursive:true,
     filter: path => basename(path) !== 'node_modules'});
 }
+// Connector manifest tests use the checkout's YAML parser in this isolated tree.
+const isolatedModules = join(isolated, 'node_modules');
+mkdirSync(isolatedModules, {recursive: true});
+cpSync(dirname(fileURLToPath(import.meta.resolve('yaml/package.json'))),
+  join(isolatedModules, 'yaml'), {recursive: true});
 for (const pkg of packages) {
   const source = resolve(root, linkedMoonJsSource(output, pkg));
   const build = join(isolated, '_build/js/release/build');

@@ -11,6 +11,7 @@ import {buildSync} from 'esbuild';
 import {parse} from 'yaml';
 import {readHostBundles, generateInstallations} from './connector-node-bundles.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
+import {httpEffectBindingReference} from './connector-http-effect-operations.mjs';
 import {localModuleGraphInputs} from './adapter-module-graph.mjs';
 import {stageCoreJsFixtures} from './build-sdk-package.mjs';
 import {finiteRuntimeModules} from '../adapters/workers/artifact.mjs';
@@ -176,7 +177,9 @@ function run(t: TestContext, requested: readonly string[], {fail, stalePayload, 
     const operationPackages = new Set<string>();
     for (const {handler} of declarations.get(entry.name)?.httpEffectOperations ?? []) {
       if (handler === undefined) continue;
-      operationPackages.add(handler.package);
+      for (const binding of Object.values(handler.bindings)) {
+        operationPackages.add(httpEffectBindingReference(binding, handler.package)!.packageName);
+      }
       if (handler.catalogPackage !== undefined) operationPackages.add(handler.catalogPackage);
     }
     for (const path of [`${connector}/connector-bundle.json`,
