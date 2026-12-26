@@ -2215,7 +2215,6 @@ pub struct NativeLocalEffectComputation {
   mut _retained_manifest : @actql/actql/run_publication.PublicationContract?
   mut _retained_receipt : @actql/actql/run_publication.PublicationContract?
   mut issuer : @actql/actql/run_publication.CapturedRunIssuancePreparation?
-  mut _retained_captured : @actql/actql/run_publication.PublicationContract?
   mut _retained_prepared_capture : @actql/actql/run_publication.PreparedCapturedEffectRun?
 }
 pub fn NativeLocalEffectComputation::close(Self) -> Unit

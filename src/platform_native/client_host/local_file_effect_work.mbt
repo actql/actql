@@ -264,7 +264,7 @@ fn NativeLocalFileEffectWork::original_effect_materials(
     self.computation is Some(computation) &&
     computation._retained_manifest is Some(manifest) &&
     computation._retained_receipt is Some(receipt) &&
-    computation._retained_captured is Some(captured) else {
+    computation._retained_prepared_capture is Some(captured) else {
     return None
   }
   Some(() => {
@@ -279,7 +279,7 @@ fn NativeLocalFileEffectWork::original_effect_materials(
     codec_cids: computation.codec_cids,
     manifest,
     receipt,
-    captured,
+    captured: @publication.prepared_captured_effect_run_contract(captured),
     preview_identity: @strategy.captured_effect_preview_ledger_identity(
       preview.inputs,
     ),

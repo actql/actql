@@ -50,7 +50,6 @@ pub struct NativeLocalEffectComputation {
   mut _retained_manifest : @publication.PublicationContract?
   mut _retained_receipt : @publication.PublicationContract?
   mut issuer : @publication.CapturedRunIssuancePreparation?
-  mut _retained_captured : @publication.PublicationContract?
   mut _retained_prepared_capture : @publication.PreparedCapturedEffectRun?
 }
 
@@ -117,7 +116,6 @@ pub fn build_native_local_effect_computation(
     _retained_manifest: None,
     _retained_receipt: None,
     issuer: None,
-    _retained_captured: None,
     _retained_prepared_capture: None,
   }
   retain(held)
@@ -454,12 +452,18 @@ pub fn build_native_local_effect_computation(
         .require_native_local_effect_computation(report).0 {
     ()
   }
-  held._retained_captured = Some(
-    issuer
-    .finish_retained()
+  // Retain the same admitted capture as the installed dependency owner.
+  // The Model constructor still owns the workspace for the inventory check.
+  let captured = issuer
+    .finish()
     .map_err(issue => NativeLocalEffectProposalIssue::CapturedSource(issue))
-    .require_native_local_effect_computation(report),
-  )
+    .require_native_local_effect_computation(report)
+  guard @publication.bind_prepared_captured_effect_run(captured, inventory)
+    is Ok(original) else {
+    report(CapturedSource(CaptureIssuanceEncoding))
+    raise NativeLocalEffectComputationIssue::ProposalUnavailable
+  }
+  held._retained_prepared_capture = Some(original)
 }
 
 ///|
@@ -805,9 +809,6 @@ fn issue_native_local_direct_effect_capture(
     .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
     .require_native_local_effect_computation(report)
   held._retained_prepared_capture = Some(captured)
-  held._retained_captured = Some(
-    @publication.prepared_captured_effect_run_contract(captured),
-  )
 }
 
 ///|
@@ -817,7 +818,6 @@ pub fn NativeLocalEffectComputation::close(self : Self) -> Unit {
     self.issuer = None
   }
   self._retained_prepared_capture = None
-  self._retained_captured = None
   for output in self.outputs {
     output.cancel()
   }

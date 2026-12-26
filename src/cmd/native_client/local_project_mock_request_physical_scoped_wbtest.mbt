@@ -3154,7 +3154,7 @@ fn native_shared_file_effect_observes_and_previews(
       }
     }
     let computation = state.computation.unwrap()
-    assert_true(computation._retained_captured is Some(_))
+    assert_true(computation._retained_prepared_capture is Some(_))
     assert_eq(computation.snapshots.length(), 1)
     assert_true(
       physical_equal(
@@ -4118,7 +4118,9 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
   }
   {
     let computation = state.computation.unwrap()
-    let captured = computation._retained_captured.unwrap()
+    let captured = @publication.prepared_captured_effect_run_contract(
+      computation._retained_prepared_capture.unwrap(),
+    )
     assert_true(
       @publication.bind_prepared_captured_effect_run(captured, from_wire)
       is Ok(_),
