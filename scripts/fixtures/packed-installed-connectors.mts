@@ -31,8 +31,9 @@ for (const {name, file} of inventory) {
 }
 assert.ok(providers.includes('github'));
 await assert.rejects(stat(join(root, 'adapters/connectors-builtin/installations.generated.mjs')), {code: 'ENOENT'});
-const moon = await import(pathToFileURL(join(root,
-  '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')).href);
+const fixtureRuntime = process.argv[4];
+assert(fixtureRuntime, 'The inventory fixture requires the checkout declaration runtime');
+const moon = await import(pathToFileURL(fixtureRuntime).href);
 const {checked} = await import(pathToFileURL(join(root,
   'adapters/host-common/runtime-result.mjs')).href);
 const githubCodec = await import(pathToFileURL(join(root, '_build/js/release/build',

@@ -4,14 +4,10 @@ import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {admitFixtureUndici} from './fixtures/ordinary-undici-custody.fixture.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 
 const localPackage = new URL('../../packages/local-node/', import.meta.url);
-const runtime = new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', localPackage);
-assert.equal(process.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME, fileURLToPath(runtime),
-  'The SDK custody test requires the assembled Local Node runtime.');
 await prepareSourceNodeClient({duckdb: false});
 const [{default: packageCustody}, {readVerifiedRegisteredSdkProvider}] = await Promise.all([
   import(new URL('adapters/host-node/initial-control-package-custody.cjs', localPackage).href),

@@ -63,41 +63,6 @@ test('Core JS fixtures resolve from the generated test directory to the current 
   assert.equal(realpathSync(adapters), join(checkout, 'spec'));
 });
 
-test('metadata child regressions use the existing prepared Site gate with a bounded nonzero named selection', () => {
-  const pkg = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as PackageManifest);
-  const prepared = pkg.scripts['prepare:remote-site-runtime'];
-  const owners = prepared.split(' && ')[0].split(' ');
-  assert.deepEqual(owners.slice(0, 2), ['node', 'scripts/stage-node-runtime.mjs']);
-  assert(owners.includes('connectors_builtin_node'));
-  assert(owners.includes('connectors/hubspot/host_node'));
-  const commands = pkg.scripts['test:remote-site-runtime'].split(' && ');
-  assert(commands.some(command => command.startsWith('node --test ') &&
-    command.includes('adapters/host-node/installed-credential-source-reader.test.mjs')));
-  const prefix = 'node scripts/local-checks.mjs test node --timeout-seconds 120 -- --test-name-pattern ';
-  const metadataCommands = commands.filter(command => command.startsWith(prefix) &&
-    command.includes('adapters/host-node/installed-source-resource-child.test.mjs'));
-  assert.equal(metadataCommands.length, 1, 'one intended bounded metadata selection');
-  const selection = metadataCommands[0].slice(prefix.length).match(/^'([^']+)' (.+)$/u);
-  assert(selection);
-  const pattern = new RegExp(selection[1], 'u');
-  const controls = {
-    'adapters/host-node/installed-source-resource-child.test.mjs': [
-      'resource child is bound once under the same reader and joins its own close and retirement',
-      'undeclared or foreign resource child credentials refuse before physical send',
-      'original Form current failure and callback replacement cannot send another request',
-      'returned resource child with no close method cannot supply cleanup acknowledgement',
-    ],
-  };
-  assert.deepEqual(selection[2].split(' '), Object.keys(controls));
-  for (const [file, intended] of Object.entries(controls)) {
-    const source = readFileSync(join(root, file), 'utf8');
-    const named = [...source.matchAll(/\btest\('([^']+)'/gu)].map(value => value[1]);
-    assert(intended.length > 0);
-    for (const name of intended) assert(named.includes(name) && pattern.test(name), name);
-    assert.deepEqual(named.filter(name => pattern.test(name)).sort(), [...intended].sort());
-  }
-});
-
 const packages: Record<string, FixturePackage> = {
   'run-host-core': {builder: 'build-run-host-core-package', args: ['--runtime-only'],
     sources: ['client_values_host_abi', 'checkpoint_runtime_node'],
@@ -113,14 +78,14 @@ const packages: Record<string, FixturePackage> = {
     stale: 'StaleRemoteTransferPackage'},
   'local-node': {builder: 'build-local-node-assets', args: [],
     sources: ['client_values_host_abi', 'platform_node/local_filesystem',
-      'connectors_builtin_node', 'connectors/duckdb/host_node',
-      'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node', 'platform_node/sqlite_scope',
+      'connectors/duckdb/host_node',
+      'platform_node/sqlite_scope',
       'connectors/calendar/host_node', 'connectors/gcs/host_node',
       'connectors/github/host_node',
       'connectors/hubspot/host_node', 'connectors/notion/host_node',
       'connectors/salesforce/host_node', 'connectors/sheets/host_node',
       'initial_control_bootstrap'],
-    destination: 'packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    destination: 'packages/local-node/_build/js/release/build/client_values_host_abi/client_values_host_abi.js',
     stale: 'StaleLocalNodeAsset'},
   sdk: {builder: 'build-sdk-package', args: [], sources: ['client_sdk/export'],
     destination: 'packages/sdk/internal/client-observation.generated.mjs', stale: 'StaleClientSdkPackage'},

@@ -80,7 +80,7 @@ test('external inventory separates exact provider build owners from stable distr
     assert.ok(inputs.dataInputs.some(value => value.ownerRoot === entry.root &&
       value.destination.startsWith(`src/connectors/${entry.name}/`)));
   }
-  const core = inputs.runtimeInputs.find(entry => entry.package === 'connectors_builtin_node')!;
+  const core = inputs.runtimeInputs.find(entry => entry.package === 'client_values_host_abi')!;
   assert.equal(core.namespace, 'actql/actql');
   assert.ok(Object.isFrozen(inputs.runtimeInputs));
   const stage = join(f.host, 'package');
@@ -171,7 +171,7 @@ test('external adapter graph preserves own helpers and generated physical-engine
 test('cross-owner adapter and runtime imports refuse before a producer-relative path can be copied', async t => {
   for (const target of [
     () => join(repository, 'adapters/host-common/runtime-result.mjs'),
-    () => join(repository, '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
+    () => join(repository, '_build/js/release/build/client_values_host_abi/client_values_host_abi.js'),
     ({providers}: Parameters<AdapterImport>[0]) => join(providers[1].root, 'adapters/connectors/external_effect/node/engine.mjs'),
   ]) {
     // Admit the ordinary fixture inventory first. The tested inspector must

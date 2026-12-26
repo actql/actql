@@ -20,8 +20,7 @@ type RuntimeInput = {package: string; moduleRoot: string; namespace: string;
 // Shared Host runtime and adapter inputs for the standard and external layouts.
 const hostRuntimes = [
   'client_values_host_abi', 'platform_node/local_filesystem',
-  'connectors_builtin_node', 'connectors/duckdb/host_node',
-  'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node',
+  'connectors/duckdb/host_node',
   'platform_node/sqlite_scope',
 ];
 const physicalEnginesPath = 'adapters/connectors-builtin/physical-engines.generated.mjs';

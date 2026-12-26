@@ -57,14 +57,20 @@ for (const name of localNodePackageInputs(repository).runtimeFiles) {
   assert((await readFile(join(moduleRoot, '_build/js/release/build',
     name))).byteLength > 0);
 }
+for (const name of ['connectors_builtin_node', 'retained_host_bridge', 'process_host_bridge', 'checkpoint_runtime_node']) {
+  await assert.rejects(readFile(join(moduleRoot, '_build/js/release/build', name, name + '.js')),
+    {code: 'ENOENT'});
+}
 await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(root, 'values.json'));
 await writeFile(join(root, 'smoke.mjs'), `
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 import {connect} from '@actql/local-node';
 globalThis.fetch = () => { throw new Error('NetworkOnPackedLocalRun'); };
-assert.throws(() => import.meta.resolve('@actql/local-node/effect-run'),
-  {code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+for (const exportPath of ['effect-run', 'runtime']) {
+  assert.throws(() => import.meta.resolve('@actql/local-node/' + exportPath),
+    {code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+}
 for (const path of [
   'host-node/entry.mjs', 'host-node/in-process-client.mjs', 'host-node/installed-effect-site.mjs',
   'host-node/client-request-journal.mjs', 'host-node/client-request-journal-records.mjs',

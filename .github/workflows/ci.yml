@@ -939,7 +939,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package
+          node scripts/stage-node-runtime.mjs --local-package connectors_builtin_node checkpoint_runtime_node process_host_bridge retained_host_bridge
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
@@ -1051,8 +1051,6 @@ jobs:
           adapters/connectors/slack/test/installed-slack-channels.test.mjs
       - name: Test installed Model SDK image custody
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
-        env:
-          ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME: ${{ github.workspace }}/packages/local-node/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
         run: node --test adapters/host-node/model-sdk-image-custody.actual.test.mjs
       - name: Test selected Run rows in the adopted Local Journal
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
@@ -1141,7 +1139,7 @@ jobs:
         id: host-runtime-preparation
         if: ${{ !cancelled() && steps.host-toolchain.outcome == 'success' }}
         run: |
-          node scripts/stage-node-runtime.mjs --local-package
+          node scripts/stage-node-runtime.mjs --local-package connectors_builtin_node checkpoint_runtime_node
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
       - name: Stage the original Native Local runtime for the packed connector tests
@@ -2695,6 +2693,7 @@ jobs:
       - name: Build private runtime prerequisites for recovery
         run: |
           node scripts/build-runtime-packages.mjs local-node sdk
+          node scripts/stage-node-runtime.mjs connectors_builtin_node
           node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Prepare Local adapters for adopted Salesforce tests
         if: matrix.scope != 'provider-recovery'
@@ -2704,8 +2703,6 @@ jobs:
           import {fileURLToPath} from 'node:url';
           import {stageNodeRuntime} from './scripts/stage-node-runtime.mjs';
           const build = new URL('./_build/js/release/build/', import.meta.resolve('@actql/local-node'));
-          stageNodeRuntime('connectors_builtin_node',
-            fileURLToPath(new URL('connectors_builtin_node/connectors_builtin_node.js', build)));
           stageNodeRuntime('platform_node/sqlite_scope',
             fileURLToPath(new URL('platform_node/sqlite_scope/sqlite_scope.js', build)));
           EOF
