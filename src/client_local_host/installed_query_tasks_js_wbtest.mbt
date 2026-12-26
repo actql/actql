@@ -1606,6 +1606,8 @@ fn installed_original_filter_driver_case(
             CapacityContract => "FixedCompute.CapacityContract"
             CommonInputRows => "FixedCompute.CommonInputRows"
             ModelItemLimit => "FixedCompute.ModelItemLimit"
+            ModelAdditionalRequestRefused =>
+              "FixedCompute.ModelAdditionalRequestRefused"
             ComputeAuthorizationDenied =>
               "FixedCompute.ComputeAuthorizationDenied"
             ModelInputEgressRejected(_) =>
