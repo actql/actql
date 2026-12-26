@@ -158,6 +158,8 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
   )
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
+  let pending = @strategy.captured_supplied_task_input(dag, 0).unwrap()
+  assert_true(@execution.supplied_relation_read_available(pending))
   for capture in rows {
     @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
   }
@@ -251,6 +253,29 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
         ),
       ).unwrap()
       assert_true(@strategy.captured_task_output(dag, 0, target) is None)
+      // A downstream Result must prove the committed input while its
+      // task-local execution read stays closed.
+      assert_false(@execution.supplied_relation_read_available(pending))
+      let matches = (port, supplied, current) => {
+        @strategy.captured_effect_completed_input_matches(
+          captured,
+          0,
+          port,
+          supplied,
+          custody_current=current,
+        )
+      }
+      let retained = () => {
+        @strategy.source_input_dag_retains_completed_read_at(dag, first_read, 0)
+      }
+      assert_true(matches(0, pending, retained))
+      assert_false(matches(1, pending, retained))
+      assert_false(
+        matches(0, pending, () => {
+          @execution.supplied_relation_read_available(pending)
+        }),
+      )
+      assert_false(@execution.supplied_relation_read_available(pending))
       for source in sources {
         let read = @query.captured_source_original_input_read(source).unwrap()
         assert_true(
@@ -291,6 +316,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
         assert_false(
           @strategy.source_input_dag_retains_completed_read_at(dag, foreign, 0),
         )
+        assert_false(matches(input_index, foreign, retained))
         let retired = @execution.restrict_supplied_relation_read(read, () => {
           false
         })
@@ -315,6 +341,11 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     @strategy.source_input_dag_retains_completed_read_at(dag, source_read, 0),
   )
   assert_false(stop_on_output_check.val)
+  assert_false(
+    @strategy.captured_effect_completed_input_matches(captured, 0, 0, pending, custody_current=() => {
+      abort("a stopped Run must not consult Source custody")
+    }),
+  )
   assert_false(
     @strategy.captured_source_input_original_matches(dag, 0, 0, sources[0]),
   )

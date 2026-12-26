@@ -427,11 +427,12 @@ fn client_effect_keyed_source_unit_current(
     ) else {
     return false
   }
-  @strategy.captured_effect_keyed_completed_input_matches(
+  @strategy.captured_effect_completed_input_matches(
     value.host,
     task,
     @acquisition.keyed_join_input(value.parent.keyed.binding.join),
     read,
+    custody_current=() => @execution.supplied_relation_read_available(read),
   ) &&
   !value.lookup.closed &&
   (value.lookup.read is Some(same) && physical_equal(same, read)) &&

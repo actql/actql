@@ -197,6 +197,8 @@ pub fn captured_effect_command_proposal_field_count(CapturedEffectProposalPlan) 
 
 pub fn captured_effect_command_requires_input_key(CapturedEffectInputs, Int32, Int32) -> Result[Bool, CapturedEffectCommandKeyIssue]
 
+pub fn captured_effect_completed_input_matches(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead, custody_current~ : () -> Bool) -> Bool
+
 pub fn captured_effect_create_proposal_assignment_count(CapturedEffectProposalPlan) -> Int32?
 
 pub fn captured_effect_dependency_port_census_geometry(CapturedEffectDependencyPortCensus) -> (Int32, Int32, Int32, Int32, Int64)
@@ -244,8 +246,6 @@ pub fn captured_effect_inputs_run_definition_cid(CapturedEffectInputs) -> String
 pub fn captured_effect_inputs_share_view(CapturedEffectInputs, Int32, Int32) -> Bool
 
 pub fn captured_effect_inputs_shared_capacity_current(CapturedEffectInputs, @physical_resources.SharedCapacity) -> Bool
-
-pub fn captured_effect_keyed_completed_input_matches(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Bool
 
 pub fn captured_effect_keyed_prefix_input_matches(CapturedEffectRunDAG, Int32, Int32, Int32, @execution_relation.ProducerRead) -> Bool
 

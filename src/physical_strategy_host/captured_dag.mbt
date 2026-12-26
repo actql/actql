@@ -818,15 +818,15 @@ pub fn captured_effect_keyed_supplied_input_matches(
 }
 
 ///|
-/// Historical correspondence for an already committed Effect task. The
-/// original supplied read remains owned by its Source; closing the ordinary
-/// intermediate output port does not erase this Run's successful completion.
-/// This metadata predicate issues neither an execution read nor a new pin.
-pub fn captured_effect_keyed_completed_input_matches(
+/// Match a committed task to its original supplied input. Its execution
+/// read can already be closed. The owner must confirm it still holds the
+/// Source or the completed observation. This grants no read or output pin.
+pub fn captured_effect_completed_input_matches(
   value : CapturedEffectRunDAG,
   task : Int32,
   input : Int32,
   read : @execution.SuppliedRelationRead,
+  custody_current~ : () -> Bool,
 ) -> Bool {
   let run = value.captured
   let graph = run.graph
@@ -864,17 +864,16 @@ pub fn captured_effect_keyed_completed_input_matches(
             None => false
           }
       }
-      if !output_available {
+      if !output_available ||
+        run.stopped ||
+        run.failure is Some(_) ||
+        !physical_equal(@execution.supplied_relation_read_receiver(read), owner) ||
+        @execution.supplied_relation_read_input_index(read) != slot.source_input {
         return false
       }
-      let available = @execution.supplied_relation_read_matches_input(
-        read,
-        owner,
-        slot.source_input,
-      )
-      // Availability can stop/replace this original. Keep the SAME committed
-      // record and cached binding after the callback, without re-reading it.
-      return available &&
+      // Both output availability and custody checks can stop this Run.
+      // Recheck the same committed record and binding after the callbacks.
+      return custody_current() &&
         !run.stopped &&
         run.failure is None &&
         physical_equal(run.graph, graph) &&

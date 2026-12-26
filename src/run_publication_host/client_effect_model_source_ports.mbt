@@ -342,7 +342,7 @@ fn model_effect_keyed_artifact_lends_original(
     observed.lookup.left.composed is Some(original) &&
     original.host is Some(host) &&
     observed.lookup.read is Some(read) &&
-    client_keyed_lookup_native_completion(observed.lookup) is Some(_) &&
+    client_keyed_lookup_native_completion(observed.lookup) is Some(completion) &&
     client_keyed_acquisition_coordinates(observed.lookup.left.acquisition)
     is Some((_, task, _)) &&
     artifact.source is ResultSource(_, definition) &&
@@ -359,11 +359,22 @@ fn model_effect_keyed_artifact_lends_original(
     ) else {
     return false
   }
-  @strategy.captured_effect_keyed_completed_input_matches(
+  @strategy.captured_effect_completed_input_matches(
     host,
     task,
     @acquisition.keyed_join_input(observed.lookup.left.acquisition.binding.join),
     read,
+    custody_current=() => {
+      client_composed_keyed_retained_observation_sources_match(
+        observed.lookup,
+        sources.occurrence,
+        sources.inputs.map(input => input.source),
+      ) &&
+      @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
+      (observed.lookup.read is Some(same) && physical_equal(same, read)) &&
+      client_keyed_lookup_native_completion(observed.lookup) is Some(same) &&
+      physical_equal(same, completion)
+    },
   )
 }
 
