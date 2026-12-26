@@ -180,12 +180,11 @@ fn NativeLocalSavedEffectAnswer::restore(
       }
     }),
   )
-  guard @execution.checked_preparation_add_product(
-      limits.retained_bytes,
-      limits.execution_bytes,
-      1L,
+  guard @local.client_local_request_window(
+      limits,
+      physical_domain_bytes=original.physical_domain_bytes,
     )
-    is Some(initial_bytes) else {
+    is Some((initial_bytes, grow_window)) else {
     raise NativeLocalSavedEffectAnswerStop(
       SavedEffectAnswerAdoption(ConfigurationLimit),
     )
@@ -194,8 +193,9 @@ fn NativeLocalSavedEffectAnswer::restore(
     journal
     .outside_original_read(() => {
       self.scope.acquire_nonmodel(
-        original.physical_domain_bytes.unwrap_or(initial_bytes),
+        initial_bytes,
         limits,
+        grow_in_process_window=grow_window,
         execution_ceiling?=original.physical_domain_bytes,
       )
     })

@@ -117,6 +117,37 @@ pub fn client_local_preparation_initial_limits(
 }
 
 ///|
+/// The installed Host opens before the operator Run is selected. Check,
+/// submission and saved answers grow the same in-process loan with actual
+/// demand for larger originals. The original Ledger limits still apply.
+/// An explicitly sized physical domain must keep its fixed window.
+pub fn client_local_request_window(
+  limits : @resources.LedgerLimits,
+  concurrent~ : Bool = false,
+  physical_domain_bytes~ : Int64? = None,
+) -> (Int64, Bool)? {
+  guard limits.retained_bytes > 0L &&
+    limits.execution_bytes > 0L &&
+    @execution.checked_preparation_add_product(
+      limits.retained_bytes,
+      limits.execution_bytes,
+      1L,
+    )
+    is Some(bytes) else {
+    return None
+  }
+  if physical_domain_bytes is Some(fixed) {
+    return if fixed > 0L { Some((fixed, false)) } else { None }
+  }
+  let ordinary = client_local_resource_policy()
+  if concurrent || bytes > ordinary.retained_bytes + ordinary.execution_bytes {
+    Some((2L * 1048576L, true))
+  } else {
+    Some((bytes, false))
+  }
+}
+
+///|
 /// A source-free managed Values run needs planning and its first attempt and
 /// output holding on this ledger. Distinguish exhausted admission from a
 /// later, input-dependent reservation refusal during execution.

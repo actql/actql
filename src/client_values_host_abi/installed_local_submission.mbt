@@ -2684,29 +2684,6 @@ fn InstalledLocalSubmission::admit_submit_intent(
 }
 
 ///|
-/// The installed Host opens before the operator Run is selected. For a
-/// larger original, grow the existing in-process loan with actual demand
-/// instead of reserving the entire ceiling from the ordinary Host up front.
-fn installed_request_window(
-  limits : @resources.LedgerLimits,
-  concurrent~ : Bool = false,
-) -> (Int64, Bool) {
-  let bytes = limits.retained_bytes + limits.execution_bytes
-  let grow = match
-    @client.client_local_preparation_initial_limits(
-      @client.client_local_resource_policy(),
-    ) {
-    Some(ordinary) => bytes > ordinary.retained_bytes + ordinary.execution_bytes
-    None => false
-  }
-  if concurrent || grow {
-    (2L * 1048576L, true)
-  } else {
-    (bytes, false)
-  }
-}
-
-///|
 fn InstalledLocalSubmission::begin_request_preparation(
   self : Self,
   input : InstalledLocalSubmissionInput,
@@ -2718,10 +2695,10 @@ fn InstalledLocalSubmission::begin_request_preparation(
   InstalledLocalSubmissionIssue,
 ] {
   let bootstrap_bytes = 1048576L
-  let (initial_bytes, grow_window) = installed_request_window(
-    limits,
-    concurrent=grow_window,
-  )
+  guard @client.client_local_request_window(limits, concurrent=grow_window)
+    is Some((initial_bytes, grow_window)) else {
+    return Err(Configuration)
+  }
   self.scope
   .acquire(
     initial_bytes,

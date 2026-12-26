@@ -482,6 +482,8 @@ pub fn client_local_operator_settings_text(@decode_core.ObjectView, String) -> S
 
 pub fn client_local_preparation_initial_limits(ClientLocalResourcePolicy, retained_bytes? : Int64?, execution_bytes? : Int64?) -> @physical_resources.LedgerLimits?
 
+pub fn client_local_request_window(@physical_resources.LedgerLimits, concurrent? : Bool, physical_domain_bytes? : Int64?) -> (Int64, Bool)?
+
 pub fn client_local_resource_policy() -> ClientLocalResourcePolicy
 
 pub fn client_local_run_installation_publication_target(@decode_core.Cursor) -> Result[(String, String), ClientLocalRunInstallationDataIssue]

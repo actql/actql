@@ -241,9 +241,15 @@ pub fn[I] InstalledLocalRequestScope::acquire_nonmodel(
   bytes : Int64,
   limits : @resources.LedgerLimits,
   execution_ceiling? : Int64,
+  grow_in_process_window~ : Bool,
 ) -> Result[InstalledArenaRetainedExecution, InstalledLocalRequestScopeIssue] {
   let domain = match
-    self.acquire_domain(bytes, limits, false, execution_ceiling?) {
+    self.acquire_domain(
+      bytes,
+      limits,
+      grow_in_process_window,
+      execution_ceiling?,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

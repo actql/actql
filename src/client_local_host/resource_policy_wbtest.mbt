@@ -129,3 +129,42 @@ test "effective memory row ceiling validates the selected pair without conflatin
     is None,
   )
 }
+
+///|
+test "saved requests use the same measured window without enlarging physical domains or smaller originals" {
+  let ordinary = client_local_preparation_initial_limits(
+    client_local_resource_policy(),
+  ).unwrap()
+  let large = {
+    ..ordinary,
+    retained_bytes: 2147483648L,
+    execution_bytes: 2147483648L,
+  }
+  let small = { ..ordinary, retained_bytes: 32768L, execution_bytes: 65536L, }
+  let ordinary_bytes = ordinary.retained_bytes + ordinary.execution_bytes
+  assert_eq(
+    client_local_request_window(ordinary),
+    Some((ordinary_bytes, false)),
+  )
+  assert_eq(client_local_request_window(small), Some((98304L, false)))
+  let growing = client_local_request_window(large)
+  assert_eq(growing, client_local_request_window(ordinary, concurrent=true))
+  assert_true(
+    growing is Some((bytes, true)) && bytes > 0L && bytes < ordinary_bytes,
+  )
+  assert_eq(
+    client_local_request_window(large, physical_domain_bytes=Some(33554432L)),
+    Some((33554432L, false)),
+  )
+  assert_eq(
+    client_local_request_window(large, physical_domain_bytes=Some(0L)),
+    None,
+  )
+  assert_eq(
+    client_local_request_window({
+      ..large,
+      retained_bytes: 9223372036854775807L,
+    }),
+    None,
+  )
+}

@@ -323,7 +323,10 @@ fn InstalledLocalCheckWork::run(
 ) -> Result[String, String] {
   let policy = @client.client_local_resource_policy()
   let limits = original.request_limits
-  let (initial_bytes, grow_window) = installed_request_window(limits)
+  guard @client.client_local_request_window(limits)
+    is Some((initial_bytes, grow_window)) else {
+    return Err("ClientHostFailure")
+  }
   guard self.scope.acquire(
       initial_bytes,
       limits,
