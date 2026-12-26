@@ -4,9 +4,9 @@ The installed Source reads declared tables and views through Snowflake SQL.
 Features marked ○ are
 [planned](../reference/status.md#status-by-environment).
 
-The churn-risk example reads product usage from Snowflake, where filtering
-and aggregation run before rows reach the engine. ○ Staged file reads,
-writes, and procedure and task commands are planned.
+The churn-risk example reads product usage from Snowflake and evaluates
+filters and aggregates on the Host. ○ Staged file reads, writes, and
+procedure and task commands are planned.
 
 ## Sources
 
@@ -109,18 +109,11 @@ the Cloud's secret store instead of an environment variable.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; only the referenced columns are selected, with their declared types. |
-| `WHERE` | The predicate uses columns of this source and operators whose Snowflake semantics equal ActQL's (comparisons, `IN`, `LIKE`, `IS NULL`, date arithmetic). Snowflake's case-insensitive collations and `ILIKE` are not used for a case-sensitive predicate. A predicate that mixes sources stays in the engine or is split, with the residual evaluated by the Host. |
-| `GROUP BY` with `COUNT`, `MIN`, `MAX` | Always. |
-| `SUM`, `AVG` | When the column is `NUMBER` (exact decimal) or the Program declares `float64` arithmetic; `AVG` over `NUMBER` keeps Snowflake's result scale, which `check` reports. |
-| `ORDER BY`, `LIMIT` | When the sort columns' collation matches ActQL's (binary) and the limit is a constant or parameter. |
-| `JOIN` | When both inputs are sources of the same connection, or when the Host permits moving the other input into Snowflake (a temporary table) — the Site then reads `connector:snowflake`. Otherwise the join runs on the Host. |
-
-`explain` shows each pushed-down step with Site `connector:snowflake` and
-Engine `Snowflake SQL`; what Snowflake cannot do with ActQL's meaning intact
-runs on the Host, and a Cloud or remote Host may choose DuckDB for it.
+| Projection | The SQL statement selects the required declared columns from a single table or view. |
+| `WHERE`, `ORDER BY`, `LIMIT` | Evaluated on the Host over the acquired rows. |
+| Aggregates, windows, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

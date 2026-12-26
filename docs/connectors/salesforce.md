@@ -106,16 +106,12 @@ token or JWT configuration works there as on a Local Host.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; only the referenced fields are selected (SOQL `SELECT`). |
-| `WHERE` | The predicate uses fields of one object and operators SOQL evaluates like ActQL: `=`, `!=`, `<`, `>`, `IN`, `LIKE` (case-insensitive in SOQL, so a case-sensitive `LIKE` stays on the Host), `IS NULL`, date literals. A predicate that mixes objects or sources stays in the engine or is split, with the residual evaluated by the Host. |
-| `ORDER BY`, `LIMIT` | When the sort is on fields SOQL can order (not Long Text or Multi-select) and the limit is a constant or parameter. |
-| Aggregation | `COUNT`, `COUNT(DISTINCT)`, `SUM`, `AVG`, `MIN`, `MAX` with `GROUP BY` on groupable fields, within SOQL's 2,000-row aggregate limit; otherwise the aggregation runs on the Host over the fetched rows. |
-| `JOIN` | Never inside Salesforce; relationship fields are read as id columns and joins run in the engine. |
-
-`explain` shows a pushed-down step with Site `connector:salesforce` and
-Interface `Salesforce API`.
+| Projection | The SOQL `SELECT` includes the fields required by the read. |
+| `WHERE` | A leading filter can send `=`, `<`, `<=`, `>` or `>=` comparisons of non-nullable Salesforce `int` fields to 32-bit integer literals, including conjunctions. The Source declaration and Describe metadata must permit the field and operation. The Host evaluates the remaining condition. |
+| `ORDER BY`, `LIMIT` | Program ordering and limits are evaluated on the Host. |
+| Aggregates, joins | Evaluated on the Host. |
 
 ## Preview and reconciliation
 

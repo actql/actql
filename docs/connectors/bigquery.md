@@ -6,17 +6,18 @@ Features marked ○ are
 
 ○ BigQuery writes, Google Cloud Storage loads, procedures, and command
 Effects for query jobs are planned. It is the warehouse to reach for when product
-events, sessions or billing data already live in Google Cloud; filtering and
-aggregation stay in BigQuery and only the result reaches the engine.
+events, sessions or billing data already live in Google Cloud. The installed
+Source selects columns in BigQuery and evaluates filters and aggregates on
+the Host.
 
 ## Sources
 
 Every table and view in the configured dataset is a source:
 `bigquery.sessions`, `bigquery.orders`, `bigquery.customers`. Columns and
 types come from the dataset's metadata. Nested and repeated fields are read
-as objects and arrays. Partitioned and clustered tables are read like any
-other, and a filter on the partition column is pushed down so BigQuery scans
-only the partitions it needs.
+as objects and arrays. A Program's filter on a partition or clustering
+column is evaluated on the Host, so that filter does not reduce the
+BigQuery job's bytes scanned.
 
 A table's key is the `PRIMARY KEY` it declares. BigQuery does not enforce
 primary keys, so the Connector treats the declaration as a claim to verify
@@ -121,19 +122,14 @@ writes. Read and write connections can use separate identities.
 
 ## Capabilities and pushdown
 
-| Operation | Pushed down when |
+| Operation | Installed Source behavior |
 | --- | --- |
-| Projection | Always; only the referenced columns are selected, with their declared types. Nested fields are selected by path. |
-| `WHERE` | The predicate uses columns of this source and operators whose BigQuery semantics equal ActQL's (comparisons, `IN`, `LIKE`, `IS NULL`, date arithmetic). A filter on the partition or clustering column limits the bytes scanned. A predicate that mixes sources stays in the engine or is split, with the residual evaluated by the Host. |
-| `GROUP BY` with `COUNT`, `COUNT(DISTINCT)`, `MIN`, `MAX` | Always; `COUNT(DISTINCT)` is exact, never `APPROX_COUNT_DISTINCT`. |
-| `SUM`, `AVG` | When the column is `NUMERIC`/`BIGNUMERIC` (exact) or the Program declares `float64` arithmetic. |
-| `ORDER BY`, `LIMIT` | When the sort uses BigQuery's binary string order and the limit is a constant or parameter. |
-| Window functions | When the window specification is one BigQuery and ActQL share. |
-| `JOIN` | When both inputs are sources of the same connection, or when the Host permits loading the other input into a temporary table in the dataset — the Site then reads `connector:bigquery`. Otherwise the join runs on the Host. |
+| Projection | The query job selects the required declared columns from a single table or view. |
+| `WHERE`, `ORDER BY`, `LIMIT` | Evaluated on the Host over the acquired rows. |
+| Aggregates, windows, joins | Evaluated on the Host. |
 
-`explain` shows each pushed-down step with Site `connector:bigquery` and
-Engine `BigQuery SQL`, together with the bytes the job would scan when the
-dry run can estimate them.
+BigQuery charges for the installed Source query it receives. Plan capacity and
+scanned bytes for that query before applying Host-side filters.
 
 ## Preview and reconciliation
 
