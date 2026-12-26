@@ -278,7 +278,6 @@ fn NativeLocalJournalCapture::read_target_answer(
   namespace_id : String,
   request : @host.ClientRequestIdentity,
   review : @host.ClientEffectReadReview,
-  reviewer : @checkpoint.ReviewerAuthority,
 ) -> Result[
   (@host.ClientEffectClosedOriginal, String)?,
   NativeLocalAdoptionIssue,
@@ -300,6 +299,9 @@ fn NativeLocalJournalCapture::read_target_answer(
         Err(issue) => return Err(Journal(issue))
       }
       let record = closed.checkpoint
+      guard record.effect_authorization is Some({ authorities: [reviewer], .. }) else {
+        return Err(Journal(CustodyLost))
+      }
       let artifact = record.artifact
       let key = match native_content_evidence_key(host, reads) {
         Ok(value) => value
@@ -337,24 +339,9 @@ fn NativeLocalJournalCapture::read_target_answer(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        let body = match
-          read.read_checkpoint_review_holding(
-            artifact.checkpoint_cid,
-            self.crypto,
-            key,
-            bytes => self.fund_saved_result_read_metadata(bytes, bytes),
-          ) {
-          Ok(Some(value)) => value
-          Ok(None) => return Err(@publication_store.DigestMismatch)
+        let text = match self.read_target_review_body(read, artifact, key) {
+          Ok(value) => value
           Err(issue) => return Err(issue)
-        }
-        guard @host.client_checkpoint_review_parts(body) is Some((id, wire)) &&
-          id == review.checkpoint_id &&
-          wire.length() <= limits.max_wire_bytes else {
-          return Err(@publication_store.DigestMismatch)
-        }
-        let text = @utf8.decode(wire) catch {
-          _ => return Err(@publication_store.DigestMismatch)
         }
         guard review.signing_subject(record, reviewer, continuation, text)
           is Ok(ReadAccessSigningSubject(read_scope_cid~, ..)) else {
@@ -389,38 +376,68 @@ fn NativeLocalJournalCapture::authenticate_target_answer(
   )?,
   NativeLocalAdoptionIssue,
 ] {
-  let principal = review.tuple.principal
-  guard current() &&
-    self.preflight_reviewer(principal, connection) is Some(reviewer) &&
-    account.configuration_cid() == review.configuration_cid else {
+  guard current() && account.configuration_cid() == review.configuration_cid else {
     return Err(Journal(AuthorizationDenied))
   }
   let (closed, read_scope_cid) = match
-    self.read_target_answer(store, namespace_id, request, review, reviewer) {
+    self.read_target_answer(store, namespace_id, request, review) {
     Ok(None) => return Ok(None)
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
   }
-  let record = closed.checkpoint
-  guard record.verified_wire is Some(wire) &&
-    record.resolution_cid is Some(resolution) &&
-    review.restore_permit(account, reviewer, record, at) is Ok(permit) else {
-    return Err(Journal(AuthorizationDenied))
-  }
   self
-  .preflight_verification(
-    principal,
-    connection,
+  .authenticate_read_approval(
     request,
-    record.artifact,
+    review,
+    connection,
+    account,
+    closed.checkpoint,
     read_scope_cid,
-    resolution,
-    wire,
-    reviewer,
+    at,
     current,
     effect_current_account~,
   )
-  .map(verification => Some((closed, verification, permit)))
+  .map(pair => Some((closed, pair.0, pair.1)))
+}
+
+///|
+/// A missing locator may denote an immediate decision. Once present, an
+/// archived gate must authenticate as a completed approval for this tuple.
+fn NativeLocalJournalCapture::archived_target_permit(
+  self : Self,
+  store : @publication_store.Store,
+  namespace_id : String,
+  request : @host.ClientRequestIdentity,
+  inventory : @host.ClientEffectReadInventory,
+  review : @host.ClientEffectReadReview,
+  connection : String,
+  account : @authorization.AdmittedAccountConfiguration,
+  clock : () -> String,
+  current : () -> Bool,
+  effect_current_account~ : ((String) -> Bytes?)?,
+) -> Result[NativeTargetReadPermit?, NativeLocalAdoptionIssue] {
+  let (closed, verified, permit) = match
+    self.authenticate_target_answer(
+      store,
+      namespace_id,
+      request,
+      review,
+      connection,
+      account,
+      clock(),
+      current,
+      effect_current_account~,
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  guard closed.current is None &&
+    verified.verify_approval(closed.checkpoint.resume_intent_id) is Ok(_) &&
+    permit.current(inventory, account, review.tuple, clock()) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  Ok(Some((permit, verified.current)))
 }
 
 ///|

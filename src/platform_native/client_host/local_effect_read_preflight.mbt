@@ -197,12 +197,14 @@ fn NativeLocalFileEffectWork::target_read_plan(
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
   let request = self.first.request
   guard current() &&
-    native_effect_target_read_members(
+    capture.effect_read_members(
       self._retained_prepared,
-      installations,
-      registered.map(value => value.target.read_plan()),
+      match registered {
+        Some(value) => LiveReadPlan(value.target)
+        None => FileReadPlan(installations)
+      },
     )
-    is Some(members) else {
+    is Ok(members) else {
     raise denied
   }
   if members.all(item => item.resources.is_empty()) {
@@ -425,14 +427,15 @@ async fn NativeLocalFileEffectWork::require_target_reads(
       // Only prior targets can have an archived approval. Missing rows can
       // represent an immediate Host permit and must be reauthorized below.
       match
-        capture.authenticate_target_answer(
+        capture.archived_target_permit(
           store,
           namespace_id,
           request,
+          inventory,
           review,
           policy.connection,
           account,
-          clock(),
+          clock,
           () => {
             current() &&
             policy.effect_commit_account_in_original_read(capture, request)
@@ -441,14 +444,8 @@ async fn NativeLocalFileEffectWork::require_target_reads(
           },
           effect_current_account=recovery.bind(item => item.current_account),
         ) {
-        Ok(Some((closed, verified, permit))) => {
-          guard closed.current is None &&
-            verified.verified() is Ok(answer) &&
-            answer.decision == @checkpoint.Approved &&
-            permit.current(inventory, account, review.tuple, clock()) else {
-            raise denied
-          }
-          permits.push((permit, verified.current))
+        Ok(Some(permit)) => {
+          permits.push(permit)
           continue
         }
         Ok(None) => ()

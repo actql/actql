@@ -22,25 +22,42 @@ fn NativeLocalSavedEffectReview::read_preflight_review_original(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let result = entry.with_read(self.store, read => {
+  entry
+  .with_read(self.store, read => {
+    self.capture.read_target_review_body(read, artifact, key)
+  })
+  .map_err(issue => {
+    match issue {
+      @publication_store.DigestMismatch => Journal(CustodyLost)
+      _ => Journal(PublicationObservation(issue))
+    }
+  })
+}
+
+///|
+fn NativeLocalJournalCapture::read_target_review_body(
+  self : Self,
+  read : @publication_store.NativePublicationRead,
+  artifact : @checkpoint.SealedCheckpoint,
+  key : Bytes,
+) -> Result[String, @publication_store.NativePublicationStoreIssue] {
+  let body = match
     read.read_checkpoint_review_holding(
       artifact.checkpoint_cid,
-      self.capture.crypto,
+      self.crypto,
       key,
-      bytes => self.capture.fund_saved_result_read_metadata(bytes, bytes),
-    )
-  })
-  let body = match result {
+      bytes => self.fund_saved_result_read_metadata(bytes, bytes),
+    ) {
     Ok(Some(value)) => value
-    Ok(None) => return Err(Journal(CustodyLost))
-    Err(issue) => return Err(Journal(PublicationObservation(issue)))
+    Ok(None) => return Err(DigestMismatch)
+    Err(issue) => return Err(issue)
   }
   guard @host.client_checkpoint_review_parts(body) is Some((id, wire)) &&
     id == artifact.checkpoint.checkpoint_id &&
     wire.length() <= native_checkpoint_limits().max_wire_bytes else {
-    return Err(Journal(CustodyLost))
+    return Err(DigestMismatch)
   }
-  let text = @utf8.decode(wire) catch { _ => return Err(Journal(CustodyLost)) }
+  let text = @utf8.decode(wire) catch { _ => return Err(DigestMismatch) }
   Ok(text)
 }
 
@@ -195,17 +212,10 @@ fn NativeLocalSavedEffectReview::reopen_target_answer(
   effect_current_account : ((String) -> Bytes?)?,
 ) -> Result[NativeClientRunRecord, NativeLocalSavedEffectResolutionIssue] {
   let record = target.record
-  guard record.state.status == @publication.Resuming &&
-    !record.settlement_only &&
-    record.resume_intent_id is Some(intent) &&
-    record.resume_intent is Some(stored) &&
-    stored.state != @checkpoint.ResumeCompleted &&
-    record.resolution_cid is Some(resolution) &&
-    record.verified_wire is Some(wire) &&
-    target.subject is @credential.ReadAccessSigningSubject(read_scope_cid~, ..) &&
+  guard target.subject
+    is @credential.ReadAccessSigningSubject(read_scope_cid~, ..) &&
     @values.epoch_milliseconds_timestamp(now.to_int64()) is Some(at) &&
-    self.read_target_account() is Some(account) &&
-    target.review.restore_permit(account, target.reviewer, record, at) is Ok(_) else {
+    self.read_target_account() is Some(account) else {
     return Err(SavedResolutionUnavailable)
   }
   let current = () => {
@@ -223,23 +233,20 @@ fn NativeLocalSavedEffectReview::reopen_target_answer(
     !metadata.cancellation_requested
   }
   let verified = self.capture
-    .preflight_verification(
-      self.principal,
-      self.connection,
+    .authenticate_read_approval(
       self.selected.request,
-      record.artifact,
+      target.review,
+      self.connection,
+      account,
+      record,
       read_scope_cid,
-      resolution,
-      wire,
-      target.reviewer,
+      at,
       current,
       effect_current_account~,
     )
-    .bind(value => value.verified())
+    .bind(pair => pair.0.verify_approval(record.resume_intent_id))
   match verified {
-    Ok(value) if value.resume_intent_id == Some(intent) &&
-      value.decision == @checkpoint.Approved &&
-      current() => Ok(target.run)
+    Ok(_) if current() => Ok(target.run)
     Ok(_) => Err(SavedResolutionUnavailable)
     Err(issue) => Err(SavedResolutionOriginal(issue))
   }
@@ -260,10 +267,19 @@ fn NativeLocalSavedEffectReview::restore_target_inventory(
     None =>
       file.declared_sources().map(source => source.effect_writes).unwrap_or([])
   }
-  let members = match
-    self.capture.restore_effect_read_members(materials.prepared, installations) {
-    Ok(items) => items
-    Err(issue) => return Err(issue)
+  // A partial File match must not substitute for any registered member.
+  let members = if !installations.is_empty() &&
+    self.capture.effect_read_members(
+      materials.prepared,
+      FileReadPlan(installations),
+    )
+    is Ok(items) {
+    items
+  } else {
+    match self.capture.effect_read_members(materials.prepared, SavedReadPlan) {
+      Ok(items) => items
+      Err(issue) => return Err(issue)
+    }
   }
   self.capture.effect_target_inventory(
     self.principal,
@@ -319,34 +335,23 @@ fn NativeLocalSavedEffectReview::restore_target_read_permits(
       Deny(_) => return Err(Journal(AuthorizationDenied))
       Delegate(_) => ()
     }
-    let (closed, verified, permit) = match
-      self.capture.authenticate_target_answer(
+    match
+      self.capture.archived_target_permit(
         self.store,
         self.namespace_id,
         request,
+        inventory,
         review,
         self.connection,
         account,
-        clock(),
+        clock,
         current,
         effect_current_account=self.target_account,
       ) {
-      Ok(Some(value)) => value
-      Ok(None) => {
-        // Immediate decisions have no checkpoint. A present but invalid
-        // signed record is an error and can never enter this branch.
-        missing.push(review)
-        continue
-      }
+      Ok(Some(permit)) => permits.push(permit)
+      Ok(None) => missing.push(review)
       Err(issue) => return Err(issue)
     }
-    guard closed.current is None &&
-      verified.verified() is Ok(answer) &&
-      answer.decision == @checkpoint.Approved &&
-      permit.current(inventory, account, review.tuple, clock()) else {
-      return Err(Journal(AuthorizationDenied))
-    }
-    permits.push((permit, verified.current))
   }
   guard current() else { return Err(Journal(AuthorizationDenied)) }
   let reads : NativeLocalEffectReadPermits = {
