@@ -670,14 +670,19 @@ let checkedWithoutPhysicalWork = false;
 const openOptions = {stateDir: '.state',
   installation: {llm: {transport: registerSdkProviders}, modelSdkRegistrations}} satisfies OpenOptions;
 if (adoptedRegistered && fresh) {
-  const taskRoutes = warmCampaign ? [selectedRoute, selectedRoute] : routes;
+  const taskRoutes = warmCampaign || capabilities ? [selectedRoute, selectedRoute] : routes;
   const tasks = await Promise.all(taskRoutes.map(async (route, index) => {
     const expected = await readFile(index === 0 ? 'first.json' : 'second.json', 'utf8');
     const document = JSON.parse(expected);
     const registered = modelSdkRegistrations[route.index];
-    assert(registered.providerId === route.providerId && registered.routes.length === 1);
-    return {task: document.task, provider: route.providerId, selector: route.selector,
-      providerKind: route.name, credential: route.credentialReference, endpoint: registered.routes[0].endpoint,
+    assert.deepEqual(registered.routes.map(item => item.selector),
+      capabilities ? [route.selector, deniedAlias] : [route.selector]);
+    const selector = document.model?.name ?? route.selector;
+    const selected = registered.routes.find(candidate => candidate.selector === selector);
+    assert.equal(registered.providerId, document.model?.provider ?? route.providerId);
+    assert(selected);
+    return {task: document.task, provider: registered.providerId, selector,
+      providerKind: route.name, credential: route.credentialReference, endpoint: selected.endpoint,
       apiMode: route.apiMode, ...(route.apiMode === 'responses' ? {sampling: responsesSampling} : {}),
       maxOutputTokens: document.limits.max_output_tokens,
       adapterCid: registered.adapter.cid, sdk: {packageName: registered.sdk.packageName,
