@@ -1,17 +1,51 @@
 ///|
 fn runtime_operator_fixture(wire : String) -> String raise {
+  let limit = Int32::max(65536, @utf8.encode(wire).length())
   let source = @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-    max_input_bytes: 65536,
+    max_input_bytes: limit,
     max_nodes: 8192,
     max_depth: 64,
   }).unwrap()
-  let complete = @canonical.from_source(source, 8192, 64, 65536)
+  let complete = @canonical.from_source(source, 8192, 64, limit)
   let body = @canonical.object_without_field(complete, "evidence_bundle_cid").unwrap()
-  let cid = @canonical.cid_value(body, 65536, 8192, 64)
+  let cid = @canonical.cid_value(body, limit, 8192, 64)
   let issued = @canonical.object_with_string_field(
     body, "evidence_bundle_cid", cid,
   ).unwrap()
-  @canonical.stringify_value(issued, 65536, 8192, 64)
+  @canonical.stringify_value(issued, limit, 8192, 64)
+}
+
+///|
+test "Funded Source inventory verifies the entire Environment beyond a single file allowance" {
+  let installed = @host.client_local_product_assets().environment
+  let field = "\"command_contracts\":[]"
+  let contract_text = "\"" + "a".repeat(24000) + "\""
+  let inventory = runtime_operator_fixture(
+    installed.replace(
+      old=field,
+      new="\"command_contracts\":[" +
+        contract_text +
+        "," +
+        contract_text +
+        "," +
+        contract_text +
+        "]",
+    ),
+  )
+  assert_true(inventory.length() > local_runtime_environment_max_bytes)
+  assert_true(local_runtime_capacity_environment_original(inventory) is None)
+  assert_true(
+    local_runtime_capacity_environment_original(inventory, funded_source=true)
+    is Some(_),
+  )
+  let stale = inventory.replace(
+    old=contract_text,
+    new="\"" + "b".repeat(24000) + "\"",
+  )
+  assert_true(
+    local_runtime_capacity_environment_original(stale, funded_source=true)
+    is None,
+  )
 }
 
 ///|

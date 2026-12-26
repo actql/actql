@@ -1197,6 +1197,7 @@ pub fn NativeLocalRetainedProductOpening::open_sdk_journal(
         }),
         construction~,
         source_originals=operator.bind(value => value.source),
+        environment_file=operator.map(value => value.environment),
         model_configurations=operator.bind(value => value.model_configurations),
         model_authorization=operator.bind(value => value.model_authorization),
       ) {

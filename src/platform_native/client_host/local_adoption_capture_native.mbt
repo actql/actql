@@ -114,6 +114,7 @@ fn prepare_local_existing_adoption_capture(
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   source_originals~ : NativeLocalInstalledSources? = None,
+  environment_file~ : String? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_supported(
@@ -136,6 +137,14 @@ fn prepare_local_existing_adoption_capture(
           owned_wire_bytes: execution,
         },
       })
+    }
+    // Only the selected Check Environment shares the funded Source document
+    // reader. Preserve the ordinary file bound on unrelated installation data.
+    if environment_file is Some(name) && sources.https_site() is Some(_) {
+      guard input.configuration_files.contains(name) else {
+        return Err(InvalidInput)
+      }
+      source_documents.push(name)
     }
     for original in sources.originals {
       if original is HttpsSite(site) {
@@ -228,6 +237,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   source_originals~ : NativeLocalInstalledSources? = None,
+  environment_file~ : String? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -238,6 +248,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(
     effect_http~,
     model_authorization~,
     source_originals~,
+    environment_file~,
     construction~,
   )
 }
@@ -255,6 +266,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
   effect_http~ : Array[NativeLocalHttpEffectFiles]? = None,
   model_authorization~ : NativeLocalModelAuthorizationOriginal? = None,
   source_originals~ : NativeLocalInstalledSources? = None,
+  environment_file~ : String? = None,
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] {
   prepare_local_existing_adoption_capture(
@@ -265,6 +277,7 @@ pub fn prepare_native_local_initial_adoption_capture_in_current_read_context(
     effect_http~,
     model_authorization~,
     source_originals~,
+    environment_file~,
     construction~,
     existing_only=false,
   )

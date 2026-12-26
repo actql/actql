@@ -138,10 +138,20 @@ fn local_runtime_capacity_environment_original(
   selected_calendar~ : Bool = false,
   expected_cid~ : String? = None,
   preserve_capacity~ : Bool = false,
+  funded_source~ : Bool = false,
 ) -> @canonical.CanonicalValue? {
+  if !funded_source && wire.length() > local_runtime_environment_max_bytes {
+    return None
+  }
+  let bytes = @utf8.encode(wire)
+  let limit = if funded_source {
+    Int32::max(local_runtime_environment_max_bytes, bytes.length())
+  } else {
+    local_runtime_environment_max_bytes
+  }
   let source = match
-    @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: local_runtime_environment_max_bytes,
+    @source.parse_json_bytes_preserving(bytes, {
+      max_input_bytes: limit,
       max_nodes: local_runtime_environment_max_nodes,
       max_depth: local_runtime_environment_max_depth,
     }) {
@@ -149,13 +159,13 @@ fn local_runtime_capacity_environment_original(
     Err(_) => return None
   }
   try {
-    let value = @canonical.from_source(source, 8192, 64, 65536)
+    let value = @canonical.from_source(source, 8192, 64, limit)
     guard @canonical.object_field(value, "evidence_bundle_cid")
       is Some(@canonical.String(identity)) &&
       (expected_cid is None || expected_cid == Some(identity)) &&
       @canonical.object_without_field(value, "evidence_bundle_cid")
       is Some(body) &&
-      @canonical.cid_value(body, 65536, 8192, 64) == identity &&
+      @canonical.cid_value(body, limit, 8192, 64) == identity &&
       @canonical.object_field(body, "host_policy_profile") is Some(profile) &&
       @canonical.object_field(profile, "capacity") is Some(capacity) &&
       @canonical.object_without_field(profile, "capacity") is Some(other_policy) else {
@@ -266,12 +276,25 @@ fn fund_local_runtime_configured_environment(
   operations : NativeClientJournalOperationAccess,
   source~ : Bool = false,
 ) -> Bool {
-  let limit = local_runtime_environment_max_bytes
   let text = Int32::max(original.length(), installed.length())
-  if text < 1 || text > limit {
+  if text < 1 {
     return false
   }
-  let bytes = Int32::min(limit, 3 * text)
+  // Measure the complete authored inventory before parsing either original.
+  // Individual declarations and the packaged policy keep their own bounds.
+  let limit = if source {
+    guard @scalar.utf8_length_within(original, 2147483518) is Some(left) &&
+      @scalar.utf8_length_within(installed, 2147483518) is Some(right) else {
+      return false
+    }
+    Int32::max(local_runtime_environment_max_bytes, Int32::max(left, right))
+  } else {
+    if text > local_runtime_environment_max_bytes {
+      return false
+    }
+    local_runtime_environment_max_bytes
+  }
+  let bytes = Int64::min(limit.to_int64(), 3L * text.to_int64()).to_int()
   let nodes = Int32::min(local_runtime_environment_max_nodes, bytes)
   let depth = Int32::min(local_runtime_environment_max_depth, nodes)
   let canonical_copies = if source { 2L } else { 1L }
@@ -690,6 +713,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         guard local_runtime_capacity_environment_original(
             authored,
             model=authored_model,
+            funded_source=true,
             selected_calendar~,
           )
           is Some(authored) &&

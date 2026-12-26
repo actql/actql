@@ -576,12 +576,14 @@ pub fn NativeLocalJournalCapture::configured_https_source_environment_current(
           @checked.checking_environment_cid(adopted.environment),
         ),
         preserve_capacity=true,
+        funded_source=true,
       )
       is Some(authored) &&
       local_runtime_capacity_environment_original(
         loaded_wire,
         expected_cid=Some(actual),
         preserve_capacity=true,
+        funded_source=true,
       )
       is Some(site_environment) else {
       return Err(Journal(RuntimeBinding(EnvironmentMismatch)))

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {subscribe, unsubscribe} from 'node:diagnostics_channel';
+import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {syncBuiltinESMExports} from 'node:module';
 import https, {createServer, type RequestOptions, type Server} from 'node:https';
@@ -20,7 +21,7 @@ import {gcsSourceFixtureData, gcsSourceFixtureEnvironment} from '../../../../scr
 import {gcsFixtureReadLimits} from './gcs-source-declaration.fixture.mjs';
 import {providerHostname, redirectProviderSocket} from './adopted-gcs-delete-process.fixture.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
-import {sourceFixtureLookupPolicy} from '../../../../scripts/fixtures/declared-source-environment.mjs';
+import {combineSourceFixtureEnvironments, sourceFixtureLookupPolicy} from '../../../../scripts/fixtures/declared-source-environment.mjs';
 
 type Client = import('@actql/sdk').Client;
 type Host = Awaited<ReturnType<typeof import('@actql/local-node/http-host').openInstalledRemoteHttpHost>>;
@@ -447,6 +448,11 @@ function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultNam
     import {openInstalledRemoteHttpHost} from ${JSON.stringify(httpHost)};
     import {connect} from ${JSON.stringify(sdk)};
     const input = JSON.parse(readFileSync(0, 'utf8'));
+    import {subscribe} from 'node:diagnostics_channel';
+    let requests = 0;
+    for (const channel of ['undici:request:create', 'http.client.request.start']) {
+      subscribe(channel, () => requests++);
+    }
     let credentialReads = 0;
     const resolveSourceSecret = () => {credentialReads++; throw new Error('UnexpectedColdCredentialRead');};
     let host;
@@ -477,7 +483,7 @@ function readColdGcsResult(input: ConfiguredHostFixture, ref: unknown, resultNam
       const rows = await result.all();
       const description = await result.describe();
       console.log(JSON.stringify({pid: process.pid, state: status.status, control: status.control,
-        ref: run.ref, rows, description, credentialReads}));
+        ref: run.ref, rows, description, credentialReads, requests}));
     } finally {
       await client.close();
       if (server !== undefined) {
@@ -718,3 +724,56 @@ for (const entrance of ['Local', 'HTTPS'] as const) {
     });
   }
 }
+
+test('three adopted GCS Sources stay unused across Values and a cold Local Result read', async t => {
+  const fixtures = await Promise.all(['unused-first', 'unused-second', 'unused-third'].map(async connectorId =>
+    ({connectorId, value: await fixture(t, {prefix: 'unused/'})})));
+  const {directory, resolveSecret, secretCalls} = fixtures[0]!.value;
+  const selections = fixtures.map(({connectorId, value}) => {
+    const siteFile = connectorId + '.json';
+    const profile = {...value.profile, connectorId, siteProfilePath: join(directory, 'source', siteFile)};
+    const site = {...value.site, namespaceId: connectorId, siteKey: connectorId, credentialAuthorityId: connectorId};
+    return {profile, site, siteFile, resources: value.resources, sourceConnection: 'gcs:fixture-project/actql-fixture'};
+  });
+  const environment = combineSourceFixtureEnvironments(baseEnvironmentWire, ...selections.map(({profile}) =>
+    gcsSourceFixtureEnvironment(baseEnvironmentWire, gcsSourceFixtureData(profile)).wire));
+  assert.deepEqual(JSON.parse(environment).connector_catalogs.map((item: {connector_id: string}) =>
+    item.connector_id).sort(), selections.map(item => item.profile.connectorId).sort());
+  let requests = 0;
+  const count = () => { requests++; };
+  for (const channel of ['undici:request:create', 'http.client.request.start']) {
+    subscribe(channel, count);
+    t.after(() => { unsubscribe(channel, count); });
+  }
+  await adoptHttpsSiteForTest({directory, ...selections[0]!, additionalSources: selections.slice(1),
+    environment, realization: 'source-free-values', results: ['answer']});
+  const inventory = () => readdir(join(directory, 'source'), {recursive: true}).then(files => files.sort());
+  const original = await inventory();
+  const source = await readFile(new URL('../../../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  const {connect} = await import('@actql/node');
+  const client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory, resolveSourceSecret: resolveSecret}});
+  const {ref, rows, description} = await (async () => {
+    const run = await client.startSource(source, {format: 'json'});
+    const status = await run.wait({signal: AbortSignal.timeout(20000)});
+    assert.equal(status.status, 'succeeded');
+    assert.equal(status.control?.physical_stop, 'confirmed');
+    const result = run.result('answer');
+    const rows = await result.all();
+    assert.deepEqual(rows, [{id: 1}, {id: 2}]);
+    const description = await result.describe();
+    return {ref: run.ref, rows, description};
+  })().finally(() => client.close());
+  const cold = readColdGcsResult({entrance: 'Local', directory}, ref, 'answer');
+  assert.notEqual(cold.pid, process.pid);
+  assert.equal(cold.state, 'succeeded');
+  assert.deepEqual(cold.ref, ref);
+  assert.deepEqual(cold.rows, rows);
+  assert.deepEqual(cold.description, description);
+  assert.equal(cold.credentialReads, 0);
+  assert.equal(cold.requests, 0);
+  assert.deepEqual(await inventory(), original);
+  for (const {site} of selections) await assert.rejects(readdir(site.journalRoot), {code: 'ENOENT'});
+  assert.equal(secretCalls(), 0);
+  assert.equal(requests, 0);
+});

@@ -1387,6 +1387,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   model_authorization~ : @local_host.NativeLocalModelAuthorizationOriginal? = None,
   retained_sdk_read~ : Bool = false,
   source_originals~ : @local_host.NativeLocalInstalledSources? = None,
+  environment_file~ : String? = None,
   selected_calendar~ : Bool = false,
   initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
@@ -1415,6 +1416,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         effect_http~,
         model_authorization~,
         source_originals~,
+        environment_file~,
         construction~,
       )
     } else {
@@ -1426,6 +1428,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         effect_http~,
         model_authorization~,
         source_originals~,
+        environment_file~,
         construction~,
       )
     }

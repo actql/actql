@@ -833,6 +833,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       operation == "adopt" || self.initial_product_selected,
       explicit_adopt=operation == "adopt",
       source_originals=Some(configuration.sources),
+      environment_file=Some(environment_name),
       initialization=@local_host.WithOperationCustody,
       effect_http=settings.effect_http_installation,
       model_configurations=settings.selected_model_configurations(
