@@ -179,6 +179,11 @@ test "Native ordered file insert request keeps a bounded typed array without a b
 ///|
 // Authored two-row input from scripts/fixtures/effect-file-operation-vectors.mjs.
 // Pure immutable-key projection only; no Host, Account, signer or IO is admitted.
+fn native_application_projection_template() -> String {
+  "{\"authoring_context\":{\"annotations\":[],\"authoring_context_cid\":\"sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a\",\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-authoring-context/0.1\"},\"barrier_provenance_cids\":[],\"check_environment_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"compiled_plan_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_preview_cid\":\"sha256:852e6a4986a8522861a48db32e78de8cb704dcac25c89f3ad29c8fd6a56e6558\",\"effects\":[{\"approval\":\"required\",\"authority_scope_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"capability_evidence_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"changes\":[{\"after\":{\"state\":\"present\",\"value\":{\"id\":\"B\",\"value\":2}},\"before\":{\"state\":\"present\",\"value\":{\"id\":\"B\",\"value\":1}},\"intended_changes\":{\"state\":\"present\",\"value\":{\"value\":2}},\"row_idempotency_key\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"row_preview_cid\":\"sha256:0426447180fcebf4aa8c57983b23050b177e74be6eabf33d1bdf07408cab5a50\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"target_row_identity\":\"B\"},{\"after\":{\"state\":\"present\",\"value\":{\"id\":\"A\",\"value\":2}},\"before\":{\"state\":\"present\",\"value\":{\"id\":\"A\",\"value\":1}},\"intended_changes\":{\"state\":\"present\",\"value\":{\"value\":2}},\"row_idempotency_key\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"row_preview_cid\":\"sha256:2bb1bd032e4791127080a468bbca5dc144371bcdfe39efe0bfc44132a8d7f7ac\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"target_row_identity\":\"A\"}],\"count\":2,\"effect_id\":\"WriteOne\",\"effect_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_kind\":\"update\",\"effect_member_preview_cid\":\"sha256:cd630afef85de308b8afd88f9fe2bedb737f4115ac1481437882a7e00b067cf9\",\"executed\":false,\"mapping\":\"mapping:fixture\",\"max_items\":2,\"on_item_failure\":\"halt\",\"preview_strength\":\"full_diff\",\"required_permissions\":[\"write\"],\"resolved_mapping_contract_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"row_order\":[\"sha256:2bb1bd032e4791127080a468bbca5dc144371bcdfe39efe0bfc44132a8d7f7ac\",\"sha256:0426447180fcebf4aa8c57983b23050b177e74be6eabf33d1bdf07408cab5a50\"],\"source_binding_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"target\":\"Object\",\"write_footprint\":{\"kind\":\"exact_targets\",\"provider_boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"provider_namespace\":\"fixture\",\"provider_object_identity_cids\":[\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"resource_identity_scheme_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"resource_kind\":\"file\"}}],\"encryption_required\":true,\"executed\":false,\"invocation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"model_derived\":false,\"model_invocation_evidence_cids\":[],\"model_response_artifact_cids\":[],\"model_task_contract_cids\":[],\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"program_semantics_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"retention_class\":\"authority-evidence\",\"run_identity_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sensitivity\":\"private\",\"version\":\"actql-effect-preview/0.1\"}"
+}
+
+///|
 fn native_application_projection_fixture() -> (
   @scope.LogicalRequestScope,
   @publication.EffectPreviewIdentity,
@@ -188,7 +193,7 @@ fn native_application_projection_fixture() -> (
     "key-projection", "key-projection-run",
   )
   let scope = @host.client_request_logical_scope(request)
-  let wire = "{\"authoring_context\":{\"annotations\":[],\"authoring_context_cid\":\"sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a\",\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"version\":\"actql-authoring-context/0.1\"},\"barrier_provenance_cids\":[],\"check_environment_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"compiled_plan_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_preview_cid\":\"sha256:852e6a4986a8522861a48db32e78de8cb704dcac25c89f3ad29c8fd6a56e6558\",\"effects\":[{\"approval\":\"required\",\"authority_scope_cid\":\"sha256:7777777777777777777777777777777777777777777777777777777777777777\",\"capability_evidence_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"changes\":[{\"after\":{\"state\":\"present\",\"value\":{\"id\":\"B\",\"value\":2}},\"before\":{\"state\":\"present\",\"value\":{\"id\":\"B\",\"value\":1}},\"intended_changes\":{\"state\":\"present\",\"value\":{\"value\":2}},\"row_idempotency_key\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"row_preview_cid\":\"sha256:0426447180fcebf4aa8c57983b23050b177e74be6eabf33d1bdf07408cab5a50\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"target_row_identity\":\"B\"},{\"after\":{\"state\":\"present\",\"value\":{\"id\":\"A\",\"value\":2}},\"before\":{\"state\":\"present\",\"value\":{\"id\":\"A\",\"value\":1}},\"intended_changes\":{\"state\":\"present\",\"value\":{\"value\":2}},\"row_idempotency_key\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"row_preview_cid\":\"sha256:2bb1bd032e4791127080a468bbca5dc144371bcdfe39efe0bfc44132a8d7f7ac\",\"target_guard\":{\"state\":\"version\",\"version_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"target_row_identity\":\"A\"}],\"count\":2,\"effect_id\":\"WriteOne\",\"effect_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effect_kind\":\"update\",\"effect_member_preview_cid\":\"sha256:cd630afef85de308b8afd88f9fe2bedb737f4115ac1481437882a7e00b067cf9\",\"executed\":false,\"mapping\":\"mapping:fixture\",\"max_items\":2,\"on_item_failure\":\"halt\",\"preview_strength\":\"full_diff\",\"required_permissions\":[\"write\"],\"resolved_mapping_contract_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"row_order\":[\"sha256:2bb1bd032e4791127080a468bbca5dc144371bcdfe39efe0bfc44132a8d7f7ac\",\"sha256:0426447180fcebf4aa8c57983b23050b177e74be6eabf33d1bdf07408cab5a50\"],\"source_binding_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"target\":\"Object\",\"write_footprint\":{\"kind\":\"exact_targets\",\"provider_boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"provider_namespace\":\"fixture\",\"provider_object_identity_cids\":[\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"],\"resource_identity_scheme_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"resource_kind\":\"file\"}}],\"encryption_required\":true,\"executed\":false,\"invocation_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"model_derived\":false,\"model_invocation_evidence_cids\":[],\"model_response_artifact_cids\":[],\"model_task_contract_cids\":[],\"program_definition_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"program_semantics_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"retention_class\":\"authority-evidence\",\"run_identity_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sensitivity\":\"private\",\"version\":\"actql-effect-preview/0.1\"}"
+  let wire = native_application_projection_template()
   let initial = @publication.admit_effect_preview_identity(
     wire, "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a", 20000,
@@ -260,6 +265,8 @@ test "Native retained application keys follow execution order without reissuing 
 test "registered recovery admits only the retained Preview invocation and member" {
   let (_, preview, _) = native_application_projection_fixture()
   let selected : NativeRegisteredEffectRecoveryMember = {
+    member_index: 0,
+    member_cid: @publication.effect_preview_member_identity(preview, 0).unwrap(),
     invocation_cid: preview.invocation_cid,
     effect_id: "WriteOne",
     kind: "update",
@@ -270,6 +277,9 @@ test "registered recovery admits only the retained Preview invocation and member
     mapping_cid: "sha256:" + "a".repeat(64),
   }
   assert_true(selected.matches_preview_member(preview, 0))
+  assert_false(
+    { ..selected, member_index: 1, }.matches_preview_member(preview, 0),
+  )
   assert_false(
     { ..selected, invocation_cid: "sha256:" + "b".repeat(64), }.matches_preview_member(
       preview, 0,
@@ -403,5 +413,130 @@ test "Native file CREATE preview binds duplicate values to distinct original ins
       "occurrence": Json::number(index.to_double()),
     }
     assert_eq(fields["target_row_identity"], expected)
+  }
+}
+
+///|
+test "registered Effect Set keeps equal row identities scoped to the original member" {
+  let (scope, _, _) = native_application_projection_fixture()
+  let template = @json.parse(native_application_projection_template())
+  guard template is Object(root) &&
+    root.get("effects") is Some(Array([Object(first)])) &&
+    first.get("write_footprint") is Some(Object(footprint)) else {
+    fail("Expected the original Effect Preview fixture")
+  }
+  let second = first.copy()
+  second["effect_id"] = "WriteTwo"
+  second["target"] = "OtherObject"
+  second["mapping"] = "mapping:other"
+  second["resolved_mapping_contract_cid"] = Json::string(
+    "sha256:" + "d".repeat(64),
+  )
+  second["effect_identity_cid"] = Json::string("sha256:" + "e".repeat(64))
+  let other = footprint.copy()
+  other["resource_kind"] = "OtherObject"
+  other["provider_object_identity_cids"] = Json::array([
+    Json::string("sha256:" + "2".repeat(64)),
+    Json::string("sha256:" + "3".repeat(64)),
+  ])
+  second["write_footprint"] = Json::object(other)
+  root["effects"] = Json::array([Json::object(first), Json::object(second)])
+  let draft = @publication.canonical_effect_preview_draft_wire(
+    template.stringify(),
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let authored = @publication.prepare_authored_effect_preview(
+    draft,
+    "sha256:" + "b".repeat(64),
+    "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a",
+    20000,
+    512,
+    32,
+  ).unwrap()
+  let semantic = @publication.authored_effect_preview_identity(authored)
+  assert_true(
+    @local.prepare_installed_effect_preview_dispatch_keys(
+      semantic,
+      scope,
+      bounds=(2, 3),
+    )
+    is Err(CapacityExceeded),
+  )
+  let dispatch = @local.prepare_installed_effect_preview_dispatch_keys(
+    semantic,
+    scope,
+    bounds=(2, 4),
+  ).unwrap()
+  let (_, preview) = @publication.admit_prepared_effect_preview_dispatch(
+    @local.prepare_installed_effect_preview_dispatch_completion(
+      authored, dispatch,
+    ).unwrap(),
+  ).unwrap()
+  let keys = @local.confirm_installed_effect_preview_dispatch_keys(
+    preview, dispatch,
+  ).unwrap()
+  let original : @mock_review.EffectConnectorRecovery = {
+    kind: "update",
+    observation_cid: "sha256:" + "1".repeat(64),
+    wire: "{}",
+  }
+  let recoveries = [
+    original,
+    { ..original, observation_cid: "sha256:" + "2".repeat(64), },
+  ]
+  assert_true(
+    registered_effect_set_row_count(preview, recoveries, keys) is Ok(4),
+  )
+  assert_true(
+    registered_effect_set_row_count(preview, [original], keys)
+    is Err(ChangedIntent),
+  )
+  assert_true(
+    registered_effect_set_row_count(preview, recoveries, [keys[0]])
+    is Err(ChangedIntent),
+  )
+  assert_true(
+    registered_effect_set_row_count(preview, recoveries, [keys[0], [keys[1][0]]])
+    is Err(ChangedIntent),
+  )
+  let selected : NativeRegisteredEffectRecoveryMember = {
+    member_index: 1,
+    member_cid: @publication.effect_preview_member_identity(preview, 1).unwrap(),
+    invocation_cid: preview.invocation_cid,
+    effect_id: "WriteTwo",
+    kind: "update",
+    binding_cid: "sha256:" + "a".repeat(64),
+    capability_cid: "sha256:" + "a".repeat(64),
+    target: "OtherObject",
+    mapping: "mapping:other",
+    mapping_cid: "sha256:" + "d".repeat(64),
+  }
+  assert_true(selected.matches_preview_member(preview, 1))
+  assert_false(
+    {
+      ..selected,
+      member_cid: @publication.effect_preview_member_identity(preview, 0).unwrap(),
+    }.matches_preview_member(preview, 1),
+  )
+  assert_false(selected.matches_preview_member(preview, 0))
+  assert_false(
+    { ..selected, member_index: 0, }.matches_preview_member(preview, 0),
+  )
+  assert_false(
+    { ..selected, mapping: "mapping:fixture", }.matches_preview_member(
+      preview, 1,
+    ),
+  )
+  for ordinal in 0..<2 {
+    let a = retained_effect_ordered_row_key(preview, keys, 0, ordinal).unwrap()
+    let b = retained_effect_ordered_row_key(preview, keys, 1, ordinal).unwrap()
+    assert_eq(
+      @effect.effect_dispatch_key_cid(a),
+      @effect.effect_dispatch_key_cid(b),
+    )
+    assert_true(physical_equal(b, keys[1][1 - ordinal]))
+    assert_false(physical_equal(a, b))
   }
 }

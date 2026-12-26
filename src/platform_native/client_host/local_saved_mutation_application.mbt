@@ -71,10 +71,16 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
             )
           )
         ) &&
-        @publication.effect_preview_ordered_row_identity(preview, 0, ordinal)
+        @publication.effect_preview_ordered_row_identity(
+          preview,
+          input.selected_effect.member_index,
+          ordinal,
+        )
         is Some(row_preview_cid) &&
         @publication.effect_preview_ordered_row_correlation_wire(
-          preview, 0, ordinal,
+          preview,
+          input.selected_effect.member_index,
+          ordinal,
         )
         is Some(selector_wire) &&
         @decode.element_at(requests, row.source_index).bind(
@@ -84,7 +90,9 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
         return Err(CustodyLost)
       }
       let value = @publication.effect_preview_ordered_row_intended_value_wire(
-        preview, 0, ordinal,
+        preview,
+        input.selected_effect.member_index,
+        ordinal,
       )
       let value_wire = match value {
         None if input.selected_effect.kind == "delete" => ""
@@ -129,6 +137,7 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
           resource: self.selection.resource,
           request_cid: delivery.original.request_cid,
           dispatch_key_cid: row.dispatch_key_cid,
+          original_membership_cid: input.selected_effect.member_cid,
           profile_selection: None,
           request,
           operation: {
@@ -179,8 +188,8 @@ fn registered_mutation_saved_requests(
       epoch_text(descriptor, "kind") == Some(selected.kind) &&
       @decode.lookup(descriptor, "memberIndex").bind(value => {
         @decode.safe_integer(value).to_option()
-      })
-      is Some(0L) &&
+      }) ==
+      Some(selected.member_index.to_int64()) &&
       epoch_text(descriptor, "resource") == Some(resource) &&
       epoch_text(descriptor, "mappingRef") == Some(selected.mapping) &&
       epoch_text(descriptor, "mappingCid") == Some(selected.mapping_cid) &&

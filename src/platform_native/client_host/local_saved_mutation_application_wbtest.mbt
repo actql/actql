@@ -12,6 +12,8 @@ test "only the common signed mutation envelope lends its saved row" {
   }
   let input : NativeRegisteredEffectRecoveryRead = {
     selected_effect: {
+      member_index: 0,
+      member_cid: "member",
       invocation_cid: "invocation",
       effect_id: "Update",
       kind: "update",
@@ -64,6 +66,44 @@ test "only the common signed mutation envelope lends its saved row" {
       installed_mutation_recovery_row,
     ),
     Some(("other-dispatch/other-request", None)),
+  )
+  let second = { ..input.selected_effect, member_index: 1, }
+  assert_true(
+    registered_mutation_saved_requests(
+      recovery,
+      "Account",
+      { ..input, selected_effect: second, },
+      (_, _) => true,
+    )
+    is Err(CustodyLost),
+  )
+  let second_wire = wire.replace(
+    old="\"memberIndex\":0",
+    new="\"memberIndex\":1",
+  )
+  let second_input = {
+    ..input,
+    selected_effect: second,
+    recovery: {
+      ..input.recovery,
+      wire: second_wire,
+      observation_cid: "sha256:" + @sha.text_hex(second_wire).unwrap(),
+    },
+  }
+  assert_true(
+    registered_mutation_saved_requests(recovery, "Account", second_input, (_, _) => {
+      true
+    })
+    is Ok(_),
+  )
+  assert_true(
+    registered_mutation_saved_requests(
+      recovery,
+      "Account",
+      { ..second_input, selected_effect: input.selected_effect, },
+      (_, _) => true,
+    )
+    is Err(CustodyLost),
   )
   let foreign = { ..input.selected_effect, binding_cid: "foreign-site", }
   assert_true(
@@ -128,6 +168,7 @@ test "a prepared mutation lends only its original physical request" {
     resource: "records",
     request_cid: "request",
     dispatch_key_cid: "dispatch",
+    original_membership_cid: "member",
     profile_selection: None,
     request,
     operation,
@@ -146,6 +187,11 @@ test "a prepared mutation lends only its original physical request" {
       ..prepared,
       operation: { ..operation, credential: SecretFile("foreign-token"), },
     }.matches_prepared_mutation(prepared),
+  )
+  assert_false(
+    { ..prepared, original_membership_cid: "foreign-member", }.matches_prepared_mutation(
+      prepared,
+    ),
   )
   assert_false(
     { ..prepared, dispatch_key_cid: "foreign-dispatch", }.matches_prepared_mutation(

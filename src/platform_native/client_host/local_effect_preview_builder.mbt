@@ -315,10 +315,14 @@ fn build_native_local_effect_preview(
   let checked_preview = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(materials.prepared),
   )
-  let includes_create = @syntax.effect_header_count(checked_preview) == 1 &&
-    @syntax.effect_header_at(checked_preview, 0) is Some(header) &&
-    @syntax.effect_header_kind(header) == "create"
-  let measured_preview = proposals.measured_model_capture || includes_create
+  let mut measured_preview = proposals.measured_model_capture
+  for index in 0..<@syntax.effect_header_count(checked_preview) {
+    if @syntax.effect_header_at(checked_preview, index) is Some(header) &&
+      @syntax.effect_header_kind(header) == "create" {
+      measured_preview = true
+      break
+    }
+  }
   let (
     draft,
     draft_bytes,

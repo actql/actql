@@ -43,6 +43,7 @@ fn NativeLocalFileEffectWork::preparation_capture_current(
   self : NativeLocalFileEffectWork,
   captured : @strategy.CapturedEffectRunDAG,
   proposals : NativeLocalEffectProposals,
+  member_index : Int32,
   proposal : NativeLocalEffectProposalMember,
   artifact : @host.ClientEffectLocalResultArtifact,
   invocation : @publication.PublicationContract,
@@ -52,7 +53,7 @@ fn NativeLocalFileEffectWork::preparation_capture_current(
   physical_equal(original_run, captured) &&
   self.proposals is Some(original_proposals) &&
   physical_equal(original_proposals, proposals) &&
-  proposals.members is [original_member] &&
+  proposals.members.get(member_index) is Some(original_member) &&
   physical_equal(original_member, proposal) &&
   proposal._retained_artifact is Some(original_artifact) &&
   physical_equal(original_artifact, artifact) &&

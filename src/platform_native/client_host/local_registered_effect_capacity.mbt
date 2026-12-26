@@ -6,8 +6,7 @@ fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
   operation : NativeLocalStoreOperation,
   original : NativeLocalSavedEffectApprovalOriginal,
   rows : Array[NativeRegisteredEffectHttpRow],
-  first_unsent : Int32,
-  effect_id : String,
+  effect_ids : Array[String],
 ) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
   guard self.action is Some(Claimed(claim)) else {
     return Err(HostAttestationUnavailable)
@@ -18,7 +17,7 @@ fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
     @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
     native_client_effect_storage_profile.response_bytes,
   )
-  if !rows[first_unsent:]
+  if !rows
     .iter()
     .all(row => row.response_bytes > 0 && row.response_bytes <= response_limit) {
     return Err(HostAttestationJournal(CapacityExceeded))
@@ -47,8 +46,8 @@ fn NativeLocalEffectResumeOriginal::preflight_registered_effect_ledger(
               claim,
               now,
               original.manifest,
-              effect_id,
-              rows.iter().map(row => (row.dispatch_key_cid, row.request_cid)),
+              effect_ids,
+              rows.iter().map(row => row.ledger_item()),
               operations,
               (retained, execution, raw) => {
                 queries
@@ -82,8 +81,8 @@ fn NativeClientRunJournal::check_registered_effect_ledger_extent(
   claim : NativeClientEffectResumeClaim,
   now : Int64,
   manifest : @publication.PublicationContract,
-  effect_id : String,
-  rows : Iter[(String, String)],
+  effect_ids : Array[String],
+  rows : Iter[@host.ClientRegisteredEffectLedgerRow],
   operations : NativeClientJournalOperationAccess,
   fund : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[Unit, NativeClientRunJournalIssue] {
@@ -112,7 +111,7 @@ fn NativeClientRunJournal::check_registered_effect_ledger_extent(
   }
   confirm_effect_ledger_custody(self.database, run, reads~).bind(_ => {
     check_registered_effect_run_envelope(
-      run, checkpoint, manifest, effect_id, now, growth, fund,
+      run, checkpoint, manifest, effect_ids, now, growth, fund,
     )
   })
 }
@@ -122,7 +121,7 @@ fn check_registered_effect_run_envelope(
   run : NativeClientRunRecord,
   checkpoint : NativeClientCheckpointRecord,
   manifest : @publication.PublicationContract,
-  effect_id : String,
+  effect_ids : Array[String],
   now : Int64,
   growth : Int32,
   fund : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
@@ -132,9 +131,11 @@ fn check_registered_effect_run_envelope(
     return Err(CustodyLost)
   }
   let limits = native_checkpoint_limits()
-  // Terminal state writers reuse the declared names and the one registered
-  // member identity. Fund construction from those inputs before projecting.
-  let mut bytes = 1024L + 6L * effect_id.length().to_int64()
+  // The largest reconciliation partition can name every registered member.
+  let mut bytes = 1024L
+  for id in effect_ids {
+    bytes += 3L + 6L * id.length().to_int64()
+  }
   for name in checkpoint.declared_results {
     guard @encode.quoted_string_construction_extent(name) is Some((size, _)) else {
       return Err(Encoding)
@@ -142,7 +143,9 @@ fn check_registered_effect_run_envelope(
     bytes += 128L + 4L * size
   }
   let bytes = Int64::min(bytes, limits.max_wire_bytes.to_int64()).to_int()
-  let nodes = 32 + 12 * checkpoint.declared_results.length()
+  let nodes = 32 +
+    12 * checkpoint.declared_results.length() +
+    effect_ids.length()
   guard @local.installed_json_effect_response_construction_capacity(
       @execution.execution_capacity(0L, 0L).unwrap(),
       bytes,
@@ -211,8 +214,8 @@ fn check_registered_effect_run_envelope(
       return Err(issue)
     }
     // The revalidation envelope also covers Failed, Cancelled and the
-    // original NeedsReconciliation state with this exact member id.
-    let unknown = [effect_id]
+    // original NeedsReconciliation state with the full member inventory.
+    let unknown = effect_ids
     let revalidation = @checkpoint.issue_revalidation_failed_run_state(
       checkpoint.state.run_id,
       at,

@@ -181,11 +181,13 @@ test "registered journal distinguishes a saved HTTP response from unresolved sen
       assert_eq(response.body, expected.body)
       // The retained bytes still need a typed receipt before the registered
       // frontier can advance this original member.
-      let pending = registered_http_member_frontier({
-        effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
-        policy: HaltMember,
-        rows: [ItemSending],
-      }).unwrap()
+      let pending = registered_http_set_frontier([
+        {
+          effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+          policy: HaltMember,
+          rows: [ItemSending],
+        },
+      ]).unwrap()
       assert_eq(pending.outcome, @effect.SetRunning)
       assert_eq(pending.ready, [])
     } else {
@@ -258,13 +260,12 @@ test "registered journal distinguishes a saved HTTP response from unresolved sen
         policy: HaltMember,
         rows: [ItemUnknown, ItemUnattempted],
       }
-      let halt = registered_http_member_frontier(partial).unwrap()
+      let halt = registered_http_set_frontier([partial]).unwrap()
       assert_eq(halt.ready, [])
       assert_eq(halt.outcome, @effect.SetNeedsReconciliation)
-      let continuation = registered_http_member_frontier({
-        ..partial,
-        policy: ContinueMember,
-      }).unwrap()
+      let continuation = registered_http_set_frontier([
+        { ..partial, policy: ContinueMember, },
+      ]).unwrap()
       assert_eq(continuation.ready, [(0, 1)])
       assert_eq(continuation.outcome, @effect.SetRunning)
     }
@@ -330,11 +331,13 @@ test "registered journal keeps the exact Failed receipt when the same Run closes
   }
   assert_eq(fields.get("typed_outcome"), Some(@json.parse(outcome)))
   assert_false(restored_wire.contains("provider detail"))
-  let frontier = registered_http_member_frontier({
-    effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
-    policy: HaltMember,
-    rows: [ItemFailed],
-  }).unwrap()
+  let frontier = registered_http_set_frontier([
+    {
+      effect_id: @publication.effect_preview_member_effect_id(preview, 0).unwrap(),
+      policy: HaltMember,
+      rows: [ItemFailed],
+    },
+  ]).unwrap()
   assert_eq(frontier.outcome, @effect.SetFailed)
   assert_eq(frontier.ready, [])
   let member_receipt = @effect.issue_effect_member_receipt_from_row_partition(
@@ -460,4 +463,42 @@ test "registered Effect target reads preserve a refused claim revision" {
     registered_effect_read_issue(CustodyLost)
     is HostAttestationOriginal(CustodyLost),
   )
+}
+
+///|
+test "registered members retain independent ordered frontiers across a cold partial outcome" {
+  let first : @effect.EffectMemberProgress = {
+    effect_id: "save_0",
+    policy: HaltMember,
+    rows: [ItemApplied, ItemUnattempted],
+  }
+  let second : @effect.EffectMemberProgress = {
+    effect_id: "save_1",
+    policy: HaltMember,
+    rows: [ItemUnattempted, ItemUnattempted],
+  }
+  let progress = [first, second]
+  assert_eq(registered_http_set_frontier(progress).unwrap().ready, [
+    (0, 1),
+    (1, 0),
+  ])
+  first.rows[1] = ItemUnknown
+  assert_eq(registered_http_set_frontier(progress).unwrap().ready, [(1, 0)])
+  second.rows[0] = ItemApplied
+  assert_eq(registered_http_set_frontier(progress).unwrap().ready, [(1, 1)])
+  second.rows[1] = ItemApplied
+  let unresolved = registered_http_set_frontier(progress).unwrap()
+  assert_true(unresolved.ready.is_empty())
+  assert_true(unresolved.outcome is SetNeedsReconciliation)
+  first.rows[1] = ItemFailed
+  assert_true(
+    registered_http_set_frontier(progress).unwrap().outcome is SetFailed,
+  )
+  first.rows[1] = ItemApplied
+  assert_true(
+    registered_http_set_frontier(progress).unwrap().outcome is SetSucceeded,
+  )
+  second.rows[0] = ItemUnattempted
+  assert_true(registered_http_set_frontier(progress) is Err(_))
+  assert_true(registered_http_set_frontier([first, first]) is Err(_))
 }

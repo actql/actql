@@ -34,7 +34,11 @@ test "registered Effect ledger preflight refuses the full plan without entering 
       request,
       row=index.to_string(),
     )
-    (key.cid, basis.canonical_request_cid)
+    @host.ClientRegisteredEffectLedgerRow::{
+      original_membership_cid: basis.original_membership_cid,
+      dispatch_key_cid: key.cid,
+      canonical_request_cid: basis.canonical_request_cid,
+    }
   })
   let key = @host.client_request_scope_cid(request)
   let run_before = database.read("client_runs", key).unwrap()
@@ -48,7 +52,7 @@ test "registered Effect ledger preflight refuses the full plan without entering 
       claim,
       1001L,
       manifest,
-      "WriteOne",
+      ["WriteOne"],
       rows[:count].iter(),
       operations,
       (_, execution, _) => {

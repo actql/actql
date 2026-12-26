@@ -729,8 +729,10 @@ fn registered_effect_capture_codec(
 /// member slot owns the measured proposal reservation below.
 pub fn installed_effect_registered_capture_codec(
   plan : ClientInstalledEffectManagedPlan,
+  member_index~ : Int32 = 0,
 ) -> @source.ParseLimits? {
-  guard plan.operations is [demand] &&
+  guard plan.operations.get(member_index) is Some(demand) &&
+    demand.member_index == member_index &&
     registered_effect_capture_codec(demand) is Some((_, limits)) else {
     return None
   }
@@ -756,8 +758,8 @@ pub fn reserve_installed_effect_registered_capture_capacity(
     preparation is PlannedEffectManaged(admission, plan) &&
     physical_equal(plan, expected) &&
     plan.content is None &&
-    plan.operations is [demand] &&
-    registered_effect_capture_codec(demand) is Some((capture, _)) &&
+    !plan.operations.is_empty() &&
+    plan.operations.length() == @strategy.captured_effect_inputs_count(inputs) &&
     owner.ledger is Some(ledger) &&
     owner.source_free_captured is Some(captured) &&
     owner.effect_operation_controls is Some(control) &&
@@ -770,16 +772,24 @@ pub fn reserve_installed_effect_registered_capture_capacity(
     control.constructor_frame is None else {
     return Err(ForeignOriginal)
   }
-  let coordinate : ClientEffectOperationCoordinate = {
-    member_index: 0,
-    per_row: false,
-    operation_index: capture,
-    row_index: 0,
-    lookup_probes: None,
-  }
-  if control.coordinates.get(coordinate) is Some(slot) &&
-    owner.effect_operations.get(slot) is Some(Some(_)) {
-    return Err(AlreadyBound)
+  // The reservation covers the shared Result export. No member may also
+  // retain a live individual capture borrow while growing that reservation.
+  for member_index, demand in plan.operations {
+    guard demand.member_index == member_index &&
+      registered_effect_capture_codec(demand) is Some((capture, _)) else {
+      return Err(ForeignOriginal)
+    }
+    let coordinate : ClientEffectOperationCoordinate = {
+      member_index,
+      per_row: false,
+      operation_index: capture,
+      row_index: 0,
+      lookup_probes: None,
+    }
+    if control.coordinates.get(coordinate) is Some(slot) &&
+      owner.effect_operations.get(slot) is Some(Some(_)) {
+      return Err(AlreadyBound)
+    }
   }
   match check_installed_effect_managed_run_binding(owner, prepared, request) {
     Err(issue) => return Err(issue)

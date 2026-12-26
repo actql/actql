@@ -382,7 +382,7 @@ fn prepare_original_effect_proposal_inputs(
   run : @local.ClientInstalledManagedRun,
   original : NativeLocalDirectEffectProposalInputs,
   max_bytes : Int32,
-  create_codec : @source.ParseLimits?,
+  registered : Bool,
   retain : (NativeLocalEffectProposals) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> (NativeLocalEffectProposals, @host.PublicationOutputExportLimits, Int32) raise NativeLocalEffectProposalStop {
@@ -424,6 +424,15 @@ fn prepare_original_effect_proposal_inputs(
     guard @strategy.captured_effect_input_at(inputs, index) is Some(input) &&
       @strategy.captured_effect_input_stage(input) == unit else {
       raise NativeLocalEffectProposalStop::InvocationUnavailable
+    }
+    let create_codec = if registered {
+      @local.installed_effect_registered_capture_codec(plan, member_index=index).unwrap_or_else(() => {
+          raise NativeLocalEffectProposalStop::Unavailable
+        },
+      )
+      |> Some
+    } else {
+      None
     }
     let proposal = @strategy.prepare_captured_effect_proposal_plan(
         inputs,
@@ -467,18 +476,10 @@ pub fn prepare_native_local_direct_effect_proposals(
     ..
   } = original
   let registered = producer is Registered
-  let create_codec = if registered {
-    @local.installed_effect_registered_capture_codec(plan)
-  } else {
-    None
-  }
   let (held, limits, unit) = prepare_original_effect_proposal_inputs(
-    run, original, max_bytes, create_codec, retain, report,
+    run, original, max_bytes, registered, retain, report,
   )
   guard direct.publication_originals() is Some((observation, invocation)) else {
-    raise NativeLocalEffectProposalStop::Unavailable
-  }
-  if registered && held.members.length() != 1 {
     raise NativeLocalEffectProposalStop::Unavailable
   }
   let request = first.request
@@ -499,18 +500,21 @@ pub fn prepare_native_local_direct_effect_proposals(
   // CREATE can assign a Result field to several targets. Only its proposal
   // uses the capture codec and the checked Mapping width. The Result schema,
   // its exported rows and their decode budget retain their original bounds.
-  let proposal_wire = if registered {
-    registered_effect_proposal_wire(
-      held.members[0].plan,
+  let proposal_wires = Array(capacity=held.members.length())
+  let mut projection_workspace = 0L
+  for index, selected_member in held.members {
+    if !registered {
+      proposal_wires.push(wire)
+      continue
+    }
+    let proposal = selected_member.plan
+    let proposal_wire = registered_effect_proposal_wire(
+      proposal,
       wire,
-      create_codec,
+      @local.installed_effect_registered_capture_codec(plan, member_index=index),
       max_bytes,
     )
-  } else {
-    wire
-  }
-  let projection_workspace = if registered {
-    let proposal = held.members[0].plan
+    proposal_wires.push(proposal_wire)
     let quote = match
       @strategy.captured_effect_command_proposal_field_count(proposal) {
       Some(fields) =>
@@ -530,9 +534,11 @@ pub fn prepare_native_local_direct_effect_proposals(
         })
       }
     }
-    quote.unwrap_or_else(() => raise NativeLocalEffectProposalStop::Unavailable)
-  } else {
-    0L
+    // Members are projected serially from the same exported row.
+    guard quote is Some(bytes) else {
+      raise NativeLocalEffectProposalStop::Unavailable
+    }
+    projection_workspace = Int64::max(projection_workspace, bytes)
   }
   let construction = if registered {
     NativeLocalEffectCaptureConstruction::registered(
@@ -808,6 +814,7 @@ pub fn prepare_native_local_direct_effect_proposals(
               .reserve_proposal_projection(quoted.2.val, projection_workspace)
               .require_native_local_effect_proposal(report)
             }
+            let proposal_wire = proposal_wires[effect_index]
             let values = @strategy.project_captured_effect_proposal_row(
                 proposal.plan,
                 row,

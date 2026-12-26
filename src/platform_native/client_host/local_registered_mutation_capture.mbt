@@ -179,6 +179,7 @@ fn NativeRegisteredMutationPlan::capture_rows(
 ///|
 fn NativeRegisteredMutationCapture::seal_recovery(
   self : Self,
+  member_index : Int32,
   keys : FixedArray[@effect.EffectDispatchKey],
   fund : (Int64, Int64) -> Bool,
 ) -> @mock_review.EffectConnectorRecovery raise NativeLocalFileEffectTargetIssue {
@@ -222,7 +223,7 @@ fn NativeRegisteredMutationCapture::seal_recovery(
   }
   let descriptor : Json = {
     "effectId": Json(self.plan.effect_id),
-    "memberIndex": Json(0),
+    "memberIndex": Json::number(member_index.to_double()),
     "kind": Json(self.plan.kind),
     "resource": Json(original.selection.resource),
     "mappingRef": Json(original.selection.mapping_ref),
@@ -315,7 +316,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
         input.prepared,
         input.request,
         input.plan,
-        0,
+        input.member_index,
         row,
         slot,
         ordinal,

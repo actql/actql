@@ -57,15 +57,21 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   let values_scope = if combined is None {
     guard first.is_source_free_file_values(plan) &&
       direct._retained_values_publication is Some(publication) &&
-      proposals.members is [entry] &&
-      entry._retained_artifact is Some(artifact) &&
-      @host.client_effect_source_free_result_original_scope(
-        artifact, publication,
-      )
-      is Some(scope) else {
+      !proposals.members.is_empty() else {
       raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
     }
-    Some(scope)
+    let mut selected = None
+    for entry in proposals.members {
+      guard entry._retained_artifact is Some(artifact) &&
+        @host.client_effect_source_free_result_original_scope(
+          artifact, publication,
+        )
+        is Some(scope) else {
+        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      }
+      selected = Some(scope)
+    }
+    selected
   } else {
     None
   }

@@ -273,9 +273,13 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     settlement_only is None &&
     intent.state == @checkpoint.ResumeClaimed &&
     intent.lease_expires_ms <= @env.now().reinterpret_as_int64() &&
-    approval.connector_recovery.length() == 1 &&
     checkpoint.unknown_effects.is_empty() &&
-    @publication.effect_preview_row_count(approval.preview, 0) is Some(count) &&
+    registered_effect_set_row_count(
+      approval.preview,
+      approval.connector_recovery,
+      approval.row_keys,
+    )
+    is Ok(count) &&
     checkpoint.effect_ledger
     .iter()
     .filter(entry => entry.state is @effect.Applied)

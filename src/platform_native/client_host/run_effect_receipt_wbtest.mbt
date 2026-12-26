@@ -509,11 +509,26 @@ test "Native registered Effect keeps an unknown row when the remaining target is
   )
   let checkpoint = journal.retained(dispatched.request).unwrap().unwrap().checkpoint.unwrap()
   assert_true(checkpoint.unknown_effects.is_empty())
-  let resolved = (terminal.dispatch_key_cid, terminal.canonical_request_cid)
-  let uncertain = (unknown.dispatch_key_cid, unknown.canonical_request_cid)
-  let unsent = (
-    @effect.effect_dispatch_key_cid(third_key),
-    third_basis.canonical_request_cid,
+  let resolved : @host.ClientRegisteredEffectLedgerRow = {
+    original_membership_cid: terminal.original_membership_cid,
+    dispatch_key_cid: terminal.dispatch_key_cid,
+    canonical_request_cid: terminal.canonical_request_cid,
+  }
+  let uncertain : @host.ClientRegisteredEffectLedgerRow = {
+    original_membership_cid: unknown.original_membership_cid,
+    dispatch_key_cid: unknown.dispatch_key_cid,
+    canonical_request_cid: unknown.canonical_request_cid,
+  }
+  let unsent : @host.ClientRegisteredEffectLedgerRow = {
+    original_membership_cid: third_basis.original_membership_cid,
+    dispatch_key_cid: @effect.effect_dispatch_key_cid(third_key),
+    canonical_request_cid: third_basis.canonical_request_cid,
+  }
+  assert_false(
+    registered_effect_has_unknown_row(
+      checkpoint,
+      [{ ..uncertain, original_membership_cid: "foreign-member", }].iter(),
+    ),
   )
   assert_false(
     registered_effect_has_unknown_row(checkpoint, [resolved, unsent].iter()),
@@ -528,7 +543,7 @@ test "Native registered Effect keeps an unknown row when the remaining target is
     is Some(effect_id) else {
     fail("effect member missing")
   }
-  let next = registered_effect_unknown_successor(checkpoint, 1103L, effect_id).unwrap()
+  let next = complete_registered_effect_unknown(checkpoint, 1103L, [effect_id]).unwrap()
   assert_eq(next.state.status, @publication.NeedsReconciliation)
   assert_eq(next.resume_intent.unwrap().state, @checkpoint.ResumeCompleted)
   assert_eq(next.unknown_effects, [effect_id])

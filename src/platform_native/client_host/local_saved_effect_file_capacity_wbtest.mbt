@@ -148,6 +148,29 @@ test "registered saved Effect accounts one member read before the row operations
     ],
   }
   let row_capacity = compound.application_capacity().unwrap()
+  let set : NativeRegisteredEffectSet[Unit] = {
+    members: [
+      { offset: 0, count: 0, physical: compound, },
+      { offset: 0, count: 0, physical: original, },
+    ],
+    rows: [],
+  }
+  let combined = set.application_capacity().unwrap()
+  let overhead = saved_effect_file_application_capacity(
+    0,
+    @execution.execution_capacity(0L, 0L).unwrap(),
+    0L,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(combined) -
+    @execution.execution_capacity_retained_bytes(overhead),
+    73L + 49L,
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(combined) -
+    @execution.execution_capacity_execution_bytes(overhead),
+    @execution.execution_capacity_execution_bytes(row_capacity) + 49L,
+  )
   assert_eq(@execution.execution_capacity_retained_bytes(row_capacity), 73L)
   assert_eq(@execution.execution_capacity_execution_bytes(row_capacity), 288L)
   let scoped_members = {

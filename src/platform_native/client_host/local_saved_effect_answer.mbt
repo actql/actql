@@ -417,17 +417,14 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       .prepare_saved_publication_construction_in_original_read()
       .map_err(issue => SavedEffectAnswerPublication(issue)),
     )
-    let (physical, row_count) = require_saved_effect_answer(
+    let registered = require_saved_effect_answer(
       continuation.borrow_saved_registered_effect(
         approval, journal, transport, legacy,
       ),
     )
     guard self.application is Some(work) &&
       self.scope.retained_execution() is Some(execution) &&
-      @local.installed_effect_operation_extent_physical(physical.extent) &&
-      physical.application_capacity() is Some(application) &&
-      saved_effect_file_application_capacity(row_count, application, 0L)
-      is Some(capacity) else {
+      registered.application_capacity() is Some(capacity) else {
       return Err(SavedEffectAnswerAdoption(ConfigurationLimit))
     }
     work.enter_application(
@@ -456,7 +453,7 @@ pub async fn[Cause] NativeLocalSavedEffectAnswer::continue_application_in_origin
       ),
       async fn() noraise {
         work.drive_registered_rows(
-          continuation, approval, policy, operation, physical, row_count,
+          continuation, approval, policy, operation, registered,
         )
       },
       issue => SavedEffectAnswerStoreOperation(issue),

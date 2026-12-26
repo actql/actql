@@ -5,8 +5,10 @@ test "registered Effect preflight counts possible successors for every row" {
   let claims = Array::makei(201, index => {
     checkpoint_journal_dispatch_claim(request, checkpoint, index, "f")
   })
-  let selection = claims.map(claim => {
-    (claim.key.cid, claim.basis.canonical_request_cid)
+  let selection = claims.map(claim => ClientRegisteredEffectLedgerRow::{
+    original_membership_cid: claim.basis.original_membership_cid,
+    dispatch_key_cid: claim.key.cid,
+    canonical_request_cid: claim.basis.canonical_request_cid,
   })
   assert_eq(
     client_registered_effect_projected_ledger_entries(
@@ -56,6 +58,35 @@ test "registered Effect preflight counts possible successors for every row" {
     client_registered_effect_projected_ledger_entries(
       [prepared],
       selection[1:2].iter(),
+    )
+    is Err(InvalidEffectDispatch),
+  )
+  // A second mapping can share the same row key. Only its own history
+  // consumes its budget, even when the original keys match.
+  let other = {
+    ..selection[0],
+    original_membership_cid: "sha256:" + "a".repeat(64),
+    canonical_request_cid: "sha256:" + "b".repeat(64),
+  }
+  assert_true(other.original_membership_cid != prepared.original_membership_cid)
+  assert_eq(
+    client_registered_effect_projected_ledger_entries(
+      [prepared, dispatching, unknown, terminal],
+      [selection[0], other].iter(),
+    ).unwrap(),
+    4,
+  )
+  assert_true(
+    client_registered_effect_projected_ledger_entries(
+      [prepared],
+      [other].iter(),
+    )
+    is Err(InvalidEffectDispatch),
+  )
+  assert_true(
+    client_registered_effect_projected_ledger_entries(
+      [prepared],
+      [{ ..selection[0], canonical_request_cid: "changed", }].iter(),
     )
     is Err(InvalidEffectDispatch),
   )

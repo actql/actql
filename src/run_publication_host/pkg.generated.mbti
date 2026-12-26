@@ -2139,7 +2139,7 @@ pub async fn[View, Value, Failure] client_read_static_plan(ClientStaticPlanReadP
 
 pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
 
-pub fn client_registered_effect_projected_ledger_entries(Array[@effect_application.EffectLedgerEntry], Iter[(String, String)]) -> Result[Int32, ClientEffectRowDispatchIssue]
+pub fn client_registered_effect_projected_ledger_entries(Array[@effect_application.EffectLedgerEntry], Iter[ClientRegisteredEffectLedgerRow]) -> Result[Int32, ClientEffectRowDispatchIssue]
 
 pub fn client_relation_sample_adoption_extent(Bytes, ClientRelationSamplePayload?) -> Int64
 
@@ -8993,6 +8993,13 @@ pub struct ClientRecordedSourceCleanup {
   prepared : PreparedClientProgram
   run_definition_cid : String
 }
+
+pub(all) struct ClientRegisteredEffectLedgerRow {
+  original_membership_cid : String
+  dispatch_key_cid : String
+  canonical_request_cid : String
+}
+pub fn ClientRegisteredEffectLedgerRow::same_item(Self, @effect_application.EffectLedgerEntry) -> Bool
 
 #derive(Eq)
 pub(all) struct ClientRelationSampleAdoption {

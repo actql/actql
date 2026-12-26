@@ -866,28 +866,21 @@ pub struct NativeRegisteredCreatePlan {
 }
 
 ///|
-pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
+fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   sizing : NativeSavedCreateTransportSizing,
+  descriptor : NativeRegisteredEffectDescriptor,
 ) -> Result[NativeRegisteredCreatePlan?, NativeLocalAdoptionIssue] {
-  let headers = @checked.effect_program_static_headers(
-    @host.prepared_client_effect_computation_candidate(prepared),
-  )
-  guard @syntax.effect_header_count(headers) == 1 &&
-    @syntax.effect_header_at(headers, 0) is Some(header) else {
-    return Ok(None)
-  }
-  let stage_index = @syntax.effect_header_stage(header)
-  let effect_id = @syntax.effect_header_id(header)
+  let {
+    stage: stage_index,
+    id: effect_id,
+    target,
+    mapping_ref,
+    mapping_cid,
+    ..
+  } = descriptor
   let max_work = @host.client_standard_effect_computation_limits().effects.max_work
-  guard @host.client_effect_member_descriptor(
-      prepared, stage_index, effect_id, max_work,
-    )
-    is Ok((_, _, kind, target, mapping_ref, mapping_cid, _, _, _)) else {
-    return Err(CustodyLost)
-  }
-  guard kind == "create" else { return Ok(None) }
   self
   .select_registered_create_in_original_read(
     prepared,

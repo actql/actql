@@ -23,38 +23,120 @@ fn NativeRegisteredMutationOriginal::approved_binding(
 }
 
 ///|
-pub(all) enum NativeRegisteredEffectPlan {
+pub struct NativeRegisteredEffectPlan {
+  priv members : FixedArray[NativeRegisteredMemberPlan]
+}
+
+///|
+priv enum NativeRegisteredMemberPlan {
   Create(NativeRegisteredCreatePlan)
   Mutation(NativeRegisteredMutationPlan)
 }
 
 ///|
-fn NativeRegisteredEffectPlan::demand(
+fn NativeRegisteredEffectPlan::demands(
   self : Self,
-) -> @local.ClientInstalledEffectOperationDemand {
-  match self {
-    Create(plan) => plan.demand
-    Mutation(plan) => plan.demand
-  }
+) -> FixedArray[@local.ClientInstalledEffectOperationDemand] {
+  self.members.map(selected_member => {
+    match selected_member {
+      Create(plan) => plan.demand
+      Mutation(plan) => plan.demand
+    }
+  })
 }
 
 ///|
+priv struct NativeRegisteredEffectDescriptor {
+  stage : Int32
+  id : String
+  kind : String
+  target : String
+  mapping_ref : String
+  mapping_cid : String
+}
+
+///|
+/// Select every checked occurrence before opening any target. A partial match
+/// cannot lend another member's operation, even for the same installed Site.
 pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   sizing : NativeSavedCreateTransportSizing,
 ) -> Result[NativeRegisteredEffectPlan?, NativeLocalAdoptionIssue] {
-  self
-  .prepare_registered_create_in_original_read(prepared, sizing)
-  .bind(create => {
-    match create {
-      Some(plan) => Ok(Some(Create(plan)))
-      None =>
-        self
-        .prepare_registered_mutation_in_original_read(prepared, sizing)
-        .map(selected => selected.map(plan => Mutation(plan)))
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(prepared),
+  )
+  let count = @syntax.effect_header_count(headers)
+  guard @syntax.effect_header_at(headers, 0) is Some(first) else {
+    return Ok(None)
+  }
+  let stage = @syntax.effect_header_stage(first)
+  let max_work = @host.client_standard_effect_computation_limits().effects.max_work
+  if count > max_work {
+    return Err(ConfigurationLimit)
+  }
+  let n = count.to_int64()
+  if self.prepare_model_entry_construction(
+      None,
+      additional_controls=Some({
+        // Member selections, the ordered demand and target vectors and the
+        // temporary descriptor for each original declaration.
+        record_headers: 4L + 4L * n,
+        reference_slots: 4L + 16L * n,
+        scalar_words: 4L + 2L * n,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      }),
+      retain_output=true,
+    )
+    is Err(issue) {
+    return Err(issue)
+  }
+  let members = Array(capacity=count)
+  for index in 0..<count {
+    guard @syntax.effect_header_at(headers, index) is Some(header) &&
+      @syntax.effect_header_stage(header) == stage else {
+      return Ok(None)
     }
-  })
+    let id = @syntax.effect_header_id(header)
+    let descriptor = match
+      @host.client_effect_member_descriptor(prepared, stage, id, max_work) {
+      Ok((ordinal, _, kind, target, mapping_ref, mapping_cid, _, _, _)) if ordinal ==
+        index =>
+        NativeRegisteredEffectDescriptor::{
+          stage,
+          id,
+          kind,
+          target,
+          mapping_ref,
+          mapping_cid,
+        }
+      Err(WorkLimit) => return Err(ConfigurationLimit)
+      _ => return Err(CustodyLost)
+    }
+    if descriptor.kind == "create" {
+      match
+        self.prepare_registered_create_in_original_read(
+          prepared, sizing, descriptor,
+        ) {
+        Ok(Some(create)) => {
+          members.push(Create(create))
+          continue
+        }
+        Ok(None) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    match
+      self.prepare_registered_mutation_in_original_read(
+        prepared, sizing, descriptor,
+      ) {
+      Ok(Some(mutation)) => members.push(Mutation(mutation))
+      Ok(None) => return Ok(None)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(Some({ members: FixedArray::from_array(members), }))
 }
 
 ///|
@@ -70,25 +152,14 @@ pub struct NativeRegisteredMutationPlan {
 }
 
 ///|
-pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
+fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   sizing : NativeSavedCreateTransportSizing,
+  descriptor : NativeRegisteredEffectDescriptor,
 ) -> Result[NativeRegisteredMutationPlan?, NativeLocalAdoptionIssue] {
-  let headers = @checked.effect_program_static_headers(
-    @host.prepared_client_effect_computation_candidate(prepared),
-  )
-  guard @syntax.effect_header_count(headers) == 1 &&
-    @syntax.effect_header_at(headers, 0) is Some(header) else {
-    return Ok(None)
-  }
-  let stage = @syntax.effect_header_stage(header)
-  let id = @syntax.effect_header_id(header)
+  let { stage, id, kind, target, mapping_ref, mapping_cid, } = descriptor
   let max_work = @host.client_standard_effect_computation_limits().effects.max_work
-  guard @host.client_effect_member_descriptor(prepared, stage, id, max_work)
-    is Ok((_, _, kind, target, mapping_ref, mapping_cid, _, _, _)) else {
-    return Err(CustodyLost)
-  }
   self
   .select_registered_mutation_in_original_read(
     prepared, kind, target, mapping_ref, mapping_cid,

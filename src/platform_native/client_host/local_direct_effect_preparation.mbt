@@ -462,9 +462,9 @@ fn NativeLocalJournalCapture::record_direct_registered_outcome(
 
 ///|
 priv struct NativeDirectRegisteredRows {
-  physical : NativeRegisteredEffectApplication[Unit]
-  rows : Array[NativeRegisteredEffectHttpRow]
+  registered : NativeRegisteredEffectSet[Unit]
   claims : FixedArray[@host.ClientEffectDispatchClaim]
+  by_member : FixedArray[FixedArray[@host.ClientEffectDispatchClaim]]
 }
 
 ///|
@@ -514,17 +514,11 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_rows(
   self : Self,
   journal : NativeLocalJournalCapture,
   original : NativeLocalEffectReviewMaterials,
-  delivery : NativeDirectRegisteredDelivery,
+  target : NativeLocalRegisteredEffectTarget,
 ) -> Result[NativeDirectRegisteredRows, NativeLocalSavedEffectAnswerIssue] {
   let limits = native_checkpoint_limits()
   let preview = original.preview_identity
   guard self.preview is Some(current_preview) &&
-    @publication.effect_preview_member_effect_id(preview, 0) is Some(effect_id) &&
-    @publication.captured_run_effect_source_retention_cid(
-      original.captured,
-      effect_id,
-    )
-    is Some(retention_cid) &&
     @host.client_effect_allowed_unit_definition_cid(
       original.materials.allowed,
       @host.client_effect_compilation_unit_id(original.materials.compilation),
@@ -567,17 +561,22 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_rows(
       connector_recovery: original.connector_recovery,
     },
     () => self.read_lifetime.is_live(),
-    Some(delivery.transport),
+    Some(target.transport),
     None,
   )
-  let (physical, count) = match ready {
+  let registered = match ready {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  guard registered.members.length() == target.members.length() else {
+    return Err(SavedEffectAnswerAdoption(CustodyLost))
+  }
+  let count = registered.rows.length()
   let size = count.to_int64()
+  let member_count = registered.members.length().to_int64()
   let controls : @execution.PreparationRepresentationUnits = {
-    record_headers: 4L + size,
-    reference_slots: 11L + 7L * size,
+    record_headers: 6L + size + 2L * member_count,
+    reference_slots: 13L + 8L * size + member_count,
     scalar_words: 2L,
     owned_utf16_units: 0L,
     owned_wire_bytes: @resources.managed_reference_array_placement(size),
@@ -590,51 +589,68 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_rows(
     is Err(issue) {
     return Err(SavedEffectAnswerAdoption(issue))
   }
-  let rows = Array(capacity=count)
+  let by_member = Array(capacity=registered.members.length())
   let claims = Array(capacity=count)
   let scope = @host.client_request_logical_scope(self.first.request)
   let invocation = @publication.publication_contract_identity(
     original.invocation,
   )
-  for ordinal in 0..<count {
-    let row = match (physical.request)(ordinal) {
-      Ok(value) => value
-      Err(issue) => return Err(SavedEffectAnswerResume(issue))
-    }
-    guard retained_effect_ordered_row_key(
-        preview,
-        current_preview._retained_keys,
-        0,
-        ordinal,
+  for member_index, selected in registered.members {
+    guard @publication.effect_preview_member_effect_id(preview, member_index)
+      is Some(effect_id) &&
+      @publication.captured_run_effect_source_retention_cid(
+        original.captured,
+        effect_id,
       )
-      is Some(key) &&
-      @effect.effect_dispatch_key_cid(key) == row.dispatch_key_cid else {
-      return Err(SavedEffectAnswerResume(HostAttestationJournal(ChangedIntent)))
+      is Some(retention_cid) else {
+      return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
     }
-    let basis = journal.prepare_effect_application_row_basis(
-      original.materials,
-      preview,
-      scope,
-      key,
-      unit_cid,
-      invocation,
-      0,
-      ordinal,
-      row.request_cid,
-      retention_cid,
-      // The shared basis constructor can lend a reservation; the original
-      // Work can be cancelled while that callback owns the borrow.
-      () => self.read_lifetime.is_live(),
-    )
-    match basis {
-      Ok((locator, key, basis)) => {
-        rows.push(row)
-        claims.push(@host.ClientEffectDispatchClaim::{ locator, key, basis, })
+    let partition = Array(capacity=selected.count)
+    for ordinal in 0..<selected.count {
+      let row = registered.rows[selected.offset + ordinal]
+      guard retained_effect_ordered_row_key(
+          preview,
+          current_preview._retained_keys,
+          member_index,
+          ordinal,
+        )
+        is Some(key) &&
+        @effect.effect_dispatch_key_cid(key) == row.dispatch_key_cid else {
+        return Err(
+          SavedEffectAnswerResume(HostAttestationJournal(ChangedIntent)),
+        )
       }
-      Err(issue) => return Err(SavedEffectAnswerResume(issue))
+      let basis = journal.prepare_effect_application_row_basis(
+        original.materials,
+        preview,
+        scope,
+        key,
+        unit_cid,
+        invocation,
+        member_index,
+        ordinal,
+        row.request_cid,
+        retention_cid,
+        // The shared basis constructor can lend a reservation; the original
+        // Work can be cancelled while that callback owns the borrow.
+        () => self.read_lifetime.is_live(),
+      )
+      match basis {
+        Ok((locator, key, basis)) => {
+          let claim = @host.ClientEffectDispatchClaim::{ locator, key, basis, }
+          claims.push(claim)
+          partition.push(claim)
+        }
+        Err(issue) => return Err(SavedEffectAnswerResume(issue))
+      }
     }
+    by_member.push(FixedArray::from_array(partition))
   }
-  Ok({ physical, rows, claims: FixedArray::from_array(claims), })
+  Ok({
+    registered,
+    claims: FixedArray::from_array(claims),
+    by_member: FixedArray::from_array(by_member),
+  })
 }
 
 ///|
@@ -655,7 +671,7 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_capture(
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   policy : NativeLocalRunPolicyBinding,
-  delivery : NativeDirectRegisteredDelivery,
+  target : NativeLocalRegisteredEffectTarget,
   connector_recovery : Array[@mock_review.EffectConnectorRecovery],
   current : () -> Bool,
 ) -> Result[NativeDirectRegisteredPrepared, NativeLocalSavedEffectAnswerIssue] {
@@ -681,27 +697,35 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_capture(
     Err(issue) => return Err(SavedEffectAnswerAdoption(issue))
   }
   let application = match
-    self.prepare_direct_registered_rows(journal, original, delivery) {
+    self.prepare_direct_registered_rows(journal, original, target) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard application.rows.get(0) is Some(first_row) else {
+  guard !application.registered.rows.is_empty() else {
     return Err(SavedEffectAnswerResume(HostAttestationUnavailable))
   }
   let preview = @publication.effect_preview_semantic_identity(
     original.preview_identity,
   )
-  let require_current = () => {
-    if current() {
-      policy.allow_direct_effect_in_original_read(
-        journal,
-        first.request,
-        preview,
-        first_row,
-      )
-    } else {
-      Err(NativeClientRunJournalIssue::ForeignRun)
+  let require_current = fn() {
+    if !current() {
+      return Err(NativeClientRunJournalIssue::ForeignRun)
     }
+    for selected in application.registered.members {
+      if selected.count == 0 {
+        continue
+      }
+      if policy.allow_direct_effect_in_original_read(
+          journal,
+          first.request,
+          preview,
+          application.registered.rows[selected.offset],
+        )
+        is Err(issue) {
+        return Err(issue)
+      }
+    }
+    Ok(())
   }
   let holdings = NativeEffectCaptureHoldings::new()
   self._retained_direct_holdings = Some(holdings)
@@ -740,7 +764,7 @@ fn NativeDirectRegisteredPrepared::read_original_receipts(
   journal.read_direct_effect_journal_rows(read => {
     self.ledger.read_receipts(
       self.original.preview_identity,
-      [self.application.claims],
+      self.application.by_member,
       read,
       (bytes, nodes, depth) => {
         journal.fund_direct_effect_journal_encoding(bytes, nodes, depth)
@@ -916,19 +940,17 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
   store : @publication_store.Store,
   policy : NativeLocalRunPolicyBinding,
   run : @local.ClientInstalledManagedRun,
-  delivery : NativeDirectRegisteredDelivery,
+  target : NativeLocalRegisteredEffectTarget,
   prepared : NativeDirectRegisteredPrepared,
   current : () -> Bool,
   stop : () -> Unit,
   primitives : @filesystem.LocalRootPrimitives?,
 ) -> NativeDirectRegisteredPrepared raise NativeDirectRegisteredApplicationStop {
   let preview = prepared.original.preview_identity
-  let count = prepared.application.rows.length()
   let progress = match
-    registered_http_member_original_progress(
-      preview,
-      Array::make(count, @effect.ItemUnattempted),
-    ) {
+    prepared.application.registered.progress(preview, _ => {
+      @effect.ItemUnattempted
+    }) {
     Ok(value) => value
     Err(issue) => raise DirectRegisteredPreparation(issue)
   }
@@ -941,14 +963,13 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
   }
   let mut ledger = prepared.ledger
   let mut refusal = None
-  for ordinal in 0..<count {
-    let frontier = match registered_http_member_frontier(progress) {
+  for _ in 0..<prepared.application.registered.rows.length() {
+    let frontier = match registered_http_set_frontier(progress) {
       Ok(value) => value
       Err(issue) => raise DirectRegisteredPreparation(issue)
     }
-    if !(frontier.ready is [(0, next)] && next == ordinal) {
-      break
-    }
+    guard frontier.ready.get(0) is Some((member_index, ordinal)) else { break }
+    let delivery = target.members[member_index].direct_delivery()
     match
       self.drive_direct_registered_row(
         journal,
@@ -959,6 +980,7 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
         delivery,
         prepared.application,
         ledger,
+        member_index,
         ordinal,
         record_current,
         stop,
@@ -971,7 +993,7 @@ async fn NativeLocalFileEffectWork::apply_direct_registered(
           )
         }
         ledger = next
-        progress.rows[ordinal] = state
+        progress[member_index].rows[ordinal] = state
       }
       Err(
         DirectRowNotSent(next, _)
@@ -999,7 +1021,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_registe
   policy : NativeLocalRunPolicyBinding,
   reference : NativeClientSubmissionReference,
   run : @local.ClientInstalledManagedRun,
-  delivery : NativeDirectRegisteredDelivery,
+  target : NativeLocalRegisteredEffectTarget,
   connector_recovery : Array[@mock_review.EffectConnectorRecovery],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
@@ -1026,7 +1048,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_registe
   }
   let prepared = match
     self.prepare_direct_registered_capture(
-      journal, store, installation, policy, delivery, connector_recovery, current,
+      journal, store, installation, policy, target, connector_recovery, current,
     ) {
     Ok(value) => value
     Err(issue) => raise DirectRegisteredPreparation(issue)
@@ -1037,7 +1059,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_registe
     store,
     policy,
     run,
-    delivery,
+    target,
     prepared,
     current,
     stop,
@@ -1151,6 +1173,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
   delivery : NativeDirectRegisteredDelivery,
   application : NativeDirectRegisteredRows,
   ledger : @host.ClientDirectEffectLedgerPlan,
+  member_index : Int32,
   ordinal : Int32,
   observe_current : () -> Result[Unit, NativeClientRunJournalIssue],
   stop : () -> Unit,
@@ -1161,8 +1184,11 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
 ] noraise {
   guard self.source_start is Some(first) &&
     self.preview is Some(current_preview) &&
-    application.rows.get(ordinal) is Some(row) &&
-    application.claims.get(ordinal) is Some(claim) else {
+    application.registered.members.get(member_index) is Some(selected) &&
+    ordinal >= 0 &&
+    ordinal < selected.count &&
+    application.registered.rows.get(selected.offset + ordinal) is Some(row) &&
+    application.by_member[member_index].get(ordinal) is Some(claim) else {
     return Err(DirectRowRequest(HostAttestationUnavailable))
   }
   let preview = @strategy.captured_effect_preview_ledger_identity(
@@ -1173,7 +1199,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     current_preview._retained_invocation,
   )
   if delivery.check_slot is Some(first_slot) {
-    for index, check in application.physical.row_checks {
+    for index, check in selected.physical.row_checks {
       let read = match (check.prepare)(ordinal, row) {
         Ok(read) => read
         Err(issue) => return Err(DirectRowRequest(issue))
@@ -1184,7 +1210,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
           self._retained_prepared,
           first.request,
           self._retained_plan,
-          0,
+          member_index,
           true,
           first_slot + index,
           ordinal,
@@ -1250,7 +1276,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
       self._retained_prepared,
       first.request,
       self._retained_plan,
-      0,
+      member_index,
       true,
       delivery.mutation_slot,
       ordinal,
@@ -1259,13 +1285,13 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     Ok(value) => value
     Err(issue) => return Err(DirectRowResource(issue))
   }
-  let send = (application.physical.exchange)(
+  let send = (selected.physical.exchange)(
     ordinal,
     row.dispatch_key_cid,
     row.request_cid,
   )
   let transfer = @local.installed_effect_operation_extent_transfer(
-    application.physical.extent,
+    selected.physical.extent,
   )
   let charged = charge_direct_registered_exchange(physical, transfer, send)
   let disposition = journal.drive_direct_effect_http_in_original_read(
@@ -1316,7 +1342,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
     Ok(value) => value
     Err(issue) => return Err(DirectRowJournal(issue))
   }
-  let outcome_wire = match (application.physical.project)(ordinal, response) {
+  let outcome_wire = match (selected.physical.project)(ordinal, response) {
     Ok(RegisteredTerminal(wire)) => wire
     Ok(RegisteredConfirmation(confirmation)) => {
       guard delivery.confirmation_slot is Some(slot) else {
@@ -1328,7 +1354,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
           self._retained_prepared,
           first.request,
           self._retained_plan,
-          0,
+          member_index,
           true,
           slot,
           ordinal,
@@ -1383,7 +1409,7 @@ async fn NativeLocalFileEffectWork::drive_direct_registered_row(
       dispatch,
       locator: claim.locator,
       key: claim.key,
-      member_index: 0,
+      member_index,
       row_index: ordinal,
       outcome_wire,
     },

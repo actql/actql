@@ -116,7 +116,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       )
     }
   }
-  let (registered_targets, create_capture) = self.observe_effect_targets_in_original_read(
+  let (registered_targets, captures) = self.observe_effect_targets_in_original_read(
     journal,
     run,
     policy,
@@ -197,16 +197,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     installations,
     registered_targets,
   )
-  let connector_recovery = self.seal_effect_connector_recovery_in_original_read(
-    journal,
-    operation,
-    installation.namespace_id,
-    proposals,
-    preview,
-    create_capture,
-    ports,
-    progress,
-    registered,
+  let connector_recovery = seal_effect_connector_recovery_in_original_read(
+    journal, proposals, preview, captures, ports, progress, registered,
   )
   match
     self.save_review_in_original_read(

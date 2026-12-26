@@ -328,7 +328,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     query_contracts,
     contracts,
     assets,
-    [self.demand()],
+    self.demands(),
     files=first._retained_sources,
     catalog~,
     provider_factory~,

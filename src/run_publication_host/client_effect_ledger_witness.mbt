@@ -4,23 +4,40 @@
 pub const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
 
 ///|
+/// Separate Effect members can address the same primary key in different
+/// resources. Their row idempotency keys may coincide in one Preview.
+pub(all) struct ClientRegisteredEffectLedgerRow {
+  original_membership_cid : String
+  dispatch_key_cid : String
+  canonical_request_cid : String
+}
+
+///|
+pub fn ClientRegisteredEffectLedgerRow::same_item(
+  self : Self,
+  entry : @effect.EffectLedgerEntry,
+) -> Bool {
+  self.original_membership_cid == entry.original_membership_cid &&
+  self.dispatch_key_cid == entry.dispatch_key_cid
+}
+
+///|
 /// Project the reachable history of the registered serial owner. Each row has
 /// one dispatch and at most one response and receipt. Repeated observation
 /// of Unknown reuses the original head. Only the history may have more than
 /// one Unknown entry on a historical row.
 pub fn client_registered_effect_projected_ledger_entries(
   entries : Array[@effect.EffectLedgerEntry],
-  rows : Iter[(String, String)],
+  rows : Iter[ClientRegisteredEffectLedgerRow],
 ) -> Result[Int32, ClientEffectRowDispatchIssue] {
   let mut growth = 0L
   let mut count = 0L
   let mut covered = 0
   for row in rows {
-    let (key, request) = row
     let mut head = None
     for entry in entries {
-      if entry.dispatch_key_cid == key {
-        if entry.canonical_request_cid != request {
+      if row.same_item(entry) {
+        if entry.canonical_request_cid != row.canonical_request_cid {
           return Err(InvalidEffectDispatch)
         }
         covered += 1

@@ -655,6 +655,7 @@ fn NativeRegisteredEffectHttpRow::matches_prepared_mutation(
   self.connection == prepared.connection &&
   self.revision == prepared.revision &&
   self.resource == prepared.resource &&
+  self.original_membership_cid == prepared.original_membership_cid &&
   self.dispatch_key_cid == prepared.dispatch_key_cid &&
   self.request_cid == prepared.request_cid &&
   self.response_bytes == prepared.response_bytes &&
@@ -685,6 +686,9 @@ fn NativeRegisteredEffectRecoveryMember::matches_preview_member(
   preview : @publication.EffectPreviewIdentity,
   index : Int32,
 ) -> Bool {
+  self.member_index == index &&
+  @publication.effect_preview_member_identity(preview, index) ==
+  Some(self.member_cid) &&
   preview.invocation_cid == self.invocation_cid &&
   @publication.effect_preview_member_effect_id(preview, index) ==
   Some(self.effect_id) &&
@@ -713,10 +717,22 @@ pub(all) struct NativeRegisteredEffectHttpRow {
   resource : String
   request_cid : String
   dispatch_key_cid : String
+  original_membership_cid : String
   profile_selection : NativeRegisteredEffectProfileSelection?
   request : NativeOperatorEffectHttpRequest
   operation : @credential_resource.NativeCredentialOperation
   response_bytes : Int32
+}
+
+///|
+fn NativeRegisteredEffectHttpRow::ledger_item(
+  self : Self,
+) -> @host.ClientRegisteredEffectLedgerRow {
+  {
+    original_membership_cid: self.original_membership_cid,
+    dispatch_key_cid: self.dispatch_key_cid,
+    canonical_request_cid: self.request_cid,
+  }
 }
 
 ///|
@@ -1002,6 +1018,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
 ///|
 async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_target(
   self : Self,
+  member_index : Int32,
   policy : NativeLocalRunPolicyBinding,
   controlled : NativeLocalStoreOperation,
   run_id : String,
@@ -1020,7 +1037,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::check_saved_registered_http_tar
       policy,
       controlled,
       run_id,
-      0,
+      member_index,
       ordinal,
       row,
       check,
@@ -1079,15 +1096,18 @@ fn NativeLocalEffectResumeOriginal::retain_registered_target_refusal(
   self.retain_registered_effect_terminal(controlled, (checkpoint, claim, now) => {
     if registered_effect_has_unknown_row(
         checkpoint,
-        rows.iter().map(row => (row.dispatch_key_cid, row.request_cid)),
+        rows.iter().map(row => row.ledger_item()),
       ) {
       guard self.saved_effect_application_subject() is Some(read) &&
-        self.same_saved_effect_application_record(read) &&
-        @publication.effect_preview_member_effect_id(read.original.preview, 0)
-        is Some(effect_id) else {
+        self.same_saved_effect_application_record(read) else {
         return Err(CustodyLost)
       }
-      return registered_effect_unknown_successor(checkpoint, now, effect_id)
+      return registered_effect_unknown_successor(
+        checkpoint,
+        now,
+        read.original.preview,
+        rows,
+      )
     }
     if !receipts.is_empty() {
       guard receipts.length() < rows.length() &&
@@ -1135,7 +1155,8 @@ fn saved_effect_unsent_refusal_successor(
 fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   self : Self,
   original : NativeLocalSavedEffectApprovalOriginal,
-  rows : Array[NativeRegisteredEffectHttpRow],
+  member_index : Int32,
+  rows : ArrayView[NativeRegisteredEffectHttpRow],
   receipts : Array[NativeFileEffectRowTerminal],
   entries : Array[@effect.EffectLedgerEntry],
   retain_unsent : NativeLocalJournalCapture?,
@@ -1146,21 +1167,9 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   let preview = original.preview
   let count = rows.length()
   let attempted = receipts.length()
-  guard @publication.effect_preview_member_count(preview) == 1 &&
-    @publication.effect_preview_row_count(preview, 0) == Some(count) &&
-    attempted > 0 &&
+  guard @publication.effect_preview_row_count(preview, member_index) ==
+    Some(count) &&
     attempted <= count else {
-    return Err(CustodyLost)
-  }
-  guard entries
-    .iter()
-    .all(entry => {
-      receipts
-      .iter()
-      .any(terminal => {
-        terminal.head.logical_item_locator_cid == entry.logical_item_locator_cid
-      })
-    }) else {
     return Err(CustodyLost)
   }
   let locators = Array(capacity=count)
@@ -1170,10 +1179,10 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   let outcomes = Array(capacity=count)
   for ordinal, row in rows {
     if receipts.get(ordinal) is Some(terminal) {
-      guard terminal.member_index == 0 &&
+      guard terminal.member_index == member_index &&
         terminal.ordinal == ordinal &&
         terminal.head.canonical_request_cid == row.request_cid &&
-        terminal.head.dispatch_key_cid == row.dispatch_key_cid &&
+        row.ledger_item().same_item(terminal.head) &&
         effect_ledger_head(entries, terminal.locator.cid) is Some(head) &&
         head.cid == terminal.head.cid else {
         return Err(CustodyLost)
@@ -1188,7 +1197,7 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
       // The remaining Preview rows supply only their immutable receipt inputs.
       match
         self.prepare_application_file_row_in_original_read(
-          0,
+          member_index,
           ordinal,
           row.request_cid,
         ) {
@@ -1210,7 +1219,7 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
   let receipt = match
     @effect.issue_effect_member_receipt_from_row_partition(
       preview,
-      0,
+      member_index,
       Array::make(count, original.request_scope()),
       locators,
       keys,
@@ -1226,7 +1235,9 @@ fn NativeLocalEffectResumeOriginal::registered_failed_member_receipt(
     Ok(value) => value
     Err(_) => return Err(Checkpoint(InvalidMaterial))
   }
-  guard retain_unsent is Some(capture) else { return Ok((receipt, None)) }
+  guard attempted < count && retain_unsent is Some(capture) else {
+    return Ok((receipt, None))
+  }
   // The receipt binds the whole unattempted suffix. Its first Prepared head
   // establishes the partial revalidation witness without reserving entries
   // for every remaining row.
@@ -1309,22 +1320,57 @@ fn NativeLocalEffectResumeOriginal::registered_effect_failure_successor_in_origi
     DefinitiveRowFailure => None
     TargetRevalidationRefused(capture) => Some(capture)
   }
-  let (member_receipt, prepared) = match
-    self.registered_failed_member_receipt(
-      original,
-      rows,
-      receipts,
-      checkpoint.effect_ledger,
-      retain_unsent,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let size = @publication.effect_preview_member_count(original.preview)
+  guard !receipts.is_empty() &&
+    receipts.length() <= rows.length() &&
+    receipts.all(terminal => {
+      terminal.member_index >= 0 && terminal.member_index < size
+    }) &&
+    checkpoint.effect_ledger.all(entry => {
+      receipts.any(terminal => {
+        terminal.head.logical_item_locator_cid == entry.logical_item_locator_cid
+      })
+    }) else {
+    return Err(CustodyLost)
   }
+  let members = Array(capacity=size)
+  let mut prepared = None
+  let mut offset = 0
+  for index in 0..<size {
+    guard @publication.effect_preview_row_count(original.preview, index)
+      is Some(count) &&
+      count <= rows.length() - offset else {
+      return Err(CustodyLost)
+    }
+    let partition = receipts.filter(terminal => terminal.member_index == index)
+    let (receipt, unsent) = match
+      self.registered_failed_member_receipt(
+        original,
+        index,
+        rows[offset:offset + count],
+        partition,
+        checkpoint.effect_ledger,
+        if prepared is None {
+          retain_unsent
+        } else {
+          None
+        },
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    members.push(receipt)
+    if prepared is None {
+      prepared = unsent
+    }
+    offset += count
+  }
+  guard offset == rows.length() else { return Err(CustodyLost) }
   let limits = original.wire_limits
   guard @publication.issue_effect_set_apply_receipt_evidence(
       original.preview,
-      [member_receipt],
-      [false][:],
+      members,
+      Array::make(size, false)[:],
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,

@@ -66,7 +66,7 @@ pub fn NativeLocalEffectCompilation::matches_model_work_before_store(
 pub fn NativeLocalEffectCompilation::is_source_free_create(self : Self) -> Bool {
   self._retained_models.is_empty() &&
   self._retained_sources.is_empty() &&
-  native_local_effect_source_free_operation(self.allowed, "create")
+  native_local_effect_source_free_operations(self.allowed, mutations=false)
 }
 
 ///|
@@ -74,16 +74,11 @@ fn NativeLocalEffectCompilation::is_source_free_file_values(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,
 ) -> Bool {
-  self.is_source_free_create() ||
-  (
-    @local.installed_effect_managed_plan_has_host_input(plan) &&
-    self._retained_models.is_empty() &&
-    self._retained_sources.is_empty() &&
-    (
-      native_local_effect_source_free_operation(self.allowed, "update") ||
-      native_local_effect_source_free_operation(self.allowed, "upsert") ||
-      native_local_effect_source_free_operation(self.allowed, "delete")
-    )
+  self._retained_models.is_empty() &&
+  self._retained_sources.is_empty() &&
+  native_local_effect_source_free_operations(
+    self.allowed,
+    mutations=@local.installed_effect_managed_plan_has_host_input(plan),
   )
 }
 
@@ -327,15 +322,30 @@ pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
 }
 
 ///|
-/// Select one exact source-free Effect operation using the checked plan.
-fn native_local_effect_source_free_operation(
+/// Share the unit invocation only when every checked member can consume
+/// the same source-free Values publication.
+fn native_local_effect_source_free_operations(
   allowed : @host.ClientEffectAllowedRun,
-  kind : String,
+  mutations~ : Bool,
 ) -> Bool {
   let prepared = @host.client_effect_compilation_owner(allowed.compilation)
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
   let program = @checked.effect_program_static_checked_computation(candidate)
   let headers = @checked.effect_program_static_headers(candidate)
+  let count = @syntax.effect_header_count(headers)
+  if count == 0 {
+    return false
+  }
+  for index in 0..<count {
+    guard @syntax.effect_header_at(headers, index) is Some(header) else {
+      return false
+    }
+    match @syntax.effect_header_kind(header) {
+      "create" => ()
+      "update" | "upsert" | "delete" if mutations => ()
+      _ => return false
+    }
+  }
   @checked.unit_count(program) == 1 &&
   @checked.unit_result_import_count(program, 0) == Some(0) &&
   @checked.unit_import_cid_count(program, 0) == Some(0) &&
@@ -346,10 +356,7 @@ fn native_local_effect_source_free_operation(
       @host.prepared_client_effect_computation_graph(prepared),
     ),
   ) &&
-  @host.prepared_client_effect_serialization_occurrences(prepared).is_empty() &&
-  @syntax.effect_header_count(headers) == 1 &&
-  @syntax.effect_header_at(headers, 0) is Some(header) &&
-  @syntax.effect_header_kind(header) == kind
+  @host.prepared_client_effect_serialization_occurrences(prepared).is_empty()
 }
 
 ///|
