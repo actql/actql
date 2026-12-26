@@ -9,6 +9,7 @@ import {basename, dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
+import {pathToFileURL} from 'node:url';
 import {inspect, isDeepStrictEqual} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ClientError, explainDeliveryAttempt, explainReadFailure, explainRequestLookup, explainRunObservationFailure, formatRunObservationFailure, explainSubmission, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome, formatDeliveryAttempt, formatReadFailure} from '../../packages/sdk/index.mjs';
@@ -274,10 +275,12 @@ if ((runObservation || queryLanguage || unsupportedWrite) && entrance === 'local
   mapped.set(sdkPortModule.href, replacement(sdkPortModule, 'connectInProcess'));
 }
 if ((terminator !== undefined || reorder) && entrance === 'local') {
-  mapped.set(framesModule.href, replacement(framesModule, 'authorizedLocalResultFrames'));
+  const originalFrames = pathToFileURL(await realpath(framesModule));
+  mapped.set(originalFrames.href, replacement(originalFrames, 'authorizedLocalResultFrames'));
 }
 if ((runObservation || queryLanguage) && entrance === 'https') {
-  mapped.set(httpModule.href, replacement(httpModule, 'createClientHttpHandler'));
+  const originalHttp = pathToFileURL(await realpath(httpModule));
+  mapped.set(originalHttp.href, replacement(originalHttp, 'createClientHttpHandler'));
 }
 const hook = mapped.size === 0 ? undefined : registerHooks({resolve(specifier, context, next) {
   const resolved = next(specifier, context);
