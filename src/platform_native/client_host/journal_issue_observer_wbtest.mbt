@@ -24,6 +24,7 @@ fn test_observe_adoption(
     ProjectSourceConnection(_) => emit(135)
     CustodyLost => emit(105)
     SourceChanged | AccountChangedInPlace => emit(106)
+    SourceOriginalUnavailable => emit(136)
     AmbiguousInitialization => emit(107)
     InterruptedInitialization => emit(130)
     ContentEvidenceKeyUnavailable => emit(131)

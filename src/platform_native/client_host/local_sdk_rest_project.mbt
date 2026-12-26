@@ -7,8 +7,8 @@ pub async fn NativeLocalRetainedProductOpening::adopt_sdk_project_rest(
   directory : String,
   decode_page : (String) -> @list.RestPageTransform?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] noraise {
-  guard !journal.saved_runs_only() else {
-    return Err(Journal(AuthorizationDenied))
+  if journal.authorize_source_access(RequireSourceOriginal) is Err(issue) {
+    return Err(issue)
   }
   guard @host.resolve_client_project_path(directory, "connectors.json")
     is Some(_) else {

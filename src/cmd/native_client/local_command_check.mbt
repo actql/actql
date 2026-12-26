@@ -200,6 +200,7 @@ fn[T] command_preparation_result(
           is Some("retained-installation") =>
           message +
           ". Local installation did not finish initializing. Use a new, unused --state-dir."
+        CommandAdoption(cause) => cause.source_access_code(message)
         CommandCapture(original) =>
           message + ":" + command_adoption_capture_cause(original)
         CommandFilesystem(original) =>
@@ -297,7 +298,7 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
   self : LocalCommandPreparationOriginal,
   parent : String,
   shared : Bool,
-  allow_saved_reads~ : Bool = false,
+  source_access~ : @local_host.NativeLocalSourceAccess? = None,
 ) -> @run_host.ClientLocalRetainedProductSettings raise ClientStop {
   guard self.host is Some(host) &&
     self.pair is Some(pair) &&
@@ -326,9 +327,7 @@ fn LocalCommandPreparationOriginal::retained_product_settings(
     stage=Some("installation-read-return"),
   )
   let selected = command_preparation_result(
-    original
-    .observe(allow_saved_reads~)
-    .map_err(issue => CommandAdoption(issue)),
+    original.observe(source_access~).map_err(issue => CommandAdoption(issue)),
     stage=Some("retained-installation"),
   )
   self.metadata_retained = original.metadata_retained()
@@ -391,7 +390,6 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
   // The existing Store protects a project Source selection change with its
   // Journal Write. Its installation can remain open for retained Run readers.
   let shared_product_read = operation != "adopt" || selects_project_sources
-  let saved_read = local_saved_run_read_operation(operation, selected_child)
   let configuration_name = if first {
     None
   } else {
@@ -399,7 +397,11 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       self.retained_product_settings(
         configuration_root,
         shared_product_read,
-        allow_saved_reads=saved_read,
+        source_access=if shared_product_read {
+          Some(local_command_source_access(operation, selected_child))
+        } else {
+          None
+        },
       ) {
       @run_host.SdkProduct(_) | @run_host.SdkEffectProduct(_) => None
       @run_host.OperatorProduct(name) => Some(name)

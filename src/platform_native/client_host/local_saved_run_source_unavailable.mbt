@@ -4,10 +4,8 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
   queries : NativeLocalJournalReadQueries,
   manifest : Bytes,
   operator_file : String,
-) -> Result[
-  (NativeLocalSelectedFile, NativeLocalSourceInstallation)?,
-  NativeLocalAdoptionIssue,
-] {
+  access : NativeLocalSourceAccess,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.acquisition.source_root is Some(root) else {
     return Err(CustodyLost)
   }
@@ -48,7 +46,7 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
       is Some(name) &&
       name != operator_file &&
       root.inspect_generation(name) is Ok(None) else {
-      return Ok(None)
+      return Ok(())
     }
     guard descriptions.iter().find_first(file => file.name == name)
       is Some(original) else {
@@ -66,10 +64,16 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
     guard role.site_file_is_selected(descriptions.map(file => file.name)) else {
       return Err(CustodyLost)
     }
-    select_native_local_configuration_file(name, bytes, generation, self.crypto).map(file => {
-        Some((file, role))
-      },
+    let file = retained_product_value(
+      select_native_local_configuration_file(
+        name,
+        bytes,
+        generation,
+        self.crypto,
+      ),
     )
+    self.unavailable_source = Some((file, role))
+    self.authorize_source_access(access)
   } catch {
     RetainedProductOpeningStop(issue) => Err(issue)
     NativeLocalOperatorSettingsIssue(_) => Err(CustodyLost)
@@ -78,13 +82,66 @@ fn NativeLocalRetainedProductOpening::restore_unavailable_source(
 }
 
 ///|
-/// Whether this adopted original can only serve its saved Runs. This is a
-/// restriction on an existing Read, not an independent grant to read any Run.
-pub fn NativeLocalJournalCapture::saved_runs_only(self : Self) -> Bool {
-  self.session.saved_runs_only()
+/// A retained Source can identify a saved Run while its file is absent.
+/// It cannot authorize fresh work, including a live metadata read.
+pub(all) enum NativeLocalSourceAccess {
+  SavedRunRead
+  RequireSourceOriginal
 }
 
 ///|
-fn NativeLocalAdoptionSession::saved_runs_only(self : Self) -> Bool {
-  self.retained_product.bind(opening => opening.unavailable_source) is Some(_)
+fn NativeLocalRetainedProductOpening::authorize_source_access(
+  self : Self,
+  access : NativeLocalSourceAccess,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if access is RequireSourceOriginal && self.unavailable_source is Some(_) {
+    return Err(SourceOriginalUnavailable)
+  }
+  Ok(())
+}
+
+///|
+fn NativeLocalAdoptionSession::authorize_source_access(
+  self : Self,
+  access : NativeLocalSourceAccess,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  match self.retained_product {
+    Some(opening) => opening.authorize_source_access(access)
+    None => Ok(())
+  }
+}
+
+///|
+/// This restriction is checked before lending work. A permitted read still
+/// needs its original binding and the current Account decision for each tuple.
+pub fn NativeLocalJournalCapture::authorize_source_access(
+  self : Self,
+  access : NativeLocalSourceAccess,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.session.authorize_source_access(access)
+}
+
+///|
+fn NativeLocalAdoptionSession::authorize_account_source(
+  self : Self,
+  tuple : @authorization.AccessTuple,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.authorize_source_access(
+    if tuple.operation == "read" {
+      SavedRunRead
+    } else {
+      RequireSourceOriginal
+    },
+  )
+}
+
+///|
+pub fn NativeLocalAdoptionIssue::source_access_code(
+  self : Self,
+  fallback : String,
+) -> String {
+  match self {
+    SourceOriginalUnavailable => "LocalSourceOriginalUnavailable"
+    _ => fallback
+  }
 }

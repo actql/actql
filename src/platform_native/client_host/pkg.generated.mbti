@@ -1841,6 +1841,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   LegacyHostRootFormat
   CustodyLost
   SourceChanged
+  SourceOriginalUnavailable
   AccountChangedInPlace
   AmbiguousInitialization
   InterruptedInitialization
@@ -1869,6 +1870,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   InspectionPending(NativeLocalAdoptionIssue?, NativeLocalAdoptionIssue, @remote_journal.CoordinatorInitializationCleanup)
 }
 pub fn NativeLocalAdoptionIssue::requires_transaction_reconciliation(Self) -> Bool
+pub fn NativeLocalAdoptionIssue::source_access_code(Self, String) -> String
 
 type NativeLocalAdoptionOpenFailure
 pub fn NativeLocalAdoptionOpenFailure::issue(Self) -> NativeLocalAdoptionIssue
@@ -3214,6 +3216,7 @@ pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(Self, Str
 pub fn NativeLocalJournalCapture::authorize_in_original_read(Self, @execution_authorization.AccessTuple) -> Result[@execution_authorization.AccountOutcome, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authorize_preparation_grant_observation_in_original_read(Self, String, String, String) -> Result[Bool, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::authorize_preparation_raw_reference_in_original_read(Self, String, String, NativeLocalPreparationGrantReference) -> Result[Unit, NativeLocalPreparationRawReadIssue]
+pub fn NativeLocalJournalCapture::authorize_source_access(Self, NativeLocalSourceAccess) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn[Failure] NativeLocalJournalCapture::begin_prepared_local_submission(Self, NativeLocalPreparedSubmission, () -> Double, NativeLocalCancelledSaveRecovery[Failure], preparation_refusal? : NativeLocalSubmissionPreparationRefusal?) -> Result[NativeLocalPreparedSubmissionOutcome, NativeLocalPreparedSubmissionIssue[Failure]]
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(Self, https_authority? : NativeLocalPolicyAuthority?, local_source_answer? : (async (@execution_authorization.DecisionRequest) -> @execution_authorization.HostAnswer noraise)?) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(Self, NativeLocalPackagedRuntime, NativeLocalRunPolicyBinding, capacity_policy? : @json.Json?, https_authority? : NativeLocalPolicyAuthority?) -> Result[Unit, NativeLocalAdoptionIssue]
@@ -3387,7 +3390,6 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(Sel
 pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(Self, @publication_store.Store, () -> NativeLocalEffectReviewMaterials, Array[NativeClientMockModelWork], () -> NativeLocalDirectEffectReviewOwner?, String, Int32, https_write? : NativeLocalConfiguredHttpsWrite?) -> Result[(String, String, @checkpoint_runtime.RunStateView), NativeLocalEffectReviewSaveIssue]
 pub fn NativeLocalJournalCapture::saved_run_explanation_in_original_read(Self, NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, (Int32, Int32, Int32), Bool) -> Result[String, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::saved_run_plan_reply_in_original_read(Self, NativeClientSavedRunPlan, String, max_wire_bytes? : Int64) -> Result[String, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::saved_runs_only(Self) -> Bool
 pub fn NativeLocalJournalCapture::sdk_mock_project_selected(Self) -> Bool
 pub fn NativeLocalJournalCapture::select_configured_https_result_run_in_original_read(Self, String, Bytes, String, String, String, String) -> Result[(NativeLocalRunPolicyBinding, @client_local_host.ClientLocalRunInstallationData, NativeClientOriginalRunSelection, NativeLocalPolicyAuthority?), NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::select_configured_https_saved_run_in_original_read(Self, String, Bytes, String, String, String) -> Result[(NativeLocalPolicyAuthority, NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue]
@@ -4082,7 +4084,7 @@ pub fn NativeLocalRetainedProductOpening::has_operator_http_effect(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::has_operator_site(Self) -> Bool
 pub fn NativeLocalRetainedProductOpening::matches_sdk_source_profile(Self, String) -> Bool
 pub fn NativeLocalRetainedProductOpening::metadata_retained(Self) -> Int64
-pub fn NativeLocalRetainedProductOpening::observe(Self, allow_saved_reads? : Bool) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
+pub fn NativeLocalRetainedProductOpening::observe(Self, source_access? : NativeLocalSourceAccess?) -> Result[@run_publication_host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::observe_configured_https_policy(Self, String, String, String, Bytes) -> Result[@run_publication_host.ClientLocalNodeValuesInstalledPolicy?, NativeLocalAdoptionIssue]
 pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(Self, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit, (NativeLocalJournalCapture) -> Unit, operator_home~ : String, source_profile~ : String?, require_mock~ : Bool, https~ : NativeLocalConfiguredHttpsOpening?, fresh_at? : String?, mock_project? : (String, () -> String)?) -> Result[String?, NativeLocalAdoptedSdkOpenIssue]
 pub fn NativeLocalRetainedProductOpening::open_initial_configured_https_journal(Self, String, String, String, String, String, Bytes, String, Double, Int32, Int64, Int64, (Bytes) -> Int32, (NativeLocalAdoptionCapture) -> Unit) -> Result[(NativeLocalJournalCapture, @run_publication_host.ClientLocalNodeValuesInstalledPolicy), NativeLocalAdoptionCaptureIssue]
@@ -4500,6 +4502,11 @@ pub(all) struct NativeLocalSiteSources {
   describe : (String) -> NativeLocalSiteProfile?
   read : async (NativeLocalSiteReadRequest) -> NativeLocalSiteReadOutcome noraise
   read_keyed : async (NativeLocalSiteKeyedRequest) -> NativeLocalSiteKeyedOutcome noraise
+}
+
+pub(all) enum NativeLocalSourceAccess {
+  SavedRunRead
+  RequireSourceOriginal
 }
 
 type NativeLocalSourceAcquisitionFailure

@@ -92,4 +92,9 @@ test "Host connect distinguishes a capacity mismatch from refused authority" {
     installed_connection_public_issue(Adoption(Journal(AuthorizationDenied))).0,
     "ClientConnectionDenied",
   )
+  let (code, issue) = installed_connection_public_issue(
+    Adoption(SourceOriginalUnavailable),
+  )
+  assert_eq(code, "LocalSourceOriginalUnavailable")
+  assert_true(issue is Adoption(SourceOriginalUnavailable))
 }

@@ -51,7 +51,7 @@ fn local_host_issue(issue : @local_host.NativeLocalAdoptionIssue) -> String {
     ProjectSourceConnection(issue) =>
       @local_host.local_project_source_connection_code(issue)
     Fenced => "LocalHostFenced"
-    _ => "LocalHostAdoptionRefused"
+    _ => issue.source_access_code("LocalHostAdoptionRefused")
   }
 }
 
@@ -237,13 +237,16 @@ async fn execute_native_local_adoption(
   let configuration_body = @utf8.encode(configuration)
   if original.retained_product is None &&
     root == settings.state_parent + "/source" &&
-    local_saved_run_read_operation(operation, child) {
-    original.retained_product_settings(
-      settings.state_parent,
-      true,
-      allow_saved_reads=true,
-    )
-    |> ignore
+    operation != "adopt" {
+    let access = local_command_source_access(operation, child)
+    if access is SavedRunRead || settings.source_file is Some(_) {
+      original.retained_product_settings(
+        settings.state_parent,
+        true,
+        source_access=Some(access),
+      )
+      |> ignore
+    }
   }
   let failure = Ref(None)
   let sources = settings.admit_source_originals(

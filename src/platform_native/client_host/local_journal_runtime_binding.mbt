@@ -360,8 +360,10 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
   self : Self,
   site_material~ : Bool = false,
 ) -> Result[NativeLocalAdoptedRequestEnvironment?, NativeLocalAdoptionIssue] {
-  guard !self.saved_runs_only() &&
-    self.opening is JournalAcquired(host) &&
+  if self.authorize_source_access(RequireSourceOriginal) is Err(issue) {
+    return Err(issue)
+  }
+  guard self.opening is JournalAcquired(host) &&
     host.session.retained_product is Some(owner) &&
     owner.operator_source is Some(source) &&
     owner.operator_settings is Some((settings, name, evidence)) else {

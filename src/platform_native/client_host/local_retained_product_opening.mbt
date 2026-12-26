@@ -292,16 +292,13 @@ fn check_configured_https_journal_extent(
 ///|
 pub fn NativeLocalRetainedProductOpening::observe(
   self : NativeLocalRetainedProductOpening,
-  allow_saved_reads~ : Bool = false,
+  source_access~ : NativeLocalSourceAccess? = None,
 ) -> Result[@host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue] {
   self.observe_product((queries, _, _, manifest, role) => {
-    if allow_saved_reads && role is @host.OperatorProduct(name) {
+    if source_access is Some(access) && role is @host.OperatorProduct(name) {
       return self
-        .restore_unavailable_source(queries, manifest, name)
-        .map(source => {
-          self.unavailable_source = source
-          role
-        })
+        .restore_unavailable_source(queries, manifest, name, access)
+        .map(_ => role)
     }
     Ok(role)
   })
@@ -984,7 +981,15 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
   }
   let observed = match https {
     None =>
-      self.observe(allow_saved_reads=source_profile is None).map(_ => None)
+      self
+      .observe(
+        source_access=if source_profile is None {
+          Some(SavedRunRead)
+        } else {
+          None
+        },
+      )
+      .map(_ => None)
     Some(https) =>
       self
       .observe_configured_https_policy(

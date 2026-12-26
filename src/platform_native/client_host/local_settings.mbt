@@ -833,8 +833,8 @@ pub fn NativeLocalHostConnection::authorize(
   self : NativeLocalHostConnection,
   request : @authorization.AccessTuple,
 ) -> Result[@authorization.AccountOutcome, NativeLocalAdoptionIssue] {
-  guard !self.session.saved_runs_only() || request.operation == "read" else {
-    return Err(Journal(AuthorizationDenied))
+  if self.session.authorize_account_source(request) is Err(issue) {
+    return Err(issue)
   }
   native_timing_count(22)
   let material = match self.adopted_current_material() {

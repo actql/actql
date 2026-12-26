@@ -377,3 +377,38 @@ test "Native Local keeps the original packaged Runtime refusal in its public dia
   )
   assert_eq(local_host_issue(Journal(ForeignRun)), "LocalHostAdoptionRefused")
 }
+
+///|
+test "only saved Run reads may use a retained but unavailable Source original" {
+  for
+    (argv, saved) in [
+      (["status", "--run-id", "original"], true),
+      (["result", "original", "--result", "answer"], true),
+      (["explain", "--run", "original"], true),
+      (["explain", "current.sql"], false),
+      (["new-submission", "--request-id", "new"], false),
+      (["cancel", "original"], false),
+      (["reconcile", "original"], false),
+    ] {
+    guard command().parse(argv=argv[:], env=Map([])).subcommand
+      is Some((operation, child)) else {
+      fail("missing Local command")
+    }
+    assert_eq(
+      local_command_source_access(operation, child) is SavedRunRead,
+      saved,
+    )
+  }
+  let refused : Result[Unit, LocalCommandPreparationIssue] = Err(
+    CommandAdoption(SourceOriginalUnavailable),
+  )
+  let code = try {
+    command_preparation_result(refused, stage=Some("retained-installation"))
+    "unexpected success"
+  } catch {
+    ClientStop(message) => message
+  }
+  assert_eq(code, "LocalSourceOriginalUnavailable")
+  assert_eq(local_host_issue(SourceOriginalUnavailable), code)
+  assert_eq(local_host_issue(SourceChanged), "LocalConfigurationChanged")
+}

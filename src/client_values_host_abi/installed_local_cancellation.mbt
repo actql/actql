@@ -5,24 +5,23 @@ pub fn client_installed_local_cancellation(
   wire : String,
   record : Bool,
 ) -> Result[String, String] {
-  guard lease.connection.is_open() && lease.original.journal is Some(_) else {
-    return Err("ClientConnectionDenied")
-  }
-  if record && lease.original.saved_runs_only() {
-    return Err("LocalSourceOriginalUnavailable")
-  }
-  parse_installed_local_cancellation(wire, record).bind(request => {
-    let reply = lease.original.with_installed_cancellation_read((
-      journal,
-      retain_review,
-    ) => {
-      journal.retained_adopted_cancellation_in_original_read(
-        request,
-        retain_review~,
-      )
-    })
-    installed_retained_cancellation_reply(request, reply)
-  })
+  lease.with_local_work(
+    lease => {
+      parse_installed_local_cancellation(wire, record).bind(request => {
+        let reply = lease.original.with_installed_cancellation_read((
+          journal,
+          retain_review,
+        ) => {
+          journal.retained_adopted_cancellation_in_original_read(
+            request,
+            retain_review~,
+          )
+        })
+        installed_retained_cancellation_reply(request, reply)
+      })
+    },
+    access=if record { RequireSourceOriginal } else { SavedRunRead },
+  )
 }
 
 ///|
@@ -133,11 +132,9 @@ pub fn client_installed_local_cancel_request(
   lease : InstalledLocalSdkLease,
   request_id : String,
 ) -> Result[String, String] {
-  guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
-  if lease.original.saved_runs_only() {
-    return Err("LocalSourceOriginalUnavailable")
-  }
-  installed_cancel_request(lease.original, request_id, None)
+  lease.with_local_work(lease => {
+    installed_cancel_request(lease.original, request_id, None)
+  })
 }
 
 ///|

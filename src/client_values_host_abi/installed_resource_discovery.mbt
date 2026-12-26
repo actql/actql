@@ -237,10 +237,9 @@ fn InstalledLocalRuntime::inspect_resource(
 pub fn client_installed_local_resource_discovery(
   lease : InstalledLocalSdkLease,
 ) -> Result[InstalledResourceDiscoveryAuthority, String] {
-  if lease.original.saved_runs_only() {
-    return Err("LocalSourceOriginalUnavailable")
-  }
-  lease.original.resource_discovery_authority(Local(lease.connection))
+  lease.with_local_work(lease => {
+    lease.original.resource_discovery_authority(Local(lease.connection))
+  })
 }
 
 ///|

@@ -675,6 +675,7 @@ fn command_preparation_cleanup_cause(
         LegacyHostRootFormat => "LegacyHostRootFormat"
         CustodyLost => "CustodyLost"
         SourceChanged => "SourceChanged"
+        SourceOriginalUnavailable => local_host_issue(cause)
         AccountChangedInPlace => "AccountChangedInPlace"
         AmbiguousInitialization => "AmbiguousInitialization"
         InterruptedInitialization => "InterruptedInitialization"

@@ -65,6 +65,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   LegacyHostRootFormat
   CustodyLost
   SourceChanged
+  SourceOriginalUnavailable
   AccountChangedInPlace
   AmbiguousInitialization
   InterruptedInitialization

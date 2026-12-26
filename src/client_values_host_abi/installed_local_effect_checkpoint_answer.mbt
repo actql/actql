@@ -31,63 +31,67 @@ pub fn client_installed_local_sign_effect_checkpoint(
   approve : Bool,
   now : Double,
 ) -> Result[InstalledLocalSignedCheckpointItem, String] {
-  if lease.original.saved_runs_only() {
-    return Err("LocalSourceOriginalUnavailable")
-  }
-  with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
-    let (policy, installation) = match
-      installed_local_adopted_run_policy(journal) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    let (principal, connection) = policy.subjects()
-    let selected = journal
-      .lookup_original_checkpoint_by_id_in_original_read(
-        principal, connection, checkpoint_id, now,
-      )
-      .map_err(issue => Adoption(issue))
-      .bind(value => value.map_err(issue => Adoption(Journal(issue))))
-    match selected {
-      Ok(Some(selected)) if selected.checkpoint_cid() == checkpoint_cid &&
-        selected.checkpoint_kind() == @checkpoint.EffectSet =>
-        work.with_saved_effect_answer(
-          original,
-          journal,
-          runtime,
-          installation,
-          (saved, operation, store) => {
-            saved
-            .sign(
-              original.request_limits,
-              journal,
-              operation,
-              store,
-              runtime,
-              policy,
-              installation,
-              selected,
-              approve,
-              now,
-            )
-            .map(wires => {
-              let (resolutionWire, approvalEvidenceWire) = wires
-              {
-                checkpointCid: checkpoint_cid,
-                resolutionWire,
-                approvalEvidenceWire,
-              }
-            })
-            .map_err(installed_saved_effect_answer_issue)
-          },
+  lease.with_local_work(lease => {
+    with_installed_local_checkpoint_work(lease, (
+      original,
+      work,
+      journal,
+      runtime,
+    ) => {
+      let (policy, installation) = match
+        installed_local_adopted_run_policy(journal) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let (principal, connection) = policy.subjects()
+      let selected = journal
+        .lookup_original_checkpoint_by_id_in_original_read(
+          principal, connection, checkpoint_id, now,
         )
-      Ok(_) => Err(Adoption(CustodyLost))
-      Err(issue) => Err(issue)
-    }
-  }).map_err(issue => {
-    match issue {
-      Adoption(Journal(AuthorizationDenied)) => "ExecutionAuthorizationDenied"
-      _ => "CheckpointSignerUnavailable"
-    }
+        .map_err(issue => Adoption(issue))
+        .bind(value => value.map_err(issue => Adoption(Journal(issue))))
+      match selected {
+        Ok(Some(selected)) if selected.checkpoint_cid() == checkpoint_cid &&
+          selected.checkpoint_kind() == @checkpoint.EffectSet =>
+          work.with_saved_effect_answer(
+            original,
+            journal,
+            runtime,
+            installation,
+            (saved, operation, store) => {
+              saved
+              .sign(
+                original.request_limits,
+                journal,
+                operation,
+                store,
+                runtime,
+                policy,
+                installation,
+                selected,
+                approve,
+                now,
+              )
+              .map(wires => {
+                let (resolutionWire, approvalEvidenceWire) = wires
+                {
+                  checkpointCid: checkpoint_cid,
+                  resolutionWire,
+                  approvalEvidenceWire,
+                }
+              })
+              .map_err(installed_saved_effect_answer_issue)
+            },
+          )
+        Ok(_) => Err(Adoption(CustodyLost))
+        Err(issue) => Err(issue)
+      }
+    }).map_err(issue => {
+      match issue {
+        Adoption(Journal(AuthorizationDenied)) => "ExecutionAuthorizationDenied"
+        _ => "CheckpointSignerUnavailable"
+      }
+    })
   })
 }
 

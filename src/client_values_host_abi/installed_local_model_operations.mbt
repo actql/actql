@@ -8,11 +8,10 @@ pub fn client_installed_local_resolve(
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
 ) -> Result[String, String] {
-  if lease.original.saved_runs_only() {
-    return Err("LocalSourceOriginalUnavailable")
-  }
-  resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
-    lease.original.start_checkpoint_work(targets, now, yield_turn, site)
+  lease.with_local_work(lease => {
+    resolve_installed_local_checkpoint_batch(lease, items, now, targets => {
+      lease.original.start_checkpoint_work(targets, now, yield_turn, site)
+    })
   })
 }
 
@@ -144,15 +143,7 @@ pub fn client_installed_local_reconcile(
   yield_turn : () -> @js_async.Promise[Bool],
   site : NodeConfiguredHttpsSite,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
-  @js_async.Promise::from_async(() => {
-    if lease.original.saved_runs_only() {
-      return Err(
-        (
-          "LocalSourceOriginalUnavailable",
-          Adoption(Journal(AuthorizationDenied)),
-        ),
-      )
-    }
+  lease.start_local_work(lease => {
     lease
     .reconcile_original_run(LocalStatus(lease), wire, now, yield_turn, site)
     .map_err(installed_reconcile_public_issue)

@@ -810,6 +810,7 @@ fn installed_connection_public_issue(
         _,
       ),
     ) => "InstalledHostConfigurationMismatch"
+    Adoption(cause) => cause.source_access_code("ClientConnectionDenied")
     _ => "ClientConnectionDenied"
   }
   (code, issue)
@@ -1175,8 +1176,41 @@ pub fn client_check_retained_connector_publication_account(
 }
 
 ///|
-fn InstalledLocalRuntime::saved_runs_only(self : Self) -> Bool {
-  self.journal.map(journal => journal.saved_runs_only()).unwrap_or(false)
+/// Source access restricts an open lease. It never replaces the original
+/// operation's own current Account and Run checks.
+fn InstalledLocalSdkLease::authorize_access(
+  self : Self,
+  access : @installed_host.NativeLocalSourceAccess,
+) -> Result[Self, (String, InstalledLocalRuntimeIssue)] {
+  guard self.connection.is_open() && self.original.journal is Some(journal) else {
+    return Err(installed_connection_public_issue(Adoption(Closed)))
+  }
+  journal
+  .authorize_source_access(access)
+  .map(_ => self)
+  .map_err(issue => installed_connection_public_issue(Adoption(issue)))
+}
+
+///|
+fn[T] InstalledLocalSdkLease::with_local_work(
+  self : Self,
+  perform : (Self) -> Result[T, String],
+  access~ : @installed_host.NativeLocalSourceAccess = RequireSourceOriginal,
+) -> Result[T, String] {
+  self.authorize_access(access).map_err(failure => failure.0).bind(perform)
+}
+
+///|
+fn InstalledLocalSdkLease::start_local_work(
+  self : Self,
+  perform : async (Self) -> Result[String, (String, InstalledLocalRuntimeIssue)] noraise,
+) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
+  @js_async.Promise::from_async(() => {
+    match self.authorize_access(RequireSourceOriginal) {
+      Ok(lease) => perform(lease)
+      Err(failure) => Err(failure)
+    }
+  })
 }
 
 ///|
@@ -1210,30 +1244,33 @@ pub fn client_installed_local_connect(
         let (principal, connection) = policy.subjects()
         journal
         .authority_scope_cid_in_original_read(principal, connection)
-        .bind(scope => {
-          if journal.saved_runs_only() {
-            return original.installed_profile(false, scope, workspace, None)
-          }
-          journal
-          .issue_epoch_in_original_read(principal, connection, scope, now)
-          .bind(epoch => {
-            original.installed_profile(false, scope, workspace, Some(epoch))
-          })
-        })
         .map_err(issue => Adoption(issue))
-        .bind(profile => {
-          if journal.saved_runs_only() {
-            return Ok(profile)
+        .bind(scope => {
+          let epoch = match
+            journal.issue_epoch_in_original_read(
+              principal, connection, scope, now,
+            ) {
+            Ok(epoch) => epoch
+            Err(SourceOriginalUnavailable) =>
+              return original
+                .installed_profile(false, scope, workspace, None)
+                .map_err(issue => Adoption(issue))
+            Err(issue) => return Err(Adoption(issue))
           }
           original
-          .recover_installed_checkpoint_reviews_in_original_read(
-            journal,
-            runtime,
-            () => Ok(Some(policy)),
-            now,
-            recovery,
-          )
-          .map(_ => profile)
+          .installed_profile(false, scope, workspace, Some(epoch))
+          .map_err(issue => Adoption(issue))
+          .bind(profile => {
+            original
+            .recover_installed_checkpoint_reviews_in_original_read(
+              journal,
+              runtime,
+              () => Ok(Some(policy)),
+              now,
+              recovery,
+            )
+            .map(_ => profile)
+          })
         })
       })
     })

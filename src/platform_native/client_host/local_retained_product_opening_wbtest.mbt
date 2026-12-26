@@ -381,20 +381,41 @@ test "a saved Run Read keeps the adopted Source identity while its file is absen
     Some(resources),
     issue => issue,
   ).unwrap()
-  let observe = () => {
+  let observe = access => {
     opening.resources.audit_read_stage(database, crypto, queries => {
       queries.with_original_journal_snapshot(queries.access(), () => {
         opening.restore_unavailable_source(
           queries,
           selected.manifest,
           "config.json",
+          access,
         )
       })
     })
   }
-  assert_true(observe() is Ok(None))
+  assert_true(observe(RequireSourceOriginal) is Ok(_))
+  assert_true(opening.unavailable_source is None)
   source.reclaim_generation(source_file, generation).unwrap()
-  guard observe() is Ok(Some((retained, HttpsSite(_)))) else {
+  guard observe(RequireSourceOriginal)
+    is Err(SourceOriginalUnavailable as issue) else {
+    fail("missing live Source must be a distinct authorization refusal")
+  }
+  assert_eq(
+    issue.source_access_code("ClientConnectionDenied"),
+    "LocalSourceOriginalUnavailable",
+  )
+  assert_eq(
+    NativeLocalAdoptionIssue::Journal(AuthorizationDenied).source_access_code(
+      "ClientConnectionDenied",
+    ),
+    "ClientConnectionDenied",
+  )
+  assert_true(observe(SavedRunRead) is Ok(_))
+  assert_true(
+    opening.authorize_source_access(RequireSourceOriginal)
+    is Err(SourceOriginalUnavailable),
+  )
+  guard opening.unavailable_source is Some((retained, HttpsSite(_))) else {
     fail("the absent file's adopted settings were unavailable")
   }
   assert_eq(retained.generation, generation)

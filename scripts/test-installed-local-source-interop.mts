@@ -263,7 +263,22 @@ try {
     } else {
       const sourceUnavailable = action === 'read-without-source-configuration';
       if (sourceUnavailable) {
+        const {program, requestId, sourceRef} = JSON.parse(input);
+        const source = await readFile(program, 'utf8');
+        const submissionRef = JSON.parse(await readFile(submission, 'utf8'));
         assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+        await assert.rejects(client.startSource(source, {format: 'json', submissionRef}),
+          {code: 'SubmissionEpochUnavailable'});
+        const unavailable = {code: 'LocalSourceOriginalUnavailable'};
+        const refusedCancellation = error => {
+          assert.equal(error.code, 'CancellationUnknown');
+          assert.equal(error.cause?.code, unavailable.code);
+          return true;
+        };
+        await assert.rejects(client.cancelRequest(requestId), refusedCancellation);
+        await assert.rejects(execution.cancel(), refusedCancellation);
+        await assert.rejects(execution.reconcile(), unavailable);
+        await assert.rejects(client.resources(sourceRef), unavailable);
         assert.equal((await execution.status()).status, 'succeeded');
       } else {
         assert.equal(action, 'read-cli-and-check-cancellation');
@@ -555,6 +570,8 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
     assert.equal(reconciled.status, 'succeeded');
 
     const configuration = join(sourceDirectory, 'source-installation.json');
+    const sourceRef = JSON.parse(await readFile(configuration, 'utf8')).native.source.source_ref;
+    assert.equal(typeof sourceRef, 'string');
     const withheld = configuration + '.withheld';
     await rename(configuration, withheld);
     try {
@@ -566,15 +583,19 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
         '--format', 'jsonl', '--attempt-id', 'missing-source-settings', '--max-output-bytes', '65536']);
       assert.notEqual(result.pid, submitPid);
       assert.deepEqual(result.stdout.trim().split('\n').map(line => JSON.parse(line)), rows.answer);
-      const sdkSaved = sdkCall('read-without-source-configuration');
+      const sdkSaved = sdkCall('read-without-source-configuration',
+        JSON.stringify({program: program + '.withheld', requestId, sourceRef}));
       assert.notEqual(sdkSaved.pid, submitPid);
       const resultFromSdk = JSON.parse(sdkSaved.stdout);
       assert.deepEqual(resultFromSdk.ref, ref);
       assert.deepEqual(resultFromSdk.rows, rows);
       assert.deepEqual(JSON.parse(sdkCall('read-plan').stdout), savedPlan);
-      const fresh = cliCall('refuse-new-submission-without-source-configuration',
-        ['new-submission', '--request-id', 'withheld-source'], 1);
-      assert.equal(fresh.stdout, '');
+      for (const args of [['new-submission', '--request-id', 'withheld-source'],
+        ['cancel', runId], ['reconcile', runId]]) {
+        const refused = cliCall(`refuse-${args[0]}-without-source-configuration`, args, 1);
+        assert.equal(refused.stdout, '');
+        assert.match(refused.stderr, /LocalSourceOriginalUnavailable/u);
+      }
     } finally {
       await rename(withheld, configuration);
     }

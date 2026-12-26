@@ -81,6 +81,7 @@ fn local_publisher_adoption_issue_code(
     LegacyHostRootFormat => "LegacyHostRootFormat"
     CustodyLost => "CustodyLost"
     SourceChanged => "SourceChanged"
+    SourceOriginalUnavailable => local_host_issue(issue)
     AccountChangedInPlace => "AccountChangedInPlace"
     AmbiguousInitialization => "AmbiguousInitialization"
     InterruptedInitialization => "InterruptedInitialization"
