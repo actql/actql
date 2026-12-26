@@ -1308,7 +1308,7 @@ const entries = freeze({
     },
     "examples": [
       {
-        "file": "src/connectors_builtin_node/client_preparation_diagnostic_wbtest.mbt",
+        "file": "src/client_local_host/preparation_request_check_observation_js_wbtest.mbt",
         "scenario": "original selector absence uses the same prepared publication Catalog without another resolution"
       }
     ]

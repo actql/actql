@@ -86,10 +86,6 @@ const definitions = [
     "path": "src/client_local_host/preparation_request_capture_body_js_wbtest.mbt",
     "original_cid": "sha256:d6acdad2ae70ca27e13b5a4217ef8a1dec724ad75ac2ca03417152dad1468fee"
   },
-  {
-    "path": "src/connectors_builtin_node/client_request_capture_plan_wbtest.mbt",
-    "original_cid": "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60"
-  },
 ];
 const consumers = [
   "src/client_local_host/unfiltered_join_requirement_wbtest.mbt",
@@ -138,7 +134,6 @@ const consumers = [
   "scripts/fixtures/native-local-cli/source-environment.json",
   "src/platform_native/remote_resident_source_compute_tests/effect_completion_free_wbtest.mbt",
   "src/client_local_host/preparation_request_capture_body_js_wbtest.mbt",
-  "src/connectors_builtin_node/client_request_capture_plan_wbtest.mbt",
   "scripts/legacy-task-run-material-fixtures.test.mts"
 ];
 const oldProcess = 'sha256:cdaab753fd3c01709fbd9ae32022a8462bc8200edf1e9c93d533a293989f8a3b';

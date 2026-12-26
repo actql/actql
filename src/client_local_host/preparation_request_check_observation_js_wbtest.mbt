@@ -467,3 +467,143 @@ test "structural Request report workspace excludes unrelated Program string valu
   }
   assert_eq(deltas[0], deltas[1])
 }
+
+///|
+test "original selector absence uses the same prepared publication Catalog without another resolution" {
+  let (environment, wire, publication) = funded_request_source_environment()
+  let range = @local_preparation.client_program_check_prepared_source_selector_range(
+    environment,
+    publication,
+    [environment],
+  ).unwrap()
+  let proof = @local_preparation.client_program_check_source_selector_namespace(
+    range,
+    "registrations",
+    "sha256:" + "d".repeat(64),
+    "ctx:" + "a".repeat(64),
+    "rev:" + "b".repeat(64),
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"original-selector","stages":[{"id":"main","inputs":{"rows":{"connector":"missing","resource":"r","view":"records"}},"steps":[{"from":"rows","select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"main","result":"out"}}}}
+  let (parent, input) = native_driver_parent(document)
+  let terminal = match
+    (Ok(
+      prepare_request_native_computation(
+        parent,
+        input,
+        request_native_test_value(document),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
+    Err(issue) => issue
+    Ok(_) => fail("an unknown Source must reject")
+  }
+  let project = (proof, receipt) => {
+    project_request_check_outcome(
+      parent,
+      receipt,
+      terminal,
+      wire,
+      "ctx:" + "a".repeat(64),
+      "program",
+      "rev:" + "b".repeat(64),
+      document.length(),
+      None,
+      0,
+      None,
+      0,
+      "corr:" + "c".repeat(32),
+      proof,
+    )
+  }
+  let original = project(Some(proof), input).unwrap().unwrap()
+  assert_true(original.contains("\"verdict\":\"invalid\""))
+  assert_true(original.contains("\"code\":\"source_selector_unregistered\""))
+  assert_true(original.contains("\"namespace\":\"registrations\""))
+  assert_true(original.contains("\"connector\":\"missing\""))
+  assert_true(!original.contains("\"location\""))
+  assert_true(project(Some(proof), [1]) is Err(_))
+  // Equal complete coverage from a separately parsed Catalog cannot stand
+  // in for the actual resolver owner, even with the same Environment/CIDs.
+  let independent = @local_preparation.client_program_check_source_selector_namespace(
+    @local_preparation.client_program_check_source_selector_range(environment, [
+      environment,
+    ]).unwrap(),
+    "registrations",
+    "sha256:" + "d".repeat(64),
+    "ctx:" + "a".repeat(64),
+    "rev:" + "b".repeat(64),
+  ).unwrap()
+  let separate = project(Some(independent), input).unwrap().unwrap()
+  assert_true(separate.contains("\"verdict\":\"undetermined\""))
+  assert_true(!separate.contains("source_selector_unregistered"))
+  let hidden = project(None, input).unwrap().unwrap()
+  assert_true(hidden.contains("\"verdict\":\"undetermined\""))
+  assert_true(!hidden.contains("source_selector_unregistered"))
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_true(project(Some(proof), input).unwrap() is None)
+}
+
+///|
+test "prepared selector range rejects foreign originals incomplete coverage and registration budget" {
+  let (environment, _, publication) = funded_request_source_environment()
+  let (other, _, foreign) = funded_request_source_environment()
+  assert_eq(
+    @checked.checking_environment_cid(environment),
+    @checked.checking_environment_cid(other),
+  )
+  assert_true(
+    @local_preparation.client_program_check_prepared_source_selector_range(
+      environment,
+      publication,
+      [environment],
+    )
+    is Some(_),
+  )
+  assert_true(
+    @local_preparation.client_program_check_prepared_source_selector_range(
+      other,
+      publication,
+      [other],
+    )
+    is None,
+  )
+  assert_true(
+    @local_preparation.client_program_check_prepared_source_selector_range(
+      environment,
+      foreign,
+      [environment],
+    )
+    is None,
+  )
+  assert_true(
+    @local_preparation.client_program_check_prepared_source_selector_range(
+      environment,
+      publication,
+      [],
+    )
+    is None,
+  )
+  assert_true(
+    @local_preparation.client_program_check_prepared_source_selector_range(
+      environment,
+      publication,
+      Array::make(129, environment),
+    )
+    is None,
+  )
+  assert_true(
+    @local_preparation.client_program_check_source_selector_range(
+      environment,
+      Array::make(129, environment),
+    )
+    is None,
+  )
+}

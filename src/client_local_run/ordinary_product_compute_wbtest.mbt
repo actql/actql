@@ -353,6 +353,37 @@ test "shared Local driver waits for failed Graph snapshot custody to return" {
 }
 
 ///|
+test "the installed Graph profile refuses tuple constructors at check time" {
+  let environment = ordinary_product_test_environment(
+    s7_local_memory_environment, true,
+  )
+  let prepare = definition => {
+    let document =
+      $|{"version":"actql/0.1","id":"graph-profile","stages":[{"id":"main","inputs":{},"steps":[
+      $|{"values":{"schema":{"person_key":{"type":"number","nullable":false}},"rows":[{"person_key":1},{"person_key":2}]},"as":"nodes"},
+      $|{"values":{"schema":{"edge_key":{"type":"number","nullable":false},"src":{"type":"number","nullable":false},"dst":{"type":"number","nullable":false}},"rows":[{"edge_key":3,"src":1,"dst":2}]},"as":"edges"},
+      $|{"graph":\{definition},"as":"g"},{"from":"g","node_rows":true,"as":"rows"}],
+      $|"results":{"out":{"from":"rows","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"main","result":"out"}}}}
+    @host.prepare_effect_free_client_program(
+      document,
+      Json,
+      environment,
+      None,
+      @host.client_standard_program_preparation_limits(),
+    )
+  }
+  let current =
+    #|{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"nodes","key":["person_key"],"labels":[{"name":"Node","properties":{"mode":"no_properties"}}]}],"edges":[{"name":"E","from":"edges","key":["edge_key"],"source":{"definition":"N","key":["src"]},"target":{"definition":"N","key":["dst"]},"labels":[{"name":"Edge","properties":{"mode":"no_properties"}}]}]}
+  let retired =
+    #|{"nodes":{"from":"nodes","id":"person_key","fields":[]},"edges":{"from":"edges","source":"src","target":"dst","fields":[]}}
+  assert_true(prepare(current) is Ok(_))
+  guard prepare(retired) is Err(Check(diagnostic)) else {
+    fail("object-shaped Graph definitions must be rejected by the checker")
+  }
+  assert_true(@checked.diagnostic_category(diagnostic) is InvalidInput)
+}
+
+///|
 fn open_packaged_graph_scope(
   source : @input.LocalInput,
   body : Ref[String?],

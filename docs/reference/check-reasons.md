@@ -425,7 +425,7 @@ Emit only after original installed registration custody, complete common Catalog
 
 Default: The submitted Source selector has no matching installed registration in the inspected namespace. Check the selector and the Host registration configuration, then recheck the original input. This does not prove that a Provider Resource is absent or authorize execution.
 
-Independent acceptance: [original selector absence uses the same prepared publication Catalog without another resolution](../../src/connectors_builtin_node/client_preparation_diagnostic_wbtest.mbt).
+Independent acceptance: [original selector absence uses the same prepared publication Catalog without another resolution](../../src/client_local_host/preparation_request_check_observation_js_wbtest.mbt).
 
 ## supplied_parameters_invalid
 
