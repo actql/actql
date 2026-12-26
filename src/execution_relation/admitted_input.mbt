@@ -476,6 +476,7 @@ fn append_admitted_buffer_presence(
 pub fn start_admitted_input_wire_fold(
   input : AdmittedInput,
   limits : RowWireLimits,
+  key_workspace~ : Int64,
 ) -> Unit {
   let buffer = input.buffer
   if !buffer.open ||
@@ -497,7 +498,11 @@ pub fn start_admitted_input_wire_fold(
   if names.any(name => name.length() > 64) {
     return
   }
-  input.wire_fold = start_captured_relation_wire_fold(names, limits)
+  input.wire_fold = start_captured_relation_wire_fold(
+      names,
+      limits,
+      key_workspace~,
+    )
     .to_option()
     .map(fold => EncodingWire(fold))
 }

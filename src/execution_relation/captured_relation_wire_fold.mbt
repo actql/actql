@@ -10,6 +10,7 @@ priv enum CapturedRelationWireFoldState {
 ///|
 priv struct CapturedRelationWireFold {
   order : RowWireOrder
+  keys : Array[@encode.PreparedOrderedAsciiKey?]?
   limits : RowWireLimits
   writer : @encode.Writer
   prefix_bytes : Int32
@@ -33,6 +34,7 @@ priv struct CapturedRelationWireFacts {
 fn start_captured_relation_wire_fold(
   names : Array[String],
   limits : RowWireLimits,
+  key_workspace~ : Int64,
 ) -> Result[CapturedRelationWireFold, RowWireIssue] {
   if !row_wire_valid_limits(limits) {
     return Err(InvalidLimits)
@@ -64,6 +66,15 @@ fn start_captured_relation_wire_fold(
     @encode.begin_array(writer)
     Ok({
       order,
+      keys: if key_workspace > 0L &&
+        fold_key_workspace(width) is Some(cost) &&
+        cost <= key_workspace {
+        Some(
+          order.columns.map(pair => @encode.prepare_ordered_ascii_key(pair.0)),
+        )
+      } else {
+        None
+      },
       limits,
       writer,
       prefix_bytes,
@@ -75,6 +86,20 @@ fn start_captured_relation_wire_fold(
   } catch {
     issue => Err(Encoding(issue))
   }
+}
+
+///|
+/// Use only spare prepaid index space. Bound the array, option, key and
+/// fragment per column and both temporary concatenations (64 + 4 units).
+fn fold_key_workspace(width : Int32) -> Int64? {
+  let n = width.to_int64()
+  preparation_representation_cost({
+    record_headers: 10L + 4L * n,
+    reference_slots: 10L + 6L * n,
+    scalar_words: 10L + 3L * n,
+    owned_utf16_units: (n + 2L) * 68L,
+    owned_wire_bytes: 0L,
+  })
 }
 
 ///|
@@ -96,7 +121,7 @@ fn append_captured_relation_wire_fold(
     // fixed frames before checking again across additional string frames.
     let mut work_since_check = 3 * row.length() + 2
     let mut extra_steps = 0
-    for (name, column) in fold.order.columns {
+    for i, (name, column) in fold.order.columns {
       let cell = row[column]
       // Scalar leaves cannot invoke a reference verifier. Long text uses
       // the same bounded string emitter as the original identity scan.
@@ -104,7 +129,11 @@ fn append_captured_relation_wire_fold(
         cancel_captured_relation_wire_fold(fold)
         return false
       }
-      @encode.ordered_key(fold.writer, name)
+      if fold.keys is Some(keys) && keys[i] is Some(key) {
+        @encode.ordered_prepared_ascii_key(fold.writer, key)
+      } else {
+        @encode.ordered_key(fold.writer, name)
+      }
       let cell_wire = identity_scan_emit(capture(cell), fold.writer)
       while !advance_identity_wire(cell_wire) {
         extra_steps += 1

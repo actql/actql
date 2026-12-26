@@ -10,10 +10,11 @@ test "capture fold measures physical wire and logical identity from the original
   let bare = identify_captured_rows(admitted, limits).unwrap()
   let logical = identify_captured_relation(admitted, limits).unwrap()
   for allowance in [logical.bytes, logical.bytes - 1] {
-    let fold = start_captured_relation_wire_fold(["n", "s"], {
-      ..limits,
-      max_bytes: allowance,
-    }).unwrap()
+    let fold = start_captured_relation_wire_fold(
+      ["n", "s"],
+      { ..limits, max_bytes: allowance, },
+      key_workspace=0L,
+    ).unwrap()
     for row in admitted.rows {
       if !append_captured_relation_wire_fold(fold, row[:]) {
         break
@@ -36,7 +37,11 @@ test "capture fold measures physical wire and logical identity from the original
 
 ///|
 test "capture fold discards partial identity when a row cannot share its encoding" {
-  let fold = start_captured_relation_wire_fold(["v"], row_wire_limits()).unwrap()
+  let fold = start_captured_relation_wire_fold(
+    ["v"],
+    row_wire_limits(),
+    key_workspace=0L,
+  ).unwrap()
   assert_true(
     append_captured_relation_wire_fold(fold, [@admitted.signed64_value(3L)][:]),
   )
@@ -51,7 +56,7 @@ test "folded Source keeps the original input identity work and refusal" {
   let limits = row_wire_limits()
   let schema = base.buffer.schema
   let input = prepare_admitted_input(base.owner, 0, 3, stream_value_limits()).unwrap()
-  start_admitted_input_wire_fold(input, limits)
+  start_admitted_input_wire_fold(input, limits, key_workspace=0L)
   let long = String::make(63, 'a') +
     "😀é" +
     String::make(1, '"') +
@@ -173,10 +178,11 @@ test "a long wire value cannot complete after the admitted input is retired" {
   }
   for reenter in [false, true] {
     let input = prepare_admitted_input(owner, 0, 1, limits).unwrap()
-    start_admitted_input_wire_fold(input, {
-      ..row_wire_limits(),
-      max_bytes: 400000,
-    })
+    start_admitted_input_wire_fold(
+      input,
+      { ..row_wire_limits(), max_bytes: 400000, },
+      key_workspace=0L,
+    )
     let rows = Array::makei(@schema.field_count(input.buffer.schema), column => {
       let field = @schema.field_at(input.buffer.schema, column).unwrap()
       let value = if @schema.field_reference_name(field) == "s" {
@@ -210,5 +216,52 @@ test "a long wire value cannot complete after the admitted input is retired" {
     assert_eq(observations.val, 1)
     assert_true(input.wire_fold is None)
     assert_true(finish_admitted_input(input) is Err(ClosedCapture))
+  }
+}
+
+///|
+test "prepared source keys stay within the spare workspace and preserve mixed spellings" {
+  let names = ["z", "b", "a\\c", "文字", "a\"d"]
+  let cost = fold_key_workspace(names.length()).unwrap()
+  let limits = row_wire_limits()
+  let cells = Array::make(names.length(), @admitted.signed64_value(3L))
+  let original = start_captured_relation_wire_fold(
+    names,
+    limits,
+    key_workspace=cost - 1L,
+  ).unwrap()
+  let prepared = start_captured_relation_wire_fold(
+    names,
+    limits,
+    key_workspace=cost,
+  ).unwrap()
+  assert_true(original.keys is None)
+  assert_true(
+    prepared.keys is Some(keys) && keys.filter(k => k is Some(_)).length() == 2,
+  )
+  for _ in 0..<3 {
+    assert_true(append_captured_relation_wire_fold(original, cells[:]))
+    assert_true(append_captured_relation_wire_fold(prepared, cells[:]))
+  }
+  let one = finish_captured_relation_wire_fold(original).unwrap()
+  let two = finish_captured_relation_wire_fold(prepared).unwrap()
+  assert_eq(one.logical.cid, two.logical.cid)
+  assert_eq(one.physical_bytes, two.physical_bytes)
+  assert_eq(one.steps, two.steps)
+  for n in [one.logical.bytes, one.logical.bytes - 1] {
+    let trial = start_captured_relation_wire_fold(
+      names,
+      { ..limits, max_bytes: n, },
+      key_workspace=cost,
+    ).unwrap()
+    for _ in 0..<3 {
+      if !append_captured_relation_wire_fold(trial, cells[:]) {
+        break
+      }
+    }
+    assert_eq(
+      finish_captured_relation_wire_fold(trial) is Ok(_),
+      n == one.logical.bytes,
+    )
   }
 }

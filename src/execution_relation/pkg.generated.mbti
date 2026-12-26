@@ -1747,7 +1747,7 @@ pub fn[T] share_managed_producer_typed_rows(ManagedProducerBridge[T], () -> Bool
 
 pub fn start_admitted_input_row(AdmittedInput, Int32, (Int32) -> @value_admission.Value?) -> Result[AdmittedOutputRowCursor, AdmittedOutputRowIssue]
 
-pub fn start_admitted_input_wire_fold(AdmittedInput, RowWireLimits) -> Unit
+pub fn start_admitted_input_wire_fold(AdmittedInput, RowWireLimits, key_workspace~ : Int64) -> Unit
 
 pub fn start_admitted_output_preparation(AdmittedOutput, Int32, Int32, Int32, (Int32, Int32) -> @value_admission.Value?, working? : GeneratedSequence?) -> Result[AdmittedOutputPreparation, CaptureIssue]
 

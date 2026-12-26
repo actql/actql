@@ -241,6 +241,7 @@ pub fn accept_charged_projected_relation_input(
               @execution.start_admitted_input_wire_fold(
                 read.input,
                 original.limits.wire,
+                key_workspace=unused_index - fold_workspace,
               )
             }
             for index, name in columns {
