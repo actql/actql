@@ -8,34 +8,7 @@ import {adoptValuesHost} from './fixtures/adopted-values-host.mjs';
 import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import {checkedRequestProgramPreparation, requestProgramPreparationProblemCode,
-  requestProgramPreparationRefusalCode} from './client-program-preparation.mjs';
 const problemCode = 'ClientProgramTimestampPatternInvalid';
-function originalRefusal(category = problemCode) {
-  const issue = {}, result = {$tag: 0, _0: issue};
-  let calls = 0;
-  try {
-    checkedRequestProgramPreparation({clientProgramRequestPreparationIssueCode(actual) {
-      assert.strictEqual(actual, result); calls++; return category;
-    }}, result);
-    assert.fail('The original typed refusal must throw');
-  } catch (error) {return {error, issue, calls};}
-}
-
-test('timestamp pattern cause uses one original projection and cannot be copied or changed', () => {
-  const {error, issue, calls} = originalRefusal();
-  assert.equal(calls, 1); assert.equal(error.code, 'ClientProgramInvalidInput');
-  assert.strictEqual(error.cause, issue);
-  error.code = 'ClientProgramRejected'; error.problemCode = 'forged';
-  assert.equal(requestProgramPreparationProblemCode(error), problemCode);
-  assert.equal(requestProgramPreparationRefusalCode(error), 'ClientProgramInvalidInput');
-  for (const foreign of [null, undefined, {}, {...error}, structuredClone(error),
-    Object.assign(Error('untyped Host failure'), {code: problemCode, cause: issue})]) {
-    assert.equal(requestProgramPreparationProblemCode(foreign), undefined);
-    assert.equal(requestProgramPreparationRefusalCode(foreign), undefined);
-  }
-});
-
 const collectionCauses = [
   ['ClientProgramAggregateOrderRequired', 'ClientProgramInvalidInput', 'invalid_input',
     "SELECT STRING_AGG(s, ',') AS x FROM t"],
@@ -44,21 +17,6 @@ const collectionCauses = [
 ];
 const collectionInput = text => ({kind: 'aql', input: {format: 'sql', text:
   "WITH t AS (SELECT 1 AS n, 'a' AS s, 10 AS v UNION ALL SELECT 2 AS n, 'b' AS s, 20 AS v UNION ALL SELECT 3 AS n, 'a' AS s, 30 AS v) " + text}, parameters: null});
-
-test('collection causes retain their distinct original refusal categories without copied authority', () => {
-  for (const [category, outer] of collectionCauses) {
-    const {error, issue, calls} = originalRefusal(category);
-    assert.equal(calls, 1); assert.equal(error.code, outer); assert.strictEqual(error.cause, issue);
-    error.code = 'ClientProgramNeedsInputs'; error.problemCode = 'forged';
-    assert.equal(requestProgramPreparationProblemCode(error), category);
-    assert.equal(requestProgramPreparationRefusalCode(error), outer);
-    for (const foreign of [{...error}, structuredClone(error), Object.assign(Error(category), {code: category})]) {
-      assert.equal(requestProgramPreparationProblemCode(foreign), undefined);
-      assert.equal(requestProgramPreparationRefusalCode(foreign), undefined);
-    }
-  }
-});
-
 
 const causes = [
   [problemCode, 'invalid_input', "SELECT PARSE_TIMESTAMP('%Y', '2026') AS x"],

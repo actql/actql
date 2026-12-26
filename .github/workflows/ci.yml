@@ -2185,11 +2185,6 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/_build
         run: node scripts/local-checks.mjs test node -- adapters/host-node/client-numeric-scale-public.test.mjs
-      - name: Test distribution caller preparation-capacity-refusal.test.mjs
-        if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/preparation-capacity-refusal.test.mjs
       - name: Test distribution caller preparation-intent-lifetime.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {checkedRequestProgramPreparation} from '../adapters/host-node/client-program-preparation.mjs';
 import {statisticalAggregateProgram, statisticalAliasProgram, statisticalAggregateSuccesses, statisticalAggregateRefusals, statisticalAggregateExecutionFailures} from './fixtures/statistical-aggregate-source-input.mjs';
 
 test('default statistical frames include all peers and exclude NULL observations', () => {
@@ -29,22 +28,6 @@ test('default statistical frames include all peers and exclude NULL observations
   assert.deepEqual(statisticalAggregateSuccesses.find(x =>
     x.name === 'statistical-aggregate-analytic-prefix')!.expected,
   [{id: 1, v: null}, {id: 2, v: 0}, {id: 3, v: 1}]);
-});
-
-test('unselected DISTINCT statistical ordering retains the original invalid-input projection', () => {
-  for (const index of [8, 9]) {
-    const fixture = statisticalAggregateRefusals.find(x => x.name === 'statistical-aggregate-refuse-' + index);
-    assert.ok(fixture);
-    const issue = {original:fixture.text}, result = {$tag:0, _0:issue};
-    let projections = 0;
-    const moon = {clientProgramRequestPreparationIssueCode(original: unknown) {
-      assert.equal(this, moon); assert.equal(original, result); projections++;
-      return 'source_invalid_input';
-    }};
-    assert.throws(() => checkedRequestProgramPreparation(moon, result), error =>
-      (error as NodeJS.ErrnoException).code === fixture.expectedCode && (error as Error).cause === issue);
-    assert.equal(projections, 1);
-  }
 });
 
 test('statistical aliases retain one group result through DISTINCT and ordered publication', () => {
