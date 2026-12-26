@@ -1,3 +1,4 @@
+import {valuesDocument} from './fixtures/relation-documents.mjs';
 // Test-only trusted installation and original request Owner. All checking,
 // compilation, authorization, selection, execution and cleanup are product code.
 import {instantiate} from '../../_build/workers/modules/fixture.mjs';
@@ -22,14 +23,6 @@ type Measurement = ReturnType<ExportControl['measurement']>;
 type CaseInput = Readonly<{rows?: readonly unknown[]; nullable?: boolean; hashSeed?: number;
   outcome?: string; maxRows?: number; cancel?: boolean | 'preaborted' | 'immediate'; consumeFailure?: boolean;
   directClose?: boolean; pendingClose?: boolean; durableRecords?: boolean; restoreMaterials?: boolean; exportMeasurement?: boolean}>;
-
-export function finiteDocument(rows: readonly unknown[] = [{id: 1}, {id: 2}], nullable = false) {
-  return JSON.stringify({version: 'actql/0.1', id: 'workers-finite',
-    stages: [{id: 'source', inputs: {}, steps: [{values: {
-      schema: {id: {type: 'number', nullable}}, rows}, as: 'selected'}],
-    results: {rows: {from: 'selected', fields: ['id']}}}],
-    results: {answer: {from: {stage: 'source', result: 'rows'}}}});
-}
 
 function configuration(moon: Runtime, maxRows: number): Configuration {
   const [registry, values, grammar, barriers] = checked(moon.workersFiniteFixtureContracts()) as [string, string, string, string];
@@ -88,7 +81,7 @@ const refusal = (action: () => unknown) => {
 };
 
 export function finiteOriginalMaterials({hashSeed = 0, rows = [{id: 1}, {id: 2}], nullable = false,
-  document = finiteDocument(rows, nullable), installation}:
+  document = valuesDocument(rows, nullable), installation}:
   Pick<CaseInput, 'hashSeed' | 'rows' | 'nullable'> & {document?: string; installation?: Configuration} = {}) {
   const moon = instantiate({hashSeed}), selected = installation ?? configuration(moon, 100);
   const host = bindWorkersFiniteHost(moon, selected);
@@ -211,7 +204,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   } : moon;
   const host = bindWorkersFiniteHost(runtime, configuration(moon, maxRows));
   const authorization = gate(runtime, outcome);
-  let preparation = host.prepare(finiteDocument(rows, nullable));
+  let preparation = host.prepare(valuesDocument(rows, nullable));
   const initial = preparation as Prepared;
   const original = moon.workersFiniteFixtureOriginal(initial.program, initial.compilation);
   let owner = {admission: moon.workersFiniteFixtureAdmission(original),
@@ -223,7 +216,7 @@ export async function runFiniteCase({rows = [{id: 1}, {id: 2}], nullable = false
   let duplicateMaterials: ReturnType<Host['admitMaterials']> | undefined;
   if (restoreMaterials) {
     const wire = moon.workersFiniteFixtureMaterials(initial.program, initial.compilation,
-      owner.admission, owner.definition, environmentWire, environmentCid, finiteDocument(rows, nullable));
+      owner.admission, owner.definition, environmentWire, environmentCid, valuesDocument(rows, nullable));
     const expected = moon.strategyPublicationContractIdentity(owner.definition);
     const restored = host.admitMaterials(wire, expected);
     duplicateMaterials = host.admitMaterials(wire, expected);

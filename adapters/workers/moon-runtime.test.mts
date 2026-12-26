@@ -31,6 +31,7 @@ for (const name of ['client_values_host_abi', 'connectors_workers_async_bridge',
     for (const seed of [-2147483648, 0, 2147483647]) {
       assert.equal(instantiate({hashSeed: seed}).observeHashSeed(), seed);
     }
+    assert.throws(() => instantiate({hashSeed: 0.5}), /Invalid physical hash seed/);
     assert.throws(() => instantiate({hashSeed: 2147483648}), /Invalid physical hash seed/);
   });
 }

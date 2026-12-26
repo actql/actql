@@ -56,18 +56,3 @@ export function finiteExpressionInput(document: string,
   configuration: WorkersFiniteConfiguration = finiteExpressionConfiguration()) {
   return finiteOriginalMaterials({document, installation: configuration});
 }
-
-export function finiteCountDocument() {
-  return JSON.stringify({version: 'actql/0.1', id: 'finite-expression-count',
-    stages: [{id: 'main', inputs: {}, steps: [
-      {values: {schema: {region: {type: 'string', nullable: false},
-        amount: {type: 'number', nullable: false}, quantity: {type: 'number', nullable: false}},
-      rows: [{region: 'east', amount: 1, quantity: 2}, {region: 'east', amount: 20, quantity: 3},
-        {region: 'west', amount: 30, quantity: 2}, {region: 'east', amount: 40, quantity: 1}]}, as: 'orders'},
-      {from: 'orders', filter: 'amount >= 10', as: 'filtered'},
-      {from: 'filtered', derive: {net: 'amount * quantity'}, as: 'derived'},
-      {from: 'derived', group: {by: ['region'], aggregates: {order_count: {fn: 'count'}}}, as: 'grouped'},
-      {from: 'grouped', sort: [{field: 'region', dir: 'asc', nulls: 'last'}], as: 'sorted'},
-    ], results: {rows: {from: 'sorted', fields: ['region', 'order_count']}}}],
-    results: {answer: {from: {stage: 'main', result: 'rows'}}}});
-}

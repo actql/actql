@@ -1,3 +1,4 @@
+import {sumDocument} from './fixtures/relation-documents.mjs';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import test from 'node:test';
@@ -7,7 +8,7 @@ import {createTestRuntime} from './runtime.mjs';
 import {finiteOriginalMaterials} from './finite-runtime-fixture.mjs';
 import type {createWorkersFiniteRuntime} from './finite-runtime.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
-import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocument,
+import {finiteExpressionConfiguration, finiteExpressionInput,
   finiteNumericProfileCid} from './fixtures/finite-expression.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows,
   groupedJoinDocument, groupedJoinLogicalResultCid, groupedJoinRows,
@@ -101,11 +102,7 @@ test('production finite artifact executes the explicitly selected numeric expres
   await buildFiniteRuntime();
   const configuration: ReturnType<typeof finiteExpressionConfiguration> & {environment: {numeric_profile_cid?: string}} = finiteExpressionConfiguration();
   configuration.environment.numeric_profile_cid = finiteNumericProfileCid;
-  const document: {stages: {steps: {group: {aggregates: Record<string, unknown>}}[];
-    results: {rows: {fields: string[]}}}[]} = JSON.parse(finiteCountDocument());
-  document.stages[0].steps[3].group.aggregates.total = {fn: 'sum', field: 'net'};
-  document.stages[0].results.rows.fields.push('total');
-  const input = finiteExpressionInput(JSON.stringify(document), configuration);
+  const input = finiteExpressionInput(sumDocument(), configuration);
   const root = new URL('../../', import.meta.url).pathname;
   const selectedLimits = {...limits, maxBatchBytes: 128};
   const wrapper = await build({stdin: {contents:

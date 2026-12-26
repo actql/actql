@@ -3,7 +3,7 @@ import {
   crossJoinDocument, groupedJoinDocument, valuesDeriveDocument,
 } from '../../scripts/fixtures/native-workerd-relations.mjs';
 import {type WorkerdHostInstallation, installWorkersHost} from './installed-host.mjs';
-import {options, session, testInstallation} from './installed-host.fixture.mjs';
+import {options, refusal, session, testInstallation} from './installed-host.fixture.mjs';
 import {observedPublication} from './installed-journal-observer.fixture.mjs';
 
 function start(client: Client, document: string, requestId: string) {
@@ -51,11 +51,21 @@ async function readAfterCancellation(cross: Execution, values: Execution) {
   return {first, bounded, refused, siblingRows, delivery, originalDelivery, rows, statuses};
 }
 
-export async function exerciseParity(originals: WorkerdHostInstallation['originals']) {
+function observeStarts(originals: WorkerdHostInstallation['originals']) {
   const starts: Execution['ref'][] = [];
   const open = installWorkersHost(testInstallation(originals, (event, details) => {
     if (event === 'physical_start_reserved') starts.push((details as {ref: Execution['ref']}).ref);
   }));
+  return {starts, open};
+}
+
+async function snapshot(run: Execution) {
+  const {status, ...result} = await read(run);
+  return {ref: run.ref, runId: status.run_id, revision: status.revision, control: status.control, result};
+}
+
+export async function exerciseParity(originals: WorkerdHostInstallation['originals']) {
+  const {starts, open} = observeStarts(originals);
   return session(await open(options), async client => {
     const values = await start(client, valuesDeriveDocument, 'installed-values');
     const valuesResult = await read(values);
@@ -80,6 +90,23 @@ export async function exerciseParity(originals: WorkerdHostInstallation['origina
   });
 }
 
+export async function reopenRelation({originals, document}: {
+  originals: WorkerdHostInstallation['originals']; document: string;
+}) {
+  const {starts, open} = observeStarts(originals);
+  const original = await session(await open(options), async client => {
+    const run = await start(client, document, 'relation');
+    return snapshot(run);
+  });
+  const restored = await session(await open(options), async client => {
+    const changed = {...original.ref, runDefinitionCid: 'sha256:' + 'c'.repeat(64)};
+    const denied = await refusal(() => client.attach(changed));
+    return {denied, snapshot: await snapshot(await client.attach(original.ref))};
+  });
+  return {original, restored, starts};
+}
+
 export default {async fetch(request: Request) {
+  if (new URL(request.url).pathname === '/reopen') return Response.json(await reopenRelation(await request.json()));
   return Response.json(await exerciseParity(await request.json()));
 }};

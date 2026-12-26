@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -144,7 +145,7 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
   const {outputFiles} = await build({
     stdin: {resolveDir: import.meta.dirname, contents: `
       import {installWorkersHost} from './installed-host.mjs';
-      import exercise from './installed-host.fixture.mjs';
+      import exercise, {testInstallation, options} from './installed-host.fixture.mjs';
       import {workerdHttp} from './host-http.mjs';
       import {instantiate} from '../../_build/workers/modules/bridge.mjs';
       export default {async fetch(request) {
@@ -159,13 +160,11 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
         }
         if (new URL(request.url).pathname === '/exercise') return exercise.fetch(request);
         const originals = await request.json();
-        const open = installWorkersHost({
-          originals, hashSeed: 1, now: Date.now,
-          storage: {stateParent: new URL(request.url).pathname, operatorHome: '/home', projectDirectory: '/home',
-            effectiveUser: 42, readEffectiveAccount: () => -1},
-        });
+        const installation = testInstallation(originals, () => {});
+        const storage = {...installation.storage, stateParent: new URL(request.url).pathname};
+        const open = installWorkersHost({...installation, storage});
         try {
-          const owner = await open({mode: 'local', owner: 'local', durability: 'volatile'});
+          const owner = await open(options);
           await owner.close();
           return Response.json({opened: true});
         } catch (error) {
@@ -185,6 +184,18 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
     const refusal = {code: 'LocalHostOpeningUnavailable', pending: false};
     assert.deepEqual(await attempt({...originals, sha256: '0'.repeat(64)}, '/home/state'), refusal);
     assert.deepEqual(await attempt(originals, '/missing/state'), refusal);
+    assert.deepEqual(await attempt(originals, '/home/state'), {opened: true});
+    assert.deepEqual(await attempt({...originals, sourceSha: 'b'.repeat(40)}, '/home/state'), refusal);
+    assert.deepEqual(await attempt({...originals, wire: originals.wire + ' '}, '/home/state'), refusal);
+    for (const role of ['environment', 'fragment', 'ordered']) {
+      const changed = JSON.parse(originals.wire);
+      const asset = changed.assets.find((entry: {role: string}) => entry.role === role);
+      assert.ok(asset, role);
+      asset.sha256 = '0'.repeat(64);
+      const wire = JSON.stringify(changed);
+      const sha256 = createHash('sha256').update(wire).digest('hex');
+      assert.deepEqual(await attempt({...originals, wire, sha256}, '/home/state'), refusal, role);
+    }
     const {original, reopened, starts, closed, foreign} = await attempt(originals, '/exercise') as
       Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exercise>>;
     assert.equal(original.durability, 'volatile');
@@ -205,7 +216,7 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
   } finally { await runtime.dispose(); }
 });
 
-test('installed Workerd preserves Native relation Results and isolates refused reads', async () => {
+test('installed Workerd preserves Native relation Results and isolates refused reads', async t => {
   const {workerdRuntimeOriginals} = await import('../../scripts/native-cli-default-assets.mjs');
   const {
     crossJoinRows, crossJoinLogicalResultCid, groupedJoinRows, groupedJoinLogicalResultCid,
@@ -272,6 +283,31 @@ test('installed Workerd preserves Native relation Results and isolates refused r
     assert.deepEqual(capacity.refused, {code: 'ResultUnavailable', rowsYielded: 0});
     assert.equal(capacity.publication, null);
     assert.deepEqual(observed.starts, [...observed.startsBeforeRetry, refs.bounded]);
+
+    const {valuesDocument, countDocument, hundredOrderDocument, sumDocument, numericDocument} =
+      await import('./fixtures/relation-documents.mjs');
+    const nullable = [{id: 3}, {id: null}, {id: 3}, {id: 1}];
+    for (const [name, document, expected] of [
+      ['empty', valuesDocument([], true), []],
+      ['nullable', valuesDocument(nullable, true), nullable],
+      ['count', countDocument(), [{region: 'east', order_count: 2}, {region: 'west', order_count: 1}]],
+      ['hundred', hundredOrderDocument(), [{region: 'central', order_count: 10}, {region: 'east', order_count: 10},
+        {region: 'north', order_count: 11}, {region: 'south', order_count: 10}, {region: 'west', order_count: 10}]],
+      ['sum', sumDocument(), [{region: 'east', order_count: 2, total: 100}, {region: 'west', order_count: 1, total: 60}]],
+      ['plain-count', numericDocument('count'), [{total: 2}]],
+      ['plain-sum', numericDocument(), [{total: 3}]],
+    ] as const) await t.test(name, async () => {
+      const reply = await runtime.dispatchFetch('http://worker.test/reopen', {
+        method: 'POST', body: JSON.stringify({originals: workerdRuntimeOriginals('a'.repeat(40)), document}),
+      });
+      if (!reply.ok) assert.fail(name + ' ' + await reply.text());
+      const {original, restored, starts} = await reply.json() as
+        Awaited<ReturnType<typeof import('./installed-result-parity.fixture.mjs').reopenRelation>>;
+      assert.deepEqual(original.result.rows, expected, name);
+      assert.equal(restored.denied, 'RunStateAccessDenied', name);
+      assert.deepEqual(restored.snapshot, original, name);
+      assert.deepEqual(starts, [original.ref], name);
+    });
   } finally {await runtime.dispose();}
 });
 

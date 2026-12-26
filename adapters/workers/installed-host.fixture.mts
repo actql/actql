@@ -3,7 +3,7 @@ import {installWorkersHost, type WorkerdHostInstallation} from './installed-host
 
 export const options = {mode: 'local', owner: 'local', durability: 'volatile'} as const;
 
-async function refusal(operation: () => Promise<unknown>) {
+export async function refusal(operation: () => Promise<unknown>) {
   try { await operation(); }
   catch (error) {
     if (error instanceof Error && 'code' in error && !('cleanupPending' in error && error.cleanupPending)) return error.code;
