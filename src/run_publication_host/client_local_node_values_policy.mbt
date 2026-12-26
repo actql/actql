@@ -121,9 +121,12 @@ pub fn select_client_local_node_values_installed_policy(
   if restore_cli {
     let (principal, connection) = client_local_product_default_control()
     guard bootstrap is ConfiguredHttpsHost &&
-      !accountless_checkpoints && !source_submission &&
-      retained_other_transport_scope is None && local_source_scope is None &&
-      observed_principal == principal && expected_connection == Some(connection) &&
+      !accountless_checkpoints &&
+      !source_submission &&
+      retained_other_transport_scope is None &&
+      local_source_scope is None &&
+      observed_principal == principal &&
+      expected_connection == Some(connection) &&
       installation.account.bootstrap_profile() is None &&
       current_account is Some(current) &&
       current.account_id() == installation.account.account_id() else {
