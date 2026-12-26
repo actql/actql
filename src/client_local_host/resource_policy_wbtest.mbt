@@ -33,6 +33,15 @@ test "source-free work selection preserves the default and finite typed bounds" 
 }
 
 ///|
+test "Whole Source and capture use the materialization counter's work ceiling" {
+  let (values, _, _) = client_local_execution_limits()
+  let input = installed_source_row_input_policy(2, 16, 32, 1024, 16, 16).unwrap()
+  assert_eq(input.retention.max_work, values.max_work)
+  assert_eq(source_capture_values().max_work, values.max_work)
+  assert_eq(input.wire.max_bytes, 64)
+}
+
+///|
 test "Request memory selection keeps nominal policy defaults counters and finite complete envelopes" {
   let policy = client_local_resource_policy()
   let original = client_local_preparation_initial_limits(policy).unwrap()

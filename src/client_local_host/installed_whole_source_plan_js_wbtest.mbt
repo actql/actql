@@ -318,6 +318,7 @@ fn whole_source_selected_capture_bytes_fixture(
   selected_bytes : Int32,
   max_pages~ : Int32 = 3,
   explicit_small~ : Bool = false,
+  work~ : Int32? = None,
 ) -> Unit raise {
   let declaration = @row_source_host.generate_row_declaration(
     "pure-provider",
@@ -388,12 +389,17 @@ fn whole_source_selected_capture_bytes_fixture(
     ),
     1000L,
   )
-  let limits = if explicit_small {
+  let policy = if explicit_small {
     installed_row_input_policy(16, physical_bytes, 400000, 32, 16)
   } else {
     installed_source_row_input_policy(
       max_pages, 16, physical_bytes, 400000, 32, 16,
     ).unwrap()
+  }
+  let limits = match work {
+    Some(work) =>
+      { ..policy, retention: { ..policy.retention, max_work: work, }, }
+    None => policy
   }
   assert_eq(limits.page.max_bytes, physical_bytes)
   assert_eq(limits.max_rows, 16)
@@ -485,7 +491,10 @@ fn whole_source_selected_capture_bytes_fixture(
     Ok(charge) =>
       match @row_source_host.accept_charged_row_run_page(run, charge, body) {
         Ok(count) => assert_eq(count, 16)
-        Err(Source(Capture(CaptureLimit))) if explicit_small => refused = true
+        Err(Source(Capture(CaptureLimit))) if explicit_small || work is Some(_) =>
+          refused = true
+        Err(Source(Capture(CaptureWorkLimit(_) | CaptureWorkRefusal(_, _)))) if work
+          is Some(_) => refused = true
         Err(_) => fail("unexpected page admission refusal")
       }
   }
@@ -509,11 +518,16 @@ fn whole_source_selected_capture_bytes_fixture(
           refused = true
           break
         }
+        Err(Source(Capture(CaptureWorkLimit(_) | CaptureWorkRefusal(_, _)))) if work
+          is Some(_) => {
+          refused = true
+          break
+        }
         Err(_) => fail("unexpected capture refusal")
       }
     }
   }
-  if explicit_small || selected_bytes < total_text {
+  if explicit_small || work is Some(_) || selected_bytes < total_text {
     assert_true(refused)
     assert_false(ready)
     assert_true(@row_source_host.capture_row_run(run) is Err(_))
@@ -577,4 +591,5 @@ test "Whole Source captures 786552 text bytes under the same selected Host polic
 test "Whole Source keeps selected Host and explicit small capture refusal with cleanup" {
   whole_source_selected_capture_bytes_fixture(500000, max_pages=1)
   whole_source_selected_capture_bytes_fixture(4194304, explicit_small=true)
+  whole_source_selected_capture_bytes_fixture(4194304, work=Some(400000))
 }

@@ -222,7 +222,7 @@ pub fn installed_row_input_policy(
       max_nodes: 100000,
       max_text_bytes: 500000,
       max_depth: 100,
-      max_work: 20000000,
+      max_work: client_local_materialized_work_limit(None),
     },
     wire: {
       max_columns: 100,
@@ -266,13 +266,11 @@ pub fn installed_projected_file_input_policy(
   window : @row_source_host.RowPageLimits,
 ) -> @row_source_host.RowInputLimits {
   let bytes = client_local_retained_byte_ceiling().to_int()
-  let (values, _, _) = client_local_execution_limits()
-  let limits = installed_materialized_row_input_policy({
+  installed_materialized_row_input_policy({
     ..window,
     max_bytes: bytes,
     max_nodes: bytes,
   })
-  { ..limits, retention: { ..limits.retention, max_work: values.max_work, }, }
 }
 
 ///|

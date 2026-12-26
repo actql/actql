@@ -37,7 +37,7 @@ fn source_capture_values() -> @execution.ValueLimits {
     max_nodes: 20000,
     max_text_bytes: 1000000,
     max_depth: 100,
-    max_work: 20000000,
+    max_work: client_local_materialized_work_limit(None),
   }
 }
 
