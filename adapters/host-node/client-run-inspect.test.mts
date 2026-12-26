@@ -4,12 +4,11 @@ import {createServer} from 'node:http';
 import type {Server} from 'node:http';
 import {connect} from '../../packages/sdk/index.mjs';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
-import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
-import {prepareClientHostRequest} from '../../packages/client-wire/index.mjs';
+import {prepareClientHostRequest, validClientBody} from '../../packages/client-wire/index.mjs';
 import {cid, ref, legacyState, paused as fixturePaused} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
 
 // This independent semantic fixture tests routing/disclosure, not actual
@@ -17,7 +16,7 @@ import {cid, ref, legacyState, paused as fixturePaused} from '../../scripts/fixt
 type Installation = Parameters<typeof installClientRunInspect<object, object | undefined, object | undefined, typeof legacyState>>[0];
 type InspectRequest = Parameters<Installation['authorize']>[0];
 type Original = ReturnType<Installation['lookupOriginal']>;
-type HostOptions = Parameters<typeof createNodeInProcessClientHost>[0];
+type HostOptions = Parameters<typeof createClientHttpHandler>[0];
 
 const view = () => ({version: 'actql-run-view/0.1', run_ref: structuredClone(ref),
   run_state: {version: 'actql-controlled-run-state/0.1',
@@ -313,8 +312,17 @@ for (const transport of ['local', 'http-loopback']) {
       }
     });
     if (transport === 'local') {
-      client = await connectInProcess({mode: 'local', owner: 'local'},
-        createNodeInProcessClientHost({...operations, authenticate: () => 'inspect-test', maxRowBytes: 1024}));
+      client = await connectInProcess({mode: 'local', owner: 'local'}, {
+        async perform(operation, body) {
+          assert(validClientBody(operation, body));
+          if (operation === 'connect') return operations.negotiate();
+          assert('ref' in body);
+          assert.deepEqual(body.ref, ref);
+          if (operation === 'attach') return operations.attach({...request(), ref: body.ref});
+          assert.equal(operation, 'inspect-run');
+          return operations.inspectRun({...request(), ref: body.ref}, consumeView);
+        },
+      });
     } else {
       const activeServer = createServer(createClientHttpHandler({...operations,
         authenticate: () => 'inspect-test', loopbackHttp: true,
