@@ -245,8 +245,11 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       function readModelResume(authoredRun) {
         const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
         try {
+          journal.exec('BEGIN');
           const stored = journal.prepare("SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
-          const row = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+          const row = journal.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_runs'
+            AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+            .get(authoredRun.ref.runDefinitionCid);
           const run = JSON.parse(Buffer.from(row.body).toString('utf8'));
           const checkpoint = JSON.parse(run.checkpoint);
           assert.equal(JSON.parse(run.run_definition).run_definition_cid, authoredRun.ref.runDefinitionCid);
@@ -278,7 +281,22 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       let reopened = await reopen();
       let attached = await reopened.attach(run.ref);
       assert.deepEqual(attached.ref, run.ref);
-      const waiting = await attached.status();
+      async function observeStatus(handle, phase) {
+        try {
+          return await handle.status();
+        } catch (error) {
+          // Preserve the public failure. Report only the position of the original
+          // claim and its physical sends, never the approval or Model material.
+          const facts = {transport, deferred, phase, physicalCalls};
+          try {
+            const {settlements, intent} = readModelResume(run);
+            Object.assign(facts, {settlements, state: intent.state, generation: intent.generation});
+          } catch {facts.snapshotUnavailable = true;}
+          t.diagnostic(JSON.stringify(facts));
+          throw error;
+        }
+      }
+      const waiting = await observeStatus(attached, 'waiting');
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert.deepEqual((await reopened.checkpoints()).items, items);
       assert.deepEqual(await reopened.reviewCheckpoint(checkpoint, {maxBytes: 65536}), review);
@@ -298,7 +316,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         assert.equal((await nonModel.wait()).status, 'succeeded');
         assert.deepEqual(await nonModel.result('answer').all(), [{id: 'a', text: 'urgent'}]);
         assert.notEqual(nonModel.ref.runDefinitionCid, run.ref.runDefinitionCid);
-        assert.equal((await attached.status()).status, 'waiting_checkpoint');
+        assert.equal((await observeStatus(attached, 'after-values')).status, 'waiting_checkpoint');
         assert.deepEqual((await reopened.checkpoints()).items, items);
 
         const wrongActor = {...signer, reviewerId: 'foreign-reviewer'};
@@ -318,7 +336,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
           status: 'invalid', reason: 'AnswerPrincipalMismatch'}]);
         assert.equal(writes, 0);
         assert.equal(physicalCalls, 0);
-        assert.equal((await attached.status()).status, 'waiting_checkpoint');
+        assert.equal((await observeStatus(attached, 'after-refusal')).status, 'waiting_checkpoint');
         t.diagnostic(`Wrong reviewer rejected with ${writes} SQLite Writes and ${physicalCalls} provider sends`);
 
         const foreignKey = generateKeyPairSync('ed25519').privateKey;
@@ -351,7 +369,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         reopened = resource.client;
         attached = await reopened.attach(run.ref);
         assert.deepEqual(attached.ref, run.ref);
-        assert.equal((await attached.status()).status, 'resuming');
+        assert.equal((await observeStatus(attached, 'after-interruption')).status, 'resuming');
         assert.equal(physicalCalls, settlements);
         if (deferred === 'settlement') {
           detachedLease = intent;
@@ -377,10 +395,10 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
         const recovered = await attached.reconcile({signal: AbortSignal.timeout(10000)});
         assert.equal(recovered.run_id, waiting.run_id);
       }
-      let terminal = await attached.status();
+      let terminal = await observeStatus(attached, 'after-approval');
       while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 20));
-        terminal = await attached.status();
+        terminal = await observeStatus(attached, 'in-progress');
       }
       assert.equal(terminal.status, 'succeeded');
       assert.ok(terminal.revision > waiting.revision);
@@ -404,10 +422,10 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       assert.deepEqual(saved.calls.map(call => call.kind), scope.model_call_slot_cids.map(() => 'saved'));
       const duplicate = await reopened.resolveCheckpoints(signed);
       assert.equal(duplicate.results[0].status, 'duplicate');
-      assert.equal((await attached.status()).revision, terminal.revision);
+      assert.equal((await observeStatus(attached, 'after-replay')).revision, terminal.revision);
       const retained = await reopen();
       const restored = await retained.attach(run.ref);
-      assert.equal((await restored.status()).revision, terminal.revision);
+      assert.equal((await observeStatus(restored, 'cold')).revision, terminal.revision);
       assert.deepEqual(await restored.result('answer').all(), resultRows);
       assert.equal(physicalCalls, callCount);
       assert.deepEqual(restored.ref, run.ref);
