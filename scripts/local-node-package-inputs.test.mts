@@ -189,8 +189,10 @@ test('published adapter closure retains the shared Host physical adapters', asyn
   for (const name of ['request-preparation-adapter', 'installed-project-mock',
     'installed-project-mock-answers', 'installed-mock-row-effect', 'fixture-file-source',
     'declared-project-catalog', 'declared-file-installation',
-    'client-effect-compiler', 'client-run-attach', 'installed-row-source', 'installed-row-effect']) {
+    'client-effect-compiler', 'client-run-attach', 'installed-row-source', 'installed-row-effect',
+    'run-state-access']) {
     assert.ok(!graph.some(path => path.endsWith(`/${name}.mjs`)), name);
+    assert.ok(!copyInputs.some(entry => entry.path.endsWith(`/${name}.mjs`)), name);
   }
   for (const name of ['host', 'managed-strategy-compute', 'strategy-bundle', 'source-evidence-original']) {
     const path = `adapters/connectors/duckdb/node/${name}.mjs`;
