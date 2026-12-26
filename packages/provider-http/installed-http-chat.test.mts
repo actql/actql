@@ -3,17 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
 import {createInstalledHttpChatRegistration, createInstalledPreparedHttpChatRegistration} from './_internal/installed-http-chat.mjs';
-import {installModelProviders} from '../../adapters/host-node/installed-model.mjs';
 import {createInferIoNotification} from '../../adapters/host-node/infer-io-notification.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 
 import type {createHttpChatPreflight} from './_internal/model-port.mjs';
 
 type Registration = ReturnType<typeof createInstalledHttpChatRegistration>;
-type HostRuntime = Parameters<typeof installModelProviders>[0];
-// The installed bridge calls the registration with this same fixture runtime.
-type HostRegistration = NonNullable<Parameters<typeof installModelProviders>[1]>;
-type Runtime = HostRuntime & Parameters<Registration>[0];
+type Runtime = Parameters<Registration>[0] & {
+  clientProgramInstallAsyncModelProvider(providerId: string): unknown;
+};
 type Inputs = Parameters<typeof createHttpChatPreflight>[0];
 type Persist = NonNullable<Inputs['persistRaw']>;
 type Raw = Parameters<Persist>[1];
@@ -21,6 +19,22 @@ type Bind = Parameters<NonNullable<Inputs['rawCaptureBinder']>>[0];
 type Poll = {kind: 'pending' | 'unknown'} | {kind: 'saved'; response: {raw: Raw}};
 type FixturePreflight = {advance(): {_1: {start(entry: unknown): {poll(): Poll} | undefined}}; cleanup(): boolean};
 type Configuration = ReturnType<typeof configuration>;
+type Declaration = Readonly<{
+  providerId: string;
+  entryPersistence: string;
+  rawCaptureSelection: Configuration['rawCaptureSelection'];
+  originalReadInstallation?: Configuration['originalReadInstallation'];
+  originalReadRecipe?: Configuration['originalReadInstallation'];
+  validatePrompt(task: unknown, selector: unknown, payload: unknown): boolean;
+  physicalPreflight(...args: unknown[]): unknown;
+}>;
+
+function declarationFor(register: Registration, moon: Runtime, providerId: string): Declaration {
+  const declarations = register(moon);
+  assert.deepEqual(declarations.map(declaration => declaration.providerId), [providerId]);
+  assert.equal(typeof declarations[0].physicalPreflight, 'function');
+  return declarations[0] as Declaration;
+}
 
 const cid = (x: string) => `sha256:${x.repeat(64)}`;
 function configuration() {
@@ -105,18 +119,17 @@ async function until<Value>(read: () => Value, accept: (value: Value) => unknown
   assert.fail('Finite independent installed HTTP observation unavailable');
 }
 
-test('SDK-free facade installs the existing exclusive async registration with no construction I/O', () => {
+test('SDK-free facade declares one async provider without installation or I/O', () => {
   const config = configuration(), f = runtime(config);
   const register = createInstalledHttpChatRegistration(config);
-  const declaration = register(f.moon)[0];
+  const declaration = declarationFor(register, f.moon, config.providerId);
   assert.equal(Object.hasOwn(declaration, 'invoke'), false);
   assert.equal(declaration.entryPersistence, 'async');
   assert.equal(declaration.rawCaptureSelection, config.rawCaptureSelection);
-  const installed = installModelProviders(f.moon, register as unknown as HostRegistration).get(config.providerId);
-  assert.equal(installed!.rawCaptureSelection!.installation.sdk, undefined);
-  assert.equal(installed!.validatePrompt(cid('1'), 'http-fixture', config.promptPayloadWire), true);
-  assert.equal(installed!.validatePrompt(cid('1'), 'http-fixture', config.promptPayloadWire + ' '), false);
-  assert.deepEqual(f.counts, {installs: 1, projections: 0, sends: 0});
+  assert.equal(declaration.rawCaptureSelection.installation.sdk, undefined);
+  assert.equal(declaration.validatePrompt(cid('1'), 'http-fixture', config.promptPayloadWire), true);
+  assert.equal(declaration.validatePrompt(cid('1'), 'http-fixture', config.promptPayloadWire + ' '), false);
+  assert.deepEqual(f.counts, {installs: 0, projections: 0, sends: 0});
 });
 
 test('installed HTTP preflight keeps original endpoint headers selectors and raw binder across mutation', async t => {
@@ -125,9 +138,9 @@ test('installed HTTP preflight keeps original endpoint headers selectors and raw
   config.endpoint = 'https://other.invalid/chat'; config.headers[0][1] = 'replacement';
   config.modelId = 'replacement'; config.requestLimits.maxBytes = 1;
   config.projectionLimits.maxWork = 0;
-  const installed = installModelProviders(f.moon, register as unknown as HostRegistration).get('models/http-fixture');
+  const installed = declarationFor(register, f.moon, config.providerId);
   let bind!: Bind;
-  const preflight = installed!.physicalPreflight!(f.request, createInferIoNotification(),
+  const preflight = installed.physicalPreflight(f.request, createInferIoNotification(),
     (callback: Bind) => { bind = callback; }, f.provider) as FixturePreflight;
   t.after(() => until(() => preflight.cleanup(), x => x));
   const plan = preflight.advance()._1;
@@ -165,9 +178,9 @@ test('prepared Host installation uses the same original raw binder and refuses a
   assert.throws(()=>createInstalledPreparedHttpChatRegistration(config,bindTransport),
     {message:'InvalidInstalledHTTPChatConfiguration'});
   const register=createInstalledPreparedHttpChatRegistration(selected,bindTransport);
-  const installed=installModelProviders(f.moon,register as unknown as HostRegistration).get(config.providerId);
+  const installed = declarationFor(register, f.moon, config.providerId);
   let bind!: Bind;
-  const preflight=installed!.physicalPreflight!(f.request,createInferIoNotification(),
+  const preflight=installed.physicalPreflight(f.request,createInferIoNotification(),
     (callback: Bind)=>{bind=callback;},f.provider) as FixturePreflight;
   t.after(()=>until(()=>preflight.cleanup(),x=>x));
   assert.deepEqual([prepared,starts,closes],[0,0,0]);
@@ -199,15 +212,14 @@ test('configured HTTP retains the existing Graph-bound Read recipe and protected
   const configured = {...selected, originalReadRecipe, needsCredential: true};
   const prepare = () => { assert.fail('Installation may not prepare a physical Call'); };
   const register = createInstalledPreparedHttpChatRegistration(configured, prepare);
-  const entry = register(f.moon)[0];
+  const entry = declarationFor(register, f.moon, config.providerId);
   assert.strictEqual(entry.originalReadRecipe, originalReadRecipe);
   assert.equal(Object.hasOwn(entry, 'originalReadInstallation'), false);
-  const installed = installModelProviders(f.moon, register as unknown as HostRegistration).get(config.providerId)!;
-  assert.equal(installed.originalReadInstallation, undefined);
-  assert.strictEqual(installed.originalReadRecipe!.nodeInstallation.layout.response_profile,
+  assert.equal(entry.originalReadInstallation, undefined);
+  assert.strictEqual(entry.originalReadRecipe!.nodeInstallation.layout.response_profile,
     config.rawCaptureSelection.profile);
-  assert.equal(Object.hasOwn(installed.originalReadRecipe!.nodeInstallation.layout, 'program_definition_cid'), false);
-  assert.deepEqual(f.counts, {installs: 1, projections: 0, sends: 0});
+  assert.equal(Object.hasOwn(entry.originalReadRecipe!.nodeInstallation.layout, 'program_definition_cid'), false);
+  assert.deepEqual(f.counts, {installs: 0, projections: 0, sends: 0});
   assert.throws(() => createInstalledHttpChatRegistration({...configured, fetch}),
     {message:'InvalidInstalledHTTPChatConfiguration'});
   assert.throws(() => createInstalledPreparedHttpChatRegistration({...configured, originalReadInstallation}, prepare),
@@ -256,11 +268,11 @@ test('missing Common runtime or original physical context refuses without projec
   for (const name of ['clientProgramProjectHTTPChatRequest', 'clientProgramModelResponseProfileTransportMatches']) {
     assert.throws(() => register({...f.moon, [name]: undefined}), /HTTPChatOriginalRuntimeUnavailable/u);
   }
-  const installed = installModelProviders(f.moon, register as unknown as HostRegistration).get(config.providerId);
+  const installed = declarationFor(register, f.moon, config.providerId);
   for (const args of [[f.request, {}, () => {}, f.provider],
     [f.request, createInferIoNotification(), undefined, f.provider],
     [f.request, createInferIoNotification(), () => {}, undefined]]) {
-    assert.throws(() => installed!.physicalPreflight!(...args), /HTTPChatOriginalPhysicalContextUnavailable/u);
+    assert.throws(() => installed.physicalPreflight(...args), /HTTPChatOriginalPhysicalContextUnavailable/u);
   }
   assert.equal(f.counts.projections, 0); assert.equal(f.counts.sends, 0);
 });
@@ -283,8 +295,8 @@ test('HTTP facade preserves explicit SDK null without treating absence as a comp
   const config = configuration(), f = runtime(config);
   config.rawCaptureSelection = Object.freeze({...config.rawCaptureSelection,
     installation: Object.freeze({...config.rawCaptureSelection.installation, sdk: null})});
-  const installed = installModelProviders(f.moon, createInstalledHttpChatRegistration(config) as unknown as HostRegistration).get(config.providerId);
-  assert.equal(installed!.rawCaptureSelection!.installation.sdk, null);
+  const installed = declarationFor(createInstalledHttpChatRegistration(config), f.moon, config.providerId);
+  assert.equal(installed.rawCaptureSelection.installation.sdk, null);
   assert.equal(f.counts.projections, 0); assert.equal(f.counts.sends, 0);
 });
 

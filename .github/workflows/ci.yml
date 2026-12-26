@@ -1884,10 +1884,9 @@ jobs:
           scripts/typed-json-literal-preparation.test.mjs
           scripts/packed-graph-host-dependencies.test.mjs
           scripts/graph-composition-fixture.test.mjs
-          scripts/packed-salesforce-model-materials.test.mjs
+          scripts/packed-model-diagnostics.test.mjs
           scripts/dbt-compat-judge.test.mjs
           scripts/sga-surface-checker.test.mjs
-          scripts/infer-owner-checker.test.mjs
           scripts/graph-surface-checker.test.mjs
           scripts/graph-public-host.test.mjs
           scripts/generate-client-publication-wire.test.mjs

@@ -6,18 +6,12 @@ import {join} from 'node:path';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createInstalledHttpChatRegistration} from './index.mjs';
 import {httpMaterialsConfiguration as configuration} from './original-materials.fixture.mjs';
-import {installModelProviders} from '../../adapters/host-node/installed-model.mjs';
 
 type Configuration = ReturnType<typeof configuration>;
-type InstalledRuntime = Parameters<typeof installModelProviders>[0];
-type HostRegistration = NonNullable<Parameters<typeof installModelProviders>[1]>;
 type Register = ReturnType<typeof createInstalledHttpChatRegistration>;
-type Runtime = InstalledRuntime & Parameters<Register>[0];
+type Runtime = Parameters<Register>[0];
 type ProviderLayout = Readonly<{nodeInstallation: {layout: {response_profile: unknown}}}>;
-type SDKInstallation = Readonly<{sdk: unknown}>;
-type CommonBinding = Runtime & {clientProgramModelRawSelectionOriginals(...originals: unknown[]): unknown[]};
-
-const cid = (c: string) => `sha256:${c.repeat(64)}`;
+type RawSelection = Readonly<{profile: unknown; installation: {sdk: unknown}}>;
 function runtime(config: Configuration) {
   const calls: unknown[][] = [];
   const profile = Object.freeze({runtimeOwnedDouble:{}});
@@ -53,13 +47,15 @@ test('HTTP materials snapshot original DATA once and use only the Host callback 
   supplied.responseProfile.wire = '{}';
   config.headers[0][1] = 'replacement';
   config.projectionLimits.maxWork = 0;
-  const installed = installModelProviders(f.moon, register as unknown as HostRegistration).get(config.providerId);
+  const [declared] = register(f.moon);
+  assert.equal(declared.providerId, config.providerId);
+  const raw = declared.rawCaptureSelection as RawSelection;
   assert.equal(gets, 0);
   assert.equal(f.calls.length, 5);
   assert.equal(f.calls[0][1], wire);
-  assert.strictEqual(installed!.rawCaptureSelection!.profile, f.profile);
-  assert.strictEqual((installed!.originalReadInstallation as ProviderLayout).nodeInstallation.layout.response_profile, f.profile);
-  assert.equal((installed!.rawCaptureSelection!.installation as SDKInstallation).sdk, null);
+  assert.strictEqual(raw.profile, f.profile);
+  assert.strictEqual((declared.originalReadInstallation as ProviderLayout).nodeInstallation.layout.response_profile, f.profile);
+  assert.equal(raw.installation.sdk, null);
   assert.throws(() => register(f.moon), /HTTPOriginalInstallationReused/u);
   assert.throws(() => register({...f.moon}), /HTTPOriginalInstallationReused/u);
 });
@@ -112,41 +108,17 @@ test('HTTP material quantities and parser bounds preserve their finite domains',
   assert.throws(() => createInstalledHttpChatRegistration(config), {code:'InvalidHTTPOriginalMaterials'});
 });
 
-test('actual HTTP Common readers bind original wire CID policies and finite acquisition limits', async () => {
-  const moon: CommonBinding = await import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
-  const installed = installModelProviders(moon, createInstalledHttpChatRegistration(configuration()) as unknown as HostRegistration)
-    .get('models/http-materials');
-  assert.strictEqual(installed!.rawCaptureSelection!.profile,
-    (installed!.originalReadInstallation as ProviderLayout).nodeInstallation.layout.response_profile);
-  assert.equal(moon.clientProgramModelRawSelectionOriginals(...['retention','metadata','clock','data']
-    .map(name => installed!.rawCaptureSelection![name as 'retention' | 'metadata' | 'clock' | 'data'])).length, 4);
-  for (const change of [(c: Configuration) => {c.originalMaterials.responseProfile.cid = cid('0');},
-    (c: Configuration) => {c.originalMaterials.responseProfile.wire = '{}';},
-    (c: Configuration) => {c.originalMaterials.policyOriginals.clock!.cid = cid('0');},
-    (c: Configuration) => {c.originalMaterials.readerLimits.maxBytes = 1;},
-    (c: Configuration) => {c.originalMaterials.readerLimits.maxWork = 1;}]) {
-    const config = configuration(); change(config);
-    assert.throws(() => createInstalledHttpChatRegistration(config)(moon), {code:'HTTPOriginalMaterialsRefused'});
-  }
-  for (const [section, key] of [['requestLimits','maxBytes'], ['responseLimits','maxBytes'],
-    ['responseLimits','maxChunkBytes'], ['responseLimits','maxChunks'], ['responseLimits','maxHeaderBytes']]) {
-    const config = configuration(); (config[section as 'requestLimits' | 'responseLimits'] as Record<string, number>)[key]++;
-    assert.throws(() => createInstalledHttpChatRegistration(config)(moon), /HTTPChatOriginalTransportLimitsMismatch/u);
-  }
-});
-
-test('actual HTTP registration is single-use and the adopted Host refuses the obsolete transport option', async t => {
+test('HTTP registration is single-use and the adopted Host refuses the obsolete transport option', async t => {
   let providerCalls = 0;
+  const config = configuration();
+  const {moon} = runtime(config);
   const register = createInstalledHttpChatRegistration({
-    ...configuration(),
+    ...config,
     async fetch() {
       providerCalls++;
       throw new Error('Registration must not send a provider request');
     },
   });
-  const moon: Parameters<typeof register>[0] = await import(new URL(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
   const directory = await mkdtemp(join(tmpdir(), 'actql-http-materials-host-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   let hostCallbacks = 0;

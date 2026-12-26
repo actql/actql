@@ -678,6 +678,17 @@ Remaining Common whitebox checks from the retired hooks
 | Previous tests | Disposition | Evidence or retirement reason |
 | --- | --- | --- |
 | ordinary Program joins actual journal ACK and capture to pinned SDK and Store<br>ordinary Program joins durable capture after a lost settlement commit response without resend<br>installed raw registration refusal retains original cleanup and never enters or sends<br>installed raw physical binder refusal is fixed once with original cleanup and zero send | Live coverage | `public Local reclaims an expired Model lease and recovers its settlement without another send`, `registered-checkpoint-reported-response-recovery`, `registered-checkpoint-raw-denied` and the live SDK/Store port tests. The separate synchronous Common/SDK/Store witness remains. |
+| Checked INFER barrier, prefix, exact Run and Model owner, item limits, current Account, cancellation and saved attempt replay | Live coverage | `Infer graph binds the exact prefix model contract and Result port`, `Infer item capacity retains actual Program proofs and Contract ceilings`, `model dispatch rechecks current account and lifetime after prefix progress`, `cancelled dispatched attempt retains proof without adopting a slot`, and `stored attempt leaves replay without a provider and reject proof substitution`. |
+| Late cancellation during nested capture export or encrypted Store restoration | Pending public check | Exercise cancellation and cleanup while the current installed Model still holds the original capture, then reopen the same Run and verify zero further sends. The current checked reader and encoder cover bounded work, foreign evidence and original custody separately. |
+
+### `packed-salesforce-model-materials.test.mts` and the former HTTP installer tests
+
+| Previous tests | Disposition | Evidence or retirement reason |
+| --- | --- | --- |
+| Packed Effect Model original material, physical profile and finite request limits before dispatch | Live coverage | `prepared composed bounds precede Run construction with the same Host and Plan clamps`, `actual typed Node prepared Model bounds and late binder keep their original tokens`, and `Native Model HTTP execution bundle quote covers the original wires`. The public signed tests retain `registered-checkpoint-changed-route` and `registered-checkpoint-reported-response-recovery`. |
+| Repeated preparation after a confirmed Effect Model demand refusal | Pending public check | Re-present the same approved Run after the demand callback refuses and confirm that the original Model read returns without a second demand, Entry or provider send. |
+| HTTP configuration snapshot, single-use original materials, finite transport checks and raw response handoff | Live coverage | `installed-http-chat.test.mts` and `original-materials.test.mts` exercise the provider facade directly. `portable Model HTTP execution bundle preserves original wires and rejects a replaced shape` and `normal Model original construction refuses malformed input and insufficient bounds` cover the Common readers. |
+| Bounded Effect and Model diagnostic summaries | Live coverage | `packed-model-diagnostics.test.mts` retains the three independent diagnostic tests. |
 
 ### [packed-client-packages.test.mts](https://github.com/actql/actql/blob/ae5354a212a0cd8ca6313efff0a5b280d6509cc1/scripts/packed-client-packages.test.mts)
 
