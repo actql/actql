@@ -543,9 +543,6 @@ try {
   await writeFile(join(root, 'target-read-authorization.json'), JSON.stringify({
     ...JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8')),
     accountConfiguration: targetReadAccount}));
-  await writeFile(join(root, 'target-read-effect.json'), JSON.stringify({
-    ...JSON.parse(await readFile(join(root, 'effect.json'), 'utf8')),
-    accountConfigurationWire: targetReadAccount}));
   await writeFile(join(root, 'publish-effect.mjs'), `
 import {publishEffect} from '@actql/local-node';
 import {fileURLToPath} from 'node:url';
@@ -947,9 +944,10 @@ let remoteServer;
 const immediateStep = step === 'immediate-submit' || step === 'immediate-reopen' || step === 'immediate-seed-root';
 const assertCombinedJournal = targetReadCombined || immediateAfterApproval || immediateStep
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3')) : undefined;
-const compositionOriginal = installedEffect
+const adoptedEffectOriginal = installedEffect
   ? await import(${JSON.stringify(new URL('./fixtures/packed-effect-composition-original.mjs', import.meta.url).href)})
   : undefined;
+const compositionOriginal = targetReadApproval ? undefined : adoptedEffectOriginal;
 if (compositionOriginal && (step === 'submit' || step === 'resume')) {
   const ref = step === 'resume' ? JSON.parse(readFileSync('effect-ref.json', 'utf8')) : undefined;
   compositionOriginal.observePackedCompositionCommit(installation.directory, (stage, proof) => {
@@ -1132,6 +1130,7 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
     const execution = await client.attach(ref);
+    if (step === 'target-resume' && process.argv[3] === '2') await execution.reconcile();
     await waitFor(async () => {
       const state = await execution.status();
       if (['failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
@@ -1154,9 +1153,8 @@ try {
     }
     if (step === 'target-answer') {
       assert.ok(index < 2);
-      const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-      const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-        authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
+      const signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
+        userInfo().username, ref.authorityScopeCid);
       if (targetReadCombined && index === 0) {
         const foreign = JSON.parse(readFileSync('ordinary-effect-answer.json', 'utf8'));
         assert.deepEqual((await client.resolveCheckpoints(foreign)).results.map(item => item.status), ['invalid']);
@@ -1173,12 +1171,23 @@ try {
         assert.deepEqual(untrusted.results.map(item => item.status), ['invalid']);
         assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
       }
-      const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
+      const {signCheckpointAnswer} = await import('@actql/node');
+      const signed = [await signCheckpointAnswer(checkpoint, 'approved', signer)];
+      if (targetReadCombined) {
+        writeFileSync('target-answer-' + index + '.json', JSON.stringify(signed));
+        if (index === 0) writeFileSync('target-approval-expiry', String(Date.parse(checkpoint.expiresAt)));
+      }
+      // The Host may resume before returning an approval. Stop at the
+      // original Journal COMMIT so the next child owns the first target GET.
+      if (index === 1 || process.env.PACKED_TARGET_READ_COMMIT_CUT === '1') {
+        const {stopAfterCommittedEffectApproval} = await import(
+          ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
+        stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
+      }
+      const answered = await client.resolveCheckpoints(signed);
       assert.deepEqual(answered.results.map(item => item.status), ['committed']);
       if (targetReadCombined) {
         assert.equal((await execution.status()).status, 'resuming');
-        writeFileSync('target-answer-' + index + '.json', JSON.stringify(answered.signed));
-        if (index === 0) writeFileSync('target-approval-expiry', String(Date.parse(checkpoint.expiresAt)));
         const repeated = await client.resolveCheckpoints(answered.signed);
         assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
         if (index === 0 && connection.mode === 'remote') {
@@ -1313,6 +1322,16 @@ try {
       assert.equal(review.displayed_rows.length, 4);
       signer = compositionOriginal.packedCompositionSigner(installation.directory, userInfo().username,
         ref.authorityScopeCid);
+      const {signCheckpointAnswer} = await import('@actql/node');
+      writeFileSync('ordinary-effect-answer.json', JSON.stringify([
+        await signCheckpointAnswer(checkpoint, 'approved', signer)
+      ]));
+      const {stopAfterCommittedEffectApproval} = await import(
+        ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
+      stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
+    } else if (targetReadApproval) {
+      signer = adoptedEffectOriginal.packedCompositionSigner(installation.directory,
+        userInfo().username, ref.authorityScopeCid);
       const {stopAfterCommittedEffectApproval} = await import(
         ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
       stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid);
@@ -1683,7 +1702,7 @@ try {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
-    if (compositionOriginal && step === 'resume') await execution.reconcile();
+    if (adoptedEffectOriginal && step === 'resume') await execution.reconcile();
     const state = await waitFor(async () => {
       const current = await execution.status();
       return current.status === 'succeeded' ? current : undefined;
@@ -1819,7 +1838,10 @@ try {
     const artifactDirectory = sourceAdoption.artifactDirectory;
     const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
     const configuration = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact,
-      directory: effectDirectory, configuredHttps: true, resultName: 'answer'});
+      directory: effectDirectory, configuredHttps: true, resultName: 'answer',
+      // The two read approvals and the Effect each retain a checkpoint,
+      // continuation and review alongside the capture, preview and result.
+      ...(environment.PACKED_TARGET_READ_APPROVAL === '1' ? {storeObjects: 12} : {})});
     const operatorHome = effectDirectory + '-operator';
     const operatorConfiguration = join(operatorHome, '.config', 'actql');
     await mkdir(operatorConfiguration, {recursive: true, mode: 0o700});
@@ -2035,14 +2057,17 @@ try {
 } finally {verifyOpens();}
 `);
   }
+  const adoptTargetRead = (environment: ProfileEnvironment) =>
+    adoptPackedEffect({...environment, PACKED_EFFECT_AUTHORIZATION: join(root, 'target-read-authorization.json')},
+      coinstalledProfile, join(root, 'effect-publication.json'), targetReadAccount);
   if (targetReadApprovalEnabled) for (const {mode, transport} of targetReadCases) {
     const targetReadCombined = mode !== 'legacy';
     childBoundary = {source: 'target-read', protocol: transport};
     server.target.name = 'prior-name';
-    const environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
+    let environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
       PACKED_TARGET_READ_APPROVAL: '1', PACKED_TARGET_READ_COMBINED: targetReadCombined ? '1' : '0',
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
-      ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'target-read-effect.json'),
+      ACTQL_LOCAL_EFFECT_PROFILE: undefined,
       ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + mode + '-' + transport)};
     delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
     if (targetReadFreshOnly) {
@@ -2052,12 +2077,13 @@ try {
       if (mode === 'published-source-effect') {
         assert.equal((await runChild('effect-run.mjs', environment, ['target-source-read'])).trim(), 'source-read');
       }
-    } else if (targetReadCombined) {
-      const seed = {...environment};
-      delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
-      const beforeSeed = server.seen.length;
-      assert.equal((await runChild('effect-run.mjs', seed, ['target-seed-root'])).trim(), 'combined-root-ready');
-      assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
+    }
+    const beforeAdopt = server.seen.length;
+    environment = await adoptTargetRead(environment);
+    assert.equal(server.seen.length, beforeAdopt, 'adopting without running performs no provider I/O');
+    if (mode === 'combined') {
+      assert.equal((await runChild('effect-run.mjs', environment, ['target-seed-root'])).trim(), 'combined-root-ready');
+      assert.equal(server.seen.length, beforeAdopt, 'opening without starting performs no provider I/O');
       assert.equal((await stat(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'))).isFile(), true);
     }
     const before = server.seen.length;
@@ -2071,7 +2097,11 @@ try {
     const effectWrites = [];
     const ledgerAtDispatch = [];
     for (const [index, [step, args, expected]] of phases.entries()) {
-      assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
+      if (step === 'answer' || (step === 'target-answer' && args[0] === '1')) {
+        await runChild('effect-run.mjs', environment, [step, ...args], committedEffectApprovalExit);
+      } else {
+        assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
+      }
       const calls = server.seen.slice(before);
       targetReads.push(calls.filter(item => item.method === 'GET' &&
         /\/sobjects\/[^/]+\/[^/]+$/u.test(item.path) && !item.path.endsWith('/describe')).length);
@@ -2102,14 +2132,13 @@ try {
       expected: 'effect-target-read-approval.expected.json'}));
     if (mode === 'combined' && transport === 'local') {
       for (const refusal of ['expired', 'tampered'] as const) {
-        const isolated: ProfileEnvironment = {...environment, PACKED_CHECKPOINT_TTL_MS: '30000',
+        let isolated: ProfileEnvironment = {...environment, PACKED_CHECKPOINT_TTL_MS: '30000',
           ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-' + refusal};
-        const seed = {...isolated};
-        delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
         const start = server.seen.length;
-        assert.equal((await runChild('effect-run.mjs', seed, ['target-seed-root'])).trim(), 'combined-root-ready');
+        isolated = await adoptTargetRead(isolated);
         assert.equal((await runChild('effect-run.mjs', isolated, ['submit'])).trim(), 'held');
-        assert.equal((await runChild('effect-run.mjs', isolated, ['target-answer', '0'])).trim(), 'approved');
+        await runChild('effect-run.mjs', {...isolated, PACKED_TARGET_READ_COMMIT_CUT: '1'},
+          ['target-answer', '0'], committedEffectApprovalExit);
         const databasePath = join(isolated.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3');
         function countRunRevisions() {
           const reader = new DatabaseSync(databasePath, {readOnly: true});
