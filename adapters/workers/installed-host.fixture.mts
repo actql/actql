@@ -62,11 +62,23 @@ export async function exercise(originals: WorkerdHostInstallation['originals']) 
   const open = install();
   const owner = await open(options);
   const original = await session(owner, async client => {
+    const aborted = await refusal(() => client.startSource('SELECT 5 AS n',
+      {format: 'sql', requestId: 'before-start', signal: AbortSignal.abort()}));
+    const controller = new AbortController();
+    const pending = client.startSource('SELECT 6 AS n',
+      {format: 'sql', requestId: 'immediate-stop', signal: controller.signal});
+    controller.abort();
+    const stopped = await refusal(() => pending);
+    const startsBeforeSubmission = starts;
     const run = await client.startSource('SELECT 7 AS n', {format: 'sql', requestId: 'workerd-original'});
     const issued = getSubmissionOutcome(run);
     if (issued?.kind !== 'ready') throw new Error('Missing original admission');
-    return {result: await read(run), submissionRef: issued.submissionRef, admission: issued.admission,
-      durability: client.profile.durability};
+    const result = await read(run);
+    // The original connection is still leased. Session cleanup retries the
+    // same owner after the client returns it, without repeating consumption.
+    const closeWhileLeased = await refusal(() => owner.close());
+    return {result, submissionRef: issued.submissionRef, admission: issued.admission,
+      durability: client.profile.durability, aborted, stopped, startsBeforeSubmission, closeWhileLeased};
   });
   const closed = await refusal(() => owner.connect());
   const reopened = await session(await open(options), async client => {

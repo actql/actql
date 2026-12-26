@@ -198,6 +198,10 @@ test('the installed SDK on workerd reopens one volatile Run and refuses another 
     }
     const {original, reopened, starts, closed, foreign} = await attempt(originals, '/exercise') as
       Awaited<ReturnType<typeof import('./installed-host.fixture.mjs').exercise>>;
+    assert.equal(original.aborted, 'SubmissionNotSent');
+    assert.equal(original.stopped, 'SubmissionNotSent');
+    assert.equal(original.startsBeforeSubmission, 0);
+    assert.equal(original.closeWhileLeased, 'ClientCleanupPending');
     assert.equal(original.durability, 'volatile');
     assert.equal(original.result.status, 'succeeded');
     assert.deepEqual(original.result.rows, [{n: 7}]);
