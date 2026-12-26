@@ -4,15 +4,14 @@ import {mkdirSync} from 'node:fs';
 import {mkdtemp, rm, rmdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl} from '../../adapters/site-node/fixtures/remote-site-control.fixture.mjs';
 import * as coordinator from '../../packages/coordinator-core/index.mjs';
 import {durableOutputRecordFixture} from './remote-output-record-fixture.mjs';
 import {residentCoordinator} from './resident-coordinator.mjs';
 
 const scratch = process.env.ACTQL_TEST_SCRATCH_ROOT ?? join(import.meta.dirname, '../../_build');
 const binding = {siteKey: 'site-a', siteGeneration: 1};
-const fixture = () => durableOutputRecordFixture(coordinator, runtimeCore(moon));
+const fixture = () => durableOutputRecordFixture(coordinator, remoteSiteFixtureControl);
 
 test('common receiver can save the same CID after an interrupted rename', async t => {
   const directory = await mkdtemp(join(scratch, 'coordinator-write-'));

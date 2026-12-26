@@ -6,10 +6,13 @@ import type {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
 // Site executes the dispatch in memory and reports its retained output with
 // evidence; the Coordinator observes that reply, issues the output plan poll,
 // admits the Site's plan and keeps the durable Output record. `coordinator`
-// is `@actql/coordinator-core` (repository or packed) and `runtime` is
-// `runtimeCore(bridge)`. Test-only: it names a concrete Connector, so it lives
+// is `@actql/coordinator-core` (repository or packed). The fixture borrows
+// only the Site and Transfer controls. Test-only: it names a concrete Connector, so it lives
 // with the test fixtures, not in the common adapters.
-export function durableOutputRecordFixture(coordinator: typeof Coordinator, runtime: ReturnType<typeof runtimeCore>,
+type OutputRecordRuntime = Pick<ReturnType<typeof runtimeCore>,
+  'remoteSiteControl' | 'remoteTransferControl' | 'siteControl'>;
+
+export function durableOutputRecordFixture(coordinator: typeof Coordinator, runtime: OutputRecordRuntime,
   {dispatchId = 'dispatch-output'} = {}) {
   const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
   const physicalCid = (value: BinaryLike) =>
