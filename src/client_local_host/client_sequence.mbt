@@ -801,7 +801,10 @@ fn prepare_client_local_sequences_owned(
           Some(rows) => rows.to_int64()
           None => return Err(Unsupported)
         }
-      None => whole_input_rows.map(rows => rows.to_int64()).unwrap_or(owner_fragment_rows)
+      None =>
+        whole_input_rows
+        .map(rows => rows.to_int64())
+        .unwrap_or(owner_fragment_rows)
     }
     // Whole serialization-prefix preparation retains the original acquisition
     // expression contexts even when the selected barrier has a later task

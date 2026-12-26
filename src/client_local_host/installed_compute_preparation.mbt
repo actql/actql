@@ -128,7 +128,12 @@ fn prepare_installed_compute_preparation(
         graph_offset=first,
         runtime_admission=meter_whole_inputs,
         metered_rows=if meter_whole_inputs {
-          Some(Int32::max(max_rows, installed_whole_source_input_rows(whole_capacities)))
+          Some(
+            Int32::max(
+              max_rows,
+              installed_whole_source_input_rows(whole_capacities),
+            ),
+          )
         } else {
           None
         },
