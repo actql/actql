@@ -75,6 +75,40 @@ test "declared codec layouts keep overlapping text and wire storage and refuse i
 }
 
 ///|
+test "a later codec can reuse the prior workspace without retaining its original" {
+  let original = codec_capacity(Layout([], [OwnedWire(100L, copies=1L)]), transform=[
+    Layout([], [OwnedWire(11L, copies=1L)]),
+  ]).unwrap()
+  let marked = codec_capacity(
+    Layout([], [OwnedWire(5L, copies=1L)]),
+    workspace_of=original,
+  ).unwrap()
+  assert_eq(@execution.execution_capacity_retained_bytes(marked), 5L)
+  assert_eq(@execution.execution_capacity_execution_bytes(marked), 16L)
+}
+
+///|
+test "one document counts each emitted node once and retains each raw tree copy" {
+  let quote = parts => {
+    codec_capacity(Layout([], []), write=[DataJson(128, 3, parts~, backing=[])])
+  }
+  let single = quote([(3, 1)]).unwrap()
+  let split = quote([(1, 1), (2, 1)]).unwrap()
+  let copies = quote([(1, 1), (2, 2)]).unwrap()
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(single),
+    @execution.execution_capacity_execution_bytes(split),
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(copies) >
+    @execution.execution_capacity_execution_bytes(split),
+  )
+  assert_true(quote([(0, 1)]) is None)
+  assert_true(quote([(1, 0)]) is None)
+  assert_true(quote([(2147483647, 1), (1, 1)]) is None)
+}
+
+///|
 test "the original maximum and the observed prefix bound the same record reply" {
   let output : @source.ParseLimits = {
     max_input_bytes: 128,
@@ -99,18 +133,6 @@ test "the original maximum and the observed prefix bound the same record reply" 
     assert_true(record_reply_storage(kind, 3, -1, 8, output) is None)
     assert_true(record_reply_storage(kind, -1, 4, 8, output) is None)
   }
-  assert_true(
-    conditional_target_capacity(
-      2147483647,
-      2147483647,
-      1,
-      2,
-      1,
-      1,
-      envelope_nodes=36,
-    )
-    is None,
-  )
 }
 
 ///|

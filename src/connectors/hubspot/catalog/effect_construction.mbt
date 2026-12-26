@@ -8,7 +8,10 @@
 pub fn effect_catalog_recheck_construction_capacity(
   max_properties : Int32,
 ) -> @execution.ExecutionCapacity? {
-  @installed_effect.borrowed_index_capacity(max_properties)
+  guard max_properties > 0 else { return None }
+  @installed_effect.codec_capacity(Layout([], []), transform=[
+    Layout([Maps(1L, maps=1L, entries=max_properties.to_int64())], []),
+  ])
 }
 
 ///|
@@ -137,7 +140,13 @@ pub fn effect_finalization_construction_capacity(
     is Some(original) else {
     return None
   }
-  @installed_effect.marked_batch_capacity(original, request.max_body_bytes)
+  @installed_effect.codec_capacity(
+    Layout([Records(1L, headers=8L, references=48L, words=8L)], [
+      OwnedText(request.max_body_bytes.to_int64(), copies=1L),
+      OwnedText(71L, copies=1L),
+    ]),
+    workspace_of=original,
+  )
 }
 
 ///|

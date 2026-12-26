@@ -32,20 +32,28 @@ fn CodecLayout::units(
 
 ///|
 /// The original input, temporary projections and sinks coexist with the
-/// returned value. A failed prefix cannot release a partially written reply.
+/// returned value. A failed prefix cannot release a partially written result.
+/// When reusing the workspace bound of a previous stage, its returned data
+/// is already held by the caller. Only the private workspace is charged.
 pub fn codec_capacity(
   retained : CodecLayout,
   receive~ : Array[CodecRead] = [],
   transform~ : Array[CodecLayout] = [],
   write~ : Array[CodecWrite] = [],
+  workspace_of? : @execution.ExecutionCapacity,
 ) -> @execution.ExecutionCapacity? {
-  guard retained.units() is Some(held) else { return None }
-  let work = Array(capacity=transform.length())
-  for layout in transform {
-    guard layout.units() is Some(units) else { return None }
-    work.push(units)
+  guard retained.units() is Some(retained) &&
+    codec_workspace(receive~, layouts=transform, write~) is Some(workspace) &&
+    @execution.preparation_storage_capacity({ retained, workspace, })
+    is Some(result) else {
+    return None
   }
-  codec_storage(held, receive~, transform=work, write~).bind(
-    @execution.preparation_storage_capacity,
-  )
+  match workspace_of {
+    None => Some(result)
+    Some(previous) =>
+      @execution.add_execution_capacity(
+        result,
+        @execution.project_preparation_capacity(previous, WorkspaceOnly),
+      )
+  }
 }

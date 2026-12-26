@@ -47,6 +47,13 @@ test "GCS DELETE borrows the selector and keeps restoration at the target peak" 
   let quote = phase => {
     object_delete_construction_capacity(phase, 64, 12, 5, 16, 17, 128).unwrap()
   }
+  // A document and its 36-node envelope must fit the same writer.
+  assert_true(
+    object_delete_construction_capacity(
+      "target", 2147483647, 2147483647, 1, 2, 1, 1,
+    )
+    is None,
+  )
   let request = quote("request")
   assert_eq(@execution.execution_capacity_retained_bytes(request), 398L)
   assert_eq(@execution.execution_capacity_execution_bytes(request), 1804L)

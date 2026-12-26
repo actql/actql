@@ -20,17 +20,11 @@ pub fn add_execution_capacity(@execution_relation.ExecutionCapacity, @execution_
 
 pub fn batch_record_request_capacity(@source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, @source_value.ParseLimits, value_nodes~ : Int32, name_bytes~ : Int32, value_text_bytes~ : Int32, fields~ : Int32, field_units~ : Int32, binding_units~ : Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn borrowed_index_capacity(Int32) -> @execution_relation.ExecutionCapacity?
-
 pub fn catalog_with_references(Int64, Int64, Int64, Int32, Int64) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn codec_capacity(CodecLayout, receive? : Array[CodecRead], transform? : Array[CodecLayout], write? : Array[CodecWrite]) -> @execution_relation.ExecutionCapacity?
+pub fn codec_capacity(CodecLayout, receive? : Array[CodecRead], transform? : Array[CodecLayout], write? : Array[CodecWrite], workspace_of? : @execution_relation.ExecutionCapacity) -> @execution_relation.ExecutionCapacity?
 
 pub fn compose_preparation_representation(Array[@execution_relation.PreparationRepresentationUnits]) -> @execution_relation.PreparationRepresentationUnits?
-
-pub fn conditional_path_capacity(Int32) -> @execution_relation.ExecutionCapacity?
-
-pub fn conditional_target_capacity(Int32, Int32, Int32, Int32, Int32, Int32, envelope_nodes~ : Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn[Field, Issue] decode_literal_scalar_record(Bytes, @source_value.ParseLimits, Array[Field], (Field) -> String, Issue, (String) -> Issue) -> Result[Array[@json.Json], Issue]
 
@@ -57,8 +51,6 @@ pub fn installed_opaque_collection_effect_footprint(String, String, String, Stri
 pub fn installed_opaque_row_effect_footprint(String, String, String, String, String) -> @json.Json?
 
 pub fn installed_row_effect_capability_value(String, String, String, String, String, String, String, String, Array[@json.Json]) -> @json.Json
-
-pub fn marked_batch_capacity(@execution_relation.ExecutionCapacity, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn named_observation_bound(Int32, Int32, Int32) -> Int32?
 
@@ -163,6 +155,7 @@ pub(all) enum CodecWrite {
   Text(Int32, Int32, Int32)
   TextCopies(Int32, Int32, Int32, copies~ : Int32, held~ : Int32)
   Digest(Int32, Int32)
+  DataJson(Int32, Int32, parts~ : Array[(Int32, Int32)], backing~ : Array[@execution_relation.PreparationBacking])
 }
 
 pub(all) enum InstalledBindingShape {

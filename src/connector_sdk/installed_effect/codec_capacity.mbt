@@ -14,6 +14,14 @@ pub(all) enum CodecWrite {
   Text(Int32, Int32, Int32)
   TextCopies(Int32, Int32, Int32, copies~ : Int32, held~ : Int32)
   Digest(Int32, Int32)
+  // Each part contributes its nodes once to the emitted tree. Raw copies
+  // survive together through canonicalization and emission.
+  DataJson(
+    Int32,
+    Int32,
+    parts~ : Array[(Int32, Int32)],
+    backing~ : Array[@execution.PreparationBacking],
+  )
 }
 
 ///|
@@ -22,7 +30,8 @@ pub(all) enum CodecWrite {
 // TextCopies deducts only completed outputs already held by the caller.
 fn codec_workspace(
   receive~ : Array[CodecRead] = [],
-  transform~ : Array[@execution.PreparationRepresentationUnits] = [],
+  transform? : Array[@execution.PreparationRepresentationUnits],
+  layouts? : Array[CodecLayout],
   write~ : Array[CodecWrite] = [],
 ) -> @execution.PreparationRepresentationUnits? {
   let stages = []
@@ -61,8 +70,14 @@ fn codec_workspace(
     guard units is Some(units) else { return None }
     stages.push(units)
   }
-  for part in transform {
-    stages.push(part)
+  if transform is Some(parts) {
+    stages.append(parts)
+  }
+  if layouts is Some(layouts) {
+    for layout in layouts {
+      guard layout.units() is Some(units) else { return None }
+      stages.push(units)
+    }
   }
   for sink in write {
     let units = match sink {
@@ -76,6 +91,20 @@ fn codec_workspace(
           copies~,
           retained_outputs=held,
         )
+      DataJson(bytes, depth, parts~, backing~) => {
+        let mut total = 0
+        let forest = []
+        for (nodes, copies) in parts {
+          guard nodes > 0 && copies > 0 && nodes <= 2147483647 - total else {
+            return None
+          }
+          total += nodes
+          forest.push((nodes.to_int64(), copies.to_int64()))
+        }
+        @execution.preparation_data_json_emission_units(
+          forest, bytes, total, backing, depth,
+        )
+      }
       Digest(keys, depth) =>
         @execution.preparation_hash_writer_units(keys, depth)
     }
@@ -136,27 +165,6 @@ fn codec_peak(
     return None
   }
   @execution.preparation_retained_capacity([peak])
-}
-
-///|
-/// A borrowed catalog needs one independent lookup table for comparison.
-/// The caller owns the original names and values through the check.
-pub fn borrowed_index_capacity(
-  entries : Int32,
-) -> @execution.ExecutionCapacity? {
-  if entries < 1 {
-    return None
-  }
-  guard @execution.preparation_layout_units(
-      [Maps(1L, maps=1L, entries=entries.to_int64())],
-      [],
-    )
-    is Some(index) else {
-    return None
-  }
-  codec_storage(@execution.empty_preparation_units(), transform=[index]).bind(
-    @execution.preparation_storage_capacity,
-  )
 }
 
 ///|

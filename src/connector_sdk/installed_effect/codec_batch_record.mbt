@@ -118,32 +118,6 @@ pub fn batch_record_request_capacity(
 }
 
 ///|
-/// Finalization retains the marked body and its digest over the same private
-/// workspace as the complete request. The caller retains the prior request.
-pub fn marked_batch_capacity(
-  original : @execution.ExecutionCapacity,
-  bytes : Int32,
-) -> @execution.ExecutionCapacity? {
-  if bytes < 1 {
-    return None
-  }
-  guard @execution.preparation_layout_units(
-      [Records(1L, headers=8L, references=48L, words=8L)],
-      [OwnedText(bytes.to_int64(), copies=1L), OwnedText(71L, copies=1L)],
-    )
-    is Some(marked) &&
-    @execution.preparation_retained_capacity([marked]) is Some(retained) &&
-    @execution.add_execution_capacity(
-      retained,
-      @execution.project_preparation_capacity(original, WorkspaceOnly),
-    )
-    is Some(result) else {
-    return None
-  }
-  Some(result)
-}
-
-///|
 /// A selected row projected into a typed before value and binding guard.
 pub fn indexed_target_capacity(
   input : @source.ParseLimits,
