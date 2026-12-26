@@ -319,10 +319,10 @@ assert.equal(fixtureInputs.length, count);
 assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index % 3]]));
-const coldBatchInputs = ['alpha', 'bravo', 'charlie'];
-if (['cold-batch-answers', 'cold-batch-reopen', 'cold-batch-wait'].includes(phase)) {
+const batchInputs = ['alpha', 'bravo', 'charlie'];
+if (['batch-model-answers', 'cold-batch-answers', 'cold-batch-reopen', 'cold-batch-wait'].includes(phase)) {
   // The fixture detects resends by input text. Each Run needs its own input.
-  for (const text of coldBatchInputs) fixtureRisk.set(text, 'high');
+  for (const text of batchInputs) fixtureRisk.set(text, 'high');
 }
 if (options.secondModelScope) fixtureRisk.set('delta', 'low');
 const modelStage = (id: string, inputs: readonly string[]) => ({id,
@@ -778,9 +778,10 @@ const execute = async () => { try {
   }
   if (phase === 'batch-model-answers') {
     const runs: Run[] = [];
-    for (const id of ['a', 'b', 'c']) {
+    for (const [index, id] of ['a', 'b', 'c'].entries()) {
       const submissionRef = client!.newSubmission({nonce: `batch-${id}`});
-      const selected = await client!.start(program, {submissionRef});
+      const selected = await client!.start({...program, stages: [modelStage(unitId, [batchInputs[index]])]},
+        {submissionRef});
       await until(async () => (await selected.status()).status === 'waiting_checkpoint' || undefined);
       runs.push(selected);
     }
@@ -947,7 +948,7 @@ const execute = async () => { try {
   }
   if (phase === 'cold-batch-answers' || phase === 'cold-batch-wait') {
     const runs: Run[] = [];
-    const inputs = phase === 'cold-batch-wait' ? coldBatchInputs.slice(0, 2) : coldBatchInputs;
+    const inputs = phase === 'cold-batch-wait' ? batchInputs.slice(0, 2) : batchInputs;
     for (const [index, text] of inputs.entries()) {
       const submissionRef = client!.newSubmission({nonce: `cold-batch-${index}`});
       const run = await client!.start({...program, stages: [modelStage(unitId, [text])]}, {submissionRef});
