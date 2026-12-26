@@ -9,7 +9,6 @@ import {connectInProcess} from '@actql/sdk/host-port';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening} from
   './adapters/host-node/installed-host-cleanup.mjs';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
-import {publishConnectorDeclaration, type ConnectorDeclarationPublicationAbi} from './connector-declaration-publication.mjs';
 import type {InstalledProjectDirectoryAbi} from '../../adapters/host-node/installed-project-directory.mjs';
 import type {HostDecider, RestConnectorOptions} from './index.js';
 import {clientErrorHttpStatus, type WireResolveItem} from '@actql/client-wire';
@@ -37,7 +36,7 @@ type OperationIssue = Readonly<{_0: string; _1: unknown}>;
 type RestPageDecoder = (rowsJson: string) => string | undefined;
 type InstalledRestPageDecoder = (rowsJson: string, received: (rowsJson: string) => void) => void;
 type HostPort = import('../../adapters/host-node/installed-site-initialization.mjs').InstalledSiteAbi &
-  InstalledProjectDirectoryAbi & ConnectorDeclarationPublicationAbi & {
+  InstalledProjectDirectoryAbi & {
   clientAdmitInstalledLocalOptions(options: unknown): MoonResult<unknown, Readonly<{_0: string; _1: string}>>;
   clientOpenInstalledLocalSdk(root: string, artifact: string, state: string, operatorHome: string,
     profile: unknown, filesystem: unknown, crypto: unknown, openJournal: unknown, now: () => number, projectDirectory: string): InstalledRuntimeOpening<unknown>;
@@ -50,7 +49,6 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientConfigureInstalledProjectRest(host: unknown, projectDirectory: string,
     select: (connection: string, receive: (decoder: InstalledRestPageDecoder) => void) => void):
     Promise<MoonResult<boolean, string>>;
-  clientPublishInstalledProjectSource(host: unknown): MoonResult<string, string>;
   clientCloseInstalledLocalRuntime(host: unknown): Promise<MoonResult<unknown>>;
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown, OperationIssue>;
   clientSealInstalledLocalSdk(lease: unknown): void;
@@ -428,18 +426,6 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean, 
     }
   }
   return Object.freeze({connect,
-    publishProjectSource(current: () => void) {
-      const unexpectedTarget = () => {throw new ClientError('UnexpectedProjectPublicationTarget');};
-      return publishConnectorDeclaration(host, [], {
-        authorize: unexpectedTarget,
-        send: unexpectedTarget,
-        observe: unexpectedTarget,
-        current,
-        save: () => JSON.parse(requireHostOperationReply(host.clientPublishInstalledProjectSource(original))) as unknown,
-        async close() {await closeHost();},
-        retain: cause => retainInstalledHostInitializationFailure(cause, {initialControl: {close: closeHost}}),
-      });
-    },
     async close() {await closeHost();}});
 }
 

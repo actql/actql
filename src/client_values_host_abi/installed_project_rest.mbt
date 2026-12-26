@@ -58,26 +58,3 @@ pub fn client_configure_installed_project_rest(
     }
   })
 }
-
-///|
-#export_name("clientPublishInstalledProjectSource")
-pub fn client_publish_installed_project_source(
-  original : InstalledLocalRuntime,
-) -> Result[String, String] {
-  guard original.journal is Some(journal) &&
-    original.project_http is Some(project) else {
-    return Err("InstalledSourcePublicationUnsupported")
-  }
-  journal
-  .with_original_read(_ => project.publication_in_original_read(journal))
-  .map_err(_ => "InstalledSourcePublicationUnavailable")
-  .bind(result => {
-    result.map_err(issue => {
-      match issue {
-        CustodyLost => "LocalAccountJournalOriginalChanged"
-        ConfigurationLimit => "ConfigurationLimit"
-        _ => "InstalledSourcePublicationUnavailable"
-      }
-    })
-  })
-}

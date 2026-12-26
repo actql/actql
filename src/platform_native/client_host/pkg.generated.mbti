@@ -3734,7 +3734,6 @@ pub struct NativeLocalProjectHttpSources {
   // private fields
 }
 pub fn NativeLocalProjectHttpSources::prepare_request_check_in_original_read(Self, NativeLocalJournalCapture, @program_check.CheckEnvironment, NativeLocalRunPolicyBinding, NativeLocalConfiguredHttpsCheckSubject?) -> Result[@run_publication_host.ClientProjectReadCheck, NativeLocalAdoptionIssue]
-pub fn NativeLocalProjectHttpSources::publication_in_original_read(Self, NativeLocalJournalCapture) -> Result[String, NativeLocalAdoptionIssue]
 
 pub(all) enum NativeLocalProjectSelectionIssue {
   ProjectConfiguration

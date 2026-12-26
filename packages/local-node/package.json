@@ -26,5 +26,5 @@
     },
     "./runtime": "./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js"
   },
-  "files": ["index.mjs", "shared-local-host.mjs", "connector-declaration-publication.mjs", "project-source-publication.mjs", "index.d.ts", "http-host.mjs", "http-host.d.ts", "host-policy.d.ts", "observation.mjs", "observation.d.ts", "initial-control-public-dispatch.cjs", "explanation-narrative.mjs", "explanation-narrative.d.ts", "_build/js/release/build", "_build/native", "_build/local-runtime", "adapters", "spec", "src/connectors", "README.md", "MOONBIT-CORE-LICENSE", "MOONBIT-CORE-NOTICE"]
+  "files": ["index.mjs", "shared-local-host.mjs", "index.d.ts", "http-host.mjs", "http-host.d.ts", "host-policy.d.ts", "observation.mjs", "observation.d.ts", "initial-control-public-dispatch.cjs", "explanation-narrative.mjs", "explanation-narrative.d.ts", "_build/js/release/build", "_build/native", "_build/local-runtime", "adapters", "spec", "src/connectors", "README.md", "MOONBIT-CORE-LICENSE", "MOONBIT-CORE-NOTICE"]
 }

@@ -207,9 +207,6 @@ pub fn client_prepare_configured_https_request_body(ConfiguredHttpsRequestBody, 
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
-pub fn client_publish_connector_declaration(FixedArray[String], (String) -> @js_async.Promise[ConnectorPublicationValue], (String, ConnectorPublicationValue) -> @js_async.Promise[ConnectorPublicationValue], (String, ConnectorPublicationValue) -> @js_async.Promise[ConnectorPublicationValue], () -> @js_async.Promise[ConnectorPublicationValue], (FixedArray[ConnectorPublicationValue]) -> @js_async.Promise[ConnectorPublicationValue], () -> @js_async.Promise[ConnectorPublicationValue], (ConnectorPublicationValue) -> @js_async.Promise[ConnectorPublicationValue]) -> @js_async.Promise[ConnectorPublicationValue]
-
-pub fn client_publish_installed_project_source(InstalledLocalRuntime) -> Result[String, String]
 
 pub fn client_reserve_configured_https_request_body(ConfiguredHttpsRequestBody, Int32, Int32, Int32, Int32) -> Result[Unit, InstalledLocalRuntimeIssue]
 
