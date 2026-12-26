@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {describeAuthorizedResult, installResultAccessAuthority, installResultDescription,
   installResultAccessService} from './result-access.mjs';
-import * as packaged from '../../packages/run-host-core/result-access.mjs';
-import {openResultDeliveryControl} from '../../packages/run-host-core/index.mjs';
+import {loadResultDeliveryRuntime} from './result-delivery-store.mjs';
 
 type Authority = Parameters<typeof installResultAccessAuthority>[0];
 type Service = Parameters<typeof installResultAccessService>[0];
@@ -14,10 +13,7 @@ type Fixture = {authorize?: Authority['authorizeResultDescription']; admit?: Aut
   retained?: (at: string) => boolean; committed?: () => boolean;
   grantValid?: (grant: unknown, at: string) => boolean;
   sampleClock?: Clock | null; observeClock?: Observation; now?: () => string;
-  selectedPublication?: true | null | (() => unknown);
-  api?: {installResultAccessAuthority: typeof installResultAccessAuthority;
-    installResultAccessService: typeof installResultAccessService;
-    describeAuthorizedResult?: typeof describeAuthorizedResult}};
+  selectedPublication?: true | null | (() => unknown)};
 type Facts = Parameters<NonNullable<Authority['authorizeResultDescription']>>[0];
 type Request = Parameters<typeof describeAuthorizedResult>[1];
 type MockStore = {
@@ -49,8 +45,7 @@ function fixture({authorize = async () => true, admit,
   retained = () => true, committed = () => true,
   grantValid = () => true, sampleClock, observeClock,
   now = () => '2026-09-30T00:00:00.000Z',
-  selectedPublication,
-  api = {installResultAccessAuthority, installResultAccessService}}: Fixture = {}) {
+  selectedPublication}: Fixture = {}) {
   const calls: unknown[][] = [];
   const index = {public_index_entry_cid: cid('2'), result_manifest_cid: cid('3')};
   const write = () => assert.fail('Description must not write delivery state');
@@ -102,12 +97,12 @@ function fixture({authorize = async () => true, admit,
   const admission = {authorizationContextCid: cid('6'), dataCeilingCid: cid('7'),
     egressAdmissionCid: cid('8'), expiresAt: '2026-10-01T00:00:00.000Z',
     maxBytes: 1048576, maxUses: 1};
-  const authority = api.installResultAccessAuthority({
+  const authority = installResultAccessAuthority({
     authorizeResultReadRequest() {}, admitResultRead() {}, authorizeResultRead() {},
     authorizeResultDescription: authorize,
     admitResultDescription: admit ?? (async () => admission),
   } as unknown as Authority);
-  return {calls, store, control: control as typeof control & Description['control'], authority, now, service: api.installResultAccessService({store, control, authority,
+  return {calls, store, control: control as typeof control & Description['control'], authority, now, service: installResultAccessService({store, control, authority,
     now, createDigest() {},
     limits: {maxWireBytes: 1048576, maxNodes: 10000, maxDepth: 64},
     frameLimits: {maxRowBytes: 1024, maxDepth: 64, maxFrameBytes: 4096}} as unknown as Service)};
@@ -285,92 +280,89 @@ test('an aborted metadata request opens neither payload nor Run cancellation', a
 });
 
 const instant = (value: number) => `2026-09-30T00:00:00.${String(value).padStart(3, '0')}Z`;
-for (const [name, api] of [['source', {describeAuthorizedResult,
-  installResultAccessAuthority, installResultAccessService}], ['packaged', packaged]] as const) {
-  test(`${name}: metadata sampling tolerates advancing concurrent observations`, async () => {
-    const clock = openResultDeliveryControl();
-    let wall = instant(0), bound = instant(0), admittedAt: string | undefined;
-    const input = fixture({api, now: () => wall,
-      admit(facts) { admittedAt = facts.observedAt; return {
-        authorizationContextCid: cid('6'), dataCeilingCid: cid('7'),
-        egressAdmissionCid: cid('8'), expiresAt: instant(100),
-        maxBytes: 1048576, maxUses: 1,
-      }; },
-      observeClock(_cid, at) {
-        wall = instant(1); bound = instant(1);
-        if (!clock.trustedClockNotBefore(bound, at)) throw new Error('ClockRegressed');
-      },
+test('metadata sampling tolerates advancing concurrent observations', async () => {
+  const acceptClock = (await loadResultDeliveryRuntime()).clientBindResultAccessClock();
+  let wall = instant(0), bound = instant(0), admittedAt: string | undefined;
+  const input = fixture({now: () => wall,
+    admit(facts) { admittedAt = facts.observedAt; return {
+      authorizationContextCid: cid('6'), dataCeilingCid: cid('7'),
+      egressAdmissionCid: cid('8'), expiresAt: instant(100),
+      maxBytes: 1048576, maxUses: 1,
+    }; },
+    observeClock(_cid, at) {
+      wall = instant(1); bound = instant(1);
+      if (!acceptClock(at, bound)) throw new Error('ClockRegressed');
+    },
+    sampleClock(_cid, now) {
+      // Another observer has already advanced while this request waited
+      // for its physical read. Sampling after that read is still valid.
+      wall = instant(1); bound = instant(1);
+      const at = now();
+      assert.equal(acceptClock(at, bound), true);
+      return at;
+    }});
+  assert.deepEqual(await describeAuthorizedResult(input.service, request()),
+    {ref: key, ...projected});
+  assert.equal(admittedAt, instant(1));
+  assert.equal(input.calls.filter(([kind]) => kind === 'consume').length, 1);
+  assert.equal(input.calls.some(([kind]) => kind === 'clock'), false);
+});
+
+test('metadata checks use the accepted time and post-I/O deadline', async () => {
+  for (const phase of ['sample', 'persistence']) {
+    let wall = instant(0);
+    const input = fixture({now: () => wall,
+      retained: at => at < instant(1),
       sampleClock(_cid, now) {
-        // Another observer has already advanced while this request waited
-        // for its physical read. Sampling after that read is still valid.
-        wall = instant(1); bound = instant(1);
+        if (phase === 'sample') wall = instant(1);
         const at = now();
-        assert.equal(clock.trustedClockNotBefore(bound, at), true);
+        if (phase === 'persistence') wall = instant(1);
         return at;
       }});
-    assert.deepEqual(await api.describeAuthorizedResult(input.service, request()),
-      {ref: key, ...projected});
-    assert.equal(admittedAt, instant(1));
-    assert.equal(input.calls.filter(([kind]) => kind === 'consume').length, 1);
-    assert.equal(input.calls.some(([kind]) => kind === 'clock'), false);
-  });
-
-  test(`${name}: metadata checks use the accepted time and post-I/O deadline`, async () => {
-    for (const phase of ['sample', 'persistence']) {
-      let wall = instant(0);
-      const input = fixture({api, now: () => wall,
-        retained: at => at < instant(1),
-        sampleClock(_cid, now) {
-          if (phase === 'sample') wall = instant(1);
-          const at = now();
-          if (phase === 'persistence') wall = instant(1);
-          return at;
-        }});
-      await assert.rejects(api.describeAuthorizedResult(input.service, request()),
-        {code: 'ResultDescriptionUnavailable'});
-      assert.equal(input.calls.some(([kind]) => kind === 'consume'), false);
-    }
-  });
-
-  test(`${name}: grant expiry during metadata consumption denies response without resampling`, async () => {
-    for (const boundary of ['read', 'response']) {
-      let wall = instant(0), samples = 0;
-      const input = fixture({api, now: () => wall,
-        grantValid: (_grant, at) => at <= instant(0),
-        authorize(facts) {
-          if (facts.stage === boundary) wall = instant(1);
-          return true;
-        },
-        sampleClock(_cid, now) {
-          samples++;
-          return now();
-        }});
-      await assert.rejects(api.describeAuthorizedResult(input.service, request()),
-        {code: 'ResultAccessDenied'});
-      assert.equal(input.calls.filter(([kind]) => kind === 'consume').length,
-        boundary === 'read' ? 0 : 1);
-      assert.equal(samples, 1);
-    }
-  });
-
-  test(`${name}: metadata grant equality remains valid but deletion equality does not`, async () => {
-    const common = {api, now: () => instant(1), sampleClock: (_cid: string, now: () => string) => now(),
-      grantValid: (_grant: unknown, at: string) => at <= instant(1)};
-    const valid = fixture({...common, retained: at => at < instant(2)});
-    assert.deepEqual(await api.describeAuthorizedResult(valid.service, request()),
-      {ref: key, ...projected});
-    const deleted = fixture({...common, retained: at => at < instant(1)});
-    await assert.rejects(api.describeAuthorizedResult(deleted.service, request()),
+    await assert.rejects(describeAuthorizedResult(input.service, request()),
       {code: 'ResultDescriptionUnavailable'});
-  });
+    assert.equal(input.calls.some(([kind]) => kind === 'consume'), false);
+  }
+});
 
-  test(`${name}: metadata refuses malformed observations and post-persistence rollback`, async () => {
-    for (const returned of ['malformed', instant(2)]) {
-      const input = fixture({api, now: () => instant(1),
-        sampleClock: () => returned});
-      await assert.rejects(api.describeAuthorizedResult(input.service, request()),
-        {code: 'InvalidResultAccessClock'});
-      assert.equal(input.calls.some(([kind]) => kind === 'consume'), false);
-    }
-  });
-}
+test('grant expiry during metadata consumption denies response without resampling', async () => {
+  for (const boundary of ['read', 'response']) {
+    let wall = instant(0), samples = 0;
+    const input = fixture({now: () => wall,
+      grantValid: (_grant, at) => at <= instant(0),
+      authorize(facts) {
+        if (facts.stage === boundary) wall = instant(1);
+        return true;
+      },
+      sampleClock(_cid, now) {
+        samples++;
+        return now();
+      }});
+    await assert.rejects(describeAuthorizedResult(input.service, request()),
+      {code: 'ResultAccessDenied'});
+    assert.equal(input.calls.filter(([kind]) => kind === 'consume').length,
+      boundary === 'read' ? 0 : 1);
+    assert.equal(samples, 1);
+  }
+});
+
+test('metadata grant equality remains valid but deletion equality does not', async () => {
+  const common = {now: () => instant(1), sampleClock: (_cid: string, now: () => string) => now(),
+    grantValid: (_grant: unknown, at: string) => at <= instant(1)};
+  const valid = fixture({...common, retained: at => at < instant(2)});
+  assert.deepEqual(await describeAuthorizedResult(valid.service, request()),
+    {ref: key, ...projected});
+  const deleted = fixture({...common, retained: at => at < instant(1)});
+  await assert.rejects(describeAuthorizedResult(deleted.service, request()),
+    {code: 'ResultDescriptionUnavailable'});
+});
+
+test('metadata refuses malformed observations and post-persistence rollback', async () => {
+  for (const returned of ['malformed', instant(2)]) {
+    const input = fixture({now: () => instant(1),
+      sampleClock: () => returned});
+    await assert.rejects(describeAuthorizedResult(input.service, request()),
+      {code: 'InvalidResultAccessClock'});
+    assert.equal(input.calls.some(([kind]) => kind === 'consume'), false);
+  }
+});

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import type * as resultAccess from '../../adapters/host-common/result-access.mjs';
-import type {DeliveryContractView, IssuedDeliveryAttemptOriginal, ResultDeliveryControl}
-  from '../../packages/run-host-core/index.mjs';
+import type {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
 
 type Api = Pick<typeof resultAccess, 'installResultAccessAuthority' | 'installResultAccessService' |
   'deliverAuthorizedResult'>;
@@ -14,19 +13,20 @@ type LookupRequest = Omit<ReadRequest, 'format'>;
 type ConfirmIndex = Service['store']['confirmCommittedIndex'];
 type ReadRows = NonNullable<Service['store']['withCommittedResultRows']>;
 type ReadDemand = Parameters<ConfirmIndex>[1];
-type Attempt = DeliveryContractView<'delivery_attempt'>;
-type Record = DeliveryContractView<'delivery_record'>;
-type ReadGrant = DeliveryContractView<'result_read_grant'>;
-type Index = DeliveryContractView<'public_index_entry'>;
-type Manifest = DeliveryContractView<'result_manifest'>;
+type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
+type Control = Service['control'] & Pick<PublicationControl,
+  'admit' | 'deliveryTransition' | 'readIssuedDeliveryAttempt' | 'captureIssuedDeliveryAttempt' |
+  'issueDeliveryAttempt' | 'prepareResultDeliverySuccess'>;
+type Contract = ReturnType<Control['admit']>;
+type OriginalAttempt = Parameters<Control['readIssuedDeliveryAttempt']>[0];
 type Selection = Readonly<{created: boolean; attempt: unknown; original?: unknown}>;
 type DeliveryAuthorization = Parameters<Authority['authorizeResultRead']>[0];
 type AuthorizationFacts = DeliveryAuthorization | ReadRequest | Parameters<NonNullable<Authority['authorizeDeliveryAttemptLookup']>>[0];
 type DeliveryState = {
   now: string;
   allowed: boolean;
-  selected?: Attempt;
-  record?: Record;
+  selected?: Contract;
+  record?: Contract;
   admissions: number;
   grantUses: number;
   readers: number;
@@ -44,8 +44,8 @@ type FixtureOptions = Readonly<{
   authorize?: (facts: AuthorizationFacts, operation: Omit<ReadRequest, 'format'>) => boolean | PromiseLike<boolean>;
   lookup?: (selection: {attempt: unknown; record: unknown; hostReleaseReceipt: unknown},
     request: LookupRequest) => unknown;
-  selection?: (proposed: Attempt, originals: {index: Index; manifest: Manifest; grant: ReadGrant}) => Selection;
-  beforeAppend?: (record: Record) => unknown;
+  selection?: (proposed: Contract, originals: {index: Contract; manifest: Contract; grant: Contract}) => Selection;
+  beforeAppend?: (record: Contract) => unknown;
   resultSchemaWire?: string;
   readRows?: FixtureReadRows;
   maxBytes?: number;
@@ -83,11 +83,11 @@ const instant = (seconds: number) => `2026-10-01T00:00:${String(seconds).padStar
 
 // A bounded physical Store/CAS and sink fixture, not Cloud durability evidence.
 // All contract admission, binding, grants, records, receipts and serialization
-// use the actual portable owner through the public package API.
-function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptions = {}) {
+// use the actual portable owner through the shared Host.
+function fixture(api: Api, control: Control, options: FixtureOptions = {}) {
   const rows = options.rows ?? ['{"value":7}'];
-  const contracts = new Map<string, DeliveryContractView>();
-  const retain = <Kind extends string>(name: Kind, field: string, body: object) => {
+  const contracts = new Map<string, Contract>();
+  const retain = (name: string, field: string, body: object) => {
     const identity = `sha256:${createHash('sha256')
       .update(JSON.stringify(canonical(body))).digest('hex')}`;
     const value = control.admit(name, JSON.stringify({...body, [field]: identity}), limits);
@@ -130,7 +130,7 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
     return value;
   };
   let claiming = false;
-  const append = async (record: Record, attempt: Attempt, receipt?: DeliveryContractView) => {
+  const append = async (record: Contract, attempt: Contract, receipt?: Contract) => {
     assert.equal(JSON.parse(record.wire).delivery_attempt_cid, attempt.identity);
     await options.beforeAppend?.(record);
     if (state.record?.wire === record.wire) return;
@@ -167,7 +167,7 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
       return options.lookup({attempt, record, hostReleaseReceipt}, request);
     }} : {}),
     async observeTrustedClock() {},
-    async beginDeliveryAttempt(original: IssuedDeliveryAttemptOriginal, streaming: Record): Promise<Selection> {
+    async beginDeliveryAttempt(original: OriginalAttempt, streaming: Contract): Promise<Selection> {
       state.admissions++;
       if (claiming) throw Object.assign(new Error('ResultDeliveryAttemptUnresolved'),
         {code: 'ResultDeliveryAttemptUnresolved'});
@@ -199,7 +199,7 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
       assert(state.selected);
       await append(control.admit('delivery_record', wire, limits), state.selected);
     },
-    async appendDeliveryCompletion(attempt: Attempt, receipt: DeliveryContractView, record: Record) {
+    async appendDeliveryCompletion(attempt: Contract, receipt: Contract, record: Contract) {
       assert.equal(attempt, state.selected);
       await append(record, attempt, receipt);
     },
@@ -247,7 +247,7 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
   // The acceptance fixture supplies lightweight in-memory acknowledgments
   // while the public service validates the actual portable delivery control.
   const service = api.installResultAccessService({
-    store: store as unknown as Service['store'], control: control as unknown as Service['control'], authority,
+    store: store as unknown as Service['store'], control, authority,
     now: () => state.now, limits: options.deliveryLimits ?? limits,
     frameLimits: options.frameLimits ?? {maxRowBytes: 4096, maxDepth: 32, maxFrameBytes: 4096},
     ...(options.readWorkspace === undefined ? {} : {readWorkspace: options.readWorkspace}),
@@ -256,7 +256,7 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
       return {update: bytes => digest.update(bytes), finish: () => digest.digest('hex')};
     }),
   });
-  return {state, service, index, manifest, store, deliver: (sink?: Sink, signal?: AbortSignal) => api.deliverAuthorizedResult(service, {
+  return {state, index, manifest, store, deliver: (sink?: Sink, signal?: AbortSignal) => api.deliverAuthorizedResult(service, {
     indexKey: {namespaceId: 'namespace', authorityScopeCid: cid('a'), runDefinitionCid: cid('9')},
     principalId: 'principal', purpose: 'download', resultName: 'answer', format: options.format ?? 'json',
     attemptId: 'same-logical-attempt',
@@ -274,7 +274,7 @@ function fixture(api: Api, control: ResultDeliveryControl, options: FixtureOptio
 export {fixture as createResultDeliveryFixture};
 
 export const deliveryAcceptanceCases: {
-  [name: string]: (api: Api, control: ResultDeliveryControl) => Promise<void>;
+  [name: string]: (api: Api, control: Control) => Promise<void>;
 } = {
   async 'missing delivery ports refuse before claiming or exposing bytes'(api, control) {
     function assertUnopened(state: DeliveryState) {
@@ -745,7 +745,7 @@ export const deliveryAcceptanceCases: {
   },
 };
 
-export async function exerciseResultDeliveryAcceptance(api: Api, controlFactory: () => ResultDeliveryControl) {
+export async function exerciseResultDeliveryAcceptance(api: Api, controlFactory: () => Control) {
   const passed = [];
   for (const [name, run] of Object.entries(deliveryAcceptanceCases)) {
     await run(api, controlFactory());
