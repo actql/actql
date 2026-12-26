@@ -33,6 +33,17 @@ fn local_run_observation_operation(operation : String) -> Bool {
 }
 
 ///|
+fn local_saved_run_read_operation(
+  operation : String,
+  child : @argparse.Matches,
+) -> Bool raise ClientStop {
+  local_run_observation_operation(operation) ||
+  operation == "result" ||
+  operation == "read" ||
+  (operation == "explain" && optional(child, "run") is Some(_))
+}
+
+///|
 fn local_command_status_selected(
   matches : @argparse.Matches,
 ) -> Bool raise ClientStop {

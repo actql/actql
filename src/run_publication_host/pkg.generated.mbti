@@ -1755,6 +1755,8 @@ pub fn client_local_publication_store_observes_binding(ClientLocalPublicationSto
 
 pub fn client_local_retained_journal_initialization_interrupted(@execution_authorization.AdmittedAccountConfiguration, Bytes, ClientLocalInitializationPhysical, Bytes, ClientLocalRetainedJournalMarkers, Bytes) -> Bool
 
+pub fn client_local_retained_product_manifest_descriptions(Bytes) -> Result[Array[ClientLocalOriginalConfigurationFile], ClientLocalOriginalCodecIssue]
+
 pub fn client_local_retained_product_manifest_files(Bytes) -> Result[Array[(String, String)], ClientLocalOriginalCodecIssue]
 
 pub fn client_local_run_definition_until(String) -> String?

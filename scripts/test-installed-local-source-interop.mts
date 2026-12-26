@@ -261,11 +261,17 @@ try {
     if (action === 'read-plan') {
       console.log(JSON.stringify(await execution.plan()));
     } else {
-      assert.equal(action, 'read-cli-and-check-cancellation');
-      const cancelled = await client.cancelRequest(input);
-      assert.equal(cancelled.kind, 'already_terminal');
-      assert.equal(cancelled.requestId, input);
-      assert.deepEqual(cancelled.ref, ref);
+      const sourceUnavailable = action === 'read-without-source-configuration';
+      if (sourceUnavailable) {
+        assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+        assert.equal((await execution.status()).status, 'succeeded');
+      } else {
+        assert.equal(action, 'read-cli-and-check-cancellation');
+        const cancelled = await client.cancelRequest(input);
+        assert.equal(cancelled.kind, 'already_terminal');
+        assert.equal(cancelled.requestId, input);
+        assert.deepEqual(cancelled.ref, ref);
+      }
       const rows = {};
       for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
       const siblingReaders = 'earlier' in rows
@@ -451,8 +457,8 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
   const reference = join(sourceDirectory, 'run.json');
   const submission = join(sourceDirectory, 'submission.json');
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
-  const cliCall = (label: string, args: string[]) => child([cli, '--mode', 'local', '--config-root',
-    sourceDirectory, '--config-file', 'config.json', ...args], root, env, label);
+  const cliCall = (label: string, args: string[], expectedStatus?: number) => child([cli, '--mode', 'local',
+    '--config-root', sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, expectedStatus);
   const sdkCall = (action: string, input = program) => child(['--input-type=module', '-e', sdkOperation, root, action, input,
     reference, submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
   cliCall('adopt', ['adopt', '--json']);
@@ -537,6 +543,41 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
     const read = rows[result.resultName];
     assert.deepEqual(result.unordered ? read.toSorted((a: {id: number}, b: {id: number}) => a.id - b.id) : read,
       result.rows);
+  }
+  if (producer === 'cli' && observedRows === 3 && !fileSource && !preferBroadForSecond) {
+    const cancel = cliCall('cancel-saved-run-id', ['cancel', runId, '--json']);
+    assert.notEqual(cancel.pid, submitPid);
+    const cancellation = JSON.parse(cancel.stdout);
+    assert.equal(cancellation.action, 'already_terminal');
+    assert.deepEqual(cancellation.ref, ref);
+    const reconciled = JSON.parse(cliCall('reconcile-saved-run-id', ['reconcile', runId, '--json']).stdout);
+    assert.equal(reconciled.run_id, runId);
+    assert.equal(reconciled.status, 'succeeded');
+
+    const configuration = join(sourceDirectory, 'source-installation.json');
+    const withheld = configuration + '.withheld';
+    await rename(configuration, withheld);
+    try {
+      const saved = cliCall('explain-without-source-configuration', ['explain', '--run', runId, '--json']);
+      assert.notEqual(saved.pid, submitPid);
+      assert.deepEqual(JSON.parse(saved.stdout), explanation);
+      const result = cliCall('read-without-source-configuration', ['read', '--ref-file', basename(reference),
+        '--submission-ref-file', basename(submission), '--result-name', 'answer', '--purpose', 'inspection',
+        '--format', 'jsonl', '--attempt-id', 'missing-source-settings', '--max-output-bytes', '65536']);
+      assert.notEqual(result.pid, submitPid);
+      assert.deepEqual(result.stdout.trim().split('\n').map(line => JSON.parse(line)), rows.answer);
+      const sdkSaved = sdkCall('read-without-source-configuration');
+      assert.notEqual(sdkSaved.pid, submitPid);
+      const resultFromSdk = JSON.parse(sdkSaved.stdout);
+      assert.deepEqual(resultFromSdk.ref, ref);
+      assert.deepEqual(resultFromSdk.rows, rows);
+      assert.deepEqual(JSON.parse(sdkCall('read-plan').stdout), savedPlan);
+      const fresh = cliCall('refuse-new-submission-without-source-configuration',
+        ['new-submission', '--request-id', 'withheld-source'], 1);
+      assert.equal(fresh.stdout, '');
+    } finally {
+      await rename(withheld, configuration);
+    }
   }
   const logical = Object.fromEntries(names.map(name => [name, manifest.results[name].logical_result_cid]));
   if (!fileSource) {
@@ -2229,6 +2270,9 @@ async function adoptInstalledModelClient(project: string, runtime: string, envir
   });
   account.entries.push(grant('joined-model-issuer', 'credential/' + authorization.issuer, 'issue'),
     grant('joined-model-attestation', 'key/' + authorization.hostKey, 'sign', authorization.attester));
+  if (requireModelApproval && !https) {
+    account.entries.push(grant('joined-model-reviewer-proof', 'key/direct-model-reviewer-key', 'sign'));
+  }
   if (requireModelApproval) {
     const modeled = account.entries.filter((entry: {operation: {any_of: string[]}}) => entry.operation.any_of.includes('infer'));
     assert.equal(modeled.length, 2);
@@ -2316,7 +2360,31 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
           await writeFile(handoff, canonicalText(waiting.original));
           await rename(file, file + '.withheld');
           let resumed;
+          let cliApproval: {checkpoint: string; pid: number; elapsed: number} | undefined;
           try {
+            if (mode === 'local') {
+              const checkpoint = waiting.original.checkpoint;
+              assert(checkpoint);
+              const started = performance.now();
+              const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+              assert(runtime);
+              const decision = execFileAsync(process.execPath, [cli, '--mode', 'local',
+                '--config-root', join(project, 'source'), '--config-file', 'config.json',
+                'approve', checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json'],
+              {cwd: root, timeout: 90000,
+                env: {...environment, ACTQL_NATIVE_LOCAL_RUNTIME: runtime, NODE_EXTRA_CA_CERTS: certificate}});
+              const {stdout} = await decision;
+              assert(decision.child.pid);
+              const next = JSON.parse(stdout);
+              assert.equal(next.run_id, waiting.original.runId);
+              assert.equal(next.status, 'waiting_checkpoint');
+              const nextCheckpoint = next.checkpoint.checkpoint_id;
+              assert.equal(typeof nextCheckpoint, 'string');
+              assert.notEqual(nextCheckpoint, checkpoint);
+              assert.equal(providerCalls(), 1);
+              cliApproval = {checkpoint, pid: decision.child.pid, elapsed: Math.round(performance.now() - started)};
+              await writeFile(handoff, canonicalText({...waiting.original, checkpoint: nextCheckpoint}));
+            }
             resumed = await invoke('approve-saved', handoff);
           } catch (error) {
             report.push({modelWaiting: {pid: waiting.pid, runId: waiting.original.runId, checkpoint: waiting.original.checkpoint},
@@ -2324,18 +2392,22 @@ async function checkJoinedModelClient(mode: 'local' | 'remote', requireModelAppr
             throw error;
           }
           const {approved, approvalMilliseconds, ...result} = resumed.original;
-          assert.equal(approved?.length, 2);
-          assert.equal(approvalMilliseconds?.length, 2);
+          const checkpoints = [...(cliApproval ? [cliApproval.checkpoint] : []), ...(approved ?? [])];
+          const durations = [...(cliApproval ? [cliApproval.elapsed] : []), ...(approvalMilliseconds ?? [])];
+          assert.equal(checkpoints.length, 2);
+          assert.equal(new Set(checkpoints).size, 2);
+          assert.equal(durations.length, 2);
           assert.deepEqual(result.rows, fixture.expectedRows);
           assert.equal(result.runId, waiting.original.runId);
           assert.deepEqual(result.ref, waiting.original.ref);
           assert.equal(providerCalls(), 2);
           const cold = await invoke('saved', handoff);
-          assert.equal(new Set([waiting.pid, resumed.pid, cold.pid]).size, 3);
+          const processes = [waiting.pid, resumed.pid, cold.pid, ...(cliApproval ? [cliApproval.pid] : [])];
+          assert.equal(new Set(processes).size, processes.length);
           assert.deepEqual(cold.original, result);
           assert.equal(providerCalls(), 2);
-          console.log(JSON.stringify({mode, sourceSha, approvalMilliseconds}));
-          return {waiting, resumed, cold};
+          console.log(JSON.stringify({mode, sourceSha, approvalMilliseconds: durations}));
+          return {waiting, cliApproval, resumed, cold};
         }
         let denied;
         if (mode === 'remote') {

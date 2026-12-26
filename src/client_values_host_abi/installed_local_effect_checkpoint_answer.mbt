@@ -31,6 +31,9 @@ pub fn client_installed_local_sign_effect_checkpoint(
   approve : Bool,
   now : Double,
 ) -> Result[InstalledLocalSignedCheckpointItem, String] {
+  if lease.original.saved_runs_only() {
+    return Err("LocalSourceOriginalUnavailable")
+  }
   with_installed_local_checkpoint_work(lease, (original, work, journal, runtime) => {
     let (policy, installation) = match
       installed_local_adopted_run_policy(journal) {

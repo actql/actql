@@ -37,6 +37,19 @@ pub(all) enum ClientLocalRetainedProductSettings {
 pub fn client_local_retained_product_manifest_files(
   body : Bytes,
 ) -> Result[Array[(String, String)], ClientLocalOriginalCodecIssue] {
+  client_local_retained_product_manifest_descriptions(body).map(files => {
+    files.map(file => (file.name, file.content_cid))
+  })
+}
+
+///|
+/// Recover the exact adopted file identity from the original manifest.
+pub fn client_local_retained_product_manifest_descriptions(
+  body : Bytes,
+) -> Result[
+  Array[ClientLocalOriginalConfigurationFile],
+  ClientLocalOriginalCodecIssue,
+] {
   let bytes = CLIENT_LOCAL_SETTINGS_MANIFEST_BYTES
   // The fixed physical body already bounds each parsed node. The adopted role
   // rechecks the exact inventory against its selected originals on open.
@@ -70,7 +83,7 @@ pub fn client_local_retained_product_manifest_files(
     version == CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION else {
     return Err(InvalidOriginal)
   }
-  let originals : Array[(String, String)] = []
+  let originals : Array[ClientLocalOriginalConfigurationFile] = []
   for file in files {
     guard @decode.closed_object(file, [
         "content_cid", "device", "inode", "name", "size",
@@ -84,14 +97,34 @@ pub fn client_local_retained_product_manifest_files(
       !name.contains("\\") &&
       (
         originals.is_empty() ||
-        originals[originals.length() - 1].0.lexical_compare(name) < 0
+        originals[originals.length() - 1].name.lexical_compare(name) < 0
       ) &&
       @decode.lookup(fields, "content_cid") is Some(content_cid) &&
       @decode.text(content_cid) is Ok(content_cid) &&
       valid_client_request_cid(content_cid) else {
       return Err(InvalidOriginal)
     }
-    originals.push((name, content_cid))
+    guard @decode.nonempty_text_field(fields, "device") is Some(device_wire) &&
+      @decode.nonempty_text_field(fields, "inode") is Some(inode_wire) &&
+      @decode.nonempty_text_field(fields, "size") is Some(size_wire) else {
+      return Err(InvalidOriginal)
+    }
+    let device : UInt64 = @string.from_str(device_wire) catch {
+      _ => return Err(InvalidOriginal)
+    }
+    let inode : UInt64 = @string.from_str(inode_wire) catch {
+      _ => return Err(InvalidOriginal)
+    }
+    let size : Int64 = @string.from_str(size_wire) catch {
+      _ => return Err(InvalidOriginal)
+    }
+    guard device.to_string() == device_wire &&
+      inode.to_string() == inode_wire &&
+      size >= 0L &&
+      size.to_string() == size_wire else {
+      return Err(InvalidOriginal)
+    }
+    originals.push({ name, device, inode, size, content_cid, })
   }
   Ok(originals)
 }

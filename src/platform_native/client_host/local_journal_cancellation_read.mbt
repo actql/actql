@@ -208,6 +208,61 @@ pub(all) struct NativeRetainedCancellationRequest {
 }
 
 ///|
+/// Select the cancellation of this original Run at its observed control
+/// revision. The existing cancellation transaction owns admission and replay.
+pub fn NativeLocalJournalCapture::prepare_retained_run_id_cancellation_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  id : String,
+  now : Double,
+) -> Result[
+  (NativeRetainedCancellationRun, NativeRetainedCancellationRequest),
+  NativeLocalAdoptionIssue,
+] {
+  self
+  .lookup_retained_run_id_in_original_read(principal, connection, id)
+  .bind(selection => {
+    let (authority, original) = selection
+    let definition = original.definition()
+    guard @publication.publication_contract_run_definition_scope(definition)
+      is Some(namespace_id) else {
+      return Err(Journal(ForeignRun))
+    }
+    let definition_cid = @publication.publication_contract_identity(definition)
+    self
+    .restore_status_original_in_original_read(authority, original, now)
+    .bind(observed => {
+      let revision = match observed {
+        Ok(state) => state.control_revision()
+        Err(Journal(issue)) => return Err(Journal(issue))
+        Err(_) => return Err(Journal(CustodyLost))
+      }
+      guard revision >= 0L && revision <= 2147483647L else {
+        return Err(Journal(CancellationIdentity(InvalidRevision)))
+      }
+      let cancel_id = "run-cancel-" +
+        definition_cid +
+        "-" +
+        revision.to_string()
+      Ok(
+        (
+          SubmittedCancellationRun(original.reference(), now),
+          {
+            namespace_id,
+            scope: authority.run_read_scope(),
+            definition_cid,
+            cancel_id,
+            expected_revision: revision.to_int(),
+            attempt_id: Some(cancel_id),
+          },
+        ),
+      )
+    })
+  })
+}
+
+///|
 /// The original Journal selects and prepares one Cancel operation. The
 /// caller supplies its Store opening and projects the acknowledged outcome.
 pub fn[T, Issue] NativeLocalJournalCapture::retained_cancellation_in_original_read(

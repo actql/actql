@@ -1175,6 +1175,11 @@ pub fn client_check_retained_connector_publication_account(
 }
 
 ///|
+fn InstalledLocalRuntime::saved_runs_only(self : Self) -> Bool {
+  self.journal.map(journal => journal.saved_runs_only()).unwrap_or(false)
+}
+
+///|
 #export_name("clientInstalledLocalConnect")
 pub fn client_installed_local_connect(
   lease : InstalledLocalSdkLease,
@@ -1206,6 +1211,9 @@ pub fn client_installed_local_connect(
         journal
         .authority_scope_cid_in_original_read(principal, connection)
         .bind(scope => {
+          if journal.saved_runs_only() {
+            return original.installed_profile(false, scope, workspace, None)
+          }
           journal
           .issue_epoch_in_original_read(principal, connection, scope, now)
           .bind(epoch => {
@@ -1214,6 +1222,9 @@ pub fn client_installed_local_connect(
         })
         .map_err(issue => Adoption(issue))
         .bind(profile => {
+          if journal.saved_runs_only() {
+            return Ok(profile)
+          }
           original
           .recover_installed_checkpoint_reviews_in_original_read(
             journal,

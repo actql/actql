@@ -280,40 +280,58 @@ fn local_cancellation_operation(
   record : Bool,
   open_store : (String) -> Result[(String, Int64), String],
 ) -> String raise ClientStop {
-  let submission = @local_host.admit_native_client_submission_reference(
-    text_file(input_root, required(child, "submission-ref-file"), 4096L),
-  ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
-  let supplied = json_file(input_root, required(child, "ref-file"), 4096L)
-  guard wire_run_ref_shape(supplied) && supplied is Object(fields) else {
-    stop("LocalOriginalRunReferenceMismatch")
-  }
-  let scope = local_host_result(
-    original.authority_scope_cid_in_original_read(
-      settings.principal,
-      settings.connection,
-    ),
-  )
-  if json_text(fields, "authorityScopeCid") != Some(scope) {
-    stop("LocalOriginalRunReferenceMismatch")
-  }
-  let attempt_id = if record {
-    Some(required(child, "operation-attempt-id"))
-  } else {
-    None
-  }
-  let request : @local_host.NativeRetainedCancellationRequest = {
-    namespace_id: json_text(fields, "namespaceId").unwrap(),
-    scope,
-    definition_cid: json_text(fields, "runDefinitionCid").unwrap(),
-    cancel_id: required(child, "cancel-id"),
-    expected_revision: cancellation_revision(
-      required(child, "expected-revision"),
-    ),
-    attempt_id,
+  let now = @env.now().to_double()
+  let (locator, request) = match optional(child, "run") {
+    Some(id) =>
+      match
+        original.prepare_retained_run_id_cancellation_in_original_read(
+          settings.principal,
+          settings.connection,
+          id,
+          now,
+        ) {
+        Ok(value) => value
+        Err(issue) => stop(local_cancellation_issue(issue, record))
+      }
+    None => {
+      let submission = @local_host.admit_native_client_submission_reference(
+        text_file(input_root, required(child, "submission-ref-file"), 4096L),
+      ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+      let supplied = json_file(input_root, required(child, "ref-file"), 4096L)
+      guard wire_run_ref_shape(supplied) && supplied is Object(fields) else {
+        stop("LocalOriginalRunReferenceMismatch")
+      }
+      let scope = local_host_result(
+        original.authority_scope_cid_in_original_read(
+          settings.principal,
+          settings.connection,
+        ),
+      )
+      if json_text(fields, "authorityScopeCid") != Some(scope) {
+        stop("LocalOriginalRunReferenceMismatch")
+      }
+      (
+        @local_host.SubmittedCancellationRun(submission, now),
+        @local_host.NativeRetainedCancellationRequest::{
+          namespace_id: json_text(fields, "namespaceId").unwrap(),
+          scope,
+          definition_cid: json_text(fields, "runDefinitionCid").unwrap(),
+          cancel_id: required(child, "cancel-id"),
+          expected_revision: cancellation_revision(
+            required(child, "expected-revision"),
+          ),
+          attempt_id: if record {
+            Some(required(child, "operation-attempt-id"))
+          } else {
+            None
+          },
+        },
+      )
+    }
   }
   let result = original.retained_cancellation_in_original_read(
     (settings.principal, settings.connection),
-    SubmittedCancellationRun(submission, @env.now().to_double()),
+    locator,
     request,
     () => open_store(request.namespace_id),
     identity => {
@@ -339,7 +357,7 @@ fn local_cancellation_operation(
           host,
           settings,
           crypto,
-          scope,
+          request.scope,
           "cancel",
           capture=Some(original),
         ) {
@@ -356,7 +374,7 @@ fn local_cancellation_operation(
       let fields = @run_host.client_cancellation_observation_fields(
         reference, cancel_ref, kind, observed,
       )
-      if attempt_id is Some(attempt) {
+      if request.attempt_id is Some(attempt) {
         fields["invocationRef"] = Json::object(
           Map([
             ("operation", Json::string("cancel")),

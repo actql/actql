@@ -5,6 +5,7 @@ priv struct NativeLocalSelectedFile {
   body : Bytes
   content_cid : String
   original : @host.ClientLocalJournalSettingsFile
+  unavailable : Bool
 }
 
 ///|
@@ -154,6 +155,7 @@ fn select_native_local_configuration_file(
     body,
     content_cid: original.description().content_cid,
     original,
+    unavailable: false,
   })
 }
 
@@ -451,6 +453,7 @@ fn select_native_local_configuration(
   construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   selected_calendar~ : Bool = false,
   source_documents~ : Array[String] = [],
+  unavailable_source~ : NativeLocalSelectedFile? = None,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_supported(
       names,
@@ -573,6 +576,11 @@ fn select_native_local_configuration(
       value
     } else if name == "host.json" && host_file is Some(file) {
       file
+    } else if unavailable_source is Some(file) && file.name == name {
+      guard source.inspect_generation(name) is Ok(None) else {
+        return Err(SourceChanged)
+      }
+      { ..file, unavailable: true, }
     } else {
       match
         read_native_local_configuration_file(
@@ -678,6 +686,12 @@ fn NativeLocalConfigurationSelection::check_source(
     }
   }
   for file in self.files {
+    if file.unavailable {
+      guard source.inspect_generation(file.name) is Ok(None) else {
+        return Err(SourceChanged)
+      }
+      continue
+    }
     if file.name == "host.json" && self.operator_host is Some(original) {
       match original.check_current() {
         Ok(_) => continue
@@ -819,6 +833,9 @@ pub fn NativeLocalHostConnection::authorize(
   self : NativeLocalHostConnection,
   request : @authorization.AccessTuple,
 ) -> Result[@authorization.AccountOutcome, NativeLocalAdoptionIssue] {
+  guard !self.session.saved_runs_only() || request.operation == "read" else {
+    return Err(Journal(AuthorizationDenied))
+  }
   native_timing_count(22)
   let material = match self.adopted_current_material() {
     Ok(value) => value

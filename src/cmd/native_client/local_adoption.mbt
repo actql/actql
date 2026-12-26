@@ -235,6 +235,16 @@ async fn execute_native_local_adoption(
     @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
   }
   let configuration_body = @utf8.encode(configuration)
+  if original.retained_product is None &&
+    root == settings.state_parent + "/source" &&
+    local_saved_run_read_operation(operation, child) {
+    original.retained_product_settings(
+      settings.state_parent,
+      true,
+      allow_saved_reads=true,
+    )
+    |> ignore
+  }
   let failure = Ref(None)
   let sources = settings.admit_source_originals(
     name,
@@ -246,6 +256,7 @@ async fn execute_native_local_adoption(
       }
     },
     funding?=local_operator_settings_funding(failure),
+    retained_read=original.retained_product,
   ) catch {
     @local_host.NativeLocalOperatorSettingsIssue(issue) =>
       local_operator_settings_failure(failure, issue)

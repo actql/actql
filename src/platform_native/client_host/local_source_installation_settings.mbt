@@ -381,7 +381,11 @@ pub fn LocalHostSettings::admit_source_originals(
   configuration_name : String,
   read : (String) -> Bytes raise,
   funding? : (Int64, Int64) -> Bool,
+  retained_read~ : NativeLocalRetainedProductOpening? = None,
 ) -> NativeLocalInstalledSources raise {
+  let unavailable = retained_read.bind(opening => {
+    opening.unavailable_source.map(source => source.0.name)
+  })
   let originals = []
   let seen : Set[String] = Set([])
   for name in self.source_configurations {
@@ -389,6 +393,11 @@ pub fn LocalHostSettings::admit_source_originals(
       operator_settings_stop("LocalSourceOriginalNotSelected")
     }
     seen.insert(name)
+    if unavailable == Some(name) &&
+      self.source_file == Some(name) &&
+      name != configuration_name {
+      continue
+    }
     let original = admit_native_local_source_original(
       name,
       read(name),

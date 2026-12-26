@@ -296,3 +296,119 @@ test "SDK Product refuses the oversized selected Source before transferring adop
     Some(over_generation),
   )
 }
+
+///|
+#cfg(target="js")
+test "a saved Run Read keeps the adopted Source identity while its file is absent" {
+  let (path, root_opening, custody) = product_staging_test_roots()
+  let parent = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  parent.create_directory("source").unwrap() |> ignore
+  let source = local_adoption_open_child(parent, "source", custody).unwrap()
+  let source_file = "source-installation.json"
+  let config : Json = {
+    "version": "actql-config/0.1",
+    "account_config": "account.json",
+    "native": {
+      "check_environment": {
+        "file": "environment.json",
+        "evidence_bundle_cid": "environment",
+      },
+      "local": {
+        "account_id": "operator",
+        "principal": "operator",
+        "connection": "cli",
+        "state_parent": path,
+        "state_name": "state",
+        "managed_root": path,
+        "sqlite_library": "/runtime/libsqlite3",
+        "signature_library": "/runtime/libcrypto",
+        "submission_ttl_ms": 60000,
+        "journal_record_limit": 8,
+        "journal_snapshot_bytes": 8388608,
+        "installation_files": ["site.json", source_file],
+        "source_file": source_file,
+      },
+    },
+  }
+  let config_body = @utf8.encode(config.stringify())
+  let source_body = @utf8.encode(
+    (
+      #|{"version":"actql-config/0.1","native":{"source":{"kind":"https_site","site_file":"site.json","profile_wire":"{}"}}}
+    ),
+  )
+  let generation = local_adoption_write(source, source_file, source_body).unwrap()
+  local_adoption_write(source, "config.json", config_body).unwrap() |> ignore
+  local_adoption_write(source, "site.json", b"{}").unwrap() |> ignore
+  let crypto = epoch_test_crypto()
+  let names = ["config.json", "site.json", source_file]
+  let selected = select_native_local_configuration(
+    source,
+    "account.json",
+    names,
+    None,
+    crypto,
+  ).unwrap()
+  let database = epoch_test_database("saved-run-source-configuration")
+  defer database.close()
+  database.begin_immediate().unwrap()
+  for row in selected.original.rows() {
+    database
+    .insert(row.target.namespace_name, row.target.key, row.body)
+    .unwrap()
+    |> ignore
+  }
+  database.commit().unwrap()
+
+  let resources = open_fixed_test_read_resources()
+  let (host, read, pair) = resources.originals().unwrap()
+  let opening = prepare_native_local_retained_product_opening(
+    path,
+    4096,
+    host,
+    pair,
+    read,
+    crypto,
+    0L,
+    journal_open=@local_journal.open_host_journal,
+    root_primitives=@node_filesystem.node_local_filesystem(),
+    shared=true,
+  )
+  opening.acquisition.parent = Some(parent)
+  opening.acquisition.source_root = Some(source)
+  defer close_original_local_host(
+    () => (Some(opening), None),
+    () => None,
+    Some(resources),
+    issue => issue,
+  ).unwrap()
+  let observe = () => {
+    opening.resources.audit_read_stage(database, crypto, queries => {
+      queries.with_original_journal_snapshot(queries.access(), () => {
+        opening.restore_unavailable_source(
+          queries,
+          selected.manifest,
+          "config.json",
+        )
+      })
+    })
+  }
+  assert_true(observe() is Ok(None))
+  source.reclaim_generation(source_file, generation).unwrap()
+  guard observe() is Ok(Some((retained, HttpsSite(_)))) else {
+    fail("the absent file's adopted settings were unavailable")
+  }
+  assert_eq(retained.generation, generation)
+  assert_eq(retained.body, source_body)
+  let cold = select_native_local_configuration(
+    source,
+    "account.json",
+    names,
+    None,
+    crypto,
+    unavailable_source=Some(retained),
+  ).unwrap()
+  assert_eq(cold.manifest, selected.manifest)
+  assert_true(cold.check_source(source) is Ok(_))
+  local_adoption_write(source, source_file, source_body).unwrap() |> ignore
+  assert_true(cold.check_source(source) is Err(SourceChanged))
+}

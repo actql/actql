@@ -631,24 +631,31 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
         let source_originals = []
         let sources = []
         let site_connectors = []
-        if self.session.source_originals is Some(originals) {
-          for original in originals.originals {
-            match original {
-              DeclaredFile(_) => ()
-              Resident(catalog) => {
-                source_originals.push(original.original_configuration())
-                let source = catalog.binding
-                sources.push((source.source_ref, source.source_contract_cid))
-                sources.append(catalog.additional)
-              }
-              HttpsSite(site) => {
-                source_originals.push(original.original_configuration())
-                for selection in site.sites {
-                  guard selection.connector_id is Some(connector) else {
-                    return Err(RuntimeBinding(EnvironmentMismatch))
-                  }
-                  site_connectors.push(connector)
+        let originals = self.session.source_originals
+          .map(source => source.originals.copy())
+          .unwrap_or([])
+        if self.session.retained_product.bind(opening => {
+            opening.unavailable_source
+          })
+          is Some((_, original)) {
+          originals.push(original)
+        }
+        for original in originals {
+          match original {
+            DeclaredFile(_) => ()
+            Resident(catalog) => {
+              source_originals.push(original.original_configuration())
+              let source = catalog.binding
+              sources.push((source.source_ref, source.source_contract_cid))
+              sources.append(catalog.additional)
+            }
+            HttpsSite(site) => {
+              source_originals.push(original.original_configuration())
+              for selection in site.sites {
+                guard selection.connector_id is Some(connector) else {
+                  return Err(RuntimeBinding(EnvironmentMismatch))
                 }
+                site_connectors.push(connector)
               }
             }
           }

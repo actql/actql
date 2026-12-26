@@ -33,6 +33,10 @@ struct NativeLocalRetainedProductOpening {
   mut operator_settings : (LocalHostSettings, String, String)?
   mut effect_review_readers : Array[String]
   mut operator_source : NativeLocalInstalledSources?
+  mut unavailable_source : (
+    NativeLocalSelectedFile,
+    NativeLocalSourceInstallation,
+  )?
   mut mock_project : NativeLocalSdkMockProject?
   mut project_read_failure : @bounded_files.NativeBoundedTextFailure?
   mut sdk_adoption_started : Bool
@@ -75,6 +79,7 @@ pub fn prepare_native_local_retained_product_opening(
     operator_settings: None,
     effect_review_readers: [],
     operator_source: None,
+    unavailable_source: None,
     mock_project: None,
     project_read_failure: None,
     sdk_adoption_started: false,
@@ -287,8 +292,19 @@ fn check_configured_https_journal_extent(
 ///|
 pub fn NativeLocalRetainedProductOpening::observe(
   self : NativeLocalRetainedProductOpening,
+  allow_saved_reads~ : Bool = false,
 ) -> Result[@host.ClientLocalRetainedProductSettings, NativeLocalAdoptionIssue] {
-  self.observe_product((_, _, _, _, role) => Ok(role))
+  self.observe_product((queries, _, _, manifest, role) => {
+    if allow_saved_reads && role is @host.OperatorProduct(name) {
+      return self
+        .restore_unavailable_source(queries, manifest, name)
+        .map(source => {
+          self.unavailable_source = source
+          role
+        })
+    }
+    Ok(role)
+  })
 }
 
 ///|
@@ -835,13 +851,15 @@ fn NativeLocalRetainedProductOpening::select_operator_adoption(
         }
       },
       funding?,
+      retained_read=Some(self),
     )
     let source = if originals.originals.is_empty() {
       None
     } else {
       Some(originals)
     }
-    if !settings.source_acquisition_answering_authorities.is_empty() {
+    if self.unavailable_source is None &&
+      !settings.source_acquisition_answering_authorities.is_empty() {
       guard originals.resident() is Some(original) &&
         settings.source_acquisition_answering_authorities.all(selection => {
           original.settings.sources.any(source => {
@@ -950,7 +968,8 @@ pub fn NativeLocalRetainedProductOpening::open_adopted_sdk_journal(
     }
   }
   let observed = match https {
-    None => self.observe().map(_ => None)
+    None =>
+      self.observe(allow_saved_reads=source_profile is None).map(_ => None)
     Some(https) =>
       self
       .observe_configured_https_policy(

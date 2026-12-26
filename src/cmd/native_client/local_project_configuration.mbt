@@ -113,7 +113,7 @@ fn local_project_saved_run_requested(
     optional(child, "submission-ref-file") is None else {
     return false
   }
-  if operation == "result" {
+  if operation == "result" || operation == "cancel" || operation == "reconcile" {
     optional(child, "run") is Some(_)
   } else if operation == "status" {
     optional(child, "run") is Some(_) || optional(child, "run-id") is Some(_)

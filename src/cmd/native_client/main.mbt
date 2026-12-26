@@ -1633,30 +1633,45 @@ fn command() -> @argparse.Command {
       @argparse.Command(
         "cancel",
         about="Request cancellation at an expected Run revision",
+        flags=[
+          @argparse.FlagArg(
+            "json",
+            about="Print the cancellation observation as JSON",
+          ),
+        ],
+        groups=[
+          @argparse.ArgGroup("cancellation-run", required=true, args=[
+            "run", "ref-file",
+          ]),
+        ],
+        positionals=[
+          @argparse.PositionArg("run", about="Saved Local Run ID", conflicts_with=[
+            "ref-file", "submission-ref-file", "cancel-id", "expected-revision",
+            "operation-attempt-id",
+          ]),
+        ],
         options=[
           @argparse.OptionArg(
             "ref-file",
             about="Run or Checkpoint reference JSON file",
-            required=true,
+            requires=["cancel-id", "expected-revision", "operation-attempt-id"],
           ),
           @argparse.OptionArg(
             "submission-ref-file",
             about="Submission reference JSON file",
           ),
-          @argparse.OptionArg(
-            "cancel-id",
-            about="Cancellation request ID",
-            required=true,
-          ),
+          @argparse.OptionArg("cancel-id", about="Cancellation request ID", requires=[
+            "ref-file",
+          ]),
           @argparse.OptionArg(
             "expected-revision",
             about="Expected current Run revision",
-            required=true,
+            requires=["ref-file"],
           ),
           @argparse.OptionArg(
             "operation-attempt-id",
             about="Operation attempt ID",
-            required=true,
+            requires=["ref-file"],
           ),
         ],
       ),
@@ -1688,11 +1703,26 @@ fn command() -> @argparse.Command {
       @argparse.Command(
         "reconcile",
         about="Reconcile a Run with pending work",
+        flags=[
+          @argparse.FlagArg(
+            "json",
+            about="Print the reconciliation observation as JSON",
+          ),
+        ],
+        groups=[
+          @argparse.ArgGroup("reconciliation-run", required=true, args=[
+            "run", "ref-file",
+          ]),
+        ],
+        positionals=[
+          @argparse.PositionArg("run", about="Saved Local Run ID", conflicts_with=[
+            "ref-file",
+          ]),
+        ],
         options=[
           @argparse.OptionArg(
             "ref-file",
             about="Run or Checkpoint reference JSON file",
-            required=true,
           ),
         ],
       ),

@@ -39,7 +39,7 @@ async fn LocalCommandPreparationOriginal::execute_original_checkpoint_command(
     let configuration = select(capture)
     let continuation = Ref(None)
     let body = if operation == "reconcile" {
-      self.reconcile_saved_file_by_ref(
+      self.reconcile_saved_run(
         capture, configuration, input_root, child, continuation,
       )
     } else {
@@ -105,14 +105,6 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
     Err(_) => stop("LocalCheckpointReadUnavailable")
   }
   let signer = optional(child, "signer")
-  if self.project is None {
-    // Without a Project, the independently adopted Host must supply the
-    // selected registered Effect and its original Account and signer.
-    guard settings.effect_http_installation is Some(_) &&
-      selected.checkpoint_kind() == @checkpoint.EffectSet else {
-      stop("LocalCheckpointContinuationUnavailable")
-    }
-  }
   if selected.checkpoint_kind() == @checkpoint.ModelInvocation {
     return self.answer_model_checkpoint_in_original_read(
       capture,
@@ -122,6 +114,14 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
       operation == "approve",
       pending_resume,
     )
+  }
+  if self.project is None {
+    // Without a Project, the independently adopted Host must supply the
+    // selected registered Effect and its original Account and signer.
+    guard settings.effect_http_installation is Some(_) &&
+      selected.checkpoint_kind() == @checkpoint.EffectSet else {
+      stop("LocalCheckpointContinuationUnavailable")
+    }
   }
   if signer is Some(_) {
     stop("LocalConfiguredCheckpointSignerUnavailable")
@@ -206,7 +206,7 @@ fn LocalCommandPreparationOriginal::answer_model_checkpoint_in_original_read(
 ///|
 // The existing public ref commits only matched already-held publication
 // evidence. A ref supplies identity and never approves or dispatches a row.
-fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
+fn LocalCommandPreparationOriginal::reconcile_saved_run(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
@@ -214,7 +214,23 @@ fn LocalCommandPreparationOriginal::reconcile_saved_file_by_ref(
   child : @argparse.Matches,
   pending_resume : Ref[LocalCommandCheckpointContinuation?],
 ) -> String raise ClientStop {
-  let reference = json_file(input_root, required(child, "ref-file"), 4096L)
+  let reference = match optional(child, "run") {
+    Some(id) => {
+      let settings = configuration.settings
+      let (authority, original) = local_host_result(
+        capture.lookup_retained_run_id_in_original_read(
+          settings.principal,
+          settings.connection,
+          id,
+        ),
+      )
+      local_original_run_reference(
+        original.definition(),
+        authority.run_read_scope(),
+      )
+    }
+    None => json_file(input_root, required(child, "ref-file"), 4096L)
+  }
   guard wire_run_ref_shape(reference) &&
     reference is Object(fields) &&
     json_text(fields, "namespaceId") is Some(namespace_id) &&
@@ -275,20 +291,22 @@ fn local_reconcile_saved_run_status(
   scope : String,
   definition : String,
 ) -> String raise ClientStop {
-  let policy = local_registered_checkpoint_policy(capture, configuration)
-  let (original, _) = local_host_result(
-    capture.lookup_retained_sdk_run_in_original_read(
-      policy, namespace_id, scope, definition,
-    ),
-  )
-  let (principal, connection) = policy.subjects()
+  let settings = configuration.settings
   let authority = match
-    capture.admit_run_read_in_original_read(principal, connection) {
+    capture.admit_run_read_in_original_read(
+      settings.principal,
+      settings.connection,
+    ) {
     Ok(authority) => authority
     Err(RunReadScope(issue)) => stop(local_host_issue(issue))
     Err(RunReadDenied) => stop("LocalRunStateReadAuthorizationDenied")
     Err(RunReadUnavailable) => stop("LocalOriginalRunStateUnavailable")
   }
+  let (original, _) = local_host_result(
+    capture.lookup_retained_local_run_in_original_read(
+      authority, namespace_id, scope, definition,
+    ),
+  )
   let status = local_host_result(
     capture.restore_status_original_in_original_read(
       authority,

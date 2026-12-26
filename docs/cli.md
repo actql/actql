@@ -376,6 +376,11 @@ read or delivery permission. A logical availability change advances the existing
 saved observation revision without starting the Run again. Pending physical
 cleanup remains a command failure rather than an availability acknowledgement.
 
+If the adopted Source settings file is absent, the CLI and SDK can still read
+saved Runs and Results from the original installation. The current Account,
+Run policy, and saved Store must be available, and this opening cannot start
+new work.
+
 **`approve`** and **`reject`** answer a Checkpoint — one inside a Run, or
 one that held a request before the Run started. The answer is bound to the
 exact preview the Checkpoint holds. When `signers` are configured, it is

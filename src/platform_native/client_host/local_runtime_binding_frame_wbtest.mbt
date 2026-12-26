@@ -16,7 +16,7 @@ fn runtime_frame_selected(name : String) -> NativeLocalSelectedFile {
     _ => Ok(content_cid),
     (),
   ).unwrap()
-  { name, generation, body, content_cid, original, }
+  { name, generation, body, content_cid, original, unavailable: false, }
 }
 
 ///|

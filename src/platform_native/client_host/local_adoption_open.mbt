@@ -191,6 +191,9 @@ fn begin_native_local_host_adoption_original(
       construction~,
       selected_calendar~,
       source_documents~,
+      unavailable_source=borrowed.bind(pair => {
+        pair.0.unavailable_source.map(source => source.0)
+      }),
     )
   }
   // Fresh legacy adoption can select settings and open any supplied managed

@@ -1703,6 +1703,14 @@ pub fn client_installed_local_submit(
   source_decision : NodeConfiguredSourceDecision,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
+    if lease.original.saved_runs_only() {
+      return Err(
+        (
+          "LocalSourceOriginalUnavailable",
+          Adoption(Journal(AuthorizationDenied)),
+        ),
+      )
+    }
     submit_installed_local(
       lease.original,
       lease.connection,

@@ -113,6 +113,9 @@ fn NativeLocalJournalCapture::operation_account(
   ],
   tuple : @authorization.AccessTuple,
 ) -> Result[@authorization.AccountOutcome, NativeLocalAdoptionIssue] {
+  guard !self.saved_runs_only() || tuple.operation == "read" else {
+    return Err(Journal(AuthorizationDenied))
+  }
   self
   .require_current_authority_material(host, material)
   .bind(_ => {

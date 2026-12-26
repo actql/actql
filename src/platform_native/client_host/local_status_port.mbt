@@ -737,6 +737,35 @@ pub fn NativeLocalJournalCapture::select_saved_run_original_in_original_read(
 }
 
 ///|
+/// Resolve a saved Run ID under the current Account and original Journal Read.
+pub fn NativeLocalJournalCapture::lookup_retained_run_id_in_original_read(
+  self : Self,
+  principal : String,
+  connection : String,
+  id : String,
+) -> Result[
+  (NativeLocalPolicyAuthority, NativeClientOriginalRunSelection),
+  NativeLocalAdoptionIssue,
+] {
+  let authority = self
+    .admit_run_read_in_original_read(principal, connection)
+    .map_err(installed_run_read_admission_issue)
+  match authority {
+    Err(issue) => Err(issue)
+    Ok(authority) =>
+      self
+      .select_saved_run_original_in_original_read(authority, ReadRunId(id))
+      .bind(selected => {
+        match selected {
+          Ok(original) => Ok((authority, original))
+          Err(Journal(issue)) => Err(Journal(issue))
+          Err(_) => Err(Journal(ForeignRun))
+        }
+      })
+  }
+}
+
+///|
 pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
