@@ -177,8 +177,42 @@ fn grow_row_input_capacity(
   report_rows~ : Int64 = 0L,
   report_text~ : Int64 = 0L,
 ) -> Result[Unit, RowHostIssue] {
-  guard run.physical is Some(physical) &&
-    row_input_acquisition_capacity(acquisition, physical.provider_capacity)
+  guard run.physical is Some(physical) else {
+    return Err(Physical(InvalidLimits))
+  }
+  let (retained, execution) = match row_input_reservation_amounts(
+    run, physical, acquisition, capacity, report_rows, report_text,
+  ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (old_r, old_e) = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  grow_row_run_memory(
+    run,
+    physical.ledger,
+    physical.reservation,
+    Int64::max(old_r, retained),
+    Int64::max(old_e, execution),
+  )
+}
+
+///|
+fn row_input_reservation_amounts(
+  run : RowRun,
+  physical : RowPhysical,
+  acquisition : RowInputAcquisition,
+  capacity : @execution.ExecutionCapacity,
+  report_rows : Int64,
+  report_text : Int64,
+) -> Result[(Int64, Int64), RowHostIssue] {
+  guard row_input_acquisition_capacity(acquisition, physical.provider_capacity)
     is Some(base) &&
     row_input_initial_capacity(acquisition.preparation) is Some(initial) else {
     return Err(Physical(InvalidLimits))
@@ -201,7 +235,7 @@ fn grow_row_input_capacity(
     is Some(execution) else {
     return Err(Physical(InvalidLimits))
   }
-  let (retained, execution) = if run.input_progress is Some(progress) &&
+  if run.input_progress is Some(progress) &&
     progress.listing_report is Some(_) {
     // Preflight counts the next received page before any report allocation.
     // Later phases keep the measured prefix funded beside their workspace.
@@ -211,28 +245,10 @@ fn grow_row_input_capacity(
       text,
       Int64::min(text, acquisition.preparation.limits.page.max_bytes.to_int64()),
     )
-    match row_listing_capacity_sum(retained, execution, 0L, report) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
+    row_listing_capacity_sum(retained, execution, 0L, report)
   } else {
-    (retained, execution)
+    Ok((retained, execution))
   }
-  let (old_r, old_e) = match
-    @resources.reservation_capacity_amounts(
-      physical.ledger,
-      physical.reservation,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Physical(issue))
-  }
-  grow_row_run_memory(
-    run,
-    physical.ledger,
-    physical.reservation,
-    Int64::max(old_r, retained),
-    Int64::max(old_e, execution),
-  )
 }
 
 ///|

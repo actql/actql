@@ -39,6 +39,8 @@ pub fn admit_relation_registry(@canonical_json.CanonicalValue, @canonical_json.C
 
 pub fn admit_relation_row(@relation_schema.Schema, Array[@value_admission.CheckedValue?], ValueLimits) -> Result[AdmittedRelationRow, RelationPresenceIssue]
 
+pub fn admitted_input_retained_geometry(AdmittedInput) -> (Int64, Int32)?
+
 pub fn admitted_input_wire_facts_retained_bytes(AdmittedInput) -> Int64
 
 pub fn admitted_input_work(AdmittedInput) -> Int32

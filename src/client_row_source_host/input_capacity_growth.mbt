@@ -49,6 +49,7 @@ fn fund_row_input_page(
   rows : Int64,
   body_bytes : Int32,
   geometry : @source.JsonSourceGeometry?,
+  transient~ : Bool = false,
 ) -> Result[Unit, RowHostIssue] {
   guard run.configuration is InputConfiguration(acquisition) &&
     run.input_progress is Some(progress) &&
@@ -92,9 +93,11 @@ fn fund_row_input_page(
   if !row_input_read_current(run, read) {
     return Err(InvalidState)
   }
-  progress.nodes = next_nodes
-  progress.text = next_text
-  progress.rows = next_rows
+  if !transient {
+    progress.nodes = next_nodes
+    progress.text = next_text
+    progress.rows = next_rows
+  }
   Ok(())
 }
 
@@ -106,11 +109,13 @@ fn prepare_row_input_page(
   run : RowRun,
   read : RowSourceRead,
   body : Bytes,
+  transient : Bool,
 ) -> Result[@source.Node, RowHostIssue] {
   if body.length() > read.page_limits.max_bytes || read.listing is Some(_) {
     return Err(Source(InvalidPage))
   }
-  match fund_row_input_page(run, read, 0L, 0L, 0L, body.length(), None) {
+  match
+    fund_row_input_page(run, read, 0L, 0L, 0L, body.length(), None, transient~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -148,6 +153,7 @@ fn prepare_row_input_page(
       actual.objects.to_int64(),
       body.length(),
       Some(actual),
+      transient~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -170,6 +176,74 @@ fn prepare_row_input_page(
   } nobreak {
     Err(Source(InvalidPage))
   }
+}
+
+///|
+// Dense JSON pages admitted entirely here keep only the input buffer's
+// measured values. Projected trees, listing reports and mixed-order borrowed
+// values keep their original accounting.
+fn row_input_json_page_transient(run : RowRun, read : RowSourceRead) -> Bool {
+  read.keyed is None &&
+  read.reference_issuer is None &&
+  read.measured_json_rows == read.rows &&
+  @schema.all_fields_required(read.schema) &&
+  run.input_progress is Some(progress) &&
+  progress.nodes == 0L &&
+  progress.listing_report is None
+}
+
+///|
+// The parser, index and checked-cell temporaries have returned. Retain the
+// admitted rows, provider backing and original reader scratch on the very
+// same reservation before another page can enter.
+fn return_row_input_page_workspace(
+  run : RowRun,
+  read : RowSourceRead,
+  body_bytes : Int32,
+) -> Result[Unit, RowHostIssue] {
+  guard run.configuration is InputConfiguration(acquisition) &&
+    run.physical is Some(physical) &&
+    run.input_progress is Some(progress) &&
+    @execution.admitted_input_retained_geometry(read.input) is Some(measured) &&
+    @execution.checked_preparation_add_product(
+      progress.projected_backing_bytes,
+      body_bytes.to_int64(),
+      2L,
+    )
+    is Some(backing) else {
+    return Err(Physical(InvalidLimits))
+  }
+  // Retained strings may be slices of this page's decoded UTF-16 backing.
+  progress.projected_backing_bytes = backing
+  guard row_input_progress_capacity(
+      acquisition.preparation,
+      progress,
+      measured.0,
+    ).bind(base => row_input_working_capacity(base, progress.working_frames))
+    is Some(capacity) else {
+    return Err(Physical(InvalidLimits))
+  }
+  let (retained, execution) = match
+    row_input_reservation_amounts(run, physical, acquisition, capacity, 0L, 0L) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    @resources.reduce_execution_reservation_capacity(
+      physical.ledger,
+      physical.reservation,
+      retained,
+      execution,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  // The ledger's original current observer may have stopped this read.
+  if !row_input_read_current(run, read) {
+    return Err(InvalidState)
+  }
+  progress.materialized_rows = Some(measured)
+  Ok(())
 }
 
 ///|

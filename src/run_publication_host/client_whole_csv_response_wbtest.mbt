@@ -513,6 +513,14 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
     )
     assert_eq(@resources.ledger_usage(ledger).reserved_transfer_bytes, 0L)
     assert_eq(@resources.ledger_usage(ledger).attempts, 1)
+    if scenario == "valid-paged" {
+      let usage = @resources.ledger_usage(ledger)
+      assert_true(usage.reserved_retention_bytes > retained)
+      assert_eq(
+        usage.reserved_execution_bytes - execution,
+        usage.reserved_retention_bytes - retained,
+      )
+    }
     @row_host.finish_row_run(run).unwrap()
     assert_true(whole_row_validate(run))
     let source = @row_host.row_capture_source(

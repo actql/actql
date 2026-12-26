@@ -6,6 +6,7 @@ struct AdmittedInput {
   input_index : Int32
   buffer : AdmittedRowBuffer
   mut wire_fold : AdmittedInputWire?
+  mut widest_row_nodes : Int32
 }
 
 ///|
@@ -53,6 +54,7 @@ pub fn prepare_admitted_input(
     owner,
     input_index,
     wire_fold: None,
+    widest_row_nodes: 0,
     buffer: {
       schema,
       max_rows,
@@ -169,7 +171,14 @@ pub fn append_admitted_input(
   fund~ : ((Int64) -> Bool)? = None,
   wire_current~ : (() -> Bool)? = None,
 ) -> Result[Unit, CaptureIssue] {
+  let before = input.buffer.budget.nodes
   let appended = append_admitted_buffer(input.buffer, supplied, fund~)
+  if appended is Ok(_) {
+    input.widest_row_nodes = Int32::max(
+      input.widest_row_nodes,
+      input.buffer.budget.nodes - before,
+    )
+  }
   if input.wire_fold is Some(EncodingWire(fold)) {
     if appended is Err(_) ||
       !append_captured_relation_wire_fold(
@@ -319,6 +328,20 @@ fn append_admitted_row(
   }
   input.rows.push(row)
   Ok(())
+}
+
+///|
+/// Borrow the dense input's existing admission measurements after a page
+/// constructor returns. The caller still owns the original input reservation.
+pub fn admitted_input_retained_geometry(input : AdmittedInput) -> (Int64, Int32)? {
+  let buffer = input.buffer
+  guard buffer.open && !buffer.reading && @schema.all_fields_required(buffer.schema) else {
+    return None
+  }
+  let budget = buffer.budget
+  measured_output_retention_bytes(budget, budget.nodes, budget.text).map(bytes => {
+    (bytes, input.widest_row_nodes)
+  })
 }
 
 ///|

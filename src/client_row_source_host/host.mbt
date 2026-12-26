@@ -904,20 +904,37 @@ pub fn accept_charged_row_run_page(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let parsed = if run.configuration is InputConfiguration(_) &&
-    run.physical is Some(_) {
-    match prepare_row_input_page(run, read, bytes) {
-      Ok(value) => Some(value)
+  let funded = run.configuration is InputConfiguration(_) &&
+    run.physical is Some(_)
+  let transient = funded && row_input_json_page_transient(run, read)
+  if transient {
+    // Keep the consumed ticket as a fence while ledger callbacks can reenter.
+    run.page_charge = Some(charge)
+  }
+  let accepted = if funded {
+    match prepare_row_input_page(run, read, bytes, transient) {
+      Ok(parsed) => accept_row_source_page(read, bytes, parsed=Some(parsed))
       Err(issue) => {
         abort_row_run(run)
         return Err(issue)
       }
     }
   } else {
-    None
+    accept_row_source_page(read, bytes)
   }
-  match accept_row_source_page(read, bytes, parsed~) {
-    Ok(count) => Ok(count)
+  match accepted {
+    Ok(count) => {
+      if transient {
+        match return_row_input_page_workspace(run, read, bytes.length()) {
+          Ok(_) => run.page_charge = None
+          Err(issue) => {
+            abort_row_run(run)
+            return Err(issue)
+          }
+        }
+      }
+      Ok(count)
+    }
     Err(issue) => {
       abort_row_run(run)
       Err(Source(issue))
