@@ -8,7 +8,6 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const allowedDirectory = 'adapters/host-node/';
 const allowedPaths = new Set([
-  'adapters/connectors-builtin-rela/strategy.generated.mjs',
   'adapters/connectors-builtin/installations.generated.mjs',
   'adapters/connectors-builtin/physical-engines.generated.mjs',
   'adapters/connectors-builtin/strategy.generated.mjs',

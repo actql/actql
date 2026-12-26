@@ -1,8 +1,0 @@
-{
-  "imports": [
-    {
-      "path": "actql/actql/platform_node/journal",
-      "alias": "node_journal"
-    }
-  ]
-}

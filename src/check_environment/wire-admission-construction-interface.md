@@ -29,8 +29,7 @@
   member Cursor/Entry/CID records and section arrays. Empty ModelTasks owns its
   original entries and selector containers; CheckEnvironment owns its profile
   records and copied request-policy array while borrowing that wire and ModelTask
-  owner. The full and RelA bridges have one source and one Common capacity tariff;
-  the generated RelA mirror is not a second semantic or resource issuer.
+  owner. The shared Host uses one capacity tariff for the admitted wire.
 - Synchronization: Fund parsing and freezing the JavaScript original before its
   census. Convert and reserve the complete native wire quote on the same existing
   SourceMaterial before clientProgramReadCheckEnvironmentWire. Retain its actual
@@ -72,8 +71,7 @@
   publication requires that exact CheckEnvironment owner and original admission
   bounds, including contents depth; observed usage cannot prove a tighter depth
   bound or authorize rereading. New reader allocations, output owners, flags or
-  constructor lifetimes require corresponding quantity review. Mirror changes
-  go through checkRelaClientBridges in scripts/client-bridge-mirrors.mjs.
+  constructor lifetimes require corresponding quantity review.
 - Verification: wire_admission_construction_wbtest.mbt covers retained versus
   peak quantities, actual largest-key normalization versus large value text,
   inconsistent geometry and the zero-task quote's refusal of a genuine nonempty

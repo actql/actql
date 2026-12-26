@@ -48,7 +48,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/node/**/*.d.cts
 
 # Tracked JavaScript allowed by scripts/javascript-source-inventory.mts.
-!/adapters/connectors-builtin-rela/strategy.generated.mjs
 !/adapters/connectors-builtin/installations.generated.mjs
 !/adapters/connectors-builtin/strategy.generated.mjs
 !/adapters/connectors-workers-async/strategy.generated.mjs
@@ -150,7 +149,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/effect-cleanup-composition.test.mjs
 !/adapters/host-node/embedded-installation.test.mjs
 !/adapters/host-node/embedded-values-cleanup.test.mjs
-!/adapters/host-node/entry-rela.test.mjs
 !/adapters/host-node/finalization-scratch-cut-public.test.mjs
 !/adapters/host-node/fixtures/bound-construction-actual.fixture.mjs
 !/adapters/host-node/fixtures/command-original-key.fixture.mjs

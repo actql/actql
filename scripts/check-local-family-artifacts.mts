@@ -12,11 +12,11 @@ import { fileURLToPath } from 'node:url';
 import {productionPackageImports} from './source-dependency-closure.mjs';
 import {initialControlPackage} from './client-bridge-mirrors.mjs';
 import {linkedMoonJsSource} from './build-sdk-package.mjs';
-import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const moduleName = 'actql/actql';
 const sourceRoot = path.join(root, 'src');
+const hostPackage = 'client_values_host_abi';
 
 function packageName(directory: string) {
   const relative = path.relative(sourceRoot, directory).split(path.sep).join('/');
@@ -73,13 +73,9 @@ type Configuration = {name: string; entry: string; forbidden: Family[]; required
 
 const configurations: Configuration[] = [{
   name: 'all',
-  entry: `${moduleName}/connectors_builtin_node`,
+  entry: `${moduleName}/${hostPackage}`,
   forbidden: [],
   required: ['sga', 'tea', 'veca'],
-}, {
-  name: 'rela',
-  entry: `${moduleName}/connectors_builtin_node_rela`,
-  forbidden: ['sga', 'tea', 'veca'],
 }, {
   name: 'initial-control',
   entry: `${moduleName}/${initialControlPackage}`,
@@ -130,8 +126,8 @@ const build = spawnSync(moon, [
   '--release',
   '--deny-warn',
   '--output-json',
-  'src/connectors_builtin_node',
-  'src/connectors_builtin_node_rela',
+  '-j', '2',
+  'src/' + hostPackage,
   'src/' + initialControlPackage,
   'src/local_sga_provider',
   'src/local_tea_provider',
@@ -148,14 +144,12 @@ if (build.status !== 0) {
   throw new Error(`family artifact build failed with status ${build.status}`);
 }
 
-const allArtifact = linkedMoonJsSource(build.stdout, 'connectors_builtin_node');
-const relaArtifact = linkedMoonJsSource(build.stdout, 'connectors_builtin_node_rela');
+const allArtifact = linkedMoonJsSource(build.stdout, hostPackage);
 const artifactRoot = path.dirname(path.dirname(allArtifact));
 const coreArtifact = (name: string) => path.join(artifactRoot, name, name + '.core');
 
 const artifacts = new Map([
   ['all', allArtifact],
-  ['rela', relaArtifact],
   ['initial-control', linkedMoonJsSource(build.stdout, initialControlPackage)],
   ['sga', coreArtifact('local_sga_provider')],
   ['tea', coreArtifact('local_tea_provider')],
@@ -169,27 +163,13 @@ function digest(file: string) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-const linkedCores = new Set(
-  readFileSync(relaArtifact + '.rsp', 'utf8')
-    .split(/\r?\n/u)
-    .filter(line => line.endsWith('.core'))
-    .map(line => path.basename(line, '.core')),
-);
-for (const family of ['sga', 'tea', 'veca'] as const) {
-  for (const forbidden of familyPackages[family]) {
-    const shortName = forbidden.slice(moduleName.length + 1).replaceAll('/', '_');
-    if (linkedCores.has(shortName)) {
-      throw new Error(`RelA artifact links unselected package ${forbidden}`);
-    }
-  }
-}
-for (const required of ['driver', 'managed_carrier_runtime']) {
-  if (!linkedCores.has(required)) {
-    throw new Error(`RelA artifact is missing required runtime core ${required}`);
-  }
-}
 const allLinked = new Set(readFileSync(allArtifact + '.rsp', 'utf8').split(/\r?\n/u)
   .filter(line => line.endsWith('.core')).map(line => path.basename(line, '.core')));
+for (const required of ['driver', 'managed_carrier_runtime']) {
+  if (!allLinked.has(required)) {
+    throw new Error(`shared Host artifact is missing required runtime core ${required}`);
+  }
+}
 for (const family of ['sga', 'tea', 'veca'] as const) {
   for (const required of familyPackages[family]) {
     const shortName = required.slice(moduleName.length + 1).replaceAll('/', '_');
@@ -209,6 +189,4 @@ const report = configurations.map(configuration => {
     sha256: digest(artifact),
   };
 });
-stageNodeRuntime('connectors_builtin_node', allArtifact);
-stageNodeRuntime('connectors_builtin_node_rela', relaArtifact);
 process.stdout.write(`${JSON.stringify(report)}\n`);

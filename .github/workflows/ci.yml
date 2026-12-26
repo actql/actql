@@ -399,7 +399,7 @@ jobs:
       - name: Test connector Source profiles and independent request fixtures
         if: needs.select-targets.outputs.profile != 'documentation'
         run: |
-          node scripts/stage-node-runtime.mjs connectors_builtin_node connectors_builtin_node_rela connectors/gcs/host_node platform_node/sqlite_scope
+          node scripts/stage-node-runtime.mjs connectors_builtin_node connectors/gcs/host_node platform_node/sqlite_scope
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- adapters/connectors/gcs/test/gcs-prefix-profile.test.mjs adapters/connectors/snowflake/test/snowflake-public-fixture.test.mjs
   focused-tests:
     needs: [select-targets]

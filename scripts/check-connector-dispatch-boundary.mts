@@ -9,9 +9,9 @@ import {productionPackageImports} from './source-dependency-closure.mjs';
 const sourceRoots = ['src', 'adapters', 'packages'];
 const connectorRoots = ['src/connectors', 'adapters/connectors'];
 const registrationRoots = new Set([
-  'src/connectors_builtin', 'src/connectors_builtin_node', 'src/connectors_builtin_node_rela',
+  'src/connectors_builtin', 'src/connectors_builtin_node',
   'src/connectors_workers_async', 'src/connectors_workers_async_bridge',
-  'adapters/connectors-builtin', 'adapters/connectors-builtin-rela',
+  'adapters/connectors-builtin',
   'adapters/connectors-workers', 'adapters/connectors-workers-async',
 ]);
 const assemblyEntries = new Set([

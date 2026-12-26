@@ -6,8 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {stop} from 'esbuild';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
-import {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
-export {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
+import {generateUpdateTargetDataCodec} from './generate-update-target-data-codec.mjs';
 import {connectorManifestSelection, type ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, generatePhysicalEngines,
   moduleSpecifier} from './connector-host-bundles.mjs';
@@ -541,15 +540,14 @@ if (existsSync(join(sourceRoot, bridgePackage, 'client_infer_bridge.mbt'))) {
   dependencies.set('actql/actql/value_admission', 'admitted');
 }
 if (existsSync(join(sourceRoot, bridgePackage, 'client_node_canonical_root.mbt')) ||
-    (bridgePackage === 'connectors_builtin_node' || bridgePackage === 'connectors_builtin_node_rela') &&
+    bridgePackage === 'connectors_builtin_node' &&
     existsSync(join(sourceRoot, 'connectors_builtin_node', 'client_node_ordinary_asset_bridge.mbt'))) {
   dependencies.set('actql/actql/initial_control_bootstrap', 'startup');
 }
 if (existsSync(join(sourceRoot, bridgePackage, 'client_model_mock_answers_bridge.mbt'))) {
   dependencies.set('actql/actql/connectors/mock/model', 'mock_model');
 }
-// The Request Graph bridge reads the actual admitted Provider role even in
-// RelA's assembly, which has no direct Infer runtime bridge.
+// The Request Graph bridge reads the admitted Model Provider role.
 if (existsSync(join(sourceRoot, bridgePackage, 'client_preparation_root_bridge.mbt'))) {
   dependencies.set('actql/actql/model_execution', 'model');
 }
@@ -598,10 +596,7 @@ if (existsSync(join(sourceRoot, bridgePackage,
   'client_program_bridge.mbt'))) {
   dependencies.set('actql/actql/sourceview_resolution', 'acquisition');
   dependencies.set('actql/actql/query_planning', 'planning');
-  const manifestPath = join(sourceRoot,
-    bridgePackage === 'connectors_builtin_node_rela'
-      ? 'connectors_builtin_node' : bridgePackage,
-    'client-program-dependencies.json');
+  const manifestPath = join(sourceRoot, bridgePackage, 'client-program-dependencies.json');
   if (existsSync(manifestPath)) {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as UncheckedDependencies;
     if (Object.keys(manifest).join() !== 'imports' ||
@@ -773,20 +768,12 @@ return entries.length;
 }
 
 
-export function checkRelaNodeAssembly(root: string, write = false) {
-  checkRelaClientBridges(root, write);
-  return checkNodeAssembly(root, write, {
-    bridge: 'connectors_builtin_node_rela',
-    adapter: 'connectors-builtin-rela',
-  });
-}
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const write = process.argv.includes('--write');
   try {
     console.log(`${checkNodeAssembly(root, write)} selected Node strategy contributions verified.`);
-    console.log(`${checkRelaNodeAssembly(root, write)} RelA-only Node strategy contributions verified.`);
+    generateUpdateTargetDataCodec(root, write);
   } finally {
     await stop();
   }
