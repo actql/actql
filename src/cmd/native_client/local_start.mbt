@@ -125,7 +125,9 @@ async fn local_submission_start(
   let reference = selection.reference
   let attempt = selection.attempt
   let capture = business.capture
-  let observe_original = () => {
+  let observe_retained = (
+    reference : @local_host.NativeClientSubmissionReference,
+  ) => {
     local_submission_lookup_selected(
       host,
       settings,
@@ -143,6 +145,19 @@ async fn local_submission_start(
     )
     .state()
     .wire()
+  }
+  let observe_original = () => observe_retained(reference)
+  let name = optional(child, "request-name")
+  let authority : @local_host.NativeLocalSubmissionAuthority = match name {
+    Some(name) => {
+      let policy = local_named_submission_policy(business.configuration)
+      guard policy.sdk_publication_store() is Some(store) &&
+        store.namespace_id == business.run_installation.namespace_id else {
+        stop("LocalNamedSubmissionPolicyUnavailable")
+      }
+      AdoptedPolicy(policy, { name: Some(name), restart: None, })
+    }
+    None => SelectedSubjects(settings.principal, settings.connection, current)
   }
   try {
     let run = business.run_installation
@@ -166,11 +181,7 @@ async fn local_submission_start(
     let original = match
       capture.begin_prepared_local_submission(
         {
-          authority: SelectedSubjects(
-            settings.principal,
-            settings.connection,
-            current,
-          ),
+          authority,
           scope,
           reference,
           preparation: business.preparation,
@@ -183,7 +194,7 @@ async fn local_submission_start(
       ) {
       Ok(PrepareRun(record)) => record
       Ok(ExistingRun(_, _, Some(saved))) => return saved.wire()
-      Ok(ExistingRun(_, _, None)) => return observe_original()
+      Ok(ExistingRun(_, retained, None)) => return observe_retained(retained)
       Ok(RefusedPreparation(record, _)) => {
         if business.model_compilation is Err((issue, code)) &&
           @local_host.native_local_submission_record_phase(record)
@@ -194,7 +205,16 @@ async fn local_submission_start(
         }
         stop("LocalSubmissionPreparationFailed")
       }
-      Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnavailable")
+      Ok(ExistingName(NamedSubmission(_, record))) =>
+        match @local_host.native_local_submission_record_phase(record) {
+          AlreadyAdmitted(_) =>
+            return observe_retained(
+              @local_host.native_client_submitted_intent_reference(record),
+            )
+          PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
+          AwaitingAdmission => stop("LocalSubmissionAcceptanceUnknown")
+        }
+      Ok(ExistingName(_)) => stop("LocalSubmissionAcceptanceUnknown")
       Err(Recording(Authority)) => stop("LocalSubmissionAuthorizationDenied")
       Err(Recording(JournalCapacity(@run_host.CapacityExceeded))) => {
         command_preparation_diagnostic.val = SubmittedJournalCapacity
@@ -204,6 +224,9 @@ async fn local_submission_start(
         stop("LocalSubmissionAdmissionUnavailable")
       Err(Recording(Journal(issue))) => {
         local_report_submission_failure(issue)
+        if name is Some(_) {
+          stop(local_named_submission_issue(issue))
+        }
         if issue.requires_transaction_reconciliation() {
           stop("LocalSubmissionAcceptanceUnknown")
         }
@@ -218,6 +241,9 @@ async fn local_submission_start(
         stop(local_host_issue(issue))
       }
       Err(Recovery(issue)) => raise issue
+    }
+    if name is Some(_) && !current() {
+      stop("LocalSubmissionAuthorizationDenied")
     }
     let preparation = business.preparation
     guard @local_host.native_client_submitted_preparation(preparation)

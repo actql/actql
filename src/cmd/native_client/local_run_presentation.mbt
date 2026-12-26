@@ -384,7 +384,7 @@ async fn LocalCommandPreparationOriginal::execute_selected_run(
   let preflight = self.local_explicit_submission_preflight(
     host,
     capture,
-    settings,
+    configuration,
     crypto,
     input_root,
     operation,

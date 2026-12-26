@@ -9,6 +9,7 @@ priv struct LocalCommonStatusSelection {
   reference : Json
   namespace_id : String
   authority : @local_host.NativeLocalPolicyAuthority
+  revision : Int64?
 }
 
 ///|
@@ -37,6 +38,7 @@ fn LocalCommandPreparationOriginal::select_common_status(
   self : Self,
   configuration : LocalCommandConfiguration,
   input_root : String,
+  operation : String,
   child : @argparse.Matches,
   command_failure : Ref[String?],
 ) -> Result[LocalCommonStatusSelection, LocalCommonStatusIssue] {
@@ -58,6 +60,51 @@ fn LocalCommandPreparationOriginal::select_common_status(
           )
       }
       let scope = authority.run_read_scope()
+      if operation != "status" {
+        let reference = json_file(
+          input_root,
+          required(child, "ref-file"),
+          8192L,
+        )
+        guard wire_run_ref_shape(reference) &&
+          reference is Object(fields) &&
+          json_text(fields, "namespaceId") is Some(namespace_id) &&
+          json_text(fields, "authorityScopeCid") is Some(requested_scope) &&
+          json_text(fields, "runDefinitionCid") is Some(definition_cid) else {
+          stop("LocalOriginalRunReferenceMismatch")
+        }
+        let selected = match configuration.adopted_sdk() {
+          Some(adopted) =>
+            capture.lookup_retained_sdk_run_in_original_read(
+              adopted.policy,
+              namespace_id,
+              requested_scope,
+              definition_cid,
+            )
+          None =>
+            capture.lookup_retained_local_run_in_original_read(
+              authority, namespace_id, requested_scope, definition_cid,
+            )
+        }
+        let (original, revision) = match selected {
+          Ok(value) => value
+          Err(Journal(ForeignRun)) =>
+            return Err(@run_host.StatusForeignOriginal)
+          Err(Journal(AuthorizationDenied)) =>
+            return Err(@run_host.StatusAccessDenied)
+          Err(issue) =>
+            return Err(
+              @run_host.StatusJournalFailure(@local_host.StatusAdoption(issue)),
+            )
+        }
+        return Ok({
+          original,
+          reference,
+          namespace_id,
+          authority,
+          revision: Some(revision),
+        })
+      }
       let target = match optional(child, "run-id") {
         Some(id) => {
           if id.is_empty() ||
@@ -93,7 +140,7 @@ fn LocalCommandPreparationOriginal::select_common_status(
         json_text(fields, "namespaceId") is Some(namespace_id) else {
         stop("LocalOriginalRunUnavailable")
       }
-      Ok({ original, reference, namespace_id, authority, })
+      Ok({ original, reference, namespace_id, authority, revision: None, })
     } catch {
       ClientStop(message) => {
         command_failure.val = Some(message)
@@ -133,6 +180,7 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
   configuration : LocalCommandConfiguration,
   runtime : LocalPackagedRuntime,
   input_root : String,
+  operation : String,
   child : @argparse.Matches,
 ) -> String raise ClientStop {
   let display = fn(wire : String) -> String raise ClientStop {
@@ -152,13 +200,38 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
   }
   let select = () => {
     let failure : Ref[String?] = Ref(None)
-    match self.select_common_status(configuration, input_root, child, failure) {
+    match
+      self.select_common_status(
+        configuration, input_root, operation, child, failure,
+      ) {
       Ok(value) => value
       Err(issue) => stop(local_common_status_failure(issue, failure.val))
     }
   }
   let output = try {
-    if local_status_watch_options(child) is Some(options) {
+    let options = if operation == "wait" {
+      match optional(child, "until") {
+        None | Some("terminal") => ()
+        Some(_) => stop("InvalidWaitCondition")
+      }
+      Some({ watch: true, final_only: false, timeout_ms: 30000L, })
+    } else {
+      local_status_watch_options(child)
+    }
+    if operation == "attach" {
+      let selected = select()
+      guard selected.revision is Some(revision) else {
+        stop("LocalOriginalRunUnavailable")
+      }
+      encode_request_json(
+        {
+          "ref": selected.reference,
+          "durability": "durable",
+          "revision": revision.to_double(),
+        },
+        8192,
+      )
+    } else if options is Some(options) {
       let selected : Ref[LocalCommonStatusSelection?] = Ref(None)
       local_watch_saved_run_status(
         child,
@@ -173,7 +246,10 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
             }
           }
           let (sample, _) = self.common_status_sample(
-            configuration, runtime, child, original,
+            configuration,
+            runtime,
+            original,
+            by_reference=local_status_uses_reference_files(child),
           )
           sample
         },
@@ -183,11 +259,20 @@ async fn LocalCommandPreparationOriginal::read_selected_status(
           .unwrap_or(true)
         },
         display,
+        wait_reply=operation == "wait",
+        since=if operation == "wait" {
+          native_wait_revision(child)
+        } else {
+          None
+        },
       )
     } else {
       let selected = select()
       let (sample, control) = self.common_status_sample(
-        configuration, runtime, child, selected,
+        configuration,
+        runtime,
+        selected,
+        by_reference=local_status_uses_reference_files(child),
       )
       local_render_saved_run_status(
         selected.reference,
@@ -220,7 +305,7 @@ fn LocalCommandPreparationOriginal::current_selected_status(
 ) -> Bool {
   self
   .status_read_scope((_, capture) => {
-    Ok(authority.belongs_to_original_run_read(capture))
+    Ok(authority.current_in_original_run_read(capture))
   })
   .unwrap_or(false)
 }
@@ -230,11 +315,10 @@ async fn LocalCommandPreparationOriginal::common_status_sample(
   self : Self,
   configuration : LocalCommandConfiguration,
   runtime : LocalPackagedRuntime,
-  child : @argparse.Matches,
   selected : LocalCommonStatusSelection,
+  by_reference~ : Bool,
 ) -> (LocalStatusWatchSample, Int64) raise ClientStop {
   let command_failure : Ref[String?] = Ref(None)
-  let by_reference = local_status_uses_reference_files(child)
   let store : Ref[@local_store.Store?] = Ref(None)
   let journal_only = Ref(false)
   let completed = @local_host.native_local_status_saved_run(

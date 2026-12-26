@@ -279,6 +279,24 @@ pub fn NativeLocalJournalCapture::lookup_configured_https_run_in_original_read(
 }
 
 ///|
+/// Select the exact retained Run using its admitted RunRead authority and the
+/// same journal locator as the SDK.
+pub fn NativeLocalJournalCapture::lookup_retained_local_run_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
+  guard authority.belongs_to_original_run_read(self) else {
+    return Err(Journal(AuthorizationDenied))
+  }
+  self.lookup_authorized_local_reference_in_original_read(
+    authority, namespace_id, scope, definition_cid,
+  )
+}
+
+///|
 pub fn NativeLocalJournalCapture::lookup_configured_https_result_run_in_original_read(
   self : Self,
   authority : NativeLocalPolicyAuthority,
@@ -308,6 +326,19 @@ fn NativeLocalJournalCapture::lookup_configured_https_reference_in_original_read
     authority.belongs_to_original_read(self) else {
     return Err(Journal(AuthorizationDenied))
   }
+  self.lookup_authorized_local_reference_in_original_read(
+    authority, namespace_id, scope, definition_cid,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::lookup_authorized_local_reference_in_original_read(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  namespace_id : String,
+  scope : String,
+  definition_cid : String,
+) -> Result[(NativeClientOriginalRunSelection, Int64), NativeLocalAdoptionIssue] {
   match self.check_current_in_original_read() {
     Ok(_) => ()
     Err(issue) => return Err(issue)

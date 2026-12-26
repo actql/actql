@@ -179,6 +179,42 @@ priv enum LocalRunSubmissionPreflight {
 }
 
 ///|
+fn local_named_submission_requested(matches : @argparse.Matches) -> Bool {
+  matches.subcommand is Some(("aql" | "start" | "run", child)) &&
+  child.values.contains("request-name")
+}
+
+///|
+fn local_named_submission_policy(
+  configuration : LocalCommandConfiguration,
+) -> @local_host.NativeLocalRunPolicyBinding raise ClientStop {
+  guard configuration.adopted_sdk() is Some(original) else {
+    stop("LocalNamedSubmissionPolicyUnavailable")
+  }
+  original.policy
+}
+
+///|
+fn local_named_submission_issue(
+  issue : @local_host.NativeLocalAdoptionIssue,
+) -> String {
+  match issue {
+    Journal(ChangedIntent) => "LocalSubmissionIntentConflict"
+    Journal(AuthorizationDenied) => "LocalSubmissionAuthorizationDenied"
+    Journal(SubmissionReferenceUsed) => "LocalSubmissionReferenceUsed"
+    Journal(CapacityExceeded) => "LocalSubmittedIntentCapacityExceeded"
+    Journal(NamedSubmission(InvalidName)) => "InvalidLocalSubmissionName"
+    Journal(NamedSubmission(CapacityExceeded)) =>
+      "LocalSubmittedIntentCapacityExceeded"
+    Journal(NamedSubmission(OriginalUnavailable)) =>
+      "LocalSubmissionAcceptanceUnknown"
+    issue if issue.requires_transaction_reconciliation() =>
+      "LocalSubmissionAcceptanceUnknown"
+    _ => local_host_issue(issue)
+  }
+}
+
+///|
 // Read the supplied original once before business preparation. An admitted
 // Run returns its saved state without checking/compiling the current Program.
 // A preparing intent retains its exact original input for the existing first
@@ -187,13 +223,14 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
   self : Self,
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
-  settings : LocalHostSettings,
+  configuration : LocalCommandConfiguration,
   crypto : @local_crypto.Library,
   input_root : String,
   operation : String,
   child : @argparse.Matches,
   original_store_held~ : Bool,
 ) -> LocalRunSubmissionPreflight raise ClientStop {
+  let settings = configuration.settings
   let (file, attempt) = match
     (
       optional(child, "submission-ref-file"),
@@ -232,24 +269,61 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
   let intent = self.construct_replayed_business_intent(
     input_root, operation, child,
   )
-  let observed = local_host_result(
-    capture.lookup_submitted_intent_in_original_read(
-      settings.principal,
-      settings.connection,
-      scope,
-      selection.reference,
-      @env.now().to_double(),
-    ),
-  )
+  let name = optional(child, "request-name")
+  let observed = match name {
+    Some(name) => {
+      let policy = local_named_submission_policy(configuration)
+      match
+        capture.resolve_local_submission_name_in_original_read(
+          policy,
+          name,
+          intent,
+          None,
+          scope,
+          @env.now().to_double(),
+        ) {
+        Ok(UnresolvedName) => None
+        Ok(UnresolvedNamedSubmissionHistory) =>
+          stop("LocalSubmissionAcceptanceUnknown")
+        Ok(NamedSubmission(_, record)) => Some(record)
+        Err(issue) => {
+          local_report_submission_failure(issue)
+          stop(local_named_submission_issue(issue))
+        }
+      }
+    }
+    None =>
+      match
+        local_host_result(
+          capture.lookup_submitted_intent_in_original_read(
+            settings.principal,
+            settings.connection,
+            scope,
+            selection.reference,
+            @env.now().to_double(),
+          ),
+        ) {
+        UnresolvedSubmissionHistory => None
+        Submitted(record) => Some(record)
+      }
+  }
   match observed {
-    UnresolvedSubmissionHistory => ExplicitSubmissionInput(selection, intent)
-    Submitted(record) => {
+    None => ExplicitSubmissionInput(selection, intent)
+    Some(record) => {
       let original_intent = @local_host.native_client_submitted_intent(record)
-      if @run_host.client_submitted_intent_wire(original_intent) !=
+      if name is None &&
+        @run_host.client_submitted_intent_wire(original_intent) !=
         @run_host.client_submitted_intent_wire(intent) {
         stop("LocalSubmissionIntentConflict")
       }
-      if local_host_result(
+      let retained = @local_host.native_client_submitted_intent_reference(
+        record,
+      )
+      let same_candidate = name is None ||
+        @local_host.native_client_submission_reference_wire(retained) ==
+        @local_host.native_client_submission_reference_wire(selection.reference)
+      if same_candidate &&
+        local_host_result(
           capture.resume_retained_submission_in_original_read(
             record,
             scope,
@@ -261,12 +335,13 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
       }
       match @local_host.native_local_submission_record_phase(record) {
         PreparationRefused(_, _) => stop("LocalSubmissionPreparationFailed")
+        AwaitingAdmission if name is Some(_) =>
+          stop("LocalSubmissionAcceptanceUnknown")
         AwaitingAdmission => ExplicitSubmissionInput(selection, original_intent)
         AlreadyAdmitted(admission) => {
           let model_recovery = local_host_result(
             capture.has_initial_model_recovery_in_original_read(
-              admission,
-              selection.reference,
+              admission, retained,
             ),
           )
           if !original_store_held && !model_recovery {
@@ -277,7 +352,7 @@ fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
               host,
               settings,
               crypto,
-              selection.reference,
+              retained,
               capture=Some(capture),
             ),
             if model_recovery {

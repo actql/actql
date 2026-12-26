@@ -122,13 +122,21 @@ fn local_status_watch_sample_json(
 async fn local_status_watch_loop(
   options : LocalStatusWatchOptions,
   operations : LocalStatusWatchOperations,
+  since~ : Int64? = None,
+  wait_reply~ : Bool = false,
 ) -> String raise ClientStop {
   let sampled = @local_host.watch_original_local_run_status(
     {
       read_original: () => {
-        Ok(Some((operations.read_original)())) catch {
-          ClientStop(_) as issue => Err(issue)
+        let sample = (operations.read_original)() catch {
+          ClientStop(_) as issue => return Err(issue)
         }
+        Ok(
+          Some({
+            ..sample,
+            original_checkpoint: !wait_reply && sample.original_checkpoint,
+          }),
+        )
       },
       current: operations.current,
       pause_ms: milliseconds => {
@@ -146,6 +154,9 @@ async fn local_status_watch_loop(
         }
       },
       progress: sample => {
+        if wait_reply {
+          return Ok(true)
+        }
         Ok((operations.progress)(local_status_watch_sample_json(sample))) catch {
           ClientStop(_) as issue => Err(issue)
         }
@@ -157,14 +168,33 @@ async fn local_status_watch_loop(
       @publication.Stable
     },
     watch=options.watch,
+    since~,
+    limits=if wait_reply {
+      { wire_bytes: 100000, nodes: 10000, depth: 64, }
+    } else {
+      { wire_bytes: 65536, nodes: 8192, depth: 64, }
+    },
     timing=Some((operations.now_ms, options.timeout_ms)),
   )
   match sampled {
-    Ok(sample) => local_status_watch_sample_json(sample)
+    Ok(sample) =>
+      if wait_reply {
+        sample.wire
+      } else {
+        local_status_watch_sample_json(sample)
+      }
     Err(ClockUnavailable) => stop("LocalStatusClockUnavailable")
     Err(TimedOut) => stop("WaitTimeout")
     Err(Interrupted) => stop("WaitAborted")
     Err(AccessDenied) => stop("LocalRunStateReadAuthorizationDenied")
+    Err(InvalidSince) if wait_reply => stop("InvalidWaitRevision")
+    Err(
+      StateUnavailable
+      | CheckpointUnavailable
+      | StateReferenceUnavailable
+      | ReferenceChanged
+      | RevisionRegressed,
+    ) if wait_reply => stop("InvalidRunWaitState")
     Err(StateUnavailable) => stop("LocalOriginalRunStateUnavailable")
     Err(CheckpointUnavailable) => stop("InvalidLocalRunInstallation")
     Err(StateReferenceUnavailable) => stop("LocalRunStateDisplayUnavailable")
@@ -235,6 +265,8 @@ async fn local_watch_saved_run_status(
   read_original : async () -> LocalStatusWatchSample raise ClientStop,
   current : () -> Bool,
   human_display : (String) -> String raise ClientStop,
+  wait_reply~ : Bool = false,
+  since~ : Int64? = None,
 ) -> String raise ClientStop {
   if !local_status_watch_begin() {
     if !local_status_watch_end() {
@@ -242,22 +274,27 @@ async fn local_watch_saved_run_status(
     }
     stop("LocalStatusWaitUnavailable")
   }
-  let wire = local_status_watch_loop(options, {
-    read_original,
-    current,
-    now_ms: local_monotonic_now,
-    pause_ms: local_status_watch_pause,
-    interrupted: local_status_watch_interrupted_ffi,
-    progress: wire => {
-      let text = if child.flags.get("json").unwrap_or(false) {
-        wire
-      } else {
-        local_status_watch_display(wire, human_display)
-      }
-      let bytes = @utf8.encode(text + "\n")
-      local_status_watch_progress_ffi(bytes, bytes.length())
+  let wire = local_status_watch_loop(
+    options,
+    {
+      read_original,
+      current,
+      now_ms: local_monotonic_now,
+      pause_ms: local_status_watch_pause,
+      interrupted: local_status_watch_interrupted_ffi,
+      progress: wire => {
+        let text = if child.flags.get("json").unwrap_or(false) {
+          wire
+        } else {
+          local_status_watch_display(wire, human_display)
+        }
+        let bytes = @utf8.encode(text + "\n")
+        local_status_watch_progress_ffi(bytes, bytes.length())
+      },
     },
-  }) catch {
+    since~,
+    wait_reply~,
+  ) catch {
     ClientStop(original) => {
       if !local_status_watch_end() {
         stop("LocalStatusWatchCleanupPending original=" + original)
@@ -268,7 +305,7 @@ async fn local_watch_saved_run_status(
   if !local_status_watch_end() {
     stop("LocalStatusWatchCleanupPending")
   }
-  if child.flags.get("json").unwrap_or(false) {
+  if wait_reply || child.flags.get("json").unwrap_or(false) {
     wire
   } else {
     local_status_watch_display(wire, human_display)
@@ -291,5 +328,21 @@ fn local_status_watch_display(
     text + "\nStatus observation: journal_only"
   } else {
     text
+  }
+}
+
+///|
+fn native_wait_revision(child : @argparse.Matches) -> Int64? raise ClientStop {
+  match optional(child, "since") {
+    None => None
+    Some(value) => {
+      let revision : Int64 = @string.from_str(value) catch {
+        _ => stop("InvalidWaitRevision")
+      }
+      if revision < 0L || revision > 9007199254740991L {
+        stop("InvalidWaitRevision")
+      }
+      Some(revision)
+    }
   }
 }

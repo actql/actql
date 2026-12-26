@@ -28,10 +28,21 @@ fn local_status_uses_reference_files(
 }
 
 ///|
+fn local_run_observation_operation(operation : String) -> Bool {
+  operation == "status" || operation == "attach" || operation == "wait"
+}
+
+///|
 fn local_command_status_selected(
   matches : @argparse.Matches,
 ) -> Bool raise ClientStop {
-  guard matches.subcommand is Some(("status", child)) else { return false }
+  guard matches.subcommand is Some((operation, child)) &&
+    local_run_observation_operation(operation) else {
+    return false
+  }
+  if operation != "status" {
+    return true
+  }
   local_status_uses_reference_files(child) ||
   (
     (optional(child, "run") is Some(_) || optional(child, "run-id") is Some(_)) &&

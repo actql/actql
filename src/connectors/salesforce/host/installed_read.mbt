@@ -101,9 +101,7 @@ pub fn recover_installed_salesforce_observation(
   max_observation_bytes : Int32,
   expected_run_invocation_cid : String?,
 ) -> Result[@catalog.CatalogObservation, InstalledSalesforceIssue] {
-  if observation_json.length() > max_observation_bytes ||
-    names.is_empty() ||
-    names.length() > 200 {
+  if observation_json.length() > max_observation_bytes || names.is_empty() {
     return Err(InvalidInput)
   }
   match expected_run_invocation_cid {

@@ -136,7 +136,7 @@ fn local_command_check_environment(
 ) -> @checked.CheckEnvironment? raise ClientStop {
   if operation == "result" ||
     operation == "read" ||
-    operation == "status" ||
+    local_run_observation_operation(operation) ||
     operation == "approve" ||
     operation == "reject" ||
     (operation == "explain" && optional(child, "run") is Some(_)) {

@@ -92,7 +92,7 @@ async fn execute_native_local(
     operation == "new-submission" ||
     operation == "lookup-submission" ||
     operation == "lookup-request" ||
-    operation == "status" ||
+    local_run_observation_operation(operation) ||
     operation == "reconcile" ||
     operation == "checkpoint-state" ||
     operation == "lookup-preparation-grant" ||

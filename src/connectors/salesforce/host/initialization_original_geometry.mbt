@@ -155,7 +155,7 @@ fn sf_initialization_original_capacity(
   limits : @catalog.DeclarationLimits,
   phase : SfInitializationPhase,
 ) -> @execution.ExecutionCapacity? {
-  if encoded_bodies.is_empty() || encoded_bodies.length() > 200 {
+  if encoded_bodies.is_empty() {
     return None
   }
   let lengths = []

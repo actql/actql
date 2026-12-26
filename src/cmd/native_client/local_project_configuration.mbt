@@ -148,7 +148,19 @@ fn local_project_explicit_operator_selected(
   matches.sources.get("config-file") is Some(@argparse.Argv) &&
   matches.sources.get("config-root") is Some(@argparse.Argv) &&
   matches.subcommand
-  is Some(("check" | "run" | "result" | "status" | "approve" | "reject", _))
+  is Some(
+    (
+      "check"
+      | "run"
+      | "result"
+      | "status"
+      | "attach"
+      | "wait"
+      | "approve"
+      | "reject",
+      _,
+    ),
+  )
 }
 
 ///|
@@ -571,7 +583,7 @@ fn LocalProjectConfiguration::selects_operator_file_effect(
   match operation {
     // Historical observation keeps the current read path and never loads
     // Project Source or Model declarations for this result.
-    "result" | "status" => true
+    "result" | "status" | "attach" | "wait" => true
     _ => {
       guard self.mock_declarations is Some(file) &&
         file.sources.any(source => !source._retained_writes.is_empty()) else {

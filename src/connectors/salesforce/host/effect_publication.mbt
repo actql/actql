@@ -434,12 +434,23 @@ fn restore_named_effect_observation(
     }
   })
   let observation = match
-    @catalog.recover_named_catalog_observation(
-      observation_wire, resources, bodies, outcomes, binding, uses, digests, describe_limits,
+    recover_installed_salesforce_observation(
+      site,
+      observation_wire,
+      binding.run_invocation_cid,
+      binding.dispatch_request_cid,
+      binding.sync_occurrence,
+      resources,
+      bodies,
+      outcomes,
+      uses,
+      digests,
+      describe_limits,
       observation_bytes,
+      None,
     ) {
     Ok(value) => value
-    Err(issue) => raise SalesforceEffectEvidence(Recovery(issue))
+    Err(issue) => raise SalesforceEffectEvidence(issue)
   }
   {
     observation,

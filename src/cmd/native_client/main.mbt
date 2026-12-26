@@ -796,17 +796,9 @@ fn request_body(
         Some(value) => Json::string(value)
         None => Json::null()
       }
-      fields["since"] = match optional(child, "since") {
+      fields["since"] = match native_wait_revision(child) {
         None => Json::null()
-        Some(value) => {
-          let revision : Int64 = @string.from_str(value) catch {
-            _ => stop("InvalidWaitRevision")
-          }
-          if revision < 0L || revision > 9007199254740991L {
-            stop("InvalidWaitRevision")
-          }
-          Json::number(revision.to_double())
-        }
+        Some(revision) => Json::number(revision.to_double())
       }
     }
     "read" | "delivery-attempt" => {
@@ -1302,7 +1294,7 @@ fn command() -> @argparse.Command {
           ),
           @argparse.OptionArg(
             "request-name",
-            about="Submit under an original scoped Remote request name",
+            about="Submit under an original scoped request name",
             requires=["submission-ref-file", "operation-attempt-id"],
           ),
           @argparse.OptionArg(
@@ -1370,6 +1362,11 @@ fn command() -> @argparse.Command {
             about="Write output verification receipts to a new file",
           ),
           @argparse.OptionArg(
+            "request-name",
+            about="Submit under an original scoped request name",
+            requires=["submission-ref-file", "operation-attempt-id"],
+          ),
+          @argparse.OptionArg(
             "request-id",
             about="Request ID used to identify a submission",
             requires=["submission-ref-file"],
@@ -1405,7 +1402,7 @@ fn command() -> @argparse.Command {
           ),
           @argparse.OptionArg(
             "request-name",
-            about="Submit under an original scoped Remote request name",
+            about="Submit under an original scoped request name",
             requires=["submission-ref-file", "operation-attempt-id"],
           ),
           @argparse.OptionArg(
@@ -2179,14 +2176,6 @@ async fn execute_and_write_native_reply(
   }
   // The same carrier is registered before the first project/runtime/Store IO.
   // Help/version and parse errors have already terminated without acquisition.
-  if matches.subcommand is Some((_, child)) &&
-    optional(child, "request-name") is Some(_) &&
-    (
-      required(matches, "mode") != "remote" ||
-      local_project_default_local_candidate(matches)
-    ) {
-    stop("NamedSubmissionRequiresRemoteHost")
-  }
   prepare_native_command_invocation(
     matches,
     publication_snapshot_bytes=local_command_default_publication_snapshot(

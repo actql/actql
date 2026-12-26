@@ -112,6 +112,7 @@ fn local_command_preparation_selected(
     ) ||
     matches.subcommand is Some(("explain", _)) ||
     matches.subcommand is Some(("run", _)) ||
+    local_named_submission_requested(matches) ||
     matches.subcommand
     is Some(
       (
@@ -162,6 +163,7 @@ fn local_command_profile_selection(
   matches : @argparse.Matches,
 ) -> (LocalCommandPreparationProfile, LocalCommandBusinessProfile?) raise ClientStop {
   if matches.subcommand is Some(("run", _)) ||
+    local_named_submission_requested(matches) ||
     matches.subcommand is Some(("check", _)) ||
     (
       matches.subcommand is Some(("explain", child)) &&
@@ -208,6 +210,8 @@ fn local_sdk_product_command_requested(
     | "sql"
     | "run"
     | "status"
+    | "attach"
+    | "wait"
     | "read"
     | "new-submission"
     | "lookup-submission"
@@ -215,7 +219,10 @@ fn local_sdk_product_command_requested(
     | "lookup-cancellation"
     | "reconcile" => true
     "approve" | "reject" => local_checkpoint_action_selected(matches, operation)
-    "aql" => local_quick_query_requested(operation, child)
+    "aql" =>
+      local_quick_query_requested(operation, child) ||
+      local_named_submission_requested(matches)
+    "start" => local_named_submission_requested(matches)
     _ => false
   }
 }
@@ -249,12 +256,13 @@ fn prepare_native_command_invocation(
   }
   let explicit_operational = (
       matches.subcommand is Some(("run", _)) ||
+      local_named_submission_requested(matches) ||
       (retained_stream_selected && matches.subcommand is Some(("read", _))) ||
       (
         matches.subcommand is Some((operation, child)) &&
         local_quick_query_requested(operation, child)
       ) ||
-      matches.subcommand is Some(("status", _)) ||
+      local_command_status_selected(matches) ||
       matches.subcommand is Some(("approve" | "reject" | "reconcile", _)) ||
       matches.subcommand is Some(("new-submission", _)) ||
       matches.subcommand is Some(("lookup-submission", _)) ||

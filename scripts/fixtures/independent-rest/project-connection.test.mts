@@ -87,14 +87,16 @@ async function restProject() {
     assert.deepEqual(await execution.result('entries').all(), expected);
     return {submission, run: execution.ref, pid: process.pid};
   };
-  const submitViaCli = async (file: string) => {
+  const submitViaCli = async (file: string, requestName?: string) => {
     const requestId = 'independent-rest-native';
     const submissionFile = 'native-submission.json';
     const original = await native('new-submission', '--request-id', requestId);
     const submission: SubmissionReference = JSON.parse(original.stdout);
     await writeFile(join(scratch.path, submissionFile), original.stdout, {flag: 'wx'});
-    const launch = () => native('run', '--program-file', file, '--format', 'sql', '--json',
-      '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
+    const launch = (program = file, reference = submissionFile, nonce = requestId) =>
+      native('run', '--program-file', program, '--format', 'sql', '--json',
+        '--submission-ref-file', reference, '--request-id', nonce, '--operation-attempt-id', nonce,
+        ...(requestName === undefined ? [] : ['--request-name', requestName]));
     const started = launch();
     const pid = started.child.pid;
     assert(pid !== undefined);
@@ -233,15 +235,52 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   assert.deepEqual(provider.targetsSeen(), []);
 
   const sdk = await project.submit(query, 'external-sdk', rows);
-  const cli = await project.submitViaCli('external.sql');
+  const cli = await project.submitViaCli('external.sql', 'external-entries');
   assert.notEqual(sdk.pid, cli.pid);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
-  const replay = cli.replay();
+
+  const alternativeNonce = 'external-entries-alternative';
+  const alternativeReference = 'external-entries-alternative.json';
+  const alternative = await project.native('new-submission', '--request-id', alternativeNonce);
+  await writeFile(join(project.scratch.path, alternativeReference), alternative.stdout, {flag: 'wx'});
+  const replay = cli.replay('external.sql', alternativeReference, alternativeNonce);
   assert(replay.child.pid);
   assert.notEqual(replay.child.pid, cli.pid);
   const replayed: RunState = JSON.parse((await replay).stdout);
   assert.equal(replayed.run_id, cli.state.run_id);
   assert.equal(replayed.status, 'succeeded');
+
+  await writeFile(join(project.scratch.path, 'changed.sql'), `${query}
+`, {flag: 'wx'});
+  await assert.rejects(cli.replay('changed.sql', alternativeReference, alternativeNonce),
+    (error: Error & {stderr?: string}) => /LocalSubmissionIntentConflict/u.test(`${error.message}
+${error.stderr ?? ''}`));
+
+  const runFile = 'external-original-run.json';
+  await writeFile(join(project.scratch.path, runFile), JSON.stringify(cli.run), {flag: 'wx'});
+  const attach = project.native('attach', '--ref-file', runFile);
+  assert(attach.child.pid);
+  assert.notEqual(attach.child.pid, cli.pid);
+  const admission = JSON.parse((await attach).stdout) as {ref: RunReference; durability: string; revision: number};
+  assert.deepEqual(admission.ref, cli.run);
+  assert.equal(admission.durability, 'durable');
+  assert(Number.isSafeInteger(admission.revision) && admission.revision >= 0);
+
+  const wait = project.native('wait', '--ref-file', runFile, '--until', 'terminal', '--since', '0');
+  assert(wait.child.pid);
+  assert.notEqual(wait.child.pid, cli.pid);
+  const waited: RunState = JSON.parse((await wait).stdout);
+  assert.equal(waited.run_id, cli.state.run_id);
+  assert.equal(waited.status, 'succeeded');
+
+  {
+    await using client = await project.openLocal();
+    const attached = await client.attach(cli.run);
+    const observed = await attached.wait({until: 'terminal', signal: AbortSignal.timeout(30_000)});
+    assert.deepEqual(attached.ref, cli.run);
+    assert.equal(observed.run_id, waited.run_id);
+    assert.equal(observed.status, waited.status);
+  }
   assert.deepEqual(await project.readCold(cli, 'external-cli-result'), rows);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
 

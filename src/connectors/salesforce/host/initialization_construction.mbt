@@ -190,7 +190,6 @@ fn sf_initialization_construction_capacity(
   if body_lengths.is_empty() ||
     body_lengths.length() != name_lengths.length() ||
     body_lengths.length() != body_nodes.length() ||
-    body_lengths.length() > 200 ||
     encoded_units < 0 ||
     observation_units < 0 ||
     binding_units < 0 ||

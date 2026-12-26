@@ -4,7 +4,7 @@ fn local_cli_publication_work(
   child : @argparse.Matches,
   public_run : Bool,
 ) -> Bool {
-  (public_run && operation == local_run_original_operation()) ||
+  public_run ||
   local_quick_query_requested(operation, child) ||
   ["approve", "reject", "reconcile", "upgrade-policy", "new-submission"].contains(
     operation,
@@ -16,7 +16,10 @@ fn local_retained_run_entrance(
   operation : String,
   child : @argparse.Matches,
 ) -> Bool raise ClientStop {
-  operation == local_run_original_operation() &&
+  (
+    operation == local_run_original_operation() ||
+    (operation == "start" && optional(child, "request-name") is Some(_))
+  ) &&
   optional(child, "submission-ref-file") is Some(_) &&
   optional(child, "operation-attempt-id") is Some(_)
 }

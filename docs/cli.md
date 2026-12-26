@@ -62,6 +62,17 @@ that tries to open the same project's state concurrently receives an ownership
 refusal. Let the current owner finish and close before opening that state from
 another Embedded Local command. Keep the original Run references for recovery.
 
+On an adopted Local project, you can submit a Program with
+`run --request-name <name> --submission-ref-file <file> --operation-attempt-id <id>`.
+Obtain the candidate reference first with `new-submission --request-id <nonce>`.
+The same name and input resolve to the original Run. Different input under the
+same name returns `LocalSubmissionIntentConflict`.
+
+Save the Run reference from `lookup-submission` or the SDK's `execution.ref`.
+Use `attach --ref-file run.json` to obtain the saved reference and its revision.
+Use `wait --ref-file run.json` to observe the Run state. With `--since <revision>`,
+`wait` requires a newer state.
+
 ### Share one authenticated Remote Host
 
 An operator explicitly starts one public Host with an authenticated HTTPS

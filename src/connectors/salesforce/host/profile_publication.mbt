@@ -92,9 +92,7 @@ pub fn publish_installed_salesforce_profile(
     let names = effect_publication_texts(wire) catch {
       _ => return Err(invalid)
     }
-    guard !names.is_empty() && names.length() <= 200 else {
-      return Err(invalid)
-    }
+    guard !names.is_empty() else { return Err(invalid) }
     resources.append(names)
     {
       max_bytes: size.declaration_bytes,

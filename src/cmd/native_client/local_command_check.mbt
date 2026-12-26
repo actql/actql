@@ -255,7 +255,11 @@ fn local_command_preparation_operation_selected(
     business_selected
   ) ||
   local_checkpoint_action_selected(matches, operation) ||
-  (operation == "status" && local_command_status_selected(matches)) ||
+  (
+    matches.subcommand is Some((selected, _)) &&
+    selected == operation &&
+    local_command_status_selected(matches)
+  ) ||
   (
     operation == "read" &&
     matches.subcommand is Some(("read", _)) &&
@@ -272,9 +276,18 @@ fn local_command_preparation_operation_selected(
     optional(child, "submission-ref-file") is None
   ) ||
   (
-    operation == local_run_original_operation() &&
-    matches.subcommand is Some(("run", _)) &&
-    business_selected
+    business_selected &&
+    (
+      (
+        operation == local_run_original_operation() &&
+        matches.subcommand is Some(("run", _))
+      ) ||
+      (
+        matches.subcommand is Some((selected, _)) &&
+        selected == operation &&
+        local_named_submission_requested(matches)
+      )
+    )
   )
 }
 
@@ -800,7 +813,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
   let environment_name = configuration.environment_name
   // This selected status route returns State only on success. Its failures
   // are command diagnostics, never a legacy Run/Unknown response container.
-  if operation == "status" {
+  if local_run_observation_operation(operation) {
     command_preparation_diagnostic.val = RunObservationFailed
   }
   let session = command_preparation_result(
@@ -876,6 +889,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     )
   }
   if operation == "status" ||
+    operation == "wait" ||
     operation == "delivery-attempt" ||
     operation == "lookup-preparation-raw" ||
     operation == "cancel" ||
@@ -901,7 +915,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       stop("LocalConfigurationChanged")
     }
   }
-  if operation == "status" {
+  if local_run_observation_operation(operation) {
     let runtime = preparation_runtime.unwrap_or_else(() => {
       stop("LocalRunObservationOriginalUnavailable")
     })
@@ -921,7 +935,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
       Ok(_) => ()
       Err(issue) => stop(local_common_status_failure(issue, primary.val))
     }
-    return self.read_selected_status(configuration, runtime, input_root, child)
+    return self.read_selected_status(
+      configuration, runtime, input_root, operation, child,
+    )
   }
   if operation == "read" {
     if optional(child, "format") == Some("arrow") {
@@ -1002,7 +1018,7 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     )
   }
   let quick_query = local_quick_query_requested(operation, child)
-  if quick_query || (public_run && operation == local_run_original_operation()) {
+  if quick_query || public_run {
     return self.present_command((host, capture) => {
       require_configuration(capture)
       let runtime = preparation_runtime.unwrap_or_else(() => {

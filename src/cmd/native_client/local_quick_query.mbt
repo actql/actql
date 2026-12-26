@@ -92,7 +92,7 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   let quick_query = local_quick_query_requested(operation, child)
   let retained_run_entrance = local_retained_run_entrance(operation, child)
   let checking = operation == "check"
-  let status = operation == "status"
+  let status = local_run_observation_operation(operation)
   let explain = operation == "explain"
   let saved_explain = explain && optional(child, "run") is Some(_)
   let cancellation = operation == "cancel" || operation == "lookup-cancellation"
@@ -138,7 +138,8 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       allow_journal_status=retained_run_entrance,
     )
   }
-  if status ||
+  if operation == "status" ||
+    operation == "wait" ||
     checkpoint_action ||
     (
       !retained_command &&
@@ -298,7 +299,9 @@ async fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
       Ok(value) => value
       Err(issue) => stop(local_common_status_failure(issue, primary.val))
     }
-    return self.read_selected_status(configuration, runtime, input_root, child)
+    return self.read_selected_status(
+      configuration, runtime, input_root, operation, child,
+    )
   }
   if checkpoint_action {
     return self.execute_original_checkpoint_command(
@@ -421,9 +424,6 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
     stop("LocalResultMaterialOriginalNotSelected")
   }
   let format = if table { "jsonl" } else { presentation }
-  let publication = self.prepare_business_submission(
-    host, capture, configuration, runtime, input_root, operation, child,
-  )
   let physical = self.host.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
   })
@@ -436,15 +436,50 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
   let crypto = self.inner_library.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
   })
-  let original = local_submission_start(
-    host,
-    settings,
-    crypto,
-    sqlite,
-    publication.environment,
-    child,
-    publication,
-  )
+  let original_store_held = self.publication_entrance is Some(_)
+  let preflight = if optional(child, "request-name") is Some(_) {
+    self.local_explicit_submission_preflight(
+      host,
+      capture,
+      configuration,
+      crypto,
+      input_root,
+      operation,
+      child,
+      original_store_held~,
+    )
+  } else {
+    FreshSubmissionInput
+  }
+  let (original, publication) = match preflight {
+    RetainedSubmissionRun(reply, _) => (reply.state().wire(), None)
+    _ => {
+      let original_input = match preflight {
+        ExplicitSubmissionInput(selection, intent) => Some((selection, intent))
+        _ => None
+      }
+      let publication = self.prepare_business_submission(
+        host,
+        capture,
+        configuration,
+        runtime,
+        input_root,
+        operation,
+        child,
+        original_input~,
+      )
+      let original = local_submission_start(
+        host,
+        settings,
+        crypto,
+        sqlite,
+        publication.environment,
+        child,
+        publication,
+      )
+      (original, Some(publication))
+    }
+  }
   let (result, correlation) = local_quick_query_result(
     original,
     format,
@@ -459,7 +494,7 @@ async fn LocalCommandPreparationOriginal::execute_original_quick_query(
       runtime,
       sqlite,
       result,
-      publication=Some(publication),
+      publication~,
       configuration=Some(configuration),
       adopted=configuration.adopted_sdk(),
       preparation=if output is Some(_) {

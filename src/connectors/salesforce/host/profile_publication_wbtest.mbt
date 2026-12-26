@@ -104,4 +104,55 @@ test "Salesforce Profiles save Describe evidence that the adopted Source and Eff
     declared.get("evidence_capabilities"),
     Some(Json::array(capabilities.map(Json::string))),
   )
+
+  let names = Array::makei(201, index => {
+    if index == 200 {
+      "Test_Record__c"
+    } else {
+      "Denied" + index.to_string()
+    }
+  })
+  let wide_profile : Json = {
+    "connectorId": "salesforce",
+    "publicationPath": "/fixture/wide-source.json",
+    "resources": Json::array(names.map(Json::string)),
+    "metadataResources": {},
+  }
+  let wide = publish_installed_salesforce_profile({
+    ..input,
+    profile: test_effect_publication_cursor(wide_profile.stringify()),
+    effect: false,
+  }).unwrap()
+  assert_eq(wide.reads.length(), names.length())
+  assert_eq(wide.reads[200].request.path, plan.reads[0].request.path)
+  let wide_receipts = FixedArray::makei(names.length(), index => {
+    if index == 200 {
+      receipts[0]
+    } else {
+      {
+        response: { accepted: false, status: 403, headers: [], body: b"{}", },
+        use_cid: "sha256:" + "0".repeat(61) + (100 + index).to_string(),
+      }
+    }
+  })
+  let wide_original = ((wide.observe)(occurrence, wide_receipts).unwrap().seal)(
+    None,
+  ).unwrap()
+  let (_, catalog, _) = restore_selected_salesforce_source_publication(
+    test_publication_site(1),
+    test_effect_publication_cursor(
+      @utf8.decode(wide_original.original),
+      max_input_bytes=1000000,
+    ),
+    "salesforce",
+    names,
+    test_publication_declaration_limits,
+    _ => true,
+  )
+  assert_eq(catalog.size, names.length())
+  assert_true((catalog.inspect)("Test_Record__c", 10000) is Some(Ready(_)))
+  assert_true(
+    (catalog.inspect)("Denied0", 10000)
+    is Some(CatalogRequired("describe_unavailable")),
+  )
 }

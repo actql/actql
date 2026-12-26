@@ -9,9 +9,12 @@ let test_effect_publication_profile =
   #|{"version":"actql-installed-salesforce-effect/0.1","siteProfilePath":"/fixture/site.json","accountConfigurationWire":"{}","connectorId":"salesforce","publicationPath":"/fixture/effect-publication.json","writes":[{"resource":"Test_Record__c","kind":"update","fields":["Name"]}]}
 
 ///|
-fn test_effect_publication_cursor(wire : String) -> @decode.Cursor {
+fn test_effect_publication_cursor(
+  wire : String,
+  max_input_bytes~ : Int32 = 65536,
+) -> @decode.Cursor {
   let limits : @source.ParseLimits = {
-    max_input_bytes: 65536,
+    max_input_bytes,
     max_nodes: 8192,
     max_depth: 64,
   }
