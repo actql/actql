@@ -6,7 +6,6 @@ import {existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFile
 import {dirname, join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {originalDescriptor, verifyOriginal} from './native-preparation-originals.mjs';
-import {runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {verifyWorkspacePackageLinks} from './verify-local-source-runtime.mjs';
 import {excludeGitlinks} from './gitlink-paths.mjs';
@@ -26,14 +25,12 @@ type PortableOptions = {
   execute?: (file: string, args: readonly string[], options: SpawnSyncOptions) => unknown;
 };
 
-// Effect computation uses the retained transfer owner on both Native platforms.
-const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
 const coreOwner = 'client_values_host_abi';
 const sqliteOwner = 'platform_node/sqlite_scope';
-const coreSources = [coreOwner, sqliteOwner] as const;
+const coordinatorOwner = 'remote_coordinator_abi';
+const coreSources = [coreOwner, sqliteOwner, coordinatorOwner] as const;
 export const nativeResidentPortableCoreBuildArgs = ['build', '--target', 'js', '--release',
   ...coreSources.map(source => `src/${source}`), '--output-json'] as const;
-const ownerArgs = ['scripts/build-runtime-packages.mjs', ...names];
 
 function files(directory: string, excluded: ReadonlySet<string> = new Set()): string[] {
   return readdirSync(directory, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name))
@@ -46,7 +43,6 @@ function files(directory: string, excluded: ReadonlySet<string> = new Set()): st
 function selection(repository: string, env: NodeJS.ProcessEnv, jobs?: number) {
   assert(jobs === undefined || jobs === 1, 'Portable construction requires its one selected build slot');
   const buildJobs = jobs === undefined ? [] : ['-j', String(jobs)];
-  const ownerJobs = jobs === undefined ? [] : ['--moon-jobs', String(jobs)];
   repository = verifyWorkspacePackageLinks(repository);
   const git = (args: readonly string[]) => execFileSync('git', args, {cwd: repository, encoding: 'utf8'}).trim();
   assert.equal(git(['status', '--porcelain']), '', 'Portable preparation requires unchanged clean source');
@@ -67,15 +63,11 @@ function selection(repository: string, env: NodeJS.ProcessEnv, jobs?: number) {
     ...files(join(moonHome, 'lib/core/_build/js/release/bundle'))
       .filter(path => /\.(?:mi|core)$/u.test(path)),
     ...files(join(repository, 'node_modules'), new Set(['@actql', '.cache']))];
-  const packages = runtimePackageInputs(repository);
-  const sources = [...new Set([...coreSources, ...names.flatMap(name => packages[name].sources)])];
-  const packageArtifacts = names.flatMap(name => packages[name].files).map(path => join(repository, path));
   return {repository, source, moonHome, nodeVersion: process.version,
     environment: Object.fromEntries(Object.entries(env).filter(([key]) =>
       /^MOON_/u.test(key) || ['NODE_OPTIONS', 'NODE_PATH', 'CC', 'CXX'].includes(key)).sort()),
-    commands: [[join(moonHome, 'bin/moon'), [...nativeResidentPortableCoreBuildArgs, ...buildJobs]],
-      [process.execPath, [ownerArgs[0], ...ownerJobs, ...ownerArgs.slice(1)]]] as const,
-    inputs: [...new Set(inputs)].sort(), packageArtifacts, sources};
+    commands: [[join(moonHome, 'bin/moon'), [...nativeResidentPortableCoreBuildArgs, ...buildJobs]]] as const,
+    inputs: [...new Set(inputs)].sort()};
 }
 
 function originalCoreArtifact(repository: string, path: string) {
@@ -86,19 +78,21 @@ function originalCoreArtifact(repository: string, path: string) {
   return artifact;
 }
 
-function stagePortableCore(repository: string, output: string, sqlite: boolean) {
+function stagePortableCore(repository: string, output: string, sqlite: boolean, coordinator: boolean) {
   const artifact = originalCoreArtifact(repository, linkedMoonJsSource(output, coreOwner));
   stageCoreJsFixtures(repository, artifact);
   if (sqlite) stageNodeRuntime(sqliteOwner, linkedMoonJsSource(output, sqliteOwner), repository);
+  if (coordinator) stageNodeRuntime(coordinatorOwner, linkedMoonJsSource(output, coordinatorOwner), repository);
   return artifact;
 }
 
 function artifacts(selected: PortableSelection, coreArtifact: string) {
   // All selected generated modules belong to the same MoonBit module.
   const moduleBuild = dirname(dirname(coreArtifact));
-  const sqliteStage = join(selected.repository, '_build/js/release/build', sqliteOwner, 'sqlite_scope.js');
-  return [...new Set([sqliteStage, ...selected.packageArtifacts, ...selected.sources.map(path =>
-    path === coreOwner ? coreArtifact : join(moduleBuild, path, path.split('/').at(-1) + '.js'))])].sort();
+  const stages = [sqliteOwner, coordinatorOwner].map(owner =>
+    join(selected.repository, '_build/js/release/build', owner, owner.split('/').at(-1) + '.js'));
+  return [...stages, ...coreSources.map(owner =>
+    owner === coreOwner ? coreArtifact : join(moduleBuild, owner, owner.split('/').at(-1) + '.js'))].sort();
 }
 function describe(paths: readonly string[]): PortableFile[] {
   return paths.map(path => {
@@ -116,7 +110,7 @@ function verify(paths: readonly string[], records: readonly PortableFile[]) {
   }
 }
 function identity(selected: PortableSelection) {
-  const {inputs, packageArtifacts, sources, ...value} = selected;
+  const {inputs, ...value} = selected;
   return value;
 }
 
@@ -144,15 +138,15 @@ export function verifyNativeResidentPortablePreparation(repository: string, rece
 // refusal keeps the original error; only an absent preparation builds locally.
 export function prepareNativeResidentPortableCore(repository: string, {
   env = process.env, preparation = env.ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION,
-  prepare, sqlite = false,
-}: {env?: NodeJS.ProcessEnv; preparation?: string | null; prepare?: () => string; sqlite?: boolean} = {}) {
+  prepare, sqlite = false, coordinator = false,
+}: {env?: NodeJS.ProcessEnv; preparation?: string | null; prepare?: () => string; sqlite?: boolean; coordinator?: boolean} = {}) {
   repository = realpathSync(repository);
   if (preparation !== undefined && preparation !== null) {
     assert(typeof preparation === 'string' && preparation.length > 0);
     return verifiedPortableCore(repository, preparation, env);
   }
   assert(typeof prepare === 'function');
-  return stagePortableCore(repository, prepare(), sqlite);
+  return stagePortableCore(repository, prepare(), sqlite, coordinator);
 }
 
 export function prepareNativeResidentPortableRuntime(repository: string, receiptPath: string,
@@ -163,12 +157,11 @@ export function prepareNativeResidentPortableRuntime(repository: string, receipt
     return;
   }
   const inputs = describe(selected.inputs);
-  const [[coreCommand, coreArgs], [ownerCommand, ownerBuildArgs]] = selected.commands;
+  const [[coreCommand, coreArgs]] = selected.commands;
   const output = execute(coreCommand, coreArgs, {cwd: selected.repository, env,
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']});
   assert(typeof output === 'string');
-  const coreArtifact = stagePortableCore(selected.repository, output, true);
-  execute(ownerCommand, ownerBuildArgs, {cwd: selected.repository, env, stdio: 'inherit'});
+  const coreArtifact = stagePortableCore(selected.repository, output, true, true);
   const after = selection(repository, env, jobs);
   assert.deepEqual(after, selected, 'Portable build inputs changed during preparation');
   verify(selected.inputs, inputs);

@@ -14,7 +14,6 @@ import * as selectedEntries from './native-runtime-bundle-fixture.mjs';
 import {prepareNativeResidentPortableRuntime, verifyNativeResidentPortablePreparation} from './native-resident-portable-preparation.mjs';
 import * as portablePreparation from './native-resident-portable-preparation.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
-import {runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {parse, type ArrowFunctionExpression, type ArrayExpression, type CallExpression,
   type ExpressionStatement, type Identifier, type IfStatement, type Literal, type UnaryExpression} from 'acorn';
 import {nativePreparationOpenSSL} from './native-preparation-lanes.mjs';
@@ -51,16 +50,13 @@ function portablePreparationFixture(t: TestContext) {
     executeChild('git', args, {cwd: root, stdio: 'pipe'});
   }
   const env = {...process.env, MOON_HOME: join(root, '.tools')};
-  const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
-  const inputs = runtimePackageInputs(root);
-  const sources = [...new Set(['client_values_host_abi', 'platform_node/sqlite_scope', ...names.flatMap(name => inputs[name].sources)])];
+  const sources = ['client_values_host_abi', 'platform_node/sqlite_scope', 'remote_coordinator_abi'];
   const moduleBuild = '_build/js/release/build/actql/actql';
   const coreArtifact = join(root, moduleBuild, 'client_values_host_abi/client_values_host_abi.js');
-  const coreOutput = sources.slice(0, 2).map(owner => JSON.stringify({$message_type: 'artifact',
+  const coreOutput = sources.map(owner => JSON.stringify({$message_type: 'artifact',
     package: 'actql/actql/' + owner, target_backend: 'js',
     path: join(root, moduleBuild, owner, owner.split('/').at(-1) + '.js')})).join('\n') + '\n';
-  const artifacts = [...names.flatMap(name => inputs[name].files),
-    ...sources.map(path => join(moduleBuild, path, path.split('/').at(-1) + '.js'))];
+  const artifacts = sources.map(path => join(moduleBuild, path, path.split('/').at(-1) + '.js'));
   const calls: CommandReceipt[] = [];
   const execute = (command: string, args: readonly string[], options: CommandOptions) => {
     calls.push({command, args, options});
@@ -71,7 +67,7 @@ function portablePreparationFixture(t: TestContext) {
   const receipt = join(root, '_build/portable.json');
   const prepare = (options = {}) => prepareNativeResidentPortableRuntime(root, receipt, {env, execute, ...options});
   const verify = () => verifyNativeResidentPortablePreparation(root, receipt, {env});
-  return {root, env, receipt, artifacts, calls, put, prepare, verify, names, coreArtifact, coreOutput};
+  return {root, env, receipt, artifacts, calls, put, prepare, verify, coreArtifact, coreOutput};
 }
 
 test('Native portable preparation builds once and verifies original software before each consumer', t => {
@@ -79,8 +75,7 @@ test('Native portable preparation builds once and verifies original software bef
   f.prepare(); f.verify(); f.prepare(); f.verify();
   assert.deepEqual(f.calls.map(({command, args}) => ({command, args})), [
     {command: join(f.env.MOON_HOME, 'bin/moon'), args: ['build', '--target', 'js', '--release',
-      'src/client_values_host_abi', 'src/platform_node/sqlite_scope', '--output-json']},
-    {command: process.execPath, args: ['scripts/build-runtime-packages.mjs', ...f.names]},
+      'src/client_values_host_abi', 'src/platform_node/sqlite_scope', 'src/remote_coordinator_abi', '--output-json']},
   ]);
   for (const call of f.calls) {
     assert.equal(call.options!.cwd, f.root);
@@ -88,35 +83,34 @@ test('Native portable preparation builds once and verifies original software bef
   }
   assert.deepEqual(f.calls[0].options!.stdio, ['ignore', 'pipe', 'inherit']);
   assert.equal(f.calls[0].options!.encoding, 'utf8');
-  assert.equal(f.calls[1].options!.stdio, 'inherit');
-  const sqlite = 'platform_node/sqlite_scope/sqlite_scope.js';
-  assert.deepEqual(readFileSync(join(f.root, '_build/js/release/build', sqlite)),
-    readFileSync(join(dirname(dirname(f.coreArtifact)), sqlite)));
+  for (const stage of ['platform_node/sqlite_scope/sqlite_scope.js',
+    'remote_coordinator_abi/remote_coordinator_abi.js']) {
+    assert.deepEqual(readFileSync(join(f.root, '_build/js/release/build', stage)),
+      readFileSync(join(dirname(dirname(f.coreArtifact)), stage)));
+  }
   const original = readFileSync(f.receipt);
   f.verify();
   assert(readFileSync(f.receipt).equals(original));
   const bounded = portablePreparationFixture(t);
   bounded.prepare({jobs:1});
-  const [core,owner] = bounded.calls;
+  const [core] = bounded.calls;
   assert.equal(core.args[core.args.indexOf('-j')+1],'1');
-  assert.equal(owner.args[owner.args.indexOf('--moon-jobs')+1],'1');
-  for(const name of bounded.names)assert(owner.args.includes(name));
   const env={...bounded.env,ACTQL_TEST_NATIVE_PORTABLE_PREPARATION_JOBS:'1'};
   verifyNativeResidentPortablePreparation(bounded.root,bounded.receipt,{env});
   bounded.prepare({jobs:1});
-  assert.equal(bounded.calls.length,2,'Both original construction commands execute only once');
+  assert.equal(bounded.calls.length,1,'The selected construction command executes only once');
   assert.throws(bounded.verify,/Foreign portable preparation/u);
   assert.throws(()=>verifyNativeResidentPortablePreparation(bounded.root,bounded.receipt,
     {env:{...env,ACTQL_TEST_NATIVE_PORTABLE_PREPARATION_JOBS:'2'}}));
   for(const jobs of [0,2,'1'])assert.throws(()=>bounded.prepare({jobs}));
   const bytes=readFileSync(bounded.receipt),body=JSON.parse(bytes.toString('utf8'));
-  const nested=body.identity.commands[1][1];
-  nested.splice(nested.indexOf('--moon-jobs'),2);
+  const nested=body.identity.commands[0][1];
+  nested.splice(nested.indexOf('-j'),2);
   writeFileSync(bounded.receipt,JSON.stringify(body));
   assert.throws(()=>verifyNativeResidentPortablePreparation(bounded.root,bounded.receipt,{env}));
   writeFileSync(bounded.receipt,bytes);
   verifyNativeResidentPortablePreparation(bounded.root,bounded.receipt,{env});
-  assert.equal(bounded.calls.length,2,'Foreign modes cannot rebuild original software');
+  assert.equal(bounded.calls.length,1,'Foreign modes cannot rebuild original software');
 });
 
 test('Native portable preparation refuses changed source, dependencies, tools, flags and artifacts', t => {
@@ -137,7 +131,7 @@ test('Native portable preparation refuses changed source, dependencies, tools, f
   assert.throws(f.verify, /inventory changed/u);
   rmSync(join(f.root, 'node_modules/dependency/new.js'));
   f.verify();
-  assert.equal(f.calls.length, 2, 'A refusal must not rebuild or repair the selected outputs');
+  assert.equal(f.calls.length, 1, 'A refusal must not rebuild or repair the selected outputs');
 });
 
 test('Native portable preparation rejects foreign receipts and never seals a failed producer', t => {
@@ -174,14 +168,14 @@ test('Native portable preparation consumer verifies originals before imports wit
   });
   assert.equal(invoke(), f.coreArtifact);
   assert.deepEqual(calls, ['http', 'resident', 'verify', 'bundle', 'components']);
-  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls.length, 1);
   calls.length = 0;
   f.put(f.artifacts[0], 'corrupt software');
   assert.throws(invoke);
   assert.deepEqual(calls, ['http', 'resident', 'verify']);
 });
 
-test('Native Effect portable preparation verifies transfer before any runtime import', t => {
+test('Native Effect portable preparation verifies the coordinator before any runtime import', t => {
   const f = portablePreparationFixture(t); f.prepare();
   const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
   const modeStart = source.indexOf('const retainedPlacedBranchMode = ');
@@ -190,7 +184,7 @@ test('Native Effect portable preparation verifies transfer before any runtime im
   const retainedConsumerMode = runInNewContext(source.slice(modeStart, modeEnd) + 'retainedConsumerMode;', {
     retainedChainMode: false, process: {argv: ['node', 'resident', '--effect-computation-only'], env: {}},
   });
-  assert.equal(retainedConsumerMode, true, 'The actual Effect mode requires the retained transfer owner on both OS profiles');
+  assert.equal(retainedConsumerMode, true);
   const begin = source.indexOf('  const httpLibrary = '), end = source.indexOf('  const moonModule = ', begin);
   const calls: string[] = [];
   const invoke = () => runInNewContext(source.slice(begin, end), {
@@ -210,8 +204,8 @@ test('Native Effect portable preparation verifies transfer before any runtime im
   invoke();
   assert.deepEqual(calls, ['http', 'resident', 'verify', 'bundle', 'components']);
   calls.length = 0;
-  rmSync(join(f.root, 'packages/transfer-core/dist/remote_transfer_abi.js'));
-  assert.throws(invoke, /ENOENT/u, 'Missing transfer must refuse before reaching the runtime imports');
+  rmSync(join(f.root, '_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js'));
+  assert.throws(invoke, /ENOENT/u, 'Missing coordinator must refuse before reaching the runtime imports');
   assert.deepEqual(calls, ['http', 'resident', 'verify']);
 });
 

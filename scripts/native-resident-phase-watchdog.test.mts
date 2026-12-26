@@ -240,12 +240,12 @@ test('Native Resident reconciliation observer crash retains unknown evidence wit
 });
 
 
-test('Resident preparation timings preserve the exact original six producer calls and return values', t => {
+test('Resident preparation timings preserve the exact five producer calls and return values', t => {
   const records: PreparationTiming[] = []; let clock = 0;
   t.mock.method(performance, 'now', () => clock++);
   t.mock.method(console, 'error', (line: string) => records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length))));
   for (const retainedConsumerMode of [false, true]) {
-    const calls: {name: string; args: unknown[]}[] = [], originals = Array.from({length: 6}, () => ({}));
+    const calls: {name: string; args: unknown[]}[] = [], originals = Array.from({length: 5}, () => ({}));
     const record = (name: string) => (...args: unknown[]) => {calls.push({name, args}); return originals[calls.length - 1];};
     const begin = source.indexOf('  const httpLibrary = '), end = source.indexOf('  const moonModule = ', begin);
     assert(begin >= 0 && end > begin);
@@ -263,17 +263,14 @@ test('Resident preparation timings preserve the exact original six producer call
       {name: 'resident', args: ['/original/source', '/owned/case/resident-producer']},
       {name: 'command', args: ['/selected/moon', nativeResidentPortableCoreBuildArgs,
         {cwd: '/original/source', encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}]},
-      {name: 'command', args: [process.execPath, ['scripts/build-runtime-packages.mjs',
-        'coordinator-core', 'run-host-core', ...(retainedConsumerMode ? ['transfer-core'] : [])],
-        {cwd: '/original/source', stdio: 'inherit'}]},
       {name: 'bundle', args: ['/original/source', '/owned/case/runtime-bundle-producer']},
       {name: 'components', args: ['/original/source', '/owned/case/runtime-bundle-components']},
     ]);
-    for (const [index, value] of values.entries()) assert.strictEqual(value, originals[[0, 1, 4, 5][index]]);
+    for (const [index, value] of values.entries()) assert.strictEqual(value, originals[[0, 1, 3, 4][index]]);
   }
-  assert.equal(records.length, 12);
-  for (const offset of [0, 6]) assert.deepEqual(records.slice(offset, offset + 6),
-    ['http-component', 'resident-command', 'portable-core-build', 'portable-owner-build', 'bundle-command', 'bundle-components']
+  assert.equal(records.length, 10);
+  for (const offset of [0, 5]) assert.deepEqual(records.slice(offset, offset + 5),
+    ['http-component', 'resident-command', 'portable-core-build', 'bundle-command', 'bundle-components']
       .map(phase => ({scope: 'resident-preparation', phase, milliseconds: 1, succeeded: true})));
 });
 
