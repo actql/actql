@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readOpeningCases} from './client-read-opening-cases.fixture.mjs';
 import {createReadScratch, observeAdoptedRead} from './fixtures/installed-read-observation.mjs';
+import './client-read-competition.test.mjs';
 
 for (const {name, run} of readOpeningCases('https')) {
   test(name, {timeout: 20000}, run);

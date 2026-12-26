@@ -9,6 +9,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
 import {connect} from '../../packages/node/index.mjs';
 import {withPackedAdoptedHost} from '../../scripts/fixtures/packed-adopted-source-free.mjs';
+import type {WireRunRef} from '../../packages/client-wire/index.js';
 import {type AdoptedReadInput} from './fixtures/installed-read-observation.mjs';
 import {savedDeliveryRecords, savedReadAdmissions} from './fixtures/read-opening-journal.mjs';
 
@@ -37,6 +38,16 @@ if (!request.publicReceipt) {
   syncBuiltinESMExports();
 }
 const counters = (lost = 0) => ({lost, readers, physicalStarts});
+
+async function readAttempt(endpoint: string, ref: WireRunRef, attemptId: string, format: 'jsonl' | 'csv') {
+  const response = await fetch(new URL('actql/client/0.1/read', endpoint), {
+    method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer fixture-token'},
+    body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+      ref, resultName: 'answer', attemptId, format}),
+    signal: AbortSignal.timeout(10000),
+  });
+  return {format, status: response.status, body: response.ok ? await response.text() : await response.json()};
+}
 
 const ingress = request.entrance === 'local' ? {mode: 'local' as const} : {
   mode: 'remote' as const,
@@ -71,15 +82,8 @@ try {
         const replays = [];
         if (request.replayFormats) {
           assert(options.mode === 'remote');
-          const url = new URL('actql/client/0.1/read', options.endpoint);
-          for (const format of ['jsonl', 'csv']) {
-            const response = await fetch(url, {
-              method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer fixture-token'},
-              body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
-                ref: run.ref, resultName: 'answer', attemptId: request.attemptId, format}),
-              signal: AbortSignal.timeout(10000),
-            });
-            replays.push({format, status: response.status, body: response.ok ? await response.text() : await response.json()});
+          for (const format of ['jsonl', 'csv'] as const) {
+            replays.push(await readAttempt(options.endpoint, run.ref, request.attemptId, format));
             assert.deepEqual(records(), saved);
           }
         }
@@ -124,6 +128,19 @@ try {
         assert.equal((await run.status()).status, 'succeeded');
         await writeFile(request.output, JSON.stringify({pid: process.pid, ref: run.ref,
           attemptId: reader.attemptId, observed, physicalStarts}));
+        return;
+      }
+
+      if (request.concurrentAttempt) {
+        assert(options.mode === 'remote');
+        const attemptId = 'competing-original-readers';
+        const replies = await Promise.all([
+          readAttempt(options.endpoint, run.ref, attemptId, 'jsonl'),
+          readAttempt(options.endpoint, run.ref, attemptId, 'jsonl'),
+        ]);
+        const observed = await result.deliveryAttempt(attemptId);
+        await writeFile(request.output, JSON.stringify({pid: process.pid, ref: run.ref, attemptId, replies, observed,
+          admissions: attempts(), records: [...records().values()], counters: counters()}));
         return;
       }
 
