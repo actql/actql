@@ -1609,6 +1609,7 @@ jobs:
             ${{ runner.temp }}/client-model-packed/optional-provider/summary.json
             ${{ runner.temp }}/client-model-packed/optional-provider/cases/*/packages/*packages.json
             ${{ runner.temp }}/client-model-packed/optional-provider/raw/*/*
+            ${{ runner.temp }}/client-model-packed/optional-provider/cases/timeout-*/consumer/normal-diagnostic*.json
             ${{ runner.temp }}/client-model-packed/optional-provider/cases/usage-*/consumer/usage-original.json
             ${{ runner.temp }}/client-model-packed/optional-provider/cases/usage-*/consumer/usage-receipt.json
             ${{ runner.temp }}/client-model-packed/optional-provider/cases/project-key/consumer/usage-original.json
@@ -1619,6 +1620,8 @@ jobs:
             ${{ runner.temp }}/client-model-packed/model-authority/summary.json
             ${{ runner.temp }}/client-model-packed/model-authority/cases/*/packages/*packages.json
             ${{ runner.temp }}/client-model-packed/model-authority/raw/*/*
+            ${{ runner.temp }}/client-model-packed/model-authority/cases/registered-response-loss/consumer/normal-diagnostic*.json
+            ${{ runner.temp }}/client-model-packed/model-authority/cases/registered-entered-cancel/consumer/normal-diagnostic*.json
             ${{ runner.temp }}/client-model-packed/model-authority/cases/registered-checkpoint/consumer/usage.json
             ${{ runner.temp }}/client-model-packed/model-authority/cases/registered-checkpoint/consumer/usage-receipt.json
           if-no-files-found: error
