@@ -183,7 +183,8 @@ priv enum LocalRunSubmissionPreflight {
 // Run returns its saved state without checking/compiling the current Program.
 // A preparing intent retains its exact original input for the existing first
 // completion/CAS path; unresolved history never proves nonacceptance.
-fn local_explicit_submission_preflight(
+fn LocalCommandPreparationOriginal::local_explicit_submission_preflight(
+  self : Self,
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
   settings : LocalHostSettings,
@@ -228,12 +229,9 @@ fn local_explicit_submission_preflight(
     stop("InvalidOperationAttemptReference")
   }
   let selection : LocalRunSubmission = { reference, attempt, fresh: false, }
-  let intent = @run_host.prepare_client_submitted_intent(
-    local_intent_wire(input_root, operation, child),
-    65536,
-    8192,
-    64,
-  ).unwrap_or_else(() => stop("LocalSubmittedInputNotAdmitted"))
+  let intent = self.construct_replayed_business_intent(
+    input_root, operation, child,
+  )
   let observed = local_host_result(
     capture.lookup_submitted_intent_in_original_read(
       settings.principal,

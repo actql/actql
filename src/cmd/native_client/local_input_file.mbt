@@ -60,16 +60,3 @@ fn local_input_text_file(
   // Unselected legacy callers retain their original managed-name entrance.
   text_file(root, selected, maximum)
 }
-
-///|
-fn local_input_json_file(
-  root : String,
-  selected : String,
-  maximum : Int64,
-) -> Json raise ClientStop {
-  json_file_text(
-    local_input_text_file(root, selected, maximum),
-    selected,
-    maximum,
-  )
-}

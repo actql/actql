@@ -92,8 +92,9 @@ async function restProject() {
     const original = await native('new-submission', '--request-id', requestId);
     const submission: SubmissionReference = JSON.parse(original.stdout);
     await writeFile(join(scratch.path, submissionFile), original.stdout, {flag: 'wx'});
-    const started = native('run', '--program-file', file, '--format', 'sql', '--json',
+    const launch = () => native('run', '--program-file', file, '--format', 'sql', '--json',
       '--submission-ref-file', submissionFile, '--request-id', requestId, '--operation-attempt-id', requestId);
+    const started = launch();
     const pid = started.child.pid;
     assert(pid !== undefined);
     const state: RunState = JSON.parse((await started).stdout);
@@ -102,7 +103,7 @@ async function restProject() {
     const saved = await native('lookup-submission', '--submission-ref-file', submissionFile);
     const {ref}: {ref: RunReference} = JSON.parse(saved.stdout);
     assert(ref);
-    return {submission, run: ref, pid};
+    return {submission, run: ref, state, pid, replay: launch};
   };
   const readCold = async ({submission, run, pid}: Awaited<ReturnType<typeof submit>>,
     attempt = 'independent-rest-cold') => {
@@ -209,7 +210,7 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   const definition = {...original, id: 'harbor'};
   const query = entriesQuery(alias);
   await project.select(alias, {...provider.connection, connector: 'harbor', definition: `./${source}`});
-  await writeFile(join(project.scratch.path, 'external.sql'), query, {flag: 'wx'});
+  await writeFile(join(project.scratch.path, 'external.sql'), `${query}\n${' '.repeat(65_536)}`, {flag: 'wx'});
   await writeFile(definitionPath, JSON.stringify(definition));
   await project.native('adopt', '--json');
   await unlink(definitionPath);
@@ -219,6 +220,12 @@ test('external REST definitions use one adopted original in CLI and SDK and run 
   const cli = await project.submitViaCli('external.sql');
   assert.notEqual(sdk.pid, cli.pid);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
+  const replay = cli.replay();
+  assert(replay.child.pid);
+  assert.notEqual(replay.child.pid, cli.pid);
+  const replayed: RunState = JSON.parse((await replay).stdout);
+  assert.equal(replayed.run_id, cli.state.run_id);
+  assert.equal(replayed.status, 'succeeded');
   assert.deepEqual(await project.readCold(cli, 'external-cli-result'), rows);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets]);
 
