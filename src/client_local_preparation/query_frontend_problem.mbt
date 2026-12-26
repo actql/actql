@@ -58,6 +58,7 @@ fn query_frontend_issue_kind(issue : @frontend.Issue) -> String {
         InvalidQuery
         | InvalidAnalyticFrame
         | GraphExpected(_)
+        | UnboundGraphCompositionPeer
         | InferKeyLabel(
           EmptyOrAmbiguousLabel
           | ReservedRole
@@ -146,6 +147,9 @@ pub fn client_query_frontend_submission_problem(
         @host.client_authored_graph_endpoint_label_problem, "implementation_limit",
       ),
     )
+  }
+  if issue is QueryLowering(UnboundGraphCompositionPeer) {
+    return Some(("ClientProgramRejected", "invalid_input"))
   }
   if issue is QueryLowering(UnsupportedGraphElementProjection) {
     return Some(

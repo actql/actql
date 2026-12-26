@@ -99,7 +99,7 @@ test "Graph union rejects value names forward references and lost Graph scopes" 
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       )
-      is Err(UnknownRelation),
+      is Err(UnboundGraphCompositionPeer),
       msg=suffix,
     )
   }

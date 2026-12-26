@@ -235,6 +235,7 @@ pub(all) enum Issue {
   InvalidQuery
   InvalidAnalyticFrame
   GraphExpected(@frontend_source_map.Origin?)
+  UnboundGraphCompositionPeer
   RangeAliasRequiresRelation
   UnknownRelation
   UnresolvedRelation(RelationResolutionReference)

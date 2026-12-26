@@ -69,7 +69,7 @@ test "Graph subtraction enforces binary peers and retained Graph scope" {
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       )
-      is Err(UnknownRelation),
+      is Err(UnboundGraphCompositionPeer),
       msg=suffix,
     )
   }

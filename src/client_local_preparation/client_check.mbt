@@ -2879,6 +2879,7 @@ fn check_frontend_issue(
     QueryLowering(
       InvalidQuery
       | InvalidAnalyticFrame
+      | UnboundGraphCompositionPeer
       | RangeAliasRequiresRelation
       | AmbiguousRelation
       | AmbiguousColumn

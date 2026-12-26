@@ -73,6 +73,7 @@ pub(all) enum Issue {
   InvalidAnalyticFrame
   // Actual resolved Carrier disagrees with the authored FROM GRAPH operand.
   GraphExpected(@origin.Origin?)
+  UnboundGraphCompositionPeer
   // Row range aliases require an actual Relation, independently of FROM spelling.
   RangeAliasRequiresRelation
   UnknownRelation

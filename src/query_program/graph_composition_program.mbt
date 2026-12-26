@@ -8,7 +8,7 @@ fn script_graph_composition_peer(
 ) -> @builder.Node raise Abort {
   guard argument is Producer(name) else { raise Abort(InvalidQuery) }
   guard script_graph_named_input(name, graphs) is Some(graph) else {
-    raise Abort(UnknownRelation)
+    raise Abort(UnboundGraphCompositionPeer)
   }
   construction.text(graph.producer)
 }
