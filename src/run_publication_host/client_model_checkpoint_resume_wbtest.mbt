@@ -129,21 +129,13 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
   let issued_at = effect.created_at
   let start = @values.timestamp_epoch_milliseconds(issued_at).unwrap()
   let approval_deadline = @values.epoch_milliseconds_timestamp(start + 75000L).unwrap()
-  let proof = "{\"approval_evidence\":{\"compatibility_approval\":{\"claim\":\"invocation_scope_approved\",\"expires_at\":\"" +
-    approval_deadline +
-    "\"},\"kind\":\"model_invocation\"},\"resolution\":{\"checkpoint_cid\":\"" +
-    artifact.checkpoint_cid +
-    "\",\"decision\":\"approved\",\"resolution_cid\":\"sha256:" +
-    "7".repeat(64) +
-    "\"},\"verified_reviewer_id\":\"reviewer\",\"version\":\"actql-verified-checkpoint-resolution/0.1\"}"
-  let proof_cid = "sha256:" + @sha.text_hex(proof).unwrap()
-  let proof = proof.replace(
-    old="\"verified_reviewer_id\"",
-    new="\"verified_resolution_cid\":\"" +
-      proof_cid +
-      "\",\"verified_reviewer_id\"",
+  let (proof, approval) = preflight_resume_test_approval(
+    artifact,
+    "model_invocation",
+    "sha256:" + "b".repeat(64),
+    approval_deadline,
+    limits,
   )
-  let approval = @checkpoint.resumed_approval(proof, limits).unwrap()
   let claim : @checkpoint.ResumeClaim = {
     claimant: "original-model-host",
     generation: 3L,
@@ -156,7 +148,7 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     checkpoint_cid: artifact.checkpoint_cid,
     scope_cid: artifact.checkpoint.required_artifact_cid,
     resolution_cid: approval.resolution_cid,
-    verified_resolution_cid: proof_cid,
+    verified_resolution_cid: approval.verified_resolution_cid,
     grant_expires_ms: start + 75000L,
   }
   let checkpoint : ClientCheckpointJournalRecord = {

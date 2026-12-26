@@ -5,7 +5,7 @@ fn source_resume_projection() -> (
   ClientCheckpointJournalRecord,
   @checkpoint.ResumedApproval,
   Int64,
-) {
+) raise {
   let (base, _) = checkpoint_journal_test_original()
   let limits = client_checkpoint_journal_limits()
   let start = @values.timestamp_epoch_milliseconds(base.updated_at).unwrap()
@@ -23,15 +23,13 @@ fn source_resume_projection() -> (
     limits,
   ).unwrap()
   let expires = @values.epoch_milliseconds_timestamp(start + 75000L).unwrap()
-  let decision = "sha256:" + "7".repeat(64)
-  let proof =
-    $|{"approval_evidence":{"compatibility_approval":{"claim":"invocation_scope_approved","expires_at":"\{expires}"},"kind":"read_access"},"resolution":{"checkpoint_cid":"\{artifact.checkpoint_cid}","decision":"approved","resolution_cid":"\{decision}"},"verified_reviewer_id":"reviewer","version":"actql-verified-checkpoint-resolution/0.1"}
-  let proof_cid = "sha256:" + @sha.text_hex(proof).unwrap()
-  let verified = proof.replace(
-    old="\"verified_reviewer_id\"",
-    new="\"verified_resolution_cid\":\"\{proof_cid}\",\"verified_reviewer_id\"",
+  let (verified, approval) = preflight_resume_test_approval(
+    artifact,
+    "read_access",
+    "sha256:" + "c".repeat(64),
+    expires,
+    limits,
   )
-  let approval = @checkpoint.resumed_approval(verified, limits).unwrap()
   let state = @checkpoint.admit_run_state_wire(
     @checkpoint.issue_lifecycle_run_state(
       base.state.run_id,
@@ -52,7 +50,7 @@ fn source_resume_projection() -> (
       requested_claims: [InvocationScopeApproved],
       configuration_cid: None,
     }),
-    resolution_cid: Some(decision),
+    resolution_cid: Some(approval.resolution_cid),
     verified_wire: Some(verified),
     resume_intent_id: Some("sha256:" + "6".repeat(64)),
     resume_intent: Some({

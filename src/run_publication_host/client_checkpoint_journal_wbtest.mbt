@@ -104,6 +104,33 @@ test "Source read entry preserves the old bytes until the current generation ent
 }
 
 ///|
+/// These lease tests start with a persisted decision. Assemble its canonical
+/// preimage independently of the signing code and verify the restored subject.
+fn preflight_resume_test_approval(
+  artifact : @checkpoint.SealedCheckpoint,
+  kind : String,
+  prepared_invocation_cid : String,
+  expires : String,
+  limits : @checkpoint.WireLimits,
+) -> (String, @checkpoint.ResumedApproval) raise {
+  let decision = "sha256:" + "7".repeat(64)
+  let body =
+    $|{"approval_evidence":{"compatibility_approval":{"claim":"invocation_scope_approved","expires_at":"\{expires}","prepared_invocation_cid":"\{prepared_invocation_cid}"},"kind":"\{kind}"},"resolution":{"checkpoint_cid":"\{artifact.checkpoint_cid}","decision":"approved","resolution_cid":"\{decision}"},"verified_reviewer_id":"reviewer","version":"actql-verified-checkpoint-resolution/0.1"}
+  let cid = "sha256:" + @sha.text_hex(body).unwrap()
+  let wire = body.replace(
+    old="\"verified_reviewer_id\"",
+    new="\"verified_resolution_cid\":\"\{cid}\",\"verified_reviewer_id\"",
+  )
+  guard @checkpoint.resumed_approval(wire, limits) is Ok(approval) else {
+    fail("could not restore the persisted \{kind} approval")
+  }
+  assert_eq(approval.prepared_invocation_cid, Some(prepared_invocation_cid))
+  assert_eq(approval.verified_resolution_cid, cid)
+  assert_eq(approval.resolution_cid, decision)
+  (wire, approval)
+}
+
+///|
 fn checkpoint_journal_test_original() -> (
   ClientCheckpointJournalRecord,
   @publication.PublicationContract,
