@@ -154,8 +154,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         models~,
         request=Some(request),
         source_inputs~,
-        registered_mapping=registered_plan is Some(_) ||
-          self.effect_mapping is Some(_),
+        registered_mapping=registered_plan is Some(_),
         values=installation.source_free,
       ).map_err(_ => UnsupportedProfile),
     )
@@ -240,46 +239,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 query_contracts~,
                 model_work=Some(() => self.model.work.get(0)),
               )
-            (None, None) => {
-              guard source_inputs.is_empty() &&
-                models.is_empty() &&
-                runtime.installed_assets() is Ok((assets, _)) else {
-                return Err(UnsupportedProfile)
-              }
-              guard self.effect_mapping is Some(mapping) else {
-                return Err(UnsupportedProfile)
-              }
-              let plan = match
-                mapping.prepare_registered_plan(
-                  prepared,
-                  request,
-                  first.allowed.compilation,
-                  contracts,
-                  assets.values,
-                  assets.fragment,
-                  assets.ordered,
-                  () => installed_effect_mapping_selection(prepared),
-                  demands => {
-                    @installed_host.prepare_native_local_registered_effect_plan(
-                      site_sources, prepared, request, query_contracts, contracts,
-                      assets, demands,
-                    )
-                  },
-                ) {
-                Some(Ok(value)) => value
-                Some(Err(issue)) => return Err(Managed(issue))
-                None => return Err(UnsupportedProfile)
-              }
-              first.adopt_effect_work_in_original_read(
-                parent,
-                input,
-                body,
-                plan,
-                [],
-                work => self.effect_work = Some(work),
-                () => self.body = None,
-              )
-            }
+            (None, None) => return Err(UnsupportedProfile)
           }
         } catch {
           issue => return Err(EffectPlan(issue))
@@ -306,11 +266,10 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let current = () => self.connection.is_open()
     let registered_target : @installed_host.NativeLocalRegisteredEffectTarget? = match
-      (registered_plan, self.effect_mapping) {
-      (Some(plan), _) => {
+      registered_plan {
+      Some(plan) => {
         let transport_owner : InstalledRegisteredEffectWork = {
           site: physical.site_request,
-          mapping: None,
           active: false,
           transport: None,
           returning: None,
@@ -324,41 +283,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         self.registered_target = Some(target)
         Some(target)
       }
-      (None, Some(mapping)) =>
-        Some(
-          TransitionalEffect({
-            observe_target: async fn(input) noraise {
-              mapping
-              .observe_create_target(
-                input,
-                target => Ok(target),
-                () => Err(RejectedTarget),
-                issue => Err(Managed(issue)),
-                (field, kind, expected_type) => {
-                  Err(
-                    @installed_host.native_local_effect_write_value_refusal(
-                      field, kind, expected_type,
-                    ),
-                  )
-                },
-              )
-              .wait() catch {
-                _ => Err(ObservationUnavailable)
-              }
-            },
-            retain_recovery: async fn(keys) noraise {
-              Ok(mapping.retain_recovery(keys).wait()) catch {
-                _ => Err(ObservationUnavailable)
-              }
-            },
-            return_targets: async fn() noraise {
-              mapping.return_targets().wait() catch {
-                _ => false
-              }
-            },
-          }),
-        )
-      (None, None) => None
+      None => None
     }
     let registered : @installed_host.NativeLocalRegisteredEffectPorts? = match
       registered_target {

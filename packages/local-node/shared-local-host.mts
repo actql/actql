@@ -27,7 +27,6 @@ type ModelHttp = typeof import('../../adapters/host-node/original-model-http-tra
 
 type InstalledSite = typeof import('../../adapters/host-node/installed-site-initialization.mjs');
 type OpenBundleJournal = import('../../adapters/host-node/outbound-site-gateway.mjs').OpenBundleJournal;
-type SiteRuntime = import('../../adapters/host-node/configured-https-site.mjs').ConfiguredHttpsSiteRuntime;
 type SiteInitialization = Awaited<ReturnType<InstalledSite['initializeInstalledSite']>>;
 type SiteRequest = ReturnType<SiteInitialization['request']>;
 type Options = Parameters<typeof import('./index.d.ts').connect>[0];
@@ -47,10 +46,10 @@ type HostPort = import('../../adapters/host-node/installed-site-initialization.m
   clientAcquireInstalledLocalSdk(host: unknown, ownsRuntime: boolean): MoonResult<unknown, OperationIssue>;
   clientSealInstalledLocalSdk(lease: unknown): void;
   clientInstalledLocalConnect(lease: unknown, workspace: string, now: number): MoonResult<string, OperationIssue>;
-  clientInstalledLocalCheck(lease: unknown, request: unknown, site: SiteRequest | undefined): MoonResult<unknown, string>;
+  clientInstalledLocalCheck(lease: unknown, request: unknown): MoonResult<unknown, string>;
   clientInstalledLocalResourceDiscovery(lease: unknown): import(
     '../../adapters/host-node/installed-site-initialization.mjs').ResourceDiscoveryAdmission;
-  clientInstalledLocalStaticPlan(lease: unknown, request: unknown, site: SiteRequest | undefined,
+  clientInstalledLocalStaticPlan(lease: unknown, request: unknown,
     explanation: boolean): MoonResult<string, string>;
   clientInstalledLocalSubmit(lease: unknown, request: string, now: () => number, signal: AbortSignal,
     loadEngine: InstalledEngineLoader,
@@ -176,16 +175,15 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
       await import(new URL('./adapters/host-node/installed-project-directory.mjs', import.meta.url).href);
     installProjectDirectory(host, original);
     const siteModule = new URL('./adapters/host-node/installed-site-initialization.mjs', import.meta.url);
-    const siteRuntime = new URL('./_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
     const installedSite: InstalledSite = await import(siteModule.href);
     const {initializeInstalledSite} = installedSite;
     const resolveSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveSourceSecret')?.value;
     const resolveEffectSecret = options.installation === undefined ? undefined :
       Object.getOwnPropertyDescriptor(options.installation, 'resolveEffectSecret')?.value;
-    ({request: requestSite, discover: discoverSite, observeOperation} = await initializeInstalledSite(host, original, async (): Promise<SiteRuntime> => import(siteRuntime.href),
+    ({request: requestSite, discover: discoverSite, observeOperation} = await initializeInstalledSite(host, original,
       observe, prepareInstalledNodeModelHttp,
-      {runtimeUrl: siteRuntime, resolveSecret, resolveEffectSecret}, observation,
+      {resolveSecret, resolveEffectSecret}, observation,
       {componentCid, openBundleJournal: io.openNodeLocalJournal}));
     if (host.clientInstalledLocalRegisteredSdkSelected(selected)) {
       const loader: RegisteredSdk = await import(registeredSdk.href);
@@ -247,7 +245,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         }
         if (operation === 'check') {
           signal?.throwIfAborted();
-          const reply = host.clientInstalledLocalCheck(lease, request, requestSite(signal));
+          const reply = host.clientInstalledLocalCheck(lease, request);
           signal?.throwIfAborted();
           return requireHostOperationReply(reply);
         }
@@ -259,7 +257,7 @@ async function openInstalledLocalHost(options: Options, ownedByClient: boolean) 
         if (operation === 'plan' || operation === 'static-explanation') {
           signal?.throwIfAborted();
           const reply = host.clientInstalledLocalStaticPlan(
-            lease, request, requestSite(signal), operation === 'static-explanation');
+            lease, request, operation === 'static-explanation');
           signal?.throwIfAborted();
           return JSON.parse(requireHostOperationReply(reply));
         }

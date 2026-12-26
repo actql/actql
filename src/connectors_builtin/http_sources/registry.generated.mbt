@@ -10,7 +10,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: Some(@bigquery.bigquery_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @bigquery.admit_bigquery_http_source),
@@ -30,7 +29,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ProfilePair("project", "bucket"),
         keyless_resource: None,
-        node_discovery: false,
         selected_files: None,
         project_profile_parameters: [],
         reader: Custom(
@@ -47,7 +45,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["owner", "repo"],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: Some(@github.github_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
@@ -65,7 +62,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: None,
         project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
@@ -83,7 +79,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: Some(@hubspot.hubspot_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
@@ -101,7 +96,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["guestSpaceId"],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: Some(@kintone.kintone_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, (adoption, _) => {
@@ -127,7 +121,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         ],
         connection: SiteField("orgId"),
         keyless_resource: None,
-        node_discovery: true,
         selected_files: Some(@salesforce.salesforce_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(
@@ -144,7 +137,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["spreadsheetId", "gridRange", "appendSheetId", "columns"],
         connection: HttpsAuthorityAndSiteFields(["spreadsheetId"]),
         keyless_resource: Some("rows"),
-        node_discovery: false,
         selected_files: Some(@sheets.sheets_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @sheets.admit_sheets_source),
@@ -158,7 +150,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: [],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: None,
         project_profile_parameters: @slack.slack_project_profile_parameters,
         reader: Custom(Default(@slack.slack_source_origin), (adoption, _) => {
@@ -176,7 +167,6 @@ let installed_http_sources : Map[String, InstalledHttpSourceRegistration] = Map(
         site_fields: ["warehouse", "role", "authenticationType", "keyPair"],
         connection: ConnectorId,
         keyless_resource: None,
-        node_discovery: false,
         selected_files: Some(@snowflake.snowflake_source_selected_files),
         project_profile_parameters: [],
         reader: Custom(Configured, @snowflake.admit_snowflake_http_source),

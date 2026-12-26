@@ -27,7 +27,6 @@ pub(all) struct InstalledHttpSourceRegistration {
   site_fields : Array[String]
   connection : @client_local_host.InstalledHttpSiteConnection
   keyless_resource : String?
-  node_discovery : Bool
   selected_files : ((@client_local_host.InstalledHttpSourceProfile) -> Result[Array[String], @client_local_host.InstalledHttpSourceInstallationIssue])?
   project_profile_parameters : Array[@connector_io.ProjectHttpProfileParameter]
   reader : InstalledHttpSourceReader

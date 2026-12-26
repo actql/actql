@@ -18,7 +18,6 @@ export type MoonHttpSource = {
   siteFields: string[];
   connection?: InstalledConnection;
   keylessResource?: string;
-  nodeDiscovery: boolean;
   selectedFiles?: string;
   listAssets: {input: string; name: string; output: string}[];
 };
@@ -53,13 +52,12 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
   const invalid = () => new Error(`Invalid shared HTTP Source registration: ${path}`);
   if (!record(value) || !hasOnly(value, [
     'package', 'factory', 'definition', 'kind', 'origin', 'siteFields', 'connection',
-    'keylessResource', 'nodeDiscovery', 'selectedFiles', 'listAssets', 'projectProfileParameters',
+    'keylessResource', 'selectedFiles', 'listAssets', 'projectProfileParameters',
   ]) || !identifier(value.package) ||
     (value.kind !== 'read' && value.kind !== 'pages' && value.kind !== 'list' && value.kind !== 'rest') ||
     (value.projectProfileParameters !== undefined && !identifier(value.projectProfileParameters)) ||
     (value.selectedFiles !== undefined && !identifier(value.selectedFiles)) ||
-    (value.keylessResource !== undefined && !identifier(value.keylessResource)) ||
-    (value.nodeDiscovery !== undefined && typeof value.nodeDiscovery !== 'boolean')) throw invalid();
+    (value.keylessResource !== undefined && !identifier(value.keylessResource))) throw invalid();
   const factory = value.kind === 'rest' ? value.definition : value.factory;
   const ignoredMember = value.kind === 'rest' ? 'factory' : 'definition';
   if (!identifier(factory) || Object.hasOwn(value, ignoredMember)) throw invalid();
@@ -86,7 +84,7 @@ function moonHttpSource(value: unknown, path: string): MoonHttpSource {
     /^[a-z][a-z0-9_-]*\.json$/u.test(item.input) && identifier(item.name) && identifier(item.output))) throw invalid();
   return {
     package: value.package, factory, kind: value.kind,
-    siteFields, nodeDiscovery: value.nodeDiscovery === true, listAssets,
+    siteFields, listAssets,
     ...(origin === undefined ? {} : {origin}),
     ...(value.projectProfileParameters === undefined ? {} : {projectProfileParameters: value.projectProfileParameters}),
     ...(value.selectedFiles === undefined ? {} : {selectedFiles: value.selectedFiles}),

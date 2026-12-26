@@ -201,7 +201,7 @@ test('published adapter closure retains the shared Host physical adapters', asyn
   const graph = adapterModuleGraph(repository, inputs.adapterEntries);
   const copyInputs = await localNodeAdapterSourceInputs({root: repository, inputs});
   for (const path of ['adapters/host-node/compile-cache.mjs', 'adapters/host-node/configured-https-host.mjs',
-    'adapters/host-node/installed-site-initialization.mjs', 'adapters/host-node/configured-https-site.mjs',
+    'adapters/host-node/installed-site-initialization.mjs',
     'adapters/host-node/client-http.mjs',
     'adapters/host-node/outbound-site-gateway.mjs', 'adapters/host-node/remote-site-client.mjs',
     'adapters/host-node/installed-host-component.mjs', 'adapters/host-node/installed-project-directory.mjs',

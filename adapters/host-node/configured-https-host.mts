@@ -2,14 +2,13 @@ import {bindHostDecision} from '../host-common/authorization-gate.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bindRemoteHttpTransport, createClientHttpHandler} from './client-http.mjs';
 import {initializeInstalledSite,
-  type InstalledSiteAbi, type ResourceDiscoveryAdmission} from './installed-site-initialization.mjs';
+  type InstalledSiteAbi, type InstalledSiteCredentials, type ResourceDiscoveryAdmission} from './installed-site-initialization.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening,
   type InstalledRuntimeOpening} from './installed-host-cleanup.mjs';
 import {finishResultDeliverySink, writeResultDeliverySink} from '../host-common/result-delivery.mjs';
 import {requireInstalledHostOperation} from '../host-common/runtime-result.mjs';
 import {installProjectDirectory, type InstalledProjectDirectoryAbi} from './installed-project-directory.mjs';
 
-import type {ConfiguredHttpsSitePorts, ConfiguredHttpsSiteRuntime} from './configured-https-site.mjs';
 import type {RemoteHostRequestRuntime} from './client-http.mjs';
 
 type Reply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: Issue}>;
@@ -44,13 +43,11 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsConnect(original: unknown, principal: string, account: CurrentAccount,
     workspace: string, now: number): Reply<string>;
   clientInstalledConfiguredHttpsCheck(original: unknown, principal: string, account: CurrentAccount,
-    request: unknown, site: SiteRequest,
-    traceparent: string): Reply<unknown, string>;
+    request: unknown, traceparent: string): Reply<unknown, string>;
   clientInstalledConfiguredHttpsResourceDiscovery(original: unknown, principal: string,
     account: CurrentAccount): ResourceDiscoveryAdmission;
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
-    request: unknown, site: SiteRequest,
-    explanation: boolean): Reply<string, string>;
+    request: unknown, explanation: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
     account: CurrentAccount, wire: string, now: () => number, signal: AbortSignal, loadEngine: InstalledEngineLoader,
     yieldTurn: () => Promise<boolean>,
@@ -104,7 +101,7 @@ type Startup = Readonly<{
   filesystem: unknown;
   crypto: unknown;
   openConfiguredHttpsJournal: unknown;
-  fileSite?: Parameters<typeof initializeInstalledSite>[7];
+  fileSite?: Parameters<typeof initializeInstalledSite>[6];
 }> & (Readonly<{state: string; operatorHome: string; adopted: Readonly<{
   principal: string; connection: string; account: Uint8Array;
 }>; initialize?: undefined; configured?: undefined}> |
@@ -170,14 +167,14 @@ function configuredRequestPreparation(abi: ConfiguredHttpsAbi, host: unknown) {
 export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, currentAccount,
   realization, loadEngine, prepareModelHttp, sitePorts, observeAuthorization, observation, decide, now = Date.now}: Readonly<{
   abi: ConfiguredHttpsAbi;
-  runtime: RemoteHostRequestRuntime & ConfiguredHttpsSiteRuntime;
+  runtime: RemoteHostRequestRuntime;
   startup: Startup;
   ingress: Ingress;
   currentAccount(principal: string): Uint8Array | undefined;
   realization: string;
-  sitePorts?: ConfiguredHttpsSitePorts;
+  sitePorts?: InstalledSiteCredentials;
   observeAuthorization?: unknown;
-  observation?: Parameters<typeof initializeInstalledSite>[6];
+  observation?: Parameters<typeof initializeInstalledSite>[5];
   decide?: Parameters<typeof bindHostDecision>[0];
   loadEngine(signal: AbortSignal | undefined): InstalledEngineLoader;
   prepareModelHttp: ModelHttp;
@@ -209,12 +206,12 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
   try {
     installProjectDirectory(abi, original);
     const scope = reply(abi.clientInstalledConfiguredHttpsScope(original), 'LocalHostOpeningUnavailable');
-    const {request: requestSite, discover: discoverSite, observeOperation} = await initializeInstalledSite(abi, original, async () => runtime,
+    const {request: requestSite, discover: discoverSite, observeOperation} = await initializeInstalledSite(abi, original,
       observeAuthorization, prepareModelHttp, sitePorts, observation, startup.fileSite);
     const staticRead = ({principalId, signal, ...request}: Request, explanation: boolean) => {
       signal?.throwIfAborted();
       const view = operationReply(abi.clientInstalledConfiguredHttpsStaticPlan(original, principalId,
-        observedAccount(principalId), request, requestSite(signal), explanation));
+        observedAccount(principalId), request, explanation));
       signal?.throwIfAborted();
       return JSON.parse(view);
     };
@@ -234,8 +231,11 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return admitted._0 === undefined ? true : {body: JSON.parse(admitted._0)};
       },
       check({principalId, signal, ...request}: Request, traceparent?: string) {
-        return operationReply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
-          observedAccount(principalId), request, requestSite(signal), traceparent ?? ''));
+        signal?.throwIfAborted();
+        const reply = operationReply(abi.clientInstalledConfiguredHttpsCheck(original, principalId,
+          observedAccount(principalId), request, traceparent ?? ''));
+        signal?.throwIfAborted();
+        return reply;
       },
       discovery({operation, request}) {
         const principal = request.principalId;

@@ -80,7 +80,6 @@ function renderHttpSourceRegistry(selection: readonly ConnectorManifestEntry[]) 
       `    site_fields: ${literal(source.siteFields)},`,
       `    connection: ${connection},`,
       `    keyless_resource: ${source.keylessResource === undefined ? 'None' : `Some(${literal(source.keylessResource)})`},`,
-      `    node_discovery: ${source.nodeDiscovery},`,
       `    selected_files: ${source.selectedFiles === undefined ? 'None' : `Some(${ref(source.selectedFiles)})`},`,
       `    project_profile_parameters: ${source.projectProfileParameters === undefined ? '[]' : ref(source.projectProfileParameters)},`,
       `    reader: Custom(${origin}, ${admit}),`,

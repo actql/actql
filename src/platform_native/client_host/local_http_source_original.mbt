@@ -1030,17 +1030,6 @@ pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(
 }
 
 ///|
-pub fn NativeLocalAdoptedHttpsSiteDocuments::keeps_http_source_discovery(
-  self : Self,
-) -> Bool {
-  match
-    self.profile_version.bind(@http_sources.installed_http_source_registration) {
-    Some(registration) => registration.node_discovery
-    None => false
-  }
-}
-
-///|
 /// Split only the common acquisition ports. Keyed or legacy providers
 /// continue to resolve against their own registered Source declarations.
 pub fn combine_native_local_site_sources(

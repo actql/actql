@@ -79,7 +79,7 @@ pub fn client_initialize_installed_configured_https(String, String, String, Stri
 
 pub fn client_initialize_installed_file_site(InstalledLocalRuntime, (String) -> String, (NodeOutboundSiteGatewayMaterial) -> @js_async.Promise[NodePlacedFileSitePortsInput], () -> @js_async.Promise[Bool], (String, Bool, Int64) -> Result[@sqlite.Database, @sqlite.NativeSqliteIssue]) -> @js_async.Promise[Result[Bool, InstalledLocalRuntimeIssue]]
 
-pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, Int64, () -> FixedArray[InstalledSourceProfile], (ConfiguredHttpsRuntimeIo) -> @js_async.Promise[ConfiguredHttpsRuntimeObservation], (ConfiguredHttpsSiteMaterial, String) -> @js_async.Promise[Bool], () -> @js_async.Promise[Bool], () -> @js_async.Promise[InstalledLocalRunObserver], (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], () -> @js_async.Promise[Bool], (Bytes?, Int32, Int32, String, String, Bytes, JsInstalledSourceCredentialHeader, Double, Int32, String, FixedArray[String], FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@client_local_host.InstalledHttpSourceSecret, Int32, Double, @credential_resource.NativeCredentialScope, String, JsInstalledSourceKeyPair) -> @js_async.Promise[JsInstalledSourceCredentialResolution], ((String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32) -> @js_async.Promise[Bytes?])?, (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody) -> @js_async.Promise[Result[Bool, String]]
+pub fn client_initialize_installed_local_ports(InstalledLocalRuntime, String, () -> @js_async.Promise[Bool], () -> @js_async.Promise[InstalledLocalRunObserver], (Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Int32, FixedArray[String], String, String, FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], () -> @js_async.Promise[Bool], (Bytes?, Int32, Int32, String, String, Bytes, JsInstalledSourceCredentialHeader, Double, Int32, String, FixedArray[String], FixedArray[String], FixedArray[String], String) -> @js_async.Promise[@js_http_body.JsOriginalHttpTransport], (@client_local_host.InstalledHttpSourceSecret, Int32, Double, @credential_resource.NativeCredentialScope, String, JsInstalledSourceKeyPair) -> @js_async.Promise[JsInstalledSourceCredentialResolution], ((String, FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32) -> @js_async.Promise[Bytes?])?, (Bytes, Int32) -> JsInstalledHttpSourceDecodedBody) -> @js_async.Promise[Result[Bool, String]]
 
 pub fn client_install_local_project_files(InstalledLocalRuntime, (String, Bool, () -> Bool, @client_host.NativeLocalProjectDirectoryLimits) -> InstalledProjectDirectory) -> Bool
 
@@ -91,7 +91,7 @@ pub fn client_installed_configured_https_cancel_request(InstalledLocalRuntime, S
 
 pub fn client_installed_configured_https_cancellation(InstalledLocalRuntime, String, () -> Bytes?, String, Bool) -> Result[String, String]
 
-pub fn client_installed_configured_https_check(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, NodeConfiguredHttpsSite, String) -> Result[InstalledLocalCheckReply, String]
+pub fn client_installed_configured_https_check(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, String) -> Result[InstalledLocalCheckReply, String]
 
 pub fn client_installed_configured_https_checkpoint_review(InstalledLocalRuntime, String, Bytes, String, Int32, Double) -> Result[String, String]
 
@@ -125,7 +125,7 @@ pub fn client_installed_configured_https_run_plan(InstalledLocalRuntime, String,
 
 pub fn client_installed_configured_https_scope(InstalledLocalRuntime) -> Result[String, InstalledLocalRuntimeIssue]
 
-pub fn client_installed_configured_https_static_plan(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, NodeConfiguredHttpsSite, Bool) -> Result[String, String]
+pub fn client_installed_configured_https_static_plan(InstalledLocalRuntime, String, () -> Bytes?, InstalledLocalCheckRequest, Bool) -> Result[String, String]
 
 pub fn client_installed_configured_https_status(InstalledLocalRuntime, String, () -> Bytes?, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
@@ -141,7 +141,7 @@ pub fn client_installed_local_cancel_request(InstalledLocalSdkLease, String) -> 
 
 pub fn client_installed_local_cancellation(InstalledLocalSdkLease, String, Bool) -> Result[String, String]
 
-pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite) -> Result[InstalledLocalCheckReply, String]
+pub fn client_installed_local_check(InstalledLocalSdkLease, InstalledLocalCheckRequest) -> Result[InstalledLocalCheckReply, String]
 
 pub fn client_installed_local_checkpoint_review(InstalledLocalSdkLease, String, Int32, Double) -> Result[String, String]
 
@@ -181,7 +181,7 @@ pub fn client_installed_local_run_plan(InstalledLocalSdkLease, String) -> Result
 
 pub fn client_installed_local_sign_effect_checkpoint(InstalledLocalSdkLease, String, String, Bool, Double) -> Result[InstalledLocalSignedCheckpointItem, String]
 
-pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocalCheckRequest, NodeConfiguredHttpsSite, Bool) -> Result[String, String]
+pub fn client_installed_local_static_plan(InstalledLocalSdkLease, InstalledLocalCheckRequest, Bool) -> Result[String, String]
 
 pub fn client_installed_local_status(InstalledLocalSdkLease, String, () -> Double) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
@@ -2865,31 +2865,6 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 
 type ConfiguredHttpsRequestBody
 
-pub struct ConfiguredHttpsRuntimeIo {
-  begin : (Int64) -> Result[@physical_resources.PreparationIo, @physical_resources.PreparationCapacityIssue]
-  charge : (@physical_resources.PreparationIo, Int64) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
-  uncertain : (@physical_resources.PreparationIo) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
-  finish : (@physical_resources.PreparationIo) -> Result[Unit, @physical_resources.PreparationCapacityIssue]
-}
-
-pub(all) struct ConfiguredHttpsRuntimeObservation {
-  cid : String
-  returned : Bool
-  recover : () -> @js_async.Promise[Bool]
-}
-
-pub struct ConfiguredHttpsSiteMaterial {
-  input : NodeConfiguredHttpsSiteMaterialInput
-  effects : FixedArray[@client_host.NativeLocalAdoptedHttpsEffectDocuments]
-  capacity : @physical_resources.PreparationCapacity[NodeConfiguredHttpsSiteMaterialInput, Unit]
-  root : String
-  base_environment_wire : String
-  effect_base_environment_wire : String?
-  shared_publication_environment : @program_check.CheckEnvironment?
-  accept_cleanup : () -> Unit
-  prepare_publication : (@program_check.CheckEnvironment, String, @program_check.CheckEnvironment?) -> Result[@client_source_publication.PreparedPublishedQueryEnvironment, String]
-}
-
 #external
 pub type InstalledLocalCheckReply
 
@@ -3040,11 +3015,6 @@ pub type InstalledRegisteredSdkAttempt
 #external
 pub type InstalledResourceDiscoveryAuthority
 
-pub(all) struct InstalledSourceProfile {
-  profile_version : String
-  registration : String
-}
-
 #external
 pub type JsInstalledHttpSourceDecodedBody
 
@@ -3063,9 +3033,6 @@ type JsTaskResultSchemaFacts
 
 #external
 pub type NodeConfiguredHttpsSite
-
-#external
-pub type NodeConfiguredHttpsSiteMaterialInput
 
 #external
 pub type NodeConfiguredSourceDecision

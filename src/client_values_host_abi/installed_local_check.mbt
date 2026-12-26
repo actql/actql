@@ -45,7 +45,6 @@ priv struct InstalledLocalCheckWork {
   scope : @installed_arena.InstalledLocalRequestScope[InstalledLocalCheckInput]
   mut parent : @client.ClientRequestPreparation[InstalledLocalCheckInput]?
   mut entered : Bool
-  mut effect_mapping : InstalledEffectMappingBorrow?
 }
 
 ///|
@@ -141,10 +140,6 @@ fn InstalledLocalCheckWork::close(self : Self) -> Result[Unit, String] {
   .map_err(_ => "ClientDispatchCleanupPending")
   .bind(_ => {
     self.file.retire_declarations()
-    if self.effect_mapping is Some(loan) {
-      guard loan.release() else { return Err("ClientDispatchCleanupPending") }
-      self.effect_mapping = None
-    }
     Ok(())
   })
 }
@@ -508,7 +503,6 @@ fn installed_static_plan_limits(
 pub fn client_installed_local_static_plan(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
-  site : NodeConfiguredHttpsSite,
   explanation : Bool,
 ) -> Result[String, String] {
   guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
@@ -518,7 +512,6 @@ pub fn client_installed_local_static_plan(
   lease.original.check_installed_request(
     request,
     connection=Some(lease.connection),
-    site=Some(site),
     static_read=Some({ limits, explanation, }),
   )
 }
@@ -530,7 +523,6 @@ pub fn client_installed_configured_https_static_plan(
   principal : String,
   account : () -> Bytes?,
   request : InstalledLocalCheckRequest,
-  site : NodeConfiguredHttpsSite,
   explanation : Bool,
 ) -> Result[String, String] {
   guard original.configured_https_scope is Some(_) else {
@@ -542,7 +534,6 @@ pub fn client_installed_configured_https_static_plan(
   original.check_installed_request(
     request,
     https=Some((principal, account)),
-    site=Some(site),
     static_read=Some({ limits, explanation, }),
   )
 }
@@ -569,13 +560,12 @@ fn InstalledLocalRuntime::observe_installed_check(
   request : InstalledLocalCheckRequest,
   connection~ : @host.ClientLocalConnectionLease? = None,
   https~ : (String, () -> Bytes?)? = None,
-  site~ : NodeConfiguredHttpsSite? = None,
   traceparent~ : String? = None,
 ) -> Result[InstalledLocalCheckReply, String] {
   let observe = self.run_observer.bind(observer => observer.observe_check())
   let started = observe.map(_ => installed_check_monotonic_time())
   self
-  .check_installed_request(request, connection~, https~, site~)
+  .check_installed_request(request, connection~, https~)
   .map(wire => {
     // Decode the same reply the transport returns, after the original Read
     // and checker scope have both returned.
@@ -607,13 +597,11 @@ fn InstalledLocalRuntime::observe_installed_check(
 pub fn client_installed_local_check(
   lease : InstalledLocalSdkLease,
   request : InstalledLocalCheckRequest,
-  site : NodeConfiguredHttpsSite,
 ) -> Result[InstalledLocalCheckReply, String] {
   guard lease.connection.is_open() else { return Err("ClientConnectionDenied") }
   lease.original.observe_installed_check(
     request,
     connection=Some(lease.connection),
-    site=Some(site),
   )
 }
 
@@ -624,7 +612,6 @@ pub fn client_installed_configured_https_check(
   principal : String,
   account : () -> Bytes?,
   request : InstalledLocalCheckRequest,
-  site : NodeConfiguredHttpsSite,
   traceparent : String,
 ) -> Result[InstalledLocalCheckReply, String] {
   guard original.configured_https_scope is Some(_) else {
@@ -633,7 +620,6 @@ pub fn client_installed_configured_https_check(
   original.observe_installed_check(
     request,
     https=Some((principal, account)),
-    site=Some(site),
     traceparent=Some(traceparent),
   )
 }
@@ -658,7 +644,6 @@ fn InstalledLocalRuntime::check_installed_request(
   request : InstalledLocalCheckRequest,
   connection~ : @host.ClientLocalConnectionLease? = None,
   https~ : (String, () -> Bytes?)? = None,
-  site~ : NodeConfiguredHttpsSite? = None,
   static_read~ : InstalledLocalStaticRead? = None,
 ) -> Result[String, String] {
   guard original.journal is Some(journal) && original.runtime is Some(runtime) else {
@@ -756,42 +741,42 @@ fn InstalledLocalRuntime::check_installed_request(
       scope: scope_owner,
       parent: None,
       entered: false,
-      effect_mapping: None,
     }
     original.static_check = Some(check)
     let create_mappings = Ref([])
-    let request_context = borrow_effect_check_context(
-      site,
-      context,
-      journal,
-      policy,
-      loan => check.effect_mapping = Some(loan),
-      read_visibility=https_visibility,
-      checking=true,
-      observe_creates=if static_read is None {
-        Some(mappings => create_mappings.val = mappings)
-      } else {
-        None
-      },
-    ).bind(context => {
-      check.file
-      .prepare_adopted_source_context(
-        journal,
-        runtime,
+    let visible = https_visibility.unwrap_or(
+      policy.source_diagnostic_visibility(journal),
+    )
+    let request_context = journal
+      .registered_effect_request_environment_in_original_read(
         context,
-        policy,
-        scope,
-        original.project_files,
-        checking=true,
-        https_visibility~,
-        describe_site=original
-          .combine_site_source_ports(site.bind(value => value.physical_ports()))
-          .map(ports => ports.describe),
-        project_http=original.project_http,
-        https_subject~,
+        visible,
+        observe_creates=if static_read is None {
+          Some(mappings => create_mappings.val = mappings)
+        } else {
+          None
+        },
       )
       .map_err(_ => "ClientHostFailure")
-    })
+      .bind(context => {
+        check.file
+        .prepare_adopted_source_context(
+          journal,
+          runtime,
+          context,
+          policy,
+          scope,
+          original.project_files,
+          checking=true,
+          https_visibility~,
+          describe_site=original
+            .site_source_ports()
+            .map(ports => ports.describe),
+          project_http=original.project_http,
+          https_subject~,
+        )
+        .map_err(_ => "ClientHostFailure")
+      })
     guard request_context is Ok((environment, publication, publication_wire)) &&
       journal.suspend_original_read_for_preparation() is Ok(_) else {
       return original

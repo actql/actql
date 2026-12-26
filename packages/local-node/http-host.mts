@@ -72,7 +72,7 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
     currentAccount, realization, observeAuthorization: authorization.observe, observation,
     ...(authorization.decide === undefined ? {} : {decide: authorization.decide}),
     prepareModelHttp: prepareInstalledNodeModelHttp,
-    sitePorts:{runtimeUrl, resolveSecret:resolveSourceSecret, resolveEffectSecret},
+    sitePorts:{resolveSecret:resolveSourceSecret, resolveEffectSecret},
     loadEngine: loadInstalledNodeEngine,
   });
 }

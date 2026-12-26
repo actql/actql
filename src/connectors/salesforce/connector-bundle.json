@@ -31,7 +31,6 @@
           "orgId"
         ]
       },
-      "nodeDiscovery": true,
       "selectedFiles": "salesforce_source_selected_files"
     }
   },

@@ -332,17 +332,12 @@ struct InstalledLocalRuntime {
   https_body_turn : @async.Mutex
   close_turn : @async.Mutex
   mut https_body : ConfiguredHttpsRequestBody?
-  mut https_runtime_material : ConfiguredHttpsRuntimeMaterial?
-  site_limits : @resources.LedgerLimits?
   http_sources : Array[@installed_host.NativeLocalSiteSources]
   http_discoveries : Array[@installed_host.NativeLocalHttpDiscoverySite]
   http_source_cleanup : @installed_host.NativeLocalHttpSourceCleanup
   mut site_close : (() -> @js_async.Promise[Bool])?
   mut host_component_cid : String?
   mut placed_file_site_close : (() -> @js_async.Promise[Bool])?
-  mut site_material : @installed_host.NativeLocalInstalledSiteMaterial[
-    NodeConfiguredHttpsSiteMaterialInput,
-  ]?
   submissions : Array[InstalledLocalSubmissionSlot]
   mut saved_read : InstalledLocalSavedRead?
   mut static_check : InstalledLocalCheckWork?
@@ -438,7 +433,7 @@ fn open_installed_local_runtime(
   crypto : @local_crypto.LocalCryptoPrimitives,
   journal_open : @installed_host.NativeLocalJournalOpen,
   configured_https : InstalledLocalConfiguredHttps?,
-  site_limits~ : @resources.LedgerLimits? = None,
+  grow_in_process_read~ : Bool = false,
   initialize_https~ : (String, String, String)? = None,
   fresh_at~ : String? = None,
   connector_publication~ : String? = None,
@@ -467,15 +462,12 @@ fn open_installed_local_runtime(
       https_body_turn: @async.Mutex(),
       close_turn: @async.Mutex(),
       https_body: None,
-      https_runtime_material: None,
-      site_limits,
       http_sources: [],
       http_discoveries: [],
       http_source_cleanup: @installed_host.NativeLocalHttpSourceCleanup::new(),
       site_close: None,
       host_component_cid: None,
       placed_file_site_close: None,
-      site_material: None,
       project_http: None,
       submissions: [],
       saved_read: None,
@@ -494,7 +486,7 @@ fn open_installed_local_runtime(
       selection.source,
       selection.manifest,
       profile,
-      grow_in_process_read=site_limits is Some(_),
+      grow_in_process_read~,
     ) {
     Ok(read) => read
     Err(Refused(issue)) => return Err(opening_refused(Read(issue)))
@@ -668,12 +660,6 @@ async fn InstalledLocalRuntime::close_runtime(
     guard stopped else { return Err(Adoption(OriginalResourceScopePending)) }
     self.placed_file_site_close = None
   }
-  if self.https_runtime_material is Some(material) {
-    guard material.close() else {
-      return Err(Adoption(OriginalResourceScopePending))
-    }
-    self.https_runtime_material = None
-  }
   // The Site returns active Discovery flights before their key and CA are returned.
   if self.site_close is Some(close) {
     let stopped = close().wait() catch { _ => false }
@@ -686,12 +672,6 @@ async fn InstalledLocalRuntime::close_runtime(
   self.http_sources.clear()
   self.http_discoveries.clear()
   self.project_http = None
-  if self.site_material is Some(material) {
-    guard material.close() else {
-      return Err(Adoption(OriginalResourceScopePending))
-    }
-    self.site_material = None
-  }
   if self.saved_read is Some(read) {
     guard read.connection is None else { return Err(SavedRead(ReadPending)) }
     match self.close_saved_read(read) {
@@ -1032,7 +1012,7 @@ fn open_installed_local_packaged_sdk(
   let backing_bytes = read_limits.retained_bytes + read_limits.execution_bytes
   let journal_bytes = @installed_arena.installed_local_journal_capacity()
   let host_bytes = backing_bytes + journal_bytes + backing_bytes
-  let (read_bytes, site_limits) = @installed_arena.installed_local_site_initial_capacity(
+  let (read_bytes, _) = @installed_arena.installed_local_site_initial_capacity(
     read_budget, read_limits,
   )
   let (host_limits, journal_limits) = @installed_arena.installed_local_host_journal_limits(
@@ -1075,7 +1055,7 @@ fn open_installed_local_packaged_sdk(
     crypto,
     journal_open,
     configured,
-    site_limits=Some(site_limits),
+    grow_in_process_read=true,
     initialize_https~,
     fresh_at~,
     connector_publication~,

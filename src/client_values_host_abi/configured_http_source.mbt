@@ -356,15 +356,6 @@ fn configured_http_source_transport(
 ///|
 fn InstalledLocalRuntime::site_source_ports(
   self : Self,
-  site : NodeConfiguredHttpsSite,
 ) -> @installed_host.NativeLocalSiteSources? {
-  self.combine_site_source_ports(site.physical_ports())
-}
-
-///|
-fn InstalledLocalRuntime::combine_site_source_ports(
-  self : Self,
-  fallback : @installed_host.NativeLocalSiteSources?,
-) -> @installed_host.NativeLocalSiteSources? {
-  @installed_host.combine_native_local_site_sources(self.http_sources, fallback)
+  @installed_host.combine_native_local_site_sources(self.http_sources, None)
 }

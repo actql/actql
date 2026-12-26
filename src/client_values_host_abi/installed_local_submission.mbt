@@ -71,7 +71,6 @@ priv struct InstalledLocalSubmission {
   mut work_failure : @installed_host.NativeClientValuesWorkFailure?
   mut registered_target : @installed_host.NativeLocalRegisteredEffectTarget?
   mut effect_work : @installed_host.NativeLocalFileEffectWork?
-  mut effect_mapping : InstalledEffectMappingBorrow?
   resident : @installed_host.NativeLocalResidentSourceRun
   file : @installed_host.NativeLocalFileRun
   model : InstalledLocalModelOwnership
@@ -187,12 +186,6 @@ async fn InstalledLocalSubmission::close_after_physical_children(
       return Err(PublicationUnavailable)
     }
     self.registered_target = None
-  }
-  if self.effect_mapping is Some(mapping) {
-    let returned = mapping.return_targets().wait() catch { _ => false }
-    if !returned {
-      return Err(PublicationUnavailable)
-    }
   }
   if self.finish_original_model_transport() is Err(issue) {
     return Err(issue)
@@ -364,13 +357,6 @@ fn InstalledLocalSubmission::close_request(
     self.file
     .finish_model_terminal()
     .map_err(issue => InstalledLocalSubmissionIssue::Journal(issue))
-    .bind(_ => {
-      if self.effect_mapping is Some(loan) {
-        guard loan.release() else { return Err(PublicationUnavailable) }
-        self.effect_mapping = None
-      }
-      Ok(())
-    })
   } catch {
     InstalledLocalSubmissionStop(issue) => Err(issue)
   }
@@ -511,7 +497,7 @@ fn InstalledLocalSubmission::prepare(
                 (model_http || journal.sdk_mock_project_selected())
               )
             )
-          None => infer_count == Some(0) && self.effect_mapping is Some(_)
+          None => false
         })
       if !installed {
         return Err(UnsupportedProfile)
@@ -1726,7 +1712,7 @@ pub fn client_installed_local_submit(
       signal,
       {
         engine,
-        site: lease.original.site_source_ports(site),
+        site: lease.original.site_source_ports(),
         site_stop: site.stop_port(),
         site_request: site,
       },
@@ -1774,7 +1760,7 @@ pub fn client_installed_configured_https_submit(
       signal,
       {
         engine,
-        site: original.site_source_ports(site),
+        site: original.site_source_ports(),
         site_stop: site.stop_port(),
         site_request: site,
       },
@@ -2061,13 +2047,12 @@ async fn run_installed_local_submission(
           .adopted_sdk_request_environment_in_original_read(policy)
           .map_err(issue => Journal(issue)),
         )
-        let request_context = borrow_effect_check_context(
-          Some(physical.site_request),
-          context,
-          journal,
-          policy,
-          loan => submission.effect_mapping = Some(loan),
-        ).map_err(_ => PublicationUnavailable)
+        let request_context = journal
+          .registered_effect_request_environment_in_original_read(
+            context,
+            policy.source_diagnostic_visibility(journal),
+          )
+          .map_err(_ => PublicationUnavailable)
         let (environment, publication, publication_wire) = require_installed_local_submission(
           request_context.bind(context => {
             submission.file
@@ -2514,7 +2499,6 @@ fn new_installed_local_submission(
     work_failure: None,
     registered_target: None,
     effect_work: None,
-    effect_mapping: None,
     pending: None,
     terminal_content: None,
     terminal_save: Unpublished,

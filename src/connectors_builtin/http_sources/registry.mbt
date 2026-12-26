@@ -5,7 +5,6 @@ pub(all) struct InstalledHttpSourceRegistration {
   site_fields : Array[String]
   connection : @local.InstalledHttpSiteConnection
   keyless_resource : String?
-  node_discovery : Bool
   selected_files : ((@local.InstalledHttpSourceProfile) -> Result[
     Array[String],
     @local.InstalledHttpSourceInstallationIssue,
@@ -82,7 +81,6 @@ fn declared_rest_source_registration(
     site_fields: [],
     connection: ConnectorId,
     keyless_resource: None,
-    node_discovery: false,
     selected_files: None,
     project_profile_parameters: [],
     reader: Rest(definition),

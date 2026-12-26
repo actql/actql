@@ -1772,7 +1772,6 @@ pub struct NativeLocalAdoptedHttpsSiteDocuments {
   principal : String
   // private fields
 }
-pub fn NativeLocalAdoptedHttpsSiteDocuments::keeps_http_source_discovery(Self) -> Bool
 pub fn NativeLocalAdoptedHttpsSiteDocuments::uses_shared_http_source(Self) -> Bool
 
 pub struct NativeLocalAdoptedRequestEnvironment {
