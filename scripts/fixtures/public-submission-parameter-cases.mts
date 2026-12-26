@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import type {Client, getSubmissionOutcome} from '@actql/sdk';
+
+const cases = [
+  {nonce: 'missing-parameter', parameters: {}, code: 'ClientProgramNeedsInputs', classification: 'requirements'},
+  {nonce: 'null-parameter', parameters: {n: null}, code: 'ClientProgramInvalidInput', classification: 'invalid_input'},
+  {nonce: 'wrong-parameter-type', parameters: {n: 'wrong'}, code: 'ClientProgramInvalidInput', classification: 'invalid_input'},
+] as const;
+
+export async function exercisePublicSubmissionParameters(client: Pick<Client, 'newSubmission' | 'startSource' | 'lookupSubmission'>,
+  submissionOutcome: typeof getSubmissionOutcome) {
+  const source = 'SELECT @n AS answer';
+  const parameterDeclarations = {n: {type: 'number', nullable: false}};
+  for (const {nonce, parameters, code, classification} of cases) {
+    const submissionRef = client.newSubmission({nonce});
+    let refusal: ReturnType<typeof getSubmissionOutcome>;
+    await assert.rejects(client.startSource(source, {format: 'sql', parameterDeclarations, parameters, submissionRef}),
+      (error: {code?: string}) => {
+        assert.equal(error.code, 'SubmissionNotAccepted', nonce);
+        refusal = submissionOutcome(error);
+        assert.equal(refusal?.kind, 'not_accepted', nonce);
+        assert.deepEqual(refusal.submissionRef, submissionRef, nonce);
+        assert.deepEqual(refusal.problem, {code, classification}, nonce);
+        return true;
+      });
+    assert.deepEqual(await client.lookupSubmission(submissionRef), refusal, nonce);
+  }
+}
