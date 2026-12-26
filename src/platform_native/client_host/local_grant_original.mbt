@@ -87,14 +87,19 @@ fn initialize_local_grant_originals(
 ///|
 // A user-chosen operation ID remains stable if input changes. Its row key
 // therefore cannot turn divergent intent bytes into a second grant operation.
+fn valid_grant_operation_id(operation_id : String) -> Bool {
+  !operation_id.is_empty() &&
+  operation_id.length() <= 256 &&
+  !operation_id.contains("\u{0}")
+}
+
+///|
 fn local_grant_original_key(
   crypto : @crypto.Library,
   request : @host.ClientRequestIdentity,
   operation_id : String,
 ) -> Result[String, NativeClientRunJournalIssue] {
-  if operation_id.is_empty() ||
-    operation_id.length() > 256 ||
-    operation_id.contains("\u{0}") {
+  if !valid_grant_operation_id(operation_id) {
     return Err(ChangedIntent)
   }
   let body = match
@@ -110,9 +115,6 @@ fn local_grant_original_key(
 }
 
 ///|
-// Resume-original metadata is exercised by custody WBs; installed Preparation
-// uses local_owned_grant_original. Keep this private rather than invent a caller.
-#warnings("-unused_value")
 fn local_grant_original(
   crypto : @crypto.Library,
   operation_id : String,
@@ -137,22 +139,10 @@ fn local_owned_grant_original(
   issuer_selection_cid : String,
   grant : NativeLocalOriginalGrant,
 ) -> Result[NativeLocalGrantOriginal, NativeClientRunJournalIssue] {
-  local_keyed_grant_original(
-    crypto, operation_id, request, issuer_selection_cid, grant,
-  ).map(value => value.1)
-}
-
-///|
-fn local_keyed_grant_original(
-  crypto : @crypto.Library,
-  operation_id : String,
-  request : @host.ClientRequestIdentity,
-  issuer_selection_cid : String,
-  grant : NativeLocalOriginalGrant,
-) -> Result[(String, NativeLocalGrantOriginal), NativeClientRunJournalIssue] {
-  let key = match local_grant_original_key(crypto, request, operation_id) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  // The operation intent does not contain the storage key. Derive that
+  // key at insertion or when checking a stored row, once at either boundary.
+  if !valid_grant_operation_id(operation_id) {
+    return Err(ChangedIntent)
   }
   let request_wire = match @host.client_request_identity_record_wire(request) {
     Ok(value) => value
@@ -173,20 +163,15 @@ fn local_keyed_grant_original(
     Ok(value) => value
     Err(_) => return Err(Encoding)
   }
-  Ok(
-    (
-      key,
-      {
-        operation_id,
-        operation_cid,
-        intent: body,
-        request,
-        issuer_selection_cid,
-        grant,
-        initial_issue: None,
-      },
-    ),
-  )
+  Ok({
+    operation_id,
+    operation_cid,
+    intent: body,
+    request,
+    issuer_selection_cid,
+    grant,
+    initial_issue: None,
+  })
 }
 
 ///|
@@ -287,8 +272,12 @@ fn read_local_grant_original(
     !local_signing_grant_matches_request(value, request) {
     return Err(CustodyLost)
   }
-  let (key, decoded) = match
-    local_keyed_grant_original(crypto, fields[3], request, fields[2], grant) {
+  guard local_grant_original_key(crypto, request, fields[3]) is Ok(key) &&
+    key == row.key else {
+    return Err(CustodyLost)
+  }
+  let decoded = match
+    local_owned_grant_original(crypto, fields[3], request, fields[2], grant) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
@@ -302,8 +291,7 @@ fn read_local_grant_original(
       { ..decoded, initial_issue: Some(@utf8.encode(wire)), }
     }
   }
-  guard key == row.key &&
-    original.intent == @utf8.encode(intent_wire) &&
+  guard original.intent == @utf8.encode(intent_wire) &&
     local_grant_original_packet(original) is Ok(exact_packet) &&
     exact_packet == row.body else {
     return Err(CustodyLost)
@@ -731,53 +719,67 @@ fn NativeLocalHostConnection::local_grant_custody(
 }
 
 ///|
-// Equal request bytes can name distinct ordered rows. Only the original
-// row head admitted by this Write can authorize its first dispatch.
-fn check_local_resume_grant_dispatch(
-  operation_id : String,
+// Issue and bind the original in one synchronous operation. The caller
+// projects the checked HTTP request, the selected issuer supplies the
+// authority and limits, and the admitted dispatch supplies the row identity.
+// Nothing read back from storage can enter this path as a new grant.
+fn NativeLocalHostConnection::issue_resume_grant_locked(
+  self : Self,
+  crypto : @crypto.Library,
+  file : NativeLocalSelectedFile,
+  issuer : NativeLocalCredentialIssuerSelection,
+  connection : String,
   scope : @credential.LocalCredentialScope,
-  preview : String,
-  prior : @effect.EffectLedgerEntry?,
-  entry : @effect.EffectLedgerEntry,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  guard entry.state is @effect.Dispatching &&
-    entry.attempt_sequence == 1L &&
-    entry.logical_item_locator_cid == operation_id &&
-    entry.logical_request_scope_cid == scope.submission_scope_cid &&
-    entry.unit_definition_cid == scope.unit_definition_cid &&
-    entry.effect_preview_cid == preview &&
-    entry.cid == scope.attempt_id &&
-    entry.cid == scope.operation_occurrence_cid &&
-    entry.canonical_request_cid == scope.request_cid else {
-    return Err(ChangedIntent)
-  }
-  if prior is Some(head) {
-    guard head.state is @effect.Prepared else {
-      return Err(Checkpoint(NeedsOriginalContinuation))
-    }
-    if !@effect.effect_ledger_entry_follows(prior, entry) {
-      return Err(ChangedIntent)
-    }
-  }
-  Ok(())
-}
-
-///|
-// The locked part also accepts the existing original Effect dispatch Write.
-// The current opaque claim and retained row stay in that same Journal.
-fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
-  self : NativeLocalCredentialIssuerBinding,
-  original : NativeLocalGrantOriginal,
   claim : NativeClientEffectResumeClaim,
   operations : NativeClientJournalOperationAccess,
   purpose : NativeOperatorEffectHttpPurpose,
   capture~ : NativeLocalJournalCapture? = None,
   scoped_resume~ : Bool = false,
-) -> Result[Unit, NativeClientRunJournalIssue] {
+) -> Result[@credential.LocalCredentialGrant, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
-  if !physical_equal(self.host.database, operations.reads.database) ||
-    !self.host.journal.transaction_active {
+  guard physical_equal(self.database, operations.reads.database) &&
+    self.journal.transaction_active else {
     return Err(CustodyLost)
+  }
+  let operation_id = match purpose {
+    Mutation(staged) => staged.entry.logical_item_locator_cid
+    ConfirmResponse(_, use_cid) => use_cid
+    CheckTarget(_) => scope.request_cid
+  }
+  guard @values.timestamp_epoch_milliseconds(issuer.expires_at)
+    is Some(expires_at) &&
+    @credential.prepare_local_credential_grant(
+      issuer.issuer_authority,
+      scope,
+      expires_at,
+      issuer.max_uses,
+    )
+    is Ok(grant) else {
+    return Err(AuthorizationDenied)
+  }
+  let original = match
+    local_grant_original(
+      crypto,
+      operation_id,
+      claim.request,
+      file.content_cid,
+      grant,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard self.bind_selected_credential_issuer(
+      crypto,
+      file,
+      issuer,
+      scope.principal,
+      connection,
+      scope.authority_scope_cid,
+      original.operation_cid,
+      capture~,
+    )
+    is Ok(binding) else {
+    return Err(AuthorizationDenied)
   }
   let current_record = (now : Int64) => {
     // The dispatch already holds the SQL Write and admitted this exact Run.
@@ -788,7 +790,7 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
           NativeClientRunJournalIssue::Checkpoint(Resume(InvalidClock)),
         )
       }
-      if !physical_equal(self.host.journal, claim.journal) ||
+      if !physical_equal(self.journal, claim.journal) ||
         @host.client_request_identity_relation(
           staged.record.request,
           claim.request,
@@ -798,7 +800,7 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
       }
       observe_current_effect_resume(staged.record, claim, now).require_current_record()
     } else {
-      self.host.journal.require_current_effect_resume_record_locked(
+      self.journal.require_current_effect_resume_record_locked(
         claim,
         now,
         reads~,
@@ -806,106 +808,48 @@ fn NativeLocalCredentialIssuerBinding::retain_grant_original_locked(
     }
   }
   let current : () -> Result[Unit, NativeClientRunJournalIssue] = () => {
-    if self.require_current(self.host, original.operation_cid, capture~)
-      is Err(_) {
+    if binding.require_current(self, original.operation_cid, capture~) is Err(_) {
       return Err(AuthorizationDenied)
     }
     current_record(@env.now().reinterpret_as_int64()).map(_ => ())
   }
-  if self.require_current(self.host, original.operation_cid, capture~) is Err(_) {
+  if binding.require_current(self, original.operation_cid, capture~) is Err(_) {
     return Err(AuthorizationDenied)
   }
-  guard original.grant is ResumeGrant(grant) else {
-    return Err(AuthorizationDenied)
-  }
-  let scope = @credential.local_credential_grant_scope(grant)
-  let now = @env.now().reinterpret_as_int64()
-  let expected_grant = match
-    @credential.prepare_local_credential_grant(
-      self.selection.issuer_authority,
-      scope,
-      @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
-      self.selection.max_uses,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ChangedIntent)
-  }
-  guard @credential.local_credential_grant_cid(expected_grant) ==
-    local_original_grant_cid(original.grant) &&
-    local_owned_grant_original(
-      self.crypto,
-      original.operation_id,
-      original.request,
-      original.issuer_selection_cid,
-      original.grant,
-    )
-    is Ok(exact) &&
-    exact.operation_cid == original.operation_cid &&
-    exact.intent == original.intent else {
-    return Err(ChangedIntent)
-  }
-  guard @host.client_request_identity_relation(original.request, claim.request)
-    is @host.SameRequest &&
-    scope.fence_intent_cid == claim.intent_id &&
+  guard scope.fence_intent_cid == claim.intent_id &&
     scope.fence_claimant == claim.claim.claimant &&
     scope.fence_generation == claim.claim.generation &&
-    scope.host_adoption_cid == self.host.adoption_cid &&
-    scope.authority_scope_cid == self.scope &&
-    scope.submission_scope_cid ==
-    @host.client_request_scope_cid(original.request) &&
+    scope.host_adoption_cid == self.adoption_cid &&
+    scope.submission_scope_cid == @host.client_request_scope_cid(claim.request) &&
     scope.account_configuration_cid ==
-    self.host.session.configuration.configuration_cid() &&
-    scope.account_id == self.host.session.configuration.account_id() &&
-    scope.principal == self.principal &&
-    original.issuer_selection_cid == self.file.content_cid &&
-    local_original_grant_limits(original.grant) ==
-    (
-      self.selection.max_uses,
-      @values.timestamp_epoch_milliseconds(self.selection.expires_at).unwrap(),
-    ) else {
+    self.session.configuration.configuration_cid() &&
+    scope.account_id == self.session.configuration.account_id() else {
     return Err(AuthorizationDenied)
   }
+  let now = @env.now().reinterpret_as_int64()
   let record = match current_record(now) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
-  match purpose {
-    Mutation(staged) =>
-      match
-        check_local_resume_grant_dispatch(
-          original.operation_id,
-          scope,
-          checkpoint.artifact.checkpoint.required_artifact_cid,
-          staged.prior,
-          staged.entry,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-    CheckTarget(_) | ConfirmResponse(_, _) => {
-      let occurrence = match purpose {
-        ConfirmResponse(_, use_cid) => use_cid
-        _ => scope.request_cid
-      }
-      guard original.operation_id == occurrence &&
-        scope.attempt_id == occurrence &&
-        scope.operation_occurrence_cid == occurrence else {
-        return Err(ChangedIntent)
-      }
-    }
+  guard record.checkpoint is Some(_) else { return Err(CustodyLost) }
+  if !(purpose is Mutation(_)) &&
+    (
+      scope.attempt_id != operation_id ||
+      scope.operation_occurrence_cid != operation_id
+    ) {
+    return Err(ChangedIntent)
   }
   append_local_owned_grant_original_locked(
-    self.host,
-    self.crypto,
+    self,
+    crypto,
     original,
     current,
     retained_run=Some(record),
-    selected_issuer=Some(self),
+    selected_issuer=Some(binding),
     capture~,
     scoped_resume~,
     operations~,
-  )
+  ).map(_ => grant)
 }
 
 ///|

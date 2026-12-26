@@ -463,11 +463,10 @@ type NativeEffectHttpObservationWrite = (
 ) -> Result[Unit, NativeClientRunJournalIssue]
 
 ///|
-// The row head comes from the admitted prefix, before the proposed append.
-// This proof lives only inside the synchronous dispatch Write.
+// Only a newly admitted dispatch lends this pair, synchronously inside
+// its Write. A retained row or Unknown cannot invoke grant retention.
 priv struct NativeResumeEffectGrantDispatch {
   record : NativeClientRunRecord
-  prior : @effect.EffectLedgerEntry?
   entry : @effect.EffectLedgerEntry
 }
 

@@ -488,8 +488,12 @@ test "Native grant original append requires the actual retained resume fence ins
   assert_true(
     host.journal.transaction_with_reads(
       () => {
-        binding.retain_grant_original_locked(
-          original,
+        host.issue_resume_grant_locked(
+          binding.crypto,
+          binding.file,
+          binding.selection,
+          binding.connection,
+          scope,
           fabricated,
           operations,
           CheckTarget(MemberCheck(0)),
@@ -529,68 +533,75 @@ fn local_original_resume_grant_scope(
 
 ///|
 test "resume grants bind distinct dispatches of identical bytes and refuse a second send of the same row" {
-  let (host, _, original) = local_grant_storage_fixture(
-    "local-grant-equal-rows",
-  )
-  defer host.close() |> ignore
-  let issue = fn(row : String) {
-    let (_, _, basis) = effect_row_test_binding(original.request, row~)
-    let prepared = @effect.issue_prepared_effect_ledger_entry(
-      basis, 65536, 4096, 64,
-    ).unwrap()
-    let dispatch = @effect.issue_next_effect_ledger_entry(
-      prepared,
-      "dispatching",
-      None,
-      65536,
-      4096,
-      64,
-    ).unwrap()
-    (prepared, dispatch)
+  let database = epoch_test_database("local-grant-equal-rows")
+  defer database.close_checked().unwrap()
+  let (journal, request, _) = resume_test_approved(database)
+  guard journal.lookup(request, true) is Ok(Retained(run)) &&
+    run.checkpoint is Some(checkpoint) else {
+    fail("missing approval")
   }
-  let (first, sent) = issue("first")
-  let (second, next) = issue("second")
+  let (a, a_key, a_basis) = effect_row_test_binding(request, row="first")
+  let (b, b_key, b_basis) = effect_row_test_binding(request, row="second")
+  let limits = @host.client_effect_ledger_wire_limits()
+  let prepare = basis => {
+    @effect.issue_prepared_effect_ledger_entry(
+      basis,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ).unwrap()
+  }
+  let first = prepare(a_basis)
+  let second = prepare(b_basis)
+  let plan = (history, locator, key, basis) => {
+    @host.client_plan_effect_row_dispatch(
+      request,
+      { ..checkpoint, effect_ledger: history, },
+      locator,
+      key,
+      basis,
+      () => true,
+    )
+  }
+  guard plan([], a, a_key, a_basis) is Ok(AppendEffectDispatch(_, sent)) &&
+    plan([first, second], b, b_key, b_basis)
+    is Ok(AppendEffectDispatch(_, next)) else {
+    fail("missing distinct dispatches")
+  }
   assert_eq(sent.canonical_request_cid, next.canonical_request_cid)
   assert_not_eq(sent.logical_item_locator_cid, next.logical_item_locator_cid)
   assert_not_eq(sent.cid, next.cid)
-  let grant = local_original_resume_grant_scope(original.grant)
-  let scope = fn(entry : @effect.EffectLedgerEntry) {
-    {
-      ..grant,
-      attempt_id: entry.cid,
-      operation_occurrence_cid: entry.cid,
-      unit_definition_cid: entry.unit_definition_cid,
-      submission_scope_cid: entry.logical_request_scope_cid,
-      request_cid: entry.canonical_request_cid,
-    }
-  }
-  let key = next.logical_item_locator_cid
-  let preview = next.effect_preview_cid
-  let check = check_local_resume_grant_dispatch
-  check(sent.logical_item_locator_cid, scope(sent), preview, None, sent).unwrap()
-  check(key, scope(next), preview, Some(second), next).unwrap()
-  assert_true(
-    check(key, scope(next), preview, Some(first), next) is Err(ChangedIntent),
+  assert_true(@effect.effect_ledger_entry_follows(Some(second), next))
+  assert_false(@effect.effect_ledger_entry_follows(Some(first), next))
+  assert_true(plan([first], a, b_key, a_basis) is Err(InvalidEffectDispatch))
+  assert_true(plan([second], a, b_key, b_basis) is Err(InvalidEffectDispatch))
+  let (foreign, foreign_key, foreign_basis) = effect_row_test_binding(
+    request,
+    row="second",
+    preview=sent.cid,
   )
   assert_true(
-    check(key, scope(sent), preview, None, next) is Err(ChangedIntent),
+    plan([], foreign, foreign_key, foreign_basis) is Err(InvalidEffectDispatch),
   )
-  assert_true(
-    check(key, scope(next), sent.cid, None, next) is Err(ChangedIntent),
-  )
-  assert_true(
-    check(sent.logical_item_locator_cid, scope(next), preview, None, next)
-    is Err(ChangedIntent),
-  )
-  assert_true(
-    check(key, { ..scope(next), request_cid: sent.cid, }, preview, None, next)
-    is Err(ChangedIntent),
-  )
+  let different = @effect.prepare_effect_ledger_basis(
+    @host.client_request_logical_scope(request),
+    b,
+    b_key,
+    b_basis.unit_definition_cid,
+    b_basis.original_membership_cid,
+    b_basis.intent_fingerprint_cid,
+    sent.cid,
+    b_basis.recovery_contract_cid,
+    b_basis.capability,
+    b_basis.reservation_evidence_cid,
+    b_basis.retention_contract_cid,
+  ).unwrap()
+  assert_true(plan([second], b, b_key, different) is Err(InvalidEffectDispatch))
   let unknown = @host.client_effect_unknown_successor(next).unwrap()
-  for prior in [next, unknown] {
-    assert_true(
-      check(key, scope(next), preview, Some(prior), next)
-      is Err(Checkpoint(NeedsOriginalContinuation)),
-    )
+  for history in [[second, next], [second, next, unknown]] {
+    guard plan(history, b, b_key, b_basis) is Ok(RetainEffectDispatch(retained)) else {
+      fail("a retained attempt must not lend a grant")
+    }
+    assert_eq(retained.wire, history[history.length() - 1].wire)
   }
 }

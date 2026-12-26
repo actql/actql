@@ -303,7 +303,6 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
       write.progress is Some(progress) else {
       return Err(CustodyLost)
     }
-    let prior = progress.head(locator.cid)
     let (entries, dispatching) = match
       @host.client_plan_effect_row_dispatch(
         claim.request,
@@ -315,7 +314,7 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
           @values.epoch_milliseconds_timestamp(at) is Some(timestamp) &&
           @checkpoint.resumed_approval_current(claim.approval, timestamp)
         },
-        progress=write.progress,
+        progress=Some(progress),
         before_append=count => {
           prepare_native_effect_ledger_progress(
             run_metadata_construction(self.database, reads),
@@ -351,7 +350,7 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
     // Only the proposed new dispatch can stage a grant. Both writes
     // roll back together if either custody update is refused.
     if retain_resume_grant is Some(retain) {
-      match retain(operations, { record, prior, entry: dispatching, }) {
+      match retain(operations, { record, entry: dispatching, }) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

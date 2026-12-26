@@ -561,3 +561,65 @@ fn effect_ledger_test_reads(calls : Array[String]) -> Array[String] {
     call.has_prefix("read-bounded:" + effect_ledger_entry_table + ":")
   })
 }
+
+///|
+test "Resume grant retention distinguishes equal requests and never reclaims an admitted locator" {
+  let database = epoch_test_database("effect-grant-equal-body-distinct-rows")
+  defer database.close_checked().unwrap()
+  let (journal, request, _) = resume_test_approved(database)
+  let claim = effect_row_test_claim(journal, request)
+  let recorded : Array[@effect.EffectLedgerEntry] = []
+  let table = "client_test_resume_grant_originals"
+  let retain = (
+    operations : NativeClientJournalOperationAccess,
+    staged : NativeResumeEffectGrantDispatch,
+  ) => {
+    let dispatch = staged.entry
+    recorded.push(dispatch)
+    (operations.insert)(
+      table,
+      dispatch.logical_item_locator_cid,
+      @utf8.encode(dispatch.cid),
+    )
+    .map(_ => ())
+    .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+  }
+  let send = row => {
+    let (locator, key, basis) = effect_row_test_binding(request, row~)
+    journal.record_effect_row_dispatch_with_operations(
+      claim,
+      locator,
+      key,
+      basis,
+      () => true,
+      () => 1001L,
+      standalone_journal_access(database),
+      retain_resume_grant=retain,
+    )
+  }
+  for row in ["row-1", "row-2"] {
+    assert_true(send(row) is Ok(DispatchRecorded(_)))
+  }
+  guard recorded is [first, second] else { fail("two dispatches required") }
+  assert_eq(first.canonical_request_cid, second.canonical_request_cid)
+  assert_not_eq(first.logical_item_locator_cid, second.logical_item_locator_cid)
+  assert_not_eq(first.cid, second.cid)
+  let key = @host.client_request_scope_cid(request)
+  let run = database.read("client_runs", key).unwrap()
+  let witness = database.read("client_effect_custody", key).unwrap()
+  for row in ["row-1", "row-2"] {
+    assert_true(send(row) is Ok(OriginalRowRetained(_)))
+  }
+  assert_eq(recorded.length(), 2)
+  for entry in recorded {
+    let saved = database.read(table, entry.logical_item_locator_cid).unwrap()
+    assert_eq(saved.revision, 0L)
+    assert_eq(saved.body, @utf8.encode(entry.cid))
+  }
+  let after = database.read("client_runs", key).unwrap()
+  let current = database.read("client_effect_custody", key).unwrap()
+  assert_eq(after.body, run.body)
+  assert_eq(after.revision, run.revision)
+  assert_eq(current.body, witness.body)
+  assert_eq(current.revision, witness.revision)
+}

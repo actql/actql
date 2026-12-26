@@ -184,20 +184,27 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   let key_cid = @effect.effect_dispatch_key_cid(key)
   let request_scope = @host.client_request_scope_cid(self.request)
   let preview_cid = checkpoint.artifact.checkpoint.required_artifact_cid
-  let dispatch = match purpose {
-    Mutation(staged) => Some(staged.entry)
-    ConfirmResponse(dispatch, _) => Some(dispatch)
-    CheckTarget(_) => None
-  }
-  if dispatch is Some(dispatching) {
-    guard dispatching.unit_definition_cid == self.unit_definition_cid &&
-      dispatching.state is @effect.Dispatching &&
-      dispatching.attempt_sequence == 1L &&
-      dispatching.logical_request_scope_cid == request_scope &&
-      dispatching.effect_preview_cid == preview_cid &&
-      dispatching.dispatch_key_cid == key_cid else {
-      return Err(ChangedIntent)
+  // A mutation comes from the locked dispatch transition. The installed
+  // unit and selected row key are independent inputs. Confirmation instead
+  // borrows a previously stored dispatch and must recheck its whole origin.
+  match purpose {
+    Mutation(staged) => {
+      guard staged.entry.unit_definition_cid == self.unit_definition_cid &&
+        staged.entry.dispatch_key_cid == key_cid else {
+        return Err(ChangedIntent)
+      }
     }
+    ConfirmResponse(dispatch, _) => {
+      guard dispatch.unit_definition_cid == self.unit_definition_cid &&
+        dispatch.state is @effect.Dispatching &&
+        dispatch.attempt_sequence == 1L &&
+        dispatch.logical_request_scope_cid == request_scope &&
+        dispatch.effect_preview_cid == preview_cid &&
+        dispatch.dispatch_key_cid == key_cid else {
+        return Err(ChangedIntent)
+      }
+    }
+    CheckTarget(_) => ()
   }
   guard operations.reads.http_effect_original_funding() is Some(fund) else {
     return Err(CapacityExceeded)
@@ -284,17 +291,11 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
       self.principal,
       self.connection,
     )
-    is Ok(scope) &&
-    @values.timestamp_epoch_milliseconds(issuer.expires_at) is Some(expires_at) else {
+    is Ok(scope) else {
     return Err(AuthorizationDenied)
   }
-  let (occurrence, request_cid, original_key) = match purpose {
-    Mutation(staged) =>
-      (
-        staged.entry.cid,
-        staged.entry.canonical_request_cid,
-        staged.entry.logical_item_locator_cid,
-      )
+  let (occurrence, request_cid) = match purpose {
+    Mutation(staged) => (staged.entry.cid, staged.entry.canonical_request_cid)
     ConfirmResponse(_, use_cid) => {
       guard registered_effect_confirmation_request_cid(
           use_cid,
@@ -305,7 +306,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
         is Some(cid) else {
         return Err(Encoding)
       }
-      (use_cid, cid, use_cid)
+      (use_cid, cid)
     }
     CheckTarget(selected) => {
       // Scope each repeatable read to this claim, row and ordered occurrence.
@@ -323,7 +324,7 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
         is Some(cid) else {
         return Err(Encoding)
       }
-      (cid, cid, cid)
+      (cid, cid)
     }
   }
   // The request CID above commits to the complete selected GET, including
@@ -339,73 +340,42 @@ fn NativeLocalEffectResumeOriginal::retain_operator_effect_http_grant_in_origina
   } else {
     None
   }
-  guard @credential.prepare_local_credential_grant(
-      target.authority,
-      {
-        account_configuration_cid: account.configuration_cid(),
-        account_id: account.account_id(),
-        attempt_id: occurrence,
-        authority_scope_cid: scope,
-        connector_registration: target.registration,
-        connector_revision: target.revision,
-        fence_claimant: claim.claim.claimant,
-        fence_generation: claim.claim.generation,
-        fence_intent_cid: claim.intent_id,
-        host_adoption_cid: owner.adoption_cid,
-        operation: request.operation,
-        operation_occurrence_cid: occurrence,
-        principal: self.principal,
-        request_body_cid: body_cid,
-        request_cid,
-        request_method: request.verb,
-        request_path: exact_read.map_or(request.path, original => {
-          original.path()
-        }),
-        resource_origin: target.origin,
-        run_invocation_cid: self.invocation_cid,
-        submission_scope_cid: request_scope,
-        unit_definition_cid: self.unit_definition_cid,
-      },
-      expires_at,
-      issuer.max_uses,
-    )
-    is Ok(grant) else {
-    return Err(AuthorizationDenied)
-  }
-  let original = match
-    local_grant_original(
-      self.crypto,
-      original_key,
-      self.request,
-      file.content_cid,
-      grant,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard owner.bind_selected_credential_issuer(
-      self.crypto,
-      file,
-      issuer,
-      self.principal,
-      self.connection,
-      scope,
-      original.operation_cid,
-      capture=Some(capture),
-    )
-    is Ok(issuer_binding) else {
-    return Err(AuthorizationDenied)
-  }
-  issuer_binding
-  .retain_grant_original_locked(
-    original,
+  owner
+  .issue_resume_grant_locked(
+    self.crypto,
+    file,
+    issuer,
+    self.connection,
+    {
+      account_configuration_cid: account.configuration_cid(),
+      account_id: account.account_id(),
+      attempt_id: occurrence,
+      authority_scope_cid: scope,
+      connector_registration: target.registration,
+      connector_revision: target.revision,
+      fence_claimant: claim.claim.claimant,
+      fence_generation: claim.claim.generation,
+      fence_intent_cid: claim.intent_id,
+      host_adoption_cid: owner.adoption_cid,
+      operation: request.operation,
+      operation_occurrence_cid: occurrence,
+      principal: self.principal,
+      request_body_cid: body_cid,
+      request_cid,
+      request_method: request.verb,
+      request_path: exact_read.map_or(request.path, original => original.path()),
+      resource_origin: target.origin,
+      run_invocation_cid: self.invocation_cid,
+      submission_scope_cid: request_scope,
+      unit_definition_cid: self.unit_definition_cid,
+    },
     claim,
     operations,
     purpose,
     capture=Some(capture),
     scoped_resume=self.registered_grant_accounting_open,
   )
-  .map(_ => (grant, body, tuple, exact_read))
+  .map(grant => (grant, body, tuple, exact_read))
 }
 
 ///|
