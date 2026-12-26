@@ -89,9 +89,26 @@ fn NativeRegisteredMutationPlan::capture_rows(
   let rows = Array(capacity=wires.length())
   let logical : Array[Json] = Array(capacity=wires.length())
   let footprints = Array(capacity=wires.length())
-  let mut retained = 0L
+  // CREATE has no selector. The shared inventory assigns an occurrence to
+  // each After value and orders the candidate, Preview and recovery together.
+  let (inventory, initial) = if self.kind == "create" {
+    let (ordered, held) = construction.fund_create_row_inventory(
+      wires, limits, 0L, report,
+    )
+    (Some(ordered), held)
+  } else {
+    (None, 0L)
+  }
+  let mut retained = initial
   let mut remaining = limits.max_wire_bytes
-  for (selector, proposal) in wires {
+  for index in 0..<wires.length() {
+    let (selector, proposal) = match inventory {
+      Some(ordered) => {
+        let (source, identity) = ordered[index]
+        (identity, wires[source].1)
+      }
+      None => wires[index]
+    }
     guard @scalar.admit_utf8_length(
         selector,
         codec.recipe.row_input.max_input_bytes,
