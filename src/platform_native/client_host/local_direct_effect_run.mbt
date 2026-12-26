@@ -841,7 +841,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     }
     models.map(selected => selected.graph)
   })
-  prepare_effect_model_observation(journal, producer, models, plans, ports)
+  prepare_effect_model_observation(
+    journal, operation, store, producer, models, plans, ports,
+  )
   self.retain_local_effect_model_observation(journal, producer, ports)
   self.prepare_model_effect_proposals(
     journal,

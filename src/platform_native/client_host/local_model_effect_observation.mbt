@@ -1,13 +1,30 @@
 ///|
 fn[ScopeIssue] prepare_effect_model_observation(
   journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
   work : NativeClientMockModelWork,
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
+  guard physical_equal(operation.receiver.capture, journal) &&
+    physical_equal(work.capture, journal) &&
+    operation.sqlite_original() is Ok(original) &&
+    store.matches_original_operation(original) else {
+    raise NativeLocalFileEffectModelIssue::Step(
+      "LocalOriginalModelObservationUnavailable",
+      ForeignOriginal,
+    )
+  }
   ports.with_request(journal, () => {
-    match work.prepare_model_run_observation(works, plans, effect_group=true) {
+    match
+      work.prepare_owned_model_run_observation(
+        works,
+        plans,
+        effect_group=true,
+        effect_store=Some(store),
+      ) {
       Err(issue) =>
         raise NativeLocalFileEffectModelIssue::Step(
           "LocalOriginalModelObservationUnavailable", issue,

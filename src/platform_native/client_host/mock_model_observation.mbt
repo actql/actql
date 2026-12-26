@@ -71,6 +71,28 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
   plans : Array[@host.ClientInferPlanGraph],
   effect_group~ : Bool = false,
 ) -> Result[Unit, NativeClientMockModelIssue] {
+  self.prepare_owned_model_run_observation(
+    works,
+    plans,
+    effect_group~,
+    effect_store=None,
+  )
+}
+
+///|
+fn NativeClientMockModelWork::prepare_owned_model_run_observation(
+  self : Self,
+  works : Array[NativeClientMockModelWork],
+  plans : Array[@host.ClientInferPlanGraph],
+  effect_group~ : Bool,
+  effect_store~ : @publication_store.Store?,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  let original_store = (work : NativeClientMockModelWork) => {
+    match work.provider_role {
+      Mock(_) if work.scheduled_mock_store is None => effect_store
+      _ => work.original_model_store()
+    }
+  }
   let selected = if effect_group { works.last() } else { works.get(0) }
   guard !self.advancing &&
     self.publication_capacity is None &&
@@ -78,7 +100,11 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
     selected is Some(issuer) &&
     physical_equal(issuer, self) &&
     plans.length() == works.length() &&
-    self.original_model_store() is Some(store) &&
+    original_store(self) is Some(store) &&
+    (match effect_store {
+      Some(expected) => physical_equal(expected, store)
+      None => true
+    }) &&
     self.active is Some(active) else {
     return Err(ForeignOriginal)
   }
@@ -89,8 +115,8 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
       !work.advancing &&
       work.settlement is None &&
       work.active is Some(original) &&
-      work.original_model_store() is Some(original_store) &&
-      physical_equal(original_store, store) &&
+      original_store(work) is Some(work_store) &&
+      physical_equal(work_store, store) &&
       physical_equal(work.capture, self.capture) &&
       physical_equal(work.request, self.request) &&
       physical_equal(work.compiled, self.compiled) &&
