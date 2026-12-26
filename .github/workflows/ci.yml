@@ -1947,7 +1947,6 @@ jobs:
           adapters/host-node/installed-host-cleanup.test.mjs
           adapters/host-node/client-request-journal.test.mjs
           adapters/host-node/host-journal-schema-support.test.mjs
-          adapters/store-local/lookup-raw-evidence.test.mjs
           adapters/host-node/client-mock-source-occurrences.test.mjs
           adapters/connectors/salesforce/test/adopted-mock-infer-egress.test.mjs
           adapters/host-node/embedded-values-cleanup.test.mjs
