@@ -4,10 +4,11 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID, createHash} from 'node:crypto';
 import {types as nodeTypes} from 'node:util';
+import {hostObservationProfile, validHostObservationKeys, selectHostObservation} from '@actql/client-wire';
 import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 import type {HostObservationConnection, ObservationContext, ObservationCorrelation, ObservationLimits,
-  ObservationMeasurement, ObservationOperation, ObservationRecord, ObservationSelection,
+  ObservationMeasurement, ObservationOperation, ObservationRecord,
   createHostObservationConnection as publicConnection} from '../../packages/local-node/observation.js';
 
 type ConnectionOptions = Parameters<typeof publicConnection>[0];
@@ -64,38 +65,17 @@ type JournalPort = Readonly<{
 type ManagedResourceReader = () => SynchronousRuntimeData;
 
 export const observationVersion = 'actql-observation/0.1';
-export const observationLimits = Object.freeze({
-  recordBytes: 4096, queueRecords: 256, queueBytes: 1048576,
-  requestRecords: 128, runRecords: 2048, runBytes: 1048576,
-  segmentRecords: 512, activeSegments: 64, shutdownMs: 1000,
-  journalRuns: 1024,
-});
+const profile = hostObservationProfile();
+export const observationLimits = Object.freeze(profile.limits);
 const connections = new WeakMap<ObservationConnection, ConnectionConfig>();
 const contexts = new AsyncLocalStorage<ObservationFrame | undefined>();
 const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value);
 const outcomes = new Set(['running', 'resuming', 'succeeded', 'failed', 'cancelled',
   'waiting_checkpoint', 'needs_reconciliation', 'unknown', 'pending',
   'confirmed', 'accepted', 'already_terminal', 'committed', 'rejected']);
-const operations = new Set<ObservationOperation>(['run', 'check', 'planning', 'source', 'compute',
-  'infer', 'effect', 'approval', 'checkpoint', 'recovery', 'publication', 'cleanup']);
-const measurements: ObservationMeasurement[] = ['duration', 'rows', 'bytes', 'requests', 'tokens', 'resources', 'cost'];
-const correlations: ObservationCorrelation[] = ['run', 'task', 'attempt', 'external_trace'];
-const attributeNames = ['actql.operation', 'actql.event', 'actql.observation.version',
-  'actql.outcome', 'actql.check.verdict', 'actql.task.ordinal', 'actql.attempt.ordinal',
-  'actql.model.slot.ordinal', 'actql.owner.revision', 'actql.cleanup.pending',
-  'actql.physical_stop', 'actql.run.definition_cid', 'actql.run.id',
-  'actql.model.attempt_cid', 'http.request.method', 'http.route',
-  'http.response.status_code', 'error.type', 'service.name', 'service.version',
-  'deployment.environment.name', 'actql.failure.phase', 'actql.failure.kind',
-  'actql.unit.ordinal', 'actql.step.ordinal', 'actql.logical_step.key',
-  'actql.logical_boundary.phase', 'actql.logical_boundary.reason'];
 const logicalBoundaryMarker = Symbol('installed logical observation shape');
-const mandatoryAttributes = ['actql.operation', 'actql.event', 'actql.observation.version'];
 const managedResourceSnapshots = new WeakSet<object>();
 const selectedRowSnapshots = new WeakMap<object, string | undefined>();
-attributeNames.push(...ledgerResourceObservationAttributes);
-attributeNames.push(...['owner', 'selection', 'kind', 'returned', 'unrelated', 'coverage']
-  .map(name => `actql.rows.${name}`));
 function managedRunResources(wire: unknown) {
   if (typeof wire !== 'string' || wire.length > observationLimits.recordBytes) return undefined;
   const snapshot = JSON.parse(wire) as Record<string, unknown> | null;
@@ -114,21 +94,6 @@ function managedRunResources(wire: unknown) {
   return snapshot;
 }
 
-function selection<T extends string>(value: ObservationSelection<T> | undefined, names: readonly T[], defaults: readonly T[]): readonly T[] {
-  if (value === undefined) return defaults;
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).some(key => !['include', 'exclude'].includes(key))) {
-    throw new TypeError('InvalidHostObservationSelection');
-  }
-  const include = value.include ?? defaults, exclude = value.exclude ?? [];
-  for (const items of [include, exclude]) {
-    if (!Array.isArray(items) || items.length > names.length ||
-        new Set(items).size !== items.length || items.some(item => !names.includes(item))) {
-      throw new TypeError('InvalidHostObservationSelection');
-    }
-  }
-  return include.filter(item => !exclude.includes(item));
-}
 const events = Object.freeze({
   dispatch_reserved: ['run', 'dispatch_reserved'],
   acquisition_started: ['source', 'attempt_started'],
@@ -183,69 +148,39 @@ export function observationTraceParent(headers: Readonly<{traceparent?: unknown}
 
 export function createHostObservationConnection(options: Partial<ConnectionOptions> = {}): ObservationConnection {
   if (options === null || typeof options !== 'object' || Array.isArray(options) ||
-      Object.keys(options).some(key => !['deliver', 'currentContext', 'scope',
-        'revision', 'limits', 'include', 'exclude', 'correlation',
-        'measurements', 'attributes', 'events'].includes(key))) {
+      !validHostObservationKeys(Object.keys(options))) {
     throw new TypeError('InvalidHostObservationConfiguration');
   }
-  const {deliver, currentContext,
-  scope = 'local', revision = 'metadata/0.1', limits = {},
-    include = [...operations], exclude = [], correlation = true} = options;
-  if (typeof deliver !== 'function' || currentContext !== undefined &&
-      typeof currentContext !== 'function' ||
-      typeof scope !== 'string' || !/^[a-zA-Z0-9._-]{1,64}$/u.test(scope) ||
-      typeof revision !== 'string' || !/^[a-zA-Z0-9._/-]{1,64}$/u.test(revision) ||
-      !Array.isArray(include) ||
-      !Array.isArray(exclude) || include.length > operations.size ||
-      exclude.length > operations.size || new Set(include).size !== include.length ||
-      new Set(exclude).size !== exclude.length ||
-      [...include, ...exclude].some(x => !operations.has(x)) ||
-      limits === null || typeof limits !== 'object' || Array.isArray(limits) ||
-      Object.keys(limits).some(x => !Object.hasOwn(observationLimits, x))) {
+  const {deliver, currentContext, scope: scopeInput, revision: revisionInput,
+    limits, include, exclude, correlation} = options;
+  if (typeof deliver !== 'function' || currentContext !== undefined && typeof currentContext !== 'function') {
     throw new TypeError('InvalidHostObservationConfiguration');
   }
-  const selectedCorrelation = correlation === true ? correlations : correlation === false ? [] :
-    selection(correlation, correlations, correlations);
-  const selectedMeasurements = selection(options.measurements, measurements,
-    measurements.filter(item => item !== 'cost'));
-  // No pricing source is admitted by this metadata-only profile.
-  if (selectedMeasurements.includes('cost')) throw new TypeError('UnsupportedObservationCostSource');
-  selection(options.attributes === undefined ? undefined :
-    {include: [], ...options.attributes}, attributeNames, []);
-  if (options.attributes !== undefined && (!options.attributes ||
-      typeof options.attributes !== 'object' || Array.isArray(options.attributes) ||
-      Object.keys(options.attributes).some(key => key !== 'exclude'))) {
-    throw new TypeError('InvalidHostObservationSelection');
-  }
-  const attributeExclusions = options.attributes?.exclude ?? [];
-  const eventLevel = options.events?.level ?? 'lifecycle';
-  if (options.events !== undefined && (!options.events ||
-      typeof options.events !== 'object' || Array.isArray(options.events) ||
-      Object.keys(options.events).some(key => key !== 'level')) ||
-      !['lifecycle', 'diagnostic'].includes(eventLevel)) {
-    throw new TypeError('InvalidHostObservationSelection');
-  }
-  const selected = Object.freeze({...observationLimits, ...limits});
-  for (const [key, value] of Object.entries(selected)) {
-    if (!Number.isSafeInteger(value) || value < 1 || value > observationLimits[key as keyof ObservationLimits]) {
-      throw new TypeError('InvalidHostObservationLimit');
-    }
-  }
-  const allowed = new Set(include.filter(x => !exclude.includes(x)));
+  // Only the data settings cross this boundary. Read the later groups lazily so
+  // that a rejection never evaluates the next application accessor.
+  const settings = selectHostObservation({
+    scope: scopeInput, revision: revisionInput, limits, include, exclude, correlation,
+  }, ledgerResourceObservationAttributes, () => options.measurements, () => options.attributes, () => options.events);
+  if (typeof settings === 'string') throw new TypeError(settings);
+  const {scope, revision, attributeExclusions, eventLevel} = settings;
+  const selected = Object.freeze(settings.limits);
+  const allowed = new Set(settings.operations as readonly ObservationOperation[]);
+  const selectedCorrelation = settings.correlations as readonly ObservationCorrelation[];
+  const selectedMeasurements = settings.measurements as readonly ObservationMeasurement[];
   const boundRevision = createHash('sha256').update(JSON.stringify({scope, revision,
     limits: selected, operations: [...allowed].sort(), correlations: selectedCorrelation,
     measurements: selectedMeasurements, attributeExclusions, eventLevel})).digest('hex');
   const config: ConnectionConfig = {deliver, currentContext, scope, revision: boundRevision, selected,
-    allowed, correlation: selectedCorrelation.includes('external_trace'),
+    allowed, correlation: settings.externalTrace,
     correlations: new Set(selectedCorrelation), measurements: new Set(selectedMeasurements),
     attributeExclusions: new Set(attributeExclusions), eventLevel};
   const token = Object.freeze({status: () => config.status?.(),
     configuration: () => Object.freeze({scope, revision: boundRevision,
       limits: selected, operations: Object.freeze([...allowed]),
-      correlation: selectedCorrelation.length !== 0,
+      correlation: settings.correlation,
       correlations: Object.freeze([...selectedCorrelation]),
       measurements: Object.freeze({selected: Object.freeze([...selectedMeasurements]),
-        available: Object.freeze(['duration', 'resources', 'rows'] as const)}),
+        available: Object.freeze([...profile.availableMeasurements])}),
       attributes: Object.freeze({exclude: Object.freeze([...attributeExclusions])}),
       events: Object.freeze({level: eventLevel})})});
   connections.set(token, config);
@@ -387,7 +322,7 @@ export function installHostObservation(connection: ObservationConnection | undef
       if (event === 'selected_rows_observed' && !selectedRowSnapshots.has(options.selectedRows as object)) {
         drop('rowsUnavailable'); return;
       }
-      if (mandatoryAttributes.some(key => config.attributeExclusions.has(key))) {
+      if (profile.requiredAttributes.some(key => config.attributeExclusions.has(key))) {
         drop('requiredAttributeExcluded'); return;
       }
       const current = contexts.getStore();

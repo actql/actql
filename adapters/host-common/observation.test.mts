@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHostObservationConnection, installHostObservation,
+import {createHostObservationConnection, installHostObservation, observationLimits,
   observationTraceParent, snapshotObservationContext} from './observation.mjs';
 import type {ObservationStorage, SelectedRunRowsPort} from './observation.mjs';
 import {ledgerResourceObservationAttributes} from './ledger-contract.generated.mjs';
@@ -38,6 +38,104 @@ function installSelectedRowObserver(connection: Parameters<typeof installHostObs
 }
 
 const originalLogicalKey = '{"version":"actql-logical-step-key/0.1","compiled_plan_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","stage_ordinal":2,"occurrence":{"kind":"operation","operation_ordinal":3},"self_cid":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}';
+
+test('observation admission preserves the public defaults and ordered revision', () => {
+  const connection = createHostObservationConnection({deliver() { assert.fail('Unexpected delivery'); }});
+  const settings = connection.configuration();
+  assert.equal(connection.status(), undefined);
+  assert.deepEqual(settings, {
+    scope: 'local', revision: '85f7a4140410a72ac72118fc100144998826df3ac054a3700906512170e6157b',
+    limits: {recordBytes: 4096, queueRecords: 256, queueBytes: 1048576, requestRecords: 128,
+      runRecords: 2048, runBytes: 1048576, segmentRecords: 512, activeSegments: 64, shutdownMs: 1000,
+      journalRuns: 1024},
+    operations: ['run', 'check', 'planning', 'source', 'compute', 'infer', 'effect', 'approval',
+      'checkpoint', 'recovery', 'publication', 'cleanup'],
+    correlation: true, correlations: ['run', 'task', 'attempt', 'external_trace'],
+    measurements: {selected: ['duration', 'rows', 'bytes', 'requests', 'tokens', 'resources'],
+      available: ['duration', 'resources', 'rows']},
+    attributes: {exclude: []}, events: {level: 'lifecycle'},
+  });
+  assert.deepEqual(settings.limits, observationLimits);
+  for (const value of [settings, observationLimits, settings.limits, settings.operations, settings.correlations,
+    settings.measurements.selected, settings.measurements.available, settings.attributes.exclude, settings.events]) {
+    assert(Object.isFrozen(value));
+  }
+});
+
+test('admission snapshots settings in order without invoking delivery or context callbacks', () => {
+  const reads: string[] = [];
+  const limits = {get recordBytes() {reads.push('bytes'); return 1024;},
+    get queueRecords() {reads.push('count'); return 2;}};
+  const options = {
+    deliver() { assert.fail('Unexpected delivery'); },
+    currentContext(): never { return assert.fail('Unexpected context'); },
+    scope: 'branch.A', revision: 'config/v1', limits,
+    include: ['source', 'run', 'effect'], exclude: ['effect'],
+    correlation: {include: ['attempt', 'external_trace', 'task'], exclude: ['task']},
+    measurements: {include: ['tokens', 'cost', 'requests'], exclude: ['cost']},
+    attributes: {exclude: ['actql.rows.returned', 'actql.resource.scope', 'actql.event']},
+    events: {level: 'diagnostic'},
+  } as const;
+  const selected = createHostObservationConnection(new Proxy(options, {
+    get(object, key, receiver) { reads.push(String(key)); return Reflect.get(object, key, receiver); },
+  })).configuration();
+  assert.deepEqual(reads, ['deliver', 'currentContext', 'scope', 'revision', 'limits', 'include', 'exclude',
+    'correlation', 'measurements', ...Array(8).fill('attributes'), ...Array(6).fill('events'), 'bytes', 'count']);
+  assert.equal(selected.revision, '2bf4c1ef00d7ec37713f66ef0f761a18bcb10dc253b5863ead59f03779c3882f');
+  assert.deepEqual(selected.operations, ['source', 'run']);
+  assert.deepEqual(selected.correlations, ['attempt', 'external_trace']);
+  assert.deepEqual(selected.measurements.selected, ['tokens', 'requests']);
+  assert.deepEqual(selected.attributes.exclude, options.attributes.exclude);
+  assert.equal(selected.events.level, 'diagnostic');
+  const reordered = createHostObservationConnection({...options, include: ['run', 'source']}).configuration();
+  assert.equal(reordered.revision, selected.revision);
+  assert.deepEqual(reordered.operations, ['run', 'source']);
+});
+
+test('indexed selections are read in admission order across the limit snapshot', () => {
+  const reads: string[] = [];
+  function item<T extends string>(key: string, value: T): readonly T[] {
+    return Object.defineProperty([value], 0, {get() { reads.push(key); return value; }});
+  }
+  const selected = createHostObservationConnection({
+    deliver() { assert.fail('Unexpected delivery'); },
+    include: item('allow', 'source'), exclude: item('deny', 'run'),
+    measurements: {include: item('measure', 'rows'), exclude: item('skip', 'duration')},
+    limits: {get recordBytes() { reads.push('limits'); return 1024; }},
+  }).configuration();
+  assert.deepEqual(reads, ['allow', 'deny', 'allow', 'deny',
+    'measure', 'measure', 'skip', 'skip', 'measure', 'skip', 'limits', 'allow', 'deny']);
+  assert.deepEqual(selected.operations, ['source']);
+  assert.deepEqual(selected.measurements.selected, ['rows']);
+});
+
+test('observation refusals stop before later accessors and preserve their public causes', () => {
+  const unexpected = (): never => assert.fail('Read past the refused setting');
+  const refuse = (value: object, message: string) => {
+    assert.throws(() => createHostObservationConnection(value), {name: 'TypeError', message});
+  };
+  const invalid = 'InvalidHostObservationConfiguration';
+  const selection = 'InvalidHostObservationSelection';
+  refuse({unknown: true, get deliver() {return unexpected();}}, invalid);
+  refuse({currentContext: unexpected, get measurements() {return unexpected();}}, invalid);
+  for (const option of [{scope: 'project/a'}, {revision: 'a'.repeat(65)}, {exclude: ['run', 'run']},
+    {include: ['dispatch']}, {limits: {maxBytes: 1}}]) {
+    refuse({deliver: unexpected, ...option, get measurements() {return unexpected();}}, invalid);
+  }
+  const late = {deliver: unexpected, limits: {get queueBytes() {return unexpected();}}};
+  refuse({...late, correlation: {exclude: ['foreign']}, get measurements() {return unexpected();}}, selection);
+  refuse({...late, measurements: {include: ['cost']}, get attributes() {return unexpected();}},
+    'UnsupportedObservationCostSource');
+  refuse({...late, measurements: {include: ['cost', 'cost']}}, selection);
+  refuse({...late, attributes: {exclude: ['actql.private']}, get events() {return unexpected();}}, selection);
+  refuse({...late, attributes: {include: []}}, selection);
+  refuse({...late, events: {level: 'trace'}}, selection);
+  for (const [key, max] of Object.entries(observationLimits)) {
+    for (const value of [0, 1.5, max + 1, NaN, Infinity, '1']) {
+      refuse({deliver: unexpected, limits: {[key]: value}}, 'InvalidHostObservationLimit');
+    }
+  }
+});
 
 test('logical boundary metadata preserves the original key separately from physical task ordinal', async () => {
   const records: ObservationRecord[] = [], observer = installHostObservation(createHostObservationConnection({
@@ -683,6 +781,22 @@ test('disabled signals neither open telemetry storage nor call delivery', async 
   await observer.close();
   assert.equal(calls, 0);
   assert.equal(observer.status().dropped, 0);
+});
+
+test('context lookup requires external trace even when Run correlation is enabled', async () => {
+  for (const external of [false, true]) {
+    let reads = 0;
+    const connection = createHostObservationConnection({
+      correlation: {exclude: external ? [] : ['external_trace']},
+      currentContext() { reads++; return trace; },
+      deliver() {},
+    });
+    assert.equal(connection.configuration().correlation, true);
+    const observer = installHostObservation(connection)!;
+    await observer.run('check', undefined, () => undefined);
+    await observer.close();
+    assert.equal(reads, external ? 1 : 0);
+  }
 });
 
 test('context getters are copied once and cannot inject a later value', () => {

@@ -22,6 +22,8 @@ pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
 
 pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool
 
+pub fn host_observation_profile() -> WireValue
+
 pub fn https_declared_body_fits(String, Double) -> Bool
 
 pub fn https_exact_request_body(String, String) -> WireValue
@@ -72,7 +74,11 @@ pub fn project_owner_snapshot(WireValue, Int32, (FixedArray[String], () -> Doubl
 
 pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String) -> WireValue) -> WireValue
 
+pub fn select_host_observation(WireValue, FixedArray[String], () -> WireValue, () -> WireValue, () -> WireValue) -> WireValue
+
 pub fn set_unmatched_owner_cursors(WireValue, FixedArray[Int32]) -> Unit
+
+pub fn valid_host_observation_keys(FixedArray[String]) -> Bool
 
 pub fn valid_inspect_host_input(Bool, () -> Bool) -> Bool
 

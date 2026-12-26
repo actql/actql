@@ -2,9 +2,19 @@
 package "actql/actql/client_wire_policy"
 
 // Values
+pub fn available_observation_measurements() -> FixedArray[String]
+
 pub fn client_error_http_status(String) -> Int32
 
 pub fn client_public_http_error(String) -> (Int32, String)
+
+pub fn host_observation_limits() -> FixedArray[(String, Int32)]
+
+pub fn required_observation_attributes() -> FixedArray[String]
+
+pub fn valid_observation_label(String, revision~ : Bool) -> Bool
+
+pub fn valid_observation_limit(Double, Int32) -> Bool
 
 pub fn valid_wait_condition_text(String) -> Bool
 
@@ -13,6 +23,16 @@ pub fn valid_wait_revision(Double) -> Bool
 // Errors
 
 // Types and methods
+pub(all) enum ObservationGroup {
+  Operations
+  Correlations
+  Measurements
+  Attributes
+}
+pub fn ObservationGroup::defaults(Self) -> FixedArray[String]
+pub fn ObservationGroup::names(Self, resources? : FixedArray[String]) -> FixedArray[String]
+pub fn ObservationGroup::supported(Self, String) -> Bool
+
 #derive(Eq)
 pub(all) struct RunReferenceFacts {
   namespace_id : String

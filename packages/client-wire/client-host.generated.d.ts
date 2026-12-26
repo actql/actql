@@ -2433,3 +2433,23 @@ export declare function nodeStartupStateRoot(
   resolvePath: (path: string) => string, resolveHome: (relative: string) => string,
 ): string | null;
 export declare function nodeStartupFilePlatform(os: string, arch: string): 'darwin-arm64' | 'darwin-x64' | 'linux-x64-gnu' | null;
+type ObservationWireLimits = Readonly<{
+  recordBytes: number; queueRecords: number; queueBytes: number;
+  requestRecords: number; runRecords: number; runBytes: number;
+  segmentRecords: number; activeSegments: number; shutdownMs: number; journalRuns: number;
+}>;
+export declare function hostObservationProfile(): Readonly<{
+  limits: ObservationWireLimits; requiredAttributes: readonly string[];
+  availableMeasurements: readonly ('duration' | 'resources' | 'rows')[];
+}>;
+export declare function validHostObservationKeys(keys: readonly string[]): boolean;
+export declare function selectHostObservation(
+  settings: Readonly<{scope: unknown; revision: unknown; limits: unknown;
+    include: unknown; exclude: unknown; correlation: unknown}>,
+  ledgerAttributes: readonly string[], measurements: () => unknown, attributes: () => unknown, events: () => unknown,
+): 'InvalidHostObservationConfiguration' | 'InvalidHostObservationSelection' | 'InvalidHostObservationLimit'
+  | 'UnsupportedObservationCostSource'
+  | Readonly<{scope: string; revision: string; limits: ObservationWireLimits;
+    correlation: boolean; externalTrace: boolean;
+    operations: readonly string[]; correlations: readonly string[]; measurements: readonly string[];
+    attributeExclusions: readonly string[]; eventLevel: 'lifecycle' | 'diagnostic'}>;
