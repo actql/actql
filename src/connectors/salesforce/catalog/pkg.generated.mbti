@@ -364,6 +364,8 @@ pub fn write_body_projection(WriteBody) -> WriteProjection
 
 pub fn write_body_value_json(WriteBody) -> String
 
+pub fn write_body_value_refusal(WriteBodyIssue, WriteProjection) -> WriteValueRefusal?
+
 pub fn write_body_value_refusal_json(WriteBodyIssue, WriteProjection) -> String?
 
 pub let write_capability_atomicity : WriteCapabilityAtomicity
@@ -1301,6 +1303,12 @@ pub(all) enum WriteTargetValue {
   RecordId(String)
   ExternalText(String)
   ExternalInt(Int32)
+}
+
+pub struct WriteValueRefusal {
+  field : String
+  kind : String
+  expected_type : String
 }
 
 // Type aliases

@@ -90,7 +90,10 @@ pub fn SalesforceEffectPublication::prepare_record_request(
     fund(capacity) else {
     return Err(ConfigurationCapacity)
   }
-  guard self.prepare_record_projection(binding, mapping) is Ok(projection) &&
+  guard self.prepare_record_projection(binding, mapping) is Ok(projection) else {
+    return Err(InvalidConfiguration)
+  }
+  let write = match
     @catalog.recover_single_write_request(
       projection,
       value_wire,
@@ -99,9 +102,24 @@ pub fn SalesforceEffectPublication::prepare_record_request(
       body_limits,
       request_limits,
       mapping=Some(mapping),
-    )
-    is Ok(write) &&
-    @catalog.single_write_request_cid(
+    ) {
+    Ok(write) => write
+    Err(Body(issue)) => {
+      guard @catalog.write_body_value_refusal(issue, projection)
+        is Some(refusal) else {
+        return Err(InvalidConfiguration)
+      }
+      return Err(
+        RefusedWriteValue(
+          field=refusal.field,
+          kind=refusal.kind,
+          expected_type=refusal.expected_type,
+        ),
+      )
+    }
+    Err(_) => return Err(InvalidConfiguration)
+  }
+  guard @catalog.single_write_request_cid(
       write,
       binding.resource_origin,
       max_identity_bytes,

@@ -30,7 +30,7 @@ priv struct NativeRegisteredMutationCapture {
 /// The member binding still owns its declared metadata checks if a selector
 /// or value was rejected. No partial rows can be observed or sealed.
 priv enum NativeRegisteredMutationProjection {
-  RefusedInput
+  RefusedInput(NativeLocalFileEffectTargetIssue)
   AdmittedRows(String, Json, Array[NativeRegisteredMutationRow])
 }
 
@@ -158,7 +158,13 @@ fn NativeRegisteredMutationPlan::capture_rows(
         )
       }) {
       Ok(candidate) => candidate
-      Err(InvalidConfiguration) => return capture(RefusedInput)
+      Err(InvalidConfiguration) => return capture(RefusedInput(RejectedTarget))
+      Err(RefusedWriteValue(field~, kind~, expected_type~)) =>
+        return capture(
+          RefusedInput(
+            native_local_effect_write_value_refusal(field, kind, expected_type),
+          ),
+        )
       Err(ConfigurationCapacity) =>
         raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
@@ -404,8 +410,10 @@ async fn NativeRegisteredMutationSubmission::observe_target(
       raise RejectedTarget
     }
   }
-  guard capture.projection is AdmittedRows(capability, footprint, candidates) else {
-    raise RejectedTarget
+  let (capability, footprint, candidates) = match capture.projection {
+    RefusedInput(issue) => raise issue
+    AdmittedRows(capability, footprint, candidates) =>
+      (capability, footprint, candidates)
   }
   let rows = Array(capacity=candidates.length())
   for ordinal, row in candidates {

@@ -328,3 +328,49 @@ test "Source installation limits and unsupported programs retain distinct prepar
   }
   assert_true(native_local_source_installation_problem(ForeignOwner) is None)
 }
+
+///|
+test "a refused write value exposes only the checked field, reason and type" {
+  let value = native_local_effect_write_value_refusal(
+    "Choices__c", "format", "array",
+  )
+  let refusals : Array[Error] = [
+    value,
+    NativeLocalDirectFileEffectIssue::Target(value),
+  ]
+  for issue in refusals {
+    assert_eq(
+      file_effect_terminal_failure(issue).unwrap().diagnostic(),
+      (
+        "ACTQL_E_EFFECT_WRITE_VALUE_REFUSED", "The Effect write refused field Choices__c (format, expected array)",
+      ),
+    )
+  }
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalFileEffectTargetIssue::RejectedTarget,
+    )
+    is Some(TargetRefused),
+  )
+  for
+    (field, kind, expected) in [
+      ("not a field", "format", "array"),
+      ("Choices__c", "untrusted reason", "array"),
+      ("Choices__c", "format", "untrusted type"),
+    ] {
+    assert_true(
+      native_local_effect_write_value_refusal(field, kind, expected)
+      is ObservationUnavailable,
+    )
+  }
+  assert_true(
+    local_effect_declaration_issue(
+      RefusedWriteValue(
+        field="Choices__c",
+        kind="format",
+        expected_type="array",
+      ),
+    )
+    is CustodyLost,
+  )
+}

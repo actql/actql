@@ -32,6 +32,9 @@ pub type InstalledHttpEffectOriginalsAdmitter = (@decode.Cursor) -> InstalledHtt
 pub(all) enum InstalledHttpEffectDeclarationIssue {
   InvalidConfiguration
   ConfigurationCapacity
+  // Only the checked candidate may expose this projection, after the Host
+  // verifies the original metadata. Other declaration paths fail closed.
+  RefusedWriteValue(field~ : String, kind~ : String, expected_type~ : String)
 }
 
 ///|

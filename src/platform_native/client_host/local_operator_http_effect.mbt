@@ -515,12 +515,7 @@ fn validate_registered_effect_profile(
               },
               fund,
             })
-            .map_err(issue => {
-              match issue {
-                ConfigurationCapacity => ConfigurationLimit
-                InvalidConfiguration => CustodyLost
-              }
-            })
+            .map_err(local_effect_declaration_issue)
             .map(missing_target => { target: None, missing_target, })
           })
         }

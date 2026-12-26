@@ -203,8 +203,7 @@ fn read_local_saved_effect_originals(
         fund,
         issuer_subject,
       ).map(_ => { site, matches_target, })
-    Err(ConfigurationCapacity) => Err(ConfigurationLimit)
-    Err(InvalidConfiguration) => Err(CustodyLost)
+    Err(issue) => Err(local_effect_declaration_issue(issue))
   }
 }
 

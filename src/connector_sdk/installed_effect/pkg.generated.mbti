@@ -386,6 +386,7 @@ pub(all) struct InstalledHttpEffectCreateSite {
 pub(all) enum InstalledHttpEffectDeclarationIssue {
   InvalidConfiguration
   ConfigurationCapacity
+  RefusedWriteValue(field~ : String, kind~ : String, expected_type~ : String)
 }
 
 pub(all) struct InstalledHttpEffectMissingTarget {

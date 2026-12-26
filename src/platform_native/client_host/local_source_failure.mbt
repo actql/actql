@@ -780,7 +780,8 @@ fn file_effect_terminal_failure(
       Some(AccountDenied)
     NativeLocalDirectFileEffectIssue::Target(RejectedTarget)
     | NativeLocalFileEffectTargetIssue::RejectedTarget => Some(TargetRefused)
-    NativeLocalDirectFileEffectIssue::Target(WriteValueRefused(refusal)) =>
+    NativeLocalDirectFileEffectIssue::Target(WriteValueRefused(refusal))
+    | NativeLocalFileEffectTargetIssue::WriteValueRefused(refusal) =>
       Some(WriteValueRefused(refusal))
     NativeLocalDirectFileEffectIssue::Target(Managed(Ledger(RetentionLimit)))
     | NativeLocalFileEffectTargetIssue::Managed(Ledger(RetentionLimit)) =>

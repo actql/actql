@@ -152,7 +152,7 @@ fn local_effect_declaration_issue(
 ) -> NativeLocalAdoptionIssue {
   match issue {
     ConfigurationCapacity => ConfigurationLimit
-    InvalidConfiguration => CustodyLost
+    InvalidConfiguration | RefusedWriteValue(..) => CustodyLost
   }
 }
 

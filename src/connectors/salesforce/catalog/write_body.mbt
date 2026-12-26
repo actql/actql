@@ -364,14 +364,20 @@ pub fn prepare_write_body_omitting(
 }
 
 ///|
-/// The written value a row body refused before sending, as canonical JSON:
-/// the Resource, the field, the declared ActQL type and why (`range`,
-/// `precision`, `format` or `null`). The value itself is never part of it.
-/// Other failures are not value refusals.
-pub fn write_body_value_refusal_json(
+/// Only a field from this projection can appear in a value diagnostic.
+pub struct WriteValueRefusal {
+  field : String
+  kind : String
+  expected_type : String
+}
+
+///|
+/// Classify a refused field against the original write projection. Never
+/// return input bytes, provider error text or values from the rejected row.
+pub fn write_body_value_refusal(
   issue : WriteBodyIssue,
   projection : WriteProjection,
-) -> String? {
+) -> WriteValueRefusal? {
   let (field, kind) = match issue {
     ValueOutOfRange(field) => (field, "range")
     SubsecondTimestamp(field) => (field, "precision")
@@ -385,12 +391,20 @@ pub fn write_body_value_refusal_json(
     is Some(expected_type) else {
     return None
   }
-  Some(
+  Some({ field, kind, expected_type, })
+}
+
+///|
+pub fn write_body_value_refusal_json(
+  issue : WriteBodyIssue,
+  projection : WriteProjection,
+) -> String? {
+  write_body_value_refusal(issue, projection).map(refusal => {
     object([
-      ("expected_type", Json(expected_type)),
-      ("field", Json(field)),
-      ("kind", Json(kind)),
+      ("expected_type", Json(refusal.expected_type)),
+      ("field", Json(refusal.field)),
+      ("kind", Json(refusal.kind)),
       ("resource", Json(projection.resource)),
-    ]).stringify(),
-  )
+    ]).stringify()
+  })
 }

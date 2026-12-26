@@ -194,6 +194,11 @@ test "unrepresentable multi-select writes report the field format without its va
     #|{"expected_type":"array","field":"Choices__c","kind":"format","resource":"Record__c"}
   for value in ["[\"\"]", "[\"a;b\"]"] {
     let refused = choices_body(plan, value).unwrap_err()
+    let diagnostic = write_body_value_refusal(refused, plan).unwrap()
+    assert_eq(
+      (diagnostic.field, diagnostic.kind, diagnostic.expected_type),
+      ("Choices__c", "format", "array"),
+    )
     assert_eq(write_body_value_refusal_json(refused, plan), Some(expected))
   }
 }
