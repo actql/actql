@@ -684,73 +684,27 @@ and Effect paths retain their original envelopes.
 
 ### Checkpoint Resolution and Effect continuation
 
-`@actql/run-host-core/checkpoints` supplies the existing portable Checkpoint
-Owner without a physical Store or Node execution runtime. The Host seals and
-persists a Checkpoint before committing its waiting Run projection.
+The shared Host seals and persists the Checkpoint before committing the waiting
+Run state. It authenticates the Resolution against the original Checkpoint,
+reviewer keys, and current authority. The durable transaction commits the
+Resolution, Checkpoint closure, unique resume intent, and Run transition
+together. The Host rechecks the Checkpoint deadline after authentication or
+signing and checks the approval lifetime before resuming.
 
-For a Resolution, obtain `resolutionProofPreimage` and authenticate it using
-Host-trusted reviewer keys and current authority. Pass those authenticated
-facts to `resolutionAdmit`, sign its attestation preimage, then use
-`resolutionDecide` with the closure read inside the durable transaction.
-Commit the Resolution, Checkpoint closure, unique resume intent and same Run
-transition atomically. Admission alone does not authorize continuation: check
-`checkpointExpiredAt` again at commit time after asynchronous authentication
-or signing, and check `resumedApprovalAt` for the approval's own lifetime.
-
-`effectResumeClaimDecide` selects continuation or settlement using the current
-authorization/environment binding. Persist its generation, then use
-`resumeFenceDecide` before a protected operation or intent mutation. Settlement
-does not authorize unknown Effect replay. Run lifecycle projections and allowed
-transitions do not prove execution, physical cleanup or reservation release.
+Continuation uses the saved authorization and environment binding. The Host
+persists the claim generation and checks its fence before a protected operation
+or intent mutation. Uncertain Effect attempts remain subject to settlement.
+Run transitions alone provide no physical cleanup or reservation release
+evidence.
 
 ### Effect Run Host preparation and restoration
 
-`@actql/run-host-core` exposes `prepareEffect` and `compileEffect` for the
-existing checked Effect computation Owner. These return opaque handles separate
-from an Effect-free Program. `effectExecutionShape` projects checked task,
-acquisition and Effect counts; it does not select or schedule tasks.
-
-After the Host has checked current authorization, `issueAllowedEffectRun` and
-`issueEffectRunDefinition` bind the original policy evidence and Run identity.
-`issueEffectRunMaterials` serializes the retained JSON Program, environment and
-separately supplied parameters using the existing bounded materials codec.
-`admitEffectRunMaterials` reconstructs that same Owner from the saved evidence
-and the expected Run definition CID. It does not issue fresh authorization or
-extend the saved lifetime. `effectRunStartCurrent` checks the original policy
-and Run lifetime; the Host must independently recheck current authority.
-
-For the finite completion-free Resident Effect profile,
-`issuePreparedEffectRunMaterials(allowed, definition, request)` uses the original
-checked preparation retained by the allowed Run. It accepts no replacement
-Program, environment or parameters and performs no re-preparation or compilation.
-It returns an opaque `IssuedEffectRunMaterials` with the original `wire`. The
-private Owner reference remains process-local. Pass that same object as the
-fourth `admitEffectRunMaterials` argument when restoring journal-bearing bytes.
-An object copied from its visible fields or a wire without original custody is
-refused. No serializable remote proof or transport signature is implied.
-The original preparation Owner issues its inventory-backed journal before the
-material projection; actual completions and unsupported profiles refuse rather
-than falling back to a fabricated empty journal.
-
-For an initial live Run, `bindPreparedEffectRunMaterials(allowed, definition,
-issued, request)` binds those exact nominal originals through the same Common
-material Owner without re-preparation or compilation. It retains the original
-prepared/compiled handles and accepts no replacement inputs or serialized proof.
-Cold restoration continues through `admitEffectRunMaterials`.
-
-`restoreEffectRunNormalization` accepts only the exact object returned by
-`admitEffectRunMaterials` or `bindPreparedEffectRunMaterials`. It reuses saved
-original journal bytes through the material Owner without journal issuance. Copying its visible fields does not
-recreate that custody. Initial execution-material admission still reconstructs
-execution ownership once on cold restoration; the normalization inverse does not
-repeat it.
-Neither a journal nor a material content digest supplies current authority,
-Provider permission, approval or physical cleanup evidence.
-
-These APIs perform no Source acquisition, Preview, approval or physical Effect.
-Run admission is not Effect approval. Dispatch, retained input custody,
-Checkpoint/Resolution and physical apply remain responsibilities of their
-existing Owners and consuming adapters.
+The common Host keeps the checked Effect preparation, computation, and original
+request together when issuing Run materials. The materials codec binds the
+retained Program, environment, and parameters to the Run definition CID.
+The receiving Host reconstructs the same binding from saved evidence and checks
+current authority and lifetime before physical work. Physical Source acquisition,
+Effect Preview, approval, and apply each keep their own checks.
 
 The MoonBit `prepare_client_effect_source_dispatch` projects the initial
 Source task from the original retained Effect compilation. Its initial scope
@@ -778,41 +732,13 @@ holding or producer capture; their own cleanup remains necessary. These are
 physical custody APIs, not a journal start claim, approval or public Cloud
 integration.
 
-The formal `@actql/run-host-core` facade also supplies `prepareEffectRequest`,
-`effectSourceInputBinding`, `issueEffectSourceDispatch`,
-`prepareEffectRetainedTaskInputEdge` and `issueEffectRetainedTaskDispatch`.
-Their Effect handles remain opaque and cannot enter the Effect-free facade.
-The retained edge feeds the existing producer/Transfer/current-input APIs;
-consumer issuance re-admits the durable destination before and after current
-authorization callbacks. Original materials can reconstruct the same caller,
-Run and Source dispatch. Hosts still own persistence-before-send, current
-permission, start claims, approval and physical execution.
-
-`effectTaskKeys`, `effectResultDefinitions`, `effectResultSchema` and
-`effectSourceEvidenceFacts` expose the original checked Effect computation's
-dispatch coordinates, declared Result contracts, schema and Catalog facts.
-They require the matching opaque preparation and compilation, including after
-original Run-material reconstruction. A Host need not parse the Compiled Plan
-or prepare the Program again as Effect-free to obtain this inventory. Effect
-members are not public Result declarations. Catalog evidence grants neither
-Source read permission nor Effect approval, and an inventory is not proof of
-execution, publication, a waiting Run transition or cleanup.
-
-`inspectEffectTaskProgress` admits the trusted Coordinator's saved bytes against
-the original allowed Effect Run and its checked task graph. It exposes
-`computationComplete` and `taskCleanupComplete`, not a public Run state, Effect
-outcome or permission to publish. Task cleanup does not discharge Checkpoint,
-Effect Ledger, Transfer, borrower or rereadable Result custody. The opaque Effect
-progress cannot enter the Pure unpublished Run/cancellation projection.
-
-`prepareEffectTaskPhysicalStart` derives the original Effect request identity
-and uses the same saved-intent/start decision as ordinary checked tasks. A
-persisted but unobserved intent remains the original attempt; historical
-Accepted, Running or Unknown evidence never authorizes a second start. The Host
-still must commit the exclusive claim, recheck current Source/retained-input
-custody and authority, and use the existing dispatch sender. The decision is
-not Effect approval and does not perform a Provider operation. Resolution,
-waiting Run commit and physical apply remain separate Owner connections.
+The Native Resident acceptance fixture
+`scripts/fixtures/resident-program-issuer.mts` issues original Program materials
+through the shared Host ABI. Its retained-input counterpart passes the original
+dispatch scope, bounds, and durable destination through the same shared Host.
+The private Coordinator test ABI verifies saved dispatch and receipt transitions
+in the fixture. Hosts persist dispatch intent before sending and check current
+permission and custody before claiming physical work.
 
 ### Installed Connector distribution inputs
 

@@ -80,11 +80,10 @@ their existing encoded bytes.
 
 ### Effect-free materials
 
-`@actql/run-host-core.issueSourceFreeRunMaterials(prepared, compilation,
-admission, definition, retained)` projects an existing source-free, effect-free
-JSON Values Run into `actql-remote-run-materials/0.1`. `retained` contains the
-original document, optional parameter body, admitted environment owner and its
-original wire body. The existing Run binding verifies the compilation,
+The common Host's `client_values_host_issue_source_free_run_materials` projects
+an existing source-free, effect-free JSON Values Run into
+`actql-remote-run-materials/0.1`. It uses the original document, optional
+parameter body, admitted environment owner, and original environment wire. The existing Run binding verifies the compilation,
 admission and definition. Ordinary bounded input checking verifies the retained
 Program and parameter identities against that preparation; it does not compile
 a new executable Plan, issue authorization, or issue a new Run definition.

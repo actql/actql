@@ -94,14 +94,10 @@ must update reviewed bindings and their actual-target correspondence together.
 
 With the pinned toolchain, run `npm run build:typescript` before
 `npm run check:js-compiler-bindings`.
-This bounded, nonzero check builds the JS binding probes and the two affected
-Run Host/Coordinator product targets, checks real generated-output freshness
-and uses the actual compiled Owners. It reuses the normal runtime transform,
-without preparing unrelated Checkpoint/Worker/package targets. The primitive
-probe covers success, contract refusal, malformed Result, reference/Unit Option,
-Unicode, exact Int64, original identity and same-typed tuple-role reversal.
-`packages/run-host-core/reference-options.test.mjs` separately checks the actual
-Run Host/Coordinator boxed Option exports, their absence and original bindings.
+This check verifies generated-output freshness and builds the two JavaScript
+binding probes from the pinned compiler. The primitive probe covers success,
+contract refusal, malformed Result, reference and Unit Options, Unicode, exact
+Int64 values, original identity, and same-typed tuple-role reversal.
 The action probe checks every declared projection and rejects valid-number
 swaps at actual close/holding and unknown-commit boundaries. Its fixtures are
 not distributed runtime entrances or new operation Owners.
