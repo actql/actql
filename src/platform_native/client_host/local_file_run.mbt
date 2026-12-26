@@ -178,6 +178,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
   checking~ : Bool = false,
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
+  registered_effect~ : NativeLocalRegisteredEffectCheck? = None,
 ) -> Result[
   (
     @checked.CheckEnvironment,
@@ -204,6 +205,7 @@ pub fn NativeLocalFileRun::prepare_request_source_context(
       },
       https_visibility~,
       describe_site~,
+      registered=registered_effect.map(effect => (effect, runtime)),
     ).map(pair => (environment, pair.0, pair.1))
   })
 }
@@ -318,6 +320,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
       https_visibility~,
       describe_site~,
       project_http=authored,
+      registered=context.registered_effect.map(effect => (effect, runtime)),
     ).map(pair => (authored.environment, pair.0, pair.1))
   }
   if context.source is None && project is Some(original) {
@@ -363,6 +366,7 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
     checking~,
     https_visibility~,
     describe_site~,
+    registered_effect=context.registered_effect,
   )
 }
 

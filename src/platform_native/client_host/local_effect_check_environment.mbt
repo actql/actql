@@ -132,6 +132,7 @@ pub fn NativeLocalAdoptedHttpsEffectDocuments::uses_shared_effect(
 pub struct NativeLocalRegisteredEffectCheck {
   environment : @checked.CheckEnvironment
   registered_mappings : @local_input.RegisteredEffectCheckMappings
+  priv linked : Map[Int32, NativeLocalLinkedTargets]
 }
 
 ///|
@@ -141,6 +142,7 @@ pub fn NativeLocalRegisteredEffectCheck::without_mappings(
   {
     environment,
     registered_mappings: @local_input.RegisteredEffectCheckMappings::empty(),
+    linked: Map([]),
   }
 }
 
@@ -295,6 +297,7 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
       }
       let declarations = Array(capacity=documents.length())
       let mutation_declarations = Array(capacity=documents.length())
+      let linked_targets : Map[Int32, NativeLocalLinkedTargets] = Map([])
       let mut adopted_environment = environment
       for document in documents {
         guard physical_equal(
@@ -316,7 +319,25 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
             adopted_linked_effect_declaration(
               linked, profile, site, publication, visible, fund,
             ) {
-            Ok(Some(declaration)) => mutation_declarations.push(declaration)
+            Ok(Some(declaration)) => {
+              let (rows, mappings) = declaration
+              guard native_linked_target_inventory_cost(mappings.length())
+                is Some(cost) &&
+                fund(cost, cost) else {
+                return Err(ConfigurationLimit)
+              }
+              linked_targets[mutation_declarations.length()] = {
+                capture: self,
+                manifest_cid: host.session.settings.manifest_cid,
+                principal: document.principal,
+                connection: linked.original_site.connection,
+                site_file: document.site_file,
+                declaration: rows,
+                mappings: Array(capacity=mappings.length()),
+                targets: Map([]),
+              }
+              mutation_declarations.push(declaration)
+            }
             Ok(None) => ()
             Err(issue) => return Err(issue)
           }
@@ -474,13 +495,25 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         None,
         registered=declarations,
         linked=mutation_declarations,
-        observe_linked_mapping=if observing {
-          Some(cid => registered_mappings.mutations.push(cid))
+        observe_linked_mapping=if observing || !linked_targets.is_empty() {
+          Some((index, cid, target) => {
+            if observing {
+              registered_mappings.mutations.push(cid)
+            }
+            if linked_targets.get(index) is Some(linked) {
+              linked.mappings.push(Json::string(cid))
+              linked.targets[target] = true
+            }
+          })
         } else {
           None
         },
       )
-      .map(environment => { environment, registered_mappings, })
+      .map(environment => {
+        environment,
+        registered_mappings,
+        linked: linked_targets,
+      })
       .map_err(_ => CustodyLost)
     })
   })
@@ -503,7 +536,11 @@ pub fn NativeLocalJournalCapture::registered_effect_request_environment_in_origi
     if observe_mappings is Some(observe) {
       observe(effect.registered_mappings)
     }
-    { ..context, environment: effect.environment, }
+    {
+      ..context,
+      environment: effect.environment,
+      registered_effect: Some(effect),
+    }
   })
 }
 

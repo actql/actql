@@ -361,6 +361,7 @@ pub struct NativeLocalAdoptedRequestEnvironment {
   source : NativeLocalInstalledSources?
   environment : @checked.CheckEnvironment
   https_sites : Array[NativeLocalAdoptedHttpsSiteDocuments]?
+  registered_effect : NativeLocalRegisteredEffectCheck?
 }
 
 ///|
@@ -390,7 +391,12 @@ pub fn NativeLocalJournalCapture::adopted_sdk_source_in_original_read(
       graph=host.graph_snapshot_store_selected(),
     )
     .map(environment => {
-      Some({ source: Some(source), environment, https_sites, })
+      Some({
+        source: Some(source),
+        environment,
+        https_sites,
+        registered_effect: None,
+      })
     })
   })
 }
@@ -410,7 +416,14 @@ pub fn NativeLocalJournalCapture::adopted_operator_https_source_in_original_read
   }
   self
   .read_adopted_source_material(source, principal, true)
-  .map(https_sites => Some({ source: Some(source), environment, https_sites, }))
+  .map(https_sites => {
+    Some({
+      source: Some(source),
+      environment,
+      https_sites,
+      registered_effect: None,
+    })
+  })
 }
 
 ///|
@@ -493,7 +506,12 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
     if !policy.is_sdk_product() {
       return self
         .adopted_operator_environment_in_original_read(graph~)
-        .map(environment => { source: None, environment, https_sites: None, })
+        .map(environment => {
+          source: None,
+          environment,
+          https_sites: None,
+          registered_effect: None,
+        })
     }
     guard self.opening is JournalAcquired(host) &&
       physical_equal(host, policy.host) &&
@@ -515,7 +533,12 @@ pub fn NativeLocalJournalCapture::adopted_sdk_request_environment_in_original_re
       is Some(environment) else {
       return Err(Encoding)
     }
-    Ok({ source: None, environment, https_sites: None, })
+    Ok({
+      source: None,
+      environment,
+      https_sites: None,
+      registered_effect: None,
+    })
   })
 }
 

@@ -11,7 +11,7 @@ priv struct LocalCheckContext {
   environment_name : String
   environment_body : Bytes
   environment : @checked.CheckEnvironment
-  registered_mappings : @preparation.RegisteredEffectCheckMappings
+  registered_effect : @local_host.NativeLocalRegisteredEffectCheck
   audience : String
   connection : String
 }
@@ -113,7 +113,7 @@ fn local_check_context(
     environment_name,
     environment_body,
     environment: effect.environment,
-    registered_mappings: effect.registered_mappings,
+    registered_effect: effect,
     audience: settings.principal,
     connection: settings.connection,
   }
@@ -174,6 +174,6 @@ fn LocalCheckContext::observation(
       parameters: input.parameters,
     },
     publication_wire,
-    registered_mappings=self.registered_mappings,
+    registered_mappings=self.registered_effect.registered_mappings,
   ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
 }

@@ -178,47 +178,19 @@ pub fn local_project_mock_write_installations(
     return Err(ForeignOriginal)
   }
   let result : Array[LocalProjectMockWriteInstallation] = []
-  let binding = match
-    local_project_mock_file_cid({
-      "source_scope_cid": Json::string(source._retained_scope_cid),
-      "authority_scope_cid": Json::string(scope),
-      "mapping_cids": Json::array(
-        source._retained_writes.map(write => {
-          Json::string(write.mapping.mapping_cid)
-        }),
-      ),
-    }) {
+  let (binding, owner) = match
+    native_local_row_effect_installation(
+      declaration,
+      source._retained_scope_cid,
+      scope,
+      runtime_cid,
+      source._retained_connection,
+      source._retained_writes.map(write => {
+        Json::string(write.mapping.mapping_cid)
+      }),
+    ) {
     Ok(value) => value
-    Err(issue) => return Err(Source(issue))
-  }
-  let facts : Json = {
-    "connector_registration": Json::string(
-      source._retained_declaration.connector_registration,
-    ),
-    "connector_revision": Json::string(
-      source._retained_declaration.connector_version,
-    ),
-    "runtime_bundle_cid": Json::string(runtime_cid),
-    "binding_cid": Json::string(binding),
-    "connection": Json::string(source._retained_connection),
-    "continuation_binding": Json::string(binding),
-    "profile": {
-      "continuation": "actql-installed-row-effect-continuation/0.1",
-      "continuationBinding": "binding_cid",
-      "dispatch": "actql-installed-row-effect-dispatch/0.1",
-      "recovery": "actql-installed-row-effect-recovery/0.1",
-      "source": "actql-installed-row-effect-source/0.1",
-      "targetCheck": "actql-installed-row-effect-check/0.1",
-      "unit": "actql-installed-row-effect-unit/0.1",
-    },
-  }
-  let wire = match local_project_mock_relation_wire(facts) {
-    Ok(value) => value
-    Err(issue) => return Err(Source(issue))
-  }
-  let owner = match @host.issue_client_effect_target_installation(wire) {
-    Ok(value) => value
-    Err(issue) => return Err(WriteInstallation(issue))
+    Err(issue) => return Err(issue)
   }
   for write in source._retained_writes {
     // Target identity comes from Common's SAME full Mapping, never its alias.
@@ -238,4 +210,52 @@ pub fn local_project_mock_write_installations(
     })
   }
   Ok(result)
+}
+
+///|
+/// The original Source scope, authority, runtime and ordered Mapping inventory
+/// identify a row installation. Neither a query alias nor a grant is an owner.
+fn native_local_row_effect_installation(
+  declaration : @rows.RowDeclaration,
+  source_scope_cid : String,
+  scope : String,
+  runtime_cid : String,
+  connection : String,
+  mappings : Array[Json],
+) -> Result[(String, (String, String)), NativeLocalFileWriteInstallationIssue] {
+  let binding = match
+    local_project_mock_file_cid({
+      "source_scope_cid": Json::string(source_scope_cid),
+      "authority_scope_cid": Json::string(scope),
+      "mapping_cids": Json::array(mappings),
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(Source(issue))
+  }
+  let facts : Json = {
+    "connector_registration": Json::string(declaration.connector_registration),
+    "connector_revision": Json::string(declaration.connector_version),
+    "runtime_bundle_cid": Json::string(runtime_cid),
+    "binding_cid": Json::string(binding),
+    "connection": Json::string(connection),
+    "continuation_binding": Json::string(binding),
+    "profile": {
+      "continuation": "actql-installed-row-effect-continuation/0.1",
+      "continuationBinding": "binding_cid",
+      "dispatch": "actql-installed-row-effect-dispatch/0.1",
+      "recovery": "actql-installed-row-effect-recovery/0.1",
+      "source": "actql-installed-row-effect-source/0.1",
+      "targetCheck": "actql-installed-row-effect-check/0.1",
+      "unit": "actql-installed-row-effect-unit/0.1",
+    },
+  }
+  let wire = match local_project_mock_relation_wire(facts) {
+    Ok(value) => value
+    Err(issue) => return Err(Source(issue))
+  }
+  let owner = match @host.issue_client_effect_target_installation(wire) {
+    Ok(value) => value
+    Err(issue) => return Err(WriteInstallation(issue))
+  }
+  Ok((binding, owner))
 }

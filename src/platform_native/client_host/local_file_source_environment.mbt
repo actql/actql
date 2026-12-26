@@ -86,7 +86,7 @@ pub fn native_local_file_check_environment(
   before_admit~ : () -> Unit = () => (),
   registered~ : Array[(@rows.RowDeclaration, Array[@rows.RowMapping])] = [],
   linked~ : Array[(@rows.RowDeclaration, Array[String])] = [],
-  observe_linked_mapping~ : ((String) -> Unit)? = None,
+  observe_linked_mapping~ : ((Int32, String, String) -> Unit)? = None,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
   try {
     let writer = @encode.writer(4000000, 400000, 64)
@@ -205,14 +205,17 @@ pub fn native_local_file_check_environment(
         mappings.push(native_local_file_environment_json(mapping.body))
       }
     }
-    for (declaration, writes) in linked {
+    for index, (declaration, writes) in linked {
       append_declaration(declaration, value => value)
       for wire in writes {
         let mapping = native_local_file_environment_json(wire)
-        if observe_linked_mapping is Some(observe) &&
-          mapping is Object(fields) &&
-          fields.get("mapping_contract_cid") is Some(String(cid)) {
-          observe(cid)
+        if observe_linked_mapping is Some(observe) {
+          guard mapping is Object(fields) &&
+            fields.get("mapping_contract_cid") is Some(String(cid)) &&
+            fields.get("target_ref") is Some(String(target)) else {
+            raise FilePreparationStop(Environment)
+          }
+          observe(index, cid, target)
         }
         mappings.push(mapping)
       }
@@ -378,7 +381,10 @@ fn collect_native_local_https_source_aliases(
   checking : Bool,
   visible : (String, String) -> Bool,
   describe : ((String) -> NativeLocalSiteProfile?)?,
+  registered : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)?,
+  updates : Array[Json],
 ) -> Result[Unit, NativeLocalFilePreparationIssue] {
+  let identities : Map[Int32, (String, String)] = Map([])
   for site in source.sites {
     if !site.query_aliases.is_empty() && journal is Some(read) {
       let units = site.query_aliases.fold(
@@ -399,16 +405,50 @@ fn collect_native_local_https_source_aliases(
         return Err(Environment)
       }
     }
-    append_native_local_source_aliases(aliases, site.query_aliases, entry => {
-      !checking ||
-      (
-        describe is Some(describe) &&
-        describe(entry.source_ref) is Some(profile) &&
-        @rows.row_declaration_view(profile.declaration, entry.source_ref)
-        is Some(view) &&
-        visible(profile.connection, view.resource)
-      )
-    })
+    for entry in site.query_aliases {
+      if checking {
+        guard describe is Some(describe) &&
+          describe(entry.source_ref) is Some(profile) &&
+          @rows.row_declaration_view(profile.declaration, entry.source_ref)
+          is Some(view) &&
+          visible(profile.connection, view.resource) else {
+          continue
+        }
+      }
+      aliases.push(entry.publication_member())
+      guard registered is Some((effect, runtime)) else { continue }
+      for index, original in effect.linked {
+        guard entry.linked_target(
+            site,
+            original.site_file,
+            original.declaration,
+            original.targets,
+          )
+          is Some(target) else {
+          continue
+        }
+        guard journal is Some(read) else { return Err(OriginalUnavailable) }
+        let (binding, owner) = match identities.get(index) {
+          Some(identity) => identity
+          None =>
+            match original.identity(read, runtime) {
+              Err(issue) => return Err(issue)
+              Ok(identity) => {
+                identities[index] = identity
+                identity
+              }
+            }
+        }
+        let units = 256L +
+          6L * (entry.name.length().to_int64() + target.length().to_int64())
+        guard read.fund_saved_result_read_metadata(2L * units, 3L * units) else {
+          return Err(Funding)
+        }
+        updates.push(
+          native_local_update_alias(entry.name, target, binding, owner),
+        )
+      }
+    }
   }
   Ok(())
 }
@@ -464,12 +504,14 @@ pub fn native_local_file_effect_update_aliases(
       continue
     }
     for name in installation.write.aliases {
-      updates.push({
-        "name": Json::string(name),
-        "targetRef": Json::string(installation.target),
-        "installationBindingCid": Json::string(installation.binding),
-        "installationOwnerCid": Json::string(installation.owner.0),
-      })
+      updates.push(
+        native_local_update_alias(
+          name,
+          installation.target,
+          installation.binding,
+          installation.owner.0,
+        ),
+      )
     }
   }
   updates
@@ -510,6 +552,7 @@ pub fn native_local_request_source_publication(
   https_visibility~ : ((String, String) -> Bool)? = None,
   describe_site~ : ((String) -> NativeLocalSiteProfile?)? = None,
   project_http? : @host.ClientProjectReadCheck,
+  registered~ : (NativeLocalRegisteredEffectCheck, NativeLocalPackagedRuntime)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   NativeLocalFilePreparationIssue,
@@ -560,6 +603,7 @@ pub fn native_local_request_source_publication(
   let mut updates = sources.map(files => {
     native_local_file_effect_update_aliases(files.effect_writes, file_visible)
   })
+  let linked_updates = []
   if installed is Some(installed) {
     for source in installed.originals {
       match source {
@@ -589,11 +633,20 @@ pub fn native_local_request_source_publication(
               checking is Some(_),
               visible,
               describe_site,
+              registered,
+              linked_updates,
             ) {
             Ok(_) => ()
             Err(issue) => return Err(issue)
           }
       }
+    }
+  }
+  if !linked_updates.is_empty() {
+    if updates is Some(existing) {
+      existing.append(linked_updates)
+    } else {
+      updates = Some(linked_updates)
     }
   }
   native_local_source_publication_from_members(environment, aliases, updates)

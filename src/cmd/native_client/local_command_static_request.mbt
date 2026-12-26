@@ -265,6 +265,9 @@ fn LocalCheckContext::project_request(
         },
         describe_site=Some(describe),
         project_http=authored.check,
+        registered=original.runtime.map(runtime => {
+          (self.registered_effect, runtime)
+        }),
       ).unwrap_or_else(() => stop("LocalCheckContextUnavailable"))
       (authored.check.environment, pair.0, pair.1)
     }
@@ -294,6 +297,7 @@ fn LocalCheckContext::project_request(
           context.environment,
           checking=!explain,
           describe_site=Some(describe),
+          registered_effect=Some(self.registered_effect),
         ) {
         Ok(value) => value
         Err(_) => stop("LocalCheckContextUnavailable")

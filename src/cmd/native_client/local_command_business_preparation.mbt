@@ -174,12 +174,13 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let environment = http_context
     .map(context => context.environment)
     .unwrap_or(environment)
-  let environment = local_command_registered_effect_check(
-      Some(capture),
-      settings,
-      environment,
-      preparing=configuration.adopted_sdk().map(value => value.policy),
-    ).environment
+  let registered = local_command_registered_effect_check(
+    Some(capture),
+    settings,
+    environment,
+    preparing=configuration.adopted_sdk().map(value => value.policy),
+  )
+  let environment = registered.environment
   let authored_http = local_host_result(
     capture.prepare_project_http_sources_in_original_read(
       environment,
@@ -210,6 +211,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           self.file.declared_sources(),
           installed=Some(configuration.sources),
           journal=Some(capture),
+          registered=Some((registered, runtime.physical)),
           project_http=original.check,
         ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
       )
@@ -220,6 +222,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
           self.file.declared_sources(),
           installed=context.source,
           journal=Some(capture),
+          registered=Some((registered, runtime.physical)),
         ).unwrap_or_else(() => stop("LocalBusinessProgramUnavailable")).0,
       )
     _ => project.map(value => value.0)
