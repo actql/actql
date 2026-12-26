@@ -108,7 +108,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-request-journal.test.mjs
 !/adapters/host-node/client-request-record-loss.test.mjs
 !/adapters/host-node/client-result-alias-routing.test.mjs
-!/adapters/host-node/client-run-observation-reuse.test.mjs
 !/adapters/host-node/client-run-observation-unavailable.test.mjs
 !/adapters/host-node/client-run-state-revision.test.mjs
 !/adapters/host-node/client-run-stop-observation.test.mjs

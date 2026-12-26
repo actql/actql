@@ -934,6 +934,7 @@ jobs:
         run: |
           node scripts/build-sdk-package.mjs --prepare-core-js
           node scripts/build-node-directory-native.mjs
+          node scripts/stage-node-runtime.mjs client_values_host_abi platform_node/sqlite_scope platform_node/local_filesystem
       - name: Test the Local SQLite catalog and pending Content index
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
         run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
@@ -942,6 +943,7 @@ jobs:
         run: |
           moon test --frozen --target js -j 2 \
             src/run_publication_host/client_project_model_task_selection_wbtest.mbt \
+            src/run_publication_host/client_status_operation_wbtest.mbt \
             src/check_environment/model_task_provider_defaults_wbtest.mbt \
             src/client_local_host/installed_declared_http_list_wbtest.mbt \
             src/connector_read/read_wbtest.mbt \
@@ -998,7 +1000,6 @@ jobs:
         run: |
           node --test \
             adapters/host-common/sqlite-format-inspection.test.mjs \
-            adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-node/in-process-result-observation.test.mjs
       - name: Test the shared Result delivery and clock
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
