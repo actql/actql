@@ -325,7 +325,7 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
           values_failure=dispatch_refusal,
           returned_source_credentials=[],
         )
-        .map(_ => ())
+        .map(_ => None)
       })
       .bind(result => result)
     })

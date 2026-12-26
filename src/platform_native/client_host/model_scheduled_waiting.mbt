@@ -158,7 +158,8 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
       direct_file~,
       retain_waiting_stop=Some(waiting => {
         operation.receiver.run_stop_after_return = Some(() => {
-          work.capture.retain_waiting_checkpoint_stop_after_return(
+          work.capture
+          .retain_waiting_checkpoint_stop_after_return(
             accepted.reference,
             {
               request: work.request,
@@ -177,6 +178,7 @@ pub fn NativeLocalModelReadOwnership::original_model_group_wait_driver(
             }),
             [],
           )
+          .map(_ => None)
         })
       }),
       host_decision=policy.bind(policy => {

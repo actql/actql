@@ -296,7 +296,7 @@ fn NativeLocalFileEffectWork::publish_direct_effect_in_original_read(
       observed,
       self.acquisition.returned_source_credentials,
     )
-    .map(_ => ())
+    .map(stopped => Some(stopped))
   })
   saved
 }

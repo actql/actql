@@ -136,7 +136,7 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
 /// published Result unchanged and permits the original Store to close.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
-  observe : ((NativeStoppedModelRun) -> Unit)?,
+  observe : ((NativeStoppedPublishedRun) -> Unit)?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard self.receiver.model_values_stop is Some((reference, observed)) else {
     return Ok(())
@@ -171,7 +171,7 @@ fn NativeLocalJournalCapture::retain_published_run_stop_in_original_read(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeStoppedModelRun, NativeLocalAdoptionIssue] {
+) -> Result[NativeStoppedPublishedRun, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
     self.with_current_adoption_material_in_original_read((

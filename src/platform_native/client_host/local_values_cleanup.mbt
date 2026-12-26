@@ -102,7 +102,7 @@ pub fn[E] close_original_local_values_children(
   store : () -> Result[Unit, E],
   operation~ : NativeLocalStoreOperation?,
   refuse_stop~ : (NativeLocalAdoptionIssue) -> E,
-  observe_model_stop~ : ((NativeStoppedModelRun) -> Unit)? = None,
+  observe_published_stop~ : ((NativeStoppedPublishedRun) -> Unit)? = None,
 ) -> Result[Unit, E] {
   publication()
   .bind(_ => work())
@@ -110,7 +110,10 @@ pub fn[E] close_original_local_values_children(
   .bind(_ => {
     match operation {
       None => Ok(())
-      Some(original) => original.finish_pending_run_stop().map_err(refuse_stop)
+      Some(original) =>
+        original
+        .finish_pending_run_stop(observe_published_stop)
+        .map_err(refuse_stop)
     }
   })
   .bind(_ => {
@@ -118,7 +121,7 @@ pub fn[E] close_original_local_values_children(
       None => Ok(())
       Some(original) =>
         original
-        .finish_model_values_stop_after_return(observe_model_stop)
+        .finish_model_values_stop_after_return(observe_published_stop)
         .map_err(refuse_stop)
     }
     // Store return still runs after a stop refusal. Keep the earlier cause.
@@ -130,11 +133,19 @@ pub fn[E] close_original_local_values_children(
 ///|
 fn NativeLocalStoreOperation::finish_pending_run_stop(
   self : Self,
+  observe : ((NativeStoppedPublishedRun) -> Unit)?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let receiver = self.receiver
   guard receiver.run_stop_after_return is Some(retain) else { return Ok(()) }
   match self.with_returned_business_stop_read(retain) {
-    Ok(_) | Err(Journal(AuthorizationDenied)) => {
+    Ok(stopped) => {
+      receiver.run_stop_after_return = None
+      if stopped is Some(stopped) && observe is Some(present) {
+        present(stopped)
+      }
+      Ok(())
+    }
+    Err(Journal(AuthorizationDenied)) => {
       receiver.run_stop_after_return = None
       Ok(())
     }

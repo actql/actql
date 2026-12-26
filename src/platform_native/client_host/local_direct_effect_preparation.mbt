@@ -1085,7 +1085,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_registe
         result_names.push(name)
       }
       operation.receiver.run_stop_after_return = Some(() => {
-        completed.retain_unpublished_after_return(
+        completed
+        .retain_unpublished_after_return(
           journal,
           publisher,
           reference,
@@ -1095,6 +1096,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_registe
           (ports.clock)(),
           self.acquisition.returned_source_credentials,
         )
+        .map(_ => None)
       })
     }
   }

@@ -2318,12 +2318,12 @@ async fn main {
   }
   // stdout/flush, Library, component, context/domain/map, Host and FD retirement
   // are separate facts. An output or process exit never substitutes for ACK.
-  // The Model stop Write runs during cleanup. Keep only its observed DATA
+  // The published Run's stop Write runs during cleanup. Keep only its observed DATA
   // after that Read returns, and publish it after the remaining cleanup ACKs.
-  let confirmed_model_stop : Ref[LocalStoppedRunReply?] = Ref(None)
-  let observe_model_stop : ((@local_host.NativeStoppedModelRun) -> Unit)? = pending_run_reply.val.map(_ => {
+  let confirmed_published_stop : Ref[LocalStoppedRunReply?] = Ref(None)
+  let observe_published_stop : ((@local_host.NativeStoppedPublishedRun) -> Unit)? = pending_run_reply.val.map(_ => {
       run => {
-        confirmed_model_stop.val = Some({
+        confirmed_published_stop.val = Some({
           run_id: command_control_copy_text(run.run_id),
           wire: command_control_copy_text(run.state.state_wire()),
         })
@@ -2342,7 +2342,9 @@ async fn main {
       .bind(original => original.remote_http)
       .map(remote => remote.raw_reply)
       .unwrap_or(false)
-    let command_cleanup = local_finish_command_preparation(observe_model_stop~)
+    let command_cleanup = local_finish_command_preparation(
+      observe_published_stop~,
+    )
     (pending_jsonl, command_cleanup)
   })
   native_timing_end(5)
@@ -2375,7 +2377,7 @@ async fn main {
     let body = local_run_reply_after_cleanup(
       pending_run_reply.val,
       body,
-      confirmed_model_stop.val,
+      confirmed_published_stop.val,
     ) catch {
       ClientStop(issue) => {
         fail_command(issue)

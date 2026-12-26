@@ -257,7 +257,7 @@ fn NativeClientRunJournal::retain_observed_run_state(
 
 ///|
 /// The stopped Model observation is borrowed during original cleanup.
-pub struct NativeStoppedModelRun {
+pub struct NativeStoppedPublishedRun {
   run_id : String
   state : @host.ClientRunStateOriginal
 }
@@ -272,7 +272,7 @@ fn NativeClientRunJournal::retain_published_run_stop(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
-) -> Result[NativeStoppedModelRun, NativeClientRunJournalIssue] {
+) -> Result[NativeStoppedPublishedRun, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
     () => {

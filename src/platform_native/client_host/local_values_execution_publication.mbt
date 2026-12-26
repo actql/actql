@@ -243,6 +243,7 @@ async fn[E] NativeLocalJournalCapture::publish_original_local_values(
               )
             })
             .bind(result => result)
+            .map(_ => None)
           })
         } else if original_values_publication_capacity_failure(issue)
           is Some(failure) &&
@@ -1396,6 +1397,7 @@ fn[E] NativeLocalJournalCapture::finish_original_local_values(
             .map(saved => retain(ObservedCapacityFailure(saved)))
           })
           .bind(value => value)
+          .map(_ => None)
         })
       }
       return Err(refuse(Preparation(issue)))

@@ -83,7 +83,10 @@ priv struct NativeLocalStoreOperationReceiver {
     NativeClientSubmissionReference,
     NativeLocalObservedRunState,
   )?
-  mut run_stop_after_return : (() -> Result[Unit, NativeLocalAdoptionIssue])?
+  mut run_stop_after_return : (() -> Result[
+    NativeStoppedPublishedRun?,
+    NativeLocalAdoptionIssue,
+  ])?
   mut returned_business_stop_read : Bool
   mut primary : NativeLocalStoreOperationIssue?
   mut cleanup_issue : NativeLocalStoreOperationIssue?

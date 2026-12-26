@@ -10,12 +10,12 @@ let command_preparation_invocation : Ref[LocalCommandPreparationOriginal?] = Ref
 // caller retains that exact invocation, including its primary and every pending
 // receiver; process termination or an output write is not its acknowledgement.
 fn local_finish_command_preparation(
-  observe_model_stop~ : ((@local_host.NativeStoppedModelRun) -> Unit)? = None,
+  observe_published_stop~ : ((@local_host.NativeStoppedPublishedRun) -> Unit)? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   match command_preparation_invocation.val {
     None => Ok(())
     Some(original) =>
-      match original.close_checked(observe_model_stop~) {
+      match original.close_checked(observe_published_stop~) {
         Err(issue) => {
           original.retain_primary(issue)
           Err(issue)

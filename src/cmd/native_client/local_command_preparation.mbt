@@ -791,7 +791,7 @@ fn LocalCommandPreparationOriginal::text_file(
 // same original Read cleanup. A closed carrier is not a final physical ACK.
 fn LocalCommandPreparationOriginal::close_checked(
   self : LocalCommandPreparationOriginal,
-  observe_model_stop~ : ((@local_host.NativeStoppedModelRun) -> Unit)? = None,
+  observe_published_stop~ : ((@local_host.NativeStoppedPublishedRun) -> Unit)? = None,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if self.closed {
     return Ok(())
@@ -833,7 +833,9 @@ fn LocalCommandPreparationOriginal::close_checked(
     self.cleanup_stage = "run-observation"
     command_preparation_value(self.close_run_observation())
     self.cleanup_stage = "business-children"
-    command_preparation_value(self.close_business_children(observe_model_stop))
+    command_preparation_value(
+      self.close_business_children(observe_published_stop),
+    )
     self.cleanup_stage = "business-operation"
     command_preparation_value(self.close_business_operation())
     if self.journal is Some(journal) {

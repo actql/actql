@@ -1687,6 +1687,7 @@ test('Native CLI submits an Account-allowed GitHub comment without Review and re
   const first: Awaited<ReturnType<Execution['status']>> = JSON.parse((await producer).stdout);
   assert.equal(first.status, 'succeeded', JSON.stringify(first));
   assert.equal(first.checkpoint, undefined);
+  assert.equal(first.control?.physical_stop, 'confirmed');
   assert.equal(subjectChecks(setup.api).length, 1);
   assert.deepEqual(commentSends(setup.api).map(({variables}) =>
     [variables.subjectId, logicalCommentBody(variables.body)]), [['I_7', rows[0].comment]]);
@@ -1715,6 +1716,7 @@ test('Native CLI submits an Account-allowed GitHub comment without Review and re
   assert.equal(saved.state.checkpoint, undefined);
   // The separate status and read calls verify the retained stop and Result.
   assert.equal(saved.state.control?.physical_stop, 'confirmed');
+  assert.deepEqual(saved.state.control, first.control);
 
   const reading = native('read', ...refs, '--result-name', 'answer', '--purpose', 'inspection',
     '--format', 'jsonl', '--attempt-id', 'native-comment-allow-read', '--max-output-bytes', '65536');
