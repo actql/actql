@@ -1380,9 +1380,25 @@ jobs:
         run: |
           export ACTQL_TEST_KINTONE_CONSUMER="$RUNNER_TEMP/phase2-source-consumer"
           export ACTQL_TEST_NATIVE_LOCAL_CLI="$ACTQL_TEST_KINTONE_CONSUMER/node_modules/@actql/cli-linux-x64-gnu/bin/actql-native-client"
+          # Resolve the four processes from the installed SDK and use the checkout only for signed adoption.
+          export ACTQL_TEST_RECORD_APPROVAL_SITE_ADOPTER="$PWD/scripts/fixtures/native-https-site-adoption.mjs"
+          approval="$(mktemp -d "$ACTQL_TEST_KINTONE_CONSUMER/delete-XXXXXX")"
+          node --input-type=module - "$approval" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {stagePackedRecordApprovalFixtures} from './scripts/record-approval-ci-input.mjs';
+          const sdk = process.env.ACTQL_TEST_KINTONE_CONSUMER + '/node_modules/@actql/local-node/_build/local-runtime/artifact.json';
+          assert.equal(JSON.parse(await readFile(sdk, 'utf8')).sourceSha, process.env.GITHUB_SHA);
+          await stagePackedRecordApprovalFixtures({repository: process.cwd(), application: process.argv[2],
+            approvalConnector: 'kintone'});
+          NODE
+          cp --parents scripts/owned-scratch.mjs scripts/fixtures/committed-effect-approval.fixture.mjs \
+            adapters/store-local/local-sqlite-format.generated.mjs \
+            adapters/connectors/kintone/test/{kintone-delete-rows,adopted-kintone-delete}.fixture.mjs "$approval"
           node --test --test-concurrency=1 \
             adapters/connectors/kintone/test/adopted-kintone-source.fixture.mjs \
-            adapters/connectors/kintone/test/installed-mutation-http.test.mjs
+            adapters/connectors/kintone/test/installed-mutation-http.test.mjs \
+            "$approval/adapters/connectors/kintone/test/adopted-kintone-delete.fixture.mjs"
       - name: Exercise installed Notion Source Runs through the CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
