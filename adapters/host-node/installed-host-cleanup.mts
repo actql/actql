@@ -14,7 +14,6 @@ type ObservedFailure = {
 };
 type PendingStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
 type HostCleanupStatus = PendingStatus & Readonly<{owners: readonly string[]}>;
-type ShutdownStatus = Readonly<{pending: string[]}>;
 type CleanupHandle<S, R = S> = Readonly<{status: () => S; retry: () => Promise<R>}>;
 type CleanupFields<S, R = S> = {
   cleanupPending?: boolean;
@@ -33,20 +32,6 @@ type InitializationHoldings = {
   observation?: CloseOwner; ownerViews?: CloseOwner; initialControl?: InitialControl;
   publicationOwnership?: CloseOwner;
 };
-type CheckpointCloseResult = {pendingRetention?: readonly unknown[]; pendingAuthorization?: boolean; checkpointReconciliationDeferred?: boolean};
-type ShutdownHoldings = {
-  stop: Action; drain: Action; retire: Action; checkpoint: Action<CheckpointCloseResult | undefined>;
-  journal: Action; source: Action; effect: Action; store: Action; diagnostic?: Action;
-  observation?: Action; ownerViews?: Action; initialControl?: InitialControl;
-  finalize?: Action; publicationOwnership?: Action;
-};
-type ShutdownResult = Readonly<{
-  storeCleanupPending: boolean;
-  pendingRetention?: readonly unknown[];
-  checkpointReconciliationDeferred?: boolean;
-  authorizationCleanupPending: boolean;
-}>;
-
 type RuntimeReply<T, Issue = unknown> = Readonly<{$tag: 1; _0: T}> |
   Readonly<{$tag: 0; _0: Issue}>;
 type RuntimeOpenRefusal = Readonly<{code: string; cause: unknown}>;
@@ -324,110 +309,4 @@ export async function retainInstalledHostInitializationFailure(cause: unknown,
   failure.cleanupHandle = Object.freeze({status, retry});
   await retry();
   return failure;
-}
-
-// Once dispatch and Checkpoint owners have stopped, these resource closures
-// are independent. A failed close retains only that owner for the next call;
-// another adapter or the Store must not be skipped or closed twice.
-export function createInstalledHostShutdown({stop, drain, retire, checkpoint,
-  journal, source, effect, store, diagnostic, observation, ownerViews,
-  initialControl, finalize, publicationOwnership}: ShutdownHoldings) {
-  const closeInitialControl = initialControl === undefined ? undefined :
-    originalInitialControlClose(initialControl);
-  const completed = new Set();
-  const pending = Object.freeze(['stop', 'drain', 'retire', 'checkpoint',
-    'journal', 'source', 'effect', 'store',
-    ...(publicationOwnership === undefined ? [] : ['publicationOwnership']),
-    ...(diagnostic === undefined ? [] : ['diagnostic']),
-    ...(observation === undefined ? [] : ['observation']),
-    ...(ownerViews === undefined ? [] : ['ownerViews']),
-    ...(initialControl === undefined ? [] : ['initialControl']),
-    ...(finalize === undefined ? [] : ['finalize'])]);
-  let flight: Promise<ShutdownResult> | undefined;
-  let checkpointResult: CheckpointCloseResult | undefined;
-  let storeCleanupPending = false;
-  const status = () => Object.freeze({pending: pending.filter(name =>
-    !completed.has(name))});
-  async function attempt<T>(name: string, action: Action<T> | undefined) {
-    if (completed.has(name)) return undefined;
-    const result = await action!();
-    completed.add(name);
-    return result;
-  }
-  async function closeOnce() {
-    await attempt('stop', stop);
-    await attempt('drain', drain);
-    await attempt('retire', retire);
-    const completedCheckpoint = await attempt('checkpoint', checkpoint);
-    if (completedCheckpoint !== undefined) {
-      checkpointResult = completedCheckpoint;
-    }
-    const failures: CleanupIssue[] = [];
-    for (const [name, action] of ([['journal', journal],
-      ['source', source], ['effect', effect], ['store', store],
-      ...(publicationOwnership === undefined ? [] : [['publicationOwnership', publicationOwnership]]),
-      ...(ownerViews === undefined ? [] : [['ownerViews',ownerViews]])] as [string, Action][])) {
-      try {
-        await attempt(name, action);
-        if (name === 'store') storeCleanupPending = false;
-      } catch (error) {
-        if (name === 'store' &&
-            (error as ObservedFailure | null | undefined)?.code === 'PublicationStoreCleanupPending') {
-          storeCleanupPending = true;
-        }
-        failures.push(Object.freeze({owner: name, error}));
-      }
-    }
-    if (failures.length > 0) {
-      const error = Object.assign(new AggregateError(
-        failures.map(item => item.error), 'InstalledHostCleanupPending'),
-      {code: 'InstalledHostCleanupPending', cleanupErrors: failures,
-        cleanupPending: status().pending.length > 0,
-        storeCleanupPending}) as AggregateError & CleanupFields<ShutdownStatus, ShutdownResult>;
-      error.cleanupHandle = Object.freeze({status, retry: close});
-      throw error;
-    }
-    await attempt('diagnostic', () => diagnostic?.());
-    await attempt('observation', () => observation?.());
-    if (initialControl !== undefined) {
-      // Completing a Promise alone cannot acknowledge the original scope.
-      await attempt('initialControl', closeInitialControl);
-    }
-    if (finalize !== undefined) {
-      try {
-        await attempt('finalize', finalize);
-        finalize = undefined;
-      }
-      catch (cause) {
-        throw Object.assign(new Error('InstalledHostCleanupPending', {cause}), {
-          code: 'InstalledHostCleanupPending', primaryFailure: cause,
-        });
-      }
-    }
-    return Object.freeze({storeCleanupPending,
-      ...(checkpointResult?.checkpointReconciliationDeferred === true
-        ? {checkpointReconciliationDeferred: true}
-        : {pendingRetention: checkpointResult?.pendingRetention ?? []}),
-      authorizationCleanupPending:
-        checkpointResult?.pendingAuthorization ?? false});
-  }
-  function close() {
-    if (flight !== undefined) return flight;
-    flight = closeOnce().catch(error => {
-      // stop/drain/retire/checkpoint failures also leave an owned shutdown.
-      // The caller may retry without reopening either installed adapter.
-      const failure = (error !== null && typeof error === 'object' &&
-        Object.isExtensible(error) ? error
-        : Object.assign(new Error('InstalledHostCleanupPending', {cause: error}),
-          {code: (error as ObservedFailure | null | undefined)?.code ?? 'InstalledHostCleanupPending',
-            primaryFailure: error})) as object & CleanupFields<ShutdownStatus, ShutdownResult>;
-      if (failure.cleanupHandle === undefined) {
-        failure.cleanupHandle = Object.freeze({status, retry: close});
-      }
-      failure.cleanupPending = status().pending.length > 0;
-      throw failure;
-    }).finally(() => { flight = undefined; });
-    return flight;
-  }
-  return Object.freeze({close, status});
 }
