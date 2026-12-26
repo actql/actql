@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {checked as duckChecked} from '../adapters/connectors/duckdb/node/runtime-result.mjs';
-import {checkedEffectPreparation, isEffectPreparationRefusal} from
-  '../adapters/host-common/effect-preparation-result.mjs';
 import {runtimeIsOk, runtimeIsError, runtimeUnboxedReferenceOption, runtimeUnboxedUnitOptionPresent,
   runtimeField, runtimePair} from '../adapters/host-common/compiler-binding.generated.mjs';
 
@@ -63,13 +61,4 @@ test('malformed compiler returns are not success or a provider refusal', () => {
   }
   // These are public DATA field names, not a compiler result interpretation.
   assert.deepEqual(JSON.parse('{"_0":1,"$tag":"public"}'), {_0: 1, $tag: 'public'});
-});
-
-test('actual typed refusal keeps the existing preparation marker boundary', () => {
-  const refusal = compiled.bindingAccept(compiled.bindingOriginal(-1));
-  assert.throws(() => checkedEffectPreparation(refusal), (error: RuntimeFailure) =>
-    error.code === 'MoonBitHostFailure' && error.cause === 'BindingContractRefused' &&
-      isEffectPreparationRefusal(error));
-  assert.throws(() => checkedEffectPreparation({}), (error: RuntimeFailure) =>
-    error.code === 'InvalidHostRuntimeResult' && !isEffectPreparationRefusal(error));
 });

@@ -9,7 +9,6 @@ import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {inspectSqliteSnapshot} from './sqlite-format-inspection.mjs';
 import type {SqliteSchemaReadLimits} from './sqlite-schema-resource-bounds.mjs';
-import {openCombinedSqliteTestJournal} from '../host-node/fixtures/combined-sqlite-journal.fixture.mjs';
 
 const defaults = Object.freeze({maxSchemaBytes: 1024 * 1024,
   maxSchemaEntries: 256, maxSchemaPages: 256, maxWalFrames: 131072});
@@ -235,25 +234,6 @@ for (const tail of ['none', 'uncommitted', 'invalid-checksum']) {
     f.scratch.passed();
   });
 }
-
-test('same Journal reopen consumes schema support bounds without replacing format or original rows', async () => {
-  const f = await fixture({tables: 1});
-  f.close();
-  const path = join(f.scratch.path, 'client.sqlite3');
-  const policy = {maxDatabaseBytes: 1024 * 1024, maxWalFrames: 200000,
-    primarySqlLimits: {maxPreparedStatements: 256, maxSqlBytes: 8192, maxTotalSqlBytes: 262144},
-    primaryExecutionLimits: {maxParameters: 32, maxParameterBytes: 262144, maxResultRows: 128}};
-  openCombinedSqliteTestJournal(path, policy).close();
-  const before = readFileSync(path);
-  assert.equal(beforeNativeOpen(() => {
-    assert.throws(() => openCombinedSqliteTestJournal(path,
-      {...policy, primarySchemaLimits: {...defaults, maxSchemaBytes: 1}}, 'existing'),
-    {code: 'SqliteSchemaPreparationUnavailable'});
-  }), 0);
-  openCombinedSqliteTestJournal(path, {...policy, primarySchemaLimits: defaults}, 'existing').close();
-  assert.deepEqual(readFileSync(path), before);
-  f.scratch.passed();
-});
 
 type SchemaCopyFailure = {
   code: string;

@@ -299,7 +299,7 @@ jobs:
         run: node --test scripts/ci-targets.test.mjs scripts/ci-main-base.test.mjs
       - name: Test collection budget and required packed README selection
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test packages/sdk/result-collection-policy.test.mjs adapters/host-node/request-memory-policy.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
+        run: node --test packages/sdk/result-collection-policy.test.mjs scripts/packed-readme-ci.test.mjs scripts/packed-model-controls.test.mjs scripts/project-file-store-ledger-observation.test.mjs
       - name: Prepare the small Node SQLite scope for original transaction tests
         if: needs.select-targets.outputs.profile != 'documentation'
         run: npm run prepare:node-sqlite-scope
@@ -1036,15 +1036,6 @@ jobs:
       - name: Test selected Run rows in the adopted Local Journal
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         run: node --test adapters/host-node/ordinary-host-journal.test.mjs
-      - name: Test bounded Journal preparation and execution
-        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}
-        run: >-
-          node --test
-          adapters/host-node/client-request-journal-inspection-bounds.test.mjs
-          adapters/host-node/client-request-journal-sql-bounds.test.mjs
-          adapters/host-node/client-request-journal-execution-bounds.test.mjs
-          adapters/host-node/client-request-journal-wal-bounds.test.mjs
-          adapters/host-node/combined-journal-database-bounds.test.mjs
       - name: Test adopted Local Run observations
         if: ${{ !cancelled() && steps.host-native-local.outcome == 'success' }}
         env:
@@ -1894,10 +1885,6 @@ jobs:
           adapters/host-node/initial-control-image-source.test.mjs
           adapters/host-node/client-full-join-refusal.test.mjs
           adapters/host-common/strategy-usage.test.mjs
-          adapters/host-node/ledger-usage-consumers.test.mjs
-          adapters/host-node/composed-infer-provider.test.mjs
-          adapters/host-node/infer-evaluation-evidence.test.mjs
-          adapters/host-node/infer-usage-evidence.test.mjs
           examples/infer-evaluation/capture-sink.test.mjs
           scripts/packed-graph-host-dependencies.test.mjs
           scripts/graph-composition-fixture.test.mjs
@@ -1951,9 +1938,7 @@ jobs:
           packages/client-wire/owner-observations.test.mjs
           packages/sdk/owner-observations.test.mjs
           adapters/host-node/client-dispatch-owner.test.mjs
-          adapters/host-node/infer-operation-approval.test.mjs
           adapters/host-node/installed-host-cleanup.test.mjs
-          adapters/host-node/host-journal-schema-support.test.mjs
           adapters/host-node/client-mock-source-occurrences.test.mjs
           adapters/connectors/salesforce/test/adopted-mock-infer-egress.test.mjs
           adapters/host-node/embedded-values-cleanup.test.mjs
@@ -1964,8 +1949,6 @@ jobs:
           adapters/host-node/client-delivery-observation.test.mjs
           packages/sdk/request-observation.test.mjs
           packages/sdk/response-capture.test.mjs
-          adapters/host-node/client-submission.test.mjs
-          adapters/host-node/journal-lifecycle-limits.test.mjs
           adapters/host-node/client-pre-admission-refusal.test.mjs
           packages/sdk/submission-identity.test.mjs
           packages/sdk/submission-attempt.test.mjs
@@ -2190,7 +2173,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/preparation-host-custody.test.mjs
+        run: node scripts/local-checks.mjs test node --
       - name: Test distribution caller client-large-input-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

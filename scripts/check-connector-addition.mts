@@ -67,7 +67,7 @@ if (artifactDirectory) process.on('exit', code => {
 const allowed = (path: string) => path.startsWith('src/connectors/reference_compute/') ||
   path.startsWith('src/connectors_builtin/') ||
   path.startsWith('src/query_integration/') || path.startsWith('src/connector_conformance/') ||
-  path.startsWith('src/connectors/duckdb/conformance/') || path.startsWith('adapters/reference-compute-node/') ||
+  path.startsWith('src/connectors/duckdb/conformance/') ||
   path.startsWith('adapters/connectors-builtin/');
 // The independent async Workers probe intentionally uses the third connector.
 // It is a separate conformance composition, not part of the two-connector
@@ -92,7 +92,7 @@ for (const path of nodeFixturePaths) {
   cpSync(join(root, path), join(isolated, path));
 }
 cpSync(join(root, 'adapters'), join(isolated, 'adapters'), {recursive:true,
-  filter: path => !path.includes('/node_modules') && !path.includes('/reference-compute-node') && !path.includes('/connectors-builtin'),
+  filter: path => !path.includes('/node_modules') && !path.includes('/connectors-builtin'),
 });
 symlinkSync(join(root, 'adapters/connectors/duckdb/node/node_modules'), join(isolated, 'adapters/connectors/duckdb/node/node_modules'), 'dir');
 cpSync(join(root, 'spec'), join(isolated, 'spec'), {recursive:true});
@@ -223,7 +223,7 @@ try {
 }
 if (restOnly) process.exit(0);
 
-for (const path of ['src/connectors/reference_compute', 'src/query_integration', 'src/connector_conformance', 'src/connectors/duckdb/conformance', 'adapters/reference-compute-node']) {
+for (const path of ['src/connectors/reference_compute', 'src/query_integration', 'src/connector_conformance', 'src/connectors/duckdb/conformance']) {
   cpSync(join(root, path), join(isolated, path), {recursive: true});
 }
 const extendedCompute = assembleCompute();

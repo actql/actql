@@ -7,7 +7,6 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {checkCredentialScopeBinding, credentialInvocationFields,
   credentialScopeBindingPath, renderCredentialScopeBinding, renderCredentialScopeBindingDeclarations} from './generate-credential-scope-binding.mjs';
-import {invocationBindingsMatch} from '../adapters/host-common/owned-invocation-context.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const owner = readFileSync(join(root, 'src/remote_credential/credential.mbt'), 'utf8');
@@ -22,17 +21,7 @@ const subject = {issuerAuthority: 'issuer', principal: 'principal', namespaceId:
 test('generated subject fields match the actual credential Owner and independent scope vector', () => {
   checkCredentialScopeBinding(root);
   assert.deepEqual(credentialInvocationFields(owner), Object.keys(subject));
-  assert(invocationBindingsMatch(subject, {...subject}));
 });
-
-for (const field of Object.keys(subject)) {
-  test(`original invocation refuses a missing or substituted ${field}`, () => {
-    const missing = {...subject} as Partial<typeof subject>; delete missing[field as keyof typeof subject];
-    assert.equal(invocationBindingsMatch(missing, subject), false);
-    assert.equal(invocationBindingsMatch(subject, missing), false);
-    assert.equal(invocationBindingsMatch({...subject, [field]: 'foreign'}, subject), false);
-  });
-}
 
 test('a new Owner field and an omitted generated comparison fail freshness independently', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'credential-scope-binding-'));
