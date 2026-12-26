@@ -26716,7 +26716,7 @@ pub fn workers_finite_finish_execution(
   })
 }
 
-// Handwritten execution-authorization adapter for the Node Host gate. All
+// Execution authorization for the shared Host ABI. All
 // account interpretation, decision binding and answer admission stay in
 // `@authorization`; this file only exposes opaque handles and projections.
 // Sharing this runtime with the strategy bridge lets an evaluated dispatch
