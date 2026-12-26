@@ -87,8 +87,8 @@ export function readConfirmedModelResourceCut() {
 
 type RunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
 
-// Only the first (supported) task can own a Run or reserve dispatch.
-export function assertSingleModelAdmission(ref: RunReference) {
+// A single registered invocation owns the Run and its dispatch reservation.
+export function assertSingleModelAdmission(ref: RunReference, state: 'SavedSuccess' | 'EnteredUnknown') {
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
   try {
     const rows = journal.prepare('SELECT body FROM actql_records WHERE namespace = ?');
@@ -97,8 +97,14 @@ export function assertSingleModelAdmission(ref: RunReference) {
     const run = parse(runs[0].body);
     assert.equal(JSON.parse(run.run_definition).run_definition_cid, ref.runDefinitionCid);
     assert.equal(run.dispatch_reserved, true);
-    for (const namespace of ['client_checkpoint_id_index', 'client_model_call_scopes', 'client_model_call_ordinals',
-      'client_model_call_originals', 'client_model_call_settlements']) assert.equal(rows.all(namespace).length, 1, namespace);
+    for (const namespace of ['client_checkpoint_id_index', 'client_model_call_scopes', 'client_model_call_ordinals']) {
+      assert.equal(rows.all(namespace).length, 1, namespace);
+    }
+    const attempts = rows.all('client_model_call_originals');
+    assert.equal(attempts.length, 1);
+    assert.equal(parse(attempts[0].body).run_definition_cid, ref.runDefinitionCid);
+    assert.equal(rows.all('client_model_call_settlements').length, state === 'EnteredUnknown' ? 0 : 1);
+    return attempts.length;
   } finally {journal.close();}
 }
 

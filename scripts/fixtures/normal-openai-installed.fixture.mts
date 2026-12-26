@@ -898,19 +898,21 @@ let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservatio
 let cancellation, unknownControl;
 let deniedSubmission, changedIssue, changedReason, historicalSavedAfterChange;
 let missingBinding, savedAdmissionBefore: {providerBindingCid: string} | undefined, savedEgressChecks;
-const registeredBinding = adoptedRegistered && capabilities
+const enteredBefore = interruption === undefined ? undefined : await startupModelJournalCounts();
+const registeredBinding = capabilities || interruption !== undefined
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedProviderBinding : undefined;
 function readSelectedModelJournal(ref: RunRef, expected: 'saved' | 'unknown') {
+  assert(registeredBinding);
+  const binding = (scope: Uint8Array, slot: string) => savedAdmissionBefore?.providerBindingCid ??
+    registeredBinding(resolve('.state'), ref.runDefinitionCid, scope, slot);
   if (expected === 'unknown') {
     const {journal: {scopeCid, slotCid, attemptCid, state}, providerBindingCid, stoppedEvidence} =
-      readCombinedModelJournal(ref, 'EnteredUnknown', true);
+      readCombinedModelJournal(ref, 'EnteredUnknown', true, binding);
     for (const cid of [scopeCid, slotCid, attemptCid, providerBindingCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
     return {scopeCid, slotCid, attemptCid, providerBindingCid, state, settled: false, evidence: stoppedEvidence};
   }
   const {providerBindingCid, journal: {attemptCid}, entrySha256, settlementSha256}
-    = readCombinedModelJournal(ref, 'SavedSuccess', false, registeredBinding === undefined ? undefined
-      : (scope, slot) => savedAdmissionBefore?.providerBindingCid ??
-        registeredBinding(resolve('.state'), ref.runDefinitionCid, scope, slot));
+    = readCombinedModelJournal(ref, 'SavedSuccess', false, binding);
   return {providerBindingCid, savedAttempts: 1, attemptCid, entrySha256, settlementSha256};
 }
 let deniedModel = false, capabilityCredentialReads = 0, deniedCredentialReads = 0;
@@ -1289,14 +1291,16 @@ if (directJournal !== undefined) {
   }
 }
 if (directJournal !== undefined) assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-if (deniedSubmission) assertSingleModelAdmission(originalRef!);
+if (deniedSubmission) assertSingleModelAdmission(originalRef!, 'SavedSuccess');
 const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved')} : undefined;
 if (retainedUnbound) {
   assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
   verifyFixtureCombinedModelInputStillAbsent(originalRef!, missingBinding!);
 }
+const enteredAfter = interruption === undefined ? undefined : assertSingleModelAdmission(originalRef!, 'EnteredUnknown');
 const unknownJournal = interruption === undefined ? undefined : readSelectedModelJournal(originalRef!, 'unknown');
 if (interruption !== undefined) {
+  assert.deepEqual(enteredBefore, {modelScopes: fresh ? 0 : 1, modelAttempts: fresh ? 0 : 1});
   assert.equal(trackedCredentialReads, fresh ? 1 : 0);
   assert.equal(usageAuthorizations, 0);
   assert.equal(usageCaptures, 0);
@@ -1310,7 +1314,8 @@ if (directCompleteRefusal) {
   assert.equal(usageCaptures, 0);
   await assert.rejects(access('usage-receipt.json'), {code: 'ENOENT'});
 }
-const evidenceObserver = adoptedRegistered && !missingKey
+// An entered call has no settled response. Its original and four holdings are checked above.
+const evidenceObserver = adoptedRegistered && !missingKey && interruption === undefined
   ? (await import('./adopted-registered-model-evidence.fixture.mjs')).adoptedRegisteredEvidence
   : undefined;
 const warmOriginals = adoptedRegistered && warmCampaign ? await Promise.all([0, 1].map(async index => {
@@ -1392,7 +1397,9 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
       : !unknown ? {originalSavedFirst: true} : {originalUnknown: true, zeroResend: true})}
     : {tasks: taskCount, requests: externalDuplicate ? 0 : capabilities ? 1 : taskCount,
       ...(usageMode === undefined ? {} : {usageMode, usageCaptures})}),
-  ...(interruption === undefined ? {} : {pid: process.pid, interruption, interruptionCredentialReads: trackedCredentialReads, unknownJournal, unknownControl,
+  ...(interruption === undefined ? {} : {pid: process.pid, interruption, interruptionCredentialReads: trackedCredentialReads,
+    originalRunDefinitionCid: originalRef!.runDefinitionCid, originalModelStarts: enteredAfter! - enteredBefore!.modelAttempts,
+    unknownJournal, unknownControl,
     ...(fresh ? {responseClosedBeforeFirstClose} : {}), ...(cancellation === undefined ? {} : {cancellation})}),
   ...(timeoutMode === undefined ? {} : {timeoutMode, preserveOriginalState: true}),
   ...(timeoutMode === 'call' && fresh ? {continuousWrites, responseClosedBeforeFirstClose} : {}),

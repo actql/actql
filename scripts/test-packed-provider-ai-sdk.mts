@@ -241,6 +241,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
       evidence: Record<string, string>;
     };
     assert.equal(journal.state, 'EnteredUnknown');
+    assert.equal(value.registeredEvidence, undefined);
     assert.equal(journal.settled, false);
     assert(journal.evidence !== undefined);
     assert.deepEqual(Object.keys(journal.evidence).sort(), [

@@ -832,7 +832,7 @@ test('registered interruptions distinguish response loss from accepted cancellat
       originalPid: 15, observation});
     checkCold(cold);
     for (const altered of [{projectTlsConnects: 1}, {interruptionCredentialReads: 1}, {originalSavedFirst: true},
-      {unknownJournal: {...unknownJournal, settled: true}},
+      {registeredEvidence: [{}]}, {unknownJournal: {...unknownJournal, settled: true}},
       {unknownJournal: {...unknownJournal, evidence: undefined}},
       {unknownJournal: {...unknownJournal, evidence: {...evidence, model_call_attempt: 'missing'}}},
       {unknownControl: {...unknownControl, physical_stop: 'unconfirmed'}},
