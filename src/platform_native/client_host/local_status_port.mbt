@@ -932,24 +932,10 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
   let result = self.with_original_journal_entries(
     (_, _) => Ok(Err(unavailable)),
     (host, queries, write) => {
-      match
-        host.observe_original_run_availability(
-          self,
-          authority,
-          original,
-          store,
-          namespace_id,
-          operation,
-          at,
-          sample.to_double(),
-          queries.operation_access(),
-          write,
-          observed_clocks,
-        ) {
-        Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
-          Err(Journal(issue))
-        other => Ok(other)
-      }
+      host.observe_original_run_availability(
+        self, authority, original, store, namespace_id, operation, at, queries, write,
+        observed_clocks,
+      )
     },
   )
   // A borrower only learns that its original Journal scope was returned here.

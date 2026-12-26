@@ -18,10 +18,9 @@ pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_rea
     return Ok(Err(Epoch(InvalidInput)))
   }
   self.with_original_journal_queries((host, queries) => {
-    let operations = queries.operation_access()
-    let access = operations.reads
+    let access = queries.access()
     let reads = Some(access)
-    let snapshot = queries.with_original_journal_snapshot(access, () => {
+    queries.with_original_journal_snapshot(access, () => {
       let selected = host.journal
         .verify_submission_locked(
           host.epoch,
@@ -74,23 +73,6 @@ pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_rea
       }
       Ok(selected)
     })
-    // Own all Submission/Run rows in one SQLite Read. A response still
-    // requires the existing authenticated epoch clock acknowledgement.
-    match snapshot {
-      Ok(Ok(value)) =>
-        match
-          host.epoch.verify_epoch_with_operations(
-            original.reference.epoch,
-            authority.scope,
-            true,
-            now,
-            operations~,
-          ) {
-          Ok(_) => Ok(Ok(value))
-          Err(issue) => Ok(Err(Epoch(issue)))
-        }
-      other => other
-    }
   })
 }
 

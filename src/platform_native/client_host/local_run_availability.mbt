@@ -114,6 +114,13 @@ fn run_observation_store_binding(
 }
 
 ///|
+priv struct NativeLocalAvailabilitySnapshot {
+  prior : NativeClientSavedRunState
+  publication_binding : String?
+  policy_originals : String?
+}
+
+///|
 fn NativeLocalHostConnection::observe_original_run_availability(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
@@ -123,9 +130,100 @@ fn NativeLocalHostConnection::observe_original_run_availability(
   namespace_id : String,
   operation : NativeLocalStoreOperation,
   observed_at : String,
-  now : Double,
-  operations : NativeClientJournalOperationAccess,
+  queries : NativeLocalJournalReadQueries,
   write : NativeClientBorrowedJournalWrite,
+  observed_clocks : Array[(String, String)],
+) -> Result[
+  Result[
+    (
+      NativeClientSavedRunState,
+      (@publication.PublicationContract, String, String)?,
+    ),
+    NativeClientSavedRunStateIssue,
+  ],
+  NativeLocalAdoptionIssue,
+] {
+  if namespace_id.is_empty() ||
+    !physical_equal(operation.receiver.capture, capture) ||
+    !(operation.receiver.domain is StoreRunObservationDomain) {
+    return Ok(Err(Journal(ForeignRun)))
+  }
+  let bridge = match operation.sqlite_original() {
+    Ok(value) => value
+    Err(_) => return Ok(Err(Journal(CustodyLost)))
+  }
+  if !store.matches_original_operation(bridge) {
+    return Ok(Err(Journal(ForeignRun)))
+  }
+  let operations = queries.operation_access()
+  let reads = operations.reads
+  // Observe the same retained Run and Result binding in a single SQLite Read.
+  // Authenticating its saved identity does not advance the submission clock.
+  let snapshot : Result[
+    Result[NativeLocalAvailabilitySnapshot, NativeClientSavedRunStateIssue],
+    NativeLocalAdoptionIssue,
+  ] = queries.with_original_journal_snapshot(reads, () => {
+    if !authority.current_for(self.journal, original.request) {
+      return Ok(Err(Journal(AuthorizationDenied)))
+    }
+    let selected = self.journal
+      .read_selected_saved_run_locked(self.epoch, original, reads)
+      .bind(pair => {
+        let (submission, run) = pair
+        if @publication.publication_contract_identity(run.definition) !=
+          @publication.publication_contract_identity(original.definition) {
+          return Err(ForeignRun)
+        }
+        authority
+        .restore_saved_run_in_snapshot(
+          submission,
+          run,
+          operations,
+          Some((store, namespace_id, operation)),
+        )
+        .map(result => (result, run))
+      })
+    match selected {
+      Err(issue) if issue.requires_transaction_reconciliation() =>
+        Err(Journal(issue))
+      Err(issue) => Ok(Err(Journal(issue)))
+      Ok(((None, true), _)) => Ok(Err(ModelProofRequired))
+      Ok(((None, false), _)) => Ok(Err(Unavailable))
+      Ok(((Some(prior), _), run)) => {
+        if prior.original is Some(state) &&
+          state.original_manifest() is Some(_) &&
+          run.run_observation_originals is None {
+          return Ok(Err(Journal(CustodyLost)))
+        }
+        Ok(
+          Ok({
+            prior,
+            publication_binding: run.publication_binding,
+            policy_originals: run.publication_policy_originals,
+          }),
+        )
+      }
+    }
+  })
+  snapshot.map(selected => {
+    selected.bind(value => {
+      self.project_original_run_availability(
+        authority, original, store, namespace_id, observed_at, write, value, observed_clocks,
+      )
+    })
+  })
+}
+
+///|
+fn NativeLocalHostConnection::project_original_run_availability(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  original : NativeClientOriginalRunSelection,
+  store : @publication_store.Store,
+  namespace_id : String,
+  observed_at : String,
+  write : NativeClientBorrowedJournalWrite,
+  snapshot : NativeLocalAvailabilitySnapshot,
   observed_clocks : Array[(String, String)],
 ) -> Result[
   (
@@ -134,72 +232,17 @@ fn NativeLocalHostConnection::observe_original_run_availability(
   ),
   NativeClientSavedRunStateIssue,
 ] {
-  if namespace_id.is_empty() ||
-    !physical_equal(operation.receiver.capture, capture) ||
-    !(operation.receiver.domain is StoreRunObservationDomain) {
-    return Err(Journal(ForeignRun))
-  }
-  let bridge = match operation.sqlite_original() {
-    Ok(value) => value
-    Err(_) => return Err(Journal(CustodyLost))
-  }
-  if !store.matches_original_operation(bridge) {
-    return Err(Journal(ForeignRun))
-  }
-  let prior = match
-    self.lookup_submitted_run_state_with_authority(
-      original.reference,
-      original.request,
-      now,
-      authority,
-      operations~,
-      model_store=Some((store, namespace_id, operation)),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  // Pending Checkpoint lifecycle has no published Result Manifest. Its exact
-  // authenticated state already says not_published; do not turn this into a
-  // Store observation, grant Result access, or advance an observation counter.
-  guard prior.original is Some(prior_original) else { return Ok((prior, None)) }
-  guard prior_original.original_manifest() is Some(manifest) else {
+  let { prior, publication_binding, policy_originals, } = snapshot
+  // A pending Checkpoint has no published Result Manifest to observe.
+  guard prior.original is Some(prior_original) &&
+    prior_original.original_manifest() is Some(manifest) else {
     return Ok((prior, None))
   }
   let binding = match run_observation_store_binding(store, namespace_id) {
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  // Authenticate the namespace/physical Store before any Result lookup.
-  let (retained_binding, policy_originals) = match
-    self.journal.transaction_with_reads(
-      () => {
-        if !authority.current_for(self.journal, original.request) {
-          return Err(AuthorizationDenied)
-        }
-        let (_, run) = match
-          self.journal.saved_run_state_locked(
-            original.reference,
-            original.request,
-            reads=Some(operations.reads),
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        if @publication.publication_contract_identity(run.definition) !=
-          @publication.publication_contract_identity(original.definition) {
-          return Err(ForeignRun)
-        }
-        if run.run_observation_originals is None {
-          return Err(CustodyLost)
-        }
-        Ok((run.publication_binding, run.publication_policy_originals))
-      },
-      reads=Some(operations.reads),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
-  if retained_binding != Some(binding) {
+  if publication_binding != Some(binding) {
     return Err(Journal(ForeignRun))
   }
   let names = match @publication.manifest_result_names(manifest) {
