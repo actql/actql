@@ -1746,8 +1746,16 @@ test('automatic main integration remains full without cumulative evidence', () =
   }
 });
 
-test('REST demand controls have one prepared public package owner without narrowing CI admission', t => {
-  const file = 'adapters/host-node/rest-source-initial-material.test.mjs';
+test('Source distribution and external REST acceptance use the prepared packages', t => {
+  const file = 'adapters/host-node/installed-family-content.test.mjs';
+  const phase2 = jobs['phase2-source-run'];
+  const installed = phase2.steps.findIndex(step => step.id === 'install');
+  const rest = phase2.steps.filter(step => step.run?.includes('scripts/check-connector-addition.mjs --public-rest'));
+  assert.equal(rest.length, 1);
+  assert(installed >= 0 && phase2.steps.indexOf(rest[0]!) > installed);
+  assert(rest[0]!.if?.includes("steps.install.outcome == 'success'"));
+  assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
+    '${{ runner.temp }}/phase2-source-consumer');
   const shell = workflowCommands(t, ['node', 'npm', 'moon']);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
