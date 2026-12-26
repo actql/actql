@@ -61,8 +61,9 @@ execution, recovery, packaged availability, or live-service acceptance.
 - **Supported shape and recovery:** a read Program and a separate Values-origin
   Result-referencing Effect can share the installation. Checkpoint answers,
   restart, current-use checks, cleanup ownership and changed-installation
-  refusal are covered by that report and the
-  [installed Host tests](../../adapters/host-node/embedded-installation.test.mjs).
+  refusal are covered by that report, the
+  [adopted Effect recovery tests](../../adapters/connectors/salesforce/test/adopted-salesforce-effect-recovery.test.mts)
+  and the [adopted Source binding tests](../../adapters/connectors/duckdb/test/adopted-physical-identifiers.fixture.mts).
   Publication restoration performs no provider I/O. Co-installation alone does
   not authorize additional Sources, arbitrary Effect shapes or Cloud placement.
 - **Provider evidence:** Salesforce installed create/update/upsert and
