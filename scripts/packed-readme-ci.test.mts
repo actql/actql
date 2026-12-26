@@ -929,7 +929,8 @@ async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') 
       const runAcquiredSerializationConsumer: NonNullable<InjectedRunnerPorts['runAcquiredSerializationConsumer']> = async ({report}) => {
         report.acquiredSerialization.complete = true;
       };
-      ports = {runAcquiredSerializationConsumer, ...ports};
+      ports = {runAcquiredSerializationConsumer,
+        adoptModelBudget: () => assert.fail('Injected Model controls must not adopt a real Host'), ...ports};
     }
     const node = declarations.find(value => (value.id as {name: string}).name === name);
     assert(node, `Missing actual runner ${name}`);
@@ -1234,6 +1235,54 @@ test('failed shared package preparation records every dependent as unexecuted an
   assert.equal(report.failures.length, 1);
 });
 
+function collectionAdoptionPorts(root: string, consumer: string, commands: string[],
+  phase = 'capture', work = 30000000, bytes = 1073741824) {
+  const runtime = join(consumer, 'node_modules/@actql/local-node/_build/local-runtime');
+  const directory = join(root, 'collection', collectionStateDirectory(phase));
+  const configurationDirectory = join(directory, 'source');
+  return {
+    async readFile(path: string) {
+      if (path === join(runtime, 'artifact.json')) return '{}';
+      assert.equal(path, join(configurationDirectory, 'run-installation.json'));
+      return readFile(path, 'utf8');
+    },
+    async writeFiniteValuesOperatorFixture(input: {directory: string; sourceFreeMaxWork: number;
+      requestMemory: {retainedBytes: number; executionBytes: number}}) {
+      assert.equal(input.directory, directory);
+      assert.equal(input.sourceFreeMaxWork, work);
+      assert.deepEqual(input.requestMemory, {retainedBytes: bytes, executionBytes: bytes});
+      await mkdir(configurationDirectory, {recursive: true});
+      await writeFile(join(configurationDirectory, 'run-installation.json'), JSON.stringify({native: {run: {
+        source_free: {max_work: input.sourceFreeMaxWork},
+        request_memory: {retained_bytes: input.requestMemory.retainedBytes, execution_bytes: input.requestMemory.executionBytes},
+      }}}));
+      return configurationDirectory;
+    },
+    async adoptNativeLocalForTest(input: {runtime: string; directory: string; configurationDirectory: string}) {
+      assert.deepEqual(input, {runtime, directory, configurationDirectory});
+      commands.push('adopt');
+    },
+  };
+}
+
+test('collection recovery phases adopt their finite budgets before opening the SDK', async t => {
+  const load = await runnerFunctions();
+  for (const [phase, work, bytes] of [
+    ['memory-recovery', 30000000, 268435456],
+    ['work-recovery', 100000, 1073741824],
+    ['accepted-memory-recovery', 30000000, 536870912],
+  ] as const) {
+    const {root, consumer} = await scratch(t), commands: string[] = [];
+    const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
+      symlink, unlink, readlink, assert, collectionStateDirectory,
+      ...collectionAdoptionPorts(root, consumer, commands, phase, work, bytes),
+      async runCollectionPhase({initialize}: {initialize: () => Promise<void>}) {await initialize();},
+    });
+    await run({prepared: {consumer}, root, repository, report: {collection: [{phase}]}, cleanup: []});
+    assert.deepEqual(commands, ['adopt']);
+  }
+});
+
 test('failed collection capture never runs its dependent Saved and returns its exact software alias', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions(), commands: string[] = [];
   const failure = Object.assign(new Error('Original capture failure'), {commandResult:
@@ -1245,11 +1294,7 @@ test('failed collection capture never runs its dependent Saved and returns its e
   const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
     symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture,
     collectionStateDirectory,
-    async adoptNativeLocalForTest({runtime, directory}: {runtime: string; directory: string}) {
-      assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
-      assert.equal(directory, join(root, 'collection/state'));
-      commands.push('adopt');
-    }});
+    ...collectionAdoptionPorts(root, consumer, commands)});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
     async command(_executable: string, _args: readonly string[], options: CommandOptions) {commands.push(options.name); throw failure;}}),
   error => error === failure);
@@ -1380,11 +1425,7 @@ test('completed original collection Saved is independent of a later capture case
   const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
     symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture,
     collectionStateDirectory,
-    async adoptNativeLocalForTest({runtime, directory}: {runtime: string; directory: string}) {
-      assert.equal(runtime, join(consumer, 'node_modules/@actql/local-node/_build/local-runtime'));
-      assert.equal(directory, join(root, 'collection/state'));
-      commands.push('adopt');
-    }});
+    ...collectionAdoptionPorts(root, consumer, commands)});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
     async command(_executable: string, args: readonly string[], options: CommandOptions) {
       commands.push(args[1]);
@@ -1802,9 +1843,9 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
       createPreviousSavedResult: createPrevious, readPreviousSavedResult: readPrevious,
       span: async (_name: string, action: () => unknown) => action(), save: async () => {},
       async open(options: CollectionOpen) {opens++; selected = options.installation;
-        assert.equal(selected.sourceFreeMaxWork, phase === 'work-recovery' ? 100000 : 30000000);
+        assert.equal(report.sourceFreeMaxWork, phase === 'work-recovery' ? 100000 : 30000000);
         const bytes = phase === 'memory-recovery' ? 268435456 : 1073741824;
-        assert.deepEqual(selected.requestMemory, {retainedBytes: bytes, executionBytes: bytes}); return client;},
+        assert.deepEqual(report.requestMemory, {retainedBytes: bytes, executionBytes: bytes}); return client;},
       getSubmissionOutcome: () => undefined, getSubmissionInput(value: unknown) {
         assert.equal(value, primary);
         return memoryInput;
@@ -2086,8 +2127,8 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
       createPreviousSavedResult: createPrevious, readPreviousSavedResult: readPrevious,
       span: async (_name: string, action: () => unknown) => action(), save: async (name, value) => saved.set(name, value),
       async open(options: CollectionOpen) {opens++; selected = options.installation;
-        assert.equal(selected.sourceFreeMaxWork, 30000000);
-        assert.deepEqual(selected.requestMemory, {retainedBytes: 536870912, executionBytes: 536870912}); return client;}});
+        assert.equal(report.sourceFreeMaxWork, 30000000);
+        assert.deepEqual(report.requestMemory, {retainedBytes: 536870912, executionBytes: 536870912}); return client;}});
     if (mode === 'refused' || mode === 'succeeded') {
       assert.equal(await checking, client);
       assert.equal(starts, 3); assert.equal(attached, mode === 'refused' ? 2 : 1); assert.equal(report.submits, 3);
