@@ -97,7 +97,7 @@ fn host_observation_limits() -> FixedArray[ObservationLimit[Int32]] {
 }
 
 ///|
-fn valid_observation_limit(value : Double, maximum : Int32) -> Bool {
+fn valid_positive_limit(value : Double, maximum : Int32) -> Bool {
   value >= 1.0 && value <= maximum.to_double() && value.floor() == value
 }
 
@@ -231,7 +231,7 @@ fn ObservationNames::select(
   for i, entry in maxima {
     if limits.iter().find_first(item => item.name == entry.name)
       is Some(supplied) {
-      guard valid_observation_limit(supplied.value, entry.value) else {
+      guard valid_positive_limit(supplied.value, entry.value) else {
         return Err("InvalidHostObservationLimit")
       }
       selected[i] = { ..entry, value: supplied.value.to_int(), }

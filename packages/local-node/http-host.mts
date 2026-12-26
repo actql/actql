@@ -1,3 +1,5 @@
+import {installedHttpHostFields, installedHttpAuthorizationFields, defaultHttpRequestBytes,
+  acceptsInstalledHttpRequest} from '@actql/client-wire';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 import {requireInstalledHostOperation} from './adapters/host-common/runtime-result.mjs';
@@ -10,34 +12,32 @@ import type {InstalledRemoteHostOptions} from './http-host.d.ts';
 type FixedHost = Parameters<typeof bindConfiguredHttpsHost>[0];
 type HostAbi = ConfiguredHttpsAbi & FixedHost['runtime'] & Parameters<typeof admitInstalledNodeOptions>[0] &
   Parameters<typeof installRegisteredNodeSdk>[0];
-const hostFields = new Set<PropertyKey>([
-  'directory', 'workspaceId', 'authenticate', 'authorization', 'resolveSourceSecret', 'resolveEffectSecret',
-  'loopbackHttp', 'maxRequestBytes', 'observation', 'verifyRequestValuePolicy', 'inferEvidence',
-  'hostCapacityPolicy', 'llm', 'modelSdkRegistrations',
-] satisfies (keyof InstalledRemoteHostOptions)[]);
-const authorityFields = new Set<PropertyKey>([
-  'principal', 'connection', 'realization', 'currentAccount', 'observe', 'decide',
-] satisfies (keyof InstalledRemoteHostOptions['authorization'])[]);
+
+function acceptedKeys(value: object, accepts: (names: readonly string[]) => boolean) {
+  const keys = Reflect.ownKeys(value);
+  return keys.every(key => typeof key === 'string') && accepts(keys);
+}
 
 export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
   if (typeof options !== 'object' || options === null ||
-      Reflect.ownKeys(options).some(key => !hostFields.has(key))) {
+      !acceptedKeys(options, installedHttpHostFields)) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
   const {directory, workspaceId = '', authenticate, authorization, resolveSourceSecret, resolveEffectSecret, observation,
-    loopbackHttp = false, maxRequestBytes = 65536} = options;
-  if (typeof directory !== 'string' || directory.length === 0 ||
+    loopbackHttp = false, maxRequestBytes = defaultHttpRequestBytes()} = options;
+  if (typeof directory !== 'string' || typeof maxRequestBytes !== 'number' ||
+      !acceptsInstalledHttpRequest(directory, maxRequestBytes) ||
       typeof workspaceId !== 'string' || typeof authenticate !== 'function' ||
-      typeof loopbackHttp !== 'boolean' || !Number.isSafeInteger(maxRequestBytes) ||
-      maxRequestBytes <= 0 || maxRequestBytes >= 2147483519 ||
-      typeof authorization !== 'object' || authorization === null ||
-      Reflect.ownKeys(authorization).some(key => !authorityFields.has(key)) ||
-      typeof authorization.principal !== 'string' || typeof authorization.connection !== 'string' ||
-      typeof authorization.realization !== 'string' || typeof authorization.currentAccount !== 'function' ||
-      (authorization.decide !== undefined && typeof authorization.decide !== 'function')) {
+      typeof loopbackHttp !== 'boolean' || typeof authorization !== 'object' || authorization === null ||
+      !acceptedKeys(authorization, installedHttpAuthorizationFields)) {
     throw new TypeError('InvalidInstalledRemoteHost');
   }
-  const {principal, connection, realization, currentAccount} = authorization;
+  const {principal, connection, realization, currentAccount, decide, observe} = authorization;
+  if (typeof principal !== 'string' || typeof connection !== 'string' ||
+      typeof realization !== 'string' || typeof currentAccount !== 'function' ||
+      (decide !== undefined && typeof decide !== 'function')) {
+    throw new TypeError('InvalidInstalledRemoteHost');
+  }
   const account = currentAccount(principal);
   if (!(account instanceof Uint8Array)) throw new TypeError('InvalidRemoteHostAuthorization');
 
@@ -77,8 +77,8 @@ export async function openInstalledRemoteHttpHost(options: InstalledRemoteHostOp
       fileSite: {componentCid, openBundleJournal: io.openNodeLocalJournal}},
     ingress:{authenticate, loopbackHttp, maxRequestBytes,
       workspaceForPrincipal: () => workspaceId},
-    currentAccount, realization, observeAuthorization: authorization.observe, observation,
-    ...(authorization.decide === undefined ? {} : {decide: authorization.decide}),
+    currentAccount, realization, observeAuthorization: observe, observation,
+    ...(decide === undefined ? {} : {decide}),
     prepareModelHttp: prepareInstalledNodeModelHttp,
     sitePorts:{resolveSecret:resolveSourceSecret, resolveEffectSecret},
     loadEngine: loadInstalledNodeEngine,

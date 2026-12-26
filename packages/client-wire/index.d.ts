@@ -269,6 +269,7 @@ export {ownCredentialResponseHeaderNames}
   from './client-host.generated.js';
 export {waitAfterHttpReadFollowUp, waitAfterHttpReadResponse} from './client-host.generated.js';
 export {clientErrorHttpStatus, clientPublicHttpError, httpsRequestBodyBudget, httpsDeclaredBodyFits, httpsExactRoute, httpsRoutePrefix, httpsExactRequestBody, httpsListenerPort,
+  installedHttpHostFields, installedHttpAuthorizationFields, defaultHttpRequestBytes, acceptsInstalledHttpRequest,
   httpsListenerProgress, httpsResponseProgress} from './client-host.generated.js';
 export {ownerSnapshotChecks, ownerSnapshotMatches, ownerHostKey, validOwnerPosition, validOwnerHostCursors,
   prepareOwnerSources, projectOwnerSnapshot, planOwnerHistory, projectOwnerHistory, ownerDisclosure,

@@ -2411,6 +2411,10 @@ export declare function httpsExactRequestBody(announced: string, expected: strin
   accept(bytes: number): boolean;
   complete(): boolean;
 }> | null;
+export declare function installedHttpHostFields(names: readonly string[]): boolean;
+export declare function installedHttpAuthorizationFields(names: readonly string[]): boolean;
+export declare function defaultHttpRequestBytes(): number;
+export declare function acceptsInstalledHttpRequest(directory: string, maximum: number): boolean;
 export declare function httpsListenerPort(port: number): boolean;
 export declare function httpsListenerProgress(): Readonly<{
   accepting(): boolean;

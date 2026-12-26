@@ -129,3 +129,30 @@ pub fn https_response_progress() -> WireValue {
     () => state.end(),
   )
 }
+
+///|
+#export_name("installedHttpHostFields")
+pub fn installed_http_host_fields(names : FixedArray[String]) -> Bool {
+  @policy.InstalledHttpFields::Host.accepts(names)
+}
+
+///|
+#export_name("installedHttpAuthorizationFields")
+pub fn installed_http_authorization_fields(names : FixedArray[String]) -> Bool {
+  @policy.InstalledHttpFields::Authorization.accepts(names)
+}
+
+///|
+#export_name("defaultHttpRequestBytes")
+pub fn default_http_request_bytes() -> Int32 {
+  @policy.default_http_request_bytes()
+}
+
+///|
+#export_name("acceptsInstalledHttpRequest")
+pub fn accepts_installed_http_request(
+  directory : String,
+  maximum : Double,
+) -> Bool {
+  @policy.accepts_installed_http_request(directory, maximum)
+}

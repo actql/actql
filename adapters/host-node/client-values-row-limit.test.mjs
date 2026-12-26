@@ -72,6 +72,33 @@ test('Local and HTTPS reject memory and work overrides before opening', async ()
   }
 });
 
+test('HTTPS fixes options once and checks body bounds before initial authorization', async () => {
+  let calls = 0;
+  const authorization = {principal: 'operator', connection: 'cli', realization: 'source-free-values',
+    currentAccount(principal) {assert.equal(principal, 'operator'); calls++; return undefined;}};
+  const options = {directory: '/unused', authenticate: () => 'operator', authorization};
+  const invalid = {name: 'TypeError', message: 'InvalidInstalledRemoteHost'};
+  for (const maxRequestBytes of [0, -1, 1.5, 2147483519, NaN, Infinity, null, '1', 1n]) {
+    await assert.rejects(openPublicHttpHost({...options, maxRequestBytes}), invalid);
+  }
+  await assert.rejects(openPublicHttpHost({...options, [Symbol()]: true}), invalid);
+  await assert.rejects(openPublicHttpHost({...options,
+    authorization: Object.defineProperty({...authorization}, 'directory', {value: '/unused'})}), invalid);
+  assert.equal(calls, 0);
+  for (const maximum of [undefined, 1, 2147483518]) {
+    const reads = new Map();
+    const once = {get(target, key) {
+      assert.equal(reads.has(key), false, String(key));
+      reads.set(key, true);
+      return Reflect.get(target, key);
+    }};
+    await assert.rejects(openPublicHttpHost(new Proxy({...options, maxRequestBytes: maximum,
+      authorization: new Proxy(authorization, once)}, once)),
+    {name: 'TypeError', message: 'InvalidRemoteHostAuthorization'});
+  }
+  assert.equal(calls, 3);
+});
+
 test('HTTPS passes Host capacity and registered transport to the installed options check', async () => {
   const options = {directory: '/unused', authenticate: () => 'operator',
     authorization: {principal: 'operator', connection: 'cli', realization: 'source-free-values',

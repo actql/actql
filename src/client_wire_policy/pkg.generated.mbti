@@ -6,9 +6,13 @@ import {
 }
 
 // Values
+pub fn accepts_installed_http_request(String, Double) -> Bool
+
 pub fn client_error_http_status(String) -> Int32
 
 pub fn client_public_http_error(String) -> (Int32, String)
+
+pub fn default_http_request_bytes() -> Int32
 
 pub fn host_observation_profile(FixedArray[String]) -> HostObservationProfile
 
@@ -80,6 +84,12 @@ pub(all) struct HostObservationProfile {
   maxAttributes : Int32
   select : (ObservationInput?) -> Result[ObservationSettings, String]
 }
+
+pub(all) enum InstalledHttpFields {
+  Host
+  Authorization
+}
+pub fn InstalledHttpFields::accepts(Self, FixedArray[String]) -> Bool
 
 pub(all) enum ObservationAttribute {
   Text(String, String)

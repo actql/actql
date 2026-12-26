@@ -8,7 +8,7 @@ import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import {publicClientErrorReply} from './client-error-reply.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from '../host-common/result-access.mjs';
-import {httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
+import {defaultHttpRequestBytes, httpsRequestBodyBudget, httpsRoutePrefix, clientHostOperations, clientWorkspaceMatches,
   admitAttachedRun, prepareClientHostRequest, validResourceInspection, validResourceListing,
   validResourcePeek, validSubmissionAttempt} from
   '../../packages/client-wire/index.mjs';
@@ -291,7 +291,7 @@ export function createClientHttpHandler({
   reconcile, deliveryAttempt, checkpoints, checkpointReview,
   resolve, cancelRequest, discovery,
   check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun,
-  maxRequestBytes = 65536, observe, observeOperation, loopbackHttp = false,
+  maxRequestBytes = defaultHttpRequestBytes(), observe, observeOperation, loopbackHttp = false,
   beforeBody,
 }: HttpInstallation) {
   if (typeof authenticate !== 'function' ||
