@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
-import {join, dirname} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -17,6 +17,7 @@ import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {readHostBundles} from './connector-host-bundles.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 import {stagePreparedMoonCache} from './fixtures/prepared-moon-dependencies.mjs';
+import {copyPreparedRuntimeLinks, runtimePackageInputs} from './runtime-package-inputs.mjs';
 
 type PackEntry = {filename: string; files: {path: string; size: number}[]};
 
@@ -51,6 +52,7 @@ const artifacts = join(scratch.path, 'artifacts');
 for (const path of [producer, application, artifacts]) await mkdir(path);
 const environment: NodeJS.ProcessEnv & {npm_config_cache: string} = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
 delete environment.NODE_PATH;
+delete environment.ACTQL_PREPACK_LINK_DIGEST;
 delete environment.ACTQL_PACKED_CLIENT_PACKAGES;
 delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
 delete environment.ACTQL_LOCAL_EFFECT_PROFILE;
@@ -59,7 +61,7 @@ function run(command: string, args: readonly string[], cwd: string, timeout = 12
   const result = spawnSync(command, args, {cwd, env: environment, encoding: 'utf8',
     timeout, maxBuffer: 32 * 1024 * 1024});
   if (result.error || result.status !== 0) throw new Error(
-    `PackedConnectorCommandFailed:${command}\n${result.stdout}\n${result.stderr}`,
+    `PackedConnectorCommandFailed:${command}:${basename(cwd)}\n${result.stdout}\n${result.stderr}`,
     {cause: result.error});
   return result.stdout;
 }
@@ -86,8 +88,15 @@ for (const name of names) {
 stagePreparedMoonCache(repository, join(producer, '.mooncakes'));
 await prepareCopiedTypeScript({source: repository, root: producer, environment,
   run: (command, args, cwd, _environment, timeout) => run(command, args, cwd, timeout)});
+// The matching CI job linked these inputs before copying the clean source.
+// Prepack still checks interfaces and builds and verifies the packaged assets.
+if (process.env.GITHUB_SHA === source.revision) {
+  const runtime = runtimePackageInputs(repository);
+  const owners = [...runtime.sdk.sources, ...runtime['run-host-core'].sources, ...runtime['local-node'].sources];
+  const digest = copyPreparedRuntimeLinks(repository, producer, owners);
+  if (digest !== undefined) environment.ACTQL_PREPACK_LINK_DIGEST = digest;
+}
 // Keep the Native cohort separate from the source index and source digests.
-// The copied producer still builds every JS asset through normal prepack.
 const producerRuntime = join(producer, 'packages/local-node', nativePackageRuntime);
 await mkdir(producerRuntime, {recursive: true});
 await writeFile(join(producerRuntime, 'artifact.json'), artifactWire, {flag: 'wx'});

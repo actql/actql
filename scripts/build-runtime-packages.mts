@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {linkedSdkSource, sdkRuntimePackage} from './build-sdk-package.mjs';
 import {occurrences, repositoryOccurrences, violations} from './check-owned-contract-versions.mjs';
 import {assertGeneratedOwnedContracts} from './generated-owned-contracts.mjs';
-import {runtimePackageInputs} from './runtime-package-inputs.mjs';
+import {checkPreparedRuntimeLinks, linkedRuntimeFile, runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {packageMetadata} from './connector-build-inputs.mjs';
 
 import type {ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
@@ -16,7 +16,7 @@ import type {checkInterfaceOwners} from './check-interface-owners.mjs';
 type PackageInputs = ReturnType<typeof runtimePackageInputs>;
 type RuntimePackage = PackageInputs[keyof PackageInputs] & {args?: readonly string[]};
 type InterfaceOptions = NonNullable<Parameters<typeof checkInterfaceOwners>[1]>;
-type RuntimeOptions = {jobs?: number;
+type RuntimeOptions = {jobs?: number; preparedLinkDigest?: string;
   checkInterfaces?: (root: string, options: InterfaceOptions) => unknown | PromiseLike<unknown>};
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -105,7 +105,7 @@ async function checkSourceInterfaces(root: string, options: InterfaceOptions) {
 }
 
 export async function prepareRuntimePackages(requested: readonly string[],
-  {checkInterfaces = checkSourceInterfaces, jobs}: RuntimeOptions = {}) {
+  {checkInterfaces = checkSourceInterfaces, jobs, preparedLinkDigest}: RuntimeOptions = {}) {
 if (jobs !== undefined && jobs !== 1) throw new Error('Runtime package construction requires one selected build slot');
 const inventory = JSON.parse(readFileSync(join(root,
   'scripts/owned-contract-version-legacy.json'), 'utf8')) as Parameters<typeof violations>[1];
@@ -118,12 +118,19 @@ const selected = new Set(requested.length ? requested : Object.keys(packages));
 const entries = [...selected].map(name => packages[name]);
 await checkInterfaces(root, {manifests: [...selected].map(name => `packages/${name}/package.json`)});
 const linksSdk = selected.has('sdk');
-const buildOutput = execFileSync('moon', ['build', '--target', 'js', '--release',
-  ...(jobs === undefined ? [] : ['-j', String(jobs)]),
-  ...(linksSdk ? ['--output-json'] : []),
-  ...new Set(entries.flatMap(item => item.sources.map(path => `src/${path}`)))],
-{cwd: root, encoding: 'utf8', stdio: linksSdk ? ['ignore', 'pipe', 'inherit'] : 'inherit'});
-const sdkSource = linksSdk ? linkedSdkSource(buildOutput) : undefined;
+const owners = [...new Set(entries.flatMap(item => item.sources))];
+let sdkSource;
+if (preparedLinkDigest !== undefined) {
+  checkPreparedRuntimeLinks(root, owners, preparedLinkDigest);
+  if (linksSdk) sdkSource = join(root, linkedRuntimeFile(sdkRuntimePackage.sources[0]));
+} else {
+  const buildOutput = execFileSync('moon', ['build', '--target', 'js', '--release',
+    ...(jobs === undefined ? [] : ['-j', String(jobs)]),
+    ...(linksSdk ? ['--output-json'] : []),
+    ...owners.map(path => `src/${path}`)],
+  {cwd: root, encoding: 'utf8', stdio: linksSdk ? ['ignore', 'pipe', 'inherit'] : 'inherit'});
+  if (linksSdk) sdkSource = linkedSdkSource(buildOutput);
+}
 for (const item of entries) {
   const linked = item.script === sdkRuntimePackage.script ? sdkSource : undefined;
   execFileSync(process.execPath, [`scripts/${item.script}.mjs`, ...(linked ? ['--stage', linked] : item.args ?? [])],
@@ -152,5 +159,6 @@ export async function runRuntimePackageCommand(args: readonly string[], options:
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await runRuntimePackageCommand(process.argv.slice(2));
+  await runRuntimePackageCommand(process.argv.slice(2),
+    {preparedLinkDigest: process.env.ACTQL_PREPACK_LINK_DIGEST});
 }

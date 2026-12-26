@@ -1,25 +1,21 @@
 // Share the distribution runtime without distributing compiler state or TypeScript emit.
 import {execFileSync} from 'node:child_process';
 import {copyFileSync, mkdirSync} from 'node:fs';
-import {basename, dirname, join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {productionRuntimeModules} from '../adapters/workers/moon-runtime.mjs';
-import {runtimePackageInputs} from './runtime-package-inputs.mjs';
+import {linkedRuntimeFile, runtimePackageInputs} from './runtime-package-inputs.mjs';
 import {stageNodeRuntime} from './stage-node-runtime.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const packages = ['local-node', 'run-host-core', 'sdk'] as const;
-
-function linkedFile(owner: string) {
-  return `_build/js/release/build/actql/actql/${owner}/${basename(owner)}.js`;
-}
 
 function distributionInputs() {
   const inventory = runtimePackageInputs(repository);
   const inputs = packages.map(name => inventory[name]);
   const files = new Set([
     ...inputs.flatMap(input => input.files),
-    ...inputs.flatMap(input => input.sources.map(linkedFile)),
+    ...inputs.flatMap(input => input.sources.map(linkedRuntimeFile)),
     ...productionRuntimeModules.map(([name]) => `_build/workers/modules/${name}.mjs`),
     '_build/workers/finite-runtime.mjs',
     '_build/workers/finite-runtime.metafile.json',
@@ -43,7 +39,7 @@ function restore(directory: string) {
   const {files, localOwners} = distributionInputs();
   for (const path of files) copy(path, directory, repository);
   for (const owner of localOwners) {
-    stageNodeRuntime(owner, linkedFile(owner), repository);
+    stageNodeRuntime(owner, linkedRuntimeFile(owner), repository);
   }
 }
 
