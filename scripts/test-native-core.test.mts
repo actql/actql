@@ -1052,7 +1052,7 @@ function fixture(t: TestContext, {scoped = false, http = false, sourcePeers = fa
     'native-core-pinned-sqlite.mjs',
     'native-client-checkpoint-fixture.mjs', 'native-private-host-fixture.mjs',
     'native-filesystem-observation-fixture.mjs',
-    'native-runtime-reader-custody-fixture.mjs', 'native-project-configuration-fixture.mjs',
+    'native-runtime-reader-custody-fixture.mjs', 'native-project-configuration-fixture.mjs', 'check-canonical-json.mjs',
     'local-checks.mjs', 'local-checks-guard.mjs', 'local-checks-supervisor.mjs',
     'local-checks-policy.mjs', 'test-execution.mjs', 'packed-query-evidence.mjs',
     'native-core-measured-tests.mjs']) {
@@ -1084,8 +1084,9 @@ export function nativeProcessRegionFixture(namespace) {
 }
 `);
   mkdirSync(join(checkout, 'scripts/fixtures'));
-  copyFileSync(new URL('fixtures/configuration-wire.mjs', import.meta.url),
-    join(checkout, 'scripts/fixtures/configuration-wire.mjs'));
+  for (const name of ['configuration-wire.mjs', 'native-dependent-model-run.mjs', 'native-joined-model-run.mjs']) {
+    copyFileSync(new URL('fixtures/' + name, import.meta.url), join(checkout, 'scripts/fixtures', name));
+  }
   copyFileSync(new URL('fixtures/native-file-task-boundary.json', import.meta.url),
     join(checkout, 'scripts/fixtures/native-file-task-boundary.json'));
   copyFileSync(new URL('fixtures/native-unclosed-sqlite.c', import.meta.url),
