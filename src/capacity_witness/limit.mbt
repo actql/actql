@@ -207,39 +207,6 @@ pub fn admit_limit(
 }
 
 ///|
-// Iterative exact comparison before emitting untrusted nested candidate bodies.
-fn same_cursor(a : @decode.Cursor, b : @decode.Cursor) -> Bool {
-  let pending = [(a, b)]
-  while !pending.is_empty() {
-    let (left, right) = pending.pop().unwrap()
-    match (@decode.view(left), @decode.view(right)) {
-      (TextValue(a), TextValue(b)) => if a != b { return false }
-      (NumberValue(a), NumberValue(b)) => if a != b { return false }
-      (ArrayValue(a), ArrayValue(b)) => {
-        if a.length() != b.length() {
-          return false
-        }
-        for i in 0..<a.length() {
-          pending.push((a[i], b[i]))
-        }
-      }
-      (ObjectValue(a), ObjectValue(b)) => {
-        let names = @decode.object_field_names(left).unwrap()
-        if names.length() != @decode.object_field_names(right).unwrap().length() {
-          return false
-        }
-        for name in names {
-          guard @decode.lookup(b, name) is Some(value) else { return false }
-          pending.push((@decode.lookup(a, name).unwrap(), value))
-        }
-      }
-      _ => return false
-    }
-  }
-  true
-}
-
-///|
 pub fn limit_claims(v : LimitClaim) -> ArithmeticClaims {
   v.claims
 }

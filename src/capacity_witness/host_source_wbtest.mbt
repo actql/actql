@@ -60,6 +60,12 @@ test "generated Host source has a typed original and the old fixed wire identity
   assert_true(external.body is Parsed(_))
   assert_true(same_witness_body(typed_host_source_candidate(body), w))
   assert_true(same_witness_body(typed_host_source_candidate(body), external))
+  for field in ["2", "false", "null", "\"1\""] {
+    let changed = body.replace(old="\"value\":1", new="\"value\":" + field)
+    assert_false(
+      same_witness_body(typed_host_source_candidate(changed), external),
+    )
+  }
 }
 
 ///|

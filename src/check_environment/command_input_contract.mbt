@@ -215,60 +215,10 @@ pub fn command_input_contract_matches(
   if max_work < 0 {
     return Err(InvalidCommandInputLimits)
   }
-  if max_work == 0 {
-    return Err(CommandInputBudget)
+  match @decode.compare_values(value.source, other, max_work~) {
+    Some(result) => Ok(result)
+    None => Err(CommandInputBudget)
   }
-  let mut work = 0
-  let pending = [(value.source, other)]
-  while pending.pop() is Some((left, right)) {
-    if work == max_work {
-      return Err(CommandInputBudget)
-    }
-    work += 1
-    if @decode.object_length(left) is Some(count) {
-      if @decode.object_length(right) != Some(count) {
-        return Ok((false, work))
-      }
-      if count > max_work - work - pending.length() {
-        return Err(CommandInputBudget)
-      }
-      let object = @decode.open_object(right).unwrap()
-      for index in 0..<count {
-        let (name, child) = @decode.field_at(left, index).unwrap()
-        guard @decode.lookup(object, name) is Some(other_child) else {
-          return Ok((false, work))
-        }
-        pending.push((child, other_child))
-      }
-    } else if @decode.array_length(left) is Some(count) {
-      if @decode.array_length(right) != Some(count) {
-        return Ok((false, work))
-      }
-      if count > max_work - work - pending.length() {
-        return Err(CommandInputBudget)
-      }
-      for index in 0..<count {
-        pending.push(
-          (
-            @decode.element_at(left, index).unwrap(),
-            @decode.element_at(right, index).unwrap(),
-          ),
-        )
-      }
-    } else {
-      let equal = match (@decode.view(left), @decode.view(right)) {
-        (NullValue, NullValue) => true
-        (BoolValue(a), BoolValue(b)) => a == b
-        (NumberValue(a), NumberValue(b)) => a == b
-        (TextValue(a), TextValue(b)) => a == b
-        _ => false
-      }
-      if !equal {
-        return Ok((false, work))
-      }
-    }
-  }
-  Ok((true, work))
 }
 
 ///|

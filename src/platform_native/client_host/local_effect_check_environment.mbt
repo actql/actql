@@ -705,50 +705,9 @@ fn NativeLocalRegisteredEffectSite::matches_source(
   }
   for name, value in fields {
     guard self.fields.get(name) is Some(original) &&
-      same_installed_site_field(original, value) else {
+      @decode.compare_values(original, value) is Some((true, _)) else {
       return false
     }
   }
   true
-}
-
-///|
-/// Both cursors come from the depth-bounded operator settings reader. Walk
-/// their admitted members in place. Object keys are unique and unordered,
-/// whereas an array's position is part of the Site identity.
-fn same_installed_site_field(
-  left : @decode.Cursor,
-  right : @decode.Cursor,
-) -> Bool {
-  let fields = @decode.object_length(left)
-  guard fields == @decode.object_length(right) else { return false }
-  if fields is Some(count) {
-    for index in 0..<count {
-      guard @decode.field_at(left, index) is Some((name, value)) &&
-        @decode.lookup_original_field(right, name) is Some(other) &&
-        same_installed_site_field(value, other) else {
-        return false
-      }
-    }
-    return true
-  }
-  let items = @decode.array_length(left)
-  guard items == @decode.array_length(right) else { return false }
-  if items is Some(count) {
-    for index in 0..<count {
-      guard @decode.element_at(left, index) is Some(value) &&
-        @decode.element_at(right, index) is Some(other) &&
-        same_installed_site_field(value, other) else {
-        return false
-      }
-    }
-    return true
-  }
-  match (@decode.view(left), @decode.view(right)) {
-    (NullValue, NullValue) => true
-    (BoolValue(a), BoolValue(b)) => a == b
-    (NumberValue(a), NumberValue(b)) => a == b
-    (TextValue(a), TextValue(b)) => a == b
-    _ => false
-  }
 }

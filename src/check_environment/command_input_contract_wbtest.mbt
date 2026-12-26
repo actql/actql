@@ -119,3 +119,39 @@ test "Command presence refuses invalid subsets and invalid omitted child contrac
     is Err(CommandInputBudget),
   )
 }
+
+///|
+test "Command comparison charges the original work for both order and early mismatches" {
+  let body = command_presence_body("[\"name\",\"overwrite\"]")
+  let contract = read_command_input_contract(
+    command_presence_cursor(body),
+    command_presence_limits(),
+  ).unwrap()
+  let compare = (other, work) => {
+    command_input_contract_matches(
+      contract,
+      command_presence_cursor(other),
+      work,
+    )
+  }
+  // One root, three top-level members, two fields, four field properties
+  // and two required names. Keys identify entries without adding node work.
+  let reordered =
+    #|{"required_fields":["name","overwrite"],"fields":{"overwrite":{"type":"boolean","nullable":false},"name":{"type":"string","nullable":false}},"additional_properties":false}
+  assert_true(compare(reordered, 12) is Ok((true, 12)))
+  let escaped = body.replace(
+    old="additional_properties",
+    new="\\u0061dditional_properties",
+  )
+  assert_true(compare(escaped, 12) is Ok((true, 12)))
+  assert_true(compare(reordered, 11) is Err(CommandInputBudget))
+  assert_true(compare(body, 0) is Err(CommandInputBudget))
+  assert_true(compare(body, -1) is Err(InvalidCommandInputLimits))
+  assert_true(compare("{}", 1) is Ok((false, 1)))
+  let changed = body.replace(old="required_fields", new="renamed")
+  assert_true(compare(changed, 3) is Err(CommandInputBudget))
+  assert_true(compare(changed, 4) is Ok((false, 1)))
+  let reversed = command_presence_body("[\"overwrite\",\"name\"]")
+  assert_true(compare(reversed, 5) is Err(CommandInputBudget))
+  assert_true(compare(reversed, 6) is Ok((false, 3)))
+}

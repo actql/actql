@@ -101,7 +101,10 @@ fn emit_host_source(
 // admitted original. A generated Host source needs no invented parsed cursor.
 fn same_witness_body(candidate : @decode.Cursor, witness : WireWitness) -> Bool {
   match witness.body {
-    Parsed(cursor) => same_cursor(candidate, cursor)
+    // Admission has already checked the closed witness shape and canonical
+    // emission. A boolean or null cannot match any admitted witness field.
+    Parsed(cursor) =>
+      @decode.compare_values(cursor, candidate) is Some((true, _))
     HostSource(_) | ProgramSourceValue =>
       try {
         let object = get(

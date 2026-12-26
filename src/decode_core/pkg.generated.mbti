@@ -38,6 +38,8 @@ pub fn closed_object_field_construction_extent(Int32?, Int32, Int64) -> @decode_
 
 pub fn closed_object_without(Cursor, Array[String], Array[String]) -> Result[ObjectView, Issue]
 
+pub fn compare_values(Cursor, Cursor, max_work? : Int32) -> (Bool, Int32)?
+
 pub fn cursor_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
 pub fn cursor_issue_path(Cursor, key? : String) -> FixedArray[@source_value.PathSegment]
