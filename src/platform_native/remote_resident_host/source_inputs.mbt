@@ -472,14 +472,9 @@ fn reserve_resident_physical_source_input(
 ] {
   let source = input.original.source
   let capacity = input.capacity
-  let (transfer_bytes, scratch_bytes, quantities) = match transport {
-    Some(loan) =>
-      (
-        loan.transfer_bytes,
-        loan.execution_bytes,
-        @resources.quantity_neutral_amounts(ledger),
-      )
-    None => (0L, source.memory_bytes, None)
+  let (transfer_bytes, scratch_bytes) = match transport {
+    Some(loan) => (loan.transfer_bytes, loan.execution_bytes)
+    None => (0L, source.memory_bytes)
   }
   if scratch_bytes < 0L ||
     scratch_bytes > 9223372036854775807L - capacity.execution_bytes {
@@ -491,7 +486,7 @@ fn reserve_resident_physical_source_input(
       transfer_bytes,
       capacity.retained_bytes,
       capacity.execution_bytes + scratch_bytes,
-      quantities~,
+      quantities=@resources.quantity_neutral_amounts(ledger),
     ) {
     Ok(value) => value
     Err(issue) => return Err((Capacity(issue), () => true))
