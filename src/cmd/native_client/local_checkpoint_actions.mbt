@@ -202,9 +202,6 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
       stop("LocalCheckpointContinuationUnavailable")
     }
   }
-  if signer is Some(_) {
-    stop("LocalConfiguredCheckpointSignerUnavailable")
-  }
   self.run_saved_checkpoint_effect(
     capture,
     configuration,
@@ -215,6 +212,7 @@ fn LocalCommandPreparationOriginal::answer_checkpoint_by_id_in_original_read(
       Reject
     },
     pending_resume,
+    signer~,
   )
 }
 
@@ -451,6 +449,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
   selected : @local_host.NativeLocalCheckpointSelection,
   action : @local_host.NativeLocalConfiguredEffectAction,
   pending_resume : Ref[LocalCommandCheckpointContinuation?],
+  signer~ : String? = None,
 ) -> String raise ClientStop {
   guard self.host is Some(host) &&
     self.runtime is Some(runtime) &&
@@ -541,6 +540,7 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     selected,
     action,
     @env.now().to_double(),
+    signer~,
   )
   match answer {
     Ok(SavedEffectAnswered(wire)) => wire
@@ -555,6 +555,8 @@ fn LocalCommandPreparationOriginal::run_saved_checkpoint_effect(
     }
     Ok(SavedEffectReviewerRejected) =>
       stop("LocalCheckpointResolutionUnavailable")
+    Err(SavedEffectAnswerSigning(SavedResolutionUnavailable)) if signer
+      is Some(_) => stop("LocalConfiguredCheckpointSignerUnavailable")
     Err(SavedEffectAnswerSigning(cause)) => {
       self.retain_primary(CommandSavedResolution(cause))
       stop(

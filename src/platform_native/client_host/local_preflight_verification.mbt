@@ -143,7 +143,13 @@ fn NativeLocalJournalCapture::preflight_verification(
     principal_id: installed.reviewer.principal,
     checkpoint_cid: artifact.checkpoint_cid,
   }
-  guard installed.matches_registration({
+  guard (
+      artifact.checkpoint.kind != @checkpoint.ReadAccess ||
+      !host.uses_operator_signers() ||
+      installed.operator_effect_selection(@checkpoint.ReadAccess, None)
+      is Some(_)
+    ) &&
+    installed.matches_registration({
       principal: selected.principal_id,
       connection,
       reviewer_id: Some(reviewer.reviewer_id),

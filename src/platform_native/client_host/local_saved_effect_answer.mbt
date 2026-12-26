@@ -591,6 +591,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
   selected : NativeLocalCheckpointSelection,
   answer : NativeLocalSavedEffectAction[Reply],
   now : Double,
+  signer~ : String? = None,
   configured_reviewer~ : (String, () -> Bytes?)? = None,
   configured_effect_owner~ : (String, () -> Bytes?)? = None,
   effect_current_account~ : ((String) -> Bytes?)? = None,
@@ -614,6 +615,7 @@ fn[Reply] NativeLocalSavedEffectAnswer::perform_action(
         return Err(SavedEffectAnswerAdoption(Journal(AuthorizationDenied)))
       }
     }
+    self.review.unwrap().operator_signer = signer
     self.review.unwrap().target_account = effect_current_account
     let signed = Ref(None)
     let read_resume = Ref(false)
@@ -789,6 +791,7 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
   selected : NativeLocalCheckpointSelection,
   action : NativeLocalConfiguredEffectAction,
   now : Double,
+  signer~ : String? = None,
 ) -> Result[
   NativeLocalSavedEffectAnswerResult,
   NativeLocalSavedEffectAnswerIssue,
@@ -799,7 +802,16 @@ pub fn NativeLocalSavedEffectAnswer::configured_action(
     _ => ConfiguredAnswer(action, reply => reply)
   }
   self.perform_action(
-    limits, journal, operation, store, runtime, original, selected, answer, now,
+    limits,
+    journal,
+    operation,
+    store,
+    runtime,
+    original,
+    selected,
+    answer,
+    now,
+    signer~,
   )
 }
 

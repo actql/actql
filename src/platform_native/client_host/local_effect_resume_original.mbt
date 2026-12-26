@@ -349,7 +349,8 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
     is Ok(proof) else {
     return Err(SavedResolutionUnavailable)
   }
-  let (binding, installed) = if proof.key_id != initial.public_key.cid() {
+  let (binding, installed) = if host.uses_operator_signers() ||
+    proof.key_id != initial.public_key.cid() {
     let scope = @host.client_request_authority_scope_cid(selected.request)
     let original = match
       host.install_effect_reviewer(
@@ -361,7 +362,11 @@ fn NativeLocalSavedEffectReview::restore_effect_resume_in_original_read(
       Err(issue) => return Err(SavedResolutionReviewer(issue))
     }
     let principal = original.reviewer.principal
-    guard proof.key_id == original.reviewer.key_id &&
+    guard (
+        !host.uses_operator_signers() ||
+        original.operator_effect_selection(selected.kind, None) is Some(_)
+      ) &&
+      proof.key_id == original.reviewer.key_id &&
       proof.actor == original.reviewer.reviewer_id else {
       return Err(SavedResolutionUnavailable)
     }

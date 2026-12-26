@@ -139,7 +139,16 @@ fn NativeLocalHostConnection::read_initial_checkpoint_signing_step_locked(
   }
   guard original.grant is SigningGrant(grant) &&
     original.operation_id == operation_id &&
-    original.initial_issue is Some(_) &&
+    (
+      original.initial_issue is Some(_) ||
+      (
+        purpose == @credential.ReviewerProof &&
+        self.uses_operator_signers() &&
+        registered_signing_scope_supported(
+          @credential.local_signing_credential_grant_scope(grant),
+        )
+      )
+    ) &&
     @host.client_request_identity_relation(original.request, request)
     is @host.SameRequest &&
     local_signing_grant_matches_request(grant, request) else {

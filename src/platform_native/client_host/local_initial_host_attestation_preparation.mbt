@@ -123,7 +123,14 @@ fn NativeLocalInitialHostSigningAccount::matches_attestation_reviewer(
       key.original.control_body == self.original.reviewer.control_body
     (None, ExternalEffectReviewerKey(installed)) =>
       physical_equal(installed, binding.installed) &&
-      installed.https_account is Some(_) &&
+      (
+        installed.https_account is Some(_) ||
+        installed.operator_effect_selection(
+          materials.original.artifact.checkpoint.kind,
+          None,
+        )
+        is Some(_)
+      ) &&
       binding.crypto.ed25519_public_key_raw32(installed.reviewer.public_key_pem)
       is Ok(reviewer_key) &&
       self.original.public_key.raw32() is Ok(host_key) &&

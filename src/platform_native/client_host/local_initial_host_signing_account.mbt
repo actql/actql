@@ -137,6 +137,7 @@ fn NativeLocalHostConnection::restore_initial_host_account_for_configured_answer
   self : Self,
   capture : NativeLocalJournalCapture,
   configuration_file : String,
+  registered : NativeLocalInstalledEffectReviewer,
 ) -> Result[
   NativeLocalInitialHostSigningAccount,
   NativeLocalSigningAccountIssue,
@@ -147,7 +148,16 @@ fn NativeLocalHostConnection::restore_initial_host_account_for_configured_answer
     is Ok(original) &&
     original.signing_subject is Some((principal, connection, resource)) &&
     reviewer.selected_configuration(configuration_file) is Ok(bytes) &&
-    initial_reviewer_host_configuration(bytes) else {
+    physical_equal(self, registered.host) &&
+    registered.initial_original is None &&
+    (
+      initial_reviewer_host_configuration(bytes) ||
+      (
+        registered.operator_effect_selection(registered.checkpoint_kind, None)
+        is Some(_) &&
+        registered.current()
+      )
+    ) else {
     return Err(SigningUnavailable)
   }
   self.select_initial_host_signing_account(

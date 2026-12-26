@@ -260,3 +260,138 @@ test "Run policy only answers the original delegated preparation in its active s
     is Deny(_),
   )
 }
+
+///|
+test "CLI names and SDK proofs require the same adopted reviewer, kind and public file" {
+  let (path, root_opening, custody) = product_staging_test_roots(
+    name="operator-signer",
+  )
+  let root = local_adoption_open_private_root(path, custody, root_opening~).unwrap()
+  let config = admit_native_local_public_host_configuration(
+      b"{\"version\":\"actql-host/0.1\",\"signers\":{\"release\":{\"principal\":\"owner\",\"key_id\":\"review\",\"private_key\":\"./private.pem\",\"public_key\":\"./public.pem\",\"checkpoint_kinds\":[\"effect_set\",\"read_access\"]}}}",
+    )
+    |> material_choice_ok("registered effect reviewer")
+  let generation = local_adoption_write(
+      root, "public.pem", b"review public key",
+    )
+    |> material_choice_ok("reviewer key")
+  for name in [Some("release"), None] {
+    for kind in [@checkpoint.EffectSet, @checkpoint.ReadAccess] {
+      let selected = (principal, key, pem) => {
+        operator_answer_selection(config, root, name, principal, key, pem, kind)
+      }
+      assert_true(selected("owner", "review", "review public key") is Some(_))
+      assert_true(selected("other", "review", "review public key") is None)
+      assert_true(selected("owner", "other", "review public key") is None)
+      assert_true(selected("owner", "review", "foreign public key") is None)
+    }
+    assert_true(
+      operator_answer_selection(
+        config,
+        root,
+        name,
+        "owner",
+        "review",
+        "review public key",
+        RunScope,
+      )
+      is None,
+    )
+  }
+  assert_true(
+    operator_answer_selection(
+      config,
+      root,
+      Some("unknown"),
+      "owner",
+      "review",
+      "review public key",
+      EffectSet,
+    )
+    is None,
+  )
+  root.reclaim_generation("public.pem", generation).unwrap()
+  assert_true(
+    operator_answer_selection(
+      config,
+      root,
+      Some("release"),
+      "owner",
+      "review",
+      "review public key",
+      ReadAccess,
+    )
+    is None,
+  )
+  root.close().unwrap()
+}
+
+///|
+test "a registered reviewer grant cannot substitute the read, Effect or preparation subject" {
+  let cid = "sha256:" + "a".repeat(64)
+  let scope : @credential.LocalSigningCredentialScope = {
+    account_configuration_cid: cid,
+    account_id: "account",
+    attempt_id: "approval",
+    authority_scope_cid: cid,
+    checkpoint_cid: cid,
+    checkpoint_id: "checkpoint",
+    checkpoint_kind: @checkpoint.ReadAccess,
+    host_adoption_cid: cid,
+    key_configuration_cid: cid,
+    key_generation_cid: cid,
+    key_id: "reviewer",
+    key_public_key_cid: cid,
+    preimage: cid,
+    principal: "owner",
+    request_cid: cid,
+    request_scope_cid: cid,
+    run_definition_cid: Some(cid),
+    submission_scope_cid: cid,
+    purpose: @credential.ReviewerProof,
+    subject: @credential.ReadAccessSigningSubject(
+      prepared_invocation_cid=cid,
+      read_scope_cid=cid,
+      unit_definition_cid=cid,
+    ),
+  }
+  assert_true(registered_signing_scope_supported(scope))
+  assert_false(
+    registered_signing_scope_supported({
+      ..scope,
+      purpose: @credential.HostAttestation,
+    }),
+  )
+  assert_false(
+    registered_signing_scope_supported({
+      ..scope,
+      checkpoint_kind: @checkpoint.EffectSet,
+    }),
+  )
+  let effect : @credential.LocalSigningCredentialScope = {
+    ..scope,
+    checkpoint_kind: @checkpoint.EffectSet,
+    subject: @credential.RunInvocationSigningSubject(
+      run_invocation_cid=cid,
+      unit_definition_cid=cid,
+    ),
+  }
+  assert_true(registered_signing_scope_supported(effect))
+  assert_false(
+    registered_signing_scope_supported({
+      ..effect,
+      checkpoint_kind: @checkpoint.ReadAccess,
+    }),
+  )
+  assert_false(
+    registered_signing_scope_supported({
+      ..scope,
+      checkpoint_kind: @checkpoint.RunScope,
+      run_definition_cid: None,
+      subject: @credential.RunScopeSigningSubject(
+        prepare_attempt_id="prepare",
+        prepared_invocation_cid=cid,
+      ),
+    }),
+  )
+}

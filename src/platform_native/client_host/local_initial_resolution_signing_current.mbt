@@ -192,7 +192,13 @@ fn NativeLocalInitialSigningCurrent::attestation_reviewer_key_current(
       initial.fields.authority_scope_cid == registration.authority_context_cid &&
       initial.fields.account_configuration_cid == registration.policy_cid
     ExternalEffectReviewerKey(installed) =>
-      physical_equal(reviewer.installed, installed) && installed.current()
+      physical_equal(reviewer.installed, installed) &&
+      installed.current() &&
+      (
+        !installed.host.uses_operator_signers() ||
+        installed.operator_effect_selection(self.scope.checkpoint_kind, None)
+        is Some(_)
+      )
     ConfiguredReviewerKey(_) => false
   }
   current &&
@@ -276,8 +282,7 @@ fn NativeLocalReviewerSigningGrantAcknowledgement::registered_signing_current(
   let reviewer = operation.materials.reviewer
   guard capture.original_host() is Some(host) &&
     physical_equal(host, reviewer.host) &&
-    scope.checkpoint_kind == @checkpoint.ModelInvocation &&
-    scope.subject is @credential.ModelApprovalSigningSubject(..) &&
+    registered_signing_scope_supported(scope) &&
     operation.original.grant is SigningGrant(grant) &&
     operation.original.initial_issue is None &&
     scope == @credential.local_signing_credential_grant_scope(grant) else {
@@ -356,10 +361,33 @@ fn NativeLocalRegisteredSigningCurrent::require_locked(
     materials.proof.decision() == @checkpoint.Approved {
     return Err(Checkpoint(NeedsOriginalContinuation))
   }
-  guard self.subject is ModelSigningSubject(model) &&
-    @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
+  if reviewer.approval_scope is SavedApproval(saved) &&
+    (
+      saved.operator_signer is None ||
+      reviewer.installed.operator_effect_selection(
+        self.scope.checkpoint_kind,
+        saved.operator_signer,
+      )
+      is None
+    ) {
+    return Err(AuthorizationDenied)
+  }
+  let deadline = match self.subject {
+    ModelSigningSubject(model) => model.binding.approval_deadline()
+    SavedSigningSubject(_) if self.scope.checkpoint_kind ==
+      @checkpoint.EffectSet => actual.artifact.checkpoint.expires_at
+    TargetSigningSubject(owner, target) if self.scope.checkpoint_kind ==
+      @checkpoint.ReadAccess &&
+      owner.target_original_current(target) &&
+      actual.artifact == target.record.artifact &&
+      reviewer.installed.reviewer.key_id == target.reviewer.key_id &&
+      reviewer.installed.reviewer.reviewer_id == target.reviewer.reviewer_id =>
+      actual.artifact.checkpoint.expires_at
+    _ => return Err(AuthorizationDenied)
+  }
+  guard @values.epoch_milliseconds_timestamp(@env.now().reinterpret_as_int64())
     is Some(at) &&
-    at < model.binding.approval_deadline() else {
+    at < deadline else {
     return Err(Checkpoint(Expired))
   }
   if self.prepared_host is Some(admitted) {

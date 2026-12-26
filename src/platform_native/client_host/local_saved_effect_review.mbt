@@ -14,6 +14,7 @@ struct NativeLocalSavedEffectReview {
   mut approval_attempted : Bool
   mut approval_original : NativeLocalSavedEffectApprovalOriginal?
   mut target_inputs : (NativeLocalSavedEffectOriginal, NativeLocalFileRun)?
+  mut operator_signer : String?
   mut target_account : ((String) -> Bytes?)?
   mut target_reads : NativeLocalEffectReadPermits?
   mut target_original : NativeLocalSavedTargetRead?
@@ -88,6 +89,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
     approval_attempted: false,
     approval_original: None,
     target_inputs: None,
+    operator_signer: None,
     target_account: None,
     target_reads: None,
     target_original: None,

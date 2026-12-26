@@ -1376,6 +1376,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     approval_original: None,
     target_original: None,
     target_inputs: None,
+    operator_signer: None,
     target_account: None,
     target_reads: None,
     retained_persisted: None,

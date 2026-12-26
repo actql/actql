@@ -60,7 +60,7 @@ fn NativeLocalHostConnection::matches_registered_model_signer(
   }
   // Compare the Host's references to the authenticated installation record.
   // The established signing flow still restores and consumes its own key.
-  guard read_registered_model_reviewer_key_in_snapshot(
+  guard read_registered_reviewer_key_in_snapshot(
       self,
       installation,
       installed,
@@ -75,4 +75,220 @@ fn NativeLocalHostConnection::matches_registered_model_signer(
   local_adoption_read(root, public_file, pem.length().to_int64())
   is Ok((body, _)) &&
   body == pem
+}
+
+///|
+fn NativeLocalHostConnection::uses_operator_signers(self : Self) -> Bool {
+  match self.session.settings.execution_site_host {
+    Ok(Some(config)) => config.has_explicit_signers()
+    Ok(None) => false
+    Err(_) => true
+  }
+}
+
+///|
+// A signed SDK answer brings only a proof. Its registration and public
+// verification material must still belong to this adopted Host and kind.
+fn NativeLocalInstalledEffectReviewer::operator_effect_selection(
+  self : Self,
+  kind : @checkpoint.CheckpointKind,
+  name : String?,
+) -> @host.ClientHostSignerSelection? {
+  let settings = self.host.session.settings
+  guard kind is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+    self.initial_original is None &&
+    settings.execution_site_host is Ok(Some(config)) else {
+    return None
+  }
+  let root = match settings.operator_host {
+    Some(original) => original.root
+    None => self.host.session.source_root
+  }
+  operator_answer_selection(
+    config,
+    root,
+    name,
+    self.reviewer.principal,
+    self.reviewer.key_id,
+    self.reviewer.public_key_pem,
+    kind,
+  )
+}
+
+///|
+fn operator_answer_selection(
+  config : @host.ClientHostSignerConfiguration,
+  root : @filesystem.Root,
+  name : String?,
+  principal : String,
+  key : String,
+  public_key : String,
+  kind : @checkpoint.CheckpointKind,
+) -> @host.ClientHostSignerSelection? {
+  guard kind is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+    operator_signer_selection(config, name, principal, key, kind)
+    is Some(selected) &&
+    registered_project_installation_file(selected.public_key_file())
+    is Some(public_file) else {
+    return None
+  }
+  let pem = @utf8.encode(public_key)
+  guard local_adoption_read(root, public_file, pem.length().to_int64())
+    is Ok((body, _)) &&
+    body == pem else {
+    return None
+  }
+  Some(selected)
+}
+
+///|
+fn NativeLocalJournalCapture::operator_effect_reviewer(
+  self : Self,
+  kind : @checkpoint.CheckpointKind,
+  principal : String,
+  connection : String,
+) -> NativeLocalInstalledEffectReviewer? {
+  guard self.original_host() is Some(host) &&
+    self.retained_operator_settings() is Some((settings, _, _)) &&
+    settings.reviewer_file is Some(file) &&
+    self.selected_configuration_in_original_read(file) is Ok(bytes) &&
+    host.selected_checkpoint_reviewer(kind, file, bytes) is Ok(installed) &&
+    installed.reviewer.principal == principal &&
+    installed.reviewer.connection == connection &&
+    installed.current() else {
+    return None
+  }
+  Some(installed)
+}
+
+///|
+// Only an already adopted ReviewerProof installation can sign. Do not
+// bootstrap a key from the operator's PEM locator or fall back to Store keys.
+fn NativeLocalSavedEffectReview::operator_answer_key(
+  self : Self,
+  name : String,
+  kind : @checkpoint.CheckpointKind,
+) -> (NativeLocalEffectReviewerBinding, NativeLocalSigningKeyOriginal, String)? {
+  guard self.capture.operator_effect_reviewer(
+      kind,
+      self.principal,
+      self.connection,
+    )
+    is Some(installed) &&
+    installed.operator_effect_selection(kind, Some(name)) is Some(selected) &&
+    self.capture.retained_operator_settings() is Some((settings, _, _)) &&
+    settings.effect_http_installation is Some(effects) &&
+    self.bind_configured_effect_answer_reviewer(installed, () => {
+      @env.now().to_double()
+    })
+    is Ok(binding) &&
+    registered_project_installation_file(selected.private_key_file())
+    is Some(private_file) &&
+    private_file !=
+    registered_project_installation_file(selected.public_key_file()).unwrap_or(
+      "",
+    ) else {
+    return None
+  }
+  let host = installed.host
+  let mut issuer = None
+  for effect in effects {
+    guard effect.issuer is Some(file) &&
+      (issuer is None || issuer == Some(file)) else {
+      return None
+    }
+    issuer = Some(file)
+  }
+  guard issuer is Some(issuer_file) else { return None }
+  // The Model installation list is not an Effect registry. Restrict the
+  // lookup to the selected installation files and the existing authenticated
+  // key rows. Do not discover a file or install a key on demand.
+  let mut candidate : NativeLocalSigningInstallationSelection? = None
+  for file in host.session.settings.files {
+    if !settings.installation_files.contains(file.name) {
+      continue
+    }
+    let wire = @utf8.decode(file.body) catch { _ => continue }
+    guard @credential_resource.admit_native_local_signing_key_selection(wire)
+      is Ok(registration) else {
+      continue
+    }
+    let (enabled, purpose, principal, connection, _, id, _, pem) = @credential_resource.native_local_signing_key_selection_projection(
+      registration,
+    )
+    if !enabled ||
+      purpose != @credential.ReviewerProof ||
+      principal != installed.reviewer.principal ||
+      connection != installed.reviewer.connection ||
+      id != installed.reviewer.key_id ||
+      !@credential_resource.native_local_signing_key_selection_allows_kind(
+        registration, kind,
+      ) {
+      continue
+    }
+    guard candidate is None && pem == installed.reviewer.public_key_pem else {
+      return None
+    }
+    candidate = Some({
+      checkpoint_kind: kind,
+      reviewer_configuration_file: Some(installed.file),
+      key_configuration_file: file.name,
+    })
+  }
+  guard candidate is Some(installation) &&
+    read_registered_reviewer_key_in_snapshot(
+      host,
+      installation,
+      installed,
+      None,
+    )
+    is Ok((_, _, projection)) &&
+    @filesystem.private_file_projection_name_matches(projection, private_file) else {
+    return None
+  }
+  let root = match host.session.settings.operator_host {
+    Some(original) => original.root
+    None => host.session.source_root
+  }
+  guard root.restore_private_file_projection(projection) is Ok(_) &&
+    host.acquire_signing_key_account(
+      self.capture.crypto,
+      installation.key_configuration_file,
+      kind,
+      reviewer=Some(binding.installed),
+      capture=Some(self.capture),
+    )
+    is Ok(account) &&
+    account.scope ==
+    @host.client_request_authority_scope_cid(self.selected.request) &&
+    account.restore_signing_key_original() is Ok(key) else {
+    return None
+  }
+  Some((binding, key, issuer_file))
+}
+
+///|
+fn NativeLocalReviewerProofMaterials::prepare_effect_answer_signer(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  issuer : String?,
+  operation : String,
+  approval : Bool,
+) -> Result[
+  NativeLocalInitialResolutionSigning,
+  NativeLocalInitialResolutionSigningIssue,
+] {
+  match issuer {
+    Some(file) =>
+      self
+      .prepare_registered_answer_signer(capture, file, operation)
+      .map_err(issue => {
+        match issue {
+          RegisteredModelAnswerSigning(original) => original
+          _ => OriginalSigningUnavailable
+        }
+      })
+    None if approval => self.prepare_initial_approval_signing(operation)
+    None => self.prepare_initial_resolution_signing(operation)
+  }
 }

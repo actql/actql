@@ -513,8 +513,7 @@ fn claim_registered_original_signing_locked(
   guard original.initial_issue is None &&
     original.grant is SigningGrant(grant) &&
     @credential.local_signing_credential_grant_scope(grant) == scope &&
-    scope.checkpoint_kind == @checkpoint.ModelInvocation &&
-    scope.subject is @credential.ModelApprovalSigningSubject(..) else {
+    registered_signing_scope_supported(scope) else {
     return Err(InitialStorageJournal(ChangedIntent))
   }
   let now = @env.now().reinterpret_as_int64()
@@ -544,4 +543,20 @@ fn claim_registered_original_signing_locked(
     Err(issue) => return Err(issue)
   }
   current().map(_ => entered).map_err(issue => InitialStorageJournal(issue))
+}
+
+///|
+// The independent registered Host signer is Model-only. A registered
+// Reviewer must carry exactly the matching original Checkpoint subject.
+fn registered_signing_scope_supported(
+  scope : @credential.LocalSigningCredentialScope,
+) -> Bool {
+  match (scope.checkpoint_kind, scope.subject) {
+    (@checkpoint.ModelInvocation, @credential.ModelApprovalSigningSubject(..)) =>
+      true
+    (@checkpoint.EffectSet, @credential.RunInvocationSigningSubject(..))
+    | (@checkpoint.ReadAccess, @credential.ReadAccessSigningSubject(..)) =>
+      scope.purpose == @credential.ReviewerProof
+    _ => false
+  }
 }

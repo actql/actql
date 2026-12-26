@@ -169,7 +169,7 @@ fn NativeLocalSavedEffectReview::sign_initial_effect_answer(
 }
 
 ///|
-/// One initial key, proof preimage and durable operation per original
+/// One selected key, proof preimage and durable operation per original
 /// checkpoint. The preparation branch has no Run or Run state to borrow.
 fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
   self : Self,
@@ -228,30 +228,55 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
         None => return Err(SavedResolutionUnavailable)
       }
   }
-  let initial = match
-    host.restore_initial_signing_original(capture=Some(self)) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionOriginal(issue))
+  let (binding, key, issuer) = if original_scope is SavedApproval(saved) &&
+    saved.operator_signer is Some(name) {
+    guard artifact.checkpoint.kind
+      is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+      physical_equal(saved.capture, self) &&
+      saved.operator_answer_key(name, artifact.checkpoint.kind)
+      is Some((binding, original, file)) else {
+      return Err(SavedResolutionUnavailable)
+    }
+    (
+      binding,
+      NativeLocalReviewerProofKey::ConfiguredReviewerKey(original),
+      Some(file),
+    )
+  } else {
+    if original_scope is SavedApproval(_) && host.uses_operator_signers() {
+      return Err(SavedResolutionUnavailable)
+    }
+    let initial = match
+      host.restore_initial_signing_original(capture=Some(self)) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionOriginal(issue))
+    }
+    let (binding, installed) = match
+      self.bind_initial_checkpoint_reviewer(
+        host,
+        initial,
+        host_configuration_file,
+        principal,
+        connection,
+        reference,
+        request,
+        original_scope,
+        () => @env.now().to_double(),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
+    let key = match
+      host.acquire_initial_reviewer_signing_key(initial, installed) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedResolutionKey(issue))
+    }
+    (binding, NativeLocalReviewerProofKey::InitialReviewerKey(key), None)
   }
-  let (binding, installed) = match
-    self.bind_initial_checkpoint_reviewer(
-      host,
-      initial,
-      host_configuration_file,
-      principal,
-      connection,
-      reference,
-      request,
-      original_scope,
-      () => @env.now().to_double(),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionReviewer(issue))
-  }
-  let key = match
-    host.acquire_initial_reviewer_signing_key(initial, installed) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionKey(issue))
+  let actor = if issuer is Some(_) {
+    binding.installed.reviewer.reviewer_id
+  } else {
+    principal
   }
   let emit_approval = fn(
     writer : @encode.Writer,
@@ -261,14 +286,12 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
         writer,
         artifact,
         prepared_invocation_cid,
-        principal,
+        actor,
         decided_at,
         artifact.checkpoint.expires_at,
       )
     } else {
-      emit_saved_effect_approval(
-        writer, artifact, principal, authority, decided_at,
-      )
+      emit_saved_effect_approval(writer, artifact, actor, authority, decided_at)
     }
   }
   let approval = if action == "approve" {
@@ -301,7 +324,13 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
       _ => return Err(SavedResolutionEncoding)
     }
     let materials = match
-      key.prepare_approval_proof_materials(binding, unsigned, limits) {
+      prepare_local_reviewer_original_proof_materials(
+        key,
+        binding,
+        unsigned,
+        limits,
+        ApprovalOriginalKind,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(SavedResolutionProof(issue))
     }
@@ -312,8 +341,11 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
       return Err(SavedResolutionUnavailable)
     }
     let signing = match
-      materials.prepare_initial_approval_signing(
+      materials.prepare_effect_answer_signer(
+        self,
+        issuer,
         "approval/" + artifact.checkpoint_cid,
+        true,
       ) {
       Ok(value) => value
       Err(issue) => return Err(SavedResolutionSigning(issue))
@@ -343,7 +375,7 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     emit_saved_effect_resolution(
       measure,
       artifact,
-      principal,
+      actor,
       decision,
       decided_at,
       approval_evidence_cid=approval.map(value => value.1),
@@ -368,7 +400,7 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     emit_saved_effect_resolution(
       writer,
       artifact,
-      principal,
+      actor,
       decision,
       decided_at,
       approval_evidence_cid=approval.map(value => value.1),
@@ -379,7 +411,7 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     _ => return Err(SavedResolutionEncoding)
   }
   let materials = match
-    key.prepare_reviewer_proof_materials(binding, unsigned, limits) {
+    prepare_local_reviewer_proof_materials(key, binding, unsigned, limits) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionProof(issue))
   }
@@ -390,7 +422,9 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
   // They are neither authority nor a second request/physical attempt budget.
   let reviewer_operation = "reviewer/" + artifact.checkpoint_cid
   let signing = match
-    materials.prepare_initial_resolution_signing(reviewer_operation) {
+    materials.prepare_effect_answer_signer(
+      self, issuer, reviewer_operation, false,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionSigning(issue))
   }
@@ -398,9 +432,29 @@ fn NativeLocalJournalCapture::sign_initial_checkpoint_answer(
     Ok(value) => value
     Err(issue) => return Err(SavedResolutionSigning(issue))
   }
-  let authenticated = match binding.authenticate_resolution(candidate, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(SavedResolutionReviewer(issue))
+  let (authenticated, materials) = if issuer is Some(_) {
+    guard @checkpoint.read_checkpoint_resolution_proof_input(candidate, limits)
+      is Ok(proof) else {
+      return Err(SavedResolutionEncoding)
+    }
+    match
+      binding.admit_signed_answer(
+        ExternalEffectReviewerKey(binding.installed),
+        proof,
+        candidate,
+        limits,
+      ) {
+      Ok((authenticated, verified)) if verified.original.matches_waiting(
+          artifact, revision,
+        ) => (authenticated, verified)
+      Ok(_) => return Err(SavedResolutionUnavailable)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    match binding.authenticate_resolution(candidate, limits) {
+      Ok(value) => (value, materials)
+      Err(issue) => return Err(SavedResolutionReviewer(issue))
+    }
   }
   Ok({
     authenticated,
@@ -627,6 +681,17 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
       Err(issue) => return Err(SavedResolutionReviewer(issue))
     }
     (binding, ExternalEffectReviewerKey(binding.installed))
+  } else if host.uses_operator_signers() {
+    guard self.capture.operator_effect_reviewer(
+        self.selected.kind,
+        self.principal,
+        self.connection,
+      )
+      is Some(installed) &&
+      self.bind_configured_effect_answer_reviewer(installed, now) is Ok(binding) else {
+      return Err(SavedResolutionReviewer(ReviewerUnavailable))
+    }
+    (binding, ExternalEffectReviewerKey(binding.installed))
   } else {
     let initial = match
       host.restore_initial_signing_original(capture=Some(self.capture)) {
@@ -644,6 +709,11 @@ fn NativeLocalSavedEffectReview::resolve_signed_original_in_original_read(
       Err(issue) => return Err(SavedResolutionKey(issue))
     }
     (binding, InitialReviewerKey(key))
+  }
+  if host.uses_operator_signers() &&
+    binding.installed.operator_effect_selection(self.selected.kind, None)
+    is None {
+    return Err(SavedResolutionReviewer(ReviewerUnavailable))
   }
   let (authenticated, materials) = match
     binding.admit_signed_answer(key, proof, resolution_wire, limits) {
@@ -680,7 +750,9 @@ fn prepare_saved_checkpoint_attestation(
     (if materials.key is ExternalEffectReviewerKey(_) &&
       binding.approval_scope.capture() is Some(capture) {
       host.restore_initial_host_account_for_configured_answer(
-        capture, "host.json",
+        capture,
+        "host.json",
+        binding.installed,
       )
     } else {
       host.restore_initial_host_signing_account(binding.installed)
@@ -988,6 +1060,16 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+    } else if host.uses_operator_signers() {
+      guard self.operator_effect_reviewer(
+          checkpoint.artifact.checkpoint.kind,
+          principal,
+          connection,
+        )
+        is Some(installed) else {
+        return Err(Journal(AuthorizationDenied))
+      }
+      installed
     } else {
       let initial = match
         host.restore_initial_signing_original(capture=Some(self)) {
@@ -1001,6 +1083,14 @@ fn NativeLocalJournalCapture::observe_recorded_effect_answer(
         Ok(value) => value
         Err(_) => return Err(Journal(AuthorizationDenied))
       }
+    }
+    if host.uses_operator_signers() &&
+      reviewer.operator_effect_selection(
+        checkpoint.artifact.checkpoint.kind,
+        None,
+      )
+      is None {
+      return Err(Journal(AuthorizationDenied))
     }
     let current = () => reviewer.current()
     let challenge : Result[

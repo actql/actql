@@ -1290,7 +1290,7 @@ fn read_registered_model_signing_result_in_snapshot(
 // SDK replay validates the adopted Reviewer key in the answer's existing
 // snapshot. The caller already produced the signature, so only public
 // identity and the physical generation are needed.
-fn read_registered_model_reviewer_key_in_snapshot(
+fn read_registered_reviewer_key_in_snapshot(
   host : NativeLocalHostConnection,
   installation : NativeLocalSigningInstallationSelection,
   reviewer : NativeLocalInstalledEffectReviewer,
@@ -1314,10 +1314,11 @@ fn read_registered_model_reviewer_key_in_snapshot(
     selection,
   )
   guard enabled &&
+    installation.reviewer_configuration_file == Some(reviewer.file) &&
     purpose == @credential.ReviewerProof &&
     @credential_resource.native_local_signing_key_selection_allows_kind(
       selection,
-      @checkpoint.ModelInvocation,
+      installation.checkpoint_kind,
     ) &&
     principal == reviewer.reviewer.principal &&
     connection == reviewer.reviewer.connection &&
@@ -1479,7 +1480,7 @@ fn NativeLocalJournalCapture::observe_recorded_model_answer(
         SignRegisteredModelAnswer(_, _) => None
         ResolveSignedModelAnswer(_, _) =>
           match
-            read_registered_model_reviewer_key_in_snapshot(
+            read_registered_reviewer_key_in_snapshot(
               host, installation, reviewer, reads,
             ) {
             Ok(value) => Some(value)

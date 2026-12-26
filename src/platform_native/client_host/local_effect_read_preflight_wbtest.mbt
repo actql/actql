@@ -273,6 +273,40 @@ test "a target preflight persists one original gate with the accepted Effect and
     subject,
     purpose: @credential.ReviewerProof,
   }
+  assert_true(registered_signing_scope_supported(scope))
+  assert_false(
+    registered_signing_scope_supported({
+      ..scope,
+      purpose: @credential.HostAttestation,
+    }),
+  )
+  assert_false(
+    registered_signing_scope_supported({
+      ..scope,
+      checkpoint_kind: @checkpoint.EffectSet,
+    }),
+  )
+  assert_false(
+    registered_signing_scope_supported({
+      ..scope,
+      checkpoint_kind: @checkpoint.RunScope,
+    }),
+  )
+  let effect : @credential.LocalSigningCredentialScope = {
+    ..scope,
+    checkpoint_kind: @checkpoint.EffectSet,
+    subject: @credential.RunInvocationSigningSubject(
+      run_invocation_cid=other,
+      unit_definition_cid~,
+    ),
+  }
+  assert_true(registered_signing_scope_supported(effect))
+  assert_false(
+    registered_signing_scope_supported({
+      ..effect,
+      checkpoint_kind: @checkpoint.ReadAccess,
+    }),
+  )
   assert_true(invocation_proof_matches_original(scope, proof))
   assert_eq(
     resolution.approval_proof_materials(
