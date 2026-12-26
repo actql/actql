@@ -1011,12 +1011,12 @@ test('adopted HTTPS keeps the Salesforce credential Journal when observer initia
   async t => {
     const setup = await installation(t);
     await setup.publish();
-    await setup.adopt();
+    const {directory} = await setup.adopt();
     const seen = setup.org.seen.length;
     const close = DatabaseSync.prototype.close;
     const cleanup = new Error('SourceJournalCloseFailure');
     let closes = 0, allowClose = false, failedDatabase: DatabaseSync | undefined;
-    const credentialJournal = join(setup.siteDocument.journalRoot, 'credential-journal.sqlite3');
+    const credentialJournal = await assertCombinedSourceJournalPaths(directory);
     DatabaseSync.prototype.close = function() {
       if (this.location('main') === credentialJournal) {
         failedDatabase ??= this;
@@ -1167,12 +1167,22 @@ for (const visibility of ['account', 'publication'] as const) {
     }
     const {client} = await setup.openAdopted(transport);
     const before = setup.org.seen.length;
-    await assert.rejects(client.startSource(undeclaredSourceProgram, {format: 'json',
-      submissionRef: client.newSubmission({nonce: 'protected-undeclared'})}), error => {
-      assert.equal((error as HostError).code, 'SubmissionUnknown');
-      assert.equal(getSubmissionOutcome(error), undefined);
+    const submissionRef = client.newSubmission({nonce: 'protected-undeclared'});
+    let refusal: NotAccepted | undefined;
+    await assert.rejects(client.startSource(undeclaredSourceProgram, {format: 'json', submissionRef}), error => {
+      assert.equal((error as HostError).code, 'SubmissionNotAccepted');
+      const outcome = getSubmissionOutcome(error);
+      assert.equal(outcome?.kind, 'not_accepted');
+      assert.deepEqual(outcome.submissionRef, submissionRef);
+      // Neither an invisible alias nor a hidden field can supply a diagnostic report.
+      assert.deepEqual(outcome.problem, {code: 'ClientProgramRejected', classification: 'operation_failed'});
+      assert.equal(Object.hasOwn(outcome, 'checkObservation'), false);
+      assert.equal(Object.hasOwn(outcome, 'admission'), false);
+      refusal = outcome;
       return true;
     });
+    assert.ok(refusal);
+    assert.deepEqual(await client.lookupSubmission(submissionRef), refusal);
     assert.equal(setup.org.seen.length, before);
   });
 }
