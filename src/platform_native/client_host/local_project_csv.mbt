@@ -2,11 +2,19 @@
 const PROJECT_CSV_PAGE_BYTES = 1048576
 
 ///|
+let project_csv_input_limits : @rows.RowInputLimits = @local.installed_materialized_row_input_policy({
+    max_bytes: PROJECT_CSV_PAGE_BYTES,
+    max_nodes: 100000,
+    max_depth: 16,
+    max_rows: (PROJECT_CSV_PAGE_BYTES - 1) / 3,
+  },
+)
+
+///|
 let project_csv_limits : @host.ClientProjectLocalCsvSourceLimits = {
   max_file_bytes: 2147483647L,
-  max_page_bytes: PROJECT_CSV_PAGE_BYTES,
-  max_files: PROJECT_CSV_PAGE_BYTES.to_int64(),
-  max_page_rows: PROJECT_CSV_PAGE_BYTES.to_int64(),
+  max_page_bytes: project_csv_input_limits.page.max_bytes,
+  max_rows: project_csv_input_limits.max_rows,
 }
 
 ///|
@@ -36,12 +44,6 @@ fn native_project_csv_sources(
       select(source).map(pair => {
         let (declaration, quote) = pair
         let rows = quote.max_rows.to_int()
-        let input_limits = @local.installed_materialized_row_input_policy({
-          max_bytes: project_csv_limits.max_page_bytes,
-          max_nodes: 100000,
-          max_depth: 16,
-          max_rows: Int32::min(rows, (PROJECT_CSV_PAGE_BYTES - 1) / 3),
-        })
         {
           connection: declaration.connector_id,
           account: Some(project.account),
@@ -50,8 +52,12 @@ fn native_project_csv_sources(
           provider: @execution.execution_capacity(0L, 0L),
           listing_report: None,
           input_limits: {
-            ..input_limits,
-            max_rows: Int32::min(rows, input_limits.max_rows),
+            ..project_csv_input_limits,
+            max_rows: rows,
+            page: {
+              ..project_csv_input_limits.page,
+              max_rows: Int32::min(rows, project_csv_input_limits.page.max_rows),
+            },
           },
           // Plan one initial window. The authorized generation supplies the
           // actual transfer and construction reservation before body I/O.
@@ -133,12 +139,13 @@ fn read_project_csv(
           )
         }
         let transfer_limit = @resources.ledger_limits(input.ledger).transfer_bytes
-        let source_limits = {
-          ..project_csv_limits,
+        let source_limits : @host.ClientProjectLocalCsvSourceLimits = {
           max_file_bytes: Int64::min(
             project_csv_limits.max_file_bytes,
             transfer_limit,
           ),
+          max_page_bytes: limits.page.max_bytes,
+          max_rows: limits.max_rows,
         }
         let csv = match
           project.check.prepare_csv_source(
@@ -210,7 +217,7 @@ fn read_project_csv(
         guard @rows.begin_row_run_with_page_limits(
             run,
             limits.page,
-            Int32::min(transport.max_rows.to_int(), limits.max_rows),
+            transport.max_rows.to_int(),
           )
           is Ok(_) &&
           @rows.borrow_row_input_run_responses(run, acquisition) is Ok(borrow) &&

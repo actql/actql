@@ -149,12 +149,11 @@ pub fn ClientProjectPreparedLocalFileCatalog::issue(
 }
 
 ///|
-/// The installed source's own transfer ceilings, separate from the Result.
+/// The installed CSV Source's file, page and admitted total-row ceilings.
 pub(all) struct ClientProjectLocalCsvSourceLimits {
   max_file_bytes : Int64
   max_page_bytes : Int32
-  max_files : Int64
-  max_page_rows : Int64
+  max_rows : Int32
 }
 
 ///|
@@ -199,13 +198,11 @@ fn ClientProjectLocalCsvSourceLimits::quote(
   }
   // Bound total rows by the file's separators and independent row limit.
   // The page size bounds only one encoded page.
-  let rows = Int64::max(1L, (file_bytes + 1L) / columns)
-  table.page_transport(
-    file_bytes,
-    page_bytes,
-    self.max_files,
-    Int64::min(self.max_page_rows, rows),
+  let rows = Int64::min(
+    self.max_rows.to_int64(),
+    Int64::max(1L, (file_bytes + 1L) / columns),
   )
+  table.page_transport(file_bytes, page_bytes, rows)
 }
 
 ///|

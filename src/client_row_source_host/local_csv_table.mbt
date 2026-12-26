@@ -26,17 +26,12 @@ pub fn LocalCsvTable::page_transport(
   self : LocalCsvTable,
   max_file_bytes : Int64,
   max_page_bytes : Int64,
-  max_files : Int64,
-  max_page_rows : Int64,
+  max_rows : Int64,
 ) -> LocalCsvPageTransport? {
-  if max_file_bytes < 0L ||
-    max_page_bytes <= 0L ||
-    max_files <= 0L ||
-    max_page_rows <= 0L {
+  if max_file_bytes < 0L || max_page_bytes <= 0L || max_rows <= 0L {
     return None
   }
   let transfer_bytes = max_file_bytes
-  let max_rows = Int64::min(max_files, max_page_rows)
   guard @execution.checked_preparation_add_product(65536L, transfer_bytes, 32L)
     is Some(input_and_fields) &&
     @execution.checked_preparation_add_product(
@@ -104,9 +99,7 @@ pub fn LocalCsvTable::observed_extent_transport(
     return None
   }
   let page = Int64::min(declared_page_bytes.to_int64(), wire_upper)
-  self
-  .page_transport(raw, page, rows, rows)
-  .map(quote => (quote, page.to_int()))
+  self.page_transport(raw, page, rows).map(quote => (quote, page.to_int()))
 }
 
 ///|

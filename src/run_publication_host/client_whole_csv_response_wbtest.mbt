@@ -187,9 +187,16 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   let source_limits : ClientProjectLocalCsvSourceLimits = {
     max_file_bytes: raw.length().to_int64(),
     max_page_bytes: 256,
-    max_files: 3L,
-    max_page_rows: 3L,
+    max_rows: 3,
   }
+  let extent_limits : ClientProjectLocalCsvSourceLimits = {
+    max_file_bytes: 3000000L,
+    max_page_bytes: 1048576,
+    max_rows: 1200000,
+  }
+  let extent = catalog.csv_transport("small", extent_limits).unwrap()
+  assert_eq(extent.transfer_bytes, extent_limits.max_file_bytes)
+  assert_eq(extent.max_rows, extent_limits.max_rows.to_int64())
   let equal_account = @authorization.admit_account_configuration_json(
     account_wire,
   ).unwrap()
@@ -290,6 +297,9 @@ test "original Local CSV bytes become one typed Whole page under the quoted RowR
   )
   let csv = source.bind_input(selected).unwrap()
   assert_true(csv.matches_check(check))
+  let shorter = csv.observed_extent_transport(3L).unwrap().transport()
+  assert_eq(shorter.transfer_bytes, 3L)
+  assert_eq(shorter.max_rows, 2L)
   let copy_check = prepare_funded_client_project_local_file_check(
     base,
     [catalog],
