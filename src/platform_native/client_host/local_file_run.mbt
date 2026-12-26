@@ -235,11 +235,14 @@ pub fn NativeLocalFileRun::prepare_adopted_source_context(
   NativeLocalFilePreparationIssue,
 ] {
   let (principal, connection) = policy.subjects()
-  if context.source is None &&
-    journal.original_resources is Some(resources) &&
-    resources.mock_project is Some(mock) {
-    guard !mock.saved_only &&
-      journal.configuration_in_original_read() is Ok(account) &&
+  let selected_mock = journal.original_resources.bind(resources => {
+    resources.mock_project
+  })
+  if selected_mock is Some(original) && original.saved_only {
+    return Err(OriginalUnavailable)
+  }
+  if context.source is None && selected_mock is Some(mock) {
+    guard journal.configuration_in_original_read() is Ok(account) &&
       account.bootstrap_profile() ==
       Some(@authorization.local_mock_profile_identity()) else {
       return Err(OriginalUnavailable)
