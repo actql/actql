@@ -31,6 +31,8 @@ pub fn[Q] acquisition_choice_reason(AcquisitionChoice[Q]) -> @physical_cost.Cost
 
 pub fn admit_query_evidence_contracts(@canonical_json.CanonicalValue, @canonical_json.CanonicalValue, QueryEvidenceLimits) -> Result[QueryEvidenceContracts, QueryEvidenceContractIssue]
 
+pub fn[T] apply_source_pushdown(T, @check_environment.SourcePushdown?, PushdownRequirement, (PushdownRequirement) -> Result[(T, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason], earlier_residual? : Bool) -> (T, @check_environment.PushdownDecision)
+
 pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, SourcePushdownCapability?, SourcePushdownLimits) -> Result[CheckedSourcePushdown, QueryPlanningIssue]
 
 pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequirement]) -> Array[@check_environment.PushdownDecision]

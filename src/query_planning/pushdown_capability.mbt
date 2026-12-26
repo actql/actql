@@ -46,6 +46,43 @@ pub fn assess_source_pushdown(
 }
 
 ///|
+/// Apply the selected provider's translation only after the Host approves the
+/// declared operation and its effect on the remaining checked operations.
+pub fn[T] apply_source_pushdown(
+  original : T,
+  declaration : @environment.SourcePushdown?,
+  requirement : PushdownRequirement,
+  render : (PushdownRequirement) -> Result[
+    (T, @environment.PushdownDecision),
+    @environment.PushdownResidualReason,
+  ],
+  earlier_residual~ : Bool = false,
+) -> (T, @environment.PushdownDecision) {
+  let mut translated = original
+  let capability : SourcePushdownCapability = {
+    declaration,
+    assess: checked => {
+      match render(checked) {
+        Ok((plan, decision)) => {
+          translated = plan
+          decision
+        }
+        Err(reason) => Residual(reason)
+      }
+    },
+  }
+  let decision = assess_source_pushdown_requirement(
+    Some(capability),
+    requirement,
+    earlier_residual,
+  )
+  match decision {
+    Exact | Prefilter => (translated, decision)
+    Residual(_) => (original, decision)
+  }
+}
+
+///|
 fn assess_source_pushdown_requirement(
   capability : SourcePushdownCapability?,
   requirement : PushdownRequirement,

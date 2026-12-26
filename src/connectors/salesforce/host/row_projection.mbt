@@ -92,32 +92,19 @@ fn salesforce_provider_projection(
   declaration : @environment.SourcePushdown?,
   expression : @lower.Expression,
 ) -> @catalog.ReadProjection {
-  let candidate = if @environment.source_declares_pushdown(declaration, Filter) {
-    salesforce_integer_prefilter(plan, expression)
-  } else {
-    Err(@environment.OperationUndeclared)
-  }
-  let capability : @planning.SourcePushdownCapability = {
+  let (selected, _) = @planning.apply_source_pushdown(
+    plan,
     declaration,
-    assess: requirement => {
+    @planning.FilterExpression(expression),
+    requirement => {
       match requirement {
-        FilterExpression(original) if physical_equal(original, expression) =>
-          match candidate {
-            Ok((_, decision)) => decision
-            Err(reason) => Residual(reason)
-          }
-        _ => Residual(ImplementationUnavailable)
+        FilterExpression(original) =>
+          salesforce_integer_prefilter(plan, original)
+        _ => Err(ImplementationUnavailable)
       }
     },
-  }
-  let decisions = @planning.assess_source_pushdown(
-    Some(capability),
-    [@planning.FilterExpression(expression)][:],
   )
-  match (decisions.get(0), candidate) {
-    (Some(Exact | Prefilter), Ok((projection, _))) => projection
-    _ => plan
-  }
+  selected
 }
 
 ///|
