@@ -35,6 +35,7 @@ import {remoteSiteControl} from '../adapters/host-common/remote-site-control.mjs
 import {remoteTransferControl} from '../adapters/host-common/remote-transfer-control.mjs';
 import {startAdoptedHttpsOutboundSiteGateway, type ReadRetainedConsumerCurrent} from
   '../adapters/host-node/outbound-site-gateway.mjs';
+import {residentRetainedInput} from './fixtures/resident-retained-input.mjs';
 import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
 import {cancellationAckMatches, observationAckLossProxy} from './fixtures/observation-ack-loss-proxy.mjs';
 import {prepareMaintenanceTestExecutable} from './fixtures/native-maintenance-executable.mjs';
@@ -369,11 +370,10 @@ try {
       throw error;
     }
   };
-  const transportOptions = {control: siteControl, receiveObservation, idlePollMilliseconds: 200};
-  const operations: GatewayOptions = retainedConsumerMode ? {
-    ...transportOptions, retainedInput: runHost,
-    receiveRetainedInput: value => saveRetained(value.operation, value.saved),
-  } : transportOptions;
+  // A restart replaces the transport. Always lend the current gateway the
+  // exact original selected by the same Run Host as the producer.
+  const retained = residentRetainedInput(runHost, () => gateway, dispatchCid, saveRetained);
+  const operations: GatewayOptions = {control: siteControl, receiveObservation, idlePollMilliseconds: 200};
   const startGateway = async (port?: number) => {
     const transport = await startAdoptedHttpsOutboundSiteGateway({
       ...gatewayMaterial, ...(port === undefined ? {} : {port}),
@@ -1243,7 +1243,7 @@ try {
     if (effectComputationMode) {
       await runResidentEffectComputation({runHost, siteControl, coordinator,
         root, runtimeRoot, extra: [], startSite, setCurrentSite: value => { currentSite = value; },
-        within, waitFor, entries, settledQuery, gateway, ensureOutputReceiver,
+        within, waitFor, entries, settledQuery, gateway, retained, ensureOutputReceiver,
         dispatchFor, materialsEnvelope, bindingBody, materials, preparedEffect: preparedEffect!,
         definition, validUntil, coordinatorAuthority, siteKey, runtimeBundleCid: envelope.runtimeBundleCid,
         physicalCid, budget, issuerCapability, operationCapability,
@@ -1495,7 +1495,7 @@ try {
         transferAttempt: 'retained-input-1', transferMaxBytes: 1048576n,
         transferExpiresUnixMs: BigInt(Date.parse(validUntil)),
       }, placement);
-      const planRetainedInput = () => within(gateway.retainedPlan({dispatch: producerDispatch,
+      const planRetainedInput = () => within(retained.plan({dispatch: producerDispatch,
         intent, current, limits: {maxChunks: limits.maxChunks,
           maxManifestBytes: limits.maxManifestBytes,
           maxReferencedBytes: limits.maxReferencedBytes}}), 'retained input plan');
@@ -1527,7 +1527,7 @@ try {
           line.request_cid === siteControl.identity(producerDispatch)));
         assert.equal((await entries()).length, 1, 'holder recreation cannot reacquire Source');
       }
-      const physicalTransfer = within(gateway.retainedTransfer({dispatch: producerDispatch, plan}),
+      const physicalTransfer = within(retained.transfer({dispatch: producerDispatch, plan}),
         'physical retained input transfer').catch(error => error);
       if (['transfer-pending', 'receiver-committed'].includes(retainedHandoffInterruption!)) {
         interruptedReceiver = await waitForHandoffInterruption();
@@ -1618,14 +1618,14 @@ try {
           `retained-transfer-${resultSaved.cid.slice(7)}.json`), 'utf8');
         result = runHost.admitRetainedInputResult(plan, {cid: resultSaved.cid, wire: resultWire});
         assert.deepEqual(runHost.retainedInputResultFacts(result), resultSaved);
-        const replay = await within(gateway.retainedTransfer({dispatch: producerDispatch, plan}),
+        const replay = await within(retained.transfer({dispatch: producerDispatch, plan}),
           'reconstructed exact physical handoff report');
         assert.deepEqual(runHost.retainedInputResultFacts(replay), resultSaved);
         assert.equal((await entries()).length, 1, 'reconstruction cannot reacquire Source or start Compute');
       }
       const receipt = runHost.retainedInputResultFacts(result).receipt;
       const entriesBeforeQuery = (await entries()).length;
-      const currentReply = await within(gateway.retainedCurrent({dispatch: producerDispatch, plan,
+      const currentReply = await within(retained.current({dispatch: producerDispatch, plan,
         queryId: 'receiver-after-reconstruction', limits: {maxChunks: limits.maxChunks,
           maxManifestBytes: limits.maxManifestBytes, maxReferencedBytes: limits.maxReferencedBytes}}), 'current actual receiver query');
       const receiverFacts = runHost.retainedInputCurrentReplyFacts(currentReply);
@@ -1651,6 +1651,15 @@ try {
           evidenceIssuerCapabilityCid: issuerCapability, grantCid: operationCapability}, input);
       let consumerDispatch = siteControl.admitJson(issued.wire, issued.cid);
       const middleDispatch = consumerDispatch;
+      // A consumer cannot borrow its producer's poll, even at the same Site.
+      const mismatched = {dispatch: consumerDispatch, plan};
+      const pendingBeforeMismatch = gateway.pending();
+      assert.throws(() => retained.plan({dispatch: consumerDispatch, intent, current, limits}),
+        /OutboundRetainedInputDispatchMismatch/);
+      assert.throws(() => retained.transfer(mismatched), /OutboundRetainedInputDispatchMismatch/);
+      assert.throws(() => retained.current({...mismatched, queryId: 'wrong-dispatch', limits}),
+        /OutboundRetainedInputDispatchMismatch/);
+      assert.equal(gateway.pending(), pendingBeforeMismatch);
       ensureOutputReceiver(consumerDispatch);
       assert.equal(inspectProgress().nextTask, undefined,
         'persisted consumer intent owns its original attempt');
@@ -1682,6 +1691,9 @@ try {
             envelope, transferEnvelope: runHost.retainedInputTransferEnvelope(plan),
             admit(saved) {
               runHost.admitRetainedInputCurrentReply(query, saved, currentLimits);
+              return saved;
+            },
+            receive(saved) {
               saveRetained('retained-current', saved);
               return saved;
             },
@@ -1807,7 +1819,7 @@ try {
           // Recreate the original producer holder first, exactly as Cloud's
           // retained input recovery does. Its custody map must then restore
           // the completed descendant for Output without another dispatch.
-          const replay = await within(gateway.retainedTransfer({dispatch: producerDispatch, plan}),
+          const replay = await within(retained.transfer({dispatch: producerDispatch, plan}),
             'recreate producer before completed consumer Output');
           assert.deepEqual(runHost.retainedInputResultFacts(replay), runHost.retainedInputResultFacts(result));
           assert.ok(site.lines.some(line => line.kind === 'holder-restored' &&
@@ -1826,7 +1838,7 @@ try {
           assert.equal(gateway.withdraw({dispatch: consumerDispatch}), true);
           const interruptedDelivery = await consumerDelivery;
           assert.equal(interruptedDelivery.code, 'RemoteDispatchWithdrawn');
-          const replay = await within(gateway.retainedTransfer({dispatch: producerDispatch, plan}),
+          const replay = await within(retained.transfer({dispatch: producerDispatch, plan}),
             'recreate original holder and committed receiver');
           assert.deepEqual(runHost.retainedInputResultFacts(replay), runHost.retainedInputResultFacts(result));
           assert.deepEqual(retainedJournalRows('remote_transfer_destination_allocation'),
@@ -1879,16 +1891,16 @@ try {
           const nextLimits = {maxChunks: limits.maxChunks,
             maxManifestBytes: limits.maxManifestBytes,
             maxReferencedBytes: limits.maxReferencedBytes};
-          const nextPlan = await within(gateway.retainedPlan({dispatch: middleDispatch,
+          const nextPlan = await within(retained.plan({dispatch: middleDispatch,
             intent: nextIntent, current: nextCurrent, limits: nextLimits}), 'middle retained plan');
           if (retainedMiddleRecreation) {
             assert.ok(site.lines.some(line => line.kind === 'holder-restored' &&
               line.request_cid === siteControl.identity(middleDispatch)));
             assert.equal((await entries()).length, 2, 'restoration cannot re-enter Source or middle Compute');
           }
-          const nextResult = await within(gateway.retainedTransfer({dispatch: middleDispatch,
+          const nextResult = await within(retained.transfer({dispatch: middleDispatch,
             plan: nextPlan}), 'middle physical retained transfer');
-          const nextReply = await within(gateway.retainedCurrent({dispatch: middleDispatch,
+          const nextReply = await within(retained.current({dispatch: middleDispatch,
             plan: nextPlan, queryId: 'middle-receiver-current', limits: nextLimits}), 'middle current receiver');
           const nextFacts = runHost.retainedInputCurrentReplyFacts(nextReply);
           const nextReceipt = runHost.retainedInputResultFacts(nextResult).receipt;

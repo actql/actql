@@ -306,8 +306,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
   port = 0,
   control,
   receiveObservation,
-  retainedInput,
-  receiveRetainedInput,
   maxRequestBytes = 65_536,
   maxPendingDispatches = 1024,
   idlePollMilliseconds = 1000,
@@ -337,13 +335,6 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       typeof control.gatewayDelivery !== 'function' ||
       typeof control.gatewayReplayAck !== 'function' ||
       (receiveObservation !== undefined && typeof receiveObservation !== 'function') ||
-      (retainedInput !== undefined &&
-        (retainedInput === null || typeof retainedInput !== 'object' ||
-          ['retainedInputIntentFacts', 'retainedInputPlanEnvelope',
-            'admitRetainedInputPlan', 'retainedInputPlanFacts',
-            'retainedInputTransferEnvelope', 'admitRetainedInputResult']
-            .some(name => typeof retainedInput[name] !== 'function') ||
-          typeof receiveRetainedInput !== 'function')) ||
       !Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 0 ||
       !Number.isSafeInteger(maxPendingDispatches) ||
       maxPendingDispatches <= 0 ||
@@ -448,11 +439,7 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
     const outputExpected = operation === 'output'
       ? control.outputExpectedIdentity(payloadRequest, transferRequest)
       : undefined;
-    const retainedEnvelope = retained?.envelope ?? (operation === 'retained-plan'
-      ? retainedInput.retainedInputPlanEnvelope(retained.intent)
-      : operation === 'retained-transfer'
-        ? retainedInput.retainedInputTransferEnvelope(retained.plan)
-        : undefined);
+    const retainedEnvelope = retained?.envelope;
     let entry = pending.get(key);
     if (suppliedEnvelope !== undefined &&
         ((entry !== undefined && entry.envelope !== suppliedEnvelope) ||
@@ -747,23 +734,13 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
         const saved = Object.freeze({wire: body,
           cid: `sha256:${createHash('sha256').update(body).digest('hex')}`});
         try {
-          admitted = entry.retained.admitOriginal !== undefined
-            ? entry.retained.admitOriginal(saved)
-            : entry.operation === 'retained-plan'
-            ? retainedInput.admitRetainedInputPlan(entry.retained.intent,
-              saved, entry.retained.current, entry.retained.limits)
-            : entry.operation === 'retained-transfer'
-              ? retainedInput.admitRetainedInputResult(entry.retained.plan, saved)
-              : entry.retained.admitCurrent(saved);
+          admitted = entry.retained.admitOriginal(saved);
         } catch { continue; }
         // The common owner admits the exact report. The Host must confirm its
         // custody before we ACK or discard this transport delivery obligation.
         observationAdmissionAttempted = true;
         if (entry.retained.receiveOriginal !== undefined) {
-          admitted = entry.retained.receiveOriginal(admitted);
-        } else if (entry.retained.admitOriginal === undefined) {
-          await receiveRetainedInput(Object.freeze({operation: entry.operation,
-            dispatch: entry.dispatch, binding, saved, admitted}));
+          admitted = await entry.retained.receiveOriginal(admitted, saved);
         }
         settle(entry, 'resolve', admitted);
         replyJson(response, 200, {accepted: true});
@@ -1048,81 +1025,44 @@ export async function startAdoptedHttpsOutboundSiteGateway(material, {
       return waitFor(dispatch, signal, 'query',
         {receiveOriginalObservation, readRetainedConsumerCurrent});
     },
-    retainedPlan({dispatch, intent, current, limits, original, signal} = {}) {
-      if (original !== undefined) {
-        if (dispatch === undefined || !text(original?.envelope) ||
-            typeof original.admit !== 'function') {
-          fail('InvalidOutboundRetainedInputPlan');
-        }
-        return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
-          undefined, undefined, undefined, undefined, {
-            envelope: original.envelope, admitOriginal: original.admit, discardWithoutWaiters: true,
-          });
-      }
-      if (retainedInput === undefined || dispatch === undefined ||
-          intent === undefined || current === undefined || limits === undefined) {
+    retainedPlan({dispatch, original, signal} = {}) {
+      if (dispatch === undefined || !text(original?.envelope) ||
+          typeof original.admit !== 'function' ||
+          (original.receive !== undefined && typeof original.receive !== 'function')) {
         fail('InvalidOutboundRetainedInputPlan');
       }
-      const facts = retainedInput.retainedInputIntentFacts(intent);
-      if (JSON.parse(facts.wire).dispatch_request_cid !== control.identity(dispatch)) {
-        fail('OutboundRetainedInputDispatchMismatch');
-      }
       return waitFor(dispatch, signal, 'retained-plan', undefined, undefined,
-        undefined, undefined, undefined, undefined, {intent, current, limits});
+        undefined, undefined, undefined, undefined, {
+          envelope: original.envelope, admitOriginal: original.admit,
+          receiveOriginal: original.receive, discardWithoutWaiters: true,
+        });
     },
-    retainedTransfer({dispatch, plan, original, signal} = {}) {
-      if (original !== undefined) {
-        if (dispatch === undefined || !text(original?.envelope) ||
-            typeof original.admit !== 'function' || typeof original.receive !== 'function') {
-          fail('InvalidOutboundRetainedInputTransfer');
-        }
-        return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
-          undefined, undefined, undefined, undefined, {
-            envelope: original.envelope, admitOriginal: original.admit, receiveOriginal: original.receive,
-          });
-      }
-      if (retainedInput === undefined || dispatch === undefined || plan === undefined) {
+    retainedTransfer({dispatch, original, signal} = {}) {
+      if (dispatch === undefined || !text(original?.envelope) ||
+          typeof original.admit !== 'function' || typeof original.receive !== 'function') {
         fail('InvalidOutboundRetainedInputTransfer');
       }
-      const facts = retainedInput.retainedInputPlanFacts(plan);
-      if (JSON.parse(facts.wire).dispatch_request_cid !== control.identity(dispatch)) {
-        fail('OutboundRetainedInputDispatchMismatch');
-      }
       return waitFor(dispatch, signal, 'retained-transfer', undefined, undefined,
-        undefined, undefined, undefined, undefined, {plan});
+        undefined, undefined, undefined, undefined, {
+          envelope: original.envelope, admitOriginal: original.admit, receiveOriginal: original.receive,
+        });
     },
-    retainedCurrent({dispatch, plan, queryId, limits, original, signal} = {}) {
-      if (original !== undefined) {
-        if (dispatch === undefined || !text(original?.envelope) ||
-            !text(original.transferEnvelope) || typeof original.admit !== 'function') {
-          fail('InvalidOutboundRetainedInputCurrent');
-        }
-        if (signal?.aborted) return Promise.reject(signal.reason);
-        const observation = waitFor(dispatch, signal, 'retained-current', undefined, undefined,
-          undefined, undefined, undefined, undefined, {
-            envelope: original.envelope, admitOriginal: original.admit, discardWithoutWaiters: true,
-          });
-        const transfer = pending.get(retainedPollKey('retained-transfer',
-          control.identity(dispatch), original.transferEnvelope));
-        if (transfer !== undefined) transfer.observationOnly = true;
-        return observation;
-      }
-      if (retainedInput === undefined || dispatch === undefined || plan === undefined ||
-          limits === undefined || !text(queryId) ||
-          ['prepareRetainedInputCurrentQuery', 'retainedInputCurrentEnvelope',
-            'admitRetainedInputCurrentReply'].some(name => typeof retainedInput[name] !== 'function')) {
+    retainedCurrent({dispatch, original, signal} = {}) {
+      if (dispatch === undefined || !text(original?.envelope) ||
+          !text(original.transferEnvelope) || typeof original.admit !== 'function' ||
+          (original.receive !== undefined && typeof original.receive !== 'function')) {
         fail('InvalidOutboundRetainedInputCurrent');
       }
-      const facts = retainedInput.retainedInputPlanFacts(plan);
-      if (JSON.parse(facts.wire).dispatch_request_cid !== control.identity(dispatch)) {
-        fail('OutboundRetainedInputDispatchMismatch');
-      }
-      const query = retainedInput.prepareRetainedInputCurrentQuery(plan, queryId);
-      return waitFor(dispatch, signal, 'retained-current', undefined, undefined,
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      const observation = waitFor(dispatch, signal, 'retained-current', undefined, undefined,
         undefined, undefined, undefined, undefined, {
-          envelope: retainedInput.retainedInputCurrentEnvelope(query),
-          admitCurrent: saved => retainedInput.admitRetainedInputCurrentReply(query, saved, limits),
+          envelope: original.envelope, admitOriginal: original.admit,
+          receiveOriginal: original.receive, discardWithoutWaiters: true,
         });
+      const transfer = pending.get(retainedPollKey('retained-transfer',
+        control.identity(dispatch), original.transferEnvelope));
+      if (transfer !== undefined) transfer.observationOnly = true;
+      return observation;
     },
     release({dispatch, receiveOriginalObservation, signal} = {}) {
       if (dispatch === undefined) fail('InvalidOutboundDispatch');

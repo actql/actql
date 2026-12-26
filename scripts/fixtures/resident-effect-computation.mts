@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, readdir, stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import type {residentRetainedInput} from './resident-retained-input.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 
 type RunHost = typeof import('../../packages/run-host-core/index.mjs');
@@ -14,16 +15,9 @@ type Coordinator = typeof import('../../packages/coordinator-core/index.mjs');
 type SiteControl = ReturnType<typeof import('../../adapters/host-common/runtime-core.mjs')['runtimeCore']>['remoteSiteControl'];
 type Dispatch = ReturnType<SiteControl['admitJson']>;
 type Scope = Parameters<RunHost['prepareRetainedTaskInput']>[3];
-type PlanLimits = Pick<Parameters<RunHost['prepareRetainedTaskInput']>[4], 'maxChunks' | 'maxManifestBytes' | 'maxReferencedBytes'>;
-type Plan = Parameters<RunHost['retainedInputPlanFacts']>[0];
 type QueryReply = {state: readonly number[]; subject?: Parameters<SiteControl['managedOutputSubjectProjection']>[0]};
 type Gateway = {
   dispatch(input: {dispatch: Dispatch; inputBindingBody: string; dispatchEnvelope: string}): Promise<unknown>;
-  retainedPlan(input: {dispatch: Dispatch; intent: ReturnType<RunHost['prepareRetainedInputIntent']>;
-    current: Omit<Scope, 'readTransfer'>; limits: PlanLimits}): Promise<Plan>;
-  retainedTransfer(input: {dispatch: Dispatch; plan: Plan}): Promise<Parameters<RunHost['retainedInputResultFacts']>[0]>;
-  retainedCurrent(input: {dispatch: Dispatch; plan: Plan; queryId: string; limits: PlanLimits}):
-    Promise<Parameters<RunHost['retainedInputCurrentReplyFacts']>[0]>;
   release(input: {dispatch: Dispatch}): Promise<unknown>;
   query(input: {dispatch: Dispatch}): Promise<QueryReply>;
 };
@@ -47,6 +41,7 @@ type ResidentExecution<Site extends ExecutionSite> = {
   within: <T>(promise: Promise<T>, purpose: string) => Promise<T>;
   waitFor: (predicate: () => boolean, purpose: string) => Promise<void>;
   entries: () => Promise<string[]>; settledQuery: (request: Dispatch, purpose: string) => Promise<QueryReply>;
+  retained: ReturnType<typeof residentRetainedInput>;
   gateway: Gateway; ensureOutputReceiver: (request: Dispatch) => void;
   dispatchFor: (id: string, attempt: number) => Dispatch; materialsEnvelope: (request: Dispatch) => string;
   bindingBody: string; materials: string; preparedEffect: ReturnType<typeof prepareResidentEffectComputation>;
@@ -114,7 +109,7 @@ export function prepareResidentEffectComputation({runHost, programText,
 
 export async function runResidentEffectComputation<Site extends ExecutionSite>({runHost, siteControl, coordinator,
   root, runtimeRoot, extra, startSite, setCurrentSite, within, waitFor, entries,
-  settledQuery, gateway, ensureOutputReceiver, dispatchFor, materialsEnvelope,
+  settledQuery, gateway, retained, ensureOutputReceiver, dispatchFor, materialsEnvelope,
   bindingBody, materials, preparedEffect, definition, validUntil, coordinatorAuthority,
   siteKey, runtimeBundleCid, physicalCid, budget, issuerCapability, operationCapability,
   expectedRows, expectedSchemaCid, coordinatorDispatchWire, reservedPayloadBytes,
@@ -156,11 +151,11 @@ export async function runResidentEffectComputation<Site extends ExecutionSite>({
     sourceGrantCid, destinationGrantCid, routeCapabilityCid,
     transferAttempt: 'resident-effect-input-1', transferMaxBytes: 1048576n,
     transferExpiresUnixMs: BigInt(Date.parse(validUntil))});
-  const plan = await within(gateway.retainedPlan({dispatch: producerDispatch,
+  const plan = await within(retained.plan({dispatch: producerDispatch,
     intent, current, limits: planLimits}), 'Effect input plan');
-  const transferred = await within(gateway.retainedTransfer({dispatch: producerDispatch, plan}),
+  const transferred = await within(retained.transfer({dispatch: producerDispatch, plan}),
     'Effect input physical Transfer');
-  const reply = await within(gateway.retainedCurrent({dispatch: producerDispatch, plan,
+  const reply = await within(retained.current({dispatch: producerDispatch, plan,
     queryId: 'effect-receiver-before-consumer', limits: planLimits}), 'current Effect receiver custody');
   const receiver = runHost.retainedInputCurrentReplyFacts(reply);
   const receipt = runHost.retainedInputResultFacts(transferred).receipt;

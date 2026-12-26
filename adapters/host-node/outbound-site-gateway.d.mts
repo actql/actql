@@ -17,25 +17,10 @@ type ObservedDispatch<T extends object> = DispatchAnswer & Readonly<{originalObs
 type DispatchDelivery = Pick<DispatchOperation, 'signal'> & (
   {dispatch: DispatchOperation['dispatch']; inputBindingBody: string; dispatchEnvelope?: undefined} |
   {dispatch?: DispatchOperation['dispatch']; inputBindingBody?: string; dispatchEnvelope: string});
-type RetainedInput = Pick<typeof import('../../packages/run-host-core/index.mjs'),
-  'retainedInputIntentFacts' | 'retainedInputPlanEnvelope' | 'admitRetainedInputPlan' |
-  'retainedInputPlanFacts' | 'retainedInputTransferEnvelope' | 'admitRetainedInputResult' |
-  'prepareRetainedInputCurrentQuery' | 'retainedInputCurrentEnvelope' | 'admitRetainedInputCurrentReply'>;
-type RetainedPlan = ReturnType<RetainedInput['admitRetainedInputPlan']>;
-type RetainedResult = ReturnType<RetainedInput['admitRetainedInputResult']>;
-type RetainedCurrent = ReturnType<RetainedInput['admitRetainedInputCurrentReply']>;
-type RetainedLimits = Parameters<RetainedInput['admitRetainedInputPlan']>[3];
 type ObservationReceipt = Readonly<{
   outputAckWire?: string;
   canRetireReleaseDelivery?(): boolean;
   canRetireCancellationDelivery?(): boolean;
-}>;
-type RetainedObservation = Readonly<{
-  operation: 'retained-plan' | 'retained-transfer' | 'retained-current';
-  dispatch: DispatchOperation['dispatch'];
-  binding: SiteBinding;
-  saved: Readonly<{wire: string; cid: string}>;
-  admitted: RetainedPlan | RetainedResult | RetainedCurrent;
 }>;
 type OutputAnswer = Readonly<{
   result: ReturnType<SiteControl['admitOutputResult']>;
@@ -67,10 +52,14 @@ type PlanAnswer = Readonly<{
   payloadRequest: ReturnType<SiteControl['outputPlanPayloadRequest']>;
   transferRequest: ReturnType<SiteControl['outputPlanTransferRequest']>;
 }>;
+type SavedReport = Readonly<{wire: string; cid: string}>;
 type OriginalRetainedPoll<Reply> = Readonly<{
   envelope: string;
-  admit(saved: Readonly<{wire: string; cid: string}>): Reply;
+  admit(saved: SavedReport): Reply;
 }>;
+type OriginalRetainedRead<Reply> = OriginalRetainedPoll<Reply> & {
+  receive?(reply: Reply, saved: SavedReport): Reply | Promise<Reply>;
+};
 type AdoptedGatewayOperations = {
   host?: string;
   port?: number;
@@ -80,9 +69,7 @@ type AdoptedGatewayOperations = {
   maxRequestBytes?: number;
   maxPendingDispatches?: number;
   idlePollMilliseconds?: number;
-} & ({retainedInput: RetainedInput;
-  receiveRetainedInput(observation: RetainedObservation): void | Promise<void>;} |
-  {retainedInput?: undefined; receiveRetainedInput?: undefined});
+};
 
 type WorkCurrentReply = Readonly<{query: string; reply: string}>;
 export type ReadRetainedConsumerCurrent = (
@@ -123,19 +110,14 @@ type OutboundSiteGateway = Readonly<{
     Promise<ObservedDispatch<T>>;
   query(options: DispatchOperation): Promise<DispatchAnswer>;
   retainedPlan<Reply>(options: DispatchOperation & {
-    original: OriginalRetainedPoll<Reply>;
+    original: OriginalRetainedRead<Reply>;
   }): Promise<Reply>;
-  retainedPlan(options: DispatchOperation & {intent: Parameters<RetainedInput['admitRetainedInputPlan']>[0];
-    current: Parameters<RetainedInput['admitRetainedInputPlan']>[2]; limits: RetainedLimits}): Promise<RetainedPlan>;
   retainedTransfer<Report, Receipt>(options: DispatchOperation & {
-    original: OriginalRetainedPoll<Report> & {receive(report: Report): Receipt};
+    original: OriginalRetainedPoll<Report> & {receive(report: Report, saved: SavedReport): Receipt | Promise<Receipt>};
   }): Promise<Receipt>;
-  retainedTransfer(options: DispatchOperation & {plan: RetainedPlan}): Promise<RetainedResult>;
   retainedCurrent<Reply>(options: DispatchOperation & {
-    original: OriginalRetainedPoll<Reply> & {transferEnvelope: string};
+    original: OriginalRetainedRead<Reply> & {transferEnvelope: string};
   }): Promise<Reply>;
-  retainedCurrent(options: DispatchOperation & {plan: RetainedPlan; queryId: string;
-    limits: RetainedLimits}): Promise<RetainedCurrent>;
   release<T extends {canRetireReleaseDelivery(): boolean}>(options: DispatchOperation & {
     receiveOriginalObservation: OriginalSiteObserver<T>;
   }): Promise<ObservedDispatch<T>>;
