@@ -1734,7 +1734,18 @@ test('Native CLI submits a GitHub comment from an adopted HTTP issue and SDK rea
   const requests = setup.api.seen().length;
   const lookup: {ref: RunReference} = JSON.parse((await native('lookup-submission',
     '--submission-ref-file', submissionFile)).stdout);
-  const saved = await readColdSaved({...setup.coldInput(lookup.ref, true), submissionRef, expectedState: state});
+  // The CLI reports publication before verification. The cold SDK status
+  // verifies the retained Result without advancing the Run control revision.
+  assert.equal(state.result_available, false);
+  assert.deepEqual(state.result_availability, {
+    answer: {state: 'unknown', reason: 'verification_pending', observed_at: state.updated_at},
+  });
+  assert.deepEqual(state.next_action, {kind: 'refresh_availability', results: ['answer']});
+  const saved = await readColdSaved({...setup.coldInput(lookup.ref, true), submissionRef, expectedState: {
+    ...state, revision: state.revision + 1, result_available: true,
+    result_availability: {answer: {state: 'available', reason: 'confirmed_present', observed_at: state.updated_at}},
+    next_action: {kind: 'read_result', results: ['answer']},
+  }});
   assert.notEqual(saved.pid, producer.child.pid);
   assert.notEqual(saved.pid, process.pid);
   assert.equal(saved.runId, state.run_id);
