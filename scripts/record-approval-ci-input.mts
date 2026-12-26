@@ -57,6 +57,10 @@ export function packedRecordApprovalFixturePaths({approvalConnector, mockConnect
       'installed.fixture.mjs', 'installed-child.mjs', 'provider-state.mjs']
       .map(name => 'scripts/fixtures/record-approval/' + name),
     'adapters/host-node/fixtures/work-observation.fixture.mjs',
+    'scripts/fixtures/configuration-wire.mjs',
+    'scripts/fixtures/declared-source-environment.mjs',
+    ...['check-environment.fixture.mjs', 'read-declaration.fixture.json']
+      .map(name => `adapters/connectors/${approvalConnector}/test/${approvalConnector}-${name}`),
     ...(approvalConnector === 'kintone' ? ['adapters/connectors/kintone/test/kintone-update-form.fixture.mjs'] : []),
     'adapters/site-node/https-exchange-fixture.mjs'] : ['scripts/fixtures/packed-hubspot-public.mjs',
     'scripts/fixtures/packed-hubspot-public.fixture.mjs',

@@ -166,8 +166,8 @@ test('an adopted HubSpot UPDATE waits for CLI approval and a separate SDK proces
   const {ref, held} = await (async () => {
     try {
       const submission = client.newSubmission({nonce: 'hubspot-update'});
-      const run = await client.startSource(program(mapping), {format: 'json', submissionRef: submission});
-      return {ref: run.ref, held: await run.wait({until: 'checkpoint', signal: AbortSignal.timeout(15000)})};
+      const run = await client.startSource(program(mapping), {format: 'json', submissionRef: submission, stopBefore: 'commit'});
+      return {ref: run.ref, held: await run.wait({signal: AbortSignal.timeout(15000)})};
     } finally { await client.close(); }
   })();
   assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));

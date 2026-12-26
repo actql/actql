@@ -4,15 +4,14 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile, mkdir, mkdtemp} from 'node:fs/promises';
 import {isAbsolute, join} from 'node:path';
-import {userInfo} from 'node:os';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {generateKeyPairSync} from 'node:crypto';
 import type {KeyObject} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import type {TestContext} from 'node:test';
 import {promisify} from 'node:util';
 import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
-import {recordApprovalFixtureResultNames, recordApprovalHostAccountConfiguration} from './host-account.fixture.mjs';
+import {recordApprovalFixtureResultNames} from './host-account.fixture.mjs';
 import {recordUpdateFixtureState, recordUpdateReplyLossFaults} from './cases.mjs';
 import type {RecordApprovalFixtureState, RecordFixtureKind, RecordMutationFixtureSeed} from './cases.mjs';
 import {canonicalJson} from '../configuration-wire.mjs';
@@ -63,13 +62,6 @@ type SourceView = {
   source_view_contract_cid: string;
   carrier_schema_contract_cid: string;
 };
-type DeclaredSource = {
-  environmentWire: string;
-  sourceReadAccesses: readonly {sourceRef: string}[];
-  realizationKey: string;
-  close: () => Promise<unknown>;
-};
-
 export function installedRecordDecision(env = process.env): Decision {
   const decision = env.ACTQL_RECORD_APPROVAL_DECISION ?? 'approved';
   assert(['approved', 'rejected'].includes(decision), 'Invalid installed record fixture decision');
@@ -161,97 +153,120 @@ export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'di
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'approval-'));
   const stateRoot = join(root, 'host'), credentialRoot = join(root, 'credentials');
-  await mkdir(join(root, 'home'));
+  const home = join(root, 'home'), operator = join(home, '.config', 'actql');
+  await mkdir(operator, {recursive: true, mode: 0o700});
+  const hostConfiguration = canonicalJson({version: 'actql-host/0.1'});
+  await writeFile(join(operator, 'host.json'), hostConfiguration, privateFile);
   t.diagnostic(`Retained ${connectorId} approval original root: ${root}`);
   const phases: Record<string, unknown>[] = [], cleanup: unknown[] = [], parentState = {};
-  let tls: Awaited<ReturnType<typeof openRecordApprovalExchange>> | undefined, declared: DeclaredSource | undefined,
-    services: unknown, parentPending = false, parentClosed = false, failed = false, primary: unknown;
+  let tls: Awaited<ReturnType<typeof openRecordApprovalExchange>> | undefined, parentClosed = false, failed = false, primary: unknown;
   let fixtureSourceSchema: ReturnType<typeof assertRecordApprovalSourceSchema> | undefined;
-  let closeParent = async () => {};
   const local = new URL('./', import.meta.resolve('@actql/local-node'));
-  const load = (path: string) => import(new URL(path, local) as unknown as string);
   try {
     tls = await openRecordApprovalExchange(undefined, loss === undefined ? fixture
       : {...fixture, faults: recordUpdateReplyLossFaults(provider)});
-    const common = await load('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-    const {loadInstalledSource} = await load('adapters/host-node/installed-source.mjs');
-    const {openHostInitializationPreparation, closeHostInitializationPreparation} =
-      await load('adapters/local-node/request-preparation-adapter.mjs');
-    const {createInstalledHostServices, retireInstalledSourceInitialization, closeInstalledAccountConstruction} =
-      await load('adapters/host-node/installed-host-services.mjs');
+    assert(connectorId === 'hubspot' || connectorId === 'kintone');
+    const adopter = process.env.ACTQL_TEST_RECORD_APPROVAL_SITE_ADOPTER ?? '';
+    assert(isAbsolute(adopter), 'Select the checkout Native adoption fixture');
+    const {adoptHttpsSiteForTest}: typeof import('../native-https-site-adoption.mjs') =
+      await import(pathToFileURL(adopter).href);
     const credential = generateKeyPairSync('ed25519'), reviewer = generateKeyPairSync('ed25519');
-    const host = generateKeyPairSync('ed25519'), principal = userInfo().username;
+    const principal = 'operator', reviewerId = 'reviewer';
+    const issuer = connectorId + '-tls-fixture', attestation = 'key/initial-host-attestation';
+    const kintone = connectorId === 'kintone';
+    const siteFile = 'site.json', readMetadataFile = 'read-metadata.json';
+    const effectMetadataFile = 'effect-metadata.json', effectFile = 'effect.json';
+    const sourceFile = 'source.json', issuerFile = 'issuer.json', reviewerFile = 'reviewer.json';
+    const sourceDirectory = join(stateRoot, 'source');
+    const sourcePath = (file: string) => join(sourceDirectory, file);
     await writeFile(join(root, 'credential.key'), pem(credential.privateKey), privateFile);
     await writeFile(join(root, 'reviewer.key'), pem(reviewer.privateKey), privateFile);
-    const siteProfilePath = join(root, 'site.json'), metadataPath = join(root, 'metadata.json');
-    const sourceProfilePath = join(root, 'source.json'), effectProfilePath = join(root, 'effect.json');
     const site = {version: `actql-installed-${connectorId}-site/0.1`, apiOrigin: tls.origin,
-      credentialAuthorityId: connectorId + '-tls-fixture', credentialKeyId: 'key',
+      credentialAuthorityId: issuer, credentialKeyId: 'key',
       credentialPrivateKeyPath: join(root, 'credential.key'), environment: 'test', journalRoot: credentialRoot,
-      namespaceId: connectorId + '-tls-fixture', siteGeneration: 1, siteKey: connectorId + '-tls-fixture',
+      namespaceId: issuer, siteGeneration: 1, siteKey: issuer,
       tokenEnvironment: 'ACTQL_RECORD_APPROVAL_TLS_FIXTURE_TOKEN', caPath: tls.caPath};
-    await writeFile(siteProfilePath, JSON.stringify(site), privateFile);
-    await writeFile(metadataPath, JSON.stringify({...fixture.metadata, connectorId, apiOrigin: tls.origin}), privateFile);
-    const entries = [
-      {entry_id: 'effect', outcome: 'delegate', principal: {all: true}, connection: {any_of: [connectorId + ':' + connectorId]},
-        resource: {any_of: [resource]}, operation: {any_of: ['effect']}, exclusions: []},
-      {entry_id: 'read', outcome: 'allow', principal: {all: true}, connection: {any_of: [connectorId + ':' + connectorId]},
-        resource: {all: true}, operation: {any_of: ['read']}, exclusions: []},
-      {entry_id: 'write', outcome: 'allow', principal: {all: true}, connection: {any_of: [connectorId + ':' + connectorId]},
-        resource: {any_of: [resource]}, operation: {any_of: ['write']}, exclusions: []},
-    ];
-    const providerAccount = canonicalJson({version: 'actql-execution-account-config/0.1',
-      account_id: connectorId + '-approval-fixture', entries});
-    // The fixture owner selects the allowed Results separately from any case.
-    // Both original Account consumers receive the same complete identity.
-    const fullAccount = recordApprovalHostAccountConfiguration(
-      canonicalJson, providerAccount, principal, 'row-source-acquired', fixture.authorizedResultNames);
-    const profile = {...fixture.source, version: `actql-installed-${connectorId}-source/0.1`,
-      connectorId, metadataPath, siteProfilePath, accountConfigurationWire: fullAccount};
-    await writeFile(sourceProfilePath, JSON.stringify(profile), privateFile);
-    const assertCurrent = () => assert.equal(parentClosed, false);
-    const initialPreparation = openHostInitializationPreparation(parentState, common,
-      Object.freeze({root, purpose: 'original installed record approval schema bootstrap'}), assertCurrent, () => parentPending);
-    services = createInstalledHostServices({root, principalId: principal, moon: common, initialPreparation, assertCurrent, accountCurrent: assertCurrent});
-    parentPending = true;
-    closeParent = async () => {
-      if (parentClosed) return;
-      assert.equal(await closeInstalledAccountConstruction(services), true,
-        'Original Account reads must close before Source retirement');
-      assert.equal(retireInstalledSourceInitialization(services), true);
-      parentPending = false;
-      closeHostInitializationPreparation(parentState);
-      parentClosed = true;
-    };
-    let resolutions = 0;
-    declared = await loadInstalledSource(sourceProfilePath, {root, principalId: principal, moon: common,
-      runtimeUrl: new URL('_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', local),
-      baseEnvironmentWire: await readFile(new URL('spec/local-check-environment.json', local), 'utf8'),
-      resolveSecret: () => {resolutions++; return 'loopback-only-record-approval-token';}, installationServices: services});
-    const environment = JSON.parse(declared!.environmentWire) as {schema_snapshots: readonly SourceView[]};
-    const view = environment.schema_snapshots.find(value => value.source_ref === declared!.sourceReadAccesses[0].sourceRef);
-    assert(view);
-    assert.equal(declared!.realizationKey, 'row-source-acquired');
-    assert.equal(tls.seen().length, 0);
-    assert.equal(resolutions, 0);
+    const metadata = canonicalJson({...fixture.metadata, connectorId, apiOrigin: tls.origin});
+    const environment = kintone
+      ? await (await import('../../../adapters/connectors/kintone/test/kintone-check-environment.fixture.mjs'))
+        .kintoneCheckEnvironment(local, (fixture.write as {kind?: unknown}).kind === 'upsert' ? 'keyed' : 'update')
+      : await (await import('../../../adapters/connectors/hubspot/test/hubspot-check-environment.fixture.mjs'))
+        .hubSpotCheckEnvironment(local, 'approval');
+    const {schema_snapshots: snapshots} = JSON.parse(environment) as {schema_snapshots: SourceView[]};
+    const view = snapshots.find(value => value.source_ref === `connector://${connectorId}/${resource}#records`);
+    assert(view, 'Select the original provider Source View');
     if (authoredFixture?.schema !== undefined) fixtureSourceSchema = assertRecordApprovalSourceSchema(view, authoredFixture.schema);
-    await declared!.close(); declared = undefined;
-    await closeParent();
-    await writeFile(sourceProfilePath, JSON.stringify({...profile, queryAliases: [{name: alias,
-      sourceRef: view.source_ref, sourceViewContractCid: view.source_view_contract_cid,
-      schemaContractCid: view.carrier_schema_contract_cid}]}));
-    await writeFile(effectProfilePath, JSON.stringify({version: `actql-installed-${connectorId}-effect/0.1`,
-      connectorId, sourceProfilePath, writes: [fixture.write],
-      queryUpdateTargets: [{name: alias, targetRef: `connector://${connectorId}/${resource}`}]}), privateFile);
-    const authorization = {accountConfiguration: fullAccount,
-      hostKey: {keyId: 'host', privateKey: pem(host.privateKey)},
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
-        publicKey: pem(reviewer.publicKey)}], reviewReaders: [principal], leaseMs: 10000};
+    const queryAliases = [{name: alias, sourceRef: view.source_ref,
+      sourceViewContractCid: view.source_view_contract_cid, schemaContractCid: view.carrier_schema_contract_cid}];
+    const profile = {...fixture.source, version: `actql-installed-${connectorId}-source/0.1`,
+      connectorId, queryAliases, metadataPath: sourcePath(readMetadataFile), siteProfilePath: sourcePath(siteFile),
+      accountConfigurationWire: '{}'};
+    const connection = connectorId + ':' + connectorId;
+    const resultNames = recordApprovalFixtureResultNames(fixture.authorizedResultNames ?? ['main', 'updates']);
+    await adoptHttpsSiteForTest({directory: stateRoot, profile, site, siteFile, environment, principal,
+      realization: 'row-source-acquired', sourceConnection: connection,
+      resources: kintone ? ['form', resource] : ['account', 'properties', resource], results: resultNames,
+      sourceInOperatorConfig: true, initializeSigning: true,
+      artifactDirectory: fileURLToPath(new URL('_build/local-runtime', local)),
+      adoptionEnvironment: {...process.env, HOME: home},
+      // The adopted Source and linked Effect have distinct retained file roles.
+      // Both fixture files carry the original metadata bytes for the same Site.
+      selectedConfiguration: {[readMetadataFile]: metadata, [effectMetadataFile]: metadata},
+      async prepareOperator(directory) {
+        assert.equal(directory, sourceDirectory);
+        const configPath = sourcePath('config.json'), accountPath = sourcePath('account.json');
+        const [config, account] = await Promise.all([configPath, accountPath]
+          .map(path => readFile(path, 'utf8').then(JSON.parse)));
+        const authorization = (entry_id: string, authorizedConnection: string, target: string,
+          operation: string, outcome = 'allow') =>
+          ({entry_id, outcome, exclusions: [], principal: {any_of: [principal]},
+            connection: {any_of: [authorizedConnection]}, resource: {any_of: [target]}, operation: {any_of: [operation]}});
+        account.entries = [...account.entries,
+          authorization('effect', connection, resource, 'effect', 'delegate'),
+          authorization('write', connection, resource, 'write'),
+          authorization('approve', 'cli', 'run', 'resolve'),
+          authorization('host-attestation', 'cli', attestation, 'sign'),
+          authorization('credential-issuer', 'cli', 'credential/' + issuer, 'issue'),
+        ].sort((left, right) => left.entry_id.localeCompare(right.entry_id));
+        const accountWire = canonicalJson(account);
+        const readWire = {...profile, accountConfigurationWire: accountWire};
+        config.native.source.profile_wire = JSON.stringify(readWire);
+        const effectSourceWire = JSON.stringify({...readWire, metadataPath: sourcePath(effectMetadataFile)});
+        const selection = config.native.local;
+        selection.effect_http_installation = {profile_file: effectFile, site_file: siteFile,
+          publication_file: effectMetadataFile, issuer_file: issuerFile};
+        selection.initial_host_signing = {principal, connection: 'cli', resource: attestation};
+        selection.effect_review_readers = [principal];
+        selection.reviewer_file = reviewerFile;
+        selection.installation_files.push(sourceFile, effectFile, issuerFile, reviewerFile, 'host.json');
+        selection.installation_files.sort();
+        const effect = {version: `actql-installed-${connectorId}-effect/0.1`, connectorId,
+          sourceProfilePath: sourcePath(sourceFile), writes: [fixture.write]};
+        const issuerConfig = {version: 'actql-config/0.1', native: {credential_issuer: {
+          enabled: true, issuer_authority: issuer, principal, connection: 'cli',
+          max_uses: 1, expires_at: '2099-01-01T00:00:00.000Z',
+        }}};
+        const reviewerConfig = {version: 'actql-config/0.1', native: {effect_reviewer: {
+          enabled: true, principal, connection: 'cli', key_id: reviewerId, reviewer_id: reviewerId,
+          public_key_pem: pem(reviewer.publicKey),
+        }}};
+        await Promise.all([
+          writeFile(configPath, canonicalJson(config), {mode: 0o600}),
+          writeFile(accountPath, accountWire, {mode: 0o600}),
+          writeFile(sourcePath(sourceFile), effectSourceWire, privateFile),
+          writeFile(sourcePath(effectFile), canonicalJson(effect), privateFile),
+          writeFile(sourcePath(issuerFile), canonicalJson(issuerConfig), privateFile),
+          writeFile(sourcePath(reviewerFile), canonicalJson(reviewerConfig), privateFile),
+          writeFile(sourcePath('host.json'), hostConfiguration, privateFile),
+        ]);
+      }});
+    parentClosed = true;
+    assert.equal(tls.seen().length, 0);
     const configuration = join(root, 'configuration.json');
     const casePath = 'case.json';
     if (authored !== undefined) await writeFile(join(root, casePath), JSON.stringify(authored), privateFile);
-    await writeFile(configuration, JSON.stringify({connect: {mode: 'local', installation: {directory: stateRoot,
-      sourceProfilePath, effectProfilePath, authorization}},
+    await writeFile(configuration, JSON.stringify({connect: {mode: 'local', owner: 'local', durability: 'durable',
+      installation: {directory: stateRoot}},
       ...(authored === undefined ? {selection} : {casePath}), operatorModulePath: 'operator.mjs',
       ...(rejecting ? {decision} : {}),
       signer: {keyId: 'reviewer', reviewerId: 'reviewer', privateKeyPath: 'reviewer.key'}}), privateFile);
@@ -259,7 +274,7 @@ export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'di
       "export const configureConnection = options => ({...options, installation: {...options.installation,\n" +
       "  resolveSourceSecret: () => 'loopback-only-record-approval-token', resolveEffectSecret: () => 'loopback-only-record-approval-token'}});\n",
       privateFile);
-    const env: NodeJS.ProcessEnv = {...process.env, HOME: join(root, 'home'), NODE_OPTIONS: '', NODE_PATH: ''};
+    const env: NodeJS.ProcessEnv = {...process.env, HOME: home, NODE_OPTIONS: '', NODE_PATH: ''};
     for (const key of ['ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE',
       'ACTQL_RECORD_APPROVAL_DECISION']) delete env[key];
     delete env.ACTQL_RECORD_APPROVAL_REPLY_LOSS_EXPECTATION;
@@ -311,8 +326,6 @@ export async function runInstalledRecordApprovalFixture(t: Pick<TestContext, 'di
     }
   } catch (error) {failed = true; primary = error;}
   finally {
-    if (declared) try {await declared.close();} catch (error) {cleanup.push(error);}
-    if (services && !parentClosed) try {await closeParent();} catch (error) {cleanup.push(error);}
     if (tls) try {await tls.close();} catch (error) {cleanup.push(error);}
     const snapshot = provider.snapshot();
     const summary = {qualification: rejecting

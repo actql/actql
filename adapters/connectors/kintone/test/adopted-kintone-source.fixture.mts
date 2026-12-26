@@ -620,7 +620,7 @@ test('an adopted Kintone UPDATE uses the original approval and reads the saved R
       const {document, format, parameters, parameterDeclarations} = authored.effect;
       const execution = await client.startSource(document, {format, parameters, parameterDeclarations, submissionRef,
         stopBefore: 'commit'});
-      const held = await execution.wait({until: 'checkpoint', signal: AbortSignal.timeout(15000)});
+      const held = await execution.wait({signal: AbortSignal.timeout(15000)});
       assert.equal(held.status, 'waiting_checkpoint', JSON.stringify(held));
       assert.equal(held.checkpoint?.kind, 'effect_set');
       const {items} = await client.checkpoints({checkpointId: held.checkpoint!.checkpoint_id});

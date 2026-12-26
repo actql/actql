@@ -66,9 +66,21 @@ test('ordinary installed authored Record approval and original cold Saved', asyn
     repository: root, application, authoredCase, mockConnector, approvalConnector: connector,
   });
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ACTQL_RECORD_APPROVAL_')));
+  const native = mode === 'http' ? await (async () => {
+    const sdk = JSON.parse(await readFile(join(installedModules, '@actql/local-node/_build/local-runtime/artifact.json'), 'utf8'));
+    assert.equal(sdk.sourceSha, selection.sourceSha);
+    const directory = join(installedModules, '@actql', `cli-${sdk.platform}`);
+    const binary = join(directory, 'bin/actql-native-client');
+    const artifact = JSON.parse(await readFile(join(directory, 'artifact.json'), 'utf8'));
+    assert.equal(artifact.sourceSha, sdk.sourceSha);
+    assert.equal(artifact.localRuntime.sha256, sdk.localRuntime.sha256);
+    assert.equal(sha256(await readFile(binary)), artifact.binarySha256);
+    return {ACTQL_TEST_NATIVE_LOCAL_CLI: binary, ACTQL_TEST_RECORD_APPROVAL_SITE_ADOPTER: fileURLToPath(
+      new URL('../native-https-site-adoption.mjs', import.meta.url))};
+  })() : {};
   const invocation = packedRecordApprovalInvocation({application, approvalConnector: connector,
     mockConnector, authoredCasePath: stagedCasePath, reject,
-    env: {...env, ACTQL_TEST_PRESERVE_SCRATCH: '1',
+    env: {...env, ...native, ACTQL_TEST_PRESERVE_SCRATCH: '1',
       ...(resultNames === undefined ? {} : {ACTQL_RECORD_APPROVAL_RESULT_NAMES: JSON.stringify(resultNames)})}});
   const alias = join(application, 'node_modules');
   await symlink(installedModules, alias, 'dir');

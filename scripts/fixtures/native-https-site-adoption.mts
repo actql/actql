@@ -19,7 +19,7 @@ type EffectSelection = Readonly<{
 export async function adoptHttpsSiteForTest({directory, profile, site, environment, realization,
   sourceConnection, resources, results, resultBytes, cancellation = false, additionalSources = [],
   siteFile = 'installed-site.json', principal = 'operator', sourceInOperatorConfig = false, prepareOperator,
-  initializeSigning = false, selectedConfiguration = {}, effect,
+  initializeSigning = false, selectedConfiguration = {}, effect, adoptionEnvironment,
   artifactDirectory = fileURLToPath(new URL('./_build/local-runtime', import.meta.resolve('@actql/local-node')))}: {
   directory: string; profile: object; site: object; environment: string; realization: string;
   sourceConnection: string; resources: readonly string[]; results: readonly string[]; resultBytes?: number; cancellation?: boolean;
@@ -28,7 +28,7 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   initializeSigning?: boolean;
   selectedConfiguration?: Readonly<Record<string, string>>;
   effect?: EffectSelection;
-  artifactDirectory?: string;
+  artifactDirectory?: string; adoptionEnvironment?: NodeJS.ProcessEnv;
 }) {
   const artifact = JSON.parse(await readFile(join(artifactDirectory, 'artifact.json'), 'utf8'));
   const source = await writeFiniteValuesOperatorFixture({artifactDirectory, artifact, directory, resultBytes,
@@ -124,7 +124,7 @@ export async function adoptHttpsSiteForTest({directory, profile, site, environme
   ]);
   await prepareOperator?.(source);
   await adoptNativeLocalForTest({runtime: artifactDirectory, directory, configurationDirectory: source,
-    initializeSigning: initializeSigning || effect !== undefined});
+    environment: adoptionEnvironment, initializeSigning: initializeSigning || effect !== undefined});
   return readFile(join(source, 'account.json'));
 }
 
