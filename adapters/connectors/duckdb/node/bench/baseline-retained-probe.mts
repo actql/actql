@@ -13,7 +13,7 @@ import {benchmarkEnvironment} from '../../../../../benchmarks/retained-results/e
 import {selectReadinessCases} from '../../../../../benchmarks/retained-results/selection.mjs';
 import {baselinePublicEntry, type BaselineRun} from './baseline-public-entry.mjs';
 import {sourceReadAccountConfiguration} from
-  '../../../../host-node/local-account-config.mjs';
+  '../../../../../scripts/fixtures/configuration-wire.mjs';
 
 const baselineRoot = process.env.ACTQL_RETAINED_BASELINE_ROOT;
 if (!baselineRoot) throw Error('ACTQL_RETAINED_BASELINE_ROOT must name an independently verified baseline build');

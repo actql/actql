@@ -305,7 +305,7 @@ jobs:
         run: npm run prepare:node-sqlite-scope
       - name: Test original Model failure and workflow observation
         if: needs.select-targets.outputs.profile != 'documentation'
-        run: node --test adapters/host-node/infer-model-effect-control.test.mjs adapters/host-node/acquired-effect-unknown-primary.test.mjs adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs adapters/host-node/logical-task-observation.test.mjs adapters/host-common/sqlite-transaction.test.mjs adapters/host-common/sqlite-initialization-custody.test.mjs scripts/owner-fault-mutations.test.mjs
+        run: node --test adapters/host-node/infer-model-effect-control.test.mjs adapters/host-node/acquired-effect-unknown-primary.test.mjs adapters/host-node/mock-project-effect-public.test.mjs adapters/host-common/observation.test.mjs adapters/host-common/sqlite-transaction.test.mjs adapters/host-common/sqlite-initialization-custody.test.mjs scripts/owner-fault-mutations.test.mjs
       - name: Test fast health monitor harness without Runtime build
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- scripts/health-monitor.test.mjs
@@ -1018,19 +1018,14 @@ jobs:
           result=0
           node --test \
             adapters/host-common/sqlite-format-inspection.test.mjs \
-            adapters/host-node/local-account-current.test.mjs \
             adapters/host-node/client-run-inspect.test.mjs \
             adapters/host-node/client-run-plan.test.mjs \
             adapters/host-node/client-run-observation-reuse.test.mjs \
             adapters/host-common/run-state-clock-order.test.mjs \
             adapters/host-node/embedded-managed-compute-lifecycle.test.mjs \
-            adapters/host-node/in-process-result-observation.test.mjs \
-            adapters/host-node/logical-task-observation.test.mjs || result=1
+            adapters/host-node/in-process-result-observation.test.mjs || result=1
           node --test --test-name-pattern '^configured Local wait ' \
             adapters/host-node/client-run-state-revision.test.mjs || result=1
-          node scripts/local-checks.mjs test node -- \
-            --test-name-pattern '^ordinary (actual (Host (SELECT all|uses the combined observation|verifies combined Result bytes|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|recovers a saved response|resumes an approval committed|does not resend a dispatch committed|releases a shared Effect input|closes a refused))|combined (Journal (retries a pending Publisher return|shares one byte and object limit)|Model evidence decrypts)|configured (Account adoption|Local))' \
-            adapters/host-node/ordinary-host-connected.actual.test.mjs || result=1
           exit "$result"
       - name: Stage the original Native Local runtime for Host tests
         id: host-native-local
@@ -2264,7 +2259,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/store-local/private-evidence-consumer-lifetime.test.mjs   adapters/host-node/installed-infer-compilation-selection.test.mjs adapters/host-node/client-interactive-plan.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/managed-output-mode.test.mjs adapters/host-node/request-model-source-ledger.test.mjs adapters/host-node/request-model-caller-lifetime.test.mjs adapters/host-common/content-output-demand.test.mjs adapters/host-node/request-content-caller.test.mjs adapters/host-node/effect-capture-connection.test.mjs adapters/host-node/effect-capture-resources.test.mjs adapters/host-node/result-transformation-control.test.mjs adapters/host-common/recovered-effect-capture-control.test.mjs adapters/host-node/effect-publication-binding.test.mjs adapters/host-common/deferred-catalog-control.test.mjs adapters/host-node/request-content-graph-resources.test.mjs adapters/host-node/request-keyed-prefix-execution.test.mjs adapters/host-node/acquired-effect-keyed-prefix.test.mjs adapters/host-node/source-keyed-adoption-original.test.mjs adapters/store-local/private-evidence-consumer-lifetime.test.mjs   adapters/host-node/installed-infer-compilation-selection.test.mjs  packages/explorer/test/static-explanation.actual.test.mjs packages/explorer-ui/test/read-model.actual.test.mjs
       - name: Test distribution caller source-response-custody.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

@@ -35,3 +35,24 @@ export function contentCid(value: unknown) {
   return `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8')
     .digest('hex')}`;
 }
+
+// Canonical text of an explicit one-entry configuration for reading one
+// source resource (`outcome` may also be `delegate` or `deny`). A helper for
+// writing an operator-owned file; nothing installs it implicitly.
+export function sourceReadAccountConfiguration({connection, resource,
+  outcome = 'allow', accountId = 'local-account', entryId = 'source-read'}:
+  Readonly<{connection: string; resource: string; outcome?: 'allow' | 'delegate' | 'deny'; accountId?: string; entryId?: string}>) {
+  return canonicalJson({
+    version: 'actql-execution-account-config/0.1',
+    account_id: accountId,
+    entries: [{
+      entry_id: entryId,
+      outcome,
+      principal: {all: true},
+      connection: {any_of: [connection]},
+      resource: {any_of: [resource]},
+      operation: {any_of: ['read']},
+      exclusions: [],
+    }],
+  });
+}

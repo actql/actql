@@ -2,7 +2,7 @@
 // turn a supplied estimate into a measured execution cost.
 import {benchmarkEnvironment} from './environment.mjs';
 import {sourceReadAccountConfiguration} from
-  '../../adapters/host-node/local-account-config.mjs';
+  '../../scripts/fixtures/configuration-wire.mjs';
 import {workloads, type retainedCase} from './fixtures.mjs';
 
 type Fixture = ReturnType<typeof retainedCase>;

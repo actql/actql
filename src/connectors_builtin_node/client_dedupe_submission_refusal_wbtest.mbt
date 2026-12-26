@@ -259,7 +259,7 @@ extern "js" fn request_corresponding_publication_fixture(
   #|(loader, field) => {
   #|  const {readFileSync} = loader('node:fs');
   #|  const {createHash} = loader('node:crypto');
-  #|  const {canonicalJson} = loader('../../../../../adapters/host-node/local-account-config.mjs');
+  #|  const {canonicalJson} = loader('../../../../../scripts/fixtures/configuration-wire.mjs');
   #|  const {configurePublicQueryEvidenceContracts} = loader('../../../../../scripts/fixtures/public-query-cases.mjs');
   #|  const read = path => JSON.parse(readFileSync(loader.resolve('../../../../../' + path), 'utf8'));
   #|  if (field === 'numeric_cid') {
