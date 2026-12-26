@@ -4464,6 +4464,7 @@ pub fn NativeLocalSavedEffectReview::restored_material_issue(Self) -> NativeClie
 pub fn NativeLocalSavedEffectReview::retire_read_aliases(Self) -> Unit
 
 pub(all) enum NativeLocalSignedCheckpointSelection {
+  AnswerPrincipalMismatch
   ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
   PreparationSignedCheckpoint(NativeLocalPreparationSelection)
   RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)

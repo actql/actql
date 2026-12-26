@@ -645,6 +645,12 @@ fn resolve_installed_checkpoint_in_original_read(
         AnswerWork(_) => None
       },
     ) {
+    Ok(Some(AnswerPrincipalMismatch)) =>
+      return Ok(
+        refused_installed_model_checkpoint_answer(
+          checkpoint_cid, "AnswerPrincipalMismatch",
+        ),
+      )
     Ok(Some(PreparationSignedCheckpoint(selected))) => {
       guard access is AnswerWork(work) else {
         return Err(Adoption(OriginalResourceScopePending))

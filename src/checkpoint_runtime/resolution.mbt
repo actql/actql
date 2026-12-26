@@ -665,17 +665,10 @@ fn check_run_scope_approval_subject(
 }
 
 ///|
-/// Approved Resolution Evidence: closed shape, exact hash, and bindings to the
-/// same Checkpoint, review projection, required artifact, reviewer, and every
-/// requirement claim carried by the Checkpoint.
-fn check_evidence(
+fn approval_envelope(
   wire : String,
   expected_cid : String,
-  checkpoint : SealedCheckpoint,
-  actor : String,
-  expected_authority_scope_cid : String,
   limits : WireLimits,
-  model_prepared : String?,
 ) -> @json.CanonicalValue raise ResolutionFailure {
   let value = match parse_wire(wire, limits) {
     Some(value) => value
@@ -691,6 +684,44 @@ fn check_evidence(
   if string_field(value, "version") != Some(EVIDENCE_VERSION) {
     raise ResolutionFailed(ResolutionInvalidField(prefix + "version"))
   }
+  value
+}
+
+///|
+/// The declared kind can only route a refusal. Admission still requires the
+/// original Checkpoint, current authorization and both signed proofs.
+pub fn CheckpointResolutionProofInput::declared_approval_kind(
+  self : Self,
+  wire : String,
+) -> CheckpointKind? {
+  guard string_field(self.value, "approval_evidence_cid") is Some(expected) else {
+    return None
+  }
+  let envelope = approval_envelope(wire, expected, self.limits) catch {
+    _ => return None
+  }
+  guard string_field(envelope, "checkpoint_cid") ==
+    string_field(self.value, "checkpoint_cid") else {
+    return None
+  }
+  string_field(envelope, "kind").bind(parse_checkpoint_kind)
+}
+
+///|
+/// Approved Resolution Evidence: closed shape, exact hash, and bindings to the
+/// same Checkpoint, review projection, required artifact, reviewer, and every
+/// requirement claim carried by the Checkpoint.
+fn check_evidence(
+  wire : String,
+  expected_cid : String,
+  checkpoint : SealedCheckpoint,
+  actor : String,
+  expected_authority_scope_cid : String,
+  limits : WireLimits,
+  model_prepared : String?,
+) -> @json.CanonicalValue raise ResolutionFailure {
+  let value = approval_envelope(wire, expected_cid, limits)
+  let prefix = "approval_evidence."
   let request = checkpoint.checkpoint
   if string_field(value, "kind") != Some(checkpoint_kind_token(request.kind)) {
     raise ResolutionFailed(EvidenceMismatch("kind"))

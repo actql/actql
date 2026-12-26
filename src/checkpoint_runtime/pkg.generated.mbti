@@ -285,6 +285,7 @@ pub struct CheckpointResolutionProofInput {
 pub fn CheckpointResolutionProofInput::admit(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String, model_binding? : ModelCheckpointBinding) -> Result[AdmittedResolution, ResolutionIssue]
 pub fn CheckpointResolutionProofInput::checkpoint_reference(Self) -> (String, String)?
 pub fn CheckpointResolutionProofInput::closed_model_proof(Self, SealedCheckpoint, String?, HostAuthentication, Array[ReviewerAuthority], String, String?) -> Result[ClosedModelAnswerProof, ResolutionIssue]
+pub fn CheckpointResolutionProofInput::declared_approval_kind(Self, String) -> CheckpointKind?
 pub fn CheckpointResolutionProofInput::prepare_original(Self, SealedCheckpoint) -> Result[PreparedResolutionProof, ResolutionIssue]
 
 #derive(Eq, @debug.Debug)

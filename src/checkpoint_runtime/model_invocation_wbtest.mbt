@@ -411,6 +411,12 @@ test "Model approval requires original binding and exact persisted grant readbac
     model_binding=binding,
   ).unwrap()
   let parsed = read_checkpoint_resolution_proof_input(resolution, limits()).unwrap()
+  assert_true(parsed.declared_approval_kind(evidence) == Some(ModelInvocation))
+  assert_true(parsed.declared_approval_kind("{}") is None)
+  assert_true(
+    parsed.declared_approval_kind(model_approval_evidence(checkpoint, "other"))
+    is None,
+  )
   let at = "2026-09-25T12:00:01.000Z"
   assert_eq(
     issue_of(

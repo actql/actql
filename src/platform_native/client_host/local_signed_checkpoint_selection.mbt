@@ -2,6 +2,7 @@
 /// A closed answer has no active checkpoint authority. In particular a
 /// repeated target answer cannot be applied to its waiting successor.
 pub(all) enum NativeLocalSignedCheckpointSelection {
+  AnswerPrincipalMismatch
   ActiveSignedCheckpoint(NativeLocalCheckpointSelection)
   PreparationSignedCheckpoint(NativeLocalPreparationSelection)
   RecordedSignedCheckpoint(NativeLocalSavedEffectAnswerResult)
@@ -113,16 +114,17 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
   control~ : NativeLocalStoreOperation? = None,
 ) -> Result[NativeLocalSignedCheckpointSelection?, NativeLocalAdoptionIssue] {
   let limits = native_checkpoint_limits()
-  let units = resolution_wire.length()
-  if units > limits.max_wire_bytes ||
+  let fund = (wire : String) => {
+    let units = wire.length()
+    units <= limits.max_wire_bytes &&
     self.prepare_model_entry_construction(
       Some(units * 3),
       nodes=Int32::min(units, limits.max_nodes),
       depth=limits.max_depth,
     )
-    is Err(_) {
-    return Err(ConfigurationLimit)
+    is Ok(_)
   }
+  guard fund(resolution_wire) else { return Err(ConfigurationLimit) }
   guard @checkpoint.read_checkpoint_resolution_proof_input(
       resolution_wire, limits,
     )
@@ -130,6 +132,33 @@ pub fn NativeLocalJournalCapture::select_signed_local_checkpoint_in_original_rea
     proof.checkpoint_reference() is Some((id, cid)) &&
     cid == checkpoint_cid else {
     return Err(InvalidInput)
+  }
+  // Reject a foreign Model signer before the ID index can disclose whether
+  // the Checkpoint exists. This check cannot authorize a resolution.
+  if control is None &&
+    approval_wire is Some(wire) &&
+    self.signing_installations.any(entry => {
+      entry.checkpoint_kind == @checkpoint.ModelInvocation
+    }) {
+    guard fund(wire) else { return Err(ConfigurationLimit) }
+    if proof.declared_approval_kind(wire) == Some(@checkpoint.ModelInvocation) {
+      let reviewers = match
+        self.model_checkpoint_registrations_in_original_read() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let subject = match configured_reviewer {
+        Some((authenticated, _)) => authenticated
+        None => principal
+      }
+      if !reviewers.any(entry => {
+          entry.principal_id == subject &&
+          entry.authority.reviewer_id == proof.actor &&
+          entry.authority.key_id == proof.key_id
+        }) {
+        return Ok(Some(AnswerPrincipalMismatch))
+      }
+    }
   }
   if configured_reviewer is None && control is None {
     match
