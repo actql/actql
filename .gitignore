@@ -154,10 +154,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/finalization-scratch-cut-public.test.mjs
 !/adapters/host-node/fixtures/bound-construction-actual.fixture.mjs
 !/adapters/host-node/fixtures/command-original-key.fixture.mjs
-!/adapters/host-node/fixtures/content-command-custody.fixture.mjs
 !/adapters/host-node/fixtures/content-command.fixture.mjs
 !/adapters/host-node/fixtures/effect-target-value-process.mjs
-!/adapters/host-node/fixtures/generated-content.fixture.mjs
 !/adapters/host-node/fixtures/generated-model-custody.fixture.mjs
 !/adapters/host-node/fixtures/generated-model-installation.fixture.mjs
 !/adapters/host-node/fixtures/installation-metadata-site.fixture.mjs
@@ -168,7 +166,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/fixtures/mock-project-effect-public.mjs
 !/adapters/host-node/fixtures/reference-effect-managed.fixture.mjs
 !/adapters/host-node/fixtures/retained-row-store.mjs
-!/adapters/host-node/generated-content-holding.test.mjs
 !/adapters/host-node/generated-content-write.test.mjs
 !/adapters/host-node/host-journal-runtime-ownership.fixture.mjs
 !/adapters/host-node/host-journal-ordinary-prefix.test.mjs

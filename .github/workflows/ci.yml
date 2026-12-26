@@ -1110,7 +1110,7 @@ jobs:
           node scripts/local-checks.mjs test node --
           --test-name-pattern '^((local|https): installed compiler Plan reads without starting a Run$|(local|https): original Run Inspect is read-only$|signed Local wait distinguishes a pending Run from published success$|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)|^(Local file Account|HTTPS file Account|HTTPS reopened with inline Account|HTTPS inline Account) (retains public Debug park, resume, and receipt lookup|without Debug permission refuses a Debug start)$'
           adapters/host-node/client-interactive-read-public.test.mjs
-      - name: Test generated Content custody in the combined Store
+      - name: Test generated Content transport with retained files
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: |
           node scripts/local-checks.mjs test node -- adapters/host-node/generated-content-write.test.mjs
@@ -2749,9 +2749,6 @@ jobs:
         run: |
           node scripts/stage-node-runtime.mjs connectors/gcs/host_node
           node --test --test-concurrency=1 adapters/connectors/gcs/test/adopted-gcs-delete.test.mjs
-      - name: Retry the final directory sync for a retained shared Content payload
-        if: matrix.scope == 'provider-recovery'
-        run: node scripts/local-checks.mjs test node -- --test-name-pattern '^combined Content retains the shared payload and retries the final directory sync$' adapters/host-node/generated-content-holding.test.mjs
   # Preserve the existing required Client result, including failed, cancelled
   # or unexpectedly skipped producers/consumers. No acceptance runs here.
   client:

@@ -1,27 +1,23 @@
-import {ledgerUsageSnapshot} from '../host-common/runtime-core.mjs';
-// Actual original Program preparation, Local managed prefix, common generation
-// and actual Store publication. This is not installed public dispatch or a
-// whole-Run physical Ledger proof; the dispatcher must adopt these same owners.
+// Exercise the managed prefix and the common encoder against a retained file.
+// The Native Store checks durable publication and recovery separately.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, rename, rmdir, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {ledgerUsageSnapshot, runtimeCore} from '../host-common/runtime-core.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {interceptPublicationDirectorySync, openCombinedWorkspaceContent} from
-  './fixtures/workspace-combined-content-store.fixture.mjs';
+import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {runGeneratedContentPrefix, identifyGeneratedContentInput} from './generated-content-write.mjs';
-import {issueStoredGeneratedContent} from './generated-content-holding.mjs';
 
 const runtime = runtimeCore(moon);
 const control = runtime.contentGenerationControl;
 
 function writeOriginalContent({input, writer, remainingWork, chargeWork, signal}) {
-  return control.writeInput(input, remainingWork(), chargeWork, signal, writer);
+  return control.writeInput(input, remainingWork(), chargeWork, signal, {append: writer.appendBytes});
 }
 
 const token = byte => `sha256:${byte.repeat(64)}`;
@@ -114,24 +110,18 @@ function preparation(options) {
 
 async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-content-write-'));
-  const configuration = {directory, capacityBytes: options.capacityBytes ?? 65536,
-    maxObjectBytes: options.maxObjectBytes ?? 8192, maxObjects: options.maxObjects ?? 20,
-    maxContractNodes: 1000, maxContractDepth: 32};
-  const openStore = () => openCombinedWorkspaceContent(configuration,
-    {privateEvidence: options.privateEvidence === true});
-  let store = await openStore();
+  const store = await createLocalRetainedStore({
+    parentDirectory: directory, capacityBytes: 128, maxFrameBytes: 128,
+  });
   let prefix;
-  let writer;
   t.after(async () => {
-    // Retire this same physical writer before closing its Store. If cleanup
-    // fails, retain the directory rather than erase its pending evidence.
-    if (writer) await writer.cancel();
     if (prefix) {
       control.prefixCancel(prefix);
       assert.equal(control.prefixCleanup(prefix), true);
     }
-    await store.close();
-    await rm(directory, {recursive: true, force: true});
+    store.close();
+    assert.equal(await store.cleanup(), true);
+    await rmdir(directory);
   });
   const prepared = preparation(options);
   const barrier = control.prepare(prepared, 0, 2, 3);
@@ -151,17 +141,16 @@ async function fixture(t, options = {}) {
   assert.equal(control.prefixWork(prefix), BigInt(prefixWork));
   const encoder = control.encoder(barrier, options.generationLimits ?? generationLimits);
   const input = control.bindInput(barrier, output, encoder);
-  writer = store.createPreparedObjectWriter(128);
-  return {directory, store, input, encoder, writer, prefix, prepared, ledger, capacity,
-    async reopenStore() {
-      await store.close();
-      store = await openStore();
-      // This test helper reopens only an already-sealed/adopted byte writer.
-      // It never forgets provisional or failed cleanup custody.
-      assert.equal(writer.status().reservationHeld, false);
-      writer = undefined;
-      return store;
-    }};
+  const writer = store.reserve(128);
+  await writer.start();
+  return {directory, store, input, encoder, writer, prefix, prepared, ledger, capacity};
+}
+
+async function releaseSink({writer, store}) {
+  writer.cancel();
+  assert.equal(await writer.cleanupHandle.retry(), true);
+  assert.equal(writer.cleanupHandle.status().pending, false);
+  assert.equal(store.status().reservedBytes, 0);
 }
 
 test('prefix transport charges reported failed work before rejecting without releasing its owner', async () => {
@@ -262,28 +251,24 @@ test('Content transport writes the actual filtered completion with exact bytes a
       const workCase = `${format}/${empty}`;
       if (!invariantWork.has(workCase)) invariantWork.set(workCase, used);
       else assert.equal(used, invariantWork.get(workCase));
-      const binding = {content_store_id: 'fixture', content_store_cid: value.store.storeAuthorityCid,
+      const binding = {content_store_id: 'fixture', content_store_cid: token('1'),
         workspace_scope_cid: token('2'), storage_scope: 'workspace', retention_class: 'fixture',
         availability_evidence_cid: token('3'), effective_data_policy_cid: token('4'),
         data_classification: 'internal', issuer_contract_cid: token('5'), capture_authority_cid: token('6')};
       const candidate = control.candidate(value.encoder, binding, referenceLimits);
-      const fixed = expectedReference(expected, mediaType, token('1'));
-      assert.deepEqual([fixed.metadata.issuer_evidence.evidence_cid, fixed.content_ref_cid],
+      const expectedContent = expectedReference(expected, mediaType, token('1'));
+      assert.deepEqual([expectedContent.metadata.issuer_evidence.evidence_cid, expectedContent.content_ref_cid],
         referenceIdentities[workCase].map(value => `sha256:${value}`));
-      const expectedContent = expectedReference(expected, mediaType, value.store.storeAuthorityCid);
       assert.equal(control.inspect(candidate).identity, expectedContent.content_ref_cid);
       assert.deepEqual(JSON.parse(control.inspect(candidate).wire), expectedContent);
-      const physical = await value.writer.seal(completed.contentCid);
-      const holding = {version: 'actql-local-physical-holding/0.1', namespace: 'content',
-        holding_cid: hash(`original Content transport ${format} ${empty} ${quantum}`),
-        manifest_cid: control.inspect(candidate).identity,
-        objects: [{cid: physical.cid, byte_count: physical.bytes}]};
-      await value.store.commitPhysicalHolding(holding, [physical.prepared]);
+      const physical = await value.writer.seal({cid: hash(expected), bytes: Buffer.byteLength(expected)});
       try {
-        const content = await issueStoredGeneratedContent({store: value.store, control, candidate,
-          holdingCid: holding.holding_cid, workspaceScopeCid: token('2'),
-          effectiveDataPolicyCid: token('4'), available: () => true, authorize: () => true,
-          limits: referenceLimits});
+        const expectedWire = canonicalText(expectedContent);
+        const issuer = control.issuer(
+          (type, wire) => physical.available() && (type === undefined || type === mediaType) &&
+            wire === expectedWire,
+          wire => physical.available() && wire === expectedWire);
+        const content = control.issue(candidate, issuer, referenceLimits);
         assert.ok(content);
         let outputLive = true;
         const output = control.output(value.input, candidate, content, () => outputLive, outputLimits);
@@ -348,11 +333,13 @@ test('Content transport writes the actual filtered completion with exact bytes a
         assert.throws(() => control.outputRowWire(output, referenceLimits),
           {code: 'MoonBitHostFailure'});
         const pieces = [];
-        await value.store.consumePhysicalHolding(holding.holding_cid, 0,
-          bytes => pieces.push(Buffer.from(bytes)));
+        await physical.consume(bytes => pieces.push(Buffer.from(bytes)));
         assert.equal(Buffer.concat(pieces).toString('utf8'), expected);
-      } finally { await value.store.retirePhysicalHolding(holding.holding_cid); }
-      assert.equal(value.store.status().storedBytes, 0);
+      } finally {
+        physical.close();
+        assert.equal(await physical.cleanupHandle.retry(), true);
+      }
+      assert.equal(value.store.status().reservedBytes, 0);
     });
   }
 });
@@ -360,25 +347,40 @@ test('Content transport writes the actual filtered completion with exact bytes a
 test('Content input identity work shortage and cancellation retain the original input', async t => {
   const limits = {...resultLimits, maxRows: 3};
   const identityLimits = {maxWireBytes: 16384, maxNodes: 256, maxDepth: 16};
+  const policy = {kind: 'data_policy',
+    cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',
+    wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'};
+  // Two names measured once, two rows with two short scalar cells, and EOF.
+  const exact = 2 + 2 * (2 + 2 * 3) + 1;
   for (const quantum of [1, 7, 64]) {
     const value = await fixture(t);
+    const publications = runtime.publicationControl;
+    const graph = publications.prepareCheckedClientSerializationGraph(value.prepared,
+      {task: 0, step: 2, maxRows: 3, maxBytes: 128, resultDataPolicy: policy});
+    const compiled = publications.prepareCheckedClientCompiledRun(value.prepared, 'serialization',
+      {executionContextCid: token('a'), hostPolicyCid: token('b'), expiresAt: '2099-01-01T00:00:00.000Z'}, graph);
+    const scan = {control, compiled, input: value.input, limits, identityLimits, maxWorkspaceSlots: 10000};
     let used = 0;
-    // The independent exact bound above is 29. One short cannot issue the
-    // input Artifact, and consumed work remains charged after stopping.
-    await assert.rejects(identifyGeneratedContentInput({control, compiled: {},
-      input: value.input, limits, identityLimits, maxWorkspaceSlots: 10000,
-      quantum, remainingWork: () => 28 - used,
-      chargeWork: delta => { used += delta; return used <= 28; }}),
+    await assert.rejects(identifyGeneratedContentInput({...scan, quantum,
+      remainingWork: () => exact - 1 - used,
+      chargeWork: delta => { used += delta; return used < exact; }}),
     {code: 'GeneratedContentWorkLimit'});
-    assert.equal(used, 28);
+    assert.equal(used, exact - 1);
     const abort = new AbortController();
     used = 0;
-    await assert.rejects(identifyGeneratedContentInput({control, compiled: {},
-      input: value.input, limits, identityLimits, maxWorkspaceSlots: 10000,
+    await assert.rejects(identifyGeneratedContentInput({...scan,
       quantum: 1, signal: abort.signal, remainingWork: () => 10000 - used,
       chargeWork: delta => { used += delta; abort.abort(); return true; }}),
     {name: 'AbortError'});
     assert.equal(used, 1);
+    used = 0;
+    const evidence = await identifyGeneratedContentInput({...scan, quantum,
+      remainingWork: () => exact - used,
+      chargeWork: delta => { used += delta; return used <= exact; }});
+    assert.equal(used, exact);
+    const body = JSON.parse(evidence.wire);
+    assert.equal(body.row_count, 2);
+    assert.equal(body.ordered_rows_cid, hash('[{"id":2,"p":null},{"id":1,"p":7}]'));
     const generated = await writeOriginalContent({...value,
       remainingWork: () => 10000 - used,
       chargeWork: delta => { used += delta; return used <= 10000; }});
@@ -387,8 +389,7 @@ test('Content input identity work shortage and cancellation retain the original 
   }
 });
 
-// The transport cases below never seal an object. Store usage is precisely
-// the outstanding reservation, and writer status identifies its owner.
+// Until seal, the sink owns its full reservation through any failed write.
 test('Content transport requires the actual typed empty completion', async t => {
   const value = await fixture(t, {empty: true});
   let used = 0;
@@ -398,8 +399,7 @@ test('Content transport requires the actual typed empty completion', async t => 
   assert.equal(completed.rowCount, 0);
   assert.equal(completed.sizeBytes, 0);
   assert.equal(completed.contentCid, hash(''));
-  await value.writer.cancel();
-  assert.equal(value.store.status().storedBytes, 0);
+  await releaseSink(value);
   await assert.rejects(control.writeInput({}, 100, () => assert.fail('work charged'),
     undefined, {append: () => assert.fail('bytes offered')}), /Foreign Content input/u);
 });
@@ -409,8 +409,8 @@ test('Content transport retains the original sink reservation after cancellation
   const abort = new AbortController();
   let used = 0;
   let appended = 0;
-  const writer = {async append(piece) {
-    await value.writer.append(piece);
+  const writer = {async appendBytes(piece) {
+    await value.writer.appendBytes(piece);
     appended += Buffer.byteLength(piece);
     abort.abort(new Error('cancel after a real sink append'));
   }};
@@ -420,11 +420,10 @@ test('Content transport retains the original sink reservation after cancellation
   /cancel after a real sink append/u);
   assert.ok(used > 0);
   assert.ok(appended > 0);
-  assert.equal(value.store.status().storedBytes, 128);
+  assert.equal(value.store.status().reservedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
-  await value.writer.cancel();
-  assert.equal(value.store.status().storedBytes, 0);
+  await releaseSink(value);
 });
 
 test('Content transport refuses an exhausted allowance without refunding work', async t => {
@@ -435,11 +434,10 @@ test('Content transport refuses an exhausted allowance without refunding work', 
     chargeWork: delta => { used += delta; return used <= 2; }}),
   {code: 'GeneratedContentWorkLimit'});
   assert.equal(used, 2);
-  assert.equal(value.store.status().storedBytes, 128);
+  assert.equal(value.store.status().reservedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
-  await value.writer.cancel();
-  assert.equal(value.store.status().storedBytes, 0);
+  await releaseSink(value);
 });
 
 test('Content transport charges a failed encoder poll before refusing completion', async t => {
@@ -450,47 +448,51 @@ test('Content transport charges a failed encoder poll before refusing completion
     chargeWork: delta => { used += delta; return true; }}),
   {code: 'GeneratedContentEncodingFailed'});
   assert.ok(used > 0, 'the failing poll itself reports consumed work');
-  assert.equal(value.store.status().storedBytes, 128);
+  assert.equal(value.store.status().reservedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
-  await value.writer.cancel();
-  assert.equal(value.store.status().storedBytes, 0);
+  await releaseSink(value);
 });
 
 test('Content sink failure retains capacity through failed cleanup and exact retry', async t => {
-  let failCleanup = false;
   const value = await fixture(t);
-  const staging = join(value.directory, 'publication', 'staging');
-  interceptPublicationDirectorySync(t, value.directory, async (path, sync) => {
-    if (failCleanup && path === staging) {
-      failCleanup = false;
-      throw Object.assign(new Error('original sink cleanup not durable'), {code: 'EIO'});
-    }
-    await sync();
-  });
   const originalFailure = new Error('sink failed after actual append');
   let used = 0;
-  const writer = {async append(piece) {
-    await value.writer.append(piece);
+  const writer = {async appendBytes(piece) {
+    await value.writer.appendBytes(piece);
     throw originalFailure;
   }};
   await assert.rejects(writeOriginalContent({...value, writer,
     remainingWork: () => 10000 - used,
     chargeWork: delta => { used += delta; return true; }}), error => error === originalFailure);
   assert.ok(used > 0);
-  assert.ok(value.writer.status().bytes > 0);
-  assert.equal(value.store.status().storedBytes, 128);
+  assert.ok(value.store.status().admittedWriteBytes > 0);
+  assert.equal(value.store.status().reservedBytes, 128);
   await assert.rejects(control.writeInput(value.input, 100, () => true, undefined,
     {append: () => assert.fail('a closed encoder cannot write')}), {code: 'GeneratedContentEncodingFailed'});
-  failCleanup = true;
-  await assert.rejects(value.writer.cancel(), {code: 'EIO'});
-  assert.equal(value.writer.status().cleanupPending, true);
-  assert.equal(value.writer.status().reservationHeld, true);
-  assert.equal(value.store.status().storedBytes, 128);
-  assert.equal(await value.writer.cancel(), true);
-  assert.equal(value.writer.status().cleanupPending, false);
-  assert.equal(value.store.status().storedBytes, 0);
-  assert.equal(await value.writer.cancel(), false);
+  // An exchanged file cannot discharge the failed writer or be removed by it.
+  const [root] = await readdir(value.directory);
+  const [name] = await readdir(join(value.directory, root));
+  const path = join(value.directory, root, name);
+  const original = path + '-original';
+  await rename(path, original);
+  await writeFile(path, 'replacement', {flag: 'wx'});
+  value.writer.cancel();
+  const cleanup = value.writer.cleanupHandle;
+  try {
+    await assert.rejects(cleanup.retry(), {code: 'RetainedPathReplaced'});
+    assert.equal(cleanup.status().pending, true);
+    assert.equal(value.store.status().reservedBytes, 128);
+    assert.equal(await readFile(path, 'utf8'), 'replacement');
+  } finally {
+    await unlink(path);
+    await rename(original, path);
+  }
+  assert.equal(await cleanup.retry(), true);
+  assert.equal(cleanup.status().pending, false);
+  assert.equal(value.store.status().reservedBytes, 0);
+  assert.equal(await cleanup.retry(), true);
+  assert.equal(value.store.status().reservedBytes, 0);
 });
 
 test('Content prefix refuses earlier ports instead of pruning authored work', () => {

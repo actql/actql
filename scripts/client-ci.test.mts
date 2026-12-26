@@ -869,7 +869,13 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
   const prepare = job.steps.find(step => step.name === 'Prepare Local adapters for adopted Salesforce tests');
   assert(prepare?.run);
   assert.equal(prepare.run.split('\n')[0], 'node scripts/build-local-node-adapters.mjs');
-  assert.match(prepare.run, /stageNodeRuntime\('connectors_builtin_node',\s+fileURLToPath\(new URL\('connectors_builtin_node\/connectors_builtin_node.js', build\)\)\)/u);
+  const prerequisites = job.steps.slice(0, job.steps.indexOf(prepare));
+  assert(prerequisites.some(step => step.if === undefined && !step['continue-on-error'] &&
+    step.run?.split('\n').some(line => {
+      const [command, script, ...owners] = line.trim().split(/\s+/u);
+      return command === 'node' && script === 'scripts/stage-node-runtime.mjs' &&
+        owners.includes('connectors_builtin_node');
+    })), 'Every Salesforce scope needs the connector runtime before adapter preparation');
   assert.match(prepare.run, /stageNodeRuntime\('platform_node\/sqlite_scope',\s+fileURLToPath\(new URL\('platform_node\/sqlite_scope\/sqlite_scope.js', build\)\)\)/u);
   for (const [scope, steps] of Object.entries({
     'adopted-approval': ['Prepare Local adapters for adopted Salesforce tests',
@@ -877,8 +883,7 @@ test('Salesforce CI gives adopted approval, adopted recovery and provider recove
     'adopted-recovery': ['Prepare Local adapters for adopted Salesforce tests',
       'Test adopted Salesforce provider replies and cold recovery'],
     'provider-recovery': ['Test Salesforce Site Catalog and bounded query acquisition',
-      'Test Effect cleanup and saved response recovery', 'Test saved GCS Effect response authorization',
-      'Retry the final directory sync for a retained shared Content payload'],
+      'Test Effect cleanup and saved response recovery', 'Test saved GCS Effect response authorization'],
   })) {
     assert.deepEqual(job.steps.filter(step => step.if !== undefined &&
       runInNewContext(step.if, {matrix: {scope}}, {timeout: 100})).map(step => step.name), steps);
