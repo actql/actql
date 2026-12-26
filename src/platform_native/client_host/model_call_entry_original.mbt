@@ -181,8 +181,12 @@ fn NativeClientMockModelWork::matches_model_call_journal_run(
         Some(resumed) =>
           // The shared cold constructor checked the original Source scope.
           // The resulting bound Model scope must still be the approved scope.
-          return resumed.owner is CheckpointOwner(claim) &&
-            claim.matches_run(record) &&
+          return (match resumed.owner {
+              CheckpointOwner(claim) => claim.matches_run(record)
+              SettledOwner(initial) =>
+                initial.saved.inventory.has_settled_prefix() &&
+                initial.matches_run(record)
+            }) &&
             resumed.input() is Some(input) &&
             self.scope is Some(scope) &&
             @publication.model_invocation_scope_cid(scope) ==
@@ -440,9 +444,10 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           return Err(ForeignRun)
         }
         match (self.resumption, resume_at) {
-          (Some(resumed), Some(at)) if resumed.owner is CheckpointOwner(claim) => {
-            guard self.restored_model_entries ==
-              claim.original.inventory.inventory.entered_slots &&
+          (Some(resumed), Some(at)) => {
+            guard resumed.mode is ClaimedModel &&
+              resumed.inventory() is Some(prefix) &&
+              self.restored_model_entries == prefix.inventory.entered_slots &&
               capture.operation_scope(
                 host,
                 material,
@@ -455,9 +460,20 @@ fn NativeClientMockModelWork::persist_model_entry_original(
               is Ok(account) else {
               return Err(AuthorizationDenied)
             }
-            match claim.authorize_current_entry(record, account, at) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
+            match resumed.owner {
+              CheckpointOwner(claim) =>
+                match claim.authorize_current_entry(record, account, at) {
+                  Ok(_) => ()
+                  Err(issue) => return Err(issue)
+                }
+              SettledOwner(initial) => {
+                guard initial.allows_suffix(account, at) &&
+                  original_store is Some(store) &&
+                  store.owns_exclusive_advisory_writer() &&
+                  prefix.slots[slot] is Untouched else {
+                  return Err(AuthorizationDenied)
+                }
+              }
             }
           }
           (None, _) if self.owns_initial_model_run(record) => ()
@@ -523,9 +539,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           None
         }
         let recovered = self.resumption.bind(resumed => {
-          resumed.owner
-          .checkpoint_claim()
-          .map(claim => claim.original.inventory.inventory)
+          resumed.inventory().map(prefix => prefix.inventory)
         })
         // A recovered unanswered Entry still consumes its slot and one row.
         if @model.model_call_predecessor_rows(slot, false, recovered) !=

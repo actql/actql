@@ -1,6 +1,7 @@
 ///|
-/// The same Store's current owner can inspect a saved Model Work. Only a
-/// fully settled inventory can use the initial Run's read-only completion.
+/// The same Store's current owner can inspect a saved Model Work. Observers
+/// require full settlement. Explicit retry can use the same initial claim
+/// only for a verified settled prefix followed by untouched slots.
 struct NativeSettledModelCompletion {
   request : @host.ClientRequestIdentity
   definition_cid : String
@@ -39,6 +40,45 @@ fn NativeSettledModelCompletion::matches_run(
 fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
   let inventory = self.inventory
   !inventory.unresolved && inventory.entered_slots == inventory.slots
+}
+
+///|
+/// The authenticated census includes every Entry and its reservation.
+/// No unanswered Entry, missing first response or completed scope can send.
+fn NativeModelRecoveryInventory::has_settled_prefix(self : Self) -> Bool {
+  let census = self.inventory
+  !census.unresolved &&
+  census.entered_slots > 0 &&
+  census.entered_slots < census.slots
+}
+
+///|
+/// The accepted initial dispatch has no delegated action. Match the current
+/// Allow entry with the exact Account and tuple bound to the saved scope.
+fn NativeSettledModelCompletion::allows_suffix(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Bool {
+  let scope = self.saved.input.scope
+  let boundary = @publication.model_invocation_scope_boundary(scope)
+  self.saved.inventory.has_settled_prefix() &&
+  account.configuration_cid() == boundary.configuration_cid &&
+  account.account_id() == boundary.account_id &&
+  @values.timestamp_epoch_milliseconds(at) is Some(now) &&
+  @values.timestamp_epoch_milliseconds(
+    @publication.model_invocation_scope_valid_until(scope),
+  )
+  is Some(until) &&
+  now < until &&
+  @authorization.evaluate_account(account, {
+    principal: boundary.principal,
+    connection: boundary.connection,
+    resource: boundary.resource,
+    operation: "infer",
+  })
+  is Allow(entry) &&
+  entry == boundary.entry_id
 }
 
 ///|
@@ -368,8 +408,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               }
               let at = (request.clock)()
               // Authenticate each saved settlement on this snapshot.
-              // Pending slots are possible sends and Untouched slots belong
-              // to the verified unsent suffix. Neither can enter this owner.
+              // Only an acknowledged settlement can supply a replay value.
               for slot, observed in inventory.slots {
                 guard observed is Settled(attempt) else { continue }
                 if !attempt.has_ordinal {
@@ -533,9 +572,9 @@ fn NativeModelCompletionOwner::owns_recorded_model_response(
 }
 
 ///|
-/// Attach to the existing accepted Run's original call census. The initial
-/// path can replay saved responses only. The signed continuation is the only
-/// path that can resume proven-unsent originals with approval and a lease.
+/// Observation only replays complete results. Explicit resubmission under
+/// the exclusive writer can continue the initial Allow after a settled prefix.
+/// Delegated calls still require their signed continuation and lease.
 pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
@@ -605,10 +644,49 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     guard original is Some(WithCapturedInput(saved, settled)) else {
       return Ok(None)
     }
-    if !settled.saved.inventory.is_complete() {
+    if !settled.saved.inventory.is_complete() &&
+      !settled.saved.inventory.has_settled_prefix() {
       // Compare the existing failure Write against the observed first-start
       // revision. A cold Read cannot supply the producer's physical stop.
       return mark_unsettled(saved.definition, settled.request, settled.revision)
+    }
+    // A crash after the first settlement COMMIT can leave a staged input
+    // name. Use the same exclusive Store and committed evidence recovery
+    // before allowing the next Entry, outside the snapshot transaction.
+    if settled.saved.inventory.has_settled_prefix() {
+      let recovered = self.with_original_model_settlement_journal((
+        host,
+        operations,
+        borrowed,
+      ) => {
+        guard borrowed is Some(write) &&
+          request.store.owns_exclusive_advisory_writer() else {
+          return Err(Journal(CustodyLost))
+        }
+        let reads = operations.reads
+        let original = match
+          read_initial_model_run_scope(settled.definition_cid, reads) {
+          Ok(value) => value
+          Err(cause) => return Err(Journal(cause))
+        }
+        guard original ==
+          Some(
+            @publication.model_invocation_scope_cid(settled.saved.input.scope),
+          ) &&
+          host.journal.retained(settled.request, reads=Some(reads))
+          is Ok(Some(record)) &&
+          settled.matches_run(record) else {
+          return Err(Journal(ForeignRun))
+        }
+        request.store
+        .recover_model_evidence_before_journal_write(write.rows, bytes => {
+          self.fund_model_captured_input_store(bytes)
+        })
+        .map_err(cause => Journal(PublicationObservation(cause)))
+      })
+      if recovered is Err(cause) {
+        return Err(issue(ResumeJournal(cause)))
+      }
     }
     self
     .prepare_original_model_recovery_plan(
@@ -643,7 +721,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       if plan.materials.compilation.infers.length() != 1 {
         return Ok(None)
       }
-      // The settled owner already authenticated the complete slot inventory.
+      // The exclusive snapshot authenticated the original call census.
       if @host.prepared_client_has_checked_sources(plan.materials.prepared) &&
         file_admission is None {
         return Ok(None)

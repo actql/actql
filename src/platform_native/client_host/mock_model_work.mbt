@@ -414,6 +414,17 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
                 resumed.owner.owns_recorded_model_response(record, at) => None
               Err(issue) => return Err(Journal(issue))
             }
+          (Some(resumed), Some(account)) if resumed.owner
+            is SettledOwner(initial) &&
+            initial.saved.inventory.has_settled_prefix() => {
+            guard initial.matches_run(record) &&
+              initial.allows_suffix(account, at) &&
+              self.provider_role is PortableHttp(http) &&
+              http.store.owns_exclusive_advisory_writer() else {
+              return Err(Journal(AuthorizationDenied))
+            }
+            None
+          }
           (Some(resumed), _) if !physical &&
             resumed.owner.owns_recorded_model_response(record, at) => None
           (None, _) if self.owns_initial_model_run(record) => None
@@ -798,7 +809,8 @@ fn NativeClientMockModelWork::open_original_model(
             active,
             full_evaluation=self.full_evaluation,
             completion_only=self.resumption is Some(resumed) &&
-              resumed.owner is SettledOwner(_),
+              resumed.owner is SettledOwner(initial) &&
+              initial.saved.inventory.is_complete(),
           ),
         )
         egress
@@ -1004,11 +1016,10 @@ fn NativeClientMockModelWork::bind_prepared(
       resource,
       operation: "infer",
     })
-    let settled = self.resumption is Some(resumed) &&
-      resumed.owner is SettledOwner(_)
+    let initial = self.resumption is Some({ owner: SettledOwner(_), .. })
     let entry = match outcome {
-      @authorization.Allow(entry) if self.resumption is None || settled => entry
-      @authorization.Delegate(original) if !settled &&
+      @authorization.Allow(entry) if self.resumption is None || initial => entry
+      @authorization.Delegate(original) if !initial &&
         (self.model_waiting_enabled || self.resumption is Some(_)) =>
         original.entry_id
       _ => return Err(Account(outcome))
@@ -1068,7 +1079,10 @@ fn NativeClientMockModelWork::bind_prepared(
     self.scope = Some(bound)
     // An initial Delegate can only retain the wait. A resumed Delegate with
     // expired send authority may still restore a recorded response.
-    if settled ||
+    if (
+        self.resumption is Some({ owner: SettledOwner(saved), .. }) &&
+        saved.saved.inventory.is_complete()
+      ) ||
       (
         outcome is @authorization.Delegate(_) &&
         self.resume_authorization is None
@@ -1113,7 +1127,10 @@ fn NativeClientMockModelWork::bind_prepared_dispatch(
           // Entered Raw custody keeps its own current observation after a
           // successful task retires the staged input. Only dispatch needs
           // the still-installed Reader.
-          if (self.resumption is Some(_) && self.resume_authorization is None) ||
+          if (
+              self.resumption is Some({ owner: CheckpointOwner(_), .. }) &&
+              self.resume_authorization is None
+            ) ||
             !self.model_output_dependency_scope_current() {
             return Err(@host.ForeignRun)
           }
