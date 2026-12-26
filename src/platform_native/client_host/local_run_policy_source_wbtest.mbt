@@ -493,6 +493,7 @@ test "Source delegation commits with the Run and cold reads preserve its unstart
 #cfg(target="js")
 fn open_source_policy_https_test(
   prepared : @host.PreparedClientProgram,
+  filesystem~ : @filesystem.LocalRootPrimitives = @node_filesystem.node_local_filesystem(),
 ) -> (NativeLocalJournalCapture, () -> Unit, String, String) {
   let (parent, _, _) = product_staging_test_roots()
   let path = parent + "/delegated-source"
@@ -505,7 +506,6 @@ fn open_source_policy_https_test(
     None,
   )
   let wire = source_policy_delegation_account(prepared, connection)
-  let filesystem = @node_filesystem.node_local_filesystem()
   let resources = open_fixed_test_read_resources()
   let (host, read, pair) = resources.originals().unwrap()
   let opening = prepare_native_local_retained_product_opening(

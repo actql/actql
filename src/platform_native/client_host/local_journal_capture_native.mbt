@@ -64,6 +64,7 @@ struct NativeLocalJournalCapture {
   read_preimages : Array[NativeLocalReadPreimageObservation]
   read_evidence : Array[NativeLocalReadEvidenceObservation]
   mut read_operation_issue : NativeLocalAdoptionIssue?
+  mut status_writer_cleanup : (() -> Bool)?
   mut opening_database : @sqlite.Database?
   mut opening_physical_failure : @sqlite.NativeSqliteOpenFailure?
   mut opening_inspection : @journal.CoordinatorInitializationCleanup?
@@ -119,6 +120,7 @@ pub fn prepare_native_local_journal_capture(
     read_preimages: [],
     read_evidence: [],
     read_operation_issue: None,
+    status_writer_cleanup: None,
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,
@@ -240,6 +242,12 @@ pub fn NativeLocalJournalCapture::close(
   self.closing = true
   if self.cleanup_acknowledged {
     return self.reply(CloseCapturedJournal, None)
+  }
+  if !self.return_status_writer() {
+    return self.reply(
+      CloseCapturedJournal,
+      Some(JournalAdoption(OriginalResourceScopePending)),
+    )
   }
   let result = match self.opening {
     JournalOpenUnconfirmed =>

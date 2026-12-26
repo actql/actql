@@ -335,6 +335,7 @@ test "reconciliation reports an unobserved physical start without changing the R
   let before_submission = database
     .read("client_submitted_intents", reference.request_id)
     .unwrap()
+  let original = Ref(None)
   let observe = (reconcile_unobserved_start : Bool) => {
     journal
     .transaction_with_reads(
@@ -347,6 +348,7 @@ test "reconciliation reports an unobserved physical start without changing the R
         )
         .bind(pair => {
           let (submitted, run) = pair
+          original.val = Some((submitted, run))
           journal.observe_unpublished_accepted_run(
             submitted,
             run,
@@ -362,6 +364,29 @@ test "reconciliation reports an unobserved physical start without changing the R
   }
   let status = observe(false)
   assert_true(status.wire().contains("\"status\":\"running\""))
+  let (submission, run) = original.val.unwrap()
+  assert_true(run.unobserved_compute_start(submission))
+  assert_false(
+    { ..run, physical_start_claimed: false, }.unobserved_compute_start(
+      submission,
+    ),
+  )
+  assert_false(
+    { ..run, task_materials_cid: Some("retained"), }.unobserved_compute_start(
+      submission,
+    ),
+  )
+  assert_false(
+    { ..run, effect_material_originals: Some("retained"), }.unobserved_compute_start(
+      submission,
+    ),
+  )
+  assert_false(
+    run.unobserved_compute_start({
+      ..submission,
+      run_state_original: Some(status.wire()),
+    }),
+  )
   let reconciled = observe(true)
   assert_true(reconciled.wire().contains("\"status\":\"needs_reconciliation\""))
   assert_true(reconciled.wire().contains("\"kind\":\"reconcile_run\""))
