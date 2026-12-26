@@ -50,7 +50,7 @@ The installed DELETE consumes these projections through the physical Credential
 Site, original current/approval/Preview checks, same-attempt journal and
 Unknown handling. Its owners also retire every retained original.
 
-The standard installed Node Effect supports UPDATE, conditional DELETE and
+The installed Kintone mutation codec supports UPDATE, conditional DELETE and
 [keyed UPSERT](#original-keyed-upsert-material). The UPSERT profile selects one
 writable, provider-enforced unique Text field and the exact declared write
 fields. A complete lookup and the approved original presence select one create
@@ -151,7 +151,7 @@ starts no retry, replacement token lookup or second DELETE.
 - Responsibility: the existing Catalog checks vendor DATA; Account and
   Credential Site retain authority/nominal use; the existing Effect Owner
   retains Preview, original durable claim, application and reconciliation.
-- Inputs and outputs: the private typed bridge consumes original opaque
+- Inputs and outputs: the installed mutation codec consumes original opaque
   Catalog/target/request values. The physical port returns exact raw responses,
   with separate response projection; no public applied-row constructor exists.
 - Identity: the original App, exact paired IDs/revisions, one token binding and
@@ -173,12 +173,13 @@ starts no retry, replacement token lookup or second DELETE.
   aliases, query, encoded request, per-call grant/use, all raw responses and
   observation tickets overlap the same retained binding/Root. These units are
   not an adopted normal numerical profile or whole-phase funding.
-- Extension: the typed Node/RelA bridge is generated from one source. A missing
-  required export refuses before credential entry. This raw port is not yet
-  advertised as an installed kintone Effect capability.
-- Verification: `kintone-record-delete.test.mjs` drives real Common Account,
-  signed Credential Site, SQLite and loopback TLS with independent request
-  assertions, refusal/rotation/response-loss/current/retirement counters.
+- `KintoneInstalledMutationOriginal::mutation_codec` supplies the selected
+  operation, request limits, observation and response checks to the shared
+  `InstalledEffectMutationCodec`. The Host owns authorization, physical I/O,
+  the original claim and recovery.
+- The installed DELETE tests cover conditional request bytes, response
+  association, individual revisions and recovery. The loopback TLS test
+  checks the API token, method override and original body.
 
 ## Original deletion Mapping
 
@@ -227,14 +228,11 @@ Catalog is regenerated to make a request match.
   preimage/UTF-8/hash workspace, field arrays and the returned Mapping. The
   same positive caller byte/node/depth/field/View ceilings bound projection,
   not whole-phase simultaneous retention or a funded normal profile.
-- Extension: the existing typed Node/RelA bridge forwards the same opaque
-  originals; absent exports refuse before physical entry. Equal wire does not
-  substitute for an issued original, permission or revision observation.
-- Verification: strict Common and vendor whitebox counters cover original
-  Mapping admission, exact schema/permission fields, bounded refusal and foreign
-  originals. `kintone-delete-mapping.test.mjs` consumes the actual Common bridge
-  and compares its schema with that same issued declaration. These checks do
-  not claim installed approved vendor deletion, reconciliation or full funding.
+- The installed codec retains the adopted Form and issued Mapping. Equal
+  wire alone cannot prove ownership, permission or a revision.
+- Connector tests check the exact carrier schema and permission against the
+  issued declaration. Common Mapping tests cover canonical bytes, identity,
+  bounded refusal and the absence of write fields for DELETE.
 
 ## Original checked deletion before-data
 
@@ -292,15 +290,10 @@ before data and conditional DELETE body from that one record and its revision.
   workspace can overlap with the conditional request writer. The returned view
   and request share the original target, and the view retains the checked page.
   These positive bounds are not whole-phase reservations or a normal profile.
-- Extension: same-runtime Node/RelA forwards only the original opaque values.
-  The generic child currently has no adopted Effect response charge/holding
-  supplier; result-retention policy and Source RowRun closures cannot replace
-  it. Missing physical funding must remain unavailable before target I/O,
-  without a fabricated RowRun, Ledger or unaccounted legacy fallback.
-- Verification: vendor whitebox and actual Common Node consumers cover exact
-  before values, array order/duplicates, separate equal originals, wide
-  revision changes and finite refusal. They do not establish actual provider
-  observations, approved physical deletion, reconciliation or installed support.
+- The shared mutation Host funds the target read and keeps the original
+  observation with the approved row. Missing funding prevents target I/O.
+- Connector tests cover exact before values, array order and duplicates,
+  separate equal originals, wide revisions and finite refusal.
 
 ### DELETE request and recovery data
 
@@ -328,7 +321,7 @@ before data and conditional DELETE body from that one record and its revision.
   retained metadata. Target projection shares the existing page, checked
   before data and revision quote and adds the conditional request writer,
   document and one-target vector.
-- The Node and RelA bridges forward the same typed Mapping and original
+- The installed codec binds the selected Mapping to the original
   Catalog request. Approval and provider response classification stay on
   the existing Effect and Site paths.
 - The compiled-runtime controls verify exact selector, revision and before
@@ -350,7 +343,7 @@ select UPDATE.
 
 ### Original key lookup physical boundary
 
-- Responsibility: `kintone-key-lookup.mjs` borrows the existing Account,
+- Responsibility: the shared target reader borrows the existing Account,
   Credential Site and private secret binding for two Form observations around
   one original unique Text-key lookup. The Catalog alone interprets its DATA;
   this port neither chooses an Effect nor issues an absence/create grant.
@@ -383,16 +376,12 @@ select UPDATE.
   journal state, charge tickets and failure observations. Existing positive
   request/response/decode limits bound individual work; a physical caller must
   supply its same-phase funded holding and retain it through confirmed cleanup.
-- Extension: the private Node/RelA bridge forwards the same Catalog originals;
-  missing matching runtime exports refuse before physical I/O. The generic
-  Effect child still needs its original Effect response supplier. Source RowRun
-  fixture units are not that supplier, normal funding or installed UPSERT.
-- Verification: `kintone-key-lookup.test.mjs` drives actual Common, Account,
-  Credential Site, SQLite and loopback TLS for original present/empty responses,
-  refusal, scope/current/rotation, lost reply and cleanup. Its independent
-  request and locator expectations do not derive from product output. The
-  shared response fixture has separate explicit component units; it confers no
-  Preview, approved write, live service or normal-profile acceptance.
+- The Kintone codec supplies the Form and lookup requests. The shared Host
+  charges their responses and retains the original observation. Only a
+  verified complete lookup can select a create or conditional update.
+- Catalog and mutation tests use independent request and locator expectations
+  for present and absent records. A lookup provides no approval or evidence
+  that a write has reached the service.
 
 ### Original native write values
 
@@ -463,7 +452,7 @@ No installed write support or numerical profile is issued by these codecs.
 
 ### Original create/update physical boundary
 
-- Write responsibility: `kintone-record-write.mjs` uses the existing Account,
+- Write responsibility: the shared mutation Host uses the existing Account,
   Credential Site, binding and Journal for raw CREATE/UPDATE transport. The
   existing Effect Owner chooses the approved operation and owns its durable
   claim, sealed Preview and reconciliation; no second execution Owner exists.
@@ -502,17 +491,12 @@ No installed write support or numerical profile is issued by these codecs.
   scope/limits/callback envelope, selected runtime functions and receiver; the
   closed operation table also creates a temporary field array and record. These
   individual bounds do not fund the simultaneous lifetime or a normal profile.
-- Write extension: same-runtime Node/RelA forwards original typed Catalog
-  objects using the generated compiler binding. Missing matching ports refuse
-  before entry. This raw boundary does not supply the generic Effect response
-  holding, enforced-unique conditional-create decision, original Content/table
-  carriers, process-action permissions or historical numeric representation.
-- Write verification: the actual Common/Account/Credential/SQLite/loopback-TLS
-  component checks exact methods/bodies and request correspondence, current and
-  rotation refusal, original Unknown/no-resend and held-to-ACK cleanup. Private
-  fixture response units and same-source workspace packages are explicit test
-  preparation; they are not normal Effect funding, pristine installed or live
-  service acceptance. Full approved Preview/apply/recovery remains required.
+- The installed codec selects one registered operation from the approved
+  observation. Rebuilding its request must reproduce the saved bytes before
+  the shared Host can resume the same attempt. The codec cannot grant
+  permission or establish response custody.
+- Installed mutation tests check the original conditional request, mapping
+  and target association. Provider response checks use the selected request.
 
 ### Original writable-field evidence
 
@@ -649,7 +633,7 @@ retains a nominal self-reference so a copy of its private fields is refused.
 
 - Mapped CREATE responsibility: the Catalog admits intended values under the
   original Form, the Row Mapping checks the complete written/omitted/required
-  inventory, and the thin Node caller delegates to the existing raw write port.
+  inventory, and the common Host owns the physical write.
 - Mapped CREATE inputs and outputs: an exact array of intended records becomes
   the same original request and native body. The checked Common value JSON is
   a bounded DATA projection, never an observed provider result or default.
@@ -722,12 +706,10 @@ neither index nor equal payload bytes can substitute a foreign Preview.
   checked cells, response digest and encoded outcome. The wrapper's bounded
   decoded JSON overlaps the native document and retained original aliases.
   Positive byte/node/depth/work limits are not whole-phase numerical funding.
-- CREATE outcome extension: Node and generated RelA forward the same native
-  opaque inputs. This private connection does not supply sealed approval,
-  physical request correlation, saved response holding, recovery, installed
-  CREATE support, unsupported carriers or a normal numerical profile.
-- CREATE outcome verification: Catalog/Host counters and matching actual Common
-  Node consumers check exact native strings/digest, copied/foreign originals,
+- The codec classifies the original request and reply. The Host retains
+  sealed approval, response custody and recovery. The keyed UPSERT branch
+  requires a complete absence observation.
+- Catalog and Host tests check native strings, digests, foreign originals,
   row/value correspondence, malformed replies and finite refusal. Explicit
   Preview DATA fixtures confer no Run authority or physical Provider success.
 
@@ -784,14 +766,11 @@ Malformed success bodies and non-success responses remain unclassified.
   outcome writer/document and wrapper-decoded result can overlap. Request bytes
   and all original responses/tickets remain separately held. Bounds are not
   simultaneous funding; GC or a nominal match is not physical retirement ACK.
-- DELETE outcome extension: Node and generated RelA forward the same opaque
-  originals. This private classification does not supply an installed driver,
-  target-read capacity, authenticated acquisition, sealed approval, saved
-  response custody, recovery, live service support or a normal numerical profile.
-- DELETE outcome verification: actual Common consumers cover copied/foreign
-  originals, wide IDs/revisions, target/guard/Mapping substitution and canonical
-  dispatch order. Mapped/raw Account-Credential-SQLite-TLS counters preserve
-  request assertions, refusal, response loss, no resend and retained cleanup.
+- The installed codec validates a response against each original conditional
+  request. The Host owns target-read capacity, approval, saved response
+  custody and recovery.
+- Connector and common tests cover copied and foreign originals, wide IDs
+  and revisions, target or Mapping substitution and canonical dispatch order.
   Authored Preview DATA fixtures do not establish an approved installed write.
 
 ## Original keyed UPSERT material
@@ -846,9 +825,9 @@ before matrix/wire/version and response/outcome can coexist. Self references,
 arrays, UTF-8 buffers and writer prefixes need their actual simultaneous backing
 before construction. Positive parser/identity limits and a nominal match are
 not funding or cleanup evidence. The same existing capture/Source/Effect owners
-retain physical reads, permission, claim, cancellation and cleanup. Node and
-RelA expose these original DATA values without a second owner or saved-state
-reconstruction policy.
+retain physical reads, permission, claim, cancellation and cleanup. The
+installed codec lends these original values to the shared Host for both
+initial preparation and saved-state recovery.
 
 ### Keyed UPSERT Mapping
 
@@ -958,15 +937,14 @@ while the next constructor runs, takes the peak over the construction
 phases, and retains all three returned originals. The Host separately
 accounts for the saved envelope, its byte buffers and any physical calls.
 
-The Node request carrier holds the exact functions of its original Common
-runtime. It admits the configured Mapping against that same declaration,
+The installed mutation codec admits the configured Mapping against the
+original declaration,
 then binds the Kintone App, key, and recovered material to the installation.
 Its finalized identity includes the original row tag, lookup-response digest,
 selected operation branch, and complete body. A fresh observation can confirm
-the original before-state but cannot replace it. Both Node assemblies use the
-same bridge for this projection.
+the original before-state but cannot replace it.
 
-The carrier returns exactly one physical POST or revision-checked PUT request
+The codec returns exactly one physical POST or revision-checked PUT request
 and can project a response for that same native request. Recovery checks the
 closed envelope and its digests before invoking the native reconstruction.
 Incomplete absence, a foreign branch, and an uncorrelated response remain

@@ -42,3 +42,23 @@ test "Local Project refuses a selected invalid second CSV declaration" {
     original.local_files(0, 100, 2) is Err(CsvTable(InvalidLocalCsvColumns)),
   )
 }
+
+///|
+test "Local Project refuses CSV paths outside the original root and invalid keys" {
+  let selected = (path, key) => {
+    let wire =
+      $|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"./data","tables":{"small":{"path":"\{path}","key":\{key},"columns":{"id":"int64","name":"string"}}}}}}
+    admit_client_project_connections(wire).unwrap().local_files(0, 100, 2)
+  }
+  for
+    path in [
+      "../small.csv", "/small.csv", "a//small.csv", "a/b/c/small.csv", "a\\u0000.csv",
+    ] {
+    assert_true(
+      selected(path, "[\"id\"]") is Err(CsvTable(InvalidLocalCsvPath)),
+    )
+  }
+  for key in ["[]", "[\"other\"]", "[\"id\",\"id\"]"] {
+    assert_true(selected("small.csv", key) is Err(CsvTable(InvalidLocalCsvKey)))
+  }
+}

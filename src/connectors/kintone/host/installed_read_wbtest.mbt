@@ -319,6 +319,11 @@ test "Kintone prepares the original Records POST and Form on the shared ordered 
   assert_eq(body, expected)
   assert_true(compare("9007199254740994", "9007199254740993"))
   assert_false(compare("09007199254740993", "9007199254740993"))
+  assert_false(compare("9007199254740993", "9007199254740993"))
+  assert_false(compare("9007199254740992", "9007199254740993"))
+  for invalid in ["", "1 or true", "1,2"] {
+    assert_true(recipe(Some(invalid), 2) is Err(InvalidResponse))
+  }
   let form = @list.admit_response(
     @utf8.encode(installed_kintone_form),
     4096,
