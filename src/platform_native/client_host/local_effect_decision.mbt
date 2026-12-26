@@ -85,7 +85,7 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
   }
   let mut route = ApplyWithCurrentAccount(account.configuration_cid())
   for index in 0..<count {
-    let (connection, resource) = match registered {
+    let (connection, resource, commit_policy) = match registered {
       Some(targets) => {
         let target = targets[index]
         guard @publication.effect_preview_member_source_binding_cid(
@@ -94,7 +94,7 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
           Some(target.binding) else {
           raise denied
         }
-        (target.connection, target.resource)
+        (target.connection, target.resource, target.commit_policy)
       }
       None => {
         guard @syntax.effect_header_at(headers, index) is Some(header) &&
@@ -121,6 +121,7 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
         (
           selected._retained_source._retained_connection,
           selected.write.mapping.resource,
+          @installed_effect.AccountDecision,
         )
       }
     }
@@ -131,11 +132,15 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
       operation: "effect",
     }
     let matched = match @authorization.evaluate_account(account, tuple) {
+      // A required signed review must cover this exact member. Neither
+      // another member's delegation nor an immediate permit can supply it.
+      Allow(_) if commit_policy is SignedReview => raise denied
       Allow(_) => continue
       Deny(_) => raise denied
       Delegate(matched) => {
         match policy.operator_effect_policy() {
           Some(RejectEffect) => raise denied
+          Some(PermitEffect(_)) if commit_policy is SignedReview => raise denied
           Some(PermitEffect(_)) => {
             guard policy.allow_direct_effect_in_original_read(
                 journal,

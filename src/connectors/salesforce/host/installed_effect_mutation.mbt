@@ -194,6 +194,7 @@ fn SalesforceEffectPublication::write_mutation_codec(
     site_scope: binding.org_id,
     binding: { connector_id, origin: site.origin, selection, },
     describe: [describe],
+    commit_policy: AccountDecision,
     target_read_recipes: checks,
     recipe: {
       operation: @catalog.write_grant_operation(mapping.operation),

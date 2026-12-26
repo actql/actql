@@ -52,6 +52,7 @@ priv struct NativeLocalEffectPreviewInputs {
 /// Bounded observations from the registered Effect's own target read.
 /// Each row borrows the canonical identity and proposal of the checked request.
 pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
+  commit_policy : @installed_effect.InstalledEffectCommitPolicy
   binding : String
   connection : String
   resource : String

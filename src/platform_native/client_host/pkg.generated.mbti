@@ -4009,6 +4009,7 @@ pub(all) struct NativeLocalRegisteredEffectPreviewRow {
 }
 
 pub(all) struct NativeLocalRegisteredEffectPreviewTarget {
+  commit_policy : @installed_effect.InstalledEffectCommitPolicy
   binding : String
   connection : String
   resource : String

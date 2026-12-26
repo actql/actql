@@ -585,6 +585,7 @@ fn NativeRegisteredCreatePlan::capture_rows(
     runtime_cid,
     rows,
     preview: {
+      commit_policy: AccountDecision,
       binding: self.binding_cid,
       connection: self.site.connection,
       resource: codec.resource,

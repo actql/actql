@@ -169,6 +169,11 @@ pub(all) struct InstalledEffectBoundRow {
   body : String
 }
 
+pub(all) enum InstalledEffectCommitPolicy {
+  AccountDecision
+  SignedReview
+}
+
 #derive(Eq)
 pub(all) struct InstalledEffectMappingSelection {
   resource : String
@@ -190,6 +195,7 @@ pub(all) struct InstalledEffectMutationCandidate {
 }
 
 pub(all) struct InstalledEffectMutationCodec {
+  commit_policy : InstalledEffectCommitPolicy
   revision : String
   site_scope : String
   binding : InstalledEffectMutationBinding

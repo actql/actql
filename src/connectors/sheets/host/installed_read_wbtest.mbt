@@ -285,6 +285,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     .prepare_delivery(append.binding, row, (_, _) => true)
     .unwrap()
   assert_eq(append.describe[0].request.max_response_bytes, 2000000)
+  assert_true(append.commit_policy is SignedReview)
   assert_eq(append.recipe.writes[0].max_response_bytes, 31005)
   assert_eq(delivery.request.max_response_bytes, 31005)
   assert_eq(delivery.original.logical_cid, candidate.logical_cid)
@@ -546,6 +547,7 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     let request = codec
       .prepare_delivery(codec.binding, selected_row, (_, _) => true)
       .unwrap()
+    assert_true(codec.commit_policy is AccountDecision)
     assert_eq(codec.recipe.writes[0].max_response_bytes, 17001)
     assert_eq(request.request.max_response_bytes, 17001)
     let recovered = codec

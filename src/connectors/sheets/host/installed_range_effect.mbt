@@ -271,6 +271,7 @@ pub fn installed_sheets_range_codec(
     site_scope: spreadsheet_id,
     binding: { connector_id, origin, selection, },
     describe: [],
+    commit_policy: AccountDecision,
     target_read_recipes: [],
     recovery: {
       site_binding_version: "actql-installed-sheets-range-binding/0.1",

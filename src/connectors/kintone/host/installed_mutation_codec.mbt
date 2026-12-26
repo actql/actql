@@ -100,6 +100,7 @@ pub fn KintoneInstalledMutationOriginal::mutation_codec(
       selection,
     },
     describe: [],
+    commit_policy: AccountDecision,
     target_read_recipes: [form_recipe, target_recipe, form_recipe],
     recovery: {
       kind: "kintone-" + family + "-requests",

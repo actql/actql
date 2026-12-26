@@ -459,6 +459,7 @@ async fn NativeRegisteredMutationSubmission::observe_target(
     })
   }
   {
+    commit_policy: original.codec.commit_policy,
     binding: capture.binding_cid,
     connection: original.site.connection,
     resource: original.selection.resource,

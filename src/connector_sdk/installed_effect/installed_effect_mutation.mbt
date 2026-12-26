@@ -141,7 +141,16 @@ pub(all) struct InstalledEffectMutationCandidate {
 }
 
 ///|
+/// The registered operation can narrow the Account's commit route. Only
+/// the Host evaluates the current Account and issues a signed Checkpoint.
+pub(all) enum InstalledEffectCommitPolicy {
+  AccountDecision
+  SignedReview
+}
+
+///|
 pub(all) struct InstalledEffectMutationCodec {
+  commit_policy : InstalledEffectCommitPolicy
   revision : String
   site_scope : String
   binding : InstalledEffectMutationBinding

@@ -95,6 +95,7 @@ pub fn GcsInstalledDeleteOriginal::mutation_codec(
     site_scope: scope,
     binding: { connector_id, origin: gcs_source_origin, selection, },
     describe: [],
+    commit_policy: AccountDecision,
     target_read_recipes: [read],
     recovery: {
       kind: "gcs-registered-delete",

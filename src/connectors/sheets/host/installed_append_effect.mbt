@@ -126,6 +126,7 @@ pub fn installed_sheets_append_codec(
     site_scope: spreadsheet_id,
     binding: { connector_id, origin, selection, },
     describe: [describe],
+    commit_policy: SignedReview,
     target_read_recipes: [],
     recovery: {
       site_binding_version: "actql-installed-sheets-append-binding/0.1",

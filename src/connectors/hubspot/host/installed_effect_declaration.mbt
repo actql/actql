@@ -341,6 +341,7 @@ pub fn installed_hubspot_update_delivery_codec(
       site_scope: profile.portal_id,
       binding,
       describe,
+      commit_policy: AccountDecision,
       target_read_recipes: [
         describe[0].recipe(),
         describe[1].recipe(),
