@@ -269,6 +269,7 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
+  require_original~ : ((ClientSubmittedJournalEncoding) -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   let record = match
     decode_client_submitted_journal_row(row.body, before_construction~) {
@@ -283,6 +284,7 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
     custody_lost,
     task_original,
     expected_reference~,
+    require_original~,
     before_run~,
     read_task_slots~,
     fund_task_read~,
@@ -306,6 +308,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   internally_accepted~ : (ClientJournalPhysicalRow, ClientRunJournalInspection)? = None,
+  require_original~ : ((ClientSubmittedJournalEncoding) -> Result[Unit, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   if row.revision < 0L ||
@@ -316,6 +319,12 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     client_submission_reference_record_wire(record.reference) !=
     client_submission_reference_record_wire(reference) {
     return Err(custody_lost)
+  }
+  if require_original is Some(require) {
+    match require(record) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let (run, inspection) = match record.run_admission {
     None =>
@@ -528,12 +537,13 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
-  read_client_saved_submission_with_task_original_for_intent(
-    reference,
+  read_client_saved_submission_at(
+    client_submission_reference_record_request_id(reference),
     read,
     (row, _) => validate_run(row),
     custody_lost,
     task_original,
+    expected_reference=Some(reference),
     before_construction~,
     before_run~,
     fund_task_read~,
@@ -542,8 +552,37 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(
 }
 
 ///|
-fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
-  reference : ClientSubmissionReferenceRecord,
+/// Read the intent selected by an authenticated name. Require its exact
+/// original and epoch before opening any linked Run.
+pub fn[E] read_named_client_saved_submission(
+  key : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  validate_run : (ClientJournalPhysicalRow) -> Result[
+    ClientRunJournalInspection,
+    E,
+  ],
+  require_original : (ClientSubmittedJournalEncoding) -> Result[Unit, E],
+  custody_lost : E,
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
+) -> Result[ClientSavedSubmissionSnapshot?, E] {
+  let task_original : ClientTaskMaterialsOriginal[Unit]? = None
+  read_client_saved_submission_at(
+    key,
+    read,
+    (row, _) => validate_run(row),
+    custody_lost,
+    task_original,
+    require_original=Some(require_original),
+    before_construction~,
+  )
+}
+
+///|
+fn[Plan, E] read_client_saved_submission_at(
+  key : String,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow, ClientSubmittedIntent) -> Result[
     ClientRunJournalInspection,
@@ -555,34 +594,31 @@ fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
+  expected_reference~ : ClientSubmissionReferenceRecord? = None,
+  require_original~ : ((ClientSubmittedJournalEncoding) -> Result[Unit, E])? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   before_run~ : (() -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
-  let key = client_submission_reference_record_request_id(reference)
   let row = match read("client_submitted_intents", key) {
     Ok(Some(value)) if value.key == key => value
     Ok(None) => return Ok(None)
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  let snapshot = match
-    read_client_saved_submission_row_with_task_original(
-      row,
-      read,
-      validate_run,
-      custody_lost,
-      task_original,
-      expected_reference=Some(reference),
-      before_construction~,
-      before_run~,
-      read_task_slots~,
-      fund_task_read~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok(Some(snapshot))
+  read_client_saved_submission_row_with_task_original(
+    row,
+    read,
+    validate_run,
+    custody_lost,
+    task_original,
+    expected_reference~,
+    require_original~,
+    before_construction~,
+    before_run~,
+    read_task_slots~,
+    fund_task_read~,
+  ).map(snapshot => Some(snapshot))
 }
 
 ///|

@@ -4235,6 +4235,8 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(String, String, String, C
 
 pub fn read_client_worker_resource_original(Bytes) -> Result[@physical_resources.UnresolvedBackedExecutionOriginal, ClientLocalOriginalCodecIssue]
 
+pub fn[E] read_named_client_saved_submission(String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], (ClientSubmittedJournalEncoding) -> Result[Unit, E], E, before_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientSavedSubmissionSnapshot?, E]
+
 pub fn read_prepared_client_infer_model_execution(PreparedClientProgram, Int32, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
 
 pub fn read_retained_client_cancellation_lookup_wire(ClientCancellationIdentity, String, String?, String?, Int32, Bool) -> String?

@@ -240,53 +240,53 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
       expected_intent != @host.client_submitted_intent_cid(intent) {
       return Err(ChangedIntent)
     }
-    let saved = match
-      read_client_journal_value(
-        self.database,
-        "client_submitted_intents",
+    let selected_run = Ref(None)
+    let mut epoch = None
+    let snapshot = match
+      @host.read_named_client_saved_submission(
         submission_id,
-        reads,
+        (namespace_name, key) => {
+          client_journal_read(self.database, namespace_name, key, reads~)
+        },
+        physical => {
+          self.inspect_saved_submission_run(physical, reads, selected_run)
+        },
+        saved => {
+          let original = match
+            @host.inspect_client_named_submitted_original(
+              key,
+              authority_scope_cid,
+              intent,
+              row.binding,
+              Some(saved.reference),
+              Some(saved.intent),
+            ) {
+            Ok(value) => native_submission_reference_record(value)
+            Err(@host.ChangedIntent) => return Err(ChangedIntent)
+            Err(issue) => return Err(NamedSubmission(issue))
+          }
+          self
+          .verify_submission_locked(
+            authority,
+            original,
+            authority_scope_cid,
+            current_authorization,
+            reads~,
+          )
+          .map(value => epoch = Some(value))
+        },
+        CustodyLost,
+        before_construction=submitted_decode_construction(self.database, reads),
       ) {
-      Ok(row) =>
-        match @host.decode_client_submitted_journal_row(row.body) {
-          Ok(value) => value
-          Err(_) => return Err(CustodyLost)
-        }
-      Err(@sqlite.NotFound) => return Ok(UnresolvedNamedSubmissionHistory)
-      Err(issue) => return Err(Physical(issue))
-    }
-    let original = match
-      @host.inspect_client_named_submitted_original(
-        key,
-        authority_scope_cid,
-        intent,
-        row.binding,
-        Some(saved.reference),
-        Some(saved.intent),
-      ) {
-      Ok(value) => native_submission_reference_record(value)
-      Err(@host.ChangedIntent) => return Err(ChangedIntent)
-      Err(issue) => return Err(NamedSubmission(issue))
-    }
-    let epoch = match
-      self.verify_submission_locked(
-        authority,
-        original,
-        authority_scope_cid,
-        current_authorization,
-        reads~,
-      ) {
-      Ok(epoch) => epoch
+      Ok(Some(value)) => value
+      Ok(None) => return Ok(UnresolvedNamedSubmissionHistory)
       Err(issue) => return Err(issue)
     }
+    guard epoch is Some(epoch) else { return Err(CustodyLost) }
     return self
-      .retained_submission(original, reads~)
+      .restore_saved_submission_snapshot(snapshot, selected_run.val, reads)
       .map(record => {
-        match record {
-          Some(record) =>
-            NamedSubmission(false, record.with_current_recovery_epoch(epoch))
-          None => UnresolvedNamedSubmissionHistory
-        }
+        NamedSubmission(false, record.with_current_recovery_epoch(epoch))
       })
   }
   guard candidate is Some(candidate) else { return Ok(UnresolvedName) }

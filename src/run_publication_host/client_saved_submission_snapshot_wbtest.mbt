@@ -662,3 +662,71 @@ test "attached Saved data requires an equal mark and the earlier physical Read r
     first.select(committed, 13L, 12L, namespace_id, scope, definition) is None,
   )
 }
+
+///|
+test "named saved replay funds a large original once and checks it before loading the Run" {
+  let original = decode_client_submitted_journal_row(
+    @utf8.encode(saved_submission_ready),
+  ).unwrap()
+  let wire = saved_submission_intent.replace(
+    old="SELECT 1 AS n",
+    new="SELECT 1 AS n" + " ".repeat(65536),
+  )
+  let intent = prepare_client_submitted_intent(wire, 131072, 64, 8).unwrap()
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(original.reference),
+    intent,
+    run_admission=original.run_admission,
+    before_construction=Some((_, _, _) => Ok(())),
+  ).unwrap()
+  assert_true(decode_client_submitted_journal_row(body) is Err(CustodyLost))
+  let rows = saved_snapshot_rows(saved_submission_ready)
+  let (_, row) = rows[3]
+  rows[3] = ("client_submitted_intents", { ..row, body, })
+  let reads : Array[String] = []
+  let mut funded = 0
+  let read = (table, key) => {
+    reads.push(table)
+    inventory_read(rows, table, key)
+  }
+  let validate_run = _ => Ok(saved_snapshot_run())
+  let fund = stage => {
+    if stage is SubmittedJournalParse(_) {
+      funded += 1
+    }
+    Ok(())
+  }
+  let snapshot = read_named_client_saved_submission(
+      row.key,
+      read,
+      validate_run,
+      saved => {
+        if saved.reference.wire == original.reference.wire &&
+          client_submitted_intent_wire(saved.intent) == wire {
+          Ok(())
+        } else {
+          Err("original")
+        }
+      },
+      "custody",
+      before_construction=Some(fund),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(funded, 1)
+  assert_eq(reads, ["client_submitted_intents", "client_runs"])
+  assert_eq(client_saved_submission_revision(snapshot), 6L)
+  reads.clear()
+  assert_true(
+    read_named_client_saved_submission(
+      row.key,
+      read,
+      validate_run,
+      _ => Err("original"),
+      "custody",
+      before_construction=Some(fund),
+    )
+    is Err("original"),
+  )
+  assert_eq(reads, ["client_submitted_intents"])
+}

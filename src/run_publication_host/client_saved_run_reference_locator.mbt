@@ -275,12 +275,13 @@ pub fn[Original, E] read_client_saved_run_reference_for_original(
   }
   let task_original : ClientTaskMaterialsOriginal[Unit]? = None
   let snapshot = match
-    read_client_saved_submission_with_task_original_for_intent(
-      reference,
+    read_client_saved_submission_at(
+      client_submission_reference_record_request_id(reference),
       read,
       validate,
       custody_lost,
       task_original,
+      expected_reference=Some(reference),
       read_task_slots~,
       before_construction~,
       fund_task_read~,

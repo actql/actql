@@ -458,52 +458,9 @@ fn NativeClientRunJournal::retained_submission_with_run(
     .read_saved_submission_snapshot(reference, reads, selected_run, before_run~)
     .bind(value => {
       guard value is Some(snapshot) else { return Ok(None) }
-      let decoded = @host.client_saved_submission_record(snapshot)
-      @host.read_client_submitted_journal_restart(
-        decoded,
-        (namespace_name, key, max_body_bytes) => {
-          self.read_bounded_journal_point(
-            { key: { namespace_name, key, }, max_body_bytes, },
-            reads,
-          )
-        },
-        CustodyLost,
-      ).bind(restart => {
-        let original : NativeClientSubmittedIntentRecord = {
-          reference: native_submission_reference_record(decoded.reference),
-          intent: decoded.intent,
-          run_admission: decoded.run_admission.map(value => {
-            request: value.0,
-            run_definition_cid: value.1,
-            revision: value.2,
-          }),
-          revision: @host.client_saved_submission_revision(snapshot),
-          run_state_original: decoded.run_state_original,
-          run_state_observation: decoded.run_state_observation,
-          preparation_checkpoint: None,
-          preparation_checkpoint_cid: decoded.preparation_checkpoint_cid,
-          preparation_problem: decoded.preparation_problem,
-          cancelled_before_admission: false,
-          recorded_initial_refusal: false,
-          restart_cid: decoded.restart_cid,
-          restart,
-          restored_state_original: @host.client_saved_submission_retained_state_original(
-            snapshot,
-          ),
-          needs_cancelled_save_recovery: false,
-          unstarted_run_replay: false,
-        }
-        self
-        .observe_submitted_request_cancellation(original, reads)
-        .map(selected => {
-          Some(
-            (
-              selected.with_saved_work_recovery(selected_run.val),
-              selected_run.val,
-            ),
-          )
-        })
-      })
+      self
+      .restore_saved_submission_snapshot(snapshot, selected_run.val, reads)
+      .map(original => Some((original, selected_run.val)))
     })
   match result {
     Ok(Some(original)) => {
@@ -518,6 +475,54 @@ fn NativeClientRunJournal::retained_submission_with_run(
       Err(issue)
     }
   }
+}
+
+///|
+fn NativeClientRunJournal::restore_saved_submission_snapshot(
+  self : Self,
+  snapshot : @host.ClientSavedSubmissionSnapshot,
+  selected_run : NativeClientRunRecord?,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
+  let decoded = @host.client_saved_submission_record(snapshot)
+  @host.read_client_submitted_journal_restart(
+    decoded,
+    (namespace_name, key, max_body_bytes) => {
+      self.read_bounded_journal_point(
+        { key: { namespace_name, key, }, max_body_bytes, },
+        reads,
+      )
+    },
+    CustodyLost,
+  ).bind(restart => {
+    let original : NativeClientSubmittedIntentRecord = {
+      reference: native_submission_reference_record(decoded.reference),
+      intent: decoded.intent,
+      run_admission: decoded.run_admission.map(value => {
+        request: value.0,
+        run_definition_cid: value.1,
+        revision: value.2,
+      }),
+      revision: @host.client_saved_submission_revision(snapshot),
+      run_state_original: decoded.run_state_original,
+      run_state_observation: decoded.run_state_observation,
+      preparation_checkpoint: None,
+      preparation_checkpoint_cid: decoded.preparation_checkpoint_cid,
+      preparation_problem: decoded.preparation_problem,
+      cancelled_before_admission: false,
+      recorded_initial_refusal: false,
+      restart_cid: decoded.restart_cid,
+      restart,
+      restored_state_original: @host.client_saved_submission_retained_state_original(
+        snapshot,
+      ),
+      needs_cancelled_save_recovery: false,
+      unstarted_run_replay: false,
+    }
+    self
+    .observe_submitted_request_cancellation(original, reads)
+    .map(selected => selected.with_saved_work_recovery(selected_run))
+  })
 }
 
 ///|
@@ -583,33 +588,41 @@ fn NativeClientRunJournal::read_saved_submission_snapshot(
     (table_name, key) => {
       client_journal_read(self.database, table_name, key, reads~)
     },
-    row => {
-      let record = match
-        self.admit_retained_record(
-          row.key,
-          { body: row.body, revision: row.revision, },
-          reads~,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(CustodyLost)
-      }
-      match confirm_effect_ledger_custody(self.database, record, reads~) {
-        Ok(_) => ()
-        Err(issue) => return Err(issue)
-      }
-      selected_run.val = Some(record)
-      Ok({
-        request: record.request,
-        definition: record.definition,
-        checkpoint: record.checkpoint.map(value => value.effect_ledger),
-        cancellation_head: record.cancellation_head,
-        task_materials_cid: record.task_materials_cid,
-      })
-    },
+    row => self.inspect_saved_submission_run(row, reads, selected_run),
     CustodyLost,
     before_run~,
     before_construction=submitted_decode_construction(self.database, reads),
   )
+}
+
+///|
+fn NativeClientRunJournal::inspect_saved_submission_run(
+  self : Self,
+  row : @host.ClientJournalPhysicalRow,
+  reads : NativeClientJournalReadAccess?,
+  selected_run : Ref[NativeClientRunRecord?],
+) -> Result[@host.ClientRunJournalInspection, NativeClientRunJournalIssue] {
+  let record = match
+    self.admit_retained_record(
+      row.key,
+      { body: row.body, revision: row.revision, },
+      reads~,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  match confirm_effect_ledger_custody(self.database, record, reads~) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  selected_run.val = Some(record)
+  Ok({
+    request: record.request,
+    definition: record.definition,
+    checkpoint: record.checkpoint.map(value => value.effect_ledger),
+    cancellation_head: record.cancellation_head,
+    task_materials_cid: record.task_materials_cid,
+  })
 }
 
 ///|
