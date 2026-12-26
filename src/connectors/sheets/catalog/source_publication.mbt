@@ -182,6 +182,23 @@ pub fn SheetsSourcePublication::matches_range_catalog(
   clear : Bool,
   limits : Limits,
 ) -> Bool {
+  self.restore_range_command(
+    connector_id, base_catalog, base_contracts, clear, limits,
+  )
+  is Some(_)
+}
+
+///|
+/// Select the original Command only after reconstructing its published
+/// Catalog, including the carrier and input/output contracts.
+pub fn SheetsSourcePublication::restore_range_command(
+  self : Self,
+  connector_id : String,
+  base_catalog : String,
+  base_contracts : Array[String],
+  clear : Bool,
+  limits : Limits,
+) -> (String, String)? {
   let columns = range_columns_json(self.columns).stringify()
   let range = range_json_value(self.range).stringify()
   let command = if clear {
@@ -189,15 +206,19 @@ pub fn SheetsSourcePublication::matches_range_catalog(
   } else {
     range_command_json(connector_id, columns, range, limits)
   }
-  guard command is Ok(command) else { return false }
+  guard command is Ok(command) else { return None }
   guard range_catalog_with_command(
       base_catalog,
       base_contracts.map(Json::string),
       command,
       limits,
     )
-    is Ok(restored) else {
-    return false
+    is Ok(restored) &&
+    restored.cid == self.catalog_cid &&
+    restored.command is Object(command) &&
+    command.get("command_id") is Some(String(reference)) &&
+    command.get("contract_cid") is Some(String(cid)) else {
+    return None
   }
-  restored.cid == self.catalog_cid
+  Some((reference, cid))
 }

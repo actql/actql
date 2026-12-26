@@ -379,5 +379,115 @@ test "Sheets ordinary, update, and clear Sources retain their published Catalogs
     )
     assert_true(query.is_empty())
     assert_true(range.definition.operations[0].verb is JsonPost)
+
+    let published_command = @catalog.read_sheets_source_publication(
+      command_publication,
+      adoption.origin,
+      "sheet-book",
+      adoption.site_fields,
+      limits,
+    ).unwrap()
+    let (command_ref, command_cid) = published_command
+      .restore_range_command(
+        "sheet-book",
+        range_base.catalog,
+        range_base.contracts,
+        clear,
+        limits,
+      )
+      .unwrap()
+    assert_eq(
+      command_ref,
+      if clear {
+        "command:sheet-book.sheets.clear_range.v1"
+      } else {
+        "command:sheet-book.sheets.update_range.v0"
+      },
+    )
+    let binding_cid = "sha256:5a9ec5aa4a322f86b2b2f0b76fdc05b1f0cfa7037c724cbc47beb64c2b31fd73"
+    let codec = installed_sheets_range_codec(
+      published_command,
+      adoption.origin,
+      "sheet-book",
+      {
+        resource: "range_target",
+        mapping_ref: command_ref,
+        mapping_cid: command_cid,
+      },
+      binding_cid,
+      clear,
+      (_, _) => true,
+    ).unwrap()
+    let value = if clear {
+      "{}"
+    } else {
+      (
+        #|{"rows":[{"text":"=literal","amount":1},{"text":"two","amount":2},{"text":"three","amount":3},{"text":"four","amount":4}]}
+      )
+    }
+    let selected_row : @installed_effect.InstalledEffectApprovedRow = {
+      ..row,
+      resource: "range_target",
+      mapping_ref: command_ref,
+      mapping_cid: command_cid,
+      value_wire: value,
+      selector_wire: reference.wire,
+    }
+    let candidate = codec
+      .prepare_candidate(value, reference.wire, (_, _) => true)
+      .unwrap()
+    let request = codec.prepare_delivery(selected_row, (_, _) => true).unwrap()
+    let recovered = codec
+      .prepare_delivery(
+        { ..selected_row, saved_request_wire: Some(request.recovery_wire), },
+        (_, _) => true,
+      )
+      .unwrap()
+    assert_eq(candidate.logical_cid, request.original.logical_cid)
+    assert_eq(recovered.original.request_cid, request.original.request_cid)
+    assert_eq(recovered.request.body, request.request.body)
+    assert_eq(request.request.path, "/v4/spreadsheets/book:batchUpdate")
+    assert_true(
+      codec.prepare_candidate(value, "{}", (_, _) => true)
+      is Err(InvalidConfiguration),
+    )
+    assert_true(
+      codec.prepare_delivery(selected_row, (_, _) => false)
+      is Err(ConfigurationCapacity),
+    )
+    let expected_result : Map[String, Json] = Map([
+      ("spreadsheet_id", "book"),
+      ("sheet_id", 0),
+      (if clear { "cleared_rows" } else { "acknowledged_rows" }, 4),
+    ])
+    if clear {
+      assert_eq(request.request.operation, "sheets:cells:clear")
+      assert_true(
+        request.original.body.contains("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+      )
+      assert_true(
+        request.original.body.contains(
+          "\"rows\":[],\"fields\":\"userEnteredValue\"",
+        ),
+      )
+      let success : @http.Response = {
+        ..ack,
+        body: b"{\"spreadsheetId\":\"book\",\"replies\":[{},{\"createDeveloperMetadata\":{\"developerMetadata\":{\"metadataId\":1,\"metadataKey\":\"actql_request\",\"metadataValue\":\"{\\\"marker\\\":\\\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\\\",\\\"range\\\":{\\\"endColumn\\\":2,\\\"endRow\\\":4,\\\"sheetId\\\":0,\\\"startColumn\\\":0,\\\"startRow\\\":0}}\",\"visibility\":\"DOCUMENT\",\"location\":{\"sheetId\":0}}}}]}",
+      }
+      assert_true((request.project)(row.dispatch_key_cid, ack) is None)
+      assert_eq(
+        (recovered.project)(row.dispatch_key_cid, success),
+        Some({ "state": "applied", "result": Json::object(expected_result) }),
+      )
+    } else {
+      assert_eq(request.request.operation, "sheets:cells:update")
+      assert_true(
+        request.original.body.contains("\"stringValue\":\"=literal\""),
+      )
+      assert_eq(
+        (recovered.project)(row.dispatch_key_cid, ack),
+        Some({ "state": "applied", "result": Json::object(expected_result) }),
+      )
+    }
   }
 }

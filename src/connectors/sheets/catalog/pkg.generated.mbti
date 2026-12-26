@@ -311,6 +311,7 @@ pub fn SheetsSourcePublication::columns_json(Self) -> @json.Json
 pub fn SheetsSourcePublication::columns_wire(Self) -> String
 pub fn SheetsSourcePublication::matches_range_catalog(Self, String, String, Array[String], Bool, Limits) -> Bool
 pub fn SheetsSourcePublication::range_binding(Self, String) -> @json.Json
+pub fn SheetsSourcePublication::restore_range_command(Self, String, String, Array[String], Bool, Limits) -> (String, String)?
 pub fn SheetsSourcePublication::views(Self, Bool) -> @json.Json
 
 // Type aliases

@@ -20,6 +20,8 @@ pub fn installed_sheets_append_codec(@catalog.SheetsSourcePublication, String, S
 
 pub fn installed_sheets_append_sources(@decode_core.Cursor) -> Array[@client_row_source_host.RowMappingSource]?
 
+pub fn installed_sheets_range_codec(@catalog.SheetsSourcePublication, String, String, @installed_effect.InstalledEffectMappingSelection, String, Bool, (Int64, Int64) -> Bool) -> Result[@installed_effect.InstalledEffectMutationCodec, @installed_effect.InstalledHttpEffectDeclarationIssue]
+
 pub fn prepare_sheets_append_body(Array[@catalog.Column], String, Int32, @catalog.Limits) -> Result[String, @catalog.Issue]
 
 pub fn restore_installed_sheets_append(String, String, @installed_effect.InstalledHttpEffectPublishedSite, @decode_core.Cursor, (Int64, Int64) -> Bool) -> Result[InstalledSheetsAppendOriginal, @installed_effect.InstalledHttpEffectDeclarationIssue]
