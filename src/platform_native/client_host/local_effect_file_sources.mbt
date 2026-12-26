@@ -266,7 +266,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
   assets : @host.ClientLocalProductAssets,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
-  model_work~ : (() -> NativeClientMockModelWork?)? = None,
+  model_work~ : Array[NativeClientMockModelWork] = [],
   catalog_readers~ : NativeLocalRequestSourceReaders? = None,
   site~ : (NativeLocalSiteSources, () -> Bool)? = None,
 ) -> Result[
@@ -285,7 +285,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
     }
   }
   let provider_factory = match model {
-    Some(selected) => _ => [selected.provider]
+    Some(selected) => _ => selected.providers
     None => native_local_request_provider_factory()
   }
   let catalog = match catalog_readers {
@@ -301,7 +301,7 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(
         Err(issue) => return Err(Plan(issue))
       }
   }
-  if first._retained_models is [selected] &&
+  if first._retained_models is [selected, ..] &&
     @host.client_infer_occurrence_has_captured_sources(
       selected.graph.occurrence,
     ) &&
@@ -933,6 +933,32 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
   @local.ClientInstalledManagedRunIssue,
 ] {
   guard self._retained_models.is_empty() else { return Err(ForeignOriginal) }
+  let sources = match
+    self.borrow_file_effect_captured_inputs(run, captured_inputs, catalog) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  @local.open_installed_effect_managed_host(run, bound, sources).bind(opened => {
+    match opened {
+      Some((host, captured, _)) => Ok((host, captured))
+      None => Err(Unsupported)
+    }
+  })
+}
+
+///|
+/// Lend the original physical input sequence to the checked Effect DAG.
+fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured_inputs : Array[@rows.RowCapturedInput],
+  catalog : Array[
+    (@resident.ResidentOpenedSourceInput, @planning.QueryRequirement),
+  ],
+) -> Result[
+  Array[@execution_query.CapturedInputSource],
+  @local.ClientInstalledManagedRunIssue,
+] {
   let sources = []
   for input in captured_inputs {
     guard @rows.row_captured_input_source(input) is Some(source) else {
@@ -967,12 +993,7 @@ pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
       sources.push(source)
     }
   }
-  @local.open_installed_effect_managed_host(run, bound, sources).bind(opened => {
-    match opened {
-      Some((host, captured, _)) => Ok((host, captured))
-      None => Err(Unsupported)
-    }
-  })
+  Ok(sources)
 }
 
 ///|

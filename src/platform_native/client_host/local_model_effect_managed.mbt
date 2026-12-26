@@ -1,0 +1,465 @@
+///|
+fn NativeClientMockModelWork::retain_effect_model_task_output(
+  self : Self,
+  active : @infer.Execution,
+) -> Bool {
+  guard self.effect_model_output is None &&
+    self.active is Some(original) &&
+    physical_equal(original, active) &&
+    @infer.acquire_output(active) is Some(held) else {
+    return false
+  }
+  self.effect_model_output = Some(held)
+  true
+}
+
+///|
+fn NativeLocalFileEffectWork::open_effect_model_task_input(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  work : NativeClientMockModelWork,
+  prepared : NativePreparedEffectModelInput,
+  funding : (@host.ClientModelReadPreparation, Int64, Int64),
+  retention : @publication.PublicationContract,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  inputs : Array[@compute_local.ManagedProviderInput],
+) -> Result[@infer.Execution, @infer.Issue] raise Error {
+  let { sequence, sources, consumer, held, .. } = prepared
+  let limits = work._retained_limits
+  let (body, retained, execution) = funding
+  require_model_effect_step(
+    work.open(
+      sequence,
+      consumer,
+      retained,
+      execution,
+      limits.mapping.logical.max_live_value_bytes,
+      limits.identity.wire.max_bytes.to_int64(),
+      sources~,
+      input_body_read=Some(body),
+      inputs~,
+      prior_input_work=0L,
+    ),
+  )
+  self.bind_original_effect_model_source_units(
+    run, held, work, retention, report,
+  )
+  Ok(require_model_effect_step(work.borrow_opened_original_model()))
+}
+
+///|
+// Bind the selected Model at the configured task's actual input entrance.
+// The Model never advances outside the same DAG whose completion is pinned.
+async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  models : Array[NativeClientMockModelWork],
+  scope : @host.ClientModelReadScope,
+  started_at : String,
+  source_completed_at : String,
+  retention : @publication.PublicationContract,
+  record_bytes : Int32,
+  await_io : async (
+    NativeClientMockModelWork,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Unit raise Error,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  capture_keyed : ((@strategy.CapturedEffectRunDAG) -> Unit raise Error)?,
+) -> Unit raise Error {
+  guard models.get(0) is Some(first) else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  let captured = ports.with_request(journal, () => {
+    self.open_effect_model_source_unit_host(
+      run,
+      ports.report_proposal,
+      deferred_keyed=capture_keyed is Some(_),
+    )
+  })
+  let host = self.effect_host.require_original_effect_model_source_input()
+  let mut failure : Error? = None
+  let report = issue => if failure is None { failure = Some(issue) }
+  let drivers = models.map(work => {
+    work.schedule_effect_model_in_original_read(
+      journal, operation, store, record_bytes, await_io, ports, report,
+    )
+  })
+  defer (for work in models {
+    work.effect_model_input = None
+  })
+  let driver : @local.LocalScheduledModelDriver = (task, operations) => {
+    for select in drivers {
+      if select(task, operations) is Some(selected) {
+        return Some(selected)
+      }
+    }
+    None
+  }
+  let current = () => {
+    (ports.owner_current)() &&
+    @local.check_installed_effect_managed_run(
+      run,
+      self._retained_prepared,
+      self.first.request,
+    )
+    is Ok(_)
+  }
+  let tasks = match
+    @local.open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      256,
+      100000,
+      current,
+      scheduled_model=Some(driver),
+      cleanup_ready=Some(() => {
+        models.all(work => work.effect_model_output is None)
+      }),
+    ) {
+    Ok(value) => value
+    Err(issue) => {
+      self.suffix_failure = Some(issue)
+      raise NativeLocalDirectFileEffectIssue::Execution(
+        @local.local_values_execution_failure_issue(issue),
+      )
+    }
+  }
+  let mut first_input : NativePreparedEffectModelInput? = None
+  first.effect_model_input = Some(inputs => {
+    // Claim against the original ledger after the managed Task has reserved
+    // its workspace, while its existing Request turn is entered.
+    try {
+      let input = self.prepare_effect_model_input_in_request(
+        run,
+        scope,
+        first,
+        started_at,
+        source_completed_at,
+        (ports.clock)(),
+      )
+      first_input = Some(input)
+      self.open_effect_model_task_input(
+        run,
+        first,
+        input,
+        (input.held.read, input.held.retained, input.held.execution),
+        retention,
+        ports.report_proposal,
+        inputs,
+      )
+    } catch {
+      issue => {
+        report(issue)
+        Err(@infer.InvalidAdvance)
+      }
+    }
+  })
+  let mut next_model = 0
+  let outcome = @local.drive_scheduled_local_tasks(
+    tasks,
+    next => {
+      try {
+        for index, work in models {
+          let (task, _, _) = @host.client_infer_occurrence_coordinates(
+            work.graph.occurrence,
+          )
+          if next != task {
+            continue
+          }
+          if index != next_model {
+            raise NativeLocalFileEffectModelIssue::PlanUnavailable
+          }
+          if index == 0 {
+            if capture_keyed is Some(capture) {
+              capture(captured)
+            }
+            ports.with_request(journal, () => {
+              let occurrence = work.graph.occurrence
+              for
+                import_index in 0..<@host.client_infer_occurrence_result_import_count(
+                  occurrence,
+                ) {
+                let (unit, _) = @host.client_infer_occurrence_result_import_at(
+                  occurrence, import_index,
+                ).require_original_effect_model_source_input()
+                self.retain_effect_model_unit_exports(
+                  run,
+                  captured,
+                  unit,
+                  ports.report_proposal,
+                  managed_tasks=Some(tasks),
+                )
+                |> ignore
+              }
+            })
+          } else {
+            let input = first_input.require_original_effect_model_source_input()
+            self.retain_completed_effect_model_unit(
+              journal,
+              run,
+              models[index - 1],
+              tasks,
+              retention,
+              ports,
+            )
+            if work.requires_model_output_dependencies() {
+              self.prepare_effect_http_model_dependencies(
+                journal, run, operation, captured, models, work, ports,
+              )
+            }
+            self.prepare_following_effect_model_task(
+              journal, run, work, index, input, retention, ports, report,
+            )
+          }
+          next_model += 1
+          break
+        }
+        Ok(())
+      } catch {
+        issue => Err(issue)
+      }
+    },
+    () => 0.0,
+    () => current(),
+    with_task_turn=Some((task, advance) => {
+      // Model polling already enters the original Request in its scheduler.
+      for work in models {
+        let (selected, _, _) = @host.client_infer_occurrence_coordinates(
+          work.graph.occurrence,
+        )
+        if selected == task {
+          advance()
+          return true
+        }
+      }
+      try {
+        ports.with_request(journal, () => advance())
+        true
+      } catch {
+        issue => {
+          report(issue)
+          false
+        }
+      }
+    }),
+  )
+  match outcome {
+    Err((issue, cause)) => {
+      self.suffix_failure = Some(issue)
+      if failure is Some(original) {
+        raise original
+      }
+      if cause is Some(original) {
+        raise original
+      }
+      raise NativeLocalDirectFileEffectIssue::Execution(
+        @local.local_values_execution_failure_issue(issue),
+      )
+    }
+    Ok((suffix, _)) => {
+      self.suffix = Some(suffix)
+      guard next_model == models.length() &&
+        models.all(work => work.effect_model_output is Some(_)) else {
+        raise NativeLocalFileEffectModelIssue::WorkUnavailable
+      }
+    }
+  }
+}
+
+///|
+// The Effect Store is already owned by the original File Request. Use its
+// existing Read/Request phase exchange around the common scheduled step.
+fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  operation : NativeLocalStoreOperation,
+  store : @publication_store.Store,
+  record_bytes : Int32,
+  await_io : async (
+    NativeClientMockModelWork,
+    NativeLocalStoreOperation,
+    @publication_store.Store,
+  ) -> Unit raise Error,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  report : (Error) -> Unit,
+) -> @local.LocalScheduledModelDriver {
+  let (task, stage, step) = @host.client_infer_occurrence_coordinates(
+    self.graph.occurrence,
+  )
+  let model_issue = issue => {
+    report(
+      NativeLocalFileEffectModelIssue::Step(
+        "LocalOriginalModelExecutionUnavailable", issue,
+      ),
+    )
+    @local.Fenced
+  }
+  let limits = @model.model_call_settlement_export_limits(
+    record_bytes,
+    self._retained_limits.model.max_work,
+  )
+  (selected, operations) => {
+    if selected != task {
+      return None
+    }
+    Some(quantum => {
+      advance_original_model_task_turn(
+        () => self.observe_step_in_original_read().map_err(model_issue),
+        () => {
+          ports.with_request(journal, () => (operations.advance)(quantum)) catch {
+            issue => {
+              report(issue)
+              Err(Configuration(ComputeUnsupported))
+            }
+          }
+        },
+        () => {
+          if self.needs_entry_persistence() {
+            Some(() => {
+              self.persist_entry_in_original_read().map_err(model_issue)
+            })
+          } else {
+            None
+          }
+        },
+        () => {
+          try {
+            self.settle_file_effect_model_in_original_read(
+              journal, store, limits, ports,
+            )
+            Ok(())
+          } catch {
+            issue => {
+              report(issue)
+              Err(@local.Fenced)
+            }
+          }
+        },
+        () => {
+          Ok(
+            @local.ModelAwaitIo(async fn() noraise {
+              try {
+                await_io(self, operation, store)
+                Ok(())
+              } catch {
+                issue => {
+                  report(issue)
+                  Err(@local.Fenced)
+                }
+              }
+            }),
+          )
+        },
+        () => Ok(@local.ModelYield),
+        () => (),
+        stage~,
+        step~,
+      )
+    })
+  }
+}
+
+///|
+fn[ScopeIssue] NativeLocalFileEffectWork::prepare_following_effect_model_task(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  work : NativeClientMockModelWork,
+  index : Int32,
+  first : NativePreparedEffectModelInput,
+  retention : @publication.PublicationContract,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+  report : (Error) -> Unit,
+) -> Unit raise Error {
+  ports.with_request(journal, () => {
+    let scopes = self.scopes.require_original_effect_model_source_input()
+    let scope = scopes.get(index).require_original_effect_model_source_input()
+    let limits = work._retained_limits
+    let original_retained = limits.mapping.logical.max_live_value_bytes
+    let original_execution = limits.identity.wire.max_bytes.to_int64()
+    let (read, consumer) = @host.prepare_claimed_client_model_read(
+        scope,
+        work.compiled,
+        work.definition,
+        work.graph,
+        original_retained,
+        original_execution,
+        read => self.following_model_reads.push((index, read)),
+      )
+      .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
+      .require_model_effect_source_identity()
+    let (retained, execution) = model_effect_initial_read_extent(
+      limits,
+      self.acquisition.captured_inputs.length(),
+    ).require_original_effect_model_source_input()
+    // Keep the declared group partition as the one-shot start. Fund the
+    // receiving Source links on that same child before binding them.
+    @host.grow_client_model_read_preparing_capacity(
+      read,
+      consumer,
+      work.compiled,
+      work.definition,
+      work.graph,
+      retained,
+      execution,
+    )
+    .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
+    .require_model_effect_source_identity()
+    // A reservation callback may have returned this child.
+    guard self.following_model_reads.last() is Some((selected, original)) &&
+      selected == index &&
+      physical_equal(original, read) else {
+      refuse_model_effect_input("LocalOriginalNextModelScopeUnavailable")
+    }
+    let sources = match first.sources {
+      None => None
+      Some(original) =>
+        Some(
+          match
+            @host.bind_client_infer_composed_whole_sibling(
+              original,
+              work.graph.occurrence,
+            ) {
+            Ok(value) => value
+            Err(_) =>
+              refuse_model_effect_input(
+                "LocalOriginalNextModelSourceUnavailable",
+              )
+          },
+        )
+    }
+    let sequence = @local.prepared_installed_effect_model_sequence(
+        first.plan,
+        work.graph,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+      .require_native_local_effect_proposal(ports.report_proposal)
+    let prepared : NativePreparedEffectModelInput = {
+      sequence,
+      sources,
+      consumer,
+      held: first.held,
+      plan: first.plan,
+    }
+    work.effect_model_input = Some(inputs => {
+      self.open_effect_model_task_input(
+        run,
+        work,
+        prepared,
+        (read, retained, execution),
+        retention,
+        ports.report_proposal,
+        inputs,
+      ) catch {
+        issue => {
+          report(issue)
+          Err(@infer.InvalidAdvance)
+        }
+      }
+    })
+  })
+}

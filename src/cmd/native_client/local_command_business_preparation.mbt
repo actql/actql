@@ -260,7 +260,8 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     project.selects_operator_file_effect("run") {
     guard @local_host.native_client_submitted_preparation(preparation)
       is EffectComputation(effect) &&
-      @run_host.prepared_client_effect_infer_count(effect) == Some(1) else {
+      @run_host.prepared_client_effect_infer_count(effect) is Some(count) &&
+      count > 0 else {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
   }

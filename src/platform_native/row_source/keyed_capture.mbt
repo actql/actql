@@ -30,6 +30,7 @@ pub fn prepare_native_managed_relation_file_keyed_capture(
   issuer : @admitted.ReferenceIssuer,
   nonce : String,
   content~ : NativeRelationFileContentInput? = None,
+  root_primitives? : @files.LocalRootPrimitives,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if !file_capture_text(nonce, 128) ||
     !file_capture_text(source_ref, 1024) ||
@@ -85,6 +86,7 @@ pub fn prepare_native_managed_relation_file_keyed_capture(
     physical.limits,
     prepared_provider=Some(physical),
     content~,
+    root_primitives?,
   )
 }
 

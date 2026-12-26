@@ -3,12 +3,18 @@
 /// export. This facade owns only these private exports, never the caller's
 /// input pins, Compute, publication, approval or original physical funding.
 struct LocalValuesEffectResultExport {
-  execution : LocalValuesExecution
+  available : Ref[Bool]
   captured : @strategy.CapturedEffectRunDAG
-  inputs : @strategy.CapturedEffectInputs
+  owner : LocalValuesEffectResultOwner
   exported : @strategy.CapturedEffectLocalResultExport
   bridge : @execution.ManagedPublicationBridge[Int32]
   mut closed : Bool
+}
+
+///|
+priv enum LocalValuesEffectResultOwner {
+  EffectInputs(@strategy.CapturedEffectInputs)
+  Preconsumer(@strategy.CapturedEffectLocalUnitInputs)
 }
 
 ///|
@@ -19,6 +25,7 @@ pub(all) enum LocalValuesEffectResultExportIssue {
   Bridge(@execution.ManagedProducerBridgeIssue)
   Export(@execution.CompletedExportIssue)
   Binding(@strategy.CapturedEffectLocalResultExportIssue)
+  UnitPreparation(ClientEffectUnitPreparationIssue)
 }
 
 ///|
@@ -56,9 +63,10 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
     Err(MissingOutput) => return Err(MissingOutput)
     Err(Bridge(issue)) => return Err(Bridge(issue))
   }
-  self.bind_effect_result_export(
+  bind_effect_result_export(
+    self.available,
     captured,
-    inputs,
+    EffectInputs(inputs),
     local_result,
     result,
     producer.completed,
@@ -66,6 +74,94 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
     output,
     limits,
   )
+}
+
+///|
+/// Borrow the completed producer retained by the same scheduled Effect Task
+/// table. The preconsumer pin selects its Result, and the installed Plan
+/// funds the original bridge and export together.
+pub fn[Output] LocalValuesTaskExecutionScope::prepare_effect_model_result_export(
+  self : Self[Output],
+  run : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  captured : @strategy.CapturedEffectRunDAG,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  index : Int32,
+) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {
+  guard self.retained_results is Some((available, lookup)) else {
+    return Err(MissingOutput)
+  }
+  guard available.val &&
+    physical_equal(@strategy.captured_effect_run_dag(captured), self.run) &&
+    @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) else {
+    return Err(ForeignInput)
+  }
+  guard @strategy.captured_effect_local_unit_result_at(inputs, index)
+    is Some(result) else {
+    return Err(MissingResult)
+  }
+  let task = @strategy.captured_effect_local_result_task(result)
+  guard lookup(task) is Some(producer) &&
+    (producer.material)() is Some(material) else {
+    return Err(MissingOutput)
+  }
+  let (geometry, limits) = match
+    installed_effect_model_unit_managed_export(
+      run,
+      plan,
+      request,
+      captured,
+      inputs,
+      index,
+      producer.completed,
+      material,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(UnitPreparation(issue))
+  }
+  let (bridge, output) = match
+    prepare_publication_bridge_for_original(
+      available,
+      producer,
+      geometry.row,
+      geometry.entries,
+      geometry.name_bytes,
+      limits,
+    ) {
+    Ok(value) => value
+    Err(MissingOutput) => return Err(MissingOutput)
+    Err(Bridge(issue)) => return Err(Bridge(issue))
+  }
+  let exported = match
+    bind_effect_result_export(
+      available,
+      captured,
+      Preconsumer(inputs),
+      index,
+      result,
+      producer.completed,
+      bridge,
+      output,
+      limits,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // The next receiver borrows this same completed output. Use the checked
+  // dispatch mapping budget, independently of the export's row workspace.
+  match
+    @strategy.retain_captured_effect_local_unit_result_pending_inputs(
+      exported.exported,
+      plan.capacity_plan.dispatch_entries,
+      plan.capacity_plan.dispatch_name_bytes,
+    ) {
+    Ok(_) => Ok(exported)
+    Err(issue) => {
+      exported.close()
+      Err(Binding(issue))
+    }
+  }
 }
 
 ///|
@@ -103,10 +199,10 @@ fn LocalValuesExecution::effect_result_export_original(
 }
 
 ///|
-fn LocalValuesExecution::bind_effect_result_export(
-  self : LocalValuesExecution,
+fn bind_effect_result_export(
+  available : Ref[Bool],
   captured : @strategy.CapturedEffectRunDAG,
-  inputs : @strategy.CapturedEffectInputs,
+  owner : LocalValuesEffectResultOwner,
   local_result : Int32,
   result : @strategy.CapturedEffectLocalResult,
   completed : @execution.ManagedCompletedOutput[Int32],
@@ -140,10 +236,17 @@ fn LocalValuesExecution::bind_effect_result_export(
       return Err(Export(issue))
     }
   }
-  let exported = match
-    @strategy.bind_captured_effect_local_result_managed_export(
-      inputs, local_result, completed, bridge, preparation,
-    ) {
+  let binding = match owner {
+    EffectInputs(inputs) =>
+      @strategy.bind_captured_effect_local_result_managed_export(
+        inputs, local_result, completed, bridge, preparation,
+      )
+    Preconsumer(inputs) =>
+      @strategy.bind_captured_effect_local_unit_result_managed_export(
+        inputs, local_result, completed, bridge, preparation,
+      )
+  }
+  let exported = match binding {
     Ok(value) => value
     Err(issue) => {
       @execution.cancel_completed_result_relation_export(preparation) |> ignore
@@ -152,9 +255,9 @@ fn LocalValuesExecution::bind_effect_result_export(
     }
   }
   let value : LocalValuesEffectResultExport = {
-    execution: self,
+    available,
     captured,
-    inputs,
+    owner,
     exported,
     bridge,
     closed: false,
@@ -164,6 +267,19 @@ fn LocalValuesExecution::bind_effect_result_export(
     return Err(MissingOutput)
   }
   Ok(value)
+}
+
+///|
+fn LocalValuesEffectResultOwner::matches(
+  self : Self,
+  captured : @strategy.CapturedEffectRunDAG,
+) -> Bool {
+  match self {
+    EffectInputs(inputs) =>
+      @strategy.captured_effect_inputs_match_run(inputs, captured)
+    Preconsumer(inputs) =>
+      @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured)
+  }
 }
 
 ///|
@@ -177,23 +293,33 @@ pub fn LocalValuesEffectResultExport::captured_export(
     @strategy.captured_effect_local_result_export_result(self.exported),
   )
   if self.closed ||
-    !self.execution.available.val ||
-    !@strategy.captured_effect_inputs_match_run(self.inputs, self.captured) ||
+    !self.available.val ||
+    !self.owner.matches(self.captured) ||
     !@strategy.captured_any_result_borrow_available(borrow) {
     return None
   }
   // Availability may call the physical holding. No callback follows this
   // final original lifetime fence; released aliases cannot escape as live.
-  if self.closed ||
-    !self.execution.available.val ||
-    !@strategy.captured_effect_inputs_match_run(self.inputs, self.captured) ||
-    !@strategy.captured_effect_local_result_export_retained(
-      self.inputs,
-      self.exported,
-    ) {
+  if self.closed || !self.available.val || !self.owner.matches(self.captured) {
     return None
   }
-  Some(self.exported)
+  let retained = match self.owner {
+    EffectInputs(inputs) =>
+      @strategy.captured_effect_local_result_export_retained(
+        inputs,
+        self.exported,
+      )
+    Preconsumer(inputs) =>
+      @strategy.captured_effect_local_unit_result_export_retained(
+        inputs,
+        self.exported,
+      )
+  }
+  if retained {
+    Some(self.exported)
+  } else {
+    None
+  }
 }
 
 ///|

@@ -42,9 +42,10 @@ import type {RunReference, SubmissionReference} from '../packages/sdk/index.mjs'
 import {checkAdoptedDuckDbPhysicalIdentifiers} from '../adapters/connectors/duckdb/test/adopted-physical-identifiers.fixture.mjs';
 import {checkAdoptedDuckDbQueryRowBound} from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
-const [consumer, platformPackage, sourceSha, duckdbLibrary] = process.argv.slice(2);
-assert.equal(process.argv.length, 6,
-  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library');
+const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
+assert(duckdbLibrary && extra.length === 0 &&
+  (selection === undefined || selection === '--ordered-file-model-effect'),
+  'Pass the installed consumer directory, Native platform package directory, commit SHA and DuckDB library, then optionally --ordered-file-model-effect');
 assert(isAbsolute(consumer) && isAbsolute(platformPackage) && isAbsolute(duckdbLibrary));
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
@@ -2477,7 +2478,7 @@ function checkHttpsModelResumeCompetition() {
   return checkHttpsModelResumeAuthority(['overlap']);
 }
 
-try {
+async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(),
     checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(),
@@ -2518,6 +2519,14 @@ try {
   report.push(comparison);
   console.log(JSON.stringify(comparison));
   if (failures.length > 0) throw new AggregateError(failures, 'Installed Local interoperability failed');
+}
+
+try {
+  if (selection === '--ordered-file-model-effect') {
+    await checkDirectFileModelEffect(modelContext, 'local', 'delegate', {ordered: true});
+  } else {
+    await checkInstalledSourceInterop();
+  }
   scratch.passed();
 } finally {
   await writeFile(join(scratch.path, 'report.json'), JSON.stringify(report, null, 2) + '\n');

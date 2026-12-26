@@ -1011,6 +1011,28 @@ pub fn observation_issuance_slot_outcome(
 }
 
 ///|
+/// Locate an original Work in the complete issuer at the Preview boundary.
+/// The returned offset selects its existing slots without reobserving them.
+pub fn observation_issuance_owner_slot_offset(
+  active : ObservationIssuance,
+  selected : Execution,
+) -> Int32? {
+  guard active.accepted && !active.reclaimed else { return None }
+  let mut offset = 0
+  for owner in active.state.owners {
+    if physical_equal(owner, selected) {
+      return Some(offset)
+    }
+    guard original_observation_issuance_slot_count(owner) is Some(count) &&
+      count <= active.state.count - offset else {
+      return None
+    }
+    offset += count
+  }
+  None
+}
+
+///|
 /// Original Source evidence inventory already selected by this flat issuer.
 /// Pure projection after the completed-value borrow; no per-Source callback,
 /// independent deduplication or fresh Source observation is performed.

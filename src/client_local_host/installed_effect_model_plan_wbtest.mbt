@@ -312,7 +312,10 @@ fn effect_model_plan_for_graph(
 ///|
 test "Effect Model read window projects its original selected demand without another quote" {
   let (_, _, _, model) = effect_model_plan_inputs()
-  let window = installed_effect_model_read_window(model)
+  let ordered = prepare_installed_effect_models_demand([model]).unwrap()
+  assert_true(physical_equal(ordered, model))
+  assert_true(installed_effect_model_demand_complete(ordered))
+  let window = installed_effect_model_read_window(ordered)
   assert_eq(window, [500L, 700L])
   window[0] = 0L
   assert_eq(installed_effect_model_read_window(model), [500L, 700L])

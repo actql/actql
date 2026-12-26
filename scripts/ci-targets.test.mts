@@ -1756,10 +1756,22 @@ test('Source distribution and external REST acceptance use the prepared packages
   assert(rest[0]!.if?.includes("steps.install.outcome == 'success'"));
   assert.equal(rest[0]!.env.ACTQL_CONNECTOR_ADDITION_PUBLIC_CONSUMER,
     '${{ runner.temp }}/phase2-source-consumer');
-  const interop = phase2.steps.find(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
-  assert(interop);
-  assert.equal(interop.if, rest[0]!.if);
-  const shell = workflowCommands(t, ['node', 'npm', 'moon']);
+  const interop = phase2.steps.filter(step => step.run?.includes('scripts/test-installed-local-source-interop.mjs'));
+  assert.equal(interop.length, 2);
+  assert(interop.every(step => step.if === rest[0]!.if && phase2.steps.indexOf(step) > installed));
+  const shell = workflowCommands(t, ['node', 'npm', 'moon', 'git']);
+  const interopCalls = interop.map(step => {
+    const revision = 'f'.repeat(40);
+    const observed = shell.run(step.run!, {stdout: {git: revision}});
+    assert.equal(observed.status, 0, observed.stderr);
+    assert.deepEqual(observed.calls.map(call => call.command), ['git', 'node']);
+    assert.deepEqual(observed.calls[0]!.argv, ['rev-parse', 'HEAD']);
+    const invocation = observed.calls[1]!.argv;
+    assert(invocation.includes(revision));
+    return invocation;
+  });
+  assert(!interopCalls[0].includes('--ordered-file-model-effect'));
+  assert.deepEqual(interopCalls[1], [...interopCalls[0], '--ordered-file-model-effect']);
   const remote = shell.run(packageScripts['test:remote-site-runtime']);
   assert.equal(remote.status, 0, remote.stderr);
   assert(!remote.calls.some(call => call.argv.includes(file)));

@@ -84,3 +84,59 @@ pub fn original_live_whole_model_egress(
     }
   })
 }
+
+///|
+/// Borrow the exact completed Effect Model's retained admission. The
+/// preconsumer witness already couples its Scope and output to this Work.
+pub fn preconsumer_effect_model_egress_original(
+  value : PreconsumerModelUnitEvidence,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  artifact : @publication_host.ClientEffectLocalResultArtifact,
+  manifest : @publication_host.ClientEffectLocalManifest,
+) -> Result[
+  @publication_host.ClientEffectModelEgressOriginal,
+  @publication_host.ClientInferEgressIssue,
+] {
+  let held = value.held
+  let active = held.owner
+  guard active.source is Physical(_) &&
+    active.saved_call_scope is None &&
+    active.egress_admission is Some(admission) &&
+    preconsumer_model_unit_acquired_evidence(value) is Some(acquired) else {
+    return Err(ForeignOwner)
+  }
+  @publication_host.verify_client_effect_model_egress_original(
+    admission,
+    acquired,
+    held.output,
+    exported,
+    artifact,
+    manifest,
+  ).bind(original => {
+    if original_host_output_matches(
+        held,
+        value.compiled,
+        value.definition,
+        value.plan,
+      ) &&
+      active.egress_admission is Some(current) &&
+      physical_equal(current, admission) {
+      Ok(original)
+    } else {
+      Err(ForeignOwner)
+    }
+  })
+}
+
+///|
+/// Recheck the nominal producer Work and selected occurrence before lending
+/// its acquired Unit evidence to a separately checked receiving port.
+pub fn preconsumer_model_unit_output_matches(
+  value : PreconsumerModelUnitEvidence,
+  held : OutputUse,
+  plan : @publication_host.ClientInferPlanGraph,
+) -> Bool {
+  physical_equal(value.held, held) &&
+  physical_equal(value.plan, plan) &&
+  preconsumer_model_unit_acquired_evidence(value) is Some(_)
+}

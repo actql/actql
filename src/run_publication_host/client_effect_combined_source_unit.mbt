@@ -295,9 +295,10 @@ fn prepare_client_effect_source_unit_body(
       relations.push(relation)
     }
   }
-  // A singleton in the final Run uses its one checked acquisition scope.
-  // A Whole source still supplies its own measured request material.
-  let scope = if contributions.length() == 1 && final_context is Some(_) {
+  // A single Source has one checked acquisition scope, including before a
+  // Model consumes its completed Result and the final Run observation exists.
+  let scope = if contributions.length() == 1 &&
+    (final_context is Some(_) || client_effect_source_unit_has_models(value)) {
     contributions[0].scope
   } else {
     if contributions.length() < 2 {
@@ -853,8 +854,15 @@ pub fn client_effect_source_unit_construction_geometry(
     max_bytes,
     max_nodes,
     max_depth,
-    allow_single_source=false,
+    allow_single_source=client_effect_source_unit_has_models(value),
   )
+}
+
+///|
+fn client_effect_source_unit_has_models(
+  value : ClientEffectSourceUnitInputs,
+) -> Bool {
+  prepared_client_effect_infer_count(value.owner) is Some(count) && count > 0
 }
 
 ///|

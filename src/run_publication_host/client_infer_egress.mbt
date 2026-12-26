@@ -341,6 +341,46 @@ pub fn resolve_client_infer_pending_egress(
   ],
   installed_current : () -> Bool,
 ) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
+  resolve_client_infer_pending_egress_original(
+    pending,
+    receiving,
+    members,
+    installed_current,
+    entry => {
+      let (reader, producer, declared) = entry
+      if physical_equal(reader.artifact, producer.artifact) &&
+        physical_equal(reader.manifest, producer.manifest) &&
+        client_infer_whole_result_reader_retained(reader) {
+        Some(
+          (
+            reader.occurrence,
+            reader.import_index,
+            producer.plan,
+            producer.classification,
+            declared,
+          ),
+        )
+      } else {
+        None
+      }
+    },
+  )
+}
+
+///|
+fn[Member] resolve_client_infer_pending_egress_original(
+  pending : ClientInferPendingEgress,
+  receiving : ClientInferPlanGraph,
+  members : Array[Member],
+  installed_current : () -> Bool,
+  original : (Member) -> (
+    ClientInferOccurrence,
+    Int32,
+    ClientInferPlanGraph,
+    @environment.DataClassification,
+    @environment.DataClassification,
+  )?,
+) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue] {
   guard client_infer_pending_egress_matches(pending, receiving) &&
     !members.is_empty() &&
     members.length() == client_infer_pending_egress_result_count(pending) else {
@@ -349,31 +389,21 @@ pub fn resolve_client_infer_pending_egress(
   let candidate = pending.candidate
   let mut classification = candidate.classification
   let mut previous = (-1, -1, -1)
-  for (reader, producer, declared) in members {
-    let key = (
-      reader.import_index,
-      producer.plan.stage,
-      producer.plan.source_ordinal,
-    )
+  for entry in members {
+    guard original(entry)
+      is Some((occurrence, input, producer, actual, declared)) else {
+      return Err(ForeignOwner)
+    }
+    let key = (input, producer.stage, producer.source_ordinal)
     guard key > previous &&
-      client_infer_occurrence_matches_plan(reader.occurrence, receiving) &&
-      physical_equal(reader.artifact, producer.artifact) &&
-      physical_equal(reader.manifest, producer.manifest) &&
+      client_infer_occurrence_matches_plan(occurrence, receiving) &&
       client_infer_pending_egress_result_matches(
-        pending,
-        receiving,
-        reader.import_index,
-        producer.plan,
-      ) &&
-      client_infer_whole_result_reader_retained(reader) else {
+        pending, receiving, input, producer,
+      ) else {
       return Err(ForeignOwner)
     }
     match
-      client_infer_pending_egress_classification(
-        pending,
-        declared,
-        producer.classification,
-      ) {
+      client_infer_pending_egress_classification(pending, declared, actual) {
       Ok(floor) =>
         classification = stronger_infer_classification(classification, floor)
       Err(issue) => return Err(issue)

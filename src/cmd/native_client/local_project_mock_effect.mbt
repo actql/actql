@@ -56,76 +56,29 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
     // Native file acquisition is an Effect-only graph input. A checked Pure
     // program uses the existing composed Model graph and its structural
     // policy. Both constructors still require the exact Request/occurrence.
-    let keyed_source = if kind == @local_values.Effect {
-      @run_host.client_infer_occurrence_keyed_source_identity(occurrence)
+    let keyed_native_profile = if kind == @local_values.Effect {
+      @local_host.native_local_effect_keyed_model_profile(
+        occurrence,
+        self.file_sources,
+      ).unwrap_or_else(() => stop("LocalOriginalModelKeyedPlanUnavailable"))
     } else {
       None
     }
-    let keyed_native_profile = match keyed_source {
-      None => None
-      Some((source_ref, view_cid)) => {
-        guard self.file_sources is Some(files) else {
-          stop("LocalOriginalModelKeyedPlanUnavailable")
-        }
-        let mut selected = None
-        for file in files {
-          for pair in file._retained_listings {
-            let binding = pair.1
-            if binding.content.source_ref == source_ref &&
-              binding.content.view_cid == view_cid {
-              guard selected is None else {
-                stop("LocalOriginalModelKeyedPlanUnavailable")
-              }
-              selected = Some(binding._retained_read_profile.contract())
-            }
-          }
-        }
-        guard selected is Some(profile) else {
-          stop("LocalOriginalModelKeyedPlanUnavailable")
-        }
-        Some(profile)
-      }
+    match
+      @local_host.prepare_file_effect_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        MockModel(profile, provider),
+        contracts,
+        vector_count=if index == 0 { occurrences.length() } else { 0 },
+        keyed_native_profile~,
+      ) {
+      Ok(model) => models.push(model)
+      Err(Graph(issue)) => return ModelPlanDeclined(issue)
+      Err(_) => stop("LocalOriginalModelBoundsUnavailable")
     }
-    let caller_material = native_mock_effect_model_selection_storage(
-      if index == 0 {
-        occurrences.length()
-      } else {
-        0
-      },
-    )
-    let graph = @local_values.prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests=native_request_manifests,
-      compilation_limits=@run_host.client_standard_pure_compilation_limits(),
-      keyed_native_profile~,
-      caller_material=Some(caller_material),
-    ) catch {
-      issue => return ModelPlanDeclined(issue)
-    }
-    let limits = @infer.prepared_composed_bounds(occurrence, graph).unwrap_or_else(() => {
-        stop("LocalOriginalModelBoundsUnavailable")
-      },
-    )
-    models.push({
-      graph,
-      provider: MockModel(profile, provider),
-      _retained_limits: limits,
-    })
   }
   ModelsPrepared(models)
-}
-
-///|
-fn native_mock_effect_model_selection_storage(
-  vector_count : Int32,
-  mock_work~ : Bool = true,
-) -> @execution.PreparationRepresentationUnits raise ClientStop {
-  @local_host.native_local_effect_model_selection_storage(
-    vector_count,
-    mock_work~,
-  ).unwrap_or_else(() => stop("LocalOriginalModelBoundsUnavailable"))
 }

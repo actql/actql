@@ -325,7 +325,9 @@ pub fn native_local_effect_import_construction(
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
   let candidate = @host.prepared_client_effect_computation_candidate(prepared)
   let program = @checked.effect_program_static_checked_computation(candidate)
-  let model = @host.prepared_client_effect_infer_occurrence(prepared)
+  let models = @host.prepared_client_effect_infer_occurrences(prepared).unwrap_or([],
+  )
+  let model = models.last()
   let unit = match model {
     Some(occurrence) => @host.client_infer_occurrence_coordinates(occurrence).1
     None => {
@@ -351,8 +353,9 @@ pub fn native_local_effect_import_construction(
   if model is None && units == 0L && !values_create {
     return (empty, empty)
   }
-  // The Model import route retains its existing composed reader admission.
-  if model is Some(_) && (units == 0L || units > 2L) {
+  // A single Work still uses the original composed import reader. Ordered
+  // Works already retain their producer Units through the managed DAG.
+  if model is Some(_) && (units == 0L || (models.length() == 1 && units > 2L)) {
     raise NativeLocalFileEffectPlanIssue::CapacityUnavailable
   }
   let mut results = 0L
@@ -701,7 +704,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
   body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
   plan : @local.ClientInstalledEffectManagedPlan,
   body_returned : () -> Unit,
-  retain_model_scope : (@host.ClientModelReadScope) -> Unit,
+  retain_model_scopes : (Array[@host.ClientModelReadScope]) -> Unit,
 ) -> Result[
   @local.ClientInstalledManagedRun,
   NativeLocalFileEffectAdoptionIssue,
@@ -710,31 +713,33 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_plan(
     Err(issue) => return Err(Body(issue))
     Ok(_) => body_returned()
   }
-  let scopes = if self._retained_models is [selected] {
-    let quantities = match selected.provider {
-      MockModel(_, _) => None
-      HttpModel(_) => {
-        guard native_model_plan_quantities([selected.graph]) is Some(limits) else {
-          return Err(ModelBounds)
-        }
-        Some(limits)
-      }
+  let quantities = if self._retained_models
+    is [{ provider: HttpModel(_), .. }, ..] {
+    guard self.model_compiled is Some(compiled) &&
+      native_model_plan_quantities(@host.client_compiled_run_infers(compiled))
+      is Some(limits) else {
+      return Err(ModelBounds)
     }
+    Some(limits)
+  } else {
+    None
+  }
+  let scopes = if !self._retained_models.is_empty() {
     match
-      @local.prepare_request_effect_model_read_scope(
+      @local.prepare_request_effect_models_read_scopes(
         parent,
         input,
         plan,
         quantity_limits=quantities,
       ) {
       Err(issue) => return Err(ModelScope(issue))
-      Ok(scope) => {
-        retain_model_scope(scope)
-        [scope]
-      }
+      Ok(scopes) => scopes
     }
   } else {
     []
+  }
+  if !scopes.is_empty() {
+    retain_model_scopes(scopes)
   }
   @local.complete_and_adopt_request_effect_run(
     parent,

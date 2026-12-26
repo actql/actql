@@ -26,6 +26,7 @@ pub fn[Output] open_local_cooperative_task_scope(
   }
   {
     run,
+    retained_results: None,
     first,
     count,
     prepare_original: expected => {

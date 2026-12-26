@@ -63,6 +63,9 @@ fn native_mock_publication_actual_capacity(
 fn NativeClientMockModelWork::observation_issuer_capacity(
   self : Self,
 ) -> @execution.ExecutionCapacity? {
+  if self.grouped_observation_extent is Some(_) {
+    return self.grouped_observation_extent
+  }
   guard self.active is Some(active) &&
     self.prepared is Some(prepared) &&
     @model.prepared_model_call_count(prepared) is Some(count) &&

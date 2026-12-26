@@ -405,7 +405,22 @@ fn resize_reservation_bytes_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  ledger.usage = {
+  ledger.usage = usage_after_reservation_resize(
+    usage, retained_delta, execution_delta,
+  )
+  token.retention = retained
+  token.execution = execution
+  capacity_observation(ledger, 4, token.serial, 0L, execution, 0L, 0L)
+  Ok(())
+}
+
+///|
+fn usage_after_reservation_resize(
+  usage : LedgerUsage,
+  retained_delta : Int64,
+  execution_delta : Int64,
+) -> LedgerUsage {
+  {
     ..usage,
     reserved_retention_bytes: usage.reserved_retention_bytes + retained_delta,
     reserved_execution_bytes: usage.reserved_execution_bytes + execution_delta,
@@ -414,10 +429,6 @@ fn resize_reservation_bytes_current(
       usage.held_bytes + usage.reserved_retention_bytes + retained_delta,
     ),
   }
-  token.retention = retained
-  token.execution = execution
-  capacity_observation(ledger, 4, token.serial, 0L, execution, 0L, 0L)
-  Ok(())
 }
 
 ///|

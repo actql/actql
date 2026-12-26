@@ -151,16 +151,90 @@ pub fn admit_client_effect_dependency_capture(
     ) {
     return Err(ForeignExport)
   }
+  capture_client_effect_dependency_bodies(
+    materials,
+    artifact,
+    receipt,
+    rows_wire,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    before_body,
+    () => {
+      client_effect_dependency_capture_matches(
+        materials, inputs, artifact, local_result,
+      )
+    },
+  )
+}
+
+///|
+/// Capture a still-pinned producer of the same Effect DAG. Its export and
+/// receipt belong to the original Unit, including when Review runs later.
+pub fn admit_client_effect_unit_dependency_capture(
+  materials : ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  unit : @strategy.CapturedEffectLocalUnitInputs,
+  artifact : ClientEffectLocalResultArtifact,
+  local_result : Int32,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  rows_wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
+  let original = () => {
+    artifact.custody is AcquiredUnit(owner) &&
+    physical_equal(owner, unit) &&
+    @strategy.captured_effect_local_unit_inputs_match_inputs(unit, inputs) &&
+    client_effect_local_artifact_matches_computation(
+      artifact,
+      materials.prepared,
+    ) &&
+    client_effect_local_artifact_run_definition_cid(artifact) ==
+    Some(@publication.publication_contract_identity(materials.run_definition)) &&
+    @strategy.captured_effect_local_unit_result_export_retained(unit, exported)
+  }
+  if !original() {
+    return Err(ForeignInput)
+  }
+  guard @strategy.captured_effect_local_unit_result_at(unit, local_result)
+    is Some(result) &&
+    physical_equal(
+      @strategy.captured_effect_local_result_export_result(exported),
+      result,
+    ) &&
+    physical_equal(artifact.export_receipt, receipt) &&
+    @strategy.captured_effect_local_unit_result_export_matches_receipt(
+      unit, exported, receipt,
+    ) else {
+    return Err(ForeignExport)
+  }
+  capture_client_effect_dependency_bodies(
+    materials, artifact, receipt, rows_wire, max_bytes, max_nodes, max_depth, before_body,
+    original,
+  )
+}
+
+///|
+fn capture_client_effect_dependency_bodies(
+  materials : ClientEffectRunMaterials,
+  artifact : ClientEffectLocalResultArtifact,
+  receipt : @execution.CompletedRelationExportReceipt,
+  rows_wire : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  original : () -> Bool,
+) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   if max_bytes < 1 || max_bytes > 16777216 {
     return Err(Dependency(InvalidLimits))
   }
   let bodies : Array[@publication.CapturedEffectDependencyBody] = []
   let mut remaining = max_bytes
-  let original = () => {
-    client_effect_dependency_capture_matches(
-      materials, inputs, artifact, local_result,
-    )
-  }
   fn append(
     kind : String,
     cid : String?,

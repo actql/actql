@@ -1340,11 +1340,11 @@ test "Native Model selection backs all three simultaneous original vectors" {
   // growing vectors: selected Models, compiler Graph arguments, and model Work.
   // Two occurrences give six vector elements, or 9H/57R/6W under the shared
   // Array convention.
-  let later = native_mock_effect_model_selection_storage(0)
+  let later = @local_host.native_local_effect_model_selection_storage(0).unwrap()
   assert_eq(later.record_headers, 38L)
   assert_eq(later.reference_slots, 105L)
   assert_eq(later.scalar_words, 101L)
-  let first = native_mock_effect_model_selection_storage(2)
+  let first = @local_host.native_local_effect_model_selection_storage(2).unwrap()
   assert_eq(first.record_headers, 51L)
   assert_eq(first.reference_slots, 174L)
   assert_eq(first.scalar_words, 110L)
@@ -1352,7 +1352,10 @@ test "Native Model selection backs all three simultaneous original vectors" {
   assert_eq(first.owned_wire_bytes, 0L)
   // HTTP retains the selected setup on the Request. Its actual Work belongs
   // to the original Store Read and is charged there after acceptance.
-  let http = native_mock_effect_model_selection_storage(1, mock_work=false)
+  let http = @local_host.native_local_effect_model_selection_storage(
+    1,
+    mock_work=false,
+  ).unwrap()
   assert_eq(http.record_headers, 35L)
   assert_eq(http.reference_slots, 96L)
   assert_eq(http.scalar_words, 87L)
@@ -2452,11 +2455,11 @@ fn native_shared_file_effect_observes_and_previews(
       body,
       plan,
       () => returned = true,
-      scope => state.scope = Some(scope),
+      scopes => state.scopes = Some(scopes),
     )
     .native_file_route_value("adopt same Model-free Plan")
   assert_true(returned)
-  assert_true(state.scope is None)
+  assert_true(state.scopes is None)
   let source_started_at = "2026-10-10T00:00:01.000Z"
   let source_rows = if deny_second_member {
     [3, 3]

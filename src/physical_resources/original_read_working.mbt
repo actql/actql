@@ -13,7 +13,12 @@ pub fn[T] grow_funded_read_consumer_capacity(
 ) -> Result[Unit, OriginalReadIssue] {
   if consumer.claim is Some(claim) && claim.children is Some(_) {
     return grow_original_read_child_capacity(
-      claim, consumer, origin, retained_bytes, execution_bytes,
+      claim,
+      consumer,
+      origin,
+      retained_bytes,
+      execution_bytes,
+      Entered,
     )
   }
   grow_original_read_capacity(
@@ -22,7 +27,7 @@ pub fn[T] grow_funded_read_consumer_capacity(
 }
 
 ///|
-/// The same singular claimed Read may grow during its original preparation,
+/// The same claimed Read may grow during its original preparation,
 /// before the one consuming Execution enters. It remains Preparing after a
 /// successful grow; no Enter/handoff or new reservation is issued here.
 pub fn[T] grow_funded_read_preparing_capacity(
@@ -31,6 +36,16 @@ pub fn[T] grow_funded_read_preparing_capacity(
   retained_bytes : Int64,
   execution_bytes : Int64,
 ) -> Result[Unit, OriginalReadIssue] {
+  if consumer.claim is Some(claim) && claim.children is Some(_) {
+    return grow_original_read_child_capacity(
+      claim,
+      consumer,
+      origin,
+      retained_bytes,
+      execution_bytes,
+      Declared,
+    )
+  }
   grow_original_read_capacity(
     consumer, origin, retained_bytes, execution_bytes, true,
   )

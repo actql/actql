@@ -100,7 +100,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   guard self.proposals is Some(proposals) &&
     self.effect_capture is Some(captured) &&
     proposals.materials is Some(materials) &&
-    models is [work] &&
+    models is [work, ..] &&
+    models.last() is Some(producer) &&
+    self.first._retained_models.last() is Some(selected) &&
+    physical_equal(selected.graph, producer.graph) &&
     self.targets.is_empty() else {
     raise NativeLocalFileEffectTargetIssue::Unavailable
   }
@@ -164,12 +167,12 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     installation.store_authority_cid,
     max_bytes,
     fn() raise Error {
-      guard work.completed_observation_originals(limits.output_rows)
+      guard producer.completed_observation_originals(limits.output_rows)
         is Some((observation, invocation, models, sources)) else {
         raise NativeLocalEffectPreviewIssue::Stage(ModelObservation, None)
       }
       let task = @host.client_infer_occurrence_model_task_cid(
-        self.model_graph().occurrence,
+        producer.graph.occurrence,
       ).unwrap_or_else(() => {
         raise NativeLocalEffectPreviewIssue::ModelProvenanceUnavailable
       })

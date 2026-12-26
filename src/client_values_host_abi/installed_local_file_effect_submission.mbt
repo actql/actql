@@ -118,52 +118,73 @@ async fn InstalledLocalSubmission::run_file_effect(
     let models = if @host.prepared_client_effect_infer_count(prepared) ==
       Some(0) {
       []
-    } else {
-      guard mock || runtime.has_model_http_transport() else {
+    } else if !mock {
+      guard runtime.has_model_http_transport() else {
         return Err(UnsupportedProfile)
       }
-      let occurrence = require_installed_local_submission(
+      require_installed_local_submission(
+        journal.prepare_file_effect_http_models(
+          runtime,
+          configured,
+          prepared,
+          parent,
+          input,
+          contracts,
+          !source_inputs.is_empty() ||
+          (
+            registered_plan is Some(_) &&
+            adopted_sources.bind(original => original.resident()) is Some(_)
+          ),
+          step => self.with_request_preparation(journal, step),
+          installed_local_file_effect_model_plan_issue,
+          registered=registered_plan,
+        ),
+      )
+    } else {
+      let listings = sources.bind(files => files.listings)
+      let occurrences = require_installed_local_submission(
         self.with_request_preparation(journal, () => {
-          @installed_host.native_local_file_effect_http_occurrence(
+          @installed_host.native_local_file_effect_model_occurrences(
             prepared,
-            registered=registered_plan,
+            registered_plan,
+            !source_inputs.is_empty(),
+            file_keyed=listings is Some(_),
           ).map_err(installed_local_file_effect_model_plan_issue)
         }),
       )
-      guard !source_inputs.is_empty() ||
-        (
-          registered_plan is Some(_) &&
-          adopted_sources.bind(original => original.resident()) is Some(_)
-        ) ||
-        !@host.client_infer_occurrence_has_captured_sources(occurrence) else {
-        return Err(UnsupportedProfile)
-      }
-      let (model_execution, provider) = require_installed_local_submission(
-        if mock {
+      let models = []
+      for index, occurrence in occurrences {
+        let (execution, provider) = require_installed_local_submission(
           journal
           .prepare_sdk_mock_model_occurrence(
             occurrence,
             @host.client_local_model_task_limits(),
           )
-          .map_err(issue => ModelWork(issue))
-        } else {
-          journal
-          .select_file_effect_http_model(runtime, configured, occurrence)
-          .map(pair => {
-            (pair.0.execution_contract(), @installed_host.HttpModel(pair.1))
-          })
-          .map_err(installed_local_file_effect_model_plan_issue)
-        },
-      )
-      [
-        require_installed_local_submission(
+          .map_err(issue => ModelWork(issue)),
+        )
+        let model = require_installed_local_submission(
           self.with_request_preparation(journal, () => {
-            @installed_host.prepare_file_effect_model_graph(
-              parent, input, occurrence, model_execution, provider, contracts,
-            ).map_err(installed_local_file_effect_model_plan_issue)
+            @installed_host.native_local_effect_keyed_model_profile(
+              occurrence, listings,
+            )
+            .bind(profile => {
+              @installed_host.prepare_file_effect_model_graph(
+                parent,
+                input,
+                occurrence,
+                execution,
+                provider,
+                contracts,
+                vector_count=if index == 0 { occurrences.length() } else { 0 },
+                keyed_native_profile=profile,
+              )
+            })
+            .map_err(installed_local_file_effect_model_plan_issue)
           }),
-        ),
-      ]
+        )
+        models.push(model)
+      }
+      models
     }
     let first = require_installed_local_submission(
       @installed_host.compile_native_local_effect(
@@ -212,34 +233,20 @@ async fn InstalledLocalSubmission::run_file_effect(
     }
     let (work, managed) = require_installed_local_submission(
       self.with_request_preparation(journal, () => {
-        if models is [selected] &&
-          selected.provider is MockModel(profile, provider) {
-          guard first.model_compiled is Some(compiled) &&
-            self.model.work.is_empty() else {
-            return Err(Configuration)
-          }
-          let (principal, _) = policy.subjects()
-          match
-            @installed_host.prepare_native_client_mock_model_work(
-              journal,
-              first.request,
-              compiled,
-              first.definition,
-              selected.graph,
-              profile,
-              provider,
-              selected._retained_limits,
-              principal,
-              installation.namespace_id,
-              () => {
-                @values.epoch_milliseconds_timestamp(
-                  @env.now().to_double().to_int64(),
-                ).unwrap_or(observed_at)
-              },
-            ) {
-            Ok(work) => self.model.work.push(work)
-            Err(issue) => return Err(ModelWork(issue))
-          }
+        let (principal, _) = policy.subjects()
+        if first.prepare_mock_effect_model_works(
+            journal,
+            self.model.work,
+            principal,
+            installation.namespace_id,
+            () => {
+              @values.epoch_milliseconds_timestamp(
+                @env.now().to_double().to_int64(),
+              ).unwrap_or(observed_at)
+            },
+          )
+          is Err(issue) {
+          return Err(ModelWork(issue))
         }
         let adopted = try {
           match (registered_plan, sources) {
@@ -257,7 +264,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 assets,
                 work => self.effect_work = Some(work),
                 () => self.body = None,
-                model_work=Some(() => self.model.work.get(0)),
+                model_work=self.model.work,
                 catalog_readers~,
                 site~,
               )
@@ -273,7 +280,7 @@ async fn InstalledLocalSubmission::run_file_effect(
                 work => self.effect_work = Some(work),
                 () => self.body = None,
                 query_contracts~,
-                model_work=Some(() => self.model.work.get(0)),
+                model_work=self.model.work,
               )
             (None, None) => return Err(UnsupportedProfile)
           }

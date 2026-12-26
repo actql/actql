@@ -657,6 +657,40 @@ test "original observation handed off read stop refuses new issuance without blo
 }
 
 ///|
+test "a singleton complete Model observation preserves the original Run evidence and invocation wires" {
+  let (active, _, _) = original_observation_test_start()
+  assert_true(fixture_finish(active) is Complete(_, ..))
+  let owners = [active]
+  let plans = [active.plan.unwrap()]
+  let (limits, bytes) = original_model_observation_requirements(owners, plans).unwrap()
+  let capacity = reserve_original_infer_publication_capacity(
+    active, bytes, bytes,
+  ).unwrap()
+  let original = start_original_observation_issuance(active, capacity, limits).unwrap()
+  issuance_finish(original)
+  let (observation, invocation) = observation_issuance_value(original).unwrap()
+  assert_true(cleanup_observation_issuance(original).unwrap())
+  let complete = start_complete_original_observation_issuance(
+    owners, capacity, limits,
+  ).unwrap()
+  issuance_finish(complete)
+  let (complete_observation, complete_invocation) = observation_issuance_value(
+    complete,
+  ).unwrap()
+  assert_eq(
+    @publication.run_evidence_value_json(observation),
+    @publication.run_evidence_value_json(complete_observation),
+  )
+  assert_eq(
+    @publication.publication_contract_json(invocation),
+    @publication.publication_contract_json(complete_invocation),
+  )
+  assert_true(cleanup_observation_issuance(complete).unwrap())
+  assert_true(release_original_infer_publication_capacity(capacity).unwrap())
+  assert_true(cleanup(active).unwrap())
+}
+
+///|
 test "complete original observation refuses duplicate and foreign parent before metadata mutation" {
   let (active, ledger, _) = original_observation_test_start()
   let (foreign, foreign_ledger, _) = original_observation_test_start()

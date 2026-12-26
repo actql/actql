@@ -1,0 +1,132 @@
+///|
+/// Issue the completed Model's evidence against the same admitted Effect Plan.
+pub fn prepare_installed_effect_model_unit_evidence(
+  run : @input.ClientInstalledManagedRun,
+  plan : @input.ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  held : OutputUse,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  graph : @publication_host.ClientInferPlanGraph,
+  receipt : @relation.CompletedRelationExportReceipt,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  PreconsumerModelUnitEvidence,
+  @input.ClientEffectUnitPreparationIssue,
+] {
+  let parent = match
+    @input.installed_effect_model_unit_parent(
+      run, plan, request, compiled, definition, graph,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Run(issue))
+  }
+  let mut failure : @input.ClientInstalledManagedRunIssue? = None
+  let result = issue_preconsumer_original_model_acquired_evidence(
+    held,
+    compiled,
+    definition,
+    graph,
+    receipt,
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    parent_ledger=Some(parent),
+    before_body=Some(fn(kind, shape) {
+      if failure is Some(_) {
+        return false
+      }
+      match
+        @input.reserve_installed_effect_model_unit_body(
+          run, plan, request, kind, shape,
+        ) {
+        Ok(_) => true
+        Err(issue) => {
+          failure = Some(issue)
+          false
+        }
+      }
+    }),
+  )
+  if failure is Some(issue) {
+    return Err(Run(issue))
+  }
+  guard @input.installed_effect_model_unit_parent(
+      run, plan, request, compiled, definition, graph,
+    )
+    is Ok(actual) &&
+    physical_equal(actual, parent) else {
+    return Err(Run(Retired))
+  }
+  result.map_err(issue => {
+    @input.ClientEffectUnitPreparationIssue::Evidence(issue)
+  })
+}
+
+///|
+/// Issue the producer Artifact after reserving its actual construction.
+pub fn prepare_installed_effect_model_unit_artifact(
+  run : @input.ClientInstalledManagedRun,
+  plan : @input.ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  owner : @publication_host.PreparedClientEffectComputation,
+  original : PreconsumerModelUnitEvidence,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  exported : @strategy.CapturedEffectLocalResultExport,
+  receipt : @relation.CompletedRelationExportReceipt,
+  admission : @publication.RunPublicationAdmission,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  @publication_host.ClientEffectLocalResultArtifact,
+  @input.ClientEffectUnitPreparationIssue,
+] {
+  guard preconsumer_model_unit_acquired_evidence(original) is Some(acquired) else {
+    return Err(Artifact(ForeignOwner))
+  }
+  let result = @strategy.captured_effect_local_result_export_result(exported)
+  let unit = @strategy.captured_effect_local_result_stage(result)
+  let name = @relation.managed_result_occurrence_name(
+    @strategy.captured_any_result_borrow_occurrence(
+      @strategy.captured_effect_local_result_borrow(result),
+    ),
+  )
+  let shapes = match
+    @publication_host.client_effect_model_unit_artifact_construction_geometry(
+      owner, acquired, name, receipt, admission, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Artifact(issue))
+  }
+  for (kind, shape) in shapes {
+    match
+      @input.reserve_installed_effect_model_unit_body(
+        run, plan, request, kind, shape,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Run(issue))
+    }
+  }
+  // Resource resize/current callbacks may retire the original Model. Fence
+  // that actual boundary before constructing even its local Definition.
+  guard preconsumer_model_unit_acquired_evidence(original) is Some(same) &&
+    physical_equal(same, acquired) else {
+    return Err(Artifact(ForeignOwner))
+  }
+  let definition = match
+    @publication_host.issue_client_effect_local_result_definition(
+      owner, unit, name, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(Artifact(ForeignDefinition))
+  }
+  issue_preconsumer_original_model_unit_artifact(
+    original, owner, inputs, exported, definition, receipt, admission, max_bytes,
+    max_nodes, max_depth,
+  ).map_err(issue => Artifact(issue))
+}

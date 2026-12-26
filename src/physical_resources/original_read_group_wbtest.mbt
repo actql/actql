@@ -42,6 +42,45 @@ fn original_read_group_fixture() -> (
 }
 
 ///|
+test "group Model preparation grows only the original child's shared reservation before entry" {
+  let (ledger, _, claim, origins, children) = original_read_group_fixture()
+  let reservation = claim.read
+  let serial = ledger.next_capacity_serial
+  let quantities = quantity_usage(ledger)
+  let admitted = claim.admitted
+  assert_eq(
+    grow_funded_read_preparing_capacity(children[0], origins[0], 10L, 8L),
+    Ok(()),
+  )
+  assert_true(physical_equal(claim.read, reservation))
+  assert_eq(ledger.next_capacity_serial, serial)
+  assert_eq(quantity_usage(ledger), quantities)
+  assert_eq(
+    claim.admitted.usage.reserved_retention_bytes,
+    admitted.usage.reserved_retention_bytes + 3L,
+  )
+  assert_eq(
+    claim.admitted.usage.reserved_execution_bytes,
+    admitted.usage.reserved_execution_bytes + 3L,
+  )
+  assert_true(funded_read_consumer_available(children[1], origins[1], 7L, 5L))
+  enter_funded_read_consumer(children[0], origins[0], 10L, 8L).unwrap()
+  assert_true(
+    grow_funded_read_preparing_capacity(children[0], origins[0], 11L, 9L)
+    is Err(SpentClaim),
+  )
+  grow_funded_read_preparing_capacity(children[1], origins[1], 12L, 9L).unwrap()
+  assert_eq(reservation.reservation.retention, 22L)
+  assert_eq(reservation.reservation.execution, 17L)
+  enter_funded_read_consumer(children[1], origins[1], 12L, 9L).unwrap()
+  settle_funded_read_consumer(children[0], true).unwrap()
+  settle_funded_read_consumer(children[1], true).unwrap()
+  assert_true(finish_funded_read_inventory(claim, origins[0], true).unwrap())
+  assert_eq(ledger_usage(ledger).reserved_retention_bytes, 0L)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 0L)
+}
+
+///|
 test "two original Model children grow their retained input bodies on the same read before handoff" {
   let (ledger, _, claim, origins, children) = original_read_group_fixture()
   let token = claim.read

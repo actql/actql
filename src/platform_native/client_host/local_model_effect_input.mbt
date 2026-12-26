@@ -19,150 +19,105 @@ fn[T] require_model_effect_step(
 }
 
 ///|
-fn[ScopeIssue] NativeLocalFileEffectWork::open_captured_model_in_original_read(
+priv struct NativePreparedEffectModelInput {
+  sequence : @execution.GeneratedSequence
+  sources : @host.ClientInferComposedSources?
+  consumer : @host.ClientModelReadConsumer
+  held : NativeLocalEffectModelRead
+  plan : @local.ClientInstalledEffectManagedPlan
+}
+
+///|
+fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   self : Self,
-  journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   scope : @host.ClientModelReadScope,
   work : NativeClientMockModelWork,
   started_at : String,
   source_completed_at : String,
-  ports : NativeLocalFileEffectPorts[ScopeIssue],
-) -> Int32 raise Error {
+  completed_at : String,
+) -> NativePreparedEffectModelInput raise Error {
   let first = self.first
-  let selected = first._retained_models[0]
-  let limits = selected._retained_limits
+  let limits = work._retained_limits
   let compiled = first.model_compiled.unwrap_or_else(() => {
     refuse_model_effect_input("LocalOriginalModelInvocationUnavailable")
   })
-  let completed_at = (ports.clock)()
   if completed_at < source_completed_at {
     refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
   }
-  let (sequence, sources, consumer, held, installed_plan) = ports.with_request(
-    journal,
-    () => {
-      let controls = model_effect_read_controls(
-        self.acquisition.captured_inputs.length() +
-        self.acquisition.catalog_captures.length(),
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-      })
-      let base_retained = @execution.checked_preparation_add_product(
-        limits.mapping.logical.max_live_value_bytes,
-        controls,
-        1L,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-      })
-      let base_execution = @execution.checked_preparation_add_product(
-        limits.identity.wire.max_bytes.to_int64(),
-        controls,
-        1L,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-      })
-      let read = @host.prepare_client_model_read(
-          scope, base_retained, base_execution,
-        )
-        .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
-        .require_model_effect_source_identity()
-      let held : NativeLocalEffectModelRead = {
-        read,
-        consumer: None,
-        scan: None,
-        captures: [],
-        identities: [],
-        logicals: [],
-        observations: [],
-        roots: [],
-        root_work: 0L,
-        retained: base_retained,
-        execution: base_execution,
-      }
-      self.model_read = Some(held)
-      let consumer = @host.claim_client_model_read_preparation(
+  let (base_retained, base_execution) = model_effect_initial_read_extent(
+    limits,
+    self.acquisition.captured_inputs.length() +
+    self.acquisition.catalog_captures.length(),
+  ).unwrap_or_else(() => {
+    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+  })
+  let graph = self.model_graph()
+  let (_, consumer) = @host.prepare_claimed_client_model_read(
+      scope,
+      compiled,
+      first.definition,
+      graph,
+      base_retained,
+      base_execution,
+      read => {
+        self.model_read = Some({
           read,
-          compiled,
-          first.definition,
-          self.model_graph(),
-          base_retained,
-          base_execution,
-        )
-        .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
-        .require_model_effect_source_identity()
-      held.consumer = Some(consumer)
-      let plan = @local.installed_effect_managed_operation_plan(
-        run,
-        self._retained_prepared,
-        first.request,
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
-      })
-      let authority = @host.client_request_authority_scope_cid(first.request)
-      let occurrence = self.model_graph().occurrence
-      let sources = if self.acquisition.catalog_captures.is_empty() {
-        self.prepare_model_effect_row_sources(
-          held, authority, occurrence, started_at, completed_at,
-        )
-      } else {
-        let requirements = self.prepare_model_effect_catalog_sources(
-          held, run, plan, completed_at,
-        )
-        Some(
-          @host.admit_client_infer_composed_sources(
-            occurrence,
-            held.captures,
-            held.identities,
-            requirements,
-            held.logicals,
-            held.observations,
-            authority,
-            started_at,
-            completed_at,
-          ).unwrap_or_else(() => {
-            refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
-          }),
-        )
-      }
-      let sequence = @local.prepared_installed_effect_model_sequence(
-        plan,
-        self.model_graph(),
-      ).unwrap_or_else(() => {
-        refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
-      })
-      // Enter this SAME late Read once. Both source metadata and the actual
-      // producer-read vector stay on its grown original extent through input.
-      (sequence, sources, consumer, held, plan)
-    },
-  )
-  let provider_inputs = if self.lookup is None {
-    self.prepare_model_effect_source_results(
-      journal, held, installed_plan, work, ports,
+          consumer: None,
+          scan: None,
+          captures: [],
+          identities: [],
+          logicals: [],
+          observations: [],
+          retained: base_retained,
+          execution: base_execution,
+        })
+      },
+    )
+    .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
+    .require_model_effect_source_identity()
+  let held = self.model_read.unwrap()
+  held.consumer = Some(consumer)
+  let plan = @local.installed_effect_managed_operation_plan(
+    run,
+    self._retained_prepared,
+    first.request,
+  ).unwrap_or_else(() => {
+    refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
+  })
+  let authority = @host.client_request_authority_scope_cid(first.request)
+  let occurrence = graph.occurrence
+  let sources = if self.acquisition.catalog_captures.is_empty() {
+    self.prepare_model_effect_row_sources(
+      held, authority, occurrence, started_at, completed_at,
     )
   } else {
-    []
-  }
-  require_model_effect_step(work.observe_step_in_original_read())
-  ports.with_request(journal, () => {
-    require_model_effect_step(
-      work.open(
-        sequence,
-        consumer,
-        held.retained,
-        held.execution,
-        // Preserve the original separate Model startup allowance. Source
-        // preimages stay on lookup and are not charged again to Model startup.
-        limits.mapping.logical.max_live_value_bytes,
-        limits.identity.wire.max_bytes.to_int64(),
-        sources~,
-        input_body_read=Some(held.read),
-        inputs=provider_inputs,
-        prior_input_work=held.root_work,
-      ),
+    let requirements = self.prepare_model_effect_catalog_sources(
+      held, run, plan, completed_at,
     )
-  })
-  limits.model.max_work
+    Some(
+      @host.admit_client_infer_composed_sources(
+        occurrence,
+        held.captures,
+        held.identities,
+        requirements,
+        held.logicals,
+        held.observations,
+        authority,
+        started_at,
+        completed_at,
+      ).unwrap_or_else(() => {
+        refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+      }),
+    )
+  }
+  let sequence = @local.prepared_installed_effect_model_sequence(plan, graph).unwrap_or_else(() => {
+      refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
+    },
+  )
+  // Enter this SAME late Read once. Both source metadata and the actual
+  // producer-read vector stay on its grown original extent through input.
+  { sequence, sources, consumer, held, plan, }
 }
 
 ///|
@@ -235,82 +190,43 @@ fn NativeLocalFileEffectWork::prepare_model_effect_row_sources(
 }
 
 ///|
-/// Advance the accepted Model while the same Request owns each physical turn.
-/// The transport receiver runs outside that turn, after any durable Entry.
-async fn[ScopeIssue] NativeClientMockModelWork::drive_file_effect_in_original_read(
+fn[ScopeIssue] NativeClientMockModelWork::settle_file_effect_model_in_original_read(
   self : Self,
   journal : NativeLocalJournalCapture,
   store : @publication_store.Store,
-  record_bytes : Int32,
-  model_max_work : Int32,
+  settlement_limits : @model.ModelCaptureExportLimits,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
-  await_io : async (NativeClientMockModelWork, @publication_store.Store) -> Unit raise Error,
 ) -> Unit raise Error {
   let execution_issue : (NativeClientMockModelIssue) -> Error = issue => {
     NativeLocalFileEffectModelIssue::Step(
       "LocalOriginalModelExecutionUnavailable", issue,
     )
   }
-  let settlement_limits = @model.model_call_settlement_export_limits(
-    record_bytes, model_max_work,
+  let settled = self.settle_original_model_step(
+    store,
+    settlement_limits,
+    fn(step) -> Result[Bool, Error] {
+      Ok(
+        ports.with_request(journal, () => {
+          match step() {
+            Ok(value) => value
+            Err(issue) => raise issue
+          }
+        }),
+      ) catch {
+        issue => Err(issue)
+      }
+    },
+    execution_issue,
+    issue => {
+      NativeLocalFileEffectModelIssue::Step(
+        "LocalOriginalModelSettlementExportUnavailable", issue,
+      )
+    },
   )
-  fn advance() -> Result[NativeOriginalModelProgress, Error] {
-    let poll = ports.with_request(journal, () => {
-      require_model_effect_step(self.advance())
-    }) catch {
-      issue => return Err(issue)
-    }
-    match poll {
-      @infer.Settling(_, ..) => Ok(ModelSettling)
-      @infer.Complete(_, ..) => Ok(ModelComplete)
-      @infer.AwaitIo(..) => Ok(ModelAwaitIo)
-      @infer.Continue(..) => Ok(ModelContinue)
-      @infer.Waiting(..) => Ok(ModelWaiting)
-      @infer.Failed(issue, ..) => Err(execution_issue(Model(issue)))
-      @infer.Stopped(..) =>
-        Err(
-          NativeLocalFileEffectModelIssue::Input(
-            "LocalOriginalModelExecutionStopped",
-          ),
-        )
-    }
-  }
-  fn settle() -> Result[Unit, Error] {
-    self.settle_original_model_step(
-      store,
-      settlement_limits,
-      fn(step) -> Result[Bool, Error] {
-        Ok(
-          ports.with_request(journal, () => {
-            match step() {
-              Ok(value) => value
-              Err(issue) => raise issue
-            }
-          }),
-        ) catch {
-          issue => Err(issue)
-        }
-      },
-      execution_issue,
-      issue => {
-        NativeLocalFileEffectModelIssue::Step(
-          "LocalOriginalModelSettlementExportUnavailable", issue,
-        )
-      },
-    )
-  }
-  while true {
-    match
-      self.advance_original_model_step(
-        step => step().map_err(execution_issue),
-        advance,
-        settle,
-      ) {
-      Ok(ModelComplete) => return
-      Ok(ModelAwaitIo) => await_io(self, store)
-      Ok(ModelContinue | ModelWaiting | ModelSettling) => ()
-      Err(issue) => raise issue
-    }
+  match settled {
+    Ok(_) => ()
+    Err(issue) => raise issue
   }
 }
 

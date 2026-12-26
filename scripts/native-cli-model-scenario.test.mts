@@ -44,8 +44,9 @@ test('Native File Model Effect inputs retain the File source and an independent 
   assert.deepEqual(query_aliases, [{name: 'drive.files', resource: 'files'}]);
   assert.deepEqual(data, [{resource: 'files', items_path: ['drive', 'files', 'rows'],
     key_path: ['drive', 'files', 'key'], primary_identity: 'id'}]);
-  assert.deepEqual(catalog.connections.salesforce.writes.map(({resource, operation, approval}: {resource: string; operation: string; approval: string}) =>
-    [resource, operation, approval]), [['Opportunity', 'delete', 'required']]);
+  assert.deepEqual(catalog.connections.salesforce.writes.map(
+    ({resource, operation, permission}: {resource: string; operation: string; permission: string}) =>
+      [resource, operation, permission]), [['Opportunity', 'delete', 'salesforce:record:delete']]);
   const rows = JSON.parse(before);
   assert.deepEqual(rows.drive.files, {key: ['id'], rows: [{id: '006Acme', ...fixture.input}]});
   assert.deepEqual(fixture.input, {notes: 'Acme Corp - Renewal', active_users: '17', trend: 'declining'});

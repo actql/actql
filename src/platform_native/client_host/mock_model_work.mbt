@@ -14,6 +14,11 @@ struct NativeClientMockModelWork {
   graph : @host.ClientInferPlanGraph
   provider_role : NativeClientModelWorkProvider
   mut scheduled_mock_store : @publication_store.Store?
+  mut effect_model_input : ((Array[@compute_local.ManagedProviderInput]) -> Result[
+    @infer.Execution,
+    @infer.Issue,
+  ])?
+  mut effect_model_output : @infer.OutputUse?
   _retained_provider : @model.ModelProvider
   _retained_limits : @infer.Limits
   _retained_observation_capacity : @execution.ExecutionCapacity
@@ -47,6 +52,7 @@ struct NativeClientMockModelWork {
   mut publication_retained : Int64
   mut publication_execution : Int64
   mut observation : @infer.ObservationIssuance?
+  mut grouped_observation_extent : @execution.ExecutionCapacity?
   mut publication_inputs : (Array[String], Array[@publication.RunEvidenceValue])?
   mut local_scan : @execution.CompletedRelationIdentityScan?
   mut local_receipt : @execution.CompletedRelationExportReceipt?
@@ -154,6 +160,8 @@ fn prepare_native_client_model_work(
     graph,
     provider_role,
     scheduled_mock_store: None,
+    effect_model_input: None,
+    effect_model_output: None,
     _retained_provider: provider,
     _retained_limits: limits,
     _retained_observation_capacity: observation_capacity,
@@ -187,6 +195,7 @@ fn prepare_native_client_model_work(
     publication_retained: 0L,
     publication_execution: 0L,
     observation: None,
+    grouped_observation_extent: None,
     publication_inputs: None,
     local_scan: None,
     local_receipt: None,
@@ -458,27 +467,22 @@ pub fn NativeClientMockModelWork::open_with_original_model_scope(
 ) -> Result[@infer.Execution, NativeClientMockModelIssue] {
   let retained = self._retained_limits.mapping.logical.max_live_value_bytes
   let execution = self._retained_limits.identity.wire.max_bytes.to_int64()
-  let read = match @host.prepare_client_model_read(scope, retained, execution) {
-    Ok(value) => value
-    Err(issue) => return Err(Model(@infer.OriginalCapacity(@host.Read(issue))))
-  }
-  // Publish the exact borrow before either Claim or Work can fail so the
-  // installing Scope's existing cleanup can release it.
-  retain_read(read)
-  @host.claim_client_model_read_preparation(
-    read,
+  @host.prepare_claimed_client_model_read(
+    scope,
     self.compiled,
     self.definition,
     self.graph,
     retained,
     execution,
+    retain_read,
   )
   .map_err(issue => {
     NativeClientMockModelIssue::Model(
       @infer.OriginalCapacity(@host.Read(issue)),
     )
   })
-  .bind(consumer => {
+  .bind(pair => {
+    let (read, consumer) = pair
     self.open(
       prefix,
       consumer,
@@ -1612,7 +1616,7 @@ pub fn native_client_mock_model_work_construction() -> @execution.PreparationRep
     // Include the provider arm, pre-entry refusal, physical wait state and
     // the bound source-free cancellation stage.
     record_headers: 16L,
-    reference_slots: 68L,
+    reference_slots: 69L,
     scalar_words: 23L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

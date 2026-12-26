@@ -151,14 +151,21 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
   NativeLocalEffectReviewSaveIssue,
 ] {
   let saved = match models {
-    [model] if physical_equal(model.capture, self) =>
+    [starter, ..] => {
+      let model = models.last().unwrap()
+      guard physical_equal(starter.capture, self) &&
+        physical_equal(model.capture, self) else {
+        return Err(Unavailable)
+      }
       model.save_effect_review_in_original_read(
+        starter,
         store,
         borrow_materials,
         connection,
         max_bytes,
         https_write~,
       )
+    }
     [] => {
       guard direct() is Some(owner) else { return Err(Unavailable) }
       self.save_original_effect_review_in_original_read(
@@ -170,7 +177,6 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
         https_write~,
       )
     }
-    _ => return Err(Unavailable)
   }
   saved.map_err(issue => Persistence(issue))
 }
@@ -178,6 +184,7 @@ pub fn NativeLocalJournalCapture::save_effect_review_in_original_read(
 ///|
 fn NativeClientMockModelWork::save_effect_review_in_original_read(
   self : Self,
+  starter : Self,
   store : @publication_store.Store,
   borrow_materials : () -> NativeLocalEffectReviewMaterials,
   connection : String,
@@ -188,7 +195,11 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
     !self.closed &&
     !self.advancing &&
     self.effect_review is None &&
-    self.first_start is Some(first) &&
+    !starter.closing &&
+    !starter.closed &&
+    starter.request == self.request &&
+    physical_equal(starter.definition, self.definition) &&
+    starter.first_start is Some(first) &&
     self.local_observation is Some(_) else {
     return Err(ForeignOriginal)
   }
@@ -202,7 +213,9 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
       namespace_id: self.namespace_id,
       principal: self.principal,
       current_time: self.current_time,
-      owner_current: () => !self.closing && !self.closed,
+      owner_current: () => {
+        !self.closing && !self.closed && !starter.closing && !starter.closed
+      },
       retain: saved => self.effect_review = Some(saved),
     },
     store,

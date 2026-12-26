@@ -695,6 +695,47 @@ test('Protected File Model Effect installs the selected Task, policies and signe
   verifyIdentity(finalResultPolicy, result_read.data_policy_cids[0]);
 });
 
+test('Ordered File Model Effect admits the exact producer dependency and one downstream DELETE', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'actql-ordered-file-effect-test-'));
+  t.after(() => rm(parent, {recursive: true, force: true}));
+  const project = join(await realpath(parent), 'operator');
+  const inputs = numericOperatorInputs();
+  const producerTask = 'model-task:churn-risk.v1';
+  const receiverTask = 'model-task:churn-risk-confirm.v1';
+  const selected = await prepareControlledNativeFileModelEffect({
+    project, assets: inputs.assets, runtimeSha256: 'b'.repeat(64),
+    endpoint: 'https://127.0.0.1:12345/v1/chat/completions', certPath: join(project, 'controlled-ca.pem'),
+    selection: {prefix: 'model', taskId: producerTask, model: 'controlled-chat', token: 'synthetic-producer'},
+    receiver: {endpoint: 'https://127.0.0.1:12346/v1/chat/completions',
+      selection: {prefix: 'confirm', taskId: receiverTask, model: 'controlled-confirm', token: 'synthetic-receiver',
+        provider: 'models/r6-receiver', apiMode: 'chat-completions', receivesModelOutput: true}},
+    prepareProject: path => prepareNativeNumericOperator({...inputs, project: path, maxRows: 16}),
+  });
+  const [producer, receiver] = selected.originals;
+  const read = async (file: string) => JSON.parse(await readFile(join(project, file), 'utf8'));
+  const {native: {local}} = await read('operator.json');
+  const [first, second] = local.model_http_installations;
+  assert.equal(first.response_profile_cid, producer.profile);
+  assert.equal(second.response_profile_cid, receiver.profile);
+  const {upstream_model_outputs: dependency} = await read(second.run_policy_file);
+  assert.equal(dependency.receiving_task_cid, receiver.task);
+  assert.equal(dependency.inputs.length, 1);
+  assert.deepEqual(dependency.inputs.map((input: Record<string, unknown>) =>
+    [input.producer_stage, input.producer_step, input.producer_task_cid, input.producer_binding_cid,
+      input.receiving_binding_cid, input.classification]),
+  [[1, 1, producer.task, producer.binding, receiver.binding, 'internal']]);
+  const program = await read(selected.fixture.document);
+  const [source, infer, confirm] = program.stages;
+  assert.deepEqual(source.inputs.files, {connector: 'drive', resource: 'files', view: 'records'});
+  assert.equal(infer.steps[1].infer.contract, producerTask);
+  assert.equal(infer.effects, undefined);
+  assert.deepEqual(confirm.inputs.rows.result, {stage: infer.id, result: 'rows'});
+  assert.equal(confirm.steps[1].infer.contract, receiverTask);
+  assert.deepEqual(confirm.steps[1].infer.input, {prior: {field: 'value'}});
+  assert.equal(confirm.effects.remove.delete.target, 'connector://salesforce/Opportunity');
+  assert.deepEqual(program.results.updates.from, {stage: confirm.id, result: 'rows'});
+});
+
 test('Native numeric operator retains low defaults and authors an explicit finite original before adoption', async t => {
   const parent = await mkdtemp(join(tmpdir(), 'actql-numeric-policy-test-'));
   t.after(() => rm(parent, {recursive: true, force: true}));

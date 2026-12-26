@@ -84,6 +84,7 @@ type ConfigureModelProject = {
 type PrepareFileModelEffect = Pick<ConfigureModelTask, 'project' | 'endpoint' | 'certPath' | 'runtimeSha256'> & {
   prepareProject: PrepareProject; assets: ModelAssets;
   selection: Omit<ModelSelection, 'provider' | 'apiMode'> & {provider?: string};
+  receiver?: {selection: ModelSelection; endpoint: string};
   fixture?: FileModelEffect;
 };
 type ModelOriginals = Awaited<ReturnType<typeof configureModelProject>>;
@@ -466,8 +467,8 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     connection: {any_of: [connection]}, resource: {any_of: [resource]},
     operation: {any_of: operations}, exclusions: [],
   });
-  account.entries.unshift(...configured.map(({task}, index) => allow(index === 0 ? 'bounded-native-model' :
-    'bounded-native-model-confirm', task.connector_id, task.contract_cid, ['infer', 'model_raw_capture'])));
+  const modelGrants = configured.map(({task}, index) => allow(index === 0 ? 'bounded-native-model' :
+    'bounded-native-model-confirm', task.connector_id, task.contract_cid, ['infer', 'model_raw_capture']));
   if (joined) {
     const dataFile = join(project, 'source-data.json');
     await write(dataFile, joined.payload);
@@ -487,11 +488,9 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
     const {principal, connection} = local;
     const resource = 'key/initial-host-attestation';
     assert.equal(principal, account.account_id);
-    assert.equal(configured.length, 1);
     local.initial_host_signing = {principal, connection, resource};
     local.installation_files.push('host.json');
     await write(join(project, 'host.json'), {version: 'actql-host/0.1'});
-    const model = account.entries.find(entry => entry.entry_id === 'bounded-native-model');
     account.entries = [
       allow('bounded-effect-file', 'drive', 'files', ['read']),
       allow('bounded-effect-result', connection, 'result/' + fixture.resultName, ['read']),
@@ -499,7 +498,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
       allow('bounded-effect-signer', connection, resource, ['sign']),
       {...allow('bounded-effect-target', 'salesforce', 'Opportunity', ['effect']), outcome: 'delegate'},
       allow('bounded-effect-target-read', 'salesforce', 'Opportunity', ['read']),
-      model!,
+      ...modelGrants,
     ];
     for (const name of ['read.json', 'file-read.json']) {
       const path = join(project, name);
@@ -507,7 +506,7 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
       original.native.result_read.result_names = [fixture.resultName];
       await write(path, original, 'w');
     }
-  }
+  } else account.entries.unshift(...modelGrants);
   await write(configPath, config, 'w');
   await write(accountPath, account, 'w');
 
@@ -534,17 +533,23 @@ async function configureModelProject({project, endpoints, certPath, assets, runt
 // Same physical operator preparation as the existing installed Model cases.
 // The separate Project supplies only the bounded File Source and Effect.
 export async function prepareControlledNativeFileModelEffect({
-  project, prepareProject, endpoint, certPath, assets, runtimeSha256, selection,
-  fixture = nativeFileModelEffect(selection.taskId),
+  project, prepareProject, endpoint, certPath, assets, runtimeSha256, selection, receiver,
+  fixture = nativeFileModelEffect(selection.taskId, {receiver: receiver?.selection.taskId}),
 }: PrepareFileModelEffect) {
   const {configuration} = await prepareProject(project);
   assert.equal(await realpath(project), project, 'Select the physical File Effect project root');
   const policy = nativeFileModelEffectPolicy();
   const selected: ModelSelection = {provider: sharedProvider, ...selection, apiMode: 'chat-completions'};
   const endpoints = new Map([[selected.provider, endpoint]]);
-  const [original] = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,
-    selections: [selected], fileEffect: {fixture, policy}});
-  return {fixture, policy, original, configuration: [...configuration, '--host-config', join(project, 'host.json')]};
+  const selections = [selected];
+  if (receiver) {
+    selections.push(receiver.selection);
+    endpoints.set(receiver.selection.provider, receiver.endpoint);
+  }
+  const originals = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,
+    selections, fileEffect: {fixture, policy}, dependent: receiver ? 'completed' : null});
+  return {fixture, policy, original: originals[0], originals,
+    configuration: [...configuration, '--host-config', join(project, 'host.json')]};
 }
 
 function program(contract: string, n: number, decision = false) {
@@ -660,6 +665,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
   assert(installedClientJoin || installedClientEffect || modelImage?.role === 'model-http',
     'Use the installed Model HTTPS member or the installed client’s adopted HTTP providers');
   assert(!fileModelEffect || !joinedFile);
+  assert(!fileModelEffect || dependent === null ||
+    (dependent === 'completed' && installedClientEffect !== undefined && terminal === null));
   await mkdir(root, {mode: 0o700});
   if (fileModelEffect) root = await realpath(root);
   const project = join(root, 'project');
@@ -688,11 +695,13 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
   }
   const taskIds = selections.map(({taskId}) => taskId);
   const receiverRateLimited = dependent === 'rate-limited';
-  const dependentRun = dependent ? nativeDependentModelRun(taskIds[0], taskIds[1], {receiverRateLimited}) : null;
+  const dependentRun = dependent && !fileModelEffect ?
+    nativeDependentModelRun(taskIds[0], taskIds[1], {receiverRateLimited}) : null;
   const joined = dependentRun ??
     (joinedFile ? nativeJoinedModelRun(taskIds[0], taskIds[1], {includeReview}) : null);
   const effect = fileModelEffect ?
-    nativeFileModelEffect(selections[0].taskId, {failOnNonSuccess: terminal !== null}) : null;
+    nativeFileModelEffect(selections[0].taskId, {failOnNonSuccess: terminal !== null,
+      receiver: dependent === null ? undefined : taskIds[1]}) : null;
   assert(!(joined && (terminal || referenceControl)));
   assert(!(effect && referenceControl));
   assert(!missingCredentialValue || !(joined || effect || terminal || referenceControl));
@@ -733,7 +742,9 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
         notesMatch = true;
       } else if (joined || effect) {
         const input: unknown = structuredModelRequestInput(body, selected);
-        const expected = selected?.receivesModelOutput ? dependentRun!.expectedReceiverInput : joined?.expectedInput ?? effect?.input;
+        const expected = selected.receivesModelOutput ?
+          (effect ? {prior: effect.producerReply} : dependentRun!.expectedReceiverInput) :
+          joined?.expectedInput ?? effect?.input;
         assert.deepEqual(input, expected);
         if (effect) effectInput = input;
         notesMatch = true;
@@ -772,7 +783,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
           return;
         }
       }
-      const reply = joined ? joined.answers[selectedIndex] : effect?.reply ?? answer(n);
+      const reply = joined ? joined.answers[selectedIndex] :
+        effect ? (selectedIndex === 0 ? effect.producerReply ?? effect.reply : effect.reply) : answer(n);
       const reported = joined ? joinedUsage[selectedIndex] : {input_tokens: n === 1 ? 0 : 15, output_tokens: 8};
       const rateLimited = receiverRateLimited && selected.receivesModelOutput;
       const payload = rateLimited ? 'controlled receiver quota exhausted' :
@@ -828,11 +840,15 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
     if (effect) {
       const endpoint = endpoints.get(selections[0].provider);
       assert(endpoint);
+      const receiver = selections[1];
+      const receiverEndpoint = receiver && endpoints.get(receiver.provider);
+      assert(!receiver || receiverEndpoint);
       const selected = await prepareControlledNativeFileModelEffect({project, prepareProject,
         endpoint, certPath, assets, runtimeSha256,
-        selection: selections[0], fixture: effect});
+        selection: selections[0], fixture: effect,
+        receiver: receiver && receiverEndpoint ? {selection: receiver, endpoint: receiverEndpoint} : undefined});
       ({configuration, policy: effectPolicy} = selected);
-      originals = [selected.original];
+      originals = selected.originals;
     } else {
       ({configuration} = await prepareProject(project));
       originals = await configureModelProject({project, endpoints, certPath, assets, runtimeSha256,

@@ -132,6 +132,7 @@ pub fn open_local_materializing_tasks(
   }
   {
     run,
+    retained_results: None,
     first,
     count,
     prepare_original,

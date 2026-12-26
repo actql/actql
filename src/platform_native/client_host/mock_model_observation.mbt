@@ -69,12 +69,14 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
   self : Self,
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
+  effect_group~ : Bool = false,
 ) -> Result[Unit, NativeClientMockModelIssue] {
+  let selected = if effect_group { works.last() } else { works.get(0) }
   guard !self.advancing &&
     self.publication_capacity is None &&
     self.observation is None &&
-    works.get(0) is Some(first) &&
-    physical_equal(first, self) &&
+    selected is Some(issuer) &&
+    physical_equal(issuer, self) &&
     plans.length() == works.length() &&
     self.original_model_store() is Some(store) &&
     self.active is Some(active) else {
@@ -94,7 +96,10 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
       physical_equal(work.compiled, self.compiled) &&
       physical_equal(work.definition, self.definition) &&
       physical_equal(work.graph, plans[index]) &&
-      work.publication_capacity is None &&
+      (
+        work.publication_capacity is None ||
+        (effect_group && work.local_receipt is Some(_))
+      ) &&
       work.observation is None else {
       return Err(ForeignOriginal)
     }
@@ -131,6 +136,12 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
   self.publication_execution = @model.original_model_publication_execution_bytes(
     capacity,
   )
+  if effect_group {
+    self.grouped_observation_extent = @execution.execution_capacity(
+      self.publication_retained,
+      self.publication_execution,
+    )
+  }
   @infer.start_complete_original_observation_issuance(owners, capacity, limits)
   .map_err(issue => NativeClientMockModelIssue::Model(issue))
   .map(issued => self.observation = Some(issued))
@@ -221,12 +232,14 @@ pub fn NativeClientMockModelWork::completed_observation_originals(
     self.advancing = false
   }
   guard @infer.observation_issuance_value(issued)
-    is Some((observation, invocation)) else {
+    is Some((observation, invocation)) &&
+    @infer.observation_issuance_owner_slot_offset(issued, active)
+    is Some(offset) else {
     return None
   }
   let originals = []
   for slot in 0..<count {
-    guard @infer.observation_issuance_slot_outcome(issued, slot)
+    guard @infer.observation_issuance_slot_outcome(issued, offset + slot)
       is Some(outcome) else {
       return None
     }
@@ -291,6 +304,7 @@ fn NativeClientMockModelWork::close_observation(
       Ok(false) => return Ok(false)
       Ok(true) => {
         self.publication_capacity = None
+        self.grouped_observation_extent = None
         self.publication_retained = 0L
         self.publication_execution = 0L
       }

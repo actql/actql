@@ -172,21 +172,32 @@ pub fn native_original_managed_model_provider(
     input_prefix=Some(prefix),
     host_await_io=true,
     original_step=Some(
-      (
-        active => {
-          guard current_work() is Some(work) else {
-            return Err(@connector.ComputeUnsupported)
-          }
-          work.enter_managed_model_step(active).map_err(compute_issue)
-        },
-        (active, advanced) => {
-          guard current_work() is Some(work) else {
-            return Err(@connector.ComputeUnsupported)
-          }
-          work.leave_managed_model_step(active, advanced).map_err(compute_issue)
-        },
-      ),
+      native_original_model_step_ports(current_work, compute_issue),
     ),
+  )
+}
+
+///|
+fn native_original_model_step_ports(
+  current_work : () -> NativeClientMockModelWork?,
+  compute_issue : (NativeClientMockModelIssue) -> @connector.FixedComputeIssue,
+) -> (
+  (@infer.Execution) -> Result[Unit, @connector.FixedComputeIssue],
+  (@infer.Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
+) {
+  (
+    active => {
+      guard current_work() is Some(work) else {
+        return Err(@connector.ComputeUnsupported)
+      }
+      work.enter_managed_model_step(active).map_err(compute_issue)
+    },
+    (active, advanced) => {
+      guard current_work() is Some(work) else {
+        return Err(@connector.ComputeUnsupported)
+      }
+      work.leave_managed_model_step(active, advanced).map_err(compute_issue)
+    },
   )
 }
 

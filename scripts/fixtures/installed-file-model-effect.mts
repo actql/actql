@@ -89,8 +89,10 @@ const modeled = input.modelDocumentPath !== undefined;
 const fs = process.getBuiltinModule('node:fs');
 const {renameSync} = fs;
 let replacements = 0;
-if (input.accountAllow) {
-  assert(modeled && mode === 'local' && (phase === 'submit' || phase === 'cold'));
+const countReplacements = input.accountAllow || input.ordered;
+if (countReplacements) {
+  assert(modeled && mode === 'local' &&
+    (phase === 'submit' || phase === 'cold' || (input.ordered && phase === 'approve')));
   const target = fs.realpathSync(join(project, 'mock/data.json'));
   fs.renameSync = (from, to) => {
     renameSync(from, to);
@@ -199,10 +201,11 @@ try {
       ? {submissionRef: client.newSubmission({nonce: 'direct-file-effect'})}
       : {requestId: input.cancelRequestName};
     const source = await readFile(join(project, document), 'utf8');
-    const submit = client.startSource(source, {
-      format: input.format, ...(modeled || input.decision !== undefined ? {} : {stopBefore: 'commit'}), ...identity,
-      parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
-    });
+    const submit = input.ordered ? client.start(JSON.parse(source), identity) :
+      client.startSource(source, {
+        format: input.format, ...(modeled || input.decision !== undefined ? {} : {stopBefore: 'commit'}), ...identity,
+        parameterDeclarations: input.parameterDeclarations, parameters: input.parameters,
+      });
     if (input.decision === 'reject') {
       const run = await submit;
       const state = await run.status();
@@ -243,6 +246,7 @@ try {
       const {submissionRef} = getSubmissionOutcome(run);
       const state = modeled ? await run.wait({signal: AbortSignal.timeout(15000)}) : await run.status();
       assert.equal(state.status, 'waiting_checkpoint');
+      if (input.ordered) assert.equal(state.control?.physical_stop, 'confirmed');
       if (input.decision !== undefined) {
         assert.equal(decisions, 1);
         const {items} = await client.checkpoints();
@@ -260,12 +264,12 @@ try {
         assert.equal(state.result_available, false);
       }
       await writeFile(handoff, JSON.stringify({submissionRef, ref: run.ref, checkpoint: state.checkpoint.id,
-        runId: state.run_id}),
+        ...(input.ordered ? {checkpointCid: state.checkpoint.checkpoint_cid} : {}), runId: state.run_id}),
         {flag: 'wx'});
-      console.log(JSON.stringify(modeled ? {ref: run.ref, state} : run.ref));
+      console.log(JSON.stringify(modeled ? {ref: run.ref, state, replacements} : run.ref));
     }
   } else {
-    const {submissionRef, ref, checkpoint, runId} = JSON.parse(await readFile(handoff, 'utf8'));
+    const {submissionRef, ref, checkpoint, checkpointCid, runId} = JSON.parse(await readFile(handoff, 'utf8'));
     const lookup = await client.lookupSubmission(submissionRef);
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref);
@@ -308,6 +312,11 @@ try {
       if (modeled) {
         assert.equal(waiting.run_id, runId);
         assert.equal(waiting.result_available, false);
+      }
+      if (input.ordered) {
+        const {items} = await client.checkpoints({checkpointId: checkpoint});
+        assert.deepEqual(items.map(({kind, checkpointId, checkpointCid}) => [kind, checkpointId, checkpointCid]),
+          [['effect_set', checkpoint, checkpointCid]]);
       }
       let answer;
       if (mode === 'remote') {
@@ -354,7 +363,9 @@ try {
       if (modeled) {
         assert.equal(answer.signed.length, 1);
         assert.equal(resolution.checkpointCid, waiting.checkpoint.checkpoint_cid);
-        await writeFile(answerFile, JSON.stringify({signed: answer.signed, resolution}), {flag: 'wx', mode: 0o600});
+        if (!input.ordered) {
+          await writeFile(answerFile, JSON.stringify({signed: answer.signed, resolution}), {flag: 'wx', mode: 0o600});
+        }
       }
     } else if (phase === 'replay') {
       const saved = JSON.parse(await readFile(answerFile, 'utf8'));
@@ -407,10 +418,11 @@ try {
       await new Promise(resolve => server.close(resolve));
     }
     await host?.close();
-    if (input.accountAllow) fs.renameSync = renameSync;
+    if (countReplacements) fs.renameSync = renameSync;
   }
 }
 if (input.accountAllow) assert.equal(replacements, phase === 'submit' ? 1 : 0);
+if (input.ordered) assert.equal(replacements, phase === 'approve' ? 1 : 0);
 `;
 
 export async function adoptInstalledModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv,
@@ -550,18 +562,21 @@ async function checkColdAllowedFileReceipt(project: string, runId: string,
 }
 
 export async function checkDirectFileModelEffect(context: InstalledModelContext, mode: 'local' | 'remote',
-  authority: 'allow' | 'delegate' = 'delegate') {
+  authority: 'allow' | 'delegate' = 'delegate', {ordered = false} = {}) {
   const {consumer, platformPackage, report} = context;
   const accountAllow = authority === 'allow';
-  const name = 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
-  const inputs = await installedModelInputs(context, name, 100, []);
-  const evidence = await observeInstalledModel({...inputs, fileModelEffect: true, installedClientEffect: {
+  assert(!ordered || (mode === 'local' && authority === 'delegate'));
+  const name = ordered ? 'ordered-file-model-effect' : 'direct-file-model-effect-' + mode + (accountAllow ? '-allow' : '');
+  const inputs = await installedModelInputs(context, name, ordered ? 16 : 100, []);
+  const expectedModelCalls = ordered ? 2 : 1;
+  const evidence = await observeInstalledModel({...inputs, fileModelEffect: true,
+    dependent: ordered ? 'completed' : null, installedClientEffect: {
     adopt: project => adoptInstalledModelClient(project, platformPackage, inputs.environment, mode === 'remote',
       {fileEffect: true, accountAllow}),
     async verify(project, certificate, fixture, providerCalls) {
       const target = join(project, 'mock/data.json');
       const handoff = join(project, 'effect-reference.json');
-      const input = {accountAllow, modelDocumentPath: fixture.document, format: 'aql-text', resultName: fixture.resultName,
+      const input = {accountAllow, ordered, modelDocumentPath: fixture.document, format: 'aql-text', resultName: fixture.resultName,
         expectedRows: fixture.rows, https: {connection: 'cli', realization: httpsRealization},
         tls: [join(dirname(certificate), 'key.pem'), certificate]};
       const step = async (phase: 'submit' | 'approve' | 'cold' | 'replay') => {
@@ -575,7 +590,7 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
       const before = await effectTargetSnapshot(target);
       assert.equal(before.bytes, fixture.before);
       const submitted = await step('submit');
-      assert.equal(submitted.modelCalls, 1);
+      assert.equal(submitted.modelCalls, expectedModelCalls);
       let approved;
       if (accountAllow) {
         assert.equal(submitted.replacements, 1);
@@ -583,26 +598,30 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
       } else {
         assert.deepEqual(await effectTargetSnapshot(target), before);
         approved = await step('approve');
-        assert.equal(approved.modelCalls, 1);
+        assert.equal(approved.modelCalls, expectedModelCalls);
       }
       const applied = await effectTargetSnapshot(target);
       assert.equal(applied.bytes, fixture.after);
       assert.notEqual(applied.inode, before.inode);
       const cold = await step('cold');
-      assert.equal(cold.modelCalls, 1);
+      assert.equal(cold.modelCalls, expectedModelCalls);
       assert.deepEqual(await effectTargetSnapshot(target), applied);
       let replay;
       if (accountAllow) {
         assert.equal(cold.replacements, 0);
         assert.notEqual(cold.pid, submitted.pid);
         await checkColdAllowedFileReceipt(project, submitted.state.run_id, applied);
+      } else if (ordered) {
+        assert.deepEqual([submitted.replacements, approved.replacements, cold.replacements], [0, 1, 0]);
+        assert.equal(new Set([submitted.pid, approved.pid, cold.pid]).size, 3);
       } else {
         replay = await step('replay');
         assert.equal(replay.modelCalls, 1);
         assert.deepEqual(await effectTargetSnapshot(target), applied);
         assert.equal(new Set([submitted.pid, approved.pid, cold.pid, replay.pid]).size, 4);
       }
-      for (const completed of accountAllow ? [cold] : [approved, cold, replay]) {
+      const completedSteps = accountAllow ? [cold] : ordered ? [approved, cold] : [approved, cold, replay];
+      for (const completed of completedSteps) {
         assert.deepEqual(completed.ref, submitted.ref);
         assert.equal(completed.state.run_id, submitted.state.run_id);
         assert.deepEqual(completed.rows, fixture.rows);
@@ -612,6 +631,6 @@ export async function checkDirectFileModelEffect(context: InstalledModelContext,
         targetAfterApproval: {sha256: applied.sha256, inode: applied.inode}};
     },
   }});
-  report.push({mode, authority, fileModelEffect: evidence});
-  console.log(`Installed ${mode} File Model Effect (${authority}) applied one row and reopened the original Run without new work`);
+  report.push({mode, authority, ordered, fileModelEffect: evidence});
+  console.log(`Installed ${mode} File Model Effect (${authority}, ${expectedModelCalls} Model calls) applied one row and reopened the original Run without new work`);
 }

@@ -16,6 +16,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     proposals.invocation is Some(invocation) &&
     self._retained_local_model_observation is Some(model) &&
     self._retained_local_model_dependencies is Some(model_dependencies) &&
+    proposals.construction is Some(construction) &&
     preview._retained_sources.length() == proposals.members.length() &&
     preview._retained_dependency_inventory is None else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
@@ -88,6 +89,25 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
       .require_native_local_effect_proposal(report)
     retain(body)
   }
+  let append_originals = fn(
+    bodies : Array[(String, String, String)],
+  ) -> Unit raise Error {
+    for (kind, cid, wire) in bodies {
+      append(kind, Some(cid), wire)
+    }
+  }
+  let append_model_scope = fn(
+    acquired : @host.ClientEffectModelAcquiredEvidence,
+  ) -> Unit raise Error {
+    append(
+      "acquisition_scope",
+      None,
+      @host.client_effect_model_acquired_scope_json(acquired),
+    )
+    append_originals(
+      @host.client_effect_model_acquired_scope_import_bodies(acquired),
+    )
+  }
   for body in retention {
     retain(body)
   }
@@ -138,14 +158,78 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   }
   // The Model Artifact retains the combined imported+keyed scope. Individual
   // Source and imported scopes above are its inputs, not that original body.
-  append(
-    "acquisition_scope",
-    None,
-    @host.client_effect_model_acquired_scope_json(acquired),
-  )
+  append_model_scope(acquired)
   retain(model)
-  for (kind, cid, wire) in model_dependencies {
-    append(kind, Some(cid), wire)
+  append_originals(model_dependencies)
+  if !self.model_source_units.is_empty() && proposals.source_imports.is_empty() {
+    guard self.model_read is Some(read) &&
+      read.identities.length() == self.acquisition.captured_inputs.length() else {
+      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+    }
+    for index, identity in read.identities {
+      guard @rows.row_captured_input_source(
+          self.acquisition.captured_inputs[index],
+        )
+        is Some(source) &&
+        @execution_query.captured_source_relation_dependency_bodies(
+          identity, source,
+        )
+        is Some((relation, schema)) else {
+        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      }
+      append(
+        "relation_value",
+        Some(@execution_query.captured_source_relation_logical_cid(identity)),
+        relation,
+      )
+      append(
+        "relation_schema",
+        Some(@execution_query.captured_source_relation_schema_cid(identity)),
+        schema,
+      )
+    }
+    let limits = self.first._retained_models[0]._retained_limits
+    for unit in self.model_source_units {
+      guard unit.manifest is Some(manifest) && unit.original is Some(original) else {
+        raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+      }
+      append(
+        "local_manifest",
+        None,
+        @host.client_effect_local_manifest_json(manifest),
+      )
+      match original {
+        AcquiredSource(combined) =>
+          append_originals(
+            @host.client_effect_combined_source_unit_dependency_bodies(combined),
+          )
+        CompletedModel(evidence, previous, scan) => {
+          append_model_scope(previous)
+          guard @infer.preconsumer_model_unit_dependency_bodies(
+              evidence,
+              outcome_scan=Some(scan),
+            )
+            is Some(previous_bodies) else {
+            raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
+          }
+          append_originals(previous_bodies)
+        }
+      }
+      for entry in unit.results {
+        construction.begin_source_snapshot()
+        let capture = entry.capture_original_effect_model_dependency(
+          materials,
+          proposals.inputs,
+          unit.inputs,
+          construction,
+          limits,
+          max_bytes,
+          report,
+        )
+        retain_capture(capture)
+        construction.return_source_snapshot()
+      }
+    }
   }
   let source_evidence = if proposals.imports is Some(_) {
     proposals.source_imports.map(source => source.source)
@@ -176,9 +260,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   // Sibling Results remain retained for the COMPLETE Unit Manifest above.
   // They are not additional Effect sources or roots. Only dependencies of
   // actual consumed members belong in this exact saved Effect closure.
-  let construction = proposals.construction.unwrap_or_else(() => {
-    raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
-  })
   // Measuring uses the existing bounded Writer frame inventory, conservatively
   // including hash self. It owns no output text. No retained body is invented.
   let measuring = native_local_effect_dependency_measurement_bytes(

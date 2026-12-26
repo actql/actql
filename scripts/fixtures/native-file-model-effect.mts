@@ -24,8 +24,12 @@ const filesView = {
 
 // The text fixture exercises authored OUTCOMES. Use a structured Program for
 // the strict provider failure, keeping the same adopted File and target.
-function strictModelDelete(task: string) {
+function strictModelDelete(task: string, receiver?: string) {
   const fields = ['id', 'notes', 'active_users', 'trend'];
+  const resultFields = ['id', 'outcome', 'value'];
+  const effects = {remove: {delete: {target: 'connector://salesforce/Opportunity',
+    mapping: 'mapping:salesforce/Opportunity/delete-621c440d3e56dee8.v1',
+    from: {result: 'rows'}, id: 'id'}}};
   return wire({
     version: 'actql/0.1', id: 'file-model-delete',
     stages: [{
@@ -42,16 +46,23 @@ function strictModelDelete(task: string) {
           input: {notes: {field: 'notes'}, active_users: {field: 'active_users'},
             trend: {field: 'trend'}}}, as: 'advice'},
       ],
-      results: {rows: {from: 'advice', fields: ['id', 'outcome', 'value']}},
-      effects: {remove: {delete: {target: 'connector://salesforce/Opportunity',
-        mapping: 'mapping:salesforce/Opportunity/delete-621c440d3e56dee8.v1',
-        from: {result: 'rows'}, id: 'id'}}},
-    }],
-    results: {updates: {from: {stage: 'model', result: 'rows'}}},
+      results: {rows: {from: 'advice', fields: resultFields}},
+      ...(receiver === undefined ? {effects} : {}),
+    }, ...(receiver === undefined ? [] : [{
+      id: 'confirm',
+      inputs: {rows: {result: {stage: 'model', result: 'rows'}}},
+      steps: [{from: 'rows', assert_rows: {unique_by: ['id']}},
+        {infer: {contract: receiver, key: 'id', on_non_success: 'fail',
+          input: {prior: {field: 'value'}}}, as: 'advice'}],
+      results: {rows: {from: 'advice', fields: resultFields}},
+      effects,
+    }])],
+    results: {updates: {from: {stage: receiver === undefined ? 'model' : 'confirm', result: 'rows'}}},
   });
 }
 
-export function nativeFileModelEffect(task: string, {failOnNonSuccess = false} = {}) {
+export function nativeFileModelEffect(task: string,
+  {failOnNonSuccess = false, receiver}: {failOnNonSuccess?: boolean; receiver?: string} = {}) {
   assert.match(task, /^model-task:[a-z][a-z0-9.-]+$/u);
   const original = projectTemplateFiles('deal-review-mock');
   const catalog = JSON.parse(original['mock/catalog.json']) as FixtureCatalog;
@@ -95,8 +106,11 @@ export function nativeFileModelEffect(task: string, {failOnNonSuccess = false} =
         },`;
   assert.equal(before.split(removed).length, 2);
   const after = before.replace(removed, '');
-  const reply = {level: 'high', reason: 'controlled File decision'};
-  const format = failOnNonSuccess ? 'json' : 'aql';
+  const producerReply = receiver === undefined ? undefined :
+    {level: 'low', reason: 'typed output of the first controlled Model'};
+  const reply = {level: 'high', reason: receiver === undefined ?
+    'controlled File decision' : 'received the first Model typed output'};
+  const format = failOnNonSuccess || receiver !== undefined ? 'json' : 'aql';
   const document = 'file-model-delete.' + format;
   return {
     files: {
@@ -105,7 +119,7 @@ export function nativeFileModelEffect(task: string, {failOnNonSuccess = false} =
       'mock/catalog.json': wire(catalog),
       'mock/data.json': before,
       'model-tasks.json': wire({version: 'actql-model-tasks/0.1', tasks: {}, providers: {}}),
-      [document]: failOnNonSuccess ? strictModelDelete(task) : `SELECT f.id, f.notes, f.active_users, f.trend
+      [document]: format === 'json' ? strictModelDelete(task, receiver) : `SELECT f.id, f.notes, f.active_users, f.trend
 FROM drive.files AS f
 |> ASSERT UNIQUE BY (id)
 |> INFER \`${task}\` INPUT (notes, active_users, trend) AS advice
@@ -115,7 +129,7 @@ FROM drive.files AS f
 |> EFFECT DELETE salesforce.Opportunity ID id;
 `,
     },
-    document, format, before, after, input, reply,
+    document, format, before, after, input, reply, producerReply,
     resultName: 'updates',
     rows: [{id: '006Acme', outcome: 'ok', value: reply}],
   };

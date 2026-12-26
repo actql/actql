@@ -41,10 +41,11 @@ pub fn retained_effect_local_tasks_control_capacity(
     return None
   }
   guard local_tasks_control_capacity(graph, host_drive=false) is Some(base) &&
-    // One DAG field and Some for the already-owned Host callback (1H/2R).
+    // The Host callback (1H/2R) and the optional completed Result lookup
+    // (2H/3R) borrow the existing task table.
     @execution.preparation_representation_cost({
-      record_headers: 1L,
-      reference_slots: 2L,
+      record_headers: 3L,
+      reference_slots: 5L,
       scalar_words: 0L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -128,9 +129,10 @@ fn local_tasks_control_capacity(
     // Fixed loop/result/error frames; each task's record, Some/Result and
     // preparation/obligation wrappers; each ordered port's variant and array.
     // The retained owner predicate drops two captured references. The result
-    // now retains its handoff current port, adding one reference.
+    // now retains its handoff current port, adding one reference. The task
+    // scope also retains one optional Result lookup field.
     record_headers: 16L + 12L * tasks + 2L * ports + drive_headers,
-    reference_slots: 31L + 16L * tasks + 4L * ports + drive_refs,
+    reference_slots: 32L + 16L * tasks + 4L * ports + drive_refs,
     scalar_words: 8L + 4L * tasks + ports + drive_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,

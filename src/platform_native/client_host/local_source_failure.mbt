@@ -829,21 +829,22 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     Err(issue) => return Err(Publisher(issue))
   }
   let at = (ports.clock)()
-  let model = models.get(0)
-  let model_failure = match model {
-    Some(work) if work.closed_http_failure_observed() =>
+  let model_failure = match
+    models.iter().find_first(work => work.closed_http_failure_observed()) {
+    Some(work) =>
       work
       .bind_stopped_http_failure(store, self.first.definition)
       .map(failure => Some(failure))
-    _ => Ok(None)
+    None => Ok(None)
   }
-  // A stopped receiver without an acknowledged settlement is still an
-  // entered call whose outcome may be unknown.
-  let unsettled_call = model is Some(work) &&
+  // Every entered component retains its own settlement. A completed earlier
+  // component cannot confirm the stop of a later component's call.
+  let unsettled_call = models.any(work => {
     work.entry_recorded &&
     !(work.active is Some(active) &&
     @infer.execution_stopped(active) &&
     !@infer.unknown_calls(active))
+  })
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
       self.close_request(Some(run), models) is Ok(true)

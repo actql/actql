@@ -324,11 +324,43 @@ pub fn execute_retained_effect_local_tasks_guarded(
       tasks: (_ => None, cleanup),
     })
   }
-  execute_local_tasks_guarded(
+  open_retained_effect_local_tasks_guarded(
+    setup, captured, finalization_quantum, max_finalization_rounds, require_current,
+  ).bind(drive_local_task_execution_scope)
+}
+
+///|
+/// Keep the same Effect Task continuation across an installed Model wait.
+/// The configured Host, captured DAG and task completion remain the same.
+pub fn open_retained_effect_local_tasks_guarded(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  captured : @strategy.CapturedEffectRunDAG,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  require_current : () -> Bool,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
+  cleanup_ready~ : (() -> Bool)? = None,
+) -> Result[
+  LocalValuesTaskExecutionScope[LocalValuesExecution],
+  LocalValuesExecutionFailure,
+] {
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  let graph = @strategy.captured_dag_graph(run)
+  if !physical_equal(run, @strategy.captured_effect_run_dag(captured)) ||
+    !@strategy.graph_program_has_effects(graph) {
+    return Err(failed_local_values_execution(UnsupportedGraph))
+  }
+  let first = @strategy.graph_captured_prefix(graph)
+  prepare_local_tasks_guarded(
     setup,
     finalization_quantum,
     max_finalization_rounds,
     require_current,
+    finish_local_values_execution,
+    scheduled_model~,
+    cleanup_ready~,
     first~,
     retained_effect=Some(captured),
   )
@@ -811,6 +843,7 @@ pub fn prepare_installed_pending_source_scope(
 /// The original task table stays live across advances and Result selection.
 struct LocalValuesTaskExecutionScope[Output] {
   run : @strategy.CapturedDAG
+  retained_results : (Ref[Bool], (Int32) -> ValuesResultRead?)?
   first : Int32
   count : Int32
   prepare_original : (Int32?) -> Result[
@@ -1128,8 +1161,10 @@ fn[Output] prepare_local_tasks_guarded(
     let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
     let mut first_carrier_advance = false
     for input_index, producer in producers {
-      if supplied_whole &&
-        prepares_whole_inputs &&
+      if (
+          (supplied_whole && prepares_whole_inputs) ||
+          (continuation && scheduled_model is Some(_))
+        ) &&
         producer >= 0 &&
         @strategy.captured_next_task_has_prepared_input(run, input_index) {
         inputs.push(@local_driver.local_managed_captured_relation_input())
@@ -1556,6 +1591,12 @@ fn[Output] prepare_local_tasks_guarded(
       }),
     )
   }
+  let lookup = (task : Int32) => {
+    match tasks.get(task) {
+      Some(Some(original)) => original.result_read()
+      _ => placed_result(task)
+    }
+  }
   let finish_original = fn() -> Result[Output, LocalValuesExecutionFailure] {
     let result = match retained_effect {
       None => @strategy.graph_result_task(graph, 0).unwrap_or(count - 1)
@@ -1566,18 +1607,13 @@ fn[Output] prepare_local_tasks_guarded(
         .map(@strategy.checked_effect_source_task)
         .unwrap_or(-1)
     }
-    let lookup = (task : Int32) => {
-      match tasks.get(task) {
-        Some(Some(original)) => original.result_read()
-        _ => placed_result(task)
-      }
-    }
     finish(run, available, require_current, (lookup, cleanup), result).map_err(
       reject,
     )
   }
   Ok({
     run,
+    retained_results: retained_effect.map(_ => (available, lookup)),
     first: first_pending,
     count,
     prepare_original: expected => {

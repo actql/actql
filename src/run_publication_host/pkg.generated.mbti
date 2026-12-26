@@ -161,6 +161,8 @@ pub fn admit_client_effect_serialization_whole_captured_input(ClientCompiledRun,
 
 pub fn admit_client_effect_target_checkpoint_gate(String, String, String, Int32, (Int32) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[(@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes), ClientEffectWaitingStepIssue]
 
+pub fn admit_client_effect_unit_dependency_capture(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalUnitInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, String, Int32, Int32, Int32, before_body? : ((Int32, Int32, Int32) -> Bool)?) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue]
+
 pub fn admit_client_host_signer_configuration(String, ClientHostSignerReadLimits) -> Result[ClientHostSignerConfiguration, ClientHostSignerConfigurationIssue]
 
 pub fn admit_client_infer_captured_input(PreparedClientProgram, Int32, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.ModelSourceObservation) -> Result[ClientInferCapturedInput, ClientInferCallScopeIssue]
@@ -1137,6 +1139,8 @@ pub fn client_effect_model_acquired_scope_import_bodies(ClientEffectModelAcquire
 
 pub fn client_effect_model_acquired_scope_json(ClientEffectModelAcquiredEvidence) -> String
 
+pub fn client_effect_model_egress_original_classification(ClientEffectModelEgressOriginal) -> @check_environment.DataClassification
+
 pub fn client_effect_model_public_result_evidence_refs(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ClientEffectModelAcquiredEvidence, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32, @run_publication.PublicationContract, @run_publication.RunEvidenceValue) -> Result[(String, Array[String], String, String, String), ClientEffectLocalResultArtifactIssue]
 
 pub fn client_effect_model_unit_artifact_construction_geometry(PreparedClientEffectComputation, ClientEffectModelAcquiredEvidence, String, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], ClientEffectLocalResultArtifactIssue]
@@ -1297,6 +1301,8 @@ pub fn client_infer_call_scope_local_coordinate(ClientInferCallScope) -> (String
 
 pub fn client_infer_call_scope_matches(ClientInferCallScope, PreparedClientProgram, @execution_relation.CompletedOutput) -> Bool
 
+pub fn client_infer_call_scope_matches_effect_result_reader(ClientInferCallScope, ClientInferEffectResultReaderOriginal) -> Bool
+
 pub fn client_infer_call_scope_matches_rows(ClientInferCallScope, @execution_relation.PreparedInferRows, String) -> Bool
 
 pub fn client_infer_call_scope_matches_whole_result_reader(ClientInferCallScope, ClientInferWholeResultReaderOriginal) -> Bool
@@ -1334,6 +1340,8 @@ pub fn client_infer_dispatch_matches_scope(ClientInferDispatchAdmission, ClientI
 pub fn client_infer_dispatch_run_cid(ClientInferDispatchAdmission) -> String
 
 pub fn client_infer_dispatch_subject(ClientInferDispatchAdmission) -> String
+
+pub fn client_infer_effect_result_reader_retained(ClientInferEffectResultReaderOriginal) -> Bool
 
 pub fn client_infer_egress_matches(ClientInferEgressAdmission, PreparedClientProgram, ClientInferPlanGraph) -> Bool
 
@@ -3621,6 +3629,8 @@ pub fn prepare_client_effect_waiting_step(ClientEffectRunMaterials, ClientEffect
 
 pub fn prepare_client_first_run_ready_mutation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (ClientRequestIdentity, String, Int64), Int64, ClientFirstRunReadyObservation, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 
+pub fn prepare_client_infer_effect_result_reader(ClientInferOccurrence, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> ClientInferEffectResultReaderOriginal?
+
 pub fn prepare_client_infer_fixed_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
 
 pub fn prepare_client_infer_item_limit(PreparedClientProgram, Int32, Int32, Int32, Int32, Int32) -> Result[@program_check.InferItemLimit, ClientInferItemLimitIssue]
@@ -4277,6 +4287,8 @@ pub fn replay_completed_publication_relation(@execution_relation.CompletedOutput
 
 pub fn[A] reserve_client_keyed_acquisition_attempt(@query_planning.QueryEvidenceRegistration[@sourceview_resolution.KeyedSourceFacts, @program_check.KeyedExecution, A], @query_planning.AcquisitionChoice[@program_check.KeyedExecution], @query_planning.PreparedAcquisition[@program_check.KeyedExecution, ClientKeyedAcquisition]) -> Result[(ClientKeyedAcquisition, @query_planning.QueryEvidenceAttemptAuthority[@sourceview_resolution.KeyedSourceFacts, @program_check.KeyedExecution, A]), @query_planning.QueryEvidenceCustodyIssue]
 
+pub fn resolve_client_infer_effect_pending_egress(ClientInferPendingEgress, ClientInferPlanGraph, Array[(ClientInferEffectResultReaderOriginal, ClientEffectModelEgressOriginal, @check_environment.DataClassification)], () -> Bool) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
+
 pub fn resolve_client_infer_pending_egress(ClientInferPendingEgress, ClientInferPlanGraph, Array[(ClientInferWholeResultReaderOriginal, ClientWholeModelEgressOriginal, @check_environment.DataClassification)], () -> Bool) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
 
 pub fn resolve_client_model_provider_defaults(ClientModelProviderDefaults, String?, Int64?, Int32) -> Result[@check_environment.ResolvedModelProviderDefaults, @check_environment.ModelProviderDefaultsResolutionIssue]
@@ -4556,6 +4568,8 @@ pub fn[E] validate_client_submitted_journal_restart(ClientSubmittedJournalRestar
 pub fn validate_client_submitted_journal_restart_census(Int32, Int64, (String, String, Int32) -> FixedArray[String], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, Unit], (String, String) -> Result[Bool, Unit]) -> Bool
 
 pub fn validate_client_submitted_retained_run(ClientSubmissionReferenceRecord, (ClientRequestIdentity, String, Int64), ClientRequestIdentity, @run_publication.PublicationContract, Int64) -> Result[Unit, ClientJournalDecodingIssue]
+
+pub fn verify_client_effect_model_egress_original(ClientInferEgressAdmission, ClientEffectModelAcquiredEvidence, @execution_relation.CompletedOutput, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientEffectModelEgressOriginal, ClientInferEgressIssue]
 
 pub fn verify_client_retained_source_cleanup_observation(ClientRetainedSourceCleanup, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[Unit, ClientRetainedTaskInputIssue]
 
@@ -5903,6 +5917,8 @@ pub(all) struct ClientEffectModelArtifactFunding {
   reserve_bodies : (Array[(String, @encode_core.EncodingConstructionGeometry)]) -> Bool
 }
 
+type ClientEffectModelEgressOriginal
+
 type ClientEffectNormalization
 
 type ClientEffectNormalizationInventory
@@ -6914,6 +6930,8 @@ pub(all) enum ClientInferDispatchIssue {
   Evidence(@run_publication.RunEvidenceValueIssue)
   Encoding
 }
+
+type ClientInferEffectResultReaderOriginal
 
 pub struct ClientInferEgressAdmission {
   owner : PreparedClientProgram

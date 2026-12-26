@@ -245,21 +245,116 @@ pub fn native_model_http_output_policies_match(
 }
 
 ///|
+priv struct NativeEffectModelDependencyInput {
+  ordinal : Int32
+  artifact : @host.ClientEffectLocalResultArtifact
+  manifest : @host.ClientEffectLocalManifest
+  exported : @strategy.CapturedEffectLocalResultExport
+  evidence : @infer.PreconsumerModelUnitEvidence
+}
+
+///|
+priv enum NativeModelDependencyInputs {
+  WholeModelInputs(NativeWholeModelResultInputs)
+  EffectModelInputs(Array[NativeEffectModelDependencyInput])
+}
+
+///|
+priv enum NativeModelDependencyInput {
+  WholeModelInput(
+    @host.ClientWholeLocalResultArtifact,
+    @host.ClientWholeLocalResultManifest,
+    Int32,
+    @execution.ProducerRead,
+  )
+  EffectModelInput(NativeEffectModelDependencyInput)
+}
+
+///|
+priv enum NativeModelDependencyReader {
+  WholeModelReader(@host.ClientInferWholeResultReaderOriginal)
+  EffectModelReader(@host.ClientInferEffectResultReaderOriginal)
+}
+
+///|
+fn NativeModelDependencyInputs::at(
+  self : Self,
+  index : Int32,
+) -> NativeModelDependencyInput? {
+  match self {
+    WholeModelInputs(inputs) => {
+      guard inputs.get(index)
+        is Some((ordinal, artifact, manifest, position, read)) &&
+        ordinal == index else {
+        return None
+      }
+      Some(WholeModelInput(artifact, manifest, position, read))
+    }
+    EffectModelInputs(inputs) =>
+      inputs
+      .iter()
+      .find_first(value => value.ordinal == index)
+      .map(value => EffectModelInput(value))
+  }
+}
+
+///|
+fn NativeModelDependencyInputs::matches(self : Self, other : Self) -> Bool {
+  match (self, other) {
+    (WholeModelInputs(left), WholeModelInputs(right)) =>
+      physical_equal(left, right)
+    (EffectModelInputs(left), EffectModelInputs(right)) =>
+      physical_equal(left, right)
+    _ => false
+  }
+}
+
+///|
+fn NativeModelDependencyInput::matches(self : Self, other : Self) -> Bool {
+  match (self, other) {
+    (
+      WholeModelInput(artifact, manifest, position, read),
+      WholeModelInput(a, m, p, r),
+    ) =>
+      position == p &&
+      physical_equal(artifact, a) &&
+      physical_equal(manifest, m) &&
+      physical_equal(read, r)
+    (EffectModelInput(left), EffectModelInput(right)) =>
+      physical_equal(left, right)
+    _ => false
+  }
+}
+
+///|
+fn NativeModelDependencyInput::cids(self : Self) -> (String, String) {
+  match self {
+    WholeModelInput(artifact, manifest, _, _) =>
+      (
+        @host.client_whole_local_result_artifact_cid(artifact),
+        @host.client_whole_local_result_manifest_cid(manifest),
+      )
+    EffectModelInput(original) =>
+      (
+        @host.client_effect_local_result_artifact_cid(original.artifact),
+        @host.client_effect_local_manifest_cid(original.manifest),
+      )
+  }
+}
+
+///|
 priv struct NativeRetainedModelDependencyPort {
   declaration : NativeModelOutputDeclaration
   producer_index : Int32
   producer : NativeClientMockModelWork
   held : @infer.OutputUse
-  artifact : @host.ClientWholeLocalResultArtifact
-  manifest : @host.ClientWholeLocalResultManifest
-  position : Int32
-  read : @execution.ProducerRead
-  mut reader : @host.ClientInferWholeResultReaderOriginal?
+  input : NativeModelDependencyInput
+  mut reader : NativeModelDependencyReader?
 }
 
 ///|
 priv struct NativeRetainedModelDependencies {
-  inputs : NativeWholeModelResultInputs
+  inputs : NativeModelDependencyInputs
   ports : Array[NativeRetainedModelDependencyPort]
   producers : Array[NativeCompletedModelDependencyOriginal?]
   mut finish_started : Bool
@@ -345,7 +440,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
-  inputs : NativeWholeModelResultInputs,
+  inputs : NativeModelDependencyInputs,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.provider_role is PortableHttp(receiver) &&
     receiver.installation.run_policy.egress is NativeEgressPending(pending) &&
@@ -377,9 +472,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   let ports : Array[NativeRetainedModelDependencyPort] = Array(capacity=count)
   // Snapshot all participants before observing any output or Reader.
   for declaration in pending.declarations {
-    guard inputs.get(declaration.input)
-      is Some((ordinal, artifact, manifest, position, read)) &&
-      ordinal == declaration.input &&
+    guard inputs.at(declaration.input) is Some(input) &&
       self.select_model_output_dependency_original(
         pending, declaration, receiver, works, completions,
       )
@@ -391,10 +484,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
       producer_index,
       producer,
       held,
-      artifact,
-      manifest,
-      position,
-      read,
+      input,
       reader: None,
     })
   }
@@ -462,7 +552,7 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
   self : Self,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
-  inputs : NativeWholeModelResultInputs,
+  inputs : NativeModelDependencyInputs,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.provider_role is PortableHttp(receiver) &&
@@ -495,61 +585,13 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
     physical_equal(current, staged) else {
     return Err(Egress(ForeignOwner))
   }
-  let members : Array[
-    (
-      @host.ClientInferWholeResultReaderOriginal,
-      @host.ClientWholeModelEgressOriginal,
-      @environment.DataClassification,
-    ),
-  ] = Array(capacity=count)
-  for port in staged.ports {
-    guard staged.producers.get(port.producer_index) is Some(Some(original)) &&
-      physical_equal(original.producer, port.producer) &&
-      physical_equal(original.held, port.held) else {
-      return Err(Egress(ForeignOwner))
-    }
-    let producer_egress = match
-      @infer.original_live_whole_model_egress(
-        port.held,
-        port.producer.compiled,
-        port.producer.definition,
-        port.producer.graph,
-        port.artifact,
-        port.manifest,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Egress(issue))
-    }
-    let classification = @host.client_whole_model_egress_original_classification(
-      producer_egress,
-    )
-    if original.classification is Some(prior) && prior != classification {
-      return Err(Egress(ChangedObservation))
-    }
-    original.classification = Some(classification)
-    guard @host.prepare_client_infer_whole_result_reader(
-        self.graph.occurrence,
-        port.declaration.input,
-        port.artifact,
-        port.manifest,
-        port.read,
-      )
-      is Some(reader) else {
-      return Err(Egress(ForeignOwner))
-    }
-    port.reader = Some(reader)
-    members.push((reader, producer_egress, port.declaration.classification))
+  let resolved = match inputs {
+    WholeModelInputs(_) =>
+      self.resolve_whole_model_output_dependencies(pending, staged)
+    EffectModelInputs(_) =>
+      self.resolve_effect_model_output_dependencies(pending, staged)
   }
-  let egress = match
-    @host.resolve_client_infer_pending_egress(
-      pending.selection,
-      self.graph,
-      members,
-      () => self.model_output_dependency_egress_current(staged),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Egress(issue))
-  }
+  guard resolved is Ok(egress) else { return resolved.map(_ => ()) }
   guard self.model_dependency_boundaries_current(receiver, pending) &&
     receiver.dependencies is Some(current) &&
     physical_equal(current, staged) &&
@@ -559,6 +601,132 @@ fn NativeClientMockModelWork::finish_model_output_dependencies_after_original_re
   }
   staged.egress = Some(egress)
   Ok(())
+}
+
+///|
+fn[Proof, Reader] NativeClientMockModelWork::resolve_model_output_dependency_members(
+  self : Self,
+  pending : NativeModelHttpPendingEgress,
+  staged : NativeRetainedModelDependencies,
+  prove~ : (NativeRetainedModelDependencyPort) -> Result[
+    Proof,
+    NativeClientMockModelIssue,
+  ],
+  classify~ : (Proof) -> @environment.DataClassification,
+  prepare~ : (NativeRetainedModelDependencyPort) -> Reader?,
+  retain~ : (Reader) -> NativeModelDependencyReader,
+  resolve~ : (
+    @host.ClientInferPendingEgress,
+    @host.ClientInferPlanGraph,
+    Array[(Reader, Proof, @environment.DataClassification)],
+    () -> Bool,
+  ) -> Result[@host.ClientInferEgressAdmission, @host.ClientInferEgressIssue],
+) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
+  let members = Array(capacity=staged.ports.length())
+  for port in staged.ports {
+    guard staged.producers.get(port.producer_index) is Some(Some(original)) &&
+      physical_equal(original.producer, port.producer) &&
+      physical_equal(original.held, port.held) else {
+      return Err(Egress(ForeignOwner))
+    }
+    let proof = match prove(port) {
+      Ok(proof) => proof
+      Err(issue) => return Err(issue)
+    }
+    let classification = classify(proof)
+    if original.classification is Some(prior) && prior != classification {
+      return Err(Egress(ChangedObservation))
+    }
+    original.classification = Some(classification)
+    guard prepare(port) is Some(reader) else {
+      return Err(Egress(ForeignOwner))
+    }
+    port.reader = Some(retain(reader))
+    members.push((reader, proof, port.declaration.classification))
+  }
+  resolve(pending.selection, self.graph, members, () => {
+    self.model_output_dependency_egress_current(staged)
+  }).map_err(issue => Egress(issue))
+}
+
+///|
+fn NativeClientMockModelWork::resolve_whole_model_output_dependencies(
+  self : Self,
+  pending : NativeModelHttpPendingEgress,
+  staged : NativeRetainedModelDependencies,
+) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
+  self.resolve_model_output_dependency_members(
+    pending,
+    staged,
+    prove=port => {
+      guard port.input is WholeModelInput(artifact, manifest, _, _) else {
+        return Err(Egress(ForeignOwner))
+      }
+      @infer.original_live_whole_model_egress(
+        port.held,
+        port.producer.compiled,
+        port.producer.definition,
+        port.producer.graph,
+        artifact,
+        manifest,
+      ).map_err(issue => Egress(issue))
+    },
+    classify=@host.client_whole_model_egress_original_classification,
+    prepare=port => {
+      guard port.input is WholeModelInput(artifact, manifest, _, read) else {
+        return None
+      }
+      @host.prepare_client_infer_whole_result_reader(
+        self.graph.occurrence,
+        port.declaration.input,
+        artifact,
+        manifest,
+        read,
+      )
+    },
+    retain=reader => WholeModelReader(reader),
+    resolve=@host.resolve_client_infer_pending_egress,
+  )
+}
+
+///|
+fn NativeClientMockModelWork::resolve_effect_model_output_dependencies(
+  self : Self,
+  pending : NativeModelHttpPendingEgress,
+  staged : NativeRetainedModelDependencies,
+) -> Result[@host.ClientInferEgressAdmission, NativeClientMockModelIssue] {
+  self.resolve_model_output_dependency_members(
+    pending,
+    staged,
+    prove=port => {
+      guard port.input is EffectModelInput(input) &&
+        @infer.preconsumer_model_unit_output_matches(
+          input.evidence,
+          port.held,
+          port.producer.graph,
+        ) else {
+        return Err(Egress(ForeignOwner))
+      }
+      @infer.preconsumer_effect_model_egress_original(
+        input.evidence,
+        input.exported,
+        input.artifact,
+        input.manifest,
+      ).map_err(issue => Egress(issue))
+    },
+    classify=@host.client_effect_model_egress_original_classification,
+    prepare=port => {
+      guard port.input is EffectModelInput(input) else { return None }
+      @host.prepare_client_infer_effect_result_reader(
+        self.graph.occurrence,
+        port.declaration.input,
+        input.artifact,
+        input.manifest,
+      )
+    },
+    retain=reader => EffectModelReader(reader),
+    resolve=@host.resolve_client_infer_effect_pending_egress,
+  )
 }
 
 ///|
@@ -615,8 +783,13 @@ fn native_retained_model_dependency_readers_current(
   staged : NativeRetainedModelDependencies,
 ) -> Bool {
   staged.ports.all(port => {
-    port.reader is Some(reader) &&
-    @host.client_infer_whole_result_reader_retained(reader)
+    match port.reader {
+      Some(WholeModelReader(reader)) =>
+        @host.client_infer_whole_result_reader_retained(reader)
+      Some(EffectModelReader(reader)) =>
+        @host.client_infer_effect_result_reader_retained(reader)
+      None => false
+    }
   })
 }
 
@@ -627,9 +800,9 @@ fn native_retained_model_dependencies_match(
   staged : NativeRetainedModelDependencies,
   works : Array[NativeClientMockModelWork],
   completions : Array[@infer.OutputUse?],
-  inputs : NativeWholeModelResultInputs,
+  inputs : NativeModelDependencyInputs,
 ) -> Bool {
-  if !physical_equal(staged.inputs, inputs) ||
+  if !staged.inputs.matches(inputs) ||
     works.length() != staged.producers.length() ||
     works.length() != completions.length() {
     return false
@@ -640,12 +813,8 @@ fn native_retained_model_dependencies_match(
       physical_equal(producer, port.producer) &&
       completions.get(port.producer_index) is Some(Some(held)) &&
       physical_equal(held, port.held) &&
-      inputs.get(ordinal) is Some((slot, artifact, manifest, position, read)) &&
-      slot == ordinal &&
-      position == port.position &&
-      physical_equal(artifact, port.artifact) &&
-      physical_equal(manifest, port.manifest) &&
-      physical_equal(read, port.read) else {
+      inputs.at(ordinal) is Some(input) &&
+      port.input.matches(input) else {
       return false
     }
   }
@@ -692,8 +861,9 @@ pub fn NativeClientMockModelWork::model_output_dependency_reader(
     return None
   }
   for port in staged.ports {
-    if port.declaration.input == input {
-      return port.reader
+    if port.declaration.input == input &&
+      port.reader is Some(WholeModelReader(reader)) {
+      return Some(reader)
     }
   }
   None
@@ -706,8 +876,15 @@ fn native_retained_model_dependency_call_scope_matches(
 ) -> Bool {
   @host.client_infer_result_input_inventory_current(scope) &&
   staged.ports.all(port => {
-    port.reader is Some(reader) &&
-    @host.client_infer_call_scope_matches_whole_result_reader(scope, reader)
+    match port.reader {
+      Some(WholeModelReader(reader)) =>
+        @host.client_infer_call_scope_matches_whole_result_reader(scope, reader)
+      Some(EffectModelReader(reader)) =>
+        @host.client_infer_call_scope_matches_effect_result_reader(
+          scope, reader,
+        )
+      None => false
+    }
   }) &&
   native_retained_model_dependency_producers_current(staged)
 }
@@ -736,12 +913,13 @@ fn NativeClientMockModelWork::bind_model_output_dependency_scope(
     guard staged.producers.get(port.producer_index) is Some(Some(original)) else {
       return Err(Egress(ForeignOwner))
     }
+    let (artifact, manifest) = port.input.cids()
     ports.push({
       input: port.declaration.input,
       stage: port.declaration.stage,
       step: port.declaration.step,
-      artifact: @host.client_whole_local_result_artifact_cid(port.artifact),
-      manifest: @host.client_whole_local_result_manifest_cid(port.manifest),
+      artifact,
+      manifest,
       producer_scope: @publication.model_invocation_scope_cid(original.scope),
     })
   }
@@ -825,7 +1003,12 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
     receiver.dependencies is Some(staged) &&
     staged.egress is Some(_) &&
     native_retained_model_dependency_readers_current(staged) &&
-    native_retained_model_dependencies_match(staged, works, completions, inputs) else {
+    native_retained_model_dependencies_match(
+      staged,
+      works,
+      completions,
+      WholeModelInputs(inputs),
+    ) else {
     return Err(Egress(ForeignOwner))
   }
   Ok(())

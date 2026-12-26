@@ -206,12 +206,18 @@ pub fn installed_effect_plan_matches_model_demand(
 pub fn prepare_installed_effect_models_demand(
   components : Array[ClientInstalledEffectModelDemand],
 ) -> Result[ClientInstalledEffectModelDemand, ClientInstalledManagedRunIssue] {
-  guard components.length() > 1 && components.length() <= 128 else {
+  guard !components.is_empty() && components.length() <= 128 else {
     return Err(ForeignOriginal)
   }
   let first = components[0]
   let graphs = @publication_host.client_compiled_run_infers(first.compiled)
   if graphs.length() != components.length() {
+    return Err(ForeignOriginal)
+  }
+  if components.length() == 1 {
+    if first.components is None && physical_equal(first.graph, graphs[0]) {
+      return Ok(first)
+    }
     return Err(ForeignOriginal)
   }
   let mut models : @resources.LedgerLimits = {

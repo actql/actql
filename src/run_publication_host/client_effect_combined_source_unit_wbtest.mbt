@@ -178,6 +178,7 @@ fn combined_source_unit_completed_fixture(
   model_scope_backing~ : Bool = false,
   two_result_ports~ : Bool = false,
   host_prefix_inputs~ : Bool = false,
+  single_source~ : Bool = false,
 ) -> Unit raise {
   let document =
     #|{"version":"actql/0.1","id":"combined-source-unit","stages":[{"id":"joined","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"from":"left_rows","steps":[{"join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"value":"left.id"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"joined":{"from":{"stage":"joined","result":"out"}}}}
@@ -213,6 +214,15 @@ fn combined_source_unit_completed_fixture(
       )
       producer["results"] = @json.parse(
         "{\"out\":{\"from\":\"selected\",\"fields\":[\"value\",\"other\"]}}",
+      )
+    }
+    if single_source {
+      guard producer["inputs"] is Object(inputs) else {
+        fail("original Source input")
+      }
+      inputs.remove("right_rows") |> ignore
+      producer["steps"] = @json.parse(
+        "[{\"select\":[{\"value\":\"id\"}],\"as\":\"selected\"}]",
       )
     }
     let effects = producer["effects"]
@@ -332,7 +342,14 @@ fn combined_source_unit_completed_fixture(
   let direct = select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).unwrap()
-  assert_eq(direct.coordinates, [(0, 0, 0), (0, 1, 0)])
+  assert_eq(
+    direct.coordinates,
+    if single_source {
+      [(0, 0, 0)]
+    } else {
+      [(0, 0, 0), (0, 1, 0)]
+    },
+  )
   let left_live = Ref(true)
   let right_live = Ref(true)
   let availability_checks = Ref(0)
@@ -347,22 +364,27 @@ fn combined_source_unit_completed_fixture(
       None
     },
   )
-  let right = combined_unit_whole_capture(
-    prepared,
-    right_live,
-    1,
-    original_catalog=catalog_guard,
-    availability_checks=if construction_geometry {
-      Some(availability_checks)
-    } else {
-      None
-    },
-  )
-  let captures = [left.0, right.0]
-  let identities = [left.1, right.1]
-  let originals = [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)]
-  let sources = [left.3, right.3]
-  let logical = [left.4, right.4]
+  let right = if single_source {
+    left
+  } else {
+    combined_unit_whole_capture(
+      prepared,
+      right_live,
+      1,
+      original_catalog=catalog_guard,
+      availability_checks=if construction_geometry {
+        Some(availability_checks)
+      } else {
+        None
+      },
+    )
+  }
+  let selected = if single_source { [left] } else { [left, right] }
+  let captures = selected.map(value => value.0)
+  let identities = selected.map(value => value.1)
+  let originals = selected.map(value => WholeSourceOriginal(value.2))
+  let sources = selected.map(value => value.3)
+  let logical = selected.map(value => value.4)
   let authority = "sha256:" + "a".repeat(64)
   let policy = prepared_client_effect_publication_data_policy_cid(prepared).unwrap()
   let admission = client_effect_allowed_run_admission(allowed)
@@ -392,24 +414,59 @@ fn combined_source_unit_completed_fixture(
     10000,
     100,
   ).unwrap()
-  assert_true(
-    issue_client_whole_native_effect_source_unit(
-      prepared,
-      direct,
-      0,
-      left.0,
-      left.1,
-      left.2,
-      left.4,
-      left.3,
-      authority,
-      retention,
-      100000,
-      10000,
-      100,
-    )
-    is Err(Invocation(MissingUnit)),
+  let legacy = issue_client_whole_native_effect_source_unit(
+    prepared,
+    direct,
+    0,
+    left.0,
+    left.1,
+    left.2,
+    left.4,
+    left.3,
+    authority,
+    retention,
+    100000,
+    10000,
+    100,
   )
+  if single_source {
+    let legacy = legacy.unwrap()
+    let inputs = prepare_client_effect_source_unit_inputs(
+      prepared, compilation, admission, definition, direct, captures, identities,
+      originals, sources, logical, authority, policy, 100000, 10000, 100,
+    ).unwrap()
+    let quote = client_effect_source_unit_construction_geometry(
+      inputs, 0, retention, 100000, 10000, 100,
+    ).unwrap()
+    assert_eq(quote.filter(body => body.0 == "acquisition_scope").length(), 1)
+    let completed = prepare_client_effect_source_unit(
+      inputs, 0, retention, 100000, 10000, 100,
+    ).unwrap()
+    assert_eq(completed.contributions.length(), 1)
+    assert_eq(completed.invocation.wire, legacy.invocation.wire)
+    assert_eq(
+      @publication.publication_contract_json(completed.scope),
+      @publication.publication_contract_json(legacy.scope),
+    )
+    assert_eq(
+      @publication.publication_contract_json(completed.relations[0]),
+      @publication.publication_contract_json(legacy.relation),
+    )
+    assert_eq(
+      @publication.publication_contract_json(
+        completed.contributions[0].ordering,
+      ),
+      @publication.publication_contract_json(legacy.ordering),
+    )
+    assert_eq(
+      @publication.publication_contract_json(
+        completed.contributions[0].retention,
+      ),
+      @publication.publication_contract_json(legacy.retention),
+    )
+    return
+  }
+  assert_true(legacy is Err(Invocation(MissingUnit)))
   let mut construction = None
   let combined = if consumer_model || late_run_binding {
     let originals = prepare_client_effect_source_unit_inputs(
@@ -711,7 +768,7 @@ fn combined_source_unit_completed_fixture(
       { max_fields: 2, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
       1000,
     ).unwrap()
-    let (_, receipt) = combined_unit_finish_export(exported)
+    let (stream, receipt) = combined_unit_finish_export(exported)
     let metadata_geometry = if artifact_geometry {
       Some(
         client_effect_source_unit_artifact_construction_geometry(
@@ -1718,6 +1775,37 @@ fn combined_source_unit_completed_fixture(
           ).unwrap()
           let (_, physical_receipt) = combined_unit_finish_export(physical)
           assert_false(physical_equal(original_receipt, physical_receipt))
+          let snapshot = @execution.start_completed_relation_export_snapshot(
+            stream, receipt, 20000, 10000, 20, 10000,
+          ).unwrap()
+          while !snapshot.advance(256).unwrap().0 {
+            ()
+          }
+          let (rows, _) = snapshot.finish().unwrap()
+          snapshot.cancel()
+          let materials : ClientEffectRunMaterials = {
+            normalization: None,
+            original_materials_cid: None,
+            prepared,
+            compilation,
+            allowed,
+            run_definition: definition,
+            request: None,
+          }
+          let capture = admit_client_effect_unit_dependency_capture(
+            materials, final_inputs, unit, artifact, 0, exported, receipt, rows,
+            100000, 10000, 100,
+          ).unwrap()
+          assert_true(
+            client_effect_dependency_capture_matches_artifact(capture, artifact),
+          )
+          assert_true(
+            admit_client_effect_unit_dependency_capture(
+              materials, final_inputs, unit, artifact, 0, exported, physical_receipt,
+              rows, 100000, 10000, 100,
+            )
+            is Err(ForeignExport),
+          )
           check_client_effect_unit_artifact_export(
             prepared, final_inputs, artifact, physical, physical_receipt,
           ).unwrap()
@@ -2202,5 +2290,13 @@ test "direct singleton Whole Source quotes and retains its original scope" {
       original, 0, retention, 100000, 10000, 100,
     )
     is Err(Invocation(ForeignCapturedInput)),
+  )
+}
+
+///|
+test "a singleton Source Unit with one Model uses the same preconsumer scope and invocation" {
+  combined_source_unit_completed_fixture(
+    consumer_model=true,
+    single_source=true,
   )
 }

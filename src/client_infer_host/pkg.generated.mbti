@@ -212,6 +212,8 @@ pub fn model_cleanup_progress(Execution) -> Int32
 
 pub fn next_original_infer_usage_action(OriginalInferUsagePublication) -> Result[@model_execution.ModelUsageAction?, Issue]
 
+pub fn observation_issuance_owner_slot_offset(ObservationIssuance, Execution) -> Int32?
+
 pub fn observation_issuance_slot_outcome(ObservationIssuance, Int32) -> String?
 
 pub fn observation_issuance_source_originals(ObservationIssuance) -> Array[@run_publication.RunEvidenceValue]?
@@ -280,19 +282,27 @@ pub fn poll_kind(Poll) -> String
 
 pub fn portable_chat_model_startup_capacity(Limits, @check_environment.ModelResponseProfile, scope? : @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?
 
+pub fn preconsumer_effect_model_egress_original(PreconsumerModelUnitEvidence, @physical_strategy_host.CapturedEffectLocalResultExport, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectLocalManifest) -> Result[@run_publication_host.ClientEffectModelEgressOriginal, @run_publication_host.ClientInferEgressIssue]
+
 pub fn preconsumer_model_unit_acquired_evidence(PreconsumerModelUnitEvidence) -> @run_publication_host.ClientEffectModelAcquiredEvidence?
 
-pub fn preconsumer_model_unit_dependency_bodies(PreconsumerModelUnitEvidence) -> Array[(String, String, String)]?
+pub fn preconsumer_model_unit_dependency_bodies(PreconsumerModelUnitEvidence, outcome_scan? : @execution_relation.CompletedRelationIdentityScan?) -> Array[(String, String, String)]?
 
 pub fn preconsumer_model_unit_identity_start_capacity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, retain_body? : Bool) -> @execution_relation.ExecutionCapacity?
 
 pub fn preconsumer_model_unit_observation_capacity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedRelationExportReceipt, Int32) -> @execution_relation.ExecutionCapacity?
+
+pub fn preconsumer_model_unit_output_matches(PreconsumerModelUnitEvidence, OutputUse, @run_publication_host.ClientInferPlanGraph) -> Bool
 
 pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOriginal, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int32) -> Bool, (@run_publication_host.ClientJournalPhysicalKey) -> Bool, () -> Int64?) -> Result[ModelCallSettlementJournalWrite?, @model_execution.ModelCallEntryJournalIssue]
 
 pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
 pub fn prepare_deferred_model_input(Execution, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientSubmittedIntent, (Int32, Int32, Int32) -> Bool) -> Result[DeferredModelInput, @client_local_host.ClientInferRetainedInputIssue]
+
+pub fn prepare_installed_effect_model_unit_artifact(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientEffectComputation, PreconsumerModelUnitEvidence, @physical_strategy_host.CapturedEffectLocalUnitInputs, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt, @run_publication.RunPublicationAdmission, Int32, Int32, Int32) -> Result[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @client_local_host.ClientEffectUnitPreparationIssue]
+
+pub fn prepare_installed_effect_model_unit_evidence(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedRelationExportReceipt, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[PreconsumerModelUnitEvidence, @client_local_host.ClientEffectUnitPreparationIssue]
 
 pub fn prepare_original_infer_capture_usage(Execution, @model_execution.OriginalModelPublicationCapacity, @model_execution.VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), Issue]
 

@@ -16,8 +16,8 @@ priv enum OriginalReadChildPhase {
 priv struct OriginalReadChild[T] {
   consumer : FundedReadConsumer[T]
   origin : T
-  // Existing child peaks, initially the declared input envelope. An entered
-  // child may grow them only together with this SAME shared Read token.
+  // Existing child peaks, initially the declared input envelope. Preparation
+  // and execution grow them only together with this SAME shared Read token.
   mut retained_bytes : Int64
   mut execution_bytes : Int64
   mut phase : OriginalReadChildPhase
@@ -191,7 +191,7 @@ fn[T] original_read_children_snapshot_matches(
 }
 
 ///|
-// The entered child's next absolute input/body peak adds only its own delta
+// The child's next absolute input/body peak adds only its own delta
 // to the original shared Read. Other children and earlier peaks stay charged.
 // No slot, Ledger, quantity allowance, first snapshot or cleanup owner is new.
 fn[T] grow_original_read_child_capacity(
@@ -200,6 +200,7 @@ fn[T] grow_original_read_child_capacity(
   origin : T,
   retained_bytes : Int64,
   execution_bytes : Int64,
+  phase : OriginalReadChildPhase,
 ) -> Result[Unit, OriginalReadIssue] {
   guard claim.children is Some(group) &&
     original_read_child(claim, consumer) is Some(child) else {
@@ -208,7 +209,7 @@ fn[T] grow_original_read_child_capacity(
   if !physical_equal(child.origin, origin) {
     return Err(ForeignOrigin)
   }
-  if child.phase != Entered {
+  if child.phase != phase {
     return Err(SpentClaim)
   }
   if group.busy {
@@ -229,20 +230,27 @@ fn[T] grow_original_read_child_capacity(
   let execution = token.execution + execution_delta
   group.busy = true
   defer leave_original_read_children(group)
-  if !group.started || !original_read_children_snapshot_matches(claim) {
+  fn snapshot_matches() -> Bool {
+    original_read_children_snapshot_matches(claim) &&
+    (
+      group.started ||
+      funded_read_snapshot_matches(claim, claim.descriptor.origin)
+    )
+  }
+  if !snapshot_matches() {
     return Err(ChangedOriginalState)
   }
   // Fence the same group before its one external current callback. A stop
   // during current wins before resize; no nested grow/handoff can enter.
   let current_result = reservation_check(claim.descriptor.ledger, token)
-  if child.phase != Entered {
+  if child.phase != phase {
     return Err(CleanupPending)
   }
   match current_result {
     Err(issue) => return Err(Resource(issue))
     Ok(_) => ()
   }
-  if !original_read_children_snapshot_matches(claim) {
+  if !snapshot_matches() {
     return Err(ChangedOriginalState)
   }
   let result = resize_capacity_reservation_current(
@@ -257,7 +265,20 @@ fn[T] grow_original_read_child_capacity(
     child.retained_bytes = retained_bytes
     child.execution_bytes = execution_bytes
     claim.read_state = original_reservation_snapshot(token)
-    if child.phase != Entered || !original_read_children_snapshot_matches(claim) {
+    if !group.started {
+      // Until first entry the full snapshot stays exact. Advance only the
+      // usage effects of this resize, never sample other changes.
+      let admitted = claim.admitted
+      claim.admitted = {
+        ..admitted,
+        usage: usage_after_reservation_resize(
+          admitted.usage,
+          retained_delta,
+          execution_delta,
+        ),
+      }
+    }
+    if child.phase != phase || !snapshot_matches() {
       return Err(CleanupPending)
     }
   }

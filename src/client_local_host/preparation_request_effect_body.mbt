@@ -366,8 +366,14 @@ pub fn[I] prepare_request_effect_models_read_scopes(
   Array[@publication_host.ClientModelReadScope],
   ClientInstalledManagedRunIssue,
 ] {
-  guard plan.model is Some(selected) && selected.components is Some(_) else {
-    return Err(ForeignOriginal)
+  guard plan.model is Some(selected) else { return Err(ForeignOriginal) }
+  if selected.components is None {
+    return prepare_request_effect_model_read_scope(
+      owner,
+      input,
+      plan,
+      quantity_limits~,
+    ).map(scope => [scope])
   }
   prepare_request_effect_model_scopes_owned(
     owner,

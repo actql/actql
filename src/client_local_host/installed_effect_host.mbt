@@ -426,6 +426,14 @@ pub fn open_installed_effect_managed_host(
   owner : ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
   sources : Array[@query.CapturedInputSource],
+  source_results~ : Array[
+    (
+      Int32,
+      @execution.GeneratedSequence,
+      Array[(Int32, Int32, @execution.ProducerRead)],
+      @execution.CompletedSegmentInputs,
+    ),
+  ] = [],
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -444,6 +452,7 @@ pub fn open_installed_effect_managed_host(
     owner,
     bound,
     sources.copy(),
+    source_results~,
   )
   owner.source_free_opening = false
   opened
@@ -484,6 +493,14 @@ fn select_installed_effect_managed_host(
   sources : Array[@query.CapturedInputSource],
   keyed~ : @publication_host.ClientKeyedLookupInput? = None,
   deferred_keyed~ : Bool = false,
+  source_results~ : Array[
+    (
+      Int32,
+      @execution.GeneratedSequence,
+      Array[(Int32, Int32, @execution.ProducerRead)],
+      @execution.CompletedSegmentInputs,
+    ),
+  ] = [],
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -548,6 +565,7 @@ fn select_installed_effect_managed_host(
     ledger,
     keyed~,
     deferred_keyed~,
+    source_results~,
   )
 }
 
@@ -560,6 +578,14 @@ fn open_installed_effect_managed_host_original(
   ledger : @resources.Ledger,
   keyed~ : @publication_host.ClientKeyedLookupInput? = None,
   deferred_keyed~ : Bool = false,
+  source_results~ : Array[
+    (
+      Int32,
+      @execution.GeneratedSequence,
+      Array[(Int32, Int32, @execution.ProducerRead)],
+      @execution.CompletedSegmentInputs,
+    ),
+  ] = [],
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -578,6 +604,10 @@ fn open_installed_effect_managed_host_original(
       original_graph,
     ) ||
     !installed_effect_managed_limits_fit(owner, plan, ledger) {
+    return Err(ForeignOriginal)
+  }
+  if !source_results.is_empty() &&
+    (!whole || keyed is Some(_) || deferred_keyed) {
     return Err(ForeignOriginal)
   }
   let opened = if plan.model is None && keyed is Some(lookup) {
@@ -617,7 +647,7 @@ fn open_installed_effect_managed_host_original(
       }
     }
     let source_results = match keyed {
-      None => []
+      None => source_results
       Some(lookup) => {
         guard plan.model is Some(model) &&
           @publication_host.client_composed_keyed_lookup_source_results(

@@ -199,11 +199,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_in_original_read(
     }
     let review = match self.source_review {
       Some(_) as review => review
-      None =>
-        match model.models {
-          [work] => work.effect_review
-          _ => None
-        }
+      None => model.models.last().bind(work => work.effect_review)
     }
     if started is Some((_, start, operation, _)) &&
       review is Some({ waiting: Some(waiting), .. }) {
@@ -359,7 +355,7 @@ fn NativeLocalEffectCompilation::http_effect_whole_sources_match(
   self : Self,
   plan : @local.ClientInstalledEffectManagedPlan,
 ) -> Bool {
-  if self._retained_models is [{ provider: HttpModel(_), .. }] {
+  if self._retained_models.any(selected => selected.provider is HttpModel(_)) {
     for index, source in self._retained_sources {
       if !native_http_effect_whole_source_matches(plan, index, source) {
         return false
@@ -372,33 +368,49 @@ fn NativeLocalEffectCompilation::http_effect_whole_sources_match(
 ///|
 priv struct NativeLocalEffectModelPlan {
   demand : @local.ClientInstalledEffectModelDemand
-  provider : @compute_local.ManagedProvider
+  providers : Array[@compute_local.ManagedProvider]
 }
 
 ///|
 fn NativeLocalEffectCompilation::prepare_effect_model_plan(
   self : Self,
-  model_work : (() -> NativeClientMockModelWork?)?,
+  model_work : Array[NativeClientMockModelWork],
 ) -> NativeLocalEffectModelPlan raise NativeLocalFileEffectPlanIssue {
-  guard self._retained_models is [selected] && model_work is Some(borrow_model) else {
+  guard self.matches_model_work_before_store(model_work) else {
     raise NativeLocalFileEffectPlanIssue::ModelUnavailable
   }
   let demand = match self.prepare_file_model_demand() {
     Ok(value) => value
     Err(issue) => raise NativeLocalFileEffectPlanIssue::ModelDemand(issue)
   }
-  let provider = @infer.composed_local_provider(
-    selected.graph.occurrence,
-    selected._retained_limits,
-    inputs => {
-      guard inputs.is_empty() && borrow_model() is Some(work) else {
-        return Err(@infer.InvalidAdvance)
-      }
-      work.borrow_opened_original_model().map_err(_ => @infer.InvalidAdvance)
-    },
-    _ => @connector.ComputeUnsupported,
-  )
-  { demand, provider, }
+  let providers = self._retained_models.mapi((index, selected) => {
+    @infer.composed_local_provider(
+      selected.graph.occurrence,
+      selected._retained_limits,
+      inputs => {
+        guard model_work.get(index) is Some(work) else {
+          return Err(@infer.InvalidAdvance)
+        }
+        guard work.effect_model_input is Some(open) else {
+          return Err(@infer.InvalidAdvance)
+        }
+        work.effect_model_input = None
+        open(inputs)
+      },
+      _ => @connector.ComputeUnsupported,
+      host_await_io=true,
+      original_step=Some(
+        native_original_model_step_ports(() => model_work.get(index), _ => {
+          @connector.ComputeUnsupported
+        }),
+      ),
+      retain_completed=active => {
+        model_work.get(index) is Some(work) &&
+        work.retain_effect_model_task_output(active)
+      },
+    )
+  })
+  { demand, providers, }
 }
 
 ///|
@@ -415,7 +427,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
   query_contracts~ : (String, String)? = None,
-  model_work~ : (() -> NativeClientMockModelWork?)? = None,
+  model_work~ : Array[NativeClientMockModelWork] = [],
 ) -> Result[
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
@@ -433,7 +445,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         capture_recipes,
         query_contracts~,
       )
-    [selected] => {
+    [selected, ..] => {
       let model = self.prepare_effect_model_plan(model_work)
       let limits = selected._retained_limits
       let plan = self.prepare_file_plan(
@@ -443,14 +455,13 @@ pub fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
         max_bytes,
         capture_recipes,
         model=Some(model.demand),
-        provider_factory=_ => [model.provider],
+        provider_factory=_ => model.providers,
       )
       if !self.http_effect_whole_sources_match(plan) {
         raise NativeLocalFileEffectPlanIssue::HttpSourceUnavailable
       }
       plan
     }
-    _ => raise NativeLocalFileEffectPlanIssue::ModelUnavailable
   }
   self.adopt_effect_work_in_original_read(
     parent, input, body, plan, capture_recipes, retain, body_returned,
@@ -481,8 +492,8 @@ pub fn[I] NativeLocalEffectCompilation::adopt_effect_work_in_original_read(
   )
   retain(work)
   self
-  .adopt_file_plan(parent, input, body, plan, body_returned, scope => {
-    work.scope = Some(scope)
+  .adopt_file_plan(parent, input, body, plan, body_returned, scopes => {
+    work.scopes = Some(scopes)
   })
   .map(managed => (work, managed))
 }
@@ -574,6 +585,7 @@ pub(all) suberror NativeLocalFileEffectModelIssue {
   SourceIdentity(NativeLocalEffectSourceIdentityIssue)
   Step(String, NativeClientMockModelIssue)
   Store(NativeLocalStoreOperationIssue)
+  SourceUnit(@publication.RunEvidenceValueIssue)
 }
 
 ///|
@@ -601,7 +613,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
   let (principal, connection) = policy.subjects()
   let first = self.first
   let { files, adoption_cid, models, await_io, } = model
-  guard first._retained_models is [selected] &&
+  guard !first._retained_models.is_empty() &&
     self.acquisition.sources.is_empty() &&
     first.matches_model_work_before_store(models) else {
     raise NativeLocalFileEffectModelIssue::PlanUnavailable
@@ -616,33 +628,45 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     registered_plan=registered.map(_ => self._retained_plan),
   )
   let https_write = policy.configured_https_write().map(pair => pair.1)
-  if selected.provider is HttpModel(installed) {
+  if models.is_empty() {
     guard first.model_compiled is Some(compiled) else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
-    let work = match
-      prepare_native_client_model_http_work(
-        operation,
-        first.request,
-        compiled,
-        first.definition,
-        selected.graph,
-        installed,
-        store,
-        selected._retained_limits,
-        principal,
-        connection,
-        installation.namespace_id,
-        ports.clock,
-        https_write~,
-        target_recovery~,
-      ) {
-      Ok(work) => work
-      Err(issue) => raise NativeLocalFileEffectModelIssue::Work(issue)
+    let installed = Array(capacity=first._retained_models.length())
+    for selected in first._retained_models {
+      guard selected.provider is HttpModel(value) else {
+        raise NativeLocalFileEffectModelIssue::WorkUnavailable
+      }
+      installed.push(value)
     }
-    models.push(work)
+    let receivers = if installed.length() > 1 { Some(installed) } else { None }
+    for index, selected in first._retained_models {
+      let work = match
+        prepare_native_client_model_http_work(
+          operation,
+          first.request,
+          compiled,
+          first.definition,
+          selected.graph,
+          installed[index],
+          store,
+          selected._retained_limits,
+          principal,
+          connection,
+          installation.namespace_id,
+          ports.clock,
+          output_receivers=receivers,
+          https_write~,
+          target_recovery~,
+        ) {
+        Ok(work) => work
+        Err(issue) => raise NativeLocalFileEffectModelIssue::Work(issue)
+      }
+      models.push(work)
+    }
   }
-  guard models is [work] else {
+  guard models.length() == first._retained_models.length() &&
+    models is [work, ..] else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
   guard work.resumption is None &&
@@ -729,37 +753,83 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     )
     (started, (ports.clock)())
   }
-  guard self.scope is Some(scope) else {
+  guard self.scopes is Some(scopes) &&
+    scopes.length() == models.length() &&
+    scopes is [scope, ..] else {
     raise NativeLocalFileEffectContentIssue::Preparation(
       "LocalOriginalModelContentUnavailable",
     )
   }
-  self.capture_model_content_in_original_read(
-    journal, run, scope, work, store, installation, record_bytes, files, connection,
-    adoption_cid, completed, ports,
-  )
-  let model_max_work = self.open_captured_model_in_original_read(
-    journal, run, scope, work, started, completed, ports,
-  )
-  work.drive_file_effect_in_original_read(
+  let keyed = ports.with_request(journal, () => {
+    @host.select_client_effect_composed_model_keyed_acquisition(
+      self._retained_prepared,
+      self.model_graph(),
+    ).unwrap_or_else(() => {
+      refuse_model_effect_content("LocalOriginalModelContentUnavailable")
+    })
+  })
+  let capture_keyed = keyed.map(acquisition => {
+    fn(host) raise Error {
+      self.capture_model_content_in_original_read(
+        journal, run, scope, host, acquisition, work, store, installation, record_bytes,
+        files, connection, adoption_cid, completed, ports,
+      )
+    }
+  })
+  self.run_managed_effect_models_in_original_read(
     journal,
+    run,
+    operation,
     store,
+    models,
+    scope,
+    started,
+    completed,
+    installation.retention,
     record_bytes,
-    model_max_work,
+    await_io,
     ports,
-    async fn(work, store) raise Error { await_io(work, operation, store) },
+    capture_keyed,
   )
-  prepare_effect_model_observation(journal, work, ports)
-  self.retain_completed_model_effect_host(journal, run, work, ports)
-  self.retain_local_effect_model_observation(journal, work, ports)
+  guard models.last() is Some(producer) else {
+    raise NativeLocalFileEffectModelIssue::WorkUnavailable
+  }
+  let plans = ports.with_request(journal, () => {
+    guard self.effect_host is Some(_) &&
+      self.effect_capture is Some(_) &&
+      producer.effect_model_output is Some(held) &&
+      self.model_use is None else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    self.model_use = Some(held)
+    producer.effect_model_output = None
+    let count = models.length().to_int64()
+    guard @execution.preparation_array_representation(2L, count * 2L, true)
+      is Some(inventory) &&
+      @execution.preparation_representation_cost(inventory) is Some(bytes) &&
+      @execution.execution_capacity(bytes, bytes) is Some(quote) &&
+      @local.reserve_effect_unit_publication_capacity(
+        run,
+        self._retained_plan,
+        first.request,
+        quote,
+      )
+      is Ok(_) else {
+      raise NativeLocalFileEffectModelIssue::WorkUnavailable
+    }
+    models.map(selected => selected.graph)
+  })
+  prepare_effect_model_observation(journal, producer, models, plans, ports)
+  self.retain_local_effect_model_observation(journal, producer, ports)
   self.prepare_model_effect_proposals(
     journal,
     run,
-    work,
+    producer,
     files,
     installation.retention,
     record_bytes,
     ports,
+    managed_group=models.length() > 1,
   )
   self.finish_model_effect_in_original_read(
     journal,

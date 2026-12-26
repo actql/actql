@@ -524,7 +524,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
               work.read_model_output_dependencies_in_original_read(
                 works,
                 reads.completions(),
-                inputs,
+                WholeModelInputs(inputs),
               )
             },
             issue => Start(OriginalOperation(OriginalOperation(None, issue))),
@@ -533,7 +533,7 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
             work.finish_model_output_dependencies_after_original_read(
               works,
               reads.completions(),
-              inputs,
+              WholeModelInputs(inputs),
               fund,
             )
           })

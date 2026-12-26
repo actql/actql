@@ -415,12 +415,17 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
     physical_equal(original, prepared) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let read_occurrences = () => {
-    @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap_or_else(() => {
-        stop("LocalOriginalModelUnavailable")
-      },
+  let source_inputs = self.original.with_business_request(self.capture, () => {
+    local_project_effect_sources(
+      prepared,
+      self.original.project.bind(project => project.mock_declarations),
+      registered_source_available=registered_effect is Some(_) &&
+        (
+          self.site is Some(_) ||
+          self.configuration.sources.resident() is Some(_)
+        ),
     )
-  }
+  })
   let http = if http_installations is Some(configured) &&
     @run_host.prepared_client_effect_infer_count(prepared) != Some(0) {
     let declared = self.original.project.bind(project => {
@@ -432,100 +437,89 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       .unwrap_or(registered_effect is Some(_)) else {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
-    let occurrence = self.original.with_business_request(self.capture, () => {
-      match
-        @local_host.native_local_file_effect_http_occurrence(
-          prepared,
-          registered=registered_effect,
-        ) {
-        Ok(value) => value
-        Err(_) => stop("LocalOriginalModelHttpEffectUnavailable")
-      }
-    })
-    let (execution, installation) = match
-      self.capture.select_file_effect_http_model(
-        runtime,
-        configured[:],
-        occurrence,
-        diagnostic_ceiling=Some(self.original.profile.diagnostic_ceiling),
-      ) {
-      Ok(pair) => pair
-      Err(Configuration(Original(failure) as issue)) => {
-        self.original.retain_primary(CommandBusinessModelHttp(issue))
-        stop(local_host_issue(failure))
-      }
-      Err(Configuration(issue)) => {
-        self.original.retain_primary(CommandBusinessModelHttp(issue))
-        stop("LocalModelHttpInstallationRefused")
-      }
-      Err(Selection(issue)) =>
-        stop(self.original.model_occurrence_issue(issue, show_egress=false))
-      Err(_) => stop("LocalOriginalModelBoundsUnavailable")
+    let models = self.capture.prepare_file_effect_http_models(
+      runtime,
+      configured[:],
+      prepared,
+      parent,
+      input,
+      self.installed_contracts,
+      !source_inputs.is_empty() ||
+      (
+        registered_effect is Some(_) &&
+        self.configuration.sources.resident() is Some(_)
+      ),
+      step => {
+        self.original.with_business_request(self.capture, () => step()) catch {
+          ClientStop(message) => Err(message)
+        }
+      },
+      issue => {
+        match issue {
+          Configuration(Original(failure) as issue) => {
+            self.original.retain_primary(CommandBusinessModelHttp(issue))
+            local_host_issue(failure)
+          }
+          Configuration(issue) => {
+            self.original.retain_primary(CommandBusinessModelHttp(issue))
+            "LocalModelHttpInstallationRefused"
+          }
+          Selection(issue) =>
+            self.original.model_occurrence_issue(issue, show_egress=false)
+          Graph(issue) => {
+            self.original.retain_primary(CommandBusinessModelGraph(issue))
+            "LocalOriginalModelGraphUnavailable"
+          }
+          Unsupported => "LocalOriginalModelHttpEffectUnavailable"
+          Bounds => "LocalOriginalModelBoundsUnavailable"
+        }
+      },
+      registered=registered_effect,
+      diagnostic_ceiling=Some(self.original.profile.diagnostic_ceiling),
+    )
+    match models {
+      Ok(value) => Some(value)
+      Err(message) => stop(message)
     }
-    Some((occurrence, execution, installation))
   } else {
     None
   }
   self.original.with_business_request(self.capture, () => {
     let models : Array[@local_host.NativeLocalEffectModelInput] = if http
-      is Some((occurrence, execution, installation)) {
+      is Some(selected) {
+      selected
+    } else if @run_host.prepared_client_effect_infer_count(prepared) == Some(0) {
+      []
+    } else {
+      guard self.original.project is Some(project) &&
+        project.mock_declarations is Some(mock) else {
+        stop("LocalOriginalModelUnavailable")
+      }
+      let occurrences = match
+        @local_host.native_local_file_effect_model_occurrences(
+          prepared,
+          registered_effect,
+          !source_inputs.is_empty(),
+          file_keyed=mock.file_sources is Some(_),
+        ) {
+        Ok(value) => value
+        Err(_) => stop("LocalOriginalModelUnavailable")
+      }
       match
-        @local_host.prepare_file_effect_http_model_graph(
+        mock.prepare_request_models(
           parent,
           input,
-          occurrence,
-          execution,
-          installation,
+          kind=@local_values.Effect,
+          occurrences,
+          self.environment,
           self.installed_contracts,
         ) {
-        Ok(selected) => [selected]
-        Err(Graph(issue)) => {
+        ModelsPrepared(value) => value
+        ModelPlanDeclined(issue) => {
           self.original.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelGraphUnavailable")
         }
-        Err(_) => stop("LocalOriginalModelBoundsUnavailable")
       }
-    } else {
-      let occurrences = read_occurrences()
-      if occurrences.is_empty() {
-        []
-      } else {
-        guard self.original.project is Some(project) &&
-          project.mock_declarations is Some(mock) else {
-          stop("LocalOriginalModelUnavailable")
-        }
-        match
-          mock.prepare_request_models(
-            parent,
-            input,
-            kind=@local_values.Effect,
-            occurrences,
-            self.environment,
-            self.installed_contracts,
-          ) {
-          ModelsPrepared(value) => value
-          ModelPlanDeclined(issue) => {
-            self.original.retain_primary(CommandBusinessModelGraph(issue))
-            stop("LocalOriginalModelGraphUnavailable")
-          }
-        }
-      }
-    }
-    let source_inputs = local_project_effect_sources(
-      prepared,
-      self.original.project.bind(project => project.mock_declarations),
-      registered_source_available=registered_effect is Some(_) &&
-        (
-          self.site is Some(_) ||
-          self.configuration.sources.resident() is Some(_)
-        ),
-    )
-    if http is Some((occurrence, _, _)) &&
-      @run_host.client_infer_occurrence_has_captured_sources(occurrence) &&
-      source_inputs.is_empty() &&
-      !(registered_effect is Some(_) &&
-      self.configuration.sources.resident() is Some(_)) {
-      stop("LocalOriginalModelHttpEffectUnavailable")
     }
     let first = local_effect_first_compilation(
       self.preparation,
@@ -542,41 +536,16 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
       registered_mapping=registered_effect is Some(_),
       values~,
     )
-    if !models.is_empty() {
-      guard business.model_work.is_empty() else {
-        stop("LocalOriginalModelWorkUnavailable")
-      }
-      let compiled = first.model_compiled.unwrap_or_else(() => {
-        stop("LocalOriginalModelWorkUnavailable")
-      })
-      for selected in models {
-        guard selected.provider is MockModel(profile, provider) else {
-          continue
-        }
-        let work = match
-          @local_host.prepare_native_client_mock_model_work(
-            self.capture,
-            first.request,
-            compiled,
-            first.definition,
-            selected.graph,
-            profile,
-            provider,
-            selected._retained_limits,
-            self.principal,
-            namespace_id,
-            current_time,
-          ) {
-          Ok(value) => value
-          Err(issue) => {
-            self.original.retain_primary(CommandBusinessModel(issue))
-            stop("LocalOriginalModelWorkUnavailable")
-          }
-        }
-        // Retain each actual original before the next constructor or the
-        // existing execution/Read return can fail. No Model open or I/O yet.
-        business.model_work.push(work)
-      }
+    if first.prepare_mock_effect_model_works(
+        self.capture,
+        business.model_work,
+        self.principal,
+        namespace_id,
+        current_time,
+      )
+      is Err(issue) {
+      self.original.retain_primary(CommandBusinessModel(issue))
+      stop("LocalOriginalModelWorkUnavailable")
     }
     first
   })

@@ -170,37 +170,15 @@ fn NativeLocalFileEffectWork::prepare_model_effect_source_imports(
           })
         }
         source.exported = Some(exported)
-        let preparation = @strategy.captured_effect_local_result_export_preparation(
+        let (stream, receipt) = finish_original_effect_source_result_export(
           exported,
+          31,
+          wire,
+          limits.output_work,
+          stream => source.stream = Some(stream),
+          receipt => source.receipt = Some(receipt),
+          report,
         )
-        while !@execution.advance_completed_result_relation_export(
-                preparation, 31,
-              )
-              .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-              .require_native_local_effect_proposal(report).0 {
-          continue
-        }
-        let stream = @execution.finish_completed_result_relation_export_preparation(
-            preparation,
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-          .require_native_local_effect_proposal(report)
-        source.stream = Some(stream)
-        while @execution.next_completed_output_export_canonical_row(
-                stream,
-                wire.max_nodes,
-                wire.max_depth,
-                limits.output_work,
-              )
-              .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-              .require_native_local_effect_proposal(report)
-              is Some(_) {
-          continue
-        }
-        let (receipt, _) = @execution.finish_completed_relation_export(stream)
-          .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-          .require_native_local_effect_proposal(report)
-        source.receipt = Some(receipt)
         let name = @execution.managed_result_occurrence_name(
           @strategy.captured_any_result_borrow_occurrence(
             @strategy.captured_effect_local_result_borrow(result),

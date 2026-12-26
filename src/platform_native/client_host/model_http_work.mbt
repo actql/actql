@@ -158,9 +158,12 @@ pub fn NativeLocalModelReadOwnership::prepare_model_works(
 /// Release the actual Model children before dropping the owned slots.
 pub fn close_original_model_works(
   works : Array[NativeClientMockModelWork],
+  dependents_first~ : Bool = false,
 ) -> Result[Bool, NativeClientMockModelIssue] {
-  for work in works {
-    match work.close() {
+  let count = works.length()
+  for offset in 0..<count {
+    let index = if dependents_first { count - offset - 1 } else { offset }
+    match works[index].close() {
       Err(issue) => return Err(issue)
       Ok(false) => return Ok(false)
       Ok(true) => ()

@@ -13,6 +13,7 @@ fn[T] Result::require_model_effect_source_identity(
 // SAME installed Plan (one additional reference). Eight arrays for retained evidence, capture/original
 // projections, root inventory and a quote-input/receiver-read vector reused
 // across nonoverlapping phases; optional consumer/scan/result frames.
+// The source Unit inventory adds one Array and one reference in this holder.
 // Root/provider/port controls use the existing composed-root quote before
 // their constructors. Per producer metadata: restricted read H1/R4/W1, narrowing closure H1/R2/W1,
 // and the supplied-input enum H1/R1. The remaining-work input-limits copy
@@ -26,9 +27,9 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
     return None
   }
   @execution.preparation_representation_cost({
-    record_headers: 14L + 3L * count.to_int64() + 8L * array.record_headers,
-    reference_slots: 53L + 7L * count.to_int64() + 8L * array.reference_slots,
-    scalar_words: 11L + 2L * count.to_int64() + 8L * array.scalar_words,
+    record_headers: 14L + 3L * count.to_int64() + 9L * array.record_headers,
+    reference_slots: 53L + 7L * count.to_int64() + 9L * array.reference_slots,
+    scalar_words: 11L + 2L * count.to_int64() + 9L * array.scalar_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })
@@ -93,6 +94,29 @@ fn NativeLocalFileEffectWork::prepare_model_effect_catalog_sources(
     requirements.push(requirement)
   }
   requirements
+}
+
+///|
+fn model_effect_initial_read_extent(
+  limits : @infer.Limits,
+  source_count : Int32,
+) -> (Int64, Int64)? {
+  guard model_effect_read_controls(source_count) is Some(controls) &&
+    @execution.checked_preparation_add_product(
+      limits.mapping.logical.max_live_value_bytes,
+      controls,
+      1L,
+    )
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(
+      limits.identity.wire.max_bytes.to_int64(),
+      controls,
+      1L,
+    )
+    is Some(execution) else {
+    return None
+  }
+  Some((retained, execution))
 }
 
 ///|

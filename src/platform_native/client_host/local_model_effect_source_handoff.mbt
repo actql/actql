@@ -1,0 +1,339 @@
+///|
+fn[T] Option::require_original_effect_model_source_input(
+  self : Self[T],
+) -> T raise NativeLocalFileEffectModelIssue {
+  self.unwrap_or_else(() => {
+    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  })
+}
+
+///|
+// Bind the checked upstream Result, exported from the same acquired Source
+// task, before the Model derives its CallScope from the completed input.
+fn NativeLocalFileEffectWork::bind_original_effect_model_source_units(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  held : NativeLocalEffectModelRead,
+  work : NativeClientMockModelWork,
+  retention : @publication.PublicationContract,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> Unit raise Error {
+  let occurrence = work.graph.occurrence
+  let imports = @host.client_infer_occurrence_result_import_count(occurrence)
+  if imports == 0 {
+    return
+  }
+  guard self.effect_capture is Some(captured) else {
+    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  }
+  let active = require_model_effect_step(work.borrow_opened_original_model())
+  for index in 0..<imports {
+    let (unit, name) = @host.client_infer_occurrence_result_import_at(
+      occurrence, index,
+    ).require_original_effect_model_source_input()
+    let selected = match
+      self.model_source_units.iter().find_first(value => value.unit == unit) {
+      Some(value) if value.manifest is Some(_) => value
+      _ => {
+        let originals = self.original_effect_model_source_unit_inputs(held)
+        self.prepare_effect_model_source_unit(
+          run, captured, originals, unit, retention, report,
+        )
+      }
+    }
+    let result = retained_effect_model_unit_result(captured, selected, name).require_original_effect_model_source_input()
+    require_model_effect_step(
+      @infer.bind_result_artifact_input(
+        active,
+        index,
+        result.artifact.require_original_effect_model_source_input(),
+        selected.manifest.require_original_effect_model_source_input(),
+      ).map_err(issue => NativeClientMockModelIssue::Model(issue)),
+    )
+  }
+}
+
+///|
+fn retained_effect_model_unit_result(
+  captured : @strategy.CapturedEffectRunDAG,
+  selected : NativeLocalEffectModelSourceUnit,
+  name : String,
+) -> NativeLocalEffectUnitResult? {
+  guard @strategy.captured_effect_local_unit_inputs_match_run(
+    selected.inputs,
+    captured,
+  ) else {
+    return None
+  }
+  selected.results
+  .iter()
+  .find_first(result => {
+    @strategy.captured_effect_local_unit_result_at(
+      selected.inputs,
+      result.index,
+    )
+    .map(value => {
+      @execution.managed_result_occurrence_name(
+        @strategy.captured_any_result_borrow_occurrence(
+          @strategy.captured_effect_local_result_borrow(value),
+        ),
+      ) ==
+      name
+    })
+    .unwrap_or(false)
+  })
+}
+
+///|
+fn NativeLocalFileEffectWork::open_effect_model_source_unit_host(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  deferred_keyed~ : Bool = false,
+) -> @strategy.CapturedEffectRunDAG raise Error {
+  let sources = self.first
+    .borrow_file_effect_captured_inputs(
+      run,
+      self.acquisition.captured_inputs,
+      self.acquisition.catalog_captures,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
+  let opened = if deferred_keyed {
+    @local.open_installed_effect_managed_deferred_keyed_host(
+      run,
+      self.first.bound,
+      sources,
+    )
+  } else {
+    @local.open_installed_effect_managed_host(run, self.first.bound, sources)
+  }
+  let (host, captured, _) = opened
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
+    .require_original_effect_model_source_input()
+  self.effect_host = Some(host)
+  self.effect_capture = Some(captured)
+  captured
+}
+
+///|
+fn NativeLocalFileEffectWork::original_effect_model_source_unit_inputs(
+  self : Self,
+  held : NativeLocalEffectModelRead,
+) -> @host.ClientEffectSourceUnitInputs raise NativeLocalFileEffectModelIssue {
+  let prepared = self._retained_prepared
+  let plan = self._retained_plan
+  let request = self.first.request
+  let definition = self.first.definition
+  let admission = @host.client_effect_allowed_run_admission(self.first.allowed)
+  let limits = self.first._retained_models[0]._retained_limits.identity.wire
+  let sources = held.captures
+  let policy = @host.prepared_client_effect_publication_data_policy_cid(
+    prepared,
+  ).require_original_effect_model_source_input()
+  let originals = @local.prepare_installed_effect_source_unit_inputs(
+    plan,
+    prepared,
+    request,
+    self.first.allowed.compilation,
+    admission,
+    definition,
+    sources,
+    held.identities,
+    held.observations,
+    held.logicals,
+    @host.client_request_authority_scope_cid(request),
+    policy,
+    limits.max_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+  match originals {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalFileEffectModelIssue::SourceUnit(issue)
+  }
+}
+
+///|
+fn NativeLocalFileEffectWork::prepare_effect_model_source_unit(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  originals : @host.ClientEffectSourceUnitInputs,
+  unit : Int32,
+  retention : @publication.PublicationContract,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> NativeLocalEffectModelSourceUnit raise Error {
+  let plan = self._retained_plan
+  let request = self.first.request
+  let wire = self.first._retained_models[0]._retained_limits.identity.wire
+  let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
+  let combined = @local.prepare_installed_effect_model_source_unit(
+      run, plan, request, originals, unit, retention, bytes, nodes, depth,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+    .require_native_local_effect_proposal(report)
+  self.prepare_effect_model_unit_results(
+    run,
+    captured,
+    unit,
+    AcquiredSource(combined),
+    report,
+  )
+}
+
+///|
+pub enum NativeEffectModelUnitOriginal {
+  AcquiredSource(@host.ClientEffectCombinedSourceUnit)
+  CompletedModel(
+    @infer.PreconsumerModelUnitEvidence,
+    @host.ClientEffectModelAcquiredEvidence,
+    @execution.CompletedRelationIdentityScan,
+  )
+}
+
+///|
+// Pin the actual completed Task before its next checked consumer starts.
+// The existing Effect owner retains each export before any later callback.
+fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  unit : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  managed_tasks~ : @local.LocalValuesTaskExecutionScope[
+    @local.LocalValuesExecution,
+  ]? = None,
+) -> NativeLocalEffectModelSourceUnit raise Error {
+  if self.model_source_units.iter().find_first(value => value.unit == unit)
+    is Some(original) {
+    return original
+  }
+  let plan = self._retained_plan
+  let request = self.first.request
+  let inputs = @local.pin_installed_effect_model_unit_results(
+      run, plan, request, captured, unit,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+    .require_native_local_effect_proposal(report)
+  let selected : NativeLocalEffectModelSourceUnit = {
+    unit,
+    inputs,
+    results: [],
+    manifest: None,
+    original: None,
+  }
+  self.model_source_units.push(selected)
+  for index in 0..<@strategy.captured_effect_local_unit_result_count(inputs) {
+    let entry = native_local_effect_unit_result(index)
+    selected.results.push(entry)
+    let exported = if managed_tasks is Some(tasks) &&
+      @strategy.captured_effect_local_unit_result_at(inputs, index)
+      is Some(result) &&
+      @strategy.captured_any_result_borrow_requires_managed_export(
+        @strategy.captured_effect_local_result_borrow(result),
+      ) {
+      let managed = tasks
+        .prepare_effect_model_result_export(
+          run, plan, request, captured, inputs, index,
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::ManagedExport(issue))
+        .require_native_local_effect_proposal(report)
+      entry.managed_export = Some(managed)
+      managed.captured_export().require_original_effect_model_source_input()
+    } else {
+      @local.prepare_installed_effect_model_unit_result_export(
+        run, plan, request, captured, inputs, index,
+      )
+      .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+      .require_native_local_effect_proposal(report)
+    }
+    entry.exported = Some(exported)
+  }
+  selected
+}
+
+///|
+// Both issuers use the same checked Task pin, Result receipt and Unit manifest.
+fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  unit : Int32,
+  original : NativeEffectModelUnitOriginal,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  managed_tasks~ : @local.LocalValuesTaskExecutionScope[
+    @local.LocalValuesExecution,
+  ]? = None,
+) -> NativeLocalEffectModelSourceUnit raise Error {
+  let plan = self._retained_plan
+  let request = self.first.request
+  let definition = self.first.definition
+  let admission = @host.client_effect_allowed_run_admission(self.first.allowed)
+  let wire = self.first._retained_models[0]._retained_limits.identity.wire
+  let (bytes, nodes, depth) = (wire.max_bytes, wire.max_nodes, wire.max_depth)
+  let selected = self.retain_effect_model_unit_exports(
+    run,
+    captured,
+    unit,
+    report,
+    managed_tasks~,
+  )
+  let inputs = selected.inputs
+  let artifacts = []
+  for entry in selected.results {
+    let exported = entry.exported.require_original_effect_model_source_input()
+    let (_, receipt) = finish_original_effect_source_result_export(
+      exported,
+      256,
+      wire,
+      self.first._retained_models[0]._retained_limits.output_work,
+      stream => entry.stream = Some(stream),
+      receipt => entry.receipt = Some(receipt),
+      report,
+    )
+    let issued = match original {
+      AcquiredSource(combined) =>
+        @local.prepare_installed_effect_model_source_unit_artifact(
+          run, plan, request, inputs, exported, combined, receipt, admission, definition,
+          bytes, nodes, depth,
+        )
+      CompletedModel(evidence, _, _) =>
+        @infer.prepare_installed_effect_model_unit_artifact(
+          run,
+          plan,
+          request,
+          self._retained_prepared,
+          evidence,
+          inputs,
+          exported,
+          receipt,
+          admission,
+          bytes,
+          nodes,
+          depth,
+        )
+    }
+    let artifact = issued
+      .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+      .require_native_local_effect_proposal(report)
+    entry.artifact = Some(artifact)
+    artifacts.push(artifact)
+  }
+  let invocation = match original {
+    AcquiredSource(combined) =>
+      @host.client_effect_combined_source_unit_invocation(combined)
+    CompletedModel(_, acquired, _) =>
+      @host.client_effect_model_acquired_invocation(acquired)
+  }
+  selected.manifest = Some(
+    @local.prepare_installed_effect_model_unit_manifest(
+      run, plan, request, invocation, artifacts, bytes, nodes, depth,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+    .require_native_local_effect_proposal(report),
+  )
+  selected.original = Some(original)
+  selected
+}

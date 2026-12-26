@@ -22,7 +22,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
     business.effect_model is None &&
     first.matches_model_work_before_store(business.model_work) &&
     (
-      first._retained_models.length() == 1 ||
+      !first._retained_models.is_empty() ||
       (
         first._retained_models.is_empty() &&
         first.model_compiled is None &&
@@ -66,14 +66,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
       state => business.effect_model = Some(state),
       () => business.request_body = None,
       query_contracts~,
-      model_work=Some(() => {
-        // The command slot owns the opened component through its cleanup ACK.
-        if business.model_work is [work] {
-          Some(work)
-        } else {
-          None
-        }
-      }),
+      model_work=business.model_work,
     ) catch {
       TargetUnavailable => stop("LocalOriginalEffectImplementationUnavailable")
       CapacityUnavailable | ModelDemand(ExecutionCapacity) =>
@@ -163,7 +156,7 @@ fn LocalCommandBusinessPreparation::prepare_registered_effect_plan(
         assets,
         work => business.effect_model = Some(work),
         () => business.request_body = None,
-        model_work=Some(() => business.model_work.get(0)),
+        model_work=business.model_work,
         catalog_readers~,
         site~,
       ) {

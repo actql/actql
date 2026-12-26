@@ -370,6 +370,10 @@ pub fn prepare_installed_effect_model_source_unit(
     Err(issue) => return Err(Run(issue))
   }
   guard plan.model is Some(model) &&
+    @publication_host.prepared_client_effect_publication_data_policy_cid(
+      plan.prepared,
+    )
+    is Some(policy) &&
     @publication_host.client_effect_source_unit_inputs_match(
       sources,
       plan.prepared,
@@ -388,6 +392,14 @@ pub fn prepare_installed_effect_model_source_unit(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
+  }
+  match
+    @publication.result_retention_policy_construction_geometry(
+      retention, policy, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(Some(geometry)) => bodies.push(("result_retention_policy", geometry))
+    Ok(None) => ()
+    Err(issue) => return Err(Retention(issue))
   }
   guard effect_unit_publication_capacity(
       bodies,
@@ -421,6 +433,15 @@ pub fn prepare_installed_effect_model_source_unit(
   guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&
     physical_equal(actual, holder) else {
     return Err(Run(Retired))
+  }
+  // The Unit's aggregate retention uses the prepared Run policy. Individual
+  // Sources still bind their own policies using the same custody/timestamps.
+  let retention = match
+    @publication.issue_result_retention_for_data_policy(
+      retention, policy, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Retention(issue))
   }
   let prepared = @publication_host.prepare_client_effect_source_unit(
     sources, unit, retention, max_bytes, max_nodes, max_depth,
@@ -1030,7 +1051,7 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
 }
 
 ///|
-fn reserve_effect_unit_publication_capacity(
+pub fn reserve_effect_unit_publication_capacity(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
@@ -1232,23 +1253,22 @@ fn reserve_installed_effect_result_view(
   let port = @execution.managed_result_occurrence_port(
     @strategy.captured_any_result_borrow_occurrence(borrow),
   )
-  let width = @schema.field_count(@results.port_schema(port))
-  let order_terms = @results.port_order_term_count(port)
   let input = @results.port_input(port)
-  // A captured Unit Result can have a broader upstream relation than the
-  // public graph Result. Apply the same mapping law to the actual local port.
+  // The intermediate Unit uses the same checked Result view sizing as a
+  // Whole Model producer. The final named Result can have a narrower port.
   guard @pipeline.schema_at(
       @pipeline.producer_pipeline(input),
       @pipeline.producer_target(input),
     )
     is Some(source_schema) &&
-    client_local_result_port_mapping_work(
-      width,
+    local_whole_producer_result_limits(
+      plan.capacity_plan,
+      limits,
+      port,
       @schema.field_count(source_schema),
-      @results.port_projection_count(port),
-      order_terms,
+      rows,
     )
-    is Some(mapping) else {
+    is Some(limits) else {
     return Err(Run(InsufficientCapacity))
   }
   guard completed_unit_result_export_capacity(
@@ -1262,10 +1282,7 @@ fn reserve_installed_effect_result_view(
     Ok(_) => ()
     Err(issue) => return Err(Run(issue))
   }
-  Ok({
-    ..limits,
-    max_result_mapping_work: Int32::max(limits.max_result_mapping_work, mapping),
-  })
+  Ok(limits)
 }
 
 ///|
@@ -1374,6 +1391,28 @@ pub fn[T] installed_effect_model_unit_managed_export_limits(
   @publication_host.PublicationOutputExportLimits,
   ClientEffectUnitPreparationIssue,
 ] {
+  installed_effect_model_unit_managed_export(
+    value, plan, request, run, inputs, index, output, material,
+  ).map(original => original.1)
+}
+
+///|
+fn[T] installed_effect_model_unit_managed_export(
+  value : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+  run : @strategy.CapturedEffectRunDAG,
+  inputs : @strategy.CapturedEffectLocalUnitInputs,
+  index : Int32,
+  output : @execution.ManagedCompletedOutput[T],
+  material : @execution.ManagedRetainedOutput[T],
+) -> Result[
+  (
+    @execution.ManagedPublicationBridgeLimits,
+    @publication_host.PublicationOutputExportLimits,
+  ),
+  ClientEffectUnitPreparationIssue,
+] {
   guard @strategy.captured_effect_local_unit_result_at(inputs, index)
     is Some(result) &&
     @strategy.captured_any_result_borrow_matches_managed(
@@ -1397,7 +1436,7 @@ pub fn[T] installed_effect_model_unit_managed_export_limits(
     inputs,
     index,
     managed=Some(geometry),
-  )
+  ).map(limits => (geometry, limits))
 }
 
 ///|

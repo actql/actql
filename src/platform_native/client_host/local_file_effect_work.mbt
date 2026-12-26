@@ -6,10 +6,12 @@ pub(all) struct NativeLocalFileEffectWork {
   _retained_plan : @local.ClientInstalledEffectManagedPlan
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
   mut source_start : NativeClientWorkFirstStart?
-  mut scope : @host.ClientModelReadScope?
+  mut scopes : Array[@host.ClientModelReadScope]?
   mut prefix : @local.ClientOriginalComposedKeyedPrefix?
   mut lookup : @host.ClientKeyedLookupInput?
   mut model_read : NativeLocalEffectModelRead?
+  model_source_units : Array[NativeLocalEffectModelSourceUnit]
+  following_model_reads : Array[(Int32, @host.ClientModelReadPreparation)]
   mut direct_sources : NativeLocalFileEffectEvidence?
   mut _retained_local_model_observation : @publication.CapturedEffectDependencyBody?
   mut _retained_local_model_dependencies : Array[(String, String, String)]?
@@ -57,10 +59,12 @@ pub fn NativeLocalFileEffectWork::new(
     _retained_plan: plan,
     _retained_import_recipes: capture_recipes,
     source_start: None,
-    scope: None,
+    scopes: None,
     prefix: None,
     lookup: None,
     model_read: None,
+    model_source_units: [],
+    following_model_reads: [],
     direct_sources: None,
     _retained_local_model_observation: None,
     _retained_local_model_dependencies: None,
@@ -96,23 +100,19 @@ pub(all) struct NativeLocalEffectModelRead {
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
   logicals : Array[@publication.RunEvidenceValue]
   observations : Array[@publication.RunEvidenceValue]
-  roots : Array[NativeLocalEffectModelRoot]
-  mut root_work : Int64
   mut retained : Int64
   mut execution : Int64
 }
 
 ///|
-// A borrowed provider child on the SAME Model Read, never another resource
-// owner or Run. Its real cleanup must precede Source/Read retirement.
-pub(all) struct NativeLocalEffectModelRoot {
-  task : Int32
-  sequence : @execution.GeneratedSequence
-  inputs : Array[@compute_local.ManagedProviderInput]
-  bindings : Array[(Int32, Int32, @execution.ProducerRead)]
-  mut child : @compute_local.ManagedProviderExecution?
-  mut output : @execution.CompletedOutput?
-  mut completed : @execution.CompletedSegmentInputs?
+/// Keep the producer's original Result, export and Manifest together while a
+/// Model uses their import. All children return before its Source root closes.
+pub(all) struct NativeLocalEffectModelSourceUnit {
+  unit : Int32
+  inputs : @strategy.CapturedEffectLocalUnitInputs
+  results : Array[NativeLocalEffectUnitResult]
+  mut manifest : @host.ClientEffectLocalManifest?
+  mut original : NativeEffectModelUnitOriginal?
 }
 
 ///|
@@ -435,18 +435,39 @@ fn NativeLocalFileEffectWork::close_publication_children(
     }
     self.proposals = None
   }
+  if !self.first._retained_models.is_empty() {
+    // The managed Model can still hold its task output and input Results.
+    // Its Work and Unit pins must return before we reclaim the captured DAG.
+    return Ok(true)
+  }
+  if !self.close_effect_task_suffix() {
+    return Ok(false)
+  }
+  self.close_effect_captured_consumers(run)
+}
+
+///|
+fn NativeLocalFileEffectWork::close_effect_task_suffix(self : Self) -> Bool {
   if self.suffix_failure is Some(failure) {
     if !@local.retry_local_values_execution_failure_cleanup(failure) {
-      return Ok(false)
+      return false
     }
     self.suffix_failure = None
   }
   if self.suffix is Some(suffix) {
     if !suffix.close() {
-      return Ok(false)
+      return false
     }
     self.suffix = None
   }
+  true
+}
+
+///|
+fn NativeLocalFileEffectWork::close_effect_captured_consumers(
+  self : Self,
+  run : @local.ClientInstalledManagedRun?,
+) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
   if run is Some(run) {
     match @local.retire_installed_effect_captured_consumers(run) {
       Err(_) => return Ok(false)
@@ -513,8 +534,41 @@ pub fn NativeLocalFileEffectWork::close_request(
     @infer.release_output(held) |> ignore
     self.model_use = None
   }
-  match close_original_model_works(models) {
+  for model in models {
+    if model.effect_model_output is Some(held) {
+      @infer.release_output(held) |> ignore
+      model.effect_model_output = None
+    }
+  }
+  // The final issuer still holds the preceding Models' OutputUses.
+  // Return the dependent Work before its producers or their captured pins.
+  match close_original_model_works(models, dependents_first=true) {
     Err(issue) => return Err(Model(issue))
+    Ok(false) => return Ok(false)
+    Ok(true) => ()
+  }
+  if !self.model_source_units.is_empty() {
+    // Model cleanup returns the consumers of these original Result pins.
+    // Preserve each earlier producer until the later borrower has returned.
+    for index = self.model_source_units.length() - 1
+        index >= 0
+        index = index - 1 {
+      let unit = self.model_source_units[index]
+      unit.manifest = None
+      for result in unit.results {
+        result.close()
+      }
+      if !@strategy.release_captured_effect_local_unit_inputs(unit.inputs) {
+        return Ok(false)
+      }
+      self.model_source_units.truncate(index)
+    }
+  }
+  if !self.close_effect_task_suffix() {
+    return Ok(false)
+  }
+  match self.close_effect_captured_consumers(run) {
+    Err(issue) => return Err(issue)
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
@@ -528,27 +582,6 @@ pub fn NativeLocalFileEffectWork::close_request(
       return Ok(false)
     }
     held.scan = None
-  }
-  if self.model_read is Some(held) {
-    for index = held.roots.length() - 1; index >= 0; index = index - 1 {
-      let root = held.roots[index]
-      if root.child is Some(child) {
-        @compute_local.cancel_managed_provider(child) |> ignore
-        match @compute_local.cleanup_managed_provider(child) {
-          Ok(true) => ()
-          _ => return Ok(false)
-        }
-      }
-      root.output = None
-      root.completed = None
-      root.child = None
-      root.inputs.clear()
-      root.inputs.shrink_to_fit()
-      root.bindings.clear()
-      root.bindings.shrink_to_fit()
-    }
-    held.roots.clear()
-    held.roots.shrink_to_fit()
   }
   // Stop new assembly work without returning its backing. Raw envelopes
   // borrowed by Source/Store children remain funded by this SAME lookup
@@ -593,6 +626,32 @@ pub fn NativeLocalFileEffectWork::close_request(
   }
   self.keyed_reads.clear()
   self.keyed_reads.shrink_to_fit()
+  if !self.following_model_reads.is_empty() {
+    let compiled = self.first.model_compiled.unwrap()
+    let definition = self.first.definition
+    let scopes = self.scopes.unwrap()
+    for index = self.following_model_reads.length() - 1
+        index >= 0
+        index = index - 1 {
+      let (selected, read) = self.following_model_reads[index]
+      let graph = self.first._retained_models[selected].graph
+      if @host.stop_client_model_read_checked(
+          scopes[selected],
+          read,
+          compiled,
+          definition,
+          graph,
+        )
+        is Err(_) ||
+        @host.settle_client_model_read_checked(
+          read, compiled, definition, graph, true,
+        )
+        is Err(_) {
+        return Ok(false)
+      }
+      self.following_model_reads.truncate(index)
+    }
+  }
   if self.model_read is Some(held) {
     held.captures.clear()
     held.captures.shrink_to_fit()
@@ -605,7 +664,7 @@ pub fn NativeLocalFileEffectWork::close_request(
     let read = held.read
     match
       @host.stop_client_model_read_checked(
-        self.scope.unwrap(),
+        self.scopes.unwrap()[0],
         read,
         self.first.model_compiled.unwrap(),
         self.first.definition,
@@ -635,19 +694,28 @@ pub fn NativeLocalFileEffectWork::close_request(
     }
   }
   self.acquisition.release_capture_aliases()
-  if self.scope is Some(scope) {
-    match
-      @host.finish_client_model_read_scope(
-        scope,
-        self.first.model_compiled.unwrap(),
-        self.first.definition,
-        self.model_graph(),
-        true,
-      ) {
-      Err(_) => return Ok(false)
-      Ok(false) => return Ok(false)
-      Ok(true) => self.scope = None
+  if self.scopes is Some(scopes) {
+    let compiled = self.first.model_compiled.unwrap()
+    // The group returns false until each original component has acknowledged
+    // cleanup. Visit the whole inventory before deciding whether it can retire.
+    let mut returned = false
+    for index, scope in scopes {
+      match
+        @host.finish_client_model_read_scope(
+          scope,
+          compiled,
+          self.first.definition,
+          self.first._retained_models[index].graph,
+          true,
+        ) {
+        Err(_) => return Ok(false)
+        Ok(acknowledged) => returned = acknowledged
+      }
     }
+    if !returned {
+      return Ok(false)
+    }
+    self.scopes = None
   }
   Ok(true)
 }

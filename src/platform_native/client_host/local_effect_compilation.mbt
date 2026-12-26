@@ -44,22 +44,74 @@ pub fn NativeLocalEffectCompilation::matches_model_work_before_store(
   self : Self,
   works : Array[NativeClientMockModelWork],
 ) -> Bool {
-  match self._retained_models {
-    [] => works.is_empty()
-    [{ provider: HttpModel(_), .. }] =>
-      works.is_empty() && self.model_compiled is Some(_)
-    [selected] =>
-      self.model_compiled is Some(compiled) &&
-      works is [work] &&
-      work.matches_unopened_plan(
+  if self._retained_models.is_empty() {
+    return works.is_empty()
+  }
+  guard self.model_compiled is Some(compiled) else { return false }
+  if self._retained_models.all(selected => selected.provider is HttpModel(_)) {
+    return works.is_empty()
+  }
+  works.length() == self._retained_models.length() &&
+  (for index, selected in self._retained_models {
+    if !(selected.provider is MockModel(_, _) &&
+      works[index].matches_unopened_plan(
         self.request,
         compiled,
         self.definition,
         selected.graph,
         selected._retained_limits,
-      )
-    _ => false
+      )) {
+      break false
+    }
+  } nobreak {
+    true
+  })
+}
+
+///|
+/// Keep each checked Model Work with the original caller before preparing
+/// its next sibling. The installed HTTP arm opens only after Store acceptance.
+pub fn NativeLocalEffectCompilation::prepare_mock_effect_model_works(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  works : Array[NativeClientMockModelWork],
+  principal : String,
+  namespace_id : String,
+  clock : () -> String,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard works.is_empty() else { return Err(ForeignOriginal) }
+  if self._retained_models.is_empty() {
+    return Ok(())
   }
+  guard self.model_compiled is Some(compiled) else {
+    return Err(ForeignOriginal)
+  }
+  if self._retained_models.all(selected => selected.provider is HttpModel(_)) {
+    return Ok(())
+  }
+  for selected in self._retained_models {
+    guard selected.provider is MockModel(profile, provider) else {
+      return Err(ForeignOriginal)
+    }
+    match
+      prepare_native_client_mock_model_work(
+        capture,
+        self.request,
+        compiled,
+        self.definition,
+        selected.graph,
+        profile,
+        provider,
+        selected._retained_limits,
+        principal,
+        namespace_id,
+        clock,
+      ) {
+      Ok(work) => works.push(work)
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(())
 }
 
 ///|
@@ -147,15 +199,23 @@ pub fn compile_native_local_effect(
   }
   // Registered row Effects use the same checked mutation inventory as File
   // Effects. Their installed Mapping is verified when the managed plan is lent.
-  let allow_file_mutation = match (models, infers) {
-    ([], []) => registered_mapping || !source_inputs.is_empty()
-    ([selected], [graph]) =>
-      (registered_mapping || !source_inputs.is_empty()) &&
-      physical_equal(selected.graph, graph) &&
-      @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
-      @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)
-    _ => false
-  }
+  let matching_models = models.length() == infers.length() &&
+    (
+      models.all(model => model.provider is MockModel(_, _)) ||
+      models.all(model => model.provider is HttpModel(_))
+    ) &&
+    (for index, model in models {
+      let graph = infers[index]
+      if !(physical_equal(model.graph, graph) &&
+        @host.client_infer_occurrence_matches_effect(graph.occurrence, prepared) &&
+        @host.client_infer_occurrence_matches_plan(graph.occurrence, graph)) {
+        break false
+      }
+    } nobreak {
+      true
+    })
+  let allow_file_mutation = matching_models &&
+    (registered_mapping || !source_inputs.is_empty())
   let normalization = match
     @host.issue_prepared_client_effect_selected_normalization(
       prepared,
@@ -281,10 +341,46 @@ pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
   @local.ClientInstalledEffectModelDemand,
   NativeLocalEffectModelDemandIssue,
 ] {
-  guard self._retained_models is [selected] &&
-    self.model_compiled is Some(compiled) else {
+  guard self.model_compiled is Some(compiled) &&
+    self._retained_models is [first, ..] else {
     return Err(Managed)
   }
+  let demand = self.prepare_file_model_component(
+    compiled,
+    first,
+    include_suffix=true,
+  )
+  guard demand is Ok(component) else { return demand }
+  let components = [component]
+  for index in 1..<self._retained_models.length() {
+    match
+      self.prepare_file_model_component(
+        compiled,
+        self._retained_models[index],
+        include_suffix=false,
+      ) {
+      Ok(component) => components.push(component)
+      Err(issue) => return Err(issue)
+    }
+  }
+  @local.prepare_installed_effect_models_demand(components).map_err(issue => {
+    match issue {
+      InsufficientCapacity => ExecutionCapacity
+      _ => Managed
+    }
+  })
+}
+
+///|
+fn NativeLocalEffectCompilation::prepare_file_model_component(
+  self : Self,
+  compiled : @host.ClientCompiledRun,
+  selected : NativeLocalEffectModelInput,
+  include_suffix~ : Bool,
+) -> Result[
+  @local.ClientInstalledEffectModelDemand,
+  NativeLocalEffectModelDemandIssue,
+] {
   let prepared = self.materials.prepared
   let graph = selected.graph
   let limits = selected._retained_limits
@@ -294,14 +390,34 @@ pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
     is Some(publication) else {
     return Err(PublicationCapacity)
   }
-  guard @local.retained_effect_local_tasks_control_capacity(
-      @strategy.checked_effect_computation_graph(
-        @host.prepared_client_effect_computation_graph(prepared),
-      ),
-    )
-    is Some(suffix) &&
-    @execution.add_execution_capacity(publication, suffix) is Some(combined) else {
-    return Err(ExecutionCapacity)
+  let combined = if include_suffix {
+    guard @local.retained_effect_local_tasks_control_capacity(
+        @strategy.checked_effect_computation_graph(
+          @host.prepared_client_effect_computation_graph(prepared),
+        ),
+      )
+      is Some(suffix) &&
+      @execution.add_execution_capacity(publication, suffix) is Some(capacity) else {
+      return Err(ExecutionCapacity)
+    }
+    capacity
+  } else {
+    publication
+  }
+  // The first physical component owns the original File Source envelope.
+  // A grouped Read requires this exact partition before any child can open.
+  let (read_retained, read_execution) = if include_suffix {
+    guard @host.client_effect_direct_acquisition_count(
+        prepared,
+        @host.client_standard_effect_computation_limits().effects.max_work,
+      )
+      is Ok(source_count) &&
+      model_effect_initial_read_extent(limits, source_count) is Some(extent) else {
+      return Err(ExecutionCapacity)
+    }
+    extent
+  } else {
+    (retained, execution)
   }
   @local.prepare_installed_effect_model_demand(
     prepared,
@@ -311,8 +427,8 @@ pub fn NativeLocalEffectCompilation::prepare_file_model_demand(
     graph.occurrence,
     graph,
     limits.model.ledger,
-    retained,
-    execution,
+    read_retained,
+    read_execution,
     limits.input.rows.operation_entries,
     limits.input.rows.retained_entries,
     limits.input.rows.metadata_entries,
@@ -437,90 +553,183 @@ pub(all) enum NativeLocalFileEffectModelPlanIssue {
 }
 
 ///|
-pub fn native_local_file_effect_http_occurrence(
+fn native_effect_accepts_source_free_model(
   prepared : @host.PreparedClientEffectComputation,
-  registered~ : NativeRegisteredEffectPlan? = None,
-) -> Result[@host.ClientInferOccurrence, NativeLocalFileEffectModelPlanIssue] {
-  guard @host.prepared_client_effect_infer_occurrences(prepared)
-    is Some([occurrence]) &&
-    @host.client_infer_occurrence_keyed_source_identity(occurrence) is None else {
-    return Err(Unsupported)
-  }
-  if !@host.client_infer_occurrence_has_captured_sources(occurrence) &&
-    !(registered is Some(_) &&
-    @host.client_effect_direct_acquisition_count(
-      prepared,
-      @host.client_standard_effect_computation_limits().effects.max_work,
-    )
-    is Ok(0)) {
-    return Err(Unsupported)
-  }
-  Ok(occurrence)
+  registered : NativeRegisteredEffectPlan?,
+) -> Bool {
+  registered is Some(_) &&
+  @host.client_effect_direct_acquisition_count(
+    prepared,
+    @host.client_standard_effect_computation_limits().effects.max_work,
+  )
+  is Ok(0)
 }
 
 ///|
-/// Select the existing admitted HTTP provider on the original Read.
-pub fn NativeLocalJournalCapture::select_file_effect_http_model(
+pub fn native_local_file_effect_model_occurrences(
+  prepared : @host.PreparedClientEffectComputation,
+  registered : NativeRegisteredEffectPlan?,
+  has_sources : Bool,
+  file_keyed~ : Bool = false,
+) -> Result[
+  Array[@host.ClientInferOccurrence],
+  NativeLocalFileEffectModelPlanIssue,
+] {
+  guard @host.prepared_client_effect_infer_occurrences(prepared)
+    is Some([first, ..] as occurrences) &&
+    (
+      file_keyed ||
+      occurrences.all(occurrence => {
+        @host.client_infer_occurrence_keyed_source_identity(occurrence) is None
+      })
+    ) else {
+    return Err(Unsupported)
+  }
+  if @host.client_infer_occurrence_has_captured_sources(first) {
+    guard has_sources else { return Err(Unsupported) }
+  } else {
+    guard native_effect_accepts_source_free_model(prepared, registered) else {
+      return Err(Unsupported)
+    }
+  }
+  Ok(occurrences)
+}
+
+///|
+/// Borrow the exact adopted file read profile for a checked keyed component.
+/// An absent or ambiguous original cannot become an unkeyed Graph.
+pub fn native_local_effect_keyed_model_profile(
+  occurrence : @host.ClientInferOccurrence,
+  listings : Array[LocalProjectMockFileSource]?,
+) -> Result[
+  @publication.PublicationContract?,
+  NativeLocalFileEffectModelPlanIssue,
+] {
+  guard @host.client_infer_occurrence_keyed_source_identity(occurrence)
+    is Some((source_ref, view_cid)) else {
+    return Ok(None)
+  }
+  guard listings is Some(files) else { return Err(Unsupported) }
+  let mut selected = None
+  for file in files {
+    for pair in file._retained_listings {
+      let binding = pair.1
+      if binding.content.source_ref == source_ref &&
+        binding.content.view_cid == view_cid {
+        guard selected is None else { return Err(Unsupported) }
+        selected = Some(binding._retained_read_profile.contract())
+      }
+    }
+  }
+  guard selected is Some(profile) else { return Err(Unsupported) }
+  Ok(Some(profile))
+}
+
+///|
+/// The CLI and SDK lend the same checked Graphs and installed HTTP settings.
+/// Selection and policy validation use the current original Read. Only the
+/// bounded graph constructor borrows the Request preparation scope.
+pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_http_models(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   configured : ArrayView[LocalModelHttpInstallationSettings],
-  occurrence : @host.ClientInferOccurrence,
+  prepared : @host.PreparedClientEffectComputation,
+  parent : @local.ClientRequestPreparation[I],
+  input : I,
+  contracts : @local.ClientInstalledSequenceContracts,
+  has_sources : Bool,
+  in_preparation : (() -> Result[Unit, E]) -> Result[Unit, E],
+  refuse : (NativeLocalFileEffectModelPlanIssue) -> E,
+  registered~ : NativeRegisteredEffectPlan? = None,
   diagnostic_ceiling~ : Int32? = None,
-) -> Result[
-  (NativeModelHttpExecution, NativeModelHttpInstallation),
-  NativeLocalFileEffectModelPlanIssue,
-] {
+) -> Result[Array[NativeLocalEffectModelInput], E] {
+  let mut occurrences = []
+  match
+    in_preparation(() => {
+      native_local_file_effect_model_occurrences(
+        prepared, registered, has_sources,
+      )
+      .map_err(refuse)
+      .map(selected => occurrences = selected)
+    }) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
   let limits = @host.client_local_model_task_limits()
-  self
-  .read_original_model_http_configurations(configured, limits)
-  .map_err(issue => NativeLocalFileEffectModelPlanIssue::Configuration(issue))
-  .bind(configurations => {
-    let slots = configurations.length().to_int64()
-    guard @execution.preparation_representation_cost({
-        record_headers: 2L + slots,
-        reference_slots: 2L * slots + 2L,
-        scalar_words: 2L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      })
-      is Some(retained) else {
-      return Err(Bounds)
-    }
-    self
-    .fund_model_http_material_in_original_read(retained, retained)
-    .map_err(issue => NativeLocalFileEffectModelPlanIssue::Configuration(issue))
-    .bind(_ => {
-      self
-      .prepare_native_model_occurrence_in_original_read(
+  let configurations = match
+    self.read_original_model_http_configurations(configured, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(Configuration(issue)))
+  }
+  let slots = configurations.length().to_int64()
+  guard @execution.preparation_representation_cost({
+      record_headers: 2L + slots,
+      reference_slots: 2L * slots + 2L,
+      scalar_words: 2L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(retained) else {
+    return Err(refuse(Bounds))
+  }
+  match self.fund_model_http_material_in_original_read(retained, retained) {
+    Ok(_) => ()
+    Err(issue) => return Err(refuse(Configuration(issue)))
+  }
+  let originals : Array[NativeModelHttpExecution?] = Array::make(
+    configurations.length(),
+    None,
+  )
+  let mut models = None
+  for index, occurrence in occurrences {
+    let (execution, installation) = match
+      self.prepare_native_model_occurrence_in_original_read(
         runtime,
         configurations,
         occurrence,
         limits,
+        originals=Some(originals),
         diagnostic_ceiling~,
-      )
-      .map_err(issue => Selection(issue))
-    })
-  })
-}
-
-///|
-/// Compile the admitted occurrence within the existing Effect Request.
-pub fn[I] prepare_file_effect_http_model_graph(
-  parent : @local.ClientRequestPreparation[I],
-  input : I,
-  occurrence : @host.ClientInferOccurrence,
-  execution : NativeModelHttpExecution,
-  installation : NativeModelHttpInstallation,
-  contracts : @local.ClientInstalledSequenceContracts,
-) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue] {
-  prepare_file_effect_model_graph(
-    parent,
-    input,
-    occurrence,
-    execution.execution_contract(),
-    HttpModel(installation),
-    contracts,
-  )
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(refuse(Selection(issue)))
+    }
+    match
+      in_preparation(() => {
+        prepare_file_effect_model_graph(
+          parent,
+          input,
+          occurrence,
+          execution.execution_contract(),
+          HttpModel(installation),
+          contracts,
+          vector_count=if index == 0 { occurrences.length() } else { 0 },
+        )
+        .map_err(refuse)
+        .map(model => {
+          if models is None {
+            models = Some(Array(capacity=occurrences.length()))
+          }
+          models.unwrap().push(model)
+        })
+      }) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  guard models is Some(models) else { return Err(refuse(Unsupported)) }
+  let graphs = models.map(model => model.graph)
+  let installations = Array(capacity=models.length())
+  for model in models {
+    guard model.provider is HttpModel(installation) else {
+      return Err(refuse(Unsupported))
+    }
+    installations.push(installation)
+  }
+  if !native_model_http_output_policies_match(self, installations, graphs) {
+    return Err(refuse(Configuration(ForeignOriginal)))
+  }
+  Ok(models)
 }
 
 ///|
@@ -531,9 +740,11 @@ pub fn[I] prepare_file_effect_model_graph(
   execution : @environment.ModelExecutionContract,
   provider : NativeLocalEffectModelProvider,
   contracts : @local.ClientInstalledSequenceContracts,
+  vector_count~ : Int32 = 1,
+  keyed_native_profile~ : @publication.PublicationContract? = None,
 ) -> Result[NativeLocalEffectModelInput, NativeLocalFileEffectModelPlanIssue] {
   guard native_local_effect_model_selection_storage(
-      1,
+      vector_count,
       mock_work=provider is MockModel(_, _),
     )
     is Some(caller_material) else {
@@ -548,6 +759,7 @@ pub fn[I] prepare_file_effect_model_graph(
     manifests=native_local_request_compilation_manifests(),
     compilation_limits=@host.client_standard_pure_compilation_limits(),
     caller_material=Some(caller_material),
+    keyed_native_profile~,
   ) catch {
     issue => return Err(Graph(issue))
   }

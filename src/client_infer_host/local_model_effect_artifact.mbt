@@ -386,6 +386,7 @@ pub fn issue_preconsumer_original_model_unit_artifact(
 /// either. The outcome relation body is supplied by its caller's retained scan.
 pub fn preconsumer_model_unit_dependency_bodies(
   value : PreconsumerModelUnitEvidence,
+  outcome_scan~ : @relation.CompletedRelationIdentityScan? = None,
 ) -> Array[(String, String, String)]? {
   guard preconsumer_model_unit_acquired_evidence(value) is Some(_) &&
     original_model_input_bodies(value.held) is Some(inputs) &&
@@ -410,6 +411,31 @@ pub fn preconsumer_model_unit_dependency_bodies(
   for (kind, wire) in inputs {
     bodies.push(
       (kind, if kind == "relation_value" { logical } else { schema }, wire),
+    )
+  }
+  if outcome_scan is Some(scan) {
+    guard @relation.completed_relation_identity_scan_body(scan, value.receipt)
+      is Some(outcome) else {
+      return None
+    }
+    let schema = @relation.completed_relation_export_schema_identity(
+      value.receipt,
+    )
+    bodies.push(
+      (
+        "relation_value",
+        @relation.logical_relation_cid(
+          @relation.completed_relation_export_identity(value.receipt),
+        ),
+        outcome,
+      ),
+    )
+    bodies.push(
+      (
+        "relation_schema",
+        @relation.relation_schema_cid(schema),
+        @relation.relation_schema_wire(schema),
+      ),
     )
   }
   Some(bodies)

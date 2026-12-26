@@ -136,7 +136,8 @@ async fn execute_native_local_adoption(
     }
     if project.profile == Some("mock") &&
       matches.subcommand is Some(("check" | "run", _)) &&
-      !(settings.model_http_installations is Some([_])) {
+      !(settings.model_http_installations is Some(installed) &&
+      !installed.is_empty()) {
       stop("LocalOriginalModelHttpEffectUnavailable")
     }
   }

@@ -8,6 +8,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   retention : @publication.PublicationContract,
   max_capture_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  managed_group~ : Bool = false,
 ) -> Unit raise Error {
   guard self.effect_capture is Some(captured) &&
     self.effect_host is Some(host) &&
@@ -181,7 +182,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         .retain_wire(@publication.publication_contract_json(retention))
         .require_native_local_effect_proposal(report)
         held.materials = Some(self.first.materials)
-        self.prepare_model_effect_source_imports(held, report)
+        if !managed_group {
+          self.prepare_model_effect_source_imports(held, report)
+        }
         let construction = held.construction.unwrap()
         let measured = staged_rows is Some(_) &&
           (held.imports is Some(_) || registered)

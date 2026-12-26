@@ -170,6 +170,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
+  with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -181,6 +182,7 @@ pub async fn[Output, Cause] drive_scheduled_local_tasks(
     now,
     yield_turn,
     observe_task~,
+    with_task_turn~,
   )
 }
 
@@ -195,6 +197,7 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
   now : () -> Double,
   yield_turn : async () -> Bool noraise,
   observe_task~ : ((Int32, Double?) -> Unit)? = None,
+  with_task_turn~ : ((Int32, () -> Unit) -> Bool)? = None,
 ) -> Result[
   (Output, Array[(Int32, Double)]),
   (LocalValuesExecutionFailure, Cause?),
@@ -217,7 +220,25 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
     }
   }
   for step = NextTask {
-    match scope.drive_until_wait(slots, quantum, step, started, record) {
+    let task = match step {
+      NextTask => None
+      StartTask(plan) | StartAfterInputs(plan) => Some(plan.index)
+      ComputeTask(index, _) => Some(index)
+    }
+    let advance = () => {
+      scope.drive_until_wait(slots, quantum, step, started, record)
+    }
+    let progress = match (task, with_task_turn) {
+      (Some(index), Some(with_turn)) => {
+        let mut result = None
+        if !with_turn(index, () => result = Some(advance())) || result is None {
+          return Err(((scope.refuse_original)(Fenced), None))
+        }
+        result.unwrap()
+      }
+      _ => advance()
+    }
+    match progress {
       Ok(AwaitAuthorization(plan)) => {
         if authorize(plan.index) is Err(cause) {
           return Err(((scope.refuse_original)(Fenced), Some(cause)))
