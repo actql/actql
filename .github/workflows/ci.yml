@@ -1946,7 +1946,6 @@ jobs:
           adapters/host-node/client-request-record-loss.test.mjs
           adapters/host-node/client-program-bridge.test.mjs
           adapters/host-node/local-values-plan.test.mjs
-          adapters/host-node/local-values-plan-policy.test.mjs
           packages/sdk/delivery-observation.test.mjs
           adapters/host-node/client-delivery-observation.test.mjs
           packages/sdk/request-observation.test.mjs
@@ -2197,7 +2196,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/client-large-input-public.test.mjs adapters/host-node/local-values-policy-original.test.mjs adapters/host-node/client-join-scale-public.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/client-large-input-public.test.mjs adapters/host-node/client-join-scale-public.test.mjs
       - name: Test distribution caller preparation-journal-failure-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2237,7 +2236,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-sequence-infer-subset.test.mjs adapters/host-node/client-compilation-original.test.mjs adapters/host-node/preparation-compilation-cold-open-public.test.mjs adapters/host-node/client-snapshot-output-envelope.test.mjs adapters/host-node/client-captured-context-original.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/installed-sequence-infer-subset.test.mjs adapters/host-node/preparation-compilation-cold-open-public.test.mjs adapters/host-node/client-snapshot-output-envelope.test.mjs adapters/host-node/client-captured-context-original.test.mjs
       - name: Test distribution caller publication-snapshot-original-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

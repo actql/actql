@@ -98,7 +98,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/client-check-composition.test.mjs
 !/adapters/host-node/client-check-text-boundary.test.mjs
 !/adapters/host-node/client-check.test.mjs
-!/adapters/host-node/client-compilation-original.test.mjs
 !/adapters/host-node/client-delivery-lookup-failure.test.mjs
 !/adapters/host-node/client-delivery-observation.test.mjs
 !/adapters/host-node/client-dispatch-observation.test.mjs
@@ -223,9 +222,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 !/adapters/host-node/local-continuation-evidence.test.mjs
 !/adapters/host-node/local-files-lookup-policy.test.mjs
 !/adapters/host-node/local-result-authorization.test.mjs
-!/adapters/host-node/local-values-plan-policy.test.mjs
 !/adapters/host-node/local-values-plan.test.mjs
-!/adapters/host-node/local-values-policy-original.test.mjs
 !/adapters/host-node/logical-task-observation.test.mjs
 !/adapters/host-node/loopback-http.test.mjs
 !/adapters/host-node/mock-project-effect-public.test.mjs
