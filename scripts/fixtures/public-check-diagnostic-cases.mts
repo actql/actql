@@ -32,7 +32,7 @@ const cases: readonly Case[] = [
       location: pointer('parameters', '/n')}},
   {name: 'JSON Program id type', program: {...program, id: 12},
     diagnostic: {code: 'program_structure_invalid', facts: {issue: 'wrong_type'}, location: pointer('program', '/id')}},
-  {name: 'JSON Program version', program: {...program, version: 'actql/0.0'},
+  {name: 'JSON Program version', program: {...program, version: 'unsupported-version'},
     diagnostic: {code: 'program_structure_invalid', facts: {issue: 'invalid_structure'}, location: pointer('program', '/version')}},
   {name: 'JSON Program stages null', program: {...program, stages: null},
     diagnostic: {code: 'program_structure_invalid', facts: {issue: 'unexpected_null'}, location: pointer('program', '/stages')}},
