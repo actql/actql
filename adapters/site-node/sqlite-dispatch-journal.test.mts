@@ -4,13 +4,11 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 import {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
 
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
-const runtime = runtimeCore(moon);
+const runtime = remoteSiteFixtureControl;
 
 const request = (
   dispatchId: string,

@@ -3,14 +3,12 @@ import test from 'node:test';
 import * as moon from
   '../../_build/js/release/build/remote_coordinator_abi/remote_coordinator_abi.js';
 import {checked as checkedRuntimeResult} from './runtime-result.mjs';
-import * as bridge from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as coordinator from '../../packages/coordinator-core/index.mjs';
 import {acceptedSiteOutput, admitDurableJson, admitPollNotSeen,
   durableOutputPollJson, durableOutputRequestJson, issueOutputPlanPollJson,
   pollQueryJson, pollReleaseJson} from
   '../../packages/coordinator-core/index.mjs';
-import {runtimeCore} from './runtime-core.mjs';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import {durableOutputRecordFixture} from
   '../../scripts/fixtures/remote-output-record-fixture.mjs';
 
@@ -144,8 +142,8 @@ test('coordinator-core exposes the common release and not-seen owners unchanged'
         {code: 'CoordinatorOwnerRejected'});
     }
 
-    // The same bytes and decisions as the existing runtime-core owner.
-    const site = runtimeCore(bridge).remoteSiteControl;
+    // The same bytes and decisions as the existing Site control.
+    const site = remoteSiteFixtureControl.remoteSiteControl;
     assert.equal(pollReleaseJson(request), site.pollReleaseJson(request));
     assert.equal(site.admitPollNotSeen(notSeen(requestCid), request), true);
     assert.throws(() => site.admitPollNotSeen(notSeen(other), request));
@@ -154,7 +152,7 @@ test('coordinator-core exposes the common release and not-seen owners unchanged'
 
 test('coordinator-core issues the poll Output request for a retained Output Plan',
   () => {
-    const runtime = runtimeCore(bridge);
+    const runtime = remoteSiteFixtureControl;
     const fixture = durableOutputRecordFixture(coordinator, runtime);
     const {outputDurable, requestCid, control, siteRequest, siteIntent} =
       fixture;
@@ -171,7 +169,7 @@ test('coordinator-core issues the poll Output request for a retained Output Plan
     }
     // Deterministic bytes.
     assert.equal(durableOutputRequestJson(outputDurable), body);
-    // The same bytes as the existing runtime-core owner issues for that
+    // The same bytes as the existing Site control issues for that
     // dispatch and intent, and an outbound Site admits them as the Output
     // operation, not as a plan.
     assert.equal(body, control.pollOutputJson(siteRequest, siteIntent));

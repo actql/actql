@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {runtimeCore} from './runtime-core.mjs';
-import type {remoteSiteControl} from './remote-site-control.mjs';
-import type {siteControl} from './site-control.mjs';
+import {remoteSiteFixtureControl} from '../site-node/fixtures/remote-site-control.fixture.mjs';
 import {
   admitRemoteDispatchJson,
   admitRemoteExecutionEvidenceJson,
@@ -11,16 +9,9 @@ import {
 } from
   './remote-dispatch-wire.mjs';
 
-const moon: unknown = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
-).href);
-
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
-const runtime = runtimeCore(moon) as Readonly<{
-  remoteSiteControl: ReturnType<typeof remoteSiteControl>;
-  siteControl: ReturnType<typeof siteControl>;
-}>;
+const runtime = remoteSiteFixtureControl;
 const control = runtime.remoteSiteControl;
 
 const prepared = () => control.prepare(Object.freeze({

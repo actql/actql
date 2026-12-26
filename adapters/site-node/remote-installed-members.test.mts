@@ -5,10 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
-import * as moon from
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import type {loadMember} from './fixtures/installed-connector-members.mjs';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {remoteSiteFixtureControl} from './fixtures/remote-site-control.fixture.mjs';
 import {signRemoteRuntimeBundle} from './remote-bundle-signature.mjs';
 import {
   createRemoteDispatchRuntime,
@@ -17,7 +15,7 @@ import {
 import {openRuntimeBundleStore} from './runtime-bundle-store.mjs';
 import {openSqliteDispatchJournal} from './sqlite-dispatch-journal.mjs';
 
-const runtime = runtimeCore(moon);
+const runtime = remoteSiteFixtureControl;
 const control = runtime.remoteSiteControl;
 const bundleControl = runtime.remoteBundleControl;
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
