@@ -10,6 +10,7 @@ import type {RunReference, RunState, SubmissionReference} from '@actql/sdk';
 import type {RestConnectorOptions} from '@actql/local-node';
 import {openHttpsExchangeFixture} from '../../../adapters/site-node/https-exchange-fixture.mjs';
 import {createOwnedScratch} from '../../owned-scratch.mjs';
+import {exerciseDecoderRefusals} from './decode-page-refusal.mjs';
 
 const execute = promisify(execFile);
 const rows = [{id: 'one', label: 'first'}, {id: 'two', label: 'second'}];
@@ -310,5 +311,6 @@ ${error.stderr ?? ''}`));
   await unlink(join(project.scratch.path, 'external-transform', 'connector.json'));
   assert.deepEqual(await project.readCold(transformedRun, 'external-transformed-result'), transformed);
   assert.deepEqual(provider.targetsSeen(), [...targets, ...targets, ...targets]);
+  await exerciseDecoderRefusals(project.openLocal, query, provider.targetsSeen, targets[0], rows[0]);
   project.scratch.passed();
 });
