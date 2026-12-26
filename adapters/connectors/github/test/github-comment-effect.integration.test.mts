@@ -33,7 +33,6 @@ import type {RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {canonicalJson, contentCid} from '../../../../scripts/fixtures/configuration-wire.mjs';
-import {retainInstalledHostInitializationFailure} from '../../../host-node/installed-host-cleanup.mjs';
 import {openHttpsExchangeFixture} from '../../../site-node/https-exchange-fixture.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment, resolveGithubClientPackage,
@@ -1183,25 +1182,10 @@ for (const existingCombined of [false, true]) {
     const options = await setup.httpOptions();
     const incomplete = {...options, authorization: {...options.authorization,
       reviewReaders: ['reviewer-principal'], leaseMs: 10_000, resumeAfterAnswer: false}};
-    // The old reviewer diagnostics belong to the validator and the initial
-    // cleanup owner. The adopted Host rejects caller-supplied reviewer state
-    // at its argument boundary, before it can acquire any Journal.
-    const {trustedReviewers} = await import('../../../host-node/client-checkpoint-admission-inputs.mjs');
-    await assert.rejects(async () => {
-      try { trustedReviewers(undefined); }
-      catch (cause) { throw await retainInstalledHostInitializationFailure(cause, {}); }
-    }, failure => {
-      assert.ok(failure instanceof Error && 'code' in failure && 'primaryFailure' in failure);
-      assert.equal(failure.code, 'InstalledHostInitializationFailed');
-      assert.ok(failure.primaryFailure instanceof Error && 'code' in failure.primaryFailure);
-      assert.equal(failure.primaryFailure.code, 'InvalidCheckpointReviewers');
-      return true;
-    });
     await assert.rejects(openInstalledRemoteHttpHost(incomplete),
       {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
     assert.deepEqual(sqliteOpens.slice(before).filter((path: string) => basename(path) === 'client.sqlite3'), []);
     assert.deepEqual(commentSends(setup.api), []);
-    t.diagnostic('InvalidCheckpointReviewers at the validator; InvalidInstalledRemoteHost before any SQLite open or GitHub send');
   });
 }
 

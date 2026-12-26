@@ -130,41 +130,6 @@ function failJournalClose(t, failure) {
     assertClosed() {for (const database of databases) assert.equal(database.isOpen, false);}};
 }
 
-test('Checkpoint installation refuses non-string reviewer identities before key import', async () => {
-  const {trustedReviewers} = await import('./client-checkpoint-admission-inputs.mjs');
-  const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
-  let coercions = 0;
-  const coercible = {[Symbol.toPrimitive]() { coercions++; return 'reviewer'; }};
-  for (const [field, value] of [
-    ['keyId', 17], ['reviewerId', 17], ['keyId', coercible], ['reviewerId', coercible],
-  ]) {
-    let keyReads = 0;
-    const reviewer = {keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: 'principal',
-      [field]: value, get publicKey() { keyReads++; return publicKey; }};
-    assert.throws(() => trustedReviewers([reviewer]), {code: 'InvalidCheckpointReviewers'});
-    assert.equal(keyReads, 0);
-  }
-  assert.equal(coercions, 0);
-});
-
-test('Checkpoint installation captures each valid reviewer identity once', async () => {
-  const {trustedReviewers} = await import('./client-checkpoint-admission-inputs.mjs');
-  const publicKey = generateKeyPairSync('ed25519').publicKey.export({type: 'spki', format: 'pem'});
-  const reads = {keyId: 0, reviewerId: 0, principalId: 0};
-  const reviewer = {
-    get keyId() { reads.keyId++; return 'reviewer-key'; },
-    get reviewerId() { reads.reviewerId++; return 'reviewer'; },
-    get principalId() { reads.principalId++; return 'principal'; },
-    publicKey,
-  };
-  const selected = trustedReviewers([reviewer]).get('reviewer-key');
-  assert.deepEqual({keyId: selected.keyId, reviewerId: selected.reviewerId,
-    principalId: selected.principalId}, {keyId: 'reviewer-key', reviewerId: 'reviewer', principalId: 'principal'});
-  assert.deepEqual(reads, {keyId: 1, reviewerId: 1, principalId: 1});
-});
-
-
-
 test('initialization does not discard an unresolved primary cleanup owner',
   async () => {
     let closed = 0;

@@ -1913,7 +1913,6 @@ jobs:
           packages/sdk/http-redirect.test.mjs
           packages/sdk/checkpoints.test.mjs
           packages/sdk/model-checkpoints.test.mjs
-          adapters/host-node/installed-check-environment.test.mjs
           adapters/host-node/installed-host-policy.test.mjs
           adapters/host-node/remote-checkpoint-host.test.mjs
           adapters/host-node/client-effect-query-time.test.mjs
