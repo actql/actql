@@ -3,6 +3,7 @@
 // authors their inputs and answers, never invokes a Model or an Effect itself.
 import {createHash} from 'node:crypto';
 import {canonicalJson} from './configuration-wire.mjs';
+import {nativeDependentModelOutputPolicy} from './native-dependent-model-run.mjs';
 import {projectTemplateFiles} from '../../packages/native-cli/lib/project-template.mjs';
 
 type ProjectFiles = Readonly<Record<string, string>>;
@@ -48,6 +49,31 @@ answers:
     "006Globex": {confirmed: true, stage: "Closed Lost", next_step: "Revisit next fiscal year"}
 `;
   files['deal-review.program.json'] = JSON.stringify(twoModelDealReviewProgram(files), null, 2) + '\n';
+  return Object.freeze(files);
+}
+
+// Only the signed two-Model README adopts this review -> confirm policy.
+// The coordinates belong to this Program, not its Whole or JOIN variants.
+export function signedTwoModelDealReviewFiles(): ProjectFiles {
+  const files = {...twoModelDealReviewFiles()};
+  const typedAnswers = {
+    profile: 'sha256:edadf04e63295c8f8212755301ed48e1ee7b060ec91b4d2519dbc512d5905ff7',
+    binding: 'sha256:83ee4689dc8e2955091645d7d2e07dc821ce93fe453dac76ac4a81e37b8decbe',
+  };
+  const policy = nativeDependentModelOutputPolicy({...typedAnswers,
+    task: 'sha256:ba2d839eb17d7cdd90b27650376d05d421536eb28146a93a1d6dc4ba8466cae6',
+    outputSchema: 'sha256:0d05df32d7be6d60f252d58ec6990fc1522ea2f9b7097fe6f5bd4f0746177dd6',
+  }, {...typedAnswers,
+    task: 'sha256:bfc321dc34a7c057afb8d5ba2e43f4f9acee05742a6e151e5f318b522598675a',
+    outputSchema: 'sha256:1e88e9649644836cfc51f9697eee96199e9cfe03455ff5eae0cdddded286273c',
+  });
+  policy.inputs[0].producer_stage = 0;
+  policy.inputs[0].producer_step = 3;
+  const config = JSON.parse(files['actql.config.json']) as MockConfig;
+  const path = 'mock/upstream-model-outputs.json';
+  files[path] = JSON.stringify(policy, null, 2) + '\n';
+  files['actql.config.json'] = JSON.stringify({...config,
+    mock: {...config.mock, upstream_model_outputs: './' + path}}, null, 2) + '\n';
   return Object.freeze(files);
 }
 

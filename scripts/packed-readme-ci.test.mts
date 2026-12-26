@@ -281,6 +281,32 @@ test('signed README takes one fresh adoption before capture and retains its envi
   assert.equal(metric.samples[0].verified, true);
 });
 
+test('signed deal review adopts the exact review output for confirm before starting', async t => {
+  const {root, consumer} = await scratch(t);
+  const stop = new Error('Stop before capture');
+  await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
+    counts: {coldSamples: 1}, template: 'deal-review-mock', variant: 'two-models', onMetric() {},
+    async adoptProject(project, environment) {
+      assert.equal(environment.HOME, join(project, 'operator-home'));
+      const config = JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8'));
+      assert.equal(config.mock.upstream_model_outputs, './mock/upstream-model-outputs.json');
+      const body = await readFile(join(project, config.mock.upstream_model_outputs), 'utf8');
+      const policy = JSON.parse(body);
+      assert.equal(policy.receiving_task_cid, 'sha256:bfc321dc34a7c057afb8d5ba2e43f4f9acee05742a6e151e5f318b522598675a');
+      assert.equal(policy.inputs.length, 1);
+      const [input] = policy.inputs;
+      assert.equal(input.producer_task_cid, 'sha256:ba2d839eb17d7cdd90b27650376d05d421536eb28146a93a1d6dc4ba8466cae6');
+      assert.equal(input.classification, 'internal');
+      assert.equal(input.input_index, 0);
+      const program: ProgramFixture = JSON.parse(await readFile(join(project, 'deal-review.program.json'), 'utf8'));
+      assert.equal(program.stages[input.producer_stage].steps[input.producer_step].infer?.contract, 'model-task:deal-review.v1');
+      assert.equal(twoModelDealReviewFiles()['mock/upstream-model-outputs.json'], undefined);
+      throw stop;
+    },
+    async command() {assert.fail('An adoption refusal must precede capture');},
+  }), error => error === stop);
+});
+
 test('record fixture bounds use authored Whole binary and three-Source occurrences on the original Run only', () => {
   const check = assertRecordWorkflowWork;
   for (const [variant, starts] of [['whole-input', 1], ['binary-source', 2], ['three-source', 3]] as const) {
@@ -1103,7 +1129,7 @@ test('independent normal consumers continue after collection and variant failure
     nodeBenchmarkFailure, async mockWorkflowMetrics({template, variant, onMetric, adoptProject}) {
       calls.push({template, variant});
       const failed = template === 'churn-risk-mock' && variant === 'readme';
-      assert.equal(typeof adoptProject, variant === 'readme' ? 'function' : 'undefined');
+      assert.equal(typeof adoptProject, variant === 'readme' || variant === 'two-models' ? 'function' : 'undefined');
       await onMetric({samples: [{completed: !failed, verified: !failed}]});
       if (failed) throw variantFailure;
     }});

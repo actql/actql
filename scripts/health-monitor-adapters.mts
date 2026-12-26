@@ -14,7 +14,8 @@ import {inspectInstalledConnectorBins} from './installed-connector-bin.mjs';
 import {CLIENT_PACKAGES, packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
 import {verifyNodeBenchmarkPackages, nodeWarmSmallQueryFixtures, nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
-import {twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
+import {signedTwoModelDealReviewFiles, twoModelDealReviewFiles, twoModelWholeDealReviewFiles,
+  twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {multipleTargetMockProjectFiles} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {terminalMockScenario, assertTerminalMockObservation}
   from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
@@ -508,6 +509,7 @@ export async function mockWorkflowMetrics({prepared, root, repository, command, 
     : variant === 'two-models-joined-inputs' ? twoModelJoinedInputsDealReviewFiles()
     : variant === 'two-models-joined-whole' ? twoModelJoinedWholeDealReviewFiles()
     : variant === 'two-models-whole' ? twoModelWholeDealReviewFiles()
+    : variant === 'two-models' && adoptProject ? signedTwoModelDealReviewFiles()
     : variant === 'two-models' ? twoModelDealReviewFiles() : projectTemplateFiles(template);
   const program = multipleTargets ? 'multiple-targets.program.json' : variant !== 'readme' ? 'deal-review.program.json'
     : template === 'deal-review-mock' ? 'deal-review.aql' : 'churn-risk.aql';
