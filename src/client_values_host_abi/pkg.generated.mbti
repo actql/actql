@@ -239,6 +239,26 @@ pub fn client_read_connector_publication_profile(Bytes, Bool) -> Result[@client_
 
 pub fn client_reserve_configured_https_request_body(ConfiguredHttpsRequestBody, Int32, Int32, Int32, Int32) -> Result[Unit, InstalledLocalRuntimeIssue]
 
+pub fn client_resident_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[FixedArray[String], @remote_site_protocol.DispatchIssue]
+
+pub fn client_resident_admission_durable_json(@remote_site_protocol.CoordinatorDispatchIntentAdmission) -> Result[String, @remote_site_protocol.DispatchIssue]
+
+pub fn client_resident_admit_durable_json(String) -> Result[@remote_site_protocol.DurableCoordinatorDispatchRecord, @remote_site_protocol.DispatchIssue]
+
+pub fn client_resident_can_retire_release_delivery(@remote_site_protocol.CoordinatorDispatchIntentRecord) -> Bool
+
+pub fn client_resident_durable_request(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> @remote_site_protocol.DispatchRequest
+
+pub fn client_resident_durable_revision(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Int32
+
+pub fn client_resident_poll_materials(@remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteInputBinding, String) -> Result[String, @remote_site_protocol.DispatchIssue]
+
+pub fn client_resident_prepare_response_observation(@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.RemoteDispatchResponse) -> Result[@remote_site_protocol.CoordinatorDispatchTransition, @remote_site_protocol.DispatchIssue]
+
+pub fn client_resident_response_durable_json(@remote_site_protocol.DurableCoordinatorDispatchRecord, @remote_site_protocol.CoordinatorDispatchTransition, @remote_site_protocol.RemoteDispatchResponse) -> Result[String, @remote_site_protocol.DispatchIssue]
+
+pub fn client_resident_restore_durable(@remote_site_protocol.CoordinatorDispatchJournal, @remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[@remote_site_protocol.CoordinatorDispatchIntentRecord, @remote_site_protocol.DispatchIssue]
+
 pub fn client_seal_installed_local_sdk(InstalledLocalSdkLease) -> Unit
 
 pub fn client_values_host_admit_captured_result_snapshot(@actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, String, Array[String], Int32, Int32, Int32) -> Result[@actql/actql/run_publication.CapturedResultSnapshot, @actql/actql/run_publication.CapturedRunIssuanceIssue]

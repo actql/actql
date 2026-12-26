@@ -236,6 +236,8 @@ pub fn coordinator_output_transition_projection(CoordinatorOutputTransition) -> 
 
 pub fn coordinator_redelivery_eligible(CoordinatorDispatchIntentRecord, DispatchRequest, String, String, String, Int32, Bool, Bool) -> Result[Bool, DispatchIssue]
 
+pub fn coordinator_response_durable_json(DurableCoordinatorDispatchRecord, CoordinatorDispatchTransition, RemoteDispatchResponse) -> Result[String, DispatchIssue]
+
 pub fn correlate_gateway_reply(String, Array[(Int32, GatewayOperation, DispatchRequest)]) -> GatewayReply
 
 pub fn create_coordinator_dispatch_journal(String) -> Result[CoordinatorDispatchJournal, DispatchIssue]
@@ -301,6 +303,8 @@ pub fn dispatch_transition_request_identity(DispatchTransition) -> String
 pub fn dispatch_transition_requires_current_site(DispatchTransition) -> Bool
 
 pub fn dispatch_transition_starts_execution(DispatchTransition) -> Bool
+
+pub fn durable_coordinator_accepted_site_output(DurableCoordinatorDispatchRecord) -> Result[FixedArray[String], DispatchIssue]
 
 pub fn durable_coordinator_dispatch_record_attempt_identity(DurableCoordinatorDispatchRecord) -> Result[String, DispatchIssue]
 

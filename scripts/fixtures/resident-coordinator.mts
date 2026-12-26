@@ -2,16 +2,58 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import type * as Coordinator from '../../packages/coordinator-core/index.mjs';
 
 type Observation = Readonly<{body: string; binding: Readonly<{siteKey: string; siteGeneration: number}>}>;
 type Output = Readonly<{intentCid: string; expectedResultDefinitionCid: string}>;
 const limits = {maxChunks: 8, maxManifestBytes: 65_536, maxReferencedBytes: 1_048_576n};
 
-// A process fixture for the existing common Coordinator. The files contain
-// only its exact admitted wires. All restoration and transitions go through
-// the same ABI as the packed Coordinator.
-export function residentCoordinator(core: typeof Coordinator, directory: string, authority: string) {
+type DispatchPort<Request, Durable, Journal, Record, Admission, Response, Transition> = {
+  dispatchCid(request: Request): string;
+  dispatchJson(request: Request): string;
+  dispatchRoute(request: Request): readonly string[];
+  createJournal(authority: string): Journal;
+  prepareIntent(journal: Journal, request: Request): Admission;
+  deliveryEnvelopeJson(request: Request, body: string): string;
+  admissionDurableJson(admission: Admission): string;
+  admitDurableJson(body: string): Durable;
+  durableDispatchCid(durable: Durable): string;
+  durableRequest(durable: Durable): Request;
+  restoreDurable(journal: Journal, durable: Durable): Record;
+  admitResponseJson(body: string, request: Request, status: boolean): Response;
+  prepareResponseObservation(record: Record, response: Response): Transition;
+  transitionIsReplay(transition: Transition): boolean;
+  responseDurableJson(durable: Durable, transition: Transition, response: Response): string;
+  canRetireCancellationDelivery(record: Record): boolean;
+  canRetireReleaseDelivery(record: Record): boolean;
+};
+
+type OutputPort<Durable, Journal, Plan, OutputDurable, OutputRecord, OutputTransition, Payload> = {
+  admitCheckedOutputPlan(durable: Durable, poll: string, plan: string, result: string, bounds: typeof limits): Plan;
+  checkedOutputIntentCid(plan: Plan): string;
+  outputAdmissionDurableJson(plan: Plan): string;
+  admitDurableOutputJson(wire: string, durable: Durable, result: string, bounds: typeof limits): OutputDurable;
+  restoreDurableOutput(journal: Journal, durable: OutputDurable): OutputRecord;
+  outputTransferRequestCid(durable: OutputDurable): string;
+  payloadRequestFromOutput(durable: OutputDurable): Payload;
+  payloadRequestCid(payload: Payload): string;
+  outputRecordStatus(record: OutputRecord): readonly string[];
+  prepareOutputSuccessJson(record: OutputRecord, body: string): OutputTransition;
+  outputTransitionDurableJson(durable: OutputDurable, transition: OutputTransition): string;
+  outputReportAckJson(record: OutputRecord, body: string): string;
+};
+
+// Persist exact wires only. The caller supplies the same common protocol
+// owner when admitting an initial dispatch and restoring it after a restart.
+export function residentCoordinator<Request, Durable, Journal, Record, Admission, Response, Transition,
+  Plan, OutputDurable, OutputRecord, OutputTransition, Payload>(
+  core: DispatchPort<Request, Durable, Journal, Record, Admission, Response, Transition> &
+    (OutputPort<Durable, Journal, Plan, OutputDurable, OutputRecord, OutputTransition, Payload> | {admitDurableOutputJson?: never}),
+  directory: string, authority: string,
+) {
+  const outputOwner = () => {
+    assert(core.admitDurableOutputJson, 'resident output owner required');
+    return core;
+  };
   mkdirSync(directory, {recursive: true});
   const file = (cid: string) => {
     assert.match(cid, /^sha256:[a-f0-9]{64}$/u);
@@ -43,15 +85,16 @@ export function residentCoordinator(core: typeof Coordinator, directory: string,
     return {durable, request, journal, record};
   };
   const output = (cid: string, expected: Output) => {
+    const owner = outputOwner();
     const current = dispatch(cid);
     const path = file(expected.intentCid);
     const wire = readFileSync(path, 'utf8');
-    const durable = core.admitDurableOutputJson(wire, current.durable, expected.expectedResultDefinitionCid, limits);
-    const record = core.restoreDurableOutput(current.journal, durable);
+    const durable = owner.admitDurableOutputJson(wire, current.durable, expected.expectedResultDefinitionCid, limits);
+    const record = owner.restoreDurableOutput(current.journal, durable);
     return {path, wire, durable, record};
   };
   return Object.freeze({
-    accept(request: Coordinator.DispatchRequest, offered?: string) {
+    accept(request: Request, offered?: string) {
       const cid = core.dispatchCid(request);
       const delivery = offered === undefined ? undefined : core.deliveryEnvelopeJson(request, offered);
       if (existsSync(file(cid))) {
@@ -71,18 +114,19 @@ export function residentCoordinator(core: typeof Coordinator, directory: string,
     delivery: (cid: string) => readDispatch(cid).delivery,
     readAcceptedDelivery: readDispatch,
     acceptOutput(cid: string, poll: string, plan: string, expectedResultDefinitionCid: string): Output {
+      const owner = outputOwner();
       const current = dispatch(cid);
-      const original = core.admitCheckedOutputPlan(current.durable, poll, plan, expectedResultDefinitionCid, limits);
-      const intentCid = core.checkedOutputIntentCid(original);
+      const original = owner.admitCheckedOutputPlan(current.durable, poll, plan, expectedResultDefinitionCid, limits);
+      const intentCid = owner.checkedOutputIntentCid(original);
       const expected = {intentCid, expectedResultDefinitionCid};
-      const wire = core.outputAdmissionDurableJson(original);
-      const admitted = core.admitDurableOutputJson(wire, current.durable, expectedResultDefinitionCid, limits);
+      const wire = owner.outputAdmissionDurableJson(original);
+      const admitted = owner.admitDurableOutputJson(wire, current.durable, expectedResultDefinitionCid, limits);
       if (!existsSync(file(intentCid))) save(file(intentCid), wire);
       else {
         const prior = output(cid, expected).durable;
-        assert.equal(core.outputTransferRequestCid(prior), core.outputTransferRequestCid(admitted));
-        assert.equal(core.payloadRequestCid(core.payloadRequestFromOutput(prior)),
-          core.payloadRequestCid(core.payloadRequestFromOutput(admitted)));
+        assert.equal(owner.outputTransferRequestCid(prior), owner.outputTransferRequestCid(admitted));
+        assert.equal(owner.payloadRequestCid(owner.payloadRequestFromOutput(prior)),
+          owner.payloadRequestCid(owner.payloadRequestFromOutput(admitted)));
       }
       return expected;
     },
@@ -97,16 +141,17 @@ export function residentCoordinator(core: typeof Coordinator, directory: string,
       assert.equal(siteKey, binding.siteKey);
       assert.equal(Number(generation), binding.siteGeneration);
       if (expected !== undefined) {
+        const owner = outputOwner();
         assert.equal(hint.intent_cid, expected.intentCid);
         const saved = output(cid, expected);
         let current = saved.record;
-        if (core.outputRecordStatus(current)[1] !== '2') {
-          const transition = core.prepareOutputSuccessJson(current, body);
-          const next = core.outputTransitionDurableJson(saved.durable, transition);
+        if (owner.outputRecordStatus(current)[1] !== '2') {
+          const transition = owner.prepareOutputSuccessJson(current, body);
+          const next = owner.outputTransitionDurableJson(saved.durable, transition);
           save(saved.path, next);
           current = output(cid, expected).record;
         }
-        return {outputAckWire: core.outputReportAckJson(current, body)};
+        return {outputAckWire: owner.outputReportAckJson(current, body)};
       }
       const response = core.admitResponseJson(body, original.request,
         hint.version === 'actql-remote-dispatch-status/0.1');
