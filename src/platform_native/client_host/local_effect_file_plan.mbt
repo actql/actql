@@ -59,18 +59,10 @@ pub fn prepare_native_local_file_effect_operation_demand(
       raise NativeLocalFileEffectPlanIssue::TargetUnavailable
     }
     if creating {
-      let candidate = @host.prepared_client_effect_computation_candidate(
-        prepared,
-      )
       let program = @checked.effect_program_static_checked_computation(
-        candidate,
+        @host.prepared_client_effect_computation_candidate(prepared),
       )
       guard @checked.unit_count(program) == 1 &&
-        @host.client_effect_direct_acquisition_count(
-          prepared,
-          policy.effects.max_work,
-        )
-        is Ok(0) &&
         @host.prepared_client_effect_infer_count(prepared) == Some(0) else {
         raise NativeLocalFileEffectPlanIssue::TargetUnavailable
       }
