@@ -559,7 +559,6 @@ fn NativeLocalFileEffectWork::prepare_direct_registered_rows(
   let ready = journal.prepare_registered_effect_application(
     {
       materials: original.materials,
-      invocation: original.invocation,
       preview,
       preview_original,
       preview_wire: original.review_wire,

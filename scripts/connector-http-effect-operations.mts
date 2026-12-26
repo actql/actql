@@ -11,7 +11,7 @@ const handlerFields = {
 } as const;
 
 const linkedOriginalFields = {
-  publication: ['mapping', 'mapping_path', 'recovery_kind', 'recovery_rows', 'bind_row', 'transports', 'declaration', 'delivery'],
+  publication: ['mapping', 'declaration', 'delivery'],
   source: ['authentication', 'declaration', 'delivery'],
 } as const;
 

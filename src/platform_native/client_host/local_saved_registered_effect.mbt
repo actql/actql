@@ -132,7 +132,7 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
       additional_controls=Some({
         // The borrowed evidence record and its current-owner closure.
         record_headers: 2L,
-        reference_slots: 9L,
+        reference_slots: 8L,
         scalar_words: 0L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -145,7 +145,6 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
   journal.prepare_registered_effect_application(
     {
       materials: original.materials,
-      invocation: original.invocation,
       preview: original.preview,
       preview_original: original.preview_original,
       preview_wire: original.preview_wire,
@@ -162,7 +161,6 @@ fn[Cause] NativeLocalEffectResumeOriginal::borrow_saved_registered_effect(
 ///|
 priv struct NativeRegisteredEffectEvidence {
   materials : @host.ClientEffectRunMaterials
-  invocation : @publication.PublicationContract
   preview : @publication.EffectPreviewIdentity
   preview_original : @canonical.CanonicalValue
   preview_wire : String
@@ -337,16 +335,18 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
     },
     bind_profile: profile => {
       guard reserved && current() else { return Err(CustodyLost) }
-      journal.bind_registered_effect_profile(
-        profile, selected_effect, evidence, recovery, rows,
-      )
+      Ok({
+        documents: profile,
+        saved_member: selected_effect,
+        saved_mutation_row: None,
+      })
     },
     current,
     reserve,
   }
   let material = match
     journal.select_saved_create_in_original_read(
-      selected_effect, evidence, rows, recovery,
+      selected_effect, evidence, recovery,
     ) {
     Ok(material) => material
     Err(issue) =>

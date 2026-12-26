@@ -1,21 +1,4 @@
 ///|
-pub fn registered_update_transport(
-  revision : String,
-  operation : String,
-  verb : String,
-  request_headers : @http.CredentialRequestHeaders?,
-  response_headers : @http.CredentialResponseHeaderNames?,
-) -> Bool {
-  revision == "hubspot/0.1" &&
-  operation == "hubspot:objects:batch-update" &&
-  verb == "POST" &&
-  request_headers is Some(request) &&
-  request.entries() == [("accept", "application/json")] &&
-  response_headers is Some(response) &&
-  response.names().is_empty()
-}
-
-///|
 fn installed_update_resource(
   document : @decode.Cursor,
   members : String,
@@ -117,89 +100,6 @@ pub fn registered_update_path(object_type : String) -> String {
   }
   path.write_string("/batch/update")
   path.to_string()
-}
-
-///|
-pub fn registered_update_mapping_path(
-  mapping : @installed_effect.InstalledLinkedEffectMapping,
-) -> String {
-  registered_update_path(mapping.resource_type)
-}
-
-///|
-pub let registered_update_recovery_kind : String = "hubspot-update-requests"
-
-///|
-pub fn registered_update_recovery_rows(
-  recovery : @decode.Cursor,
-  binding_cid : String,
-  effect_id : String,
-  row_count : Int32,
-) -> @decode.Cursor? {
-  guard @decode.closed_object(recovery, [
-      "version", "binding", "member", "requests",
-    ])
-    is Ok(fields) &&
-    installed_update_text(fields, "version") ==
-    Some("actql-installed-hubspot-update-recovery/0.1") &&
-    @decode.required(fields, "binding").bind(@decode.open_object) is Ok(binding) &&
-    installed_update_text(binding, "siteBindingCid") == Some(binding_cid) &&
-    @decode.required(fields, "member").bind(@decode.open_object)
-    is Ok(descriptor) &&
-    installed_update_text(descriptor, "effectId") == Some(effect_id) &&
-    installed_update_text(descriptor, "kind") == Some("update") &&
-    @decode.lookup(fields, "requests") is Some(rows) &&
-    @decode.array_length(rows) == Some(row_count) else {
-    return None
-  }
-  Some(rows)
-}
-
-///|
-/// Lend the original request only when it belongs to this approved row.
-/// The caller authenticates the review before passing its retained wire.
-pub fn bind_registered_update_request(
-  mapping : @installed_effect.InstalledLinkedEffectMapping,
-  request : @decode.Cursor,
-  binding : @installed_effect.InstalledEffectMutationBinding,
-  site_scope : String,
-  approved : @installed_effect.InstalledEffectApprovedRow,
-) -> @installed_effect.InstalledEffectBoundRow? {
-  guard @decode.closed_object(request, [
-      "logical", "logicalCid", "requestTag", "requestCid", "body",
-    ])
-    is Ok(request) &&
-    installed_update_text(request, "logicalCid") is Some(logical_cid) &&
-    installed_update_text(request, "requestTag") ==
-    Some(approved.dispatch_key_cid) &&
-    installed_update_text(request, "requestCid") is Some(request_cid) &&
-    installed_update_text(request, "body") is Some(body) &&
-    @decode.required(request, "logical").bind(value => {
-      @decode.closed_object(value, [
-        "version", "connectorId", "origin", "portalId", "resource", "mappingRef",
-        "mappingCid", "markerProperty", "valueWire", "selectorWire",
-      ])
-    })
-    is Ok(logical) &&
-    installed_update_text(logical, "version") ==
-    Some("actql-installed-hubspot-update-request/0.1") &&
-    installed_update_text(logical, "connectorId") == Some(binding.connector_id) &&
-    installed_update_text(logical, "origin") == Some(binding.origin) &&
-    installed_update_text(logical, "portalId") == Some(site_scope) &&
-    installed_update_text(logical, "resource") ==
-    Some(binding.selection.resource) &&
-    installed_update_text(logical, "mappingRef") ==
-    Some(binding.selection.mapping_ref) &&
-    installed_update_text(logical, "mappingCid") ==
-    Some(binding.selection.mapping_cid) &&
-    installed_update_text(logical, "markerProperty") ==
-    Some(mapping.marker_field) &&
-    installed_update_text(logical, "valueWire") == Some(approved.value_wire) &&
-    installed_update_text(logical, "selectorWire") ==
-    Some(approved.selector_wire) else {
-    return None
-  }
-  Some({ logical_cid, request_cid, body, })
 }
 
 ///|

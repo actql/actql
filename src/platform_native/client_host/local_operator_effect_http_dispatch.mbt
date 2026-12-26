@@ -622,34 +622,7 @@ async fn[Cause] NativeLocalEffectResumeOriginal::drive_operator_approved_effect_
 struct NativeRegisteredEffectProfileSelection {
   documents : NativeLocalAdoptedHttpsEffectDocuments
   saved_member : NativeRegisteredEffectRecoveryMember
-  requests : NativeRegisteredEffectRequests
-}
-
-///|
-priv enum NativeRegisteredEffectRequests {
-  InstalledProfileRequests
-  BoundLinkedRequests(NativeRegisteredLinkedEffectRequests)
-}
-
-///|
-pub(all) struct NativeRegisteredEffectSavedRequest {
-  logical_cid : String
-  request_cid : String
-  dispatch_key_cid : String
-  value_wire : String
-  selector_wire : String
-  body : String
-}
-
-///|
-pub fn NativeRegisteredEffectProfileSelection::saved_request(
-  self : Self,
-  ordinal : Int32,
-) -> NativeRegisteredEffectSavedRequest? {
-  match self.requests {
-    InstalledProfileRequests => None
-    BoundLinkedRequests(requests) => requests.rows.get(ordinal)
-  }
+  saved_mutation_row : ((Int32) -> NativeRegisteredEffectHttpRow?)?
 }
 
 ///|
@@ -658,17 +631,29 @@ fn NativeRegisteredEffectProfileSelection::matches_saved_member(
   original : NativeLocalSavedEffectApprovalOriginal,
   index : Int32,
 ) -> Bool {
-  match self.requests {
-    BoundLinkedRequests(value) =>
-      index == 0 && physical_equal(value.preview, original.preview)
-    InstalledProfileRequests =>
-      self.saved_member.matches_preview(
-        original.invocation,
-        original.preview,
-        original.preview_original,
-        index,
-      )
-  }
+  self.saved_member.matches_preview(
+    original.invocation,
+    original.preview,
+    original.preview_original,
+    index,
+  )
+}
+
+///|
+fn NativeRegisteredEffectHttpRow::matches_prepared_mutation(
+  self : Self,
+  prepared : Self,
+) -> Bool {
+  self.authority == prepared.authority &&
+  self.registration == prepared.registration &&
+  self.connection == prepared.connection &&
+  self.revision == prepared.revision &&
+  self.resource == prepared.resource &&
+  self.dispatch_key_cid == prepared.dispatch_key_cid &&
+  self.request_cid == prepared.request_cid &&
+  self.response_bytes == prepared.response_bytes &&
+  physical_equal(self.request, prepared.request) &&
+  physical_equal(self.operation, prepared.operation)
 }
 
 ///|

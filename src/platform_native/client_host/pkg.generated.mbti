@@ -5256,7 +5256,6 @@ pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilat
 pub fn NativeRegisteredEffectPlan::bind_transport(Self, NativeLocalPackagedRuntime, NativeRegisteredCreateTransport[Unit], NativeLocalHttpSourceCleanup, Int32) -> NativeLocalRegisteredEffectTarget
 
 type NativeRegisteredEffectProfileSelection
-pub fn NativeRegisteredEffectProfileSelection::saved_request(Self, Int32) -> NativeRegisteredEffectSavedRequest?
 
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
@@ -5307,15 +5306,6 @@ pub(all) struct NativeRegisteredEffectRowCheck[Cause] {
   extent : @client_local_host.ClientInstalledEffectOperationExtent
   checks_target : Bool
   prepare : (Int32, NativeRegisteredEffectHttpRow) -> Result[NativeRegisteredEffectRead[Bool, Cause], NativeLocalInitialHostAttestationIssue]
-}
-
-pub(all) struct NativeRegisteredEffectSavedRequest {
-  logical_cid : String
-  request_cid : String
-  dispatch_key_cid : String
-  value_wire : String
-  selector_wire : String
-  body : String
 }
 
 pub(all) struct NativeRegisteredEffectSavedResponse {

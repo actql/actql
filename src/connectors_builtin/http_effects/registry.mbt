@@ -91,23 +91,6 @@ pub(all) enum InstalledLinkedMutationOriginal {
 ///|
 pub struct InstalledLinkedPublicationMutation {
   mapping : (@decode.Cursor, @decode.Cursor, @decode.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
-  mapping_path : (@installed_effect.InstalledLinkedEffectMapping) -> String
-  recovery_kind : String
-  recovery_rows : (@decode.Cursor, String, String, Int32) -> @decode.Cursor?
-  bind_row : (
-    @installed_effect.InstalledLinkedEffectMapping,
-    @decode.Cursor,
-    @installed_effect.InstalledEffectMutationBinding,
-    String,
-    @installed_effect.InstalledEffectApprovedRow,
-  ) -> @installed_effect.InstalledEffectBoundRow?
-  transports : (
-    String,
-    String,
-    String,
-    @http.CredentialRequestHeaders?,
-    @http.CredentialResponseHeaderNames?,
-  ) -> Bool
   declaration : (
     @decode.Cursor,
     @decode.Cursor,

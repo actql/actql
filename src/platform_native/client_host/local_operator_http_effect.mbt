@@ -217,10 +217,17 @@ fn NativeLocalJournalCapture::read_selected_operator_http_effect_in_original_rea
     let { profile, site, publication, custody, } = originals
     let reads = if selection
       is AdoptedRegisteredProfile(registered, approval, row, ordinal) {
+      if registered.saved_mutation_row is Some(saved) {
+        guard saved(ordinal) is Some(prepared) &&
+          row.matches_prepared_mutation(prepared) else {
+          return Err(CustodyLost)
+        }
+      }
       let checked = match custody {
         LinkedSourceEffect(linked) => {
-          guard registered.requests is BoundLinkedRequests(requests) &&
-            requests.matches(linked, row, ordinal) else {
+          guard registered.saved_mutation_row is Some(_) &&
+            registered.documents.linked_source is Some(original) &&
+            physical_equal(original, linked) else {
             return Err(CustodyLost)
           }
           Ok(default_operator_effect_read_resources)
@@ -899,7 +906,6 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
   self : Self,
   saved_member : NativeRegisteredEffectRecoveryMember,
   evidence : NativeRegisteredEffectEvidence,
-  rows : FixedArray[NativeRegisteredEffectRecoveryRow],
   recovery : @mock_review.EffectConnectorRecovery,
 ) -> Result[
   NativeRegisteredEffectSavedCreateMaterial?,
@@ -958,19 +964,19 @@ fn NativeLocalJournalCapture::select_saved_create_in_original_read(
     guard selected is Some({ installation, codec, site, .. }) else {
       return Err(CustodyLost)
     }
-    self
-    .bind_registered_effect_profile(
-      installation, saved_member, evidence, recovery, rows,
-    )
-    .map(profile => {
+    Ok(
       Some({
         registration,
-        profile,
+        profile: {
+          documents: installation,
+          saved_member,
+          saved_mutation_row: None,
+        },
         codec,
         site,
         recovery: record,
         runtime_bundle_cid,
-      })
-    })
+      }),
+    )
   })
 }

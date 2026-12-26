@@ -376,7 +376,7 @@ pub fn installed_hubspot_update_delivery_codec(
         site_binding_version: "actql-installed-hubspot-binding/0.1",
         generation_version: "actql-installed-hubspot-effect-generation/0.1",
         envelope_version: "actql-installed-hubspot-update-recovery/0.1",
-        kind: @catalog.registered_update_recovery_kind,
+        kind: "hubspot-update-requests",
         binding_fields: {
           "connectorId": Json(profile.connector_id),
           "origin": Json(origin),

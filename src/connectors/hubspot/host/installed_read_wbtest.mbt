@@ -181,19 +181,24 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
     is Err(ConfigurationCapacity),
   )
   let mapping = @decode.open_object(hubspot_fixture_cursor(body)).unwrap()
-  let codec = installed_hubspot_update_delivery_codec(
-    effect,
-    profile,
-    original,
-    origin,
-    {
-      resource: "contact_records",
-      mapping_ref: @decode.nonempty_text_field(mapping, "mapping_ref").unwrap(),
-      mapping_cid: @decode.nonempty_text_field(mapping, "mapping_contract_cid").unwrap(),
-    },
-    4096,
-    (_, _) => true,
-  ).unwrap()
+  let open = () => {
+    installed_hubspot_update_delivery_codec(
+      effect,
+      profile,
+      original,
+      origin,
+      {
+        resource: "contact_records",
+        mapping_ref: @decode.nonempty_text_field(mapping, "mapping_ref").unwrap(),
+        mapping_cid: @decode.nonempty_text_field(
+          mapping, "mapping_contract_cid",
+        ).unwrap(),
+      },
+      4096,
+      (_, _) => true,
+    ).unwrap()
+  }
+  let codec = open()
   let candidate = codec
     .prepare_candidate("{\"name\":\"new\"}", "\"9007199254740993\"", (_, _) => {
       true
@@ -242,6 +247,38 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
     new="9007199254740992",
   )
   assert_true((target.project)(reply(@utf8.encode(foreign))) is None)
+  let row : @installed_effect.InstalledEffectApprovedRow = {
+    value_wire: "{\"name\":\"new\"}",
+    selector_wire: "\"9007199254740993\"",
+    dispatch_key_cid: "sha256:" + "b".repeat(64),
+    target_recovery_wire: None,
+    saved_request_wire: None,
+  }
+  let prepared = codec
+    .prepare_delivery(codec.binding, row, (_, _) => true)
+    .unwrap()
+  let cold = open()
+  let recovered = cold
+    .prepare_delivery(
+      codec.binding,
+      { ..row, saved_request_wire: Some(prepared.recovery_wire), },
+      (_, _) => true,
+    )
+    .unwrap()
+  assert_eq(recovered.original.request_cid, prepared.original.request_cid)
+  assert_eq(recovered.request.body, prepared.request.body)
+  assert_true(
+    cold.prepare_delivery(
+      codec.binding,
+      {
+        ..row,
+        value_wire: "{\"name\":\"other\"}",
+        saved_request_wire: Some(prepared.recovery_wire),
+      },
+      (_, _) => true,
+    )
+    is Err(InvalidConfiguration),
+  )
 }
 
 ///|

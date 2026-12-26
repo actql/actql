@@ -20,8 +20,6 @@ pub fn account_details_http_read_path() -> String
 
 pub fn account_initialization_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn bind_registered_update_request(@installed_effect.InstalledLinkedEffectMapping, @decode_core.Cursor, @installed_effect.InstalledEffectMutationBinding, String, @installed_effect.InstalledEffectApprovedRow) -> @installed_effect.InstalledEffectBoundRow?
-
 pub fn check_installed_update_publication(@installed_effect.InstalledLinkedEffectSourceReference, @installed_effect.InstalledLinkedEffectSiteReference, String, @decode_core.Cursor) -> Result[Unit, @installed_effect.InstalledLinkedEffectConfigurationIssue]
 
 pub fn consume_property_response_source(Result[PropertyResponseSource, PropertyIssue], String, Bytes) -> Result[PropertyCatalog, PropertyIssue]
@@ -166,15 +164,7 @@ pub fn registered_update_logical_value(@installed_effect.InstalledLinkedEffectMa
 
 pub fn registered_update_mapping_original(@decode_core.Cursor, @decode_core.Cursor, @decode_core.Cursor, String, String) -> @installed_effect.InstalledLinkedEffectMapping?
 
-pub fn registered_update_mapping_path(@installed_effect.InstalledLinkedEffectMapping) -> String
-
 pub fn registered_update_path(String) -> String
-
-pub let registered_update_recovery_kind : String
-
-pub fn registered_update_recovery_rows(@decode_core.Cursor, String, String, Int32) -> @decode_core.Cursor?
-
-pub fn registered_update_transport(String, String, String, @connector_io.CredentialRequestHeaders?, @connector_io.CredentialResponseHeaderNames?) -> Bool
 
 pub fn require_property_write(PropertyCatalog, String) -> Result[Unit, PropertyIssue]
 

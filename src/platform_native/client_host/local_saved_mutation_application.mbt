@@ -1,4 +1,24 @@
 ///|
+fn registered_effect_recovery_cursor(
+  wire : String,
+  limits : @checkpoint.WireLimits,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  Ok(
+    native_local_operator_settings_cursor(
+      Some(fund),
+      wire,
+      max_input_bytes=limits.max_wire_bytes,
+      max_nodes=limits.max_nodes,
+    ),
+  ) catch {
+    NativeLocalOperatorSettingsIssue("LocalInputNotAdmitted") =>
+      Err(CustodyLost)
+    _ => Err(ConfigurationLimit)
+  }
+}
+
+///|
 priv struct NativeEffectMutationPreparedRow {
   delivery : @installed_effect.InstalledEffectMutationDelivery
   row_preview_cid : String
@@ -11,7 +31,6 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
   self : Self,
   journal : NativeLocalJournalCapture,
   input : NativeRegisteredEffectRecoveryRead,
-  profile : NativeRegisteredEffectProfileSelection,
 ) -> Result[
   Array[NativeEffectMutationPreparedRow],
   NativeLocalInitialHostAttestationIssue,
@@ -102,7 +121,7 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
           resource: self.selection.resource,
           request_cid: delivery.original.request_cid,
           dispatch_key_cid: row.dispatch_key_cid,
-          profile_selection: Some(profile),
+          profile_selection: None,
           request,
           operation: {
             ..operation,
@@ -250,9 +269,13 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
     Ok(profile) => profile
     Err(issue) => return Err(HostAttestationOriginal(issue))
   }
-  let rows = match self.prepare_saved_rows(journal, input, profile) {
+  let rows = match self.prepare_saved_rows(journal, input) {
     Ok(rows) => rows
     Err(issue) => return Err(issue)
+  }
+  let profile = {
+    ..profile,
+    saved_mutation_row: Some(ordinal => rows.get(ordinal).map(row => row.wire)),
   }
   let physical = match
     (transport.lend)(
@@ -329,7 +352,7 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
     row_checks: FixedArray::from_array(row_checks),
     request: ordinal => {
       match rows.get(ordinal) {
-        Some(row) => Ok(row.wire)
+        Some(row) => Ok({ ..row.wire, profile_selection: Some(profile), })
         None => Err(HostAttestationUnavailable)
       }
     },
