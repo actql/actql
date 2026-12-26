@@ -389,7 +389,13 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
           )
         },
         () => Ok(@local.ModelYield),
-        () => (),
+        () => {
+          // The managed driver erases provider failures to ComputeUnsupported.
+          // Only this stopped Model's acknowledged settlement supplies a cause.
+          if self.closed_http_failure() is Some(issue) {
+            model_issue(Model(@infer.Model(issue))) |> ignore
+          }
+        },
         stage~,
         step~,
       )

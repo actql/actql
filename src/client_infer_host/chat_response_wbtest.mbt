@@ -498,8 +498,8 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
     assert_false(
       @model.model_call_settlement_retains_strict_failure(settlement),
     )
-    assert_false(
-      @model.model_call_settlement_strict_failure_retired(settlement),
+    assert_true(
+      @model.retired_model_call_settlement_failure(settlement) is None,
     )
     assert_true(@model.model_call_settlement_failure_raw(settlement) is None)
     let terminal = fixture_finish(active, initial_work=work)
@@ -514,7 +514,14 @@ test "strict Model terminal diagnostic requires the exact retained HTTP Attempt 
     } else {
       assert_true(terminal is Failed(Model(@model.Provider(_)), ..))
     }
-    assert_true(@model.model_call_settlement_strict_failure_retired(settlement))
+    let retired = @model.retired_model_call_settlement_failure(settlement)
+    if status == 429 {
+      assert_true(retired is Some(Provider(RateLimit)))
+    } else if budget_failure {
+      assert_true(retired is Some(Ledger(TokenLimit)))
+    } else {
+      assert_true(retired is Some(Provider(_)))
+    }
     assert_eq(f.calls.val, 1)
     assert_true(acquire_output(active) is None)
     let wire = @publication.issue_bound_model_http_failed_run_state_wire(

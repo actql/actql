@@ -284,14 +284,18 @@ pub fn model_call_settlement_retains_strict_failure(
 /// Read the same held strict slot after its original ACK and physical return.
 /// The caller must have retained the token before acknowledging it. A call's
 /// slot loses its physical reference only after its cleanup and holding ACKs.
-pub fn model_call_settlement_strict_failure_retired(
+pub fn retired_model_call_settlement_failure(
   value : ModelCallSettlement,
-) -> Bool {
-  value.progress.phase is FailAfterSettlement &&
-  value.progress.slot == value.slot + 1 &&
-  value.progress.settlement is None &&
-  value.progress.call is None &&
-  model_outcome_at(value.owner.state, value.slot) is Some(NoResponseFailure(_))
+) -> ModelExecutionIssue? {
+  guard value.progress.phase is FailAfterSettlement &&
+    value.progress.slot == value.slot + 1 &&
+    value.progress.settlement is None &&
+    value.progress.call is None &&
+    model_outcome_at(value.owner.state, value.slot)
+    is Some(NoResponseFailure(failure)) else {
+    return None
+  }
+  Some(failure.execution_issue())
 }
 
 ///|

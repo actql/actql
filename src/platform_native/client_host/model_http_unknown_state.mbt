@@ -484,18 +484,27 @@ fn confirm_unsettled_file_model_entry(
 /// Confirm retirement of the original acknowledged strict failure. The
 /// terminal writer must also recheck the retained Run/Store and typed proof.
 fn NativeClientMockModelWork::closed_http_failure_observed(self : Self) -> Bool {
-  !self.closing &&
-  !self.closed &&
-  !self.advancing &&
-  self.entry_recorded &&
-  self.provider_role is PortableHttp(_) &&
-  self.active is Some(active) &&
-  @infer.execution_stopped(active) &&
-  self.settlement is Some(saved) &&
-  saved.store_phase == ModelStoreAcknowledged &&
-  saved.store_complete &&
-  saved.journal_recorded &&
-  @model.model_call_settlement_strict_failure_retired(saved.original)
+  self.closed_http_failure() is Some(_)
+}
+
+///|
+fn NativeClientMockModelWork::closed_http_failure(
+  self : Self,
+) -> @model.ModelExecutionIssue? {
+  guard !self.closing &&
+    !self.closed &&
+    !self.advancing &&
+    self.entry_recorded &&
+    self.provider_role is PortableHttp(_) &&
+    self.active is Some(active) &&
+    @infer.execution_stopped(active) &&
+    self.settlement is Some(saved) &&
+    saved.store_phase == ModelStoreAcknowledged &&
+    saved.store_complete &&
+    saved.journal_recorded else {
+    return None
+  }
+  @model.retired_model_call_settlement_failure(saved.original)
 }
 
 ///|
