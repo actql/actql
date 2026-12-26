@@ -20,12 +20,19 @@ pub fn admit_sheets_publication_site(
   fields : @decode.ObjectView,
   limits : Limits,
 ) -> SheetsPublicationSite? {
-  guard @decode.nonempty_text_field(fields, "spreadsheetId") is Some(spreadsheet_id) &&
+  guard @decode.nonempty_text_field(fields, "spreadsheetId")
+    is Some(spreadsheet_id) &&
     valid_spreadsheet_id(spreadsheet_id) &&
     @decode.lookup(fields, "gridRange").bind(source_site_grid) is Some(range) &&
-    @decode.lookup(fields, "appendSheetId").bind(value => @decode.int32(value).to_option()) is Some(append_sheet_id) &&
+    @decode.lookup(fields, "appendSheetId").bind(value => {
+      @decode.int32(value).to_option()
+    })
+    is Some(append_sheet_id) &&
     append_sheet_id >= 0 &&
-    @decode.lookup(fields, "columns").bind(value => @decode.elements(value).to_option()) is Some(entries) &&
+    @decode.lookup(fields, "columns").bind(value => {
+      @decode.elements(value).to_option()
+    })
+    is Some(entries) &&
     entries.length() <= 64 else {
     return None
   }
