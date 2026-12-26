@@ -19,6 +19,7 @@ import {localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {buildLocalNodeAdapters, localNodeAdapterSourceInputs} from './build-local-node-adapters.mjs';
 import {buildLocalNodeAssets} from './build-local-node-assets.mjs';
 import {sourceInterfaceClosure} from './source-interface-closure.mjs';
+import {checkNodeLocalRuntimeInterfaces} from './native-cli-interface-check.mjs';
 import {initialControlPackageOriginal} from './initial-control-package-images.mjs';
 import {initialControlPolicyModules} from './client-bridge-mirrors.mjs';
 
@@ -92,6 +93,8 @@ export async function releaseInterfaceCheck({repository, directory}: {repository
           assert.equal(originalMetadata.bin?.['actql-connector'], undefined);
           assert.ok(originalInventory.every(file => !file.path.startsWith('_build/connector-authoring/')),
             'The released Local package contains the retired connector toolkit');
+          localArtifacts.push(...checkNodeLocalRuntimeInterfaces(original, before.revision,
+            manifest.cohort.packageVersion, item.files.map(file => file.path)));
           // The normal builder has checked these bytes and their original
           // descriptor. Reuse the existing finite native input references;
           // a filename or the public manifest alone cannot register a binary.

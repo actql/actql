@@ -172,7 +172,7 @@ jobs:
           retention-days: 14
 
   node-packages:
-    needs: [source, node-native, native-production]
+    needs: [source, node-native, native-packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -191,14 +191,16 @@ jobs:
         with:
           # A release candidate compiles its selected source itself.
           reuse-typescript-emit: 'false'
-      - name: Require both original Node native input IDs
+      - name: Require distinct original Node inputs and the joint Native release
         env:
           LINUX_ARTIFACT: ${{ needs.node-native.outputs.linux-artifact-id }}
           DARWIN_ARTIFACT: ${{ needs.node-native.outputs.darwin-artifact-id }}
+          NATIVE_ARTIFACT: ${{ needs.native-packages.outputs.artifact-id }}
         shell: bash
         run: |
           [[ "$LINUX_ARTIFACT" =~ ^[1-9][0-9]*$ && "$DARWIN_ARTIFACT" =~ ^[1-9][0-9]*$ &&
-             "$LINUX_ARTIFACT" != "$DARWIN_ARTIFACT" ]]
+             "$NATIVE_ARTIFACT" =~ ^[1-9][0-9]*$ && "$LINUX_ARTIFACT" != "$DARWIN_ARTIFACT" &&
+             "$NATIVE_ARTIFACT" != "$LINUX_ARTIFACT" && "$NATIVE_ARTIFACT" != "$DARWIN_ARTIFACT" ]]
       - name: Download the exact same-run Darwin input
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -240,6 +242,50 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `ACTQL_NODE_DIRECTORY_NATIVE_INPUTS=${selection}\n` +
             `ACTQL_NODE_DIRECTORY_NATIVE_INPUTS_SHA256=${createHash('sha256').update(bytes).digest('hex')}\n`);
           JS
+      - name: Download the same-run joint Native release before packing Node
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.native-packages.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/node-native-release
+      - name: Bind both Native originals to the selected Node candidate
+        env:
+          CANDIDATE_SHA: ${{ needs.source.outputs.sha }}
+          MANIFEST_SHA256: ${{ needs.native-packages.outputs.manifest-sha256 }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFile} from 'node:fs/promises';
+          import {join} from 'node:path';
+          import {requireNativeCohortPackageVersions} from './scripts/native-cli-artifact-reader.mjs';
+          const bytes = await readFile(join(process.env.RUNNER_TEMP, 'node-native-release/release.json'));
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.MANIFEST_SHA256);
+          const manifest = requireNativeCohortPackageVersions(JSON.parse(bytes));
+          assert.equal(manifest.sourceSha, process.env.CANDIDATE_SHA);
+          assert.equal(manifest.cohort.packageVersion, process.env.SELECTED_VERSION);
+          assert.deepEqual(manifest.artifacts.map(item => item.platform).sort(), ['darwin-arm64', 'linux-x64-gnu']);
+          for (const item of manifest.artifacts) {
+            assert.equal(item.sourceSha, manifest.sourceSha);
+            assert.equal(item.localRuntime.sha256, manifest.platforms[item.platform].localRuntimeSha256);
+          }
+          NODE
+      - name: Stage separate Local originals before the single Node pack
+        env:
+          LOCAL_MANIFEST_SHA256: ${{ needs.native-packages.outputs.manifest-sha256 }}
+        run: |
+          root=packages/local-node/_build/local-runtime
+          test ! -e "$root"
+          test ! -L "$root"
+          release="$RUNNER_TEMP/node-native-release"
+          adopter="$RUNNER_TEMP/node-release-adopter"
+          ACTQL_TEST_NATIVE_LOCAL_CLI= node scripts/stage-node-local-runtime.mjs \
+            "$release" "$LOCAL_MANIFEST_SHA256" darwin-arm64 "$root/darwin-arm64"
+          ACTQL_TEST_NATIVE_LOCAL_CLI="$adopter" node scripts/stage-node-local-runtime.mjs \
+            "$release" "$LOCAL_MANIFEST_SHA256" linux-x64-gnu "$root/linux-x64-gnu"
+          printf 'ACTQL_TEST_NATIVE_LOCAL_CLI=%s\n' "$adopter" >> "$GITHUB_ENV"
       - name: Pack one ordinary combined Node cohort with normal lifecycle
         run: |
           node scripts/packed-client-packages.mjs "$RUNNER_TEMP/release-normal-node"
@@ -256,34 +302,6 @@ jobs:
           const bytes = readFileSync(join(process.env.RUNNER_TEMP, 'node-release-rc/release.json'));
           appendFileSync(process.env.GITHUB_OUTPUT, `manifest-sha256=${createHash('sha256').update(bytes).digest('hex')}\n`);
           JS
-      - name: Download the exact Linux adopter for the fixed Node consumer
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ needs.native-production.outputs.linux-artifact-id }}
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/node-release-adopter
-      - name: Admit the original Native adopter from this source
-        env:
-          CANDIDATE_SHA: ${{ needs.source.outputs.sha }}
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import {appendFile} from 'node:fs/promises';
-          import {join} from 'node:path';
-          import {unpack} from './scripts/package-release.mjs';
-          import {admitNativeArtifact, requireNativePackageVersion} from './scripts/native-cli-artifact-reader.mjs';
-          const download = join(process.env.RUNNER_TEMP, 'node-release-adopter');
-          const original = await unpack(join(download, 'native-originals.tar.gz'), download,
-            {rootName: 'native-originals'});
-          const artifact = join(original, 'production', 'artifact');
-          const admitted = requireNativePackageVersion(await admitNativeArtifact(artifact,
-            process.env.CANDIDATE_SHA), process.env.SELECTED_VERSION);
-          assert.equal(admitted.platform, 'linux-x64-gnu');
-          await appendFile(process.env.GITHUB_ENV,
-            'ACTQL_TEST_NATIVE_LOCAL_CLI=' + join(artifact, 'actql-native-client') + '\n');
-          NODE
       # Keep the original raw JS/compiler inputs here for the strict interface
       # verifier. This does not repack or substitute a released runtime.
       - name: Test the full fixed release installation on its original producer

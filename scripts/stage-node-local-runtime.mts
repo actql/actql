@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {admitInstalledLocalRuntime} from '../packages/native-cli/lib/local-runtime.mjs';
+import {admitInstalledNativeArtifactMaterial} from './native-cli-artifact-reader.mjs';
 import {admitNativeReleaseManifest} from './native-cli-release.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {unpack} from './package-release.mjs';
@@ -28,11 +28,9 @@ async function stageNodeLocalRuntime(release: string, manifestSha256: string, pl
   const scratch = await mkdtemp(join(dirname(destination), '.stage-local-runtime-'));
   try {
     const original = await unpack(archivePath, join(scratch, 'archive'));
-    const runtime = admitInstalledLocalRuntime({
-      root: original,
-      expected: {sourceSha: source.revision, platform, localRuntimeSha256: record.localRuntime.sha256},
-      metadata: record.localRuntime,
-    });
+    const {artifact, localRuntime: runtime} = await admitInstalledNativeArtifactMaterial(original, source.revision);
+    assert.deepEqual(artifact, record, 'Native Local archive differs from the original producer');
+    assert(runtime);
     const staged = join(scratch, 'runtime');
     await mkdir(staged);
     for (const member of ['artifact.json', record.localRuntime.path,

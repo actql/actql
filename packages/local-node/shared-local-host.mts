@@ -1,5 +1,3 @@
-import {readFile} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 import {setImmediate as yieldImmediate, setTimeout as sleep} from 'node:timers/promises';
@@ -155,17 +153,16 @@ export function loadInstalledNodeEngine(signal?: AbortSignal): InstalledEngineLo
 }
 
 export async function loadInstalledNodeRuntimeOriginals() {
-  const runtime = new URL('./_build/local-runtime/', import.meta.url);
   const disk = new URL('./_build/js/release/build/platform_node/local_filesystem/local_filesystem.js',
     import.meta.url);
-  const [io, artifact]: [LocalIo, string] = await Promise.all([
-    import(disk.href), readFile(new URL('artifact.json', runtime), 'utf8'),
-  ]);
-  const {openLocalAdvisoryLock} = await import(
+  const {openLocalAdvisoryLock, readNodeLocalRuntime} = await import(
     new URL('./adapters/host-node/local-files-native.mjs', import.meta.url).href) as
     typeof import('../../adapters/host-node/local-files-native.mjs');
+  const [io, original]: [LocalIo, Awaited<ReturnType<typeof readNodeLocalRuntime>>] = await Promise.all([
+    import(disk.href), readNodeLocalRuntime(),
+  ]);
   const filesystem = io.nodeLocalFilesystem(openLocalAdvisoryLock);
-  return {runtime: fileURLToPath(runtime).replace(/\/$/u, ''), io, artifact, filesystem};
+  return {...original, io, filesystem};
 }
 
 export const prepareInstalledNodeModelHttp: ModelHttp['prepareInstalledModelHttp'] = async (...args) => {

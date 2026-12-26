@@ -84,11 +84,18 @@ export async function stageShortQueryFixtures({repository, destination}: Fixture
   return files;
 }
 
+export async function readPackedLocalRuntime(root: string) {
+  const entry = join(root, 'node_modules/@actql/local-node/adapters/host-node/local-files-native.mjs');
+  const {readNodeLocalRuntime}: typeof import('../adapters/host-node/local-files-native.mjs') =
+    await import(pathToFileURL(entry).href);
+  const {runtime, artifact} = await readNodeLocalRuntime();
+  return {runtime, artifact: JSON.parse(artifact)};
+}
+
 export async function prepareShortQueryInstallations(root: string, environment: NodeJS.ProcessEnv) {
   const {writeFiniteValuesOperatorFixture} = await import('./test-native-local-source-result.mjs');
   const {adoptNativeLocalForTest} = await import('./fixtures/native-local-adoption.mjs');
-  const runtime = join(root, 'node_modules/@actql/local-node/_build/local-runtime');
-  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+  const {runtime, artifact} = await readPackedLocalRuntime(root);
   // Each Host owns an independent Native adoption. Result reads are granted
   // for the short-query corpus, including its explicit named Result.
   for (const name of ['.actql', 'ordered-inline-string-agg-state', 'short-local', 'short-remote', 'short-held']) {
@@ -99,6 +106,7 @@ export async function prepareShortQueryInstallations(root: string, environment: 
     });
     await adoptNativeLocalForTest({runtime, directory, configurationDirectory, environment});
   }
+  return {runtime, artifact};
 }
 
 export const packedReadOpeningFixtureInputs = Object.freeze([

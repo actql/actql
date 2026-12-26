@@ -1,4 +1,5 @@
 import {workflowCommands} from './fixtures/workflow-commands.fixture.mjs';
+import './release-node-local-runtime.test.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';

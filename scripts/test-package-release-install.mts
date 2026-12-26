@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
-import {copyFile, mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -124,7 +124,7 @@ async function installNodeAndSdk() {
   const local = join(root, 'node');
   const adoptionEnvironment = process.env.ACTQL_TEST_NATIVE_LOCAL_CLI === undefined
     ? environment : {...environment, ACTQL_TEST_NATIVE_LOCAL_CLI: process.env.ACTQL_TEST_NATIVE_LOCAL_CLI};
-  await prepareShortQueryInstallations(local, adoptionEnvironment);
+  const {runtime, artifact} = await prepareShortQueryInstallations(local, adoptionEnvironment);
   for (const filename of ['MOONBIT-CORE-LICENSE', 'MOONBIT-CORE-NOTICE']) {
     assert.deepEqual(await readFile(join(local, 'node_modules/@actql/local-node', filename)),
       await readFile(join(repository, 'packages/local-node', filename)), 'Pinned Core notice bytes must survive installation');
@@ -152,8 +152,6 @@ async function installNodeAndSdk() {
   await writeFile(join(approval, 'expected.json'), JSON.stringify(document.stages[0].steps[0].values.rows));
   await copyFile(join(repository, 'scripts/fixtures/release-pre-run-refusal.mjs'), join(approval, 'client.mjs'));
   await stagePackedQueryJournal({repository, destination: approval});
-  const runtime = await realpath(join(local, 'node_modules/@actql/local-node/_build/local-runtime'));
-  const artifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
   for (const [name, computeOutcome] of [['state', 'delegate'], ['allow-state', 'allow']] as const) {
     const directory = join(approval, name);
     const configurationDirectory = await writeFiniteValuesOperatorFixture({

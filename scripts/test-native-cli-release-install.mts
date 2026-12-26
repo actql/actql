@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, realpath, writeFile, rename} from 'node:fs/promises';
 import {join} from 'node:path';
+import {readPackedLocalRuntime} from './packed-fixture-support.mjs';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {verifyNativeCliRelease, sharedRuntimeSourceDelta} from './native-cli-release.mjs';
@@ -198,8 +199,7 @@ try {
     assert.notEqual(reopened.ownerPid, original.ownerPid);
     sharedHost = {original, reopened};
   } else {
-    const runtime = join(consumer, 'node_modules/@actql/local-node/_build/local-runtime');
-    const localArtifact = JSON.parse(await readFile(join(runtime, 'artifact.json'), 'utf8'));
+    const {runtime, artifact: localArtifact} = await readPackedLocalRuntime(consumer);
     assert.equal(localArtifact.sourceSha, sdk.sourceSha);
     const directory = join(consumer, 'host-state');
     const configurationDirectory = await writeFiniteValuesOperatorFixture({

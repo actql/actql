@@ -1,9 +1,35 @@
 // Normal shared native image selection for Files custody.
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
+import {readFile, readdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {nodeStartupFilePlatform} from '../../packages/client-wire/index.mjs';
 import packageCustody from './initial-control-package-custody.cjs';
 const require = createRequire(import.meta.url);
+
+function unavailable(): never {
+  throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
+}
+
+// An ordinary single-platform build has one direct original. A joint release
+// keeps each platform's complete closure under its own directory.
+export async function readNodeLocalRuntime(packageDirectory = fileURLToPath(new URL('../../', import.meta.url))) {
+  const root = join(packageDirectory, '_build/local-runtime');
+  const platform = nodeStartupFilePlatform(process.platform, process.arch);
+  if (!platform) unavailable();
+  const entries = await readdir(root, {withFileTypes: true});
+  const direct = entries.find(entry => entry.name === 'artifact.json');
+  if (direct) {
+    if (!direct.isFile() || entries.some(entry => entry.name === 'darwin-arm64' || entry.name === 'linux-x64-gnu')) {
+      unavailable();
+    }
+  } else if (!entries.some(entry => entry.name === platform && entry.isDirectory())) unavailable();
+  const runtime = direct ? root : join(root, platform);
+  const artifact = await readFile(join(runtime, 'artifact.json'), 'utf8');
+  if (JSON.parse(artifact)?.platform !== platform) unavailable();
+  return {runtime, artifact};
+}
 
 export function localProjectFilesystem(): unknown {
   const verified = packageCustody.ordinaryLocalFilesNative();
@@ -33,7 +59,7 @@ export function localProjectFilesystem(): unknown {
       return require('../../packages/local-node/_build/native/local-files-linux-x64.node');
     }
   }
-  throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
+  unavailable();
 }
 
 export function openLocalAdvisoryLock(path: string, directory: boolean, shared: boolean): number {

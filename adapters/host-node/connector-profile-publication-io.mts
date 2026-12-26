@@ -9,7 +9,7 @@ import {instantiateInstalledNodeHost} from './installed-host-component.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledRuntimeOpening, type InstalledRuntimeOpening}
   from './installed-host-cleanup.mjs';
 import type * as Transport from './installed-source-http-transport.mjs';
-import {openLocalAdvisoryLock} from './local-files-native.mjs';
+import {openLocalAdvisoryLock, readNodeLocalRuntime} from './local-files-native.mjs';
 import {readBoundedConfigurationUtf8} from './source-profile-json.mjs';
 
 type Reply<T> = Readonly<{$tag: 1; _0: T}> | Readonly<{$tag: 0; _0: unknown}>;
@@ -135,7 +135,7 @@ export async function publishConnectorProfile(effect: boolean, profilePath: stri
   const hasRetained = () => host.clientHasRetainedConnectorPublication(root,
     path => lstatSync(path, {throwIfNoEntry: false}) !== undefined);
   const retained = hasRetained() ? await retainInstalledRuntimeOpening(
-    host.clientOpenRetainedConnectorPublication(await readFile(new URL('../../_build/local-runtime/artifact.json', import.meta.url), 'utf8'),
+    host.clientOpenRetainedConnectorPublication((await readNodeLocalRuntime()).artifact,
       root, principal, filesystem, crypto, io.openNodeLocalJournal),
     owner => host.clientCloseInstalledLocalRuntime(owner), (code, cause) => new ClientError(code, {cause}),
   ) : undefined;
