@@ -68,7 +68,7 @@ function fixture(t: TestContext) {
 test('distribution pack adapter keeps the exact metadata identity size and archive digest checks', async t => {
   const f = fixture(t);
   const packages = await packDistributionPackages({repository: f.root, destination: f.root, run: f.run});
-  assert.equal(f.calls.length, 5);
+  assert.equal(f.calls.length, f.authored.length);
   assert.deepEqual(packages.map(value => value.sha256), f.authored.map(value => value.expectedSha256));
   assert.deepEqual(packages.map(value => value.name), f.authored.map(value => value.name));
 });

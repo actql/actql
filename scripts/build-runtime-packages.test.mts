@@ -385,8 +385,9 @@ test('runtime preparation preserves physical cwd and output through a symlinked 
   assert.equal(realpathSync(logicalOutput), physicalOutput);
   assert.deepEqual(readFileSync(physicalOutput), readFileSync(logicalOutput));
   const consumer = spawnSync(process.execPath, ['--input-type=module', '-e',
-    `import {payload} from ${JSON.stringify(pathToFileURL(physicalOutput).href)};
-     if (payload() !== 'fixture-client_values_host_abi') throw new Error('Wrong original payload');`],
+    `import {instantiate} from ${JSON.stringify(pathToFileURL(physicalOutput).href)};
+     const runtime = instantiate({hashSeed: 17});
+     if (runtime.payload() !== 'fixture-client_values_host_abi') throw new Error('Wrong original payload');`],
   {encoding: 'utf8', timeout: 30000});
   assert.equal(consumer.status, 0, consumer.stderr);
 });
