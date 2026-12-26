@@ -25,7 +25,9 @@ priv struct HubSpotInstalledReadRoutes {
 }
 
 ///|
-fn hubspot_relation_views(originals : Array[HubSpotInstalledObject]) -> Array[@rows.RowRelationViewSpec] {
+fn hubspot_relation_views(
+  originals : Array[HubSpotInstalledObject],
+) -> Array[@rows.RowRelationViewSpec] {
   originals.map(original => {
     resource: original.resource,
     resource_kind: "object",

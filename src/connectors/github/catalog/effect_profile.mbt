@@ -325,7 +325,13 @@ fn prepare_installed_comment_mappings(
       field: source.field,
       null_behavior: source.null_behavior,
     })
-    match @rows.prepare_row_mapping(declaration, installed_comment_writes, write.resource, sources) {
+    match
+      @rows.prepare_row_mapping(
+        declaration,
+        installed_comment_writes,
+        write.resource,
+        sources,
+      ) {
       Ok(mapping) => mappings.push(mapping)
       Err(issue) => return Err(issue)
     }

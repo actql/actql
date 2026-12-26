@@ -58,12 +58,14 @@ pub fn project_record_update_acknowledgement(
   max_rows : Int32,
 ) -> Result[String?, RecordWriteResponseIssue] {
   guard status == 200 &&
-    project_record_write_success(request, status, bytes, max_bytes, max_nodes, max_depth, max_rows)
+    project_record_write_success(
+      request, status, bytes, max_bytes, max_nodes, max_depth, max_rows,
+    )
     is Ok(response) else {
     return Ok(None)
   }
   match response.results {
-    [{ id, created: false }] => Ok(Some(id))
+    [{ id, created: false, }] => Ok(Some(id))
     _ => Err(UncorrelatedResult)
   }
 }
