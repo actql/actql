@@ -1193,6 +1193,46 @@ fn native_business_journal_loan_case(
     assert_false(capture.return_original_read_metadata(retained_delivery))
   }
   if record_waiting_stop {
+    // A Request can stop the underlying Read before the execution owner
+    // enters cleanup. An occupied physical frame still prevents any stop.
+    arena.enter_domain_read_cleanup(domain).unwrap()
+    let observed = Ref(false)
+    let pending = operation.with_returned_business_stop_read(() => {
+      observed.val = true
+      Ok(())
+    })
+    arena.leave_domain_read(domain).unwrap()
+    assert_true(pending is Err(OriginalResourceScopePending))
+    assert_false(observed.val)
+    assert_true(
+      arena.require_domain_retained_execution_current(execution) is Err(_),
+    )
+    assert_true(
+      arena.observe_domain_retained_execution_cleanup_scope(execution) is Err(_),
+    )
+    operation
+    .with_returned_business_stop_read(() => {
+      capture
+      .with_original_read(current => {
+        guard physical_equal(current, host) else {
+          return Err(NativeLocalAdoptionIssue::CustodyLost)
+        }
+        capture.with_original_journal_queries((_, queries) => {
+          (queries.access().read)("client_local_adoption", "adoption").map_err(issue => {
+            Physical(issue)
+          })
+        })
+      })
+      .bind(value => value)
+    })
+    .unwrap()
+    |> ignore
+    assert_false(operation.receiver.returned_business_stop_read)
+    assert_false(operation.pending_scope().unwrap())
+    assert_true(
+      operation.receiver.originals(Some(library), false)
+      is Err(StoreOperationExecution(_)),
+    )
     arena.enter_domain_retained_execution_cleanup(execution).unwrap()
     arena.leave_domain_retained_execution(execution).unwrap()
     assert_true(

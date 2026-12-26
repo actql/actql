@@ -154,8 +154,9 @@ fn NativeLocalStoreOperation::finish_pending_run_stop(
 }
 
 ///|
-// Lend the still-bound Journal only to a pending stop observation. The same
-// Business must have returned its cleanup scope before this Read can proceed.
+// Lend the still-bound Journal only to a pending stop observation. Request
+// retirement can stop the Read before the execution owner begins closing.
+// Require the original physical frame to have returned in either order.
 fn[T] NativeLocalStoreOperation::with_returned_business_stop_read(
   self : Self,
   observe : () -> Result[T, NativeLocalAdoptionIssue],
@@ -165,10 +166,10 @@ fn[T] NativeLocalStoreOperation::with_returned_business_stop_read(
     return Err(OriginalResourceScopePending)
   }
   if receiver.domain is StoreBusinessDomain(execution) &&
-    receiver.original is Some(original) &&
-    original.host.observe_domain_retained_execution_cleanup_scope(execution)
-    is Ok(@resources.RetainedReadUnentered) {
-    guard !receiver.capture.read_operation.is_entered() else {
+    receiver.original is Some(original) {
+    guard !receiver.capture.read_operation.is_entered() &&
+      original.host.confirm_domain_retained_execution_returned(execution)
+      is Ok(_) else {
       return Err(OriginalResourceScopePending)
     }
     match self.pending_scope() {

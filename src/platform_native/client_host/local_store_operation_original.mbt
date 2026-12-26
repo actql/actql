@@ -533,10 +533,8 @@ fn NativeLocalStoreOperationReceiver::originals(
     StoreBusinessDomain(execution) =>
       if self.returned_business_stop_read {
         guard self.capture.read_operation.is_entered() &&
-          original.host.observe_domain_retained_execution_cleanup_scope(
-            execution,
-          )
-          is Ok(@resources.RetainedReadUnentered) else {
+          original.host.confirm_domain_retained_execution_returned(execution)
+          is Ok(_) else {
           return Err(StoreOperationUnavailable)
         }
         Ok((host, original))
