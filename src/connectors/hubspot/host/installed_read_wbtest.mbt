@@ -191,6 +191,7 @@ test "HubSpot builds a linked UPDATE Mapping from the adopted original" {
       mapping_ref: @decode.nonempty_text_field(mapping, "mapping_ref").unwrap(),
       mapping_cid: @decode.nonempty_text_field(mapping, "mapping_contract_cid").unwrap(),
     },
+    4096,
     (_, _) => true,
   ).unwrap()
   assert_eq(codec.footprint, {

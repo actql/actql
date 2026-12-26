@@ -373,7 +373,7 @@ fn[Cause] NativeLocalJournalCapture::prepare_registered_effect_application(
       }
       match (linked, transport, legacy) {
         (Some(original), Some(physical), _) =>
-          original.prepare_saved_linked(journal, input, physical)
+          original.prepare_saved_mutation(journal, input, physical)
         (_, _, Some(borrow)) => borrow(input)
         _ => Err(HostAttestationUnavailable)
       }

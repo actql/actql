@@ -195,10 +195,11 @@ pub fn installed_hubspot_update_delivery_codec(
   source : @decode.Cursor,
   metadata : @decode.Cursor,
   origin : String,
-  selection : @installed_effect.InstalledLinkedEffectMember,
+  selection : @installed_effect.InstalledEffectMappingSelection,
+  binding_units : Int32,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
-  @installed_effect.InstalledLinkedEffectDeliveryCodec,
+  @installed_effect.InstalledEffectMutationCodec,
   @installed_effect.InstalledHttpEffectDeclarationIssue,
 ] {
   prepare_hubspot_update_declaration(
@@ -269,16 +270,6 @@ pub fn installed_hubspot_update_delivery_codec(
     for field in fields {
       field_units += field.length()
     }
-    let binding_units = 12 * 71 +
-      1024 +
-      mapping.shape.resource_type.length() +
-      origin.length() +
-      profile.portal_id.length() +
-      profile.connector_id.length() +
-      selection.resource.length() +
-      selection.mapping_ref.length() +
-      selection.mapping_cid.length() +
-      field_units
     guard @catalog.effect_request_construction_capacity(
         body,
         request,
@@ -368,29 +359,21 @@ pub fn installed_hubspot_update_delivery_codec(
         )
       },
       footprint,
-      recovery_binding: (
-        context_cid,
-        runtime_cid,
-        metadata_cid,
-        site,
-        environment_cid,
-      ) => {
-        hubspot_update_recovery_binding(
-          profile,
-          origin,
-          prepared.mappings,
-          context_cid,
-          runtime_cid,
-          metadata_cid,
-          site,
-          environment_cid,
-        )
-      },
-      recovery_envelope: (binding, descriptor, requests) => {
-        "version": "actql-installed-hubspot-update-recovery/0.1",
-        "binding": binding,
-        "member": descriptor,
-        "requests": Json::array(requests),
+      recovery: {
+        site_binding_version: "actql-installed-hubspot-binding/0.1",
+        generation_version: "actql-installed-hubspot-effect-generation/0.1",
+        envelope_version: "actql-installed-hubspot-update-recovery/0.1",
+        binding_fields: {
+          "connectorId": Json(profile.connector_id),
+          "origin": Json(origin),
+          "portalId": Json(profile.portal_id),
+        },
+        writes: prepared.mappings.map(mapping => {
+          "resource": Json(mapping.resource),
+          "mappingRef": Json(mapping.execution.mapping_ref),
+          "mappingCid": Json(mapping.execution.mapping_cid),
+          "markerProperty": Json(mapping.shape.marker_field),
+        }),
       },
       target_checks,
       recipe: {
@@ -409,7 +392,6 @@ pub fn installed_hubspot_update_delivery_codec(
         max_request_bytes: request.max_body_bytes,
         max_response_bytes: response.max_input_bytes,
         max_target_request_bytes: read.max_request_bytes,
-        metadata_units: binding_units.to_int64(),
       },
       prepare: (row, reserve) => {
         guard row.resource == selection.resource &&
@@ -435,50 +417,5 @@ pub fn installed_hubspot_update_delivery_codec(
         }
       },
     })
-  })
-}
-
-///|
-fn hubspot_update_recovery_binding(
-  profile : HubSpotInstalledProfile,
-  origin : String,
-  mappings : Array[HubSpotUpdateMapping],
-  context_cid : String,
-  runtime_cid : String,
-  metadata_cid : String,
-  site : Json,
-  environment_cid : String,
-) -> Json? {
-  guard @installed_effect.installed_http_effect_value_cid({
-      "version": "actql-installed-hubspot-binding/0.1",
-      "contextCid": Json(context_cid),
-      "runtimeBundleCid": Json(runtime_cid),
-      "metadataCid": Json(metadata_cid),
-      "site": site,
-    })
-    is Some(binding_cid) else {
-    return None
-  }
-  let writes : Array[Json] = mappings.map(mapping => {
-    "resource": Json(mapping.resource),
-    "mappingRef": Json(mapping.execution.mapping_ref),
-    "mappingCid": Json(mapping.execution.mapping_cid),
-    "markerProperty": Json(mapping.shape.marker_field),
-  })
-  guard @installed_effect.installed_http_effect_value_cid({
-      "version": "actql-installed-hubspot-effect-generation/0.1",
-      "siteBindingCid": Json(binding_cid),
-      "environmentCid": Json(environment_cid),
-      "writes": Json::array(writes),
-    })
-    is Some(generation_cid) else {
-    return None
-  }
-  Some({
-    "connectorId": Json(profile.connector_id),
-    "origin": Json(origin),
-    "portalId": Json(profile.portal_id),
-    "siteBindingCid": Json(binding_cid),
-    "generationCid": Json(generation_cid),
   })
 }

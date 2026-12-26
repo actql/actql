@@ -24,7 +24,7 @@ pub(all) struct InstalledLinkedEffectMapping {
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectApprovedRow {
+pub(all) struct InstalledEffectApprovedRow {
   connector_id : String
   site_scope : String
   origin : String
@@ -37,46 +37,46 @@ pub(all) struct InstalledLinkedEffectApprovedRow {
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectBoundRow {
+pub(all) struct InstalledEffectBoundRow {
   logical_cid : String
   request_cid : String
   body : String
 }
 
 ///|
-/// The physical form of one checked linked mutation. The Host issues the
+/// The physical form of one checked installed mutation. The Host issues the
 /// request and commits the projected outcome under its original claim.
-pub(all) struct InstalledLinkedEffectDelivery {
-  original : InstalledLinkedEffectBoundRow
+pub(all) struct InstalledEffectMutationDelivery {
+  original : InstalledEffectBoundRow
   recovery_wire : String
   request : @http.Request
   project : (@http.Response) -> Json?
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectMember {
+pub(all) struct InstalledEffectMappingSelection {
   resource : String
   mapping_ref : String
   mapping_cid : String
 }
 
 ///|
-pub(all) enum InstalledLinkedEffectObservation {
+pub(all) enum InstalledEffectTargetObservation {
   Verified
   Before(String, String)
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectRead {
+pub(all) struct InstalledEffectMutationRead {
   resource : String
   checks_target : Bool
   request : @http.Request
   capacity : @execution.ExecutionCapacity
-  project : (@http.Response) -> InstalledLinkedEffectObservation?
+  project : (@http.Response) -> InstalledEffectTargetObservation?
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectRecipe {
+pub(all) struct InstalledEffectMutationRecipe {
   operation : String
   max_rows : Int32
   max_recovery_bytes : Int32
@@ -88,11 +88,10 @@ pub(all) struct InstalledLinkedEffectRecipe {
   max_request_bytes : Int32
   max_response_bytes : Int32
   max_target_request_bytes : Int32
-  metadata_units : Int64
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectReadRecipe {
+pub(all) struct InstalledEffectMutationReadRecipe {
   operation : String
   max_request_bytes : Int32
   max_response_bytes : Int32
@@ -100,21 +99,31 @@ pub(all) struct InstalledLinkedEffectReadRecipe {
 }
 
 ///|
-pub(all) struct InstalledLinkedEffectDeliveryCodec {
+/// Provider facts in the existing recovery domains. The Host combines them
+/// with its original Site, checked Environment and ordered requests.
+pub(all) struct InstalledEffectMutationRecovery {
+  site_binding_version : String
+  generation_version : String
+  envelope_version : String
+  binding_fields : Map[String, Json]
+  writes : Array[Json]
+}
+
+///|
+pub(all) struct InstalledEffectMutationCodec {
   revision : String
-  describe : FixedArray[InstalledLinkedEffectRead]
-  target_read_recipes : FixedArray[InstalledLinkedEffectReadRecipe]
+  describe : FixedArray[InstalledEffectMutationRead]
+  target_read_recipes : FixedArray[InstalledEffectMutationReadRecipe]
   logical_cid : (String, String) -> String?
   footprint : Json
-  recovery_binding : (String, String, String, Json, String) -> Json?
-  recovery_envelope : (Json, Json, Array[Json]) -> Json
+  recovery : InstalledEffectMutationRecovery
   target_checks : (String, (Int64, Int64) -> Bool) -> Result[
-    FixedArray[InstalledLinkedEffectRead],
+    FixedArray[InstalledEffectMutationRead],
     InstalledHttpEffectDeclarationIssue,
   ]
-  prepare : (InstalledLinkedEffectApprovedRow, (Int64, Int64) -> Bool) -> Result[
-    InstalledLinkedEffectDelivery,
+  prepare : (InstalledEffectApprovedRow, (Int64, Int64) -> Bool) -> Result[
+    InstalledEffectMutationDelivery,
     InstalledHttpEffectDeclarationIssue,
   ]
-  recipe : InstalledLinkedEffectRecipe
+  recipe : InstalledEffectMutationRecipe
 }

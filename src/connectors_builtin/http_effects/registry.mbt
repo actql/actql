@@ -75,8 +75,8 @@ pub struct InstalledLinkedMutationRegistration {
   bind_row : (
     @installed_effect.InstalledLinkedEffectMapping,
     @decode.Cursor,
-    @installed_effect.InstalledLinkedEffectApprovedRow,
-  ) -> @installed_effect.InstalledLinkedEffectBoundRow?
+    @installed_effect.InstalledEffectApprovedRow,
+  ) -> @installed_effect.InstalledEffectBoundRow?
   transports : (
     String,
     String,
@@ -100,10 +100,11 @@ pub struct InstalledLinkedMutationRegistration {
     @decode.Cursor,
     @decode.Cursor,
     String,
-    @installed_effect.InstalledLinkedEffectMember,
+    @installed_effect.InstalledEffectMappingSelection,
+    Int32,
     (Int64, Int64) -> Bool,
   ) -> Result[
-    @installed_effect.InstalledLinkedEffectDeliveryCodec,
+    @installed_effect.InstalledEffectMutationCodec,
     @installed_effect.InstalledHttpEffectDeclarationIssue,
   ]
 }

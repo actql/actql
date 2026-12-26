@@ -161,8 +161,8 @@ pub fn registered_update_recovery_rows(
 pub fn bind_registered_update_request(
   mapping : @installed_effect.InstalledLinkedEffectMapping,
   request : @decode.Cursor,
-  approved : @installed_effect.InstalledLinkedEffectApprovedRow,
-) -> @installed_effect.InstalledLinkedEffectBoundRow? {
+  approved : @installed_effect.InstalledEffectApprovedRow,
+) -> @installed_effect.InstalledEffectBoundRow? {
   guard @decode.closed_object(request, [
       "logical", "logicalCid", "requestTag", "requestCid", "body",
     ])
@@ -204,11 +204,11 @@ pub fn bind_registered_update_request(
 pub fn prepare_registered_update_delivery(
   mapping : @installed_effect.InstalledLinkedEffectMapping,
   execution : ExecutionMapping,
-  row : @installed_effect.InstalledLinkedEffectApprovedRow,
+  row : @installed_effect.InstalledEffectApprovedRow,
   body_limits : WriteBodyLimits,
   request_limits : RecordRequestLimits,
   response_limits : @source.ParseLimits,
-) -> @installed_effect.InstalledLinkedEffectDelivery? {
+) -> @installed_effect.InstalledEffectMutationDelivery? {
   guard execution.operation is Update &&
     execution.mapping_ref == row.mapping_ref &&
     execution.mapping_cid == row.mapping_cid &&
@@ -329,7 +329,7 @@ pub fn prepare_registered_update_delivery(
 ///|
 pub fn registered_update_logical_value(
   mapping : @installed_effect.InstalledLinkedEffectMapping,
-  selection : @installed_effect.InstalledLinkedEffectMember,
+  selection : @installed_effect.InstalledEffectMappingSelection,
   connector_id : String,
   origin : String,
   site_scope : String,

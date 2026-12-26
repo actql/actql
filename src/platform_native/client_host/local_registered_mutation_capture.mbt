@@ -1,6 +1,6 @@
 ///|
-pub(all) struct NativeRegisteredLinkedSubmission {
-  plan : NativeRegisteredLinkedPlan
+pub(all) struct NativeRegisteredMutationSubmission {
+  plan : NativeRegisteredMutationPlan
   runtime : NativeLocalPackagedRuntime
   transport : NativeRegisteredCreateTransport[Unit]
   close_key : NativeLocalHttpSourceCleanup
@@ -8,26 +8,26 @@ pub(all) struct NativeRegisteredLinkedSubmission {
 }
 
 ///|
-priv struct NativeRegisteredLinkedRow {
+priv struct NativeRegisteredMutationRow {
   selector : String
   value : String
   proposal : String
   logical_cid : String
-  checks : FixedArray[@installed_effect.InstalledLinkedEffectRead]
+  checks : FixedArray[@installed_effect.InstalledEffectMutationRead]
 }
 
 ///|
-priv struct NativeRegisteredLinkedCapture {
-  plan : NativeRegisteredLinkedPlan
+priv struct NativeRegisteredMutationCapture {
+  plan : NativeRegisteredMutationPlan
   binding : Json
   binding_cid : String
   runtime_cid : String
   capability : String
-  rows : Array[NativeRegisteredLinkedRow]
+  rows : Array[NativeRegisteredMutationRow]
 }
 
 ///|
-fn NativeRegisteredLinkedSubmission::runtime_cid(self : Self) -> String? {
+fn NativeRegisteredMutationSubmission::runtime_cid(self : Self) -> String? {
   self.runtime
   .manifest()
   .to_option()
@@ -35,7 +35,7 @@ fn NativeRegisteredLinkedSubmission::runtime_cid(self : Self) -> String? {
 }
 
 ///|
-pub async fn NativeRegisteredLinkedSubmission::return_observation(
+pub async fn NativeRegisteredMutationSubmission::return_observation(
   self : Self,
 ) -> Bool noraise {
   let returned = (self.transport.return_transport)()
@@ -44,13 +44,13 @@ pub async fn NativeRegisteredLinkedSubmission::return_observation(
 }
 
 ///|
-fn NativeRegisteredLinkedPlan::capture_rows(
+fn NativeRegisteredMutationPlan::capture_rows(
   self : Self,
   runtime_cid : String,
   wires : Array[(String, String)],
   construction : NativeLocalEffectCaptureConstruction,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> NativeRegisteredLinkedCapture raise NativeLocalEffectPreviewIssue {
+) -> NativeRegisteredMutationCapture raise NativeLocalEffectPreviewIssue {
   let codec = self.original.codec
   let installed = self.original.installation
   let limits = native_checkpoint_limits()
@@ -146,7 +146,7 @@ fn NativeRegisteredLinkedPlan::capture_rows(
 }
 
 ///|
-fn NativeRegisteredLinkedCapture::seal_recovery(
+fn NativeRegisteredMutationCapture::seal_recovery(
   self : Self,
   keys : FixedArray[@effect.EffectDispatchKey],
   fund : (Int64, Int64) -> Bool,
@@ -161,9 +161,9 @@ fn NativeRegisteredLinkedCapture::seal_recovery(
   )
   let mut remaining = recovery_bytes
   for index, row in self.rows {
-    let approved : @installed_effect.InstalledLinkedEffectApprovedRow = {
-      connector_id: original.linked.connector_id,
-      site_scope: original.linked.site_scope,
+    let approved : @installed_effect.InstalledEffectApprovedRow = {
+      connector_id: original.connector_id,
+      site_scope: original.site_scope,
       origin: original.site.origin,
       resource: original.selection.resource,
       mapping_ref: original.selection.mapping_ref,
@@ -188,11 +188,12 @@ fn NativeRegisteredLinkedCapture::seal_recovery(
     "mappingRef": Json(original.selection.mapping_ref),
     "mappingCid": Json(original.selection.mapping_cid),
   }
-  let envelope = (original.codec.recovery_envelope)(
-    self.binding,
-    descriptor,
-    requests,
-  )
+  let envelope : Json = {
+    "version": Json(original.codec.recovery.envelope_version),
+    "binding": self.binding,
+    "member": descriptor,
+    "requests": Json::array(requests),
+  }
   guard saved_registered_create_outcome(envelope, limits) is Some(wire) &&
     @scalar.admit_utf8_length(wire, recovery_bytes) is Ok(_) &&
     @sha.text_hex(wire) is Ok(hash) else {
@@ -202,12 +203,12 @@ fn NativeRegisteredLinkedCapture::seal_recovery(
 }
 
 ///|
-async fn NativeRegisteredLinkedSubmission::observe_target(
+async fn NativeRegisteredMutationSubmission::observe_target(
   self : Self,
   operation : NativeLocalStoreOperation,
   policy : NativeLocalRunPolicyBinding,
   input : NativeLocalRegisteredEffectTargetInput,
-  capture : NativeRegisteredLinkedCapture,
+  capture : NativeRegisteredMutationCapture,
   primitives : @filesystem.LocalRootPrimitives?,
 ) -> NativeLocalRegisteredEffectPreviewTarget raise NativeLocalFileEffectTargetIssue {
   let original = self.plan.original
@@ -232,7 +233,7 @@ async fn NativeRegisteredLinkedSubmission::observe_target(
         native_registered_create_http(
           original.site,
           policy.principal,
-          original.linked.registration,
+          original.installation.registration,
           original.codec.recipe.max_response_bytes,
         ),
       )
@@ -242,12 +243,12 @@ async fn NativeRegisteredLinkedSubmission::observe_target(
   })
   let invocation = @publication.publication_contract_identity(input.invocation)
   async fn observe(
-    check : @installed_effect.InstalledLinkedEffectRead,
+    check : @installed_effect.InstalledEffectMutationRead,
     row : Bool,
     slot : Int32,
     ordinal : Int32,
     logical : String,
-  ) -> @installed_effect.InstalledLinkedEffectObservation raise NativeLocalFileEffectTargetIssue {
+  ) -> @installed_effect.InstalledEffectTargetObservation raise NativeLocalFileEffectTargetIssue {
     let request = check.request
     let current = () => {
       operation.registered_effect_read_current(
@@ -297,7 +298,7 @@ async fn NativeRegisteredLinkedSubmission::observe_target(
         site_key: site.site_key,
         site_generation: site.site_generation,
         runtime_bundle_cid: capture.runtime_cid,
-        connector_registration: original.linked.registration,
+        connector_registration: original.installation.registration,
         connector_revision: original.codec.revision,
         resource_origin: original.site.origin,
         operation: request.operation,

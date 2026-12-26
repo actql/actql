@@ -99,7 +99,7 @@ fn NativeRegisteredCreateSubmission::direct_delivery(
 }
 
 ///|
-fn NativeRegisteredLinkedSubmission::direct_delivery(
+fn NativeRegisteredMutationSubmission::direct_delivery(
   self : Self,
 ) -> NativeDirectRegisteredDelivery {
   let original = self.plan.original

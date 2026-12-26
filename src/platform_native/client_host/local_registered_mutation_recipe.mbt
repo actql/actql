@@ -1,5 +1,5 @@
 ///|
-priv struct NativeLinkedEffectExtents {
+priv struct NativeEffectMutationExtents {
   recovery : @local.ClientInstalledEffectOperationExtent
   logical_request : @local.ClientInstalledEffectOperationExtent
   finalized_request : @local.ClientInstalledEffectOperationExtent
@@ -10,12 +10,12 @@ priv struct NativeLinkedEffectExtents {
 }
 
 ///|
-fn NativeLinkedEffectExtents::operation_demand(
+fn NativeEffectMutationExtents::operation_demand(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   stage_index : Int32,
   effect_id : String,
-  codec : @installed_effect.InstalledLinkedEffectDeliveryCodec,
+  codec : @installed_effect.InstalledEffectMutationCodec,
 ) -> Result[
   @local.ClientInstalledEffectOperationDemand,
   @local.ClientInstalledManagedRunIssue,
@@ -23,7 +23,8 @@ fn NativeLinkedEffectExtents::operation_demand(
   let members = [self.recovery, self.recovery]
   for check in codec.describe {
     guard !check.checks_target &&
-      linked_effect_operation_extent(check.request, self.metadata) is Ok(extent) else {
+      effect_mutation_operation_extent(check.request, self.metadata)
+      is Ok(extent) else {
       return Err(Unsupported)
     }
     members.push(extent)
@@ -38,7 +39,7 @@ fn NativeLinkedEffectExtents::operation_demand(
       } else {
         self.metadata
       }
-      guard linked_effect_extent(
+      guard effect_mutation_extent(
           recipe.operation,
           recipe.max_request_bytes,
           recipe.max_response_bytes,
@@ -61,14 +62,14 @@ fn NativeLinkedEffectExtents::operation_demand(
 }
 
 ///|
-fn linked_effect_operation_extent(
+fn effect_mutation_operation_extent(
   request : @connector_io.Request,
   capacity : @execution.ExecutionCapacity,
 ) -> Result[
   @local.ClientInstalledEffectOperationExtent,
   @local.ClientInstalledManagedRunIssue,
 ] {
-  linked_effect_extent(
+  effect_mutation_extent(
     request.operation,
     request.max_request_bytes,
     request.max_response_bytes,
@@ -77,7 +78,7 @@ fn linked_effect_operation_extent(
 }
 
 ///|
-fn linked_effect_extent(
+fn effect_mutation_extent(
   operation : String,
   max_request_bytes : Int32,
   max_response_bytes : Int32,
@@ -95,11 +96,12 @@ fn linked_effect_extent(
 }
 
 ///|
-fn native_linked_effect_extents(
-  codec : @installed_effect.InstalledLinkedEffectDeliveryCodec,
+fn native_effect_mutation_extents(
+  codec : @installed_effect.InstalledEffectMutationCodec,
+  binding_units : Int64,
   limits : @checkpoint.WireLimits,
   sizing : NativeSavedCreateTransportSizing,
-) -> NativeLinkedEffectExtents? {
+) -> NativeEffectMutationExtents? {
   let recipe = codec.recipe
   let mutation_operation = recipe.operation
   let mut metadata_retained = 0L
@@ -163,7 +165,7 @@ fn native_linked_effect_extents(
       control_bytes,
       Int32::max(storage.ledger.max_nodes, storage.receipt.max_nodes),
       Int32::max(storage.ledger.max_depth, storage.receipt.max_depth),
-      recipe.metadata_units,
+      binding_units,
       response_read_quantum=sizing.response_read_quantum,
       metadata_on_child=true,
       target_on_child=true,
@@ -210,4 +212,37 @@ fn native_linked_effect_extents(
     target,
     mutation,
   })
+}
+
+///|
+fn effect_mutation_binding_units(
+  mapping : @decode.Cursor,
+  selection : @installed_effect.InstalledEffectMappingSelection,
+  scope_fields : Array[String],
+) -> Int32? {
+  guard @decode.lookup_original_field(mapping, "writable_fields")
+    is Some(fields) &&
+    @decode.array_length(fields) is Some(count) else {
+    return None
+  }
+  // Reserve the fixed binding envelope and its twelve references.
+  let mut units = 1024L +
+    12L * 71L +
+    selection.resource.length().to_int64() +
+    selection.mapping_ref.length().to_int64() +
+    selection.mapping_cid.length().to_int64()
+  for field in scope_fields {
+    units += field.length().to_int64()
+  }
+  for index in 0..<count {
+    guard @decode.element_at(fields, index).bind(field => {
+        @decode.text(field).to_option()
+      })
+      is Some(field) else {
+      return None
+    }
+    units += field.length().to_int64()
+  }
+  guard units <= 2147483647L else { return None }
+  Some(units.to_int())
 }

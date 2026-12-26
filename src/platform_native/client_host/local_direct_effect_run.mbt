@@ -90,14 +90,14 @@ pub(all) struct NativeLocalRegisteredEffectPorts {
 ///|
 pub(all) enum NativeLocalRegisteredEffectTarget {
   InstalledCreate(NativeRegisteredCreateSubmission)
-  InstalledLinked(NativeRegisteredLinkedSubmission)
+  InstalledMutation(NativeRegisteredMutationSubmission)
   TransitionalEffect(NativeLocalTransitionalEffectTarget)
 }
 
 ///|
 priv enum NativeRegisteredTargetCapture {
   CapturedCreate(NativeRegisteredCreateCapture)
-  CapturedLinked(NativeRegisteredLinkedCapture)
+  CapturedMutation(NativeRegisteredMutationCapture)
 }
 
 ///|
@@ -119,7 +119,7 @@ pub async fn NativeLocalRegisteredEffectTarget::return_targets(
 ) -> Bool noraise {
   match self {
     InstalledCreate(create) => create.return_observation()
-    InstalledLinked(linked) => linked.return_observation()
+    InstalledMutation(linked) => linked.return_observation()
     TransitionalEffect(legacy) => (legacy.return_targets)()
   }
 }
@@ -141,8 +141,8 @@ pub fn NativeRegisteredEffectPlan::bind_transport(
         close_key,
         diagnostic_ceiling,
       })
-    Linked(plan) =>
-      InstalledLinked({
+    Mutation(plan) =>
+      InstalledMutation({
         plan,
         runtime,
         transport,
@@ -158,7 +158,7 @@ fn NativeLocalRegisteredEffectTarget::direct_delivery(
 ) -> NativeDirectRegisteredDelivery? {
   match self {
     InstalledCreate(create) => Some(create.direct_delivery())
-    InstalledLinked(linked) => Some(linked.direct_delivery())
+    InstalledMutation(linked) => Some(linked.direct_delivery())
     TransitionalEffect(_) => None
   }
 }
@@ -1067,7 +1067,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
             request,
             source_access~,
           )
-        InstalledCreate(_) | InstalledLinked(_) => None
+        InstalledCreate(_) | InstalledMutation(_) => None
       }
       let input : NativeLocalRegisteredEffectTargetInput = {
         prepared: self._retained_prepared,
@@ -1112,7 +1112,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
           }),
         )
       }
-      if physical.target is InstalledLinked(linked) {
+      if physical.target is InstalledMutation(linked) {
         guard linked.runtime_cid() is Some(runtime_cid) &&
           proposals.construction is Some(construction) else {
           raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
@@ -1128,7 +1128,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
             if construction.yield_operation_workspace() is Err(issue) {
               raise NativeLocalDirectFileEffectIssue::Target(Managed(issue))
             }
-            CapturedLinked(original)
+            CapturedMutation(original)
           }),
         )
       }
@@ -1157,8 +1157,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::observe_effect_targets_in_origin
                   issue => Err(issue)
                 }
               }
-              InstalledLinked(linked) => {
-                guard target_capture.val is Some(CapturedLinked(capture)) else {
+              InstalledMutation(linked) => {
+                guard target_capture.val is Some(CapturedMutation(capture)) else {
                   return Err(
                     NativeLocalDirectFileEffectIssue::Target(Unavailable),
                   )
@@ -1247,8 +1247,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::seal_effect_connector_recovery_i
             }
           })
         }
-        InstalledLinked(_) => {
-          guard target_capture is Some(CapturedLinked(capture)) &&
+        InstalledMutation(_) => {
+          guard target_capture is Some(CapturedMutation(capture)) &&
             proposals.construction is Some(construction) else {
             raise NativeLocalDirectFileEffectIssue::Target(Unavailable)
           }

@@ -3309,9 +3309,9 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
 pub fn NativeLocalJournalCapture::prepare_project_http_sources_in_original_read(Self, @program_check.CheckEnvironment, String) -> Result[NativeLocalProjectHttpSources?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_registered_create_in_original_read(Self, @run_publication_host.PreparedClientEffectComputation, NativeSavedCreateTransportSizing) -> Result[NativeRegisteredCreatePlan?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(Self, @run_publication_host.PreparedClientEffectComputation, NativeSavedCreateTransportSizing) -> Result[NativeRegisteredEffectPlan?, NativeLocalAdoptionIssue]
-pub fn NativeLocalJournalCapture::prepare_registered_linked_in_original_read(Self, @run_publication_host.PreparedClientEffectComputation, NativeSavedCreateTransportSizing) -> Result[NativeRegisteredLinkedPlan?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_registered_model_materials_in_original_read(Self, @run_publication_host.ClientInferOccurrence, @check_environment.ModelTaskLimits, NativeRegisteredSdkPorts?, saved? : @check_environment.ModelExecutionContract?) -> Result[(@check_environment.ModelExecutionContract, NativeRegisteredSdkModelRecovery)?, NativeClientModelHttpIssue]
 pub fn[Issue] NativeLocalJournalCapture::prepare_registered_model_resume_in_original_read(Self, @run_publication_host.ClientModelResumePreparationOriginal, NativeLocalCheckpointSelection, String, ArrayView[LocalModelHttpInstallationSettings], String, () -> Result[NativeLocalModelApproval, Issue], () -> Result[(@run_publication_host.ClientTaskRunMaterials, @run_publication_host.ClientAuthoringContextPreparation, @run_publication_host.ClientCompiledRun), Issue], (NativeClientModelHttpIssue) -> Issue, (NativeSavedModelWorkIssue) -> Issue, registered? : (NativeLocalPackagedRuntime, (@run_publication_host.ClientInferPlanGraph, @check_environment.ModelTaskLimits) -> Result[NativeRegisteredSdkModelRecovery?, NativeClientModelHttpIssue])?) -> Result[NativeOriginalModelResumeSelection[NativeOriginalModelHttpRecovery], Issue]
+pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(Self, @run_publication_host.PreparedClientEffectComputation, NativeSavedCreateTransportSizing) -> Result[NativeRegisteredMutationPlan?, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_run_policy_in_original_read(Self, NativeLocalRunPolicyBinding, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, String, Double, replay_unstarted? : Bool) -> Result[NativeLocalRunPolicyPreparation, NativeLocalAdoptionIssue]
 pub fn NativeLocalJournalCapture::prepare_saved_effect_file_work_in_original_read(Self, @installed_arena_control.InstalledArenaRetainedExecution, @execution_relation.ExecutionCapacity, (NativeLocalSavedEffectFileWork) -> Unit) -> Result[Bool, NativeLocalSavedEffectEntryIssue]
 pub fn NativeLocalJournalCapture::prepare_saved_effect_review(Self, @publication_store.Store, NativeLocalCheckpointSelection, String, String, String) -> Result[NativeLocalSavedEffectReview, NativeLocalAdoptionIssue]
@@ -3923,7 +3923,7 @@ pub(all) struct NativeLocalRegisteredEffectSourcePorts {
 
 pub(all) enum NativeLocalRegisteredEffectTarget {
   InstalledCreate(NativeRegisteredCreateSubmission)
-  InstalledLinked(NativeRegisteredLinkedSubmission)
+  InstalledMutation(NativeRegisteredMutationSubmission)
   TransitionalEffect(NativeLocalTransitionalEffectTarget)
 }
 pub async fn NativeLocalRegisteredEffectTarget::return_targets(Self) -> Bool noraise
@@ -5248,7 +5248,7 @@ pub(all) struct NativeRegisteredEffectHttpRow {
 
 pub(all) enum NativeRegisteredEffectPlan {
   Create(NativeRegisteredCreatePlan)
-  Linked(NativeRegisteredLinkedPlan)
+  Mutation(NativeRegisteredMutationPlan)
 }
 pub fn[I] NativeRegisteredEffectPlan::adopt_work(Self, NativeLocalEffectCompilation, @client_local_host.ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[@run_publication_host.PreparedClientEffectComputation], Array[NativeLocalEffectSiteSource], (String, String)?, @client_local_host.ClientInstalledSequenceContracts, @run_publication_host.ClientLocalProductAssets, (NativeLocalFileEffectWork) -> Unit, () -> Unit, model_work? : (() -> NativeClientMockModelWork?)?) -> Result[(NativeLocalFileEffectWork, @client_local_host.ClientInstalledManagedRun), NativeLocalFileEffectAdoptionIssue]
 pub fn NativeRegisteredEffectPlan::bind_transport(Self, NativeLocalPackagedRuntime, NativeRegisteredCreateTransport[Unit], NativeLocalHttpSourceCleanup, Int32) -> NativeLocalRegisteredEffectTarget
@@ -5324,19 +5324,19 @@ pub(all) struct NativeRegisteredEffectSavedResponse {
   body : Bytes
 }
 
-pub struct NativeRegisteredLinkedPlan {
+pub struct NativeRegisteredMutationPlan {
   demand : @client_local_host.ClientInstalledEffectOperationDemand
   // private fields
 }
 
-pub(all) struct NativeRegisteredLinkedSubmission {
-  plan : NativeRegisteredLinkedPlan
+pub(all) struct NativeRegisteredMutationSubmission {
+  plan : NativeRegisteredMutationPlan
   runtime : NativeLocalPackagedRuntime
   transport : NativeRegisteredCreateTransport[Unit]
   close_key : NativeLocalHttpSourceCleanup
   diagnostic_ceiling : Int32
 }
-pub async fn NativeRegisteredLinkedSubmission::return_observation(Self) -> Bool noraise
+pub async fn NativeRegisteredMutationSubmission::return_observation(Self) -> Bool noraise
 
 pub(all) struct NativeRegisteredSdkModelOriginal {
   binding : @actql/actql/run_publication.RunEvidenceValue

@@ -1,17 +1,19 @@
 ///|
-priv struct NativeRegisteredLinkedOriginal {
+priv struct NativeRegisteredMutationOriginal {
   installation : NativeLocalAdoptedHttpsEffectDocuments
-  linked : NativeLocalLinkedEffectSource
+  connector_id : String
+  site_scope : String
+  binding_units : Int64
   site : NativeRegisteredCreateSite
-  codec : @installed_effect.InstalledLinkedEffectDeliveryCodec
-  selection : @installed_effect.InstalledLinkedEffectMember
+  codec : @installed_effect.InstalledEffectMutationCodec
+  selection : @installed_effect.InstalledEffectMappingSelection
   recovery_kind : String
 }
 
 ///|
 pub(all) enum NativeRegisteredEffectPlan {
   Create(NativeRegisteredCreatePlan)
-  Linked(NativeRegisteredLinkedPlan)
+  Mutation(NativeRegisteredMutationPlan)
 }
 
 ///|
@@ -20,7 +22,7 @@ fn NativeRegisteredEffectPlan::demand(
 ) -> @local.ClientInstalledEffectOperationDemand {
   match self {
     Create(plan) => plan.demand
-    Linked(plan) => plan.demand
+    Mutation(plan) => plan.demand
   }
 }
 
@@ -37,16 +39,16 @@ pub fn NativeLocalJournalCapture::prepare_registered_effect_in_original_read(
       Some(plan) => Ok(Some(Create(plan)))
       None =>
         self
-        .prepare_registered_linked_in_original_read(prepared, sizing)
-        .map(selected => selected.map(plan => Linked(plan)))
+        .prepare_registered_mutation_in_original_read(prepared, sizing)
+        .map(selected => selected.map(plan => Mutation(plan)))
     }
   })
 }
 
 ///|
-pub struct NativeRegisteredLinkedPlan {
-  priv original : NativeRegisteredLinkedOriginal
-  priv extents : NativeLinkedEffectExtents
+pub struct NativeRegisteredMutationPlan {
+  priv original : NativeRegisteredMutationOriginal
+  priv extents : NativeEffectMutationExtents
   demand : @local.ClientInstalledEffectOperationDemand
   priv mapping_policy : @environment.MappingPermissionSelection
   priv effect_id : String
@@ -56,11 +58,11 @@ pub struct NativeRegisteredLinkedPlan {
 }
 
 ///|
-pub fn NativeLocalJournalCapture::prepare_registered_linked_in_original_read(
+pub fn NativeLocalJournalCapture::prepare_registered_mutation_in_original_read(
   self : Self,
   prepared : @host.PreparedClientEffectComputation,
   sizing : NativeSavedCreateTransportSizing,
-) -> Result[NativeRegisteredLinkedPlan?, NativeLocalAdoptionIssue] {
+) -> Result[NativeRegisteredMutationPlan?, NativeLocalAdoptionIssue] {
   let headers = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(prepared),
   )
@@ -85,7 +87,7 @@ pub fn NativeLocalJournalCapture::prepare_registered_linked_in_original_read(
       @installed_effect.installed_http_effect_site_context_cid(
         root,
         original.installation.principal,
-        original.linked.registration,
+        original.installation.registration,
       )
       is Some(context_cid) else {
       return Err(CustodyLost)
@@ -101,8 +103,9 @@ pub fn NativeLocalJournalCapture::prepare_registered_linked_in_original_read(
       Err(WorkLimit) => return Err(ConfigurationLimit)
       Err(_) => return Err(CustodyLost)
     }
-    guard native_linked_effect_extents(
+    guard native_effect_mutation_extents(
         original.codec,
+        original.binding_units,
         native_checkpoint_limits(),
         sizing,
       )
@@ -135,7 +138,7 @@ fn NativeLocalJournalCapture::select_registered_linked_in_original_read(
   target : String,
   mapping_ref : String,
   mapping_cid : String,
-) -> Result[NativeRegisteredLinkedOriginal?, NativeLocalAdoptionIssue] {
+) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   self
   .adopted_sdk_https_effects_in_original_read()
   .bind(documents => {
@@ -203,7 +206,7 @@ fn registered_linked_effect_material(
   mapping_ref : String,
   mapping_cid : String,
   fund : (Int64, Int64) -> Bool,
-) -> Result[NativeRegisteredLinkedOriginal?, NativeLocalAdoptionIssue] {
+) -> Result[NativeRegisteredMutationOriginal?, NativeLocalAdoptionIssue] {
   let prefix = "connector://" + linked.connector_id + "/"
   let resource = target.unsafe_substring(
     start=prefix.length(),
@@ -226,7 +229,7 @@ fn registered_linked_effect_material(
             linked.connector_id,
             resource,
           )
-          is Some(_) else {
+          is Some(shape) else {
           return Ok(None)
         }
         guard @decode.lookup_original_field(source, "version")
@@ -254,10 +257,19 @@ fn registered_linked_effect_material(
             site.site.credential.issuer == linked.original_site.authority else {
             return Err(CustodyLost)
           }
-          let selection : @installed_effect.InstalledLinkedEffectMember = {
+          let selection : @installed_effect.InstalledEffectMappingSelection = {
             resource,
             mapping_ref,
             mapping_cid,
+          }
+          guard effect_mutation_binding_units(mapping, selection, [
+              shape.resource_type,
+              site.site.origin,
+              linked.site_scope,
+              linked.connector_id,
+            ])
+            is Some(binding_units) else {
+            return Err(ConfigurationLimit)
           }
           local_operator_http_effect_cursor(publication.body, fund)
           .bind(metadata => {
@@ -267,13 +279,16 @@ fn registered_linked_effect_material(
               metadata,
               site.site.origin,
               selection,
+              binding_units,
               fund,
             ).map_err(local_effect_declaration_issue)
           })
           .map(codec => {
             Some({
               installation,
-              linked,
+              connector_id: linked.connector_id,
+              site_scope: linked.site_scope,
+              binding_units: binding_units.to_int64(),
               selection,
               codec,
               recovery_kind: registration.recovery_kind,
@@ -295,7 +310,7 @@ fn registered_linked_effect_material(
 ///|
 /// Reproduce the Site binding before consuming a saved request. The runtime,
 /// signed configuration files and checked Environment supply the preimage.
-fn NativeRegisteredLinkedOriginal::recovery_binding(
+fn NativeRegisteredMutationOriginal::recovery_binding(
   self : Self,
   context_cid : String,
   runtime_cid : String,
@@ -322,15 +337,30 @@ fn NativeRegisteredLinkedOriginal::recovery_binding(
   ) catch {
     _ => return None
   }
+  let recovery = self.codec.recovery
   guard @installed_effect.installed_http_effect_value_cid(metadata)
     is Some(metadata_cid) &&
-    (self.codec.recovery_binding)(
-      context_cid, runtime_cid, metadata_cid, site, environment_cid,
-    )
-    is Some(binding) &&
-    binding is Object(fields) &&
-    fields.get("siteBindingCid") is Some(String(binding_cid)) else {
+    @installed_effect.installed_http_effect_value_cid({
+      "version": Json(recovery.site_binding_version),
+      "contextCid": Json(context_cid),
+      "runtimeBundleCid": Json(runtime_cid),
+      "metadataCid": Json(metadata_cid),
+      "site": site,
+    })
+    is Some(binding_cid) &&
+    @installed_effect.installed_http_effect_value_cid({
+      "version": Json(recovery.generation_version),
+      "siteBindingCid": Json(binding_cid),
+      "environmentCid": Json(environment_cid),
+      "writes": Json::array(recovery.writes),
+    })
+    is Some(generation_cid) &&
+    !recovery.binding_fields.contains("siteBindingCid") &&
+    !recovery.binding_fields.contains("generationCid") else {
     return None
   }
-  Some((binding, binding_cid))
+  let fields = recovery.binding_fields.copy()
+  fields["siteBindingCid"] = Json(binding_cid)
+  fields["generationCid"] = Json(generation_cid)
+  Some((Json::object(fields), binding_cid))
 }

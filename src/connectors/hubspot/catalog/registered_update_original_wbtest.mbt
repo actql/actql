@@ -50,7 +50,7 @@ test "registered UPDATE validates the exact signed Mapping and sealed request" {
   let request_wire =
     #|{"logical":{"version":"actql-installed-hubspot-update-request/0.1","connectorId":"fixture","origin":"https://hubspot.invalid","portalId":"7","resource":"companies","mappingRef":"mapping","mappingCid":"mapping-cid","markerProperty":"marker","valueWire":"value","selectorWire":"target"},"logicalCid":"logical","requestTag":"key","requestCid":"request","body":"checked body"}
   let request = parse(request_wire)
-  let expected : @installed_effect.InstalledLinkedEffectApprovedRow = {
+  let expected : @installed_effect.InstalledEffectApprovedRow = {
     connector_id: "fixture",
     site_scope: "7",
     origin: "https://hubspot.invalid",
@@ -103,7 +103,7 @@ test "registered UPDATE reconstructs the marked physical request and its reply" 
     [],
     mapping_limits(),
   ).unwrap()
-  let approved : @installed_effect.InstalledLinkedEffectApprovedRow = {
+  let approved : @installed_effect.InstalledEffectApprovedRow = {
     connector_id: "fixture",
     site_scope: "7",
     origin: "https://hubspot.invalid",

@@ -1,18 +1,18 @@
 ///|
-priv struct NativeLinkedEffectPreparedRow {
-  delivery : @installed_effect.InstalledLinkedEffectDelivery
-  checks : FixedArray[@installed_effect.InstalledLinkedEffectRead]
+priv struct NativeEffectMutationPreparedRow {
+  delivery : @installed_effect.InstalledEffectMutationDelivery
+  checks : FixedArray[@installed_effect.InstalledEffectMutationRead]
   wire : NativeRegisteredEffectHttpRow
 }
 
 ///|
-fn NativeRegisteredLinkedOriginal::prepare_saved_rows(
+fn NativeRegisteredMutationOriginal::prepare_saved_rows(
   self : Self,
   journal : NativeLocalJournalCapture,
   input : NativeRegisteredEffectRecoveryRead,
   profile : NativeRegisteredEffectProfileSelection,
 ) -> Result[
-  Array[NativeLinkedEffectPreparedRow],
+  Array[NativeEffectMutationPreparedRow],
   NativeLocalInitialHostAttestationIssue,
 ] {
   journal
@@ -29,9 +29,9 @@ fn NativeRegisteredLinkedOriginal::prepare_saved_rows(
         row.guard_version_cid is Some(_) else {
         return Err(CustodyLost)
       }
-      let approved : @installed_effect.InstalledLinkedEffectApprovedRow = {
-        connector_id: self.linked.connector_id,
-        site_scope: self.linked.site_scope,
+      let approved : @installed_effect.InstalledEffectApprovedRow = {
+        connector_id: self.connector_id,
+        site_scope: self.site_scope,
         origin: self.site.origin,
         resource: self.selection.resource,
         mapping_ref: self.selection.mapping_ref,
@@ -61,7 +61,7 @@ fn NativeRegisteredLinkedOriginal::prepare_saved_rows(
         checks,
         wire: {
           authority: self.site.credential.issuer,
-          registration: self.linked.registration,
+          registration: self.installation.registration,
           connection: self.site.connection,
           revision: self.codec.revision,
           resource: self.selection.resource,
@@ -83,9 +83,9 @@ fn NativeRegisteredLinkedOriginal::prepare_saved_rows(
 }
 
 ///|
-fn[Cause] NativeRegisteredLinkedOriginal::saved_read(
+fn[Cause] NativeRegisteredMutationOriginal::saved_read(
   self : Self,
-  check : @installed_effect.InstalledLinkedEffectRead,
+  check : @installed_effect.InstalledEffectMutationRead,
   extent : @local.ClientInstalledEffectOperationExtent,
   exchange : @credential_resource.NativeLocalCredentialExchange[Cause],
   guard_version : String?,
@@ -117,7 +117,7 @@ fn[Cause] NativeRegisteredLinkedOriginal::saved_read(
 }
 
 ///|
-fn[Cause] NativeRegisteredLinkedOriginal::prepare_saved_linked(
+fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
   self : Self,
   journal : NativeLocalJournalCapture,
   input : NativeRegisteredEffectRecoveryRead,
@@ -126,8 +126,9 @@ fn[Cause] NativeRegisteredLinkedOriginal::prepare_saved_linked(
   NativeRegisteredEffectApplication[Cause],
   NativeLocalInitialHostAttestationIssue,
 ] {
-  guard native_linked_effect_extents(
+  guard native_effect_mutation_extents(
       self.codec,
+      self.binding_units,
       input.wire_limits,
       transport.sizing,
     )
@@ -159,7 +160,7 @@ fn[Cause] NativeRegisteredLinkedOriginal::prepare_saved_linked(
       native_registered_create_http(
         self.site,
         self.installation.principal,
-        self.linked.registration,
+        self.installation.registration,
         self.codec.recipe.max_response_bytes,
       ),
     ) {
@@ -180,7 +181,7 @@ fn[Cause] NativeRegisteredLinkedOriginal::prepare_saved_linked(
   let member_checks = []
   for check in self.codec.describe {
     guard !check.checks_target &&
-      linked_effect_operation_extent(check.request, extents.metadata)
+      effect_mutation_operation_extent(check.request, extents.metadata)
       is Ok(extent) else {
       return Err(HostAttestationUnavailable)
     }
@@ -197,7 +198,7 @@ fn[Cause] NativeRegisteredLinkedOriginal::prepare_saved_linked(
       } else {
         extents.metadata
       }
-      guard linked_effect_operation_extent(check.request, capacity)
+      guard effect_mutation_operation_extent(check.request, capacity)
         is Ok(extent) else {
         return Err(HostAttestationUnavailable)
       }

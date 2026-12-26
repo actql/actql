@@ -51,8 +51,8 @@ fn hubspot_update_target_observation(
   page : @catalog.ObjectPageLimits,
   limits : @source.ParseLimits,
   portal_id : String,
-  selection : @installed_effect.InstalledLinkedEffectMember,
-) -> @installed_effect.InstalledLinkedEffectObservation? {
+  selection : @installed_effect.InstalledEffectMappingSelection,
+) -> @installed_effect.InstalledEffectTargetObservation? {
   guard hubspot_update_read_accepted(response) &&
     @catalog.project_record_read_observation(
       target,
@@ -116,8 +116,8 @@ fn hubspot_update_read_accepted(response : @http.Response) -> Bool {
 
 ///|
 fn hubspot_update_read_recipe(
-  read : @installed_effect.InstalledLinkedEffectRead,
-) -> @installed_effect.InstalledLinkedEffectReadRecipe {
+  read : @installed_effect.InstalledEffectMutationRead,
+) -> @installed_effect.InstalledEffectMutationReadRecipe {
   {
     operation: read.request.operation,
     max_request_bytes: read.request.max_request_bytes,
@@ -131,7 +131,7 @@ fn hubspot_update_read_operations(
   original : @local.InstalledHttpSourceProfile,
   profile : HubSpotInstalledProfile,
   mapping : HubSpotUpdateMapping,
-  selection : @installed_effect.InstalledLinkedEffectMember,
+  selection : @installed_effect.InstalledEffectMappingSelection,
   resources : (String, String),
   body : @catalog.WriteBodyLimits,
   read : @catalog.RecordReadLimits,
@@ -141,9 +141,9 @@ fn hubspot_update_read_operations(
   request_capacity : @execution.ExecutionCapacity,
 ) -> Result[
   (
-    FixedArray[@installed_effect.InstalledLinkedEffectRead],
+    FixedArray[@installed_effect.InstalledEffectMutationRead],
     (String, (Int64, Int64) -> Bool) -> Result[
-      FixedArray[@installed_effect.InstalledLinkedEffectRead],
+      FixedArray[@installed_effect.InstalledEffectMutationRead],
       @installed_effect.InstalledHttpEffectDeclarationIssue,
     ],
     @execution.ExecutionCapacity,
@@ -182,7 +182,7 @@ fn hubspot_update_read_operations(
     is Some(target_capacity) else {
     return Err(ConfigurationCapacity)
   }
-  let account : @installed_effect.InstalledLinkedEffectRead = {
+  let account : @installed_effect.InstalledEffectMutationRead = {
     resource: resources.0,
     checks_target: false,
     request: {
@@ -209,7 +209,7 @@ fn hubspot_update_read_operations(
       Some(Verified)
     },
   }
-  let properties : @installed_effect.InstalledLinkedEffectRead = {
+  let properties : @installed_effect.InstalledEffectMutationRead = {
     resource: resources.1,
     checks_target: false,
     request: {
@@ -263,7 +263,7 @@ fn hubspot_update_read_operations(
           is Ok(target) else {
           return Err(InvalidConfiguration)
         }
-        let target_read : @installed_effect.InstalledLinkedEffectRead = {
+        let target_read : @installed_effect.InstalledEffectMutationRead = {
           resource: selection.resource,
           checks_target: true,
           request: {
