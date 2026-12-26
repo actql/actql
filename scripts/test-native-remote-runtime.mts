@@ -81,11 +81,13 @@ async function issueTestCertificates() {
 }
 
 function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string, body: string, cid: string,
-  {hostname = 'localhost', loseReply = false}: {hostname?: string; loseReply?: boolean} = {}) {
+  {hostname = 'localhost', loseReply = false, freshConnection = false}:
+    {hostname?: string; loseReply?: boolean; freshConnection?: boolean} = {}) {
   return new Promise<SiteReply>((resolve, reject) => {
     const call = httpsRequest({
       hostname, port, path, method: 'POST',
       ca: tls.ca, cert: tls.cert, key: tls.key,
+      ...(freshConnection ? {agent: false} : {}),
       headers: {
         'content-type': 'application/json',
         'content-length': Buffer.byteLength(body),
@@ -177,7 +179,7 @@ async function openNativeValuesDestination(tls: SiteCertificates, peer: string,
   try {
     while (child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
       const probe = await sendValuesSiteRequest(tls, port, '/v1/ready', '', 'probe',
-        {hostname: host})
+        {hostname: host, freshConnection: true})
         .catch(() => undefined);
       if (probe?.status === 404) {
         ready = true;
@@ -196,7 +198,7 @@ async function openNativeValuesDestination(tls: SiteCertificates, peer: string,
   const close = async (expectedChunks: number | undefined) => {
     try {
       const reply = await sendValuesSiteRequest(tls, port, '/v1/admin/shutdown', '', 'close',
-        {hostname: host});
+        {hostname: host, freshConnection: true});
       assert.equal(reply.status, 200);
       assert.deepEqual(JSON.parse(reply.body), {closed: true});
       assert.deepEqual(await exited, {code: 0, signal: null});
@@ -608,11 +610,12 @@ async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertifica
 const portableMoon = join(process.env.MOON_HOME ?? '', 'bin', 'moon');
 const nativeMoonHome = join(root, 'compiler-tool');
 const moon = join(nativeMoonHome, 'bin', 'moon');
+const valuesHttpsOnly = process.argv.includes('--values-https-only');
+const focusedBuildArguments = valuesHttpsOnly ? ['--frozen', '-j', '2'] : [];
 // Preserve stripped and default Query profiles in separate generated roots.
-const nativeTargetArguments = ['--target-dir', join(root, 'native-strip-build')];
+const nativeTargetArguments = ['--target-dir', join(root, 'native-strip-build'), ...focusedBuildArguments];
 const nativeEnvironment = (environment: NodeJS.ProcessEnv) => ({...environment, MOON_HOME: nativeMoonHome,
   PATH: join(nativeMoonHome, 'bin') + delimiter + (environment.PATH ?? '')});
-const valuesHttpsOnly = process.argv.includes('--values-https-only');
 const cryptoLibrary = process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY ??
   (process.platform === 'darwin'
     ? [
@@ -661,7 +664,7 @@ try {
   timedRemotePhase('compiler-copy', () => copyNativePreparationTools(process.env.MOON_HOME!, nativeMoonHome,
     nativeToolMarker));
   const portableCorePath = timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
-    prepare: () => execFileSync(portableMoon, nativeResidentPortableCoreBuildArgs,
+    prepare: () => execFileSync(portableMoon, [...nativeResidentPortableCoreBuildArgs, ...focusedBuildArguments],
       {cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']})
   }));
   const moonModule = await import(pathToFileURL(portableCorePath).href);
