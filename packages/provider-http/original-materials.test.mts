@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {sourceReadAccountConfiguration} from '../../scripts/fixtures/configuration-wire.mjs';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {createInstalledHttpChatRegistration} from './index.mjs';
 import {httpMaterialsConfiguration as configuration} from './original-materials.fixture.mjs';
@@ -130,6 +131,14 @@ test('HTTP registration is single-use and the adopted Host refuses the obsolete 
       return register(runtime);
     }}};
   await assert.rejects(openInstalledRemoteHttpHost(obsolete),
+    {name: 'TypeError', message: 'InvalidRemoteHostAuthorization'});
+  const account = Buffer.from(sourceReadAccountConfiguration({connection: 'cli', resource: 'run'}));
+  const authorized = {...obsolete, authorization: {...obsolete.authorization, currentAccount: () => account}};
+  // A registered transport requires its installation evidence even with a current Account.
+  await assert.rejects(openInstalledRemoteHttpHost(authorized),
+    {code: 'ClientExecutionProfileUnsupported', cause: 'installation.llm'});
+  const withUnknownField = {...authorized, transport: obsolete.llm.transport};
+  await assert.rejects(openInstalledRemoteHttpHost(withUnknownField),
     {name: 'TypeError', message: 'InvalidInstalledRemoteHost'});
   assert.equal(hostCallbacks, 0);
   assert.deepEqual(await readdir(directory), []);
