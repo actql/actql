@@ -32,8 +32,7 @@ export async function prepareSourceNodeClient({assemble = false, includeOtel = f
   duckdb = true} = {}): Promise<typeof import('../../../packages/node/index.mjs')> {
   const dependencies: Record<string, string[]> = {
     node: ['sdk', 'local-node'], sdk: ['client-wire'],
-    'local-node': ['sdk', 'client-wire', 'run-host-core'],
-    'run-host-core': ['client-wire'],
+    'local-node': ['sdk', 'client-wire'],
   };
   if (includeOtel) dependencies['otel-node'] = ['local-node'];
   for (const [name, children] of Object.entries(dependencies)) {

@@ -7,7 +7,7 @@ declare module '*_build/workers/modules/fixture.mjs' {
   type Runtime = import('./finite.mjs').WorkersRuntime;
   type Finite = typeof import('./finite.mjs').bindWorkersFiniteHost;
   type Open = Parameters<Runtime['workersFiniteOpen']>;
-  type Handle<Kind extends string> = import('../../packages/run-host-core/workers-finite.d.ts').WorkersFiniteHandle<Kind>;
+  type Handle<Kind extends string> = import('./workers-finite.d.ts').WorkersFiniteHandle<Kind>;
   type Setup = Parameters<ReturnType<Finite>['withExecution']>[0];
   export function instantiate(inputs: import('./moon-runtime.mjs').WorkersRuntimeInputs): Runtime & Readonly<{
     prepareWorkersScenario(rows: readonly string[], nullable: boolean, maxRows: number, filter: string): unknown;

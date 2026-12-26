@@ -1,6 +1,5 @@
 import {checked} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
-import type {BundleHoldScopeInput} from '../../packages/coordinator-core/index.mjs';
 
 type BigIntInput = Parameters<typeof BigInt>[0];
 type Component = Readonly<{role: string; cid: string; bytes: BigIntInput}>;
@@ -29,7 +28,18 @@ type SignatureEnvelope = Readonly<{
 }>;
 
 // Reuse the shared scope DATA without imposing another runtime's opaque handle.
-type HoldScope = Readonly<Omit<BundleHoldScopeInput, 'distribution'> & {distribution: unknown}>;
+type HoldScope = Readonly<{
+  distribution: unknown;
+  coordinatorAuthority: string;
+  workspaceId: string;
+  authorityScopeCid: string;
+  environment: string;
+  setRevisionCid: string;
+  runtimeBundleCid: string;
+  siteKey: string;
+  siteGeneration: number;
+  attemptId: string;
+}>;
 type HoldBinding = HoldScope & Readonly<{catalogIncarnation: string; initialRevision: number}>;
 type HoldObservation = Readonly<{
   catalogIncarnation: string;

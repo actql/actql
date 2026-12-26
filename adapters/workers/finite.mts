@@ -8,7 +8,7 @@ import {yieldToHost} from '../host-common/task-observation.mjs';
 import type {ExecutionSiteHostCleanup} from '../host-common/execution-sites.mjs';
 import type {WorkersFiniteAuthorization, WorkersFiniteConfiguration, WorkersFiniteCore, WorkersFiniteExecution,
   WorkersFiniteHandle, WorkersFiniteHost, WorkersFiniteLedger, WorkersFiniteOriginal,
-  WorkersFinitePreparation, WorkersFiniteSetup} from '../../packages/run-host-core/workers-finite.js';
+  WorkersFinitePreparation, WorkersFiniteSetup} from './workers-finite.js';
 import type {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
 
 export type ScopedStrategyFailure = AggregateError & {

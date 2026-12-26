@@ -1,7 +1,11 @@
 import {checked} from './runtime-result.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
-import type {TransferLimits} from '../../packages/transfer-core/index.js';
+type TransferLimits = Readonly<{
+  maxChunks: number;
+  maxManifestBytes: number;
+  maxReferencedBytes: number | bigint;
+}>;
 
 type Quantity = number | bigint;
 type DestinationReceipt = Extract<SynchronousRuntimeData, object>;

@@ -1,10 +1,26 @@
 import {runtimeField} from './compiler-binding.generated.mjs';
 import {checked} from './runtime-result.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
-import type {DispatchInput} from '../../packages/coordinator-core/index.mjs';
 
 type Quantity = number | bigint;
-type DispatchDeclaration = Readonly<DispatchInput>;
+type DispatchDeclaration = Readonly<{
+  coordinatorAuthority: string;
+  runDefinitionCid: string;
+  taskKey: string;
+  taskAttempt: number;
+  dispatchId: string;
+  siteKey: string;
+  siteGeneration: number;
+  runtimeBundleCid: string;
+  connectorRegistration: string;
+  connectorRevision: string;
+  strategyRevision: string;
+  inputBindingCid: string;
+  obligationsCid: string;
+  budgetCid: string;
+  evidenceIssuerCapabilityCid: string;
+  grantCid: string;
+}>;
 type DispatchAdmission = DispatchDeclaration & Readonly<{dispatchRequestCid: string}>;
 type Budget = Readonly<{retainedBytes: bigint; executionBytes: bigint}>;
 type OutputIntentDeclaration = Readonly<{

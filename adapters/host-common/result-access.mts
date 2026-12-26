@@ -7,12 +7,35 @@ import {validDeliveryAttemptLookup, validResultDescription,
   '../../packages/client-wire/index.mjs';
 
 import type {WireDeliveryAttemptLookup, WireResultDescription} from '../../packages/client-wire/index.js';
-import type {ResultAccessAuthority, ResultAccessRequest, ResultAccessService} from '../../packages/run-host-core/result-access-public.mjs';
 import type {PublicationContract} from '../store-local/publication-semantic-reader.mjs';
 import type {publicationProgressControl} from './publication-progress-control.mjs';
 
 type Awaitable<T> = T | PromiseLike<T>;
-type ReadRequest = ResultAccessRequest;
+declare const resultAuthorityBrand: unique symbol;
+declare const resultServiceBrand: unique symbol;
+
+interface ResultAccessAuthority {
+  readonly [resultAuthorityBrand]: true;
+}
+
+interface ResultAccessService {
+  readonly [resultServiceBrand]: true;
+}
+
+interface ResultAccessKey {
+  readonly namespaceId: string;
+  readonly authorityScopeCid: string;
+  readonly runDefinitionCid: string;
+}
+
+interface ReadRequest {
+  readonly indexKey: ResultAccessKey;
+  readonly principalId: string;
+  readonly purpose: string;
+  readonly resultName: string;
+  readonly attemptId: string;
+  readonly format: 'json' | 'jsonl' | 'csv';
+}
 type LookupRequest = Omit<ReadRequest, 'format'>;
 type Limits = typeof resultDescriptionLimits;
 type DescriptionRequest = ReadRequest & Limits;
