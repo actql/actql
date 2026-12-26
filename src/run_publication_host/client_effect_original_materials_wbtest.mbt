@@ -680,3 +680,50 @@ test "saved authored Effect uses the authenticated Submission input and exact ma
     run,
   )
 }
+
+///|
+test "installed Effect measurement and issuance honor both original compiler profiles" {
+  let (document, environment, limits) = client_composed_effect_base_fixture()
+  let program = limits.program
+  let checker = program.checking
+  let original = checker.compilation
+  let selection = {
+    ..original,
+    artifacts: { bytes: 140000, nodes: 12500, depth: 90, },
+  }
+  let candidate = retained_static_effect_fixture(document, environment, None, {
+    ..limits,
+    program: { ..program, checking: { ..checker, compilation: selection, }, },
+  })
+  let manifests = run_materials_manifests()
+  for bytes in [120000, 1] {
+    let compiler = {
+      ..original,
+      work: 148000,
+      structure: { ..original.structure, steps: 1200, },
+      artifacts: { bytes, nodes: 15000, depth: 80, },
+    }
+    let owner = prepare_static_client_effect_computation(
+      candidate,
+      { ..program, checking: { ..checker, compilation: compiler, }, },
+      limits.max_mapping_work,
+    ).unwrap()
+    let bounds = prepared_client_effect_compilation_limits(owner)
+    assert_eq(bounds, {
+      max_facts: 1200,
+      max_witnesses: 148000,
+      max_wire_bytes: bytes,
+      max_nodes: 12500,
+      max_depth: 80,
+    })
+    let issued = issue_first_local_effect_compilation(owner, manifests, [])
+    if bytes == 1 {
+      assert_true(issued is Err(CompilationRefused(_)))
+    } else {
+      let (compiled, _) = issued.unwrap()
+      assert_true(
+        physical_equal(client_effect_compilation_owner(compiled), owner),
+      )
+    }
+  }
+}

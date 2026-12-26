@@ -136,13 +136,9 @@ fn[I] fund_measured_first_effect_compilation(
   normalization_peak : Int64,
   current : () -> Bool,
 ) -> Result[Int64, ClientRequestPreparationIssue] {
-  let limits : @publication_host.ClientPureCompilationLimits = {
-    max_facts: 1000,
-    max_witnesses: 1000,
-    max_wire_bytes: 65536,
-    max_nodes: 8192,
-    max_depth: 64,
-  }
+  let limits = @publication_host.prepared_client_effect_compilation_limits(
+    prepared,
+  )
   guard current() &&
     @publication_host.client_first_file_effect_compilation_measurement(
       prepared, normalization,

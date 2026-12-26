@@ -2771,6 +2771,8 @@ pub fn client_whole_model_terminal_output_matches(ClientInferCallScope, @executi
 
 pub fn client_worker_resource_original_body(@physical_resources.BackedExecutionOriginalData) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
+pub fn compile_selected_client_effect(PreparedClientEffectComputation, ClientCompilationManifests, ClientEffectNormalization, Array[ClientInferPlanGraph]) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue]
+
 pub fn complete_client_keyed_lookup_dag_input(ClientKeyedLookupInput, @physical_strategy_host.CapturedDAG) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn complete_client_serialization_generation(ClientCompiledRun, @run_publication.PublicationContract, ClientSerializationInput, ClientSerializationInputEvidence, @run_publication.GeneratedContentReference, @value_admission.CheckedValue, () -> Bool, @execution_relation.ValueLimits, Int32) -> Result[ClientSerializationGeneration, ClientSerializationGenerationIssue]
@@ -3964,6 +3966,8 @@ pub fn prepared_client_composed_infer_occurrences(PreparedClientProgram) -> Arra
 pub fn[T] prepared_client_composed_infer_occurrences_into(PreparedClientProgram, () -> T, (T, ClientInferOccurrence) -> Unit) -> T?
 
 pub fn prepared_client_effect_command_target_publication(PreparedClientEffectComputation) -> @query_program.CommandTargetPublication?
+
+pub fn prepared_client_effect_compilation_limits(PreparedClientEffectComputation) -> ClientPureCompilationLimits
 
 pub fn prepared_client_effect_computation_candidate(PreparedClientEffectComputation) -> @program_check.EffectProgramStaticCandidate
 

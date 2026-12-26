@@ -37,6 +37,7 @@ struct PreparedClientEffectComputation {
   supplied : @decode.Cursor?
   candidate : @checked.EffectProgramStaticCandidate
   graph : @strategy.CheckedEffectComputationDAG
+  compiler : @checked.CompileLimits
   sequence_preparation_demand : @lower.SequencePreparationDemand
   check_environment_cid : String
 }
@@ -405,6 +406,7 @@ fn compile_static_client_effect_computation(
     source: parsed,
     supplied,
     candidate,
+    compiler: limits.checking.compilation,
     sequence_preparation_demand,
     graph,
     check_environment_cid: @environment.cid(environment),

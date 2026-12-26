@@ -151,6 +151,51 @@ pub(all) enum ClientFirstLocalEffectCompilationIssue {
 }
 
 ///|
+/// Keep the same fact and witness bounds as reconstruction. The static
+/// candidate can have been checked before this lowering request, so neither
+/// the lowering profile nor the checked artifact profile may widen the other.
+pub fn prepared_client_effect_compilation_limits(
+  owner : PreparedClientEffectComputation,
+) -> ClientPureCompilationLimits {
+  let selected = owner.compiler
+  let (bytes, nodes, depth) = @checked.checked_program_artifact_limits(
+    @checked.effect_program_static_checked_computation(owner.candidate),
+  )
+  {
+    max_facts: selected.structure.steps,
+    max_witnesses: selected.work,
+    max_wire_bytes: Int32::min(bytes, selected.artifacts.bytes),
+    max_nodes: Int32::min(nodes, selected.artifacts.nodes),
+    max_depth: Int32::min(depth, selected.artifacts.depth),
+  }
+}
+
+///|
+/// Compile the installed selection only after its original normalization
+/// has been issued. Limits bound the measured constructors, never a grant.
+pub fn compile_selected_client_effect(
+  owner : PreparedClientEffectComputation,
+  manifests : ClientCompilationManifests,
+  normalization : ClientEffectNormalization,
+  infers : Array[ClientInferPlanGraph],
+) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
+  let bounds = prepared_client_effect_compilation_limits(owner)
+  issue_prepared_client_effect_compilation(
+    owner,
+    manifests,
+    prepared_client_effect_sequence_limits(owner),
+    bounds.max_facts,
+    bounds.max_witnesses,
+    bounds.max_wire_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
+    normalization=Some(normalization),
+    infer=if infers.length() == 1 { Some(infers[0]) } else { None },
+    infers=if infers.length() == 1 { [] } else { infers },
+  )
+}
+
+///|
 /// The first installed Local compiler consumes the checked Effect original.
 /// The caller supplies the installed manifests and original Model graphs from
 /// the same funded Request. The resulting proof is the one the compiler used.
@@ -187,19 +232,7 @@ pub fn issue_first_local_effect_compilation(
   if before_compilation is Some(fund) && !fund(normalization) {
     return Err(ConstructionRefused)
   }
-  issue_prepared_client_effect_compilation(
-    owner,
-    manifests,
-    prepared_client_effect_sequence_limits(owner),
-    1000,
-    1000,
-    65536,
-    8192,
-    64,
-    normalization=Some(normalization),
-    infer=if infers.length() == 1 { Some(infers[0]) } else { None },
-    infers=if infers.length() == 1 { [] } else { infers },
-  )
+  compile_selected_client_effect(owner, manifests, normalization, infers)
   .map(value => (value, normalization))
   .map_err(issue => CompilationRefused(issue))
 }

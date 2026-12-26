@@ -227,18 +227,11 @@ pub fn compile_native_local_effect(
       return Err(NormalizationProfileNotInstalled)
     Err(_) => return Err(NormalizationUnavailable)
   }
-  guard @host.issue_prepared_client_effect_compilation(
+  guard @host.compile_selected_client_effect(
       prepared,
       native_local_request_compilation_manifests(),
-      @host.prepared_client_effect_sequence_limits(prepared),
-      1000,
-      1000,
-      65536,
-      8192,
-      64,
-      normalization=Some(normalization),
-      infer=if infers.length() == 1 { Some(infers[0]) } else { None },
-      infers=if infers.length() == 1 { [] } else { infers },
+      normalization,
+      infers,
     )
     is Ok(compilation) else {
     return Err(CompilationUnavailable)
