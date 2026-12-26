@@ -254,7 +254,6 @@
   "adapters/host-node/fixtures/two-source/two-source-join.program.json": 1,
   "adapters/host-node/fixtures/unused-notion-source.fixture.mts": 5,
   "adapters/host-node/infer-evaluation-public.test.mjs": 3,
-  "adapters/host-node/infer-sdk-raw-store.test.mjs": 10,
   "adapters/host-node/installation.test.mts": 5,
   "adapters/host-node/installed-effect-http-transport.test.mts": 12,
   "adapters/host-node/installed-host-fenced-close.test.mjs": 2,
