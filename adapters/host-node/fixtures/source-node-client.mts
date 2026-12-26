@@ -7,25 +7,23 @@ import {dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
+// Parallel test processes may prepare the same dependency. Check the
+// resulting directory or link regardless of which process created it.
 async function directory(path: string) {
-  let stat;
-  try { stat = await lstat(path); }
+  try { await mkdir(path); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    await mkdir(path);
-    stat = await lstat(path);
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
+  const stat = await lstat(path);
   assert(stat.isDirectory() && !stat.isSymbolicLink(), `Non-private source dependency directory: ${path}`);
 }
 
 async function sourceLink(link: string, target: string) {
-  let stat;
-  try { stat = await lstat(link); }
+  try { await symlink(relative(dirname(link), target), link, 'dir'); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    await symlink(relative(dirname(link), target), link, 'dir');
-    stat = await lstat(link);
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
+  const stat = await lstat(link);
   assert(stat.isSymbolicLink() && resolve(dirname(link), await readlink(link)) === target,
     `Existing source dependency conflict: ${link}`);
 }
