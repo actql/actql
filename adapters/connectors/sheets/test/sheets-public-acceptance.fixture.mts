@@ -52,6 +52,7 @@ type Fault = NonNullable<ApiOptions['faults']>[number];
 type ApprovalPolicy = 'delegate' | 'allow' | 'deny';
 type InstallationOptions = Readonly<{
   faults?: readonly Fault[]; commit?: ApprovalPolicy; rangeCommand?: RangeCommand; maxValueNodes?: number;
+  rangeRead?: boolean;
 }>;
 type ReplayRefusal = 'different-principal' | 'different-account' | 'different-root' | 'changed-profile';
 type RouteState = Parameters<typeof sheetsRoutes>[0];
@@ -144,12 +145,13 @@ const entry = (entry_id: string, outcome: string, connection: string, resource: 
   connection: {any_of: [connection]}, resource: {any_of: [resource]},
   operation: {any_of: [operation]},
 });
-const configuration = (connection: string, commit: ApprovalPolicy = 'delegate', rangeCommand: RangeCommand = false) => canonicalJson({version: 'actql-execution-account-config/0.1',
+const configuration = (connection: string, commit: ApprovalPolicy = 'delegate', rangeCommand: RangeCommand = false,
+  rangeRead = true) => canonicalJson({version: 'actql-execution-account-config/0.1',
   account_id: 'sheets-fixture', entries: [
     entry('append', commit, connection, 'append_rows', 'effect'),
     entry('append-read', 'allow', connection, 'append_rows', 'read'),
     entry('read', 'allow', connection, 'rows', 'read'),
-    ...(rangeCommand ? [entry('range-read', 'allow', connection, 'range_target', 'read'),
+    ...(rangeCommand ? [entry('range-read', rangeRead ? 'allow' : 'deny', connection, 'range_target', 'read'),
       entry('range-effect', commit, connection, 'range_target', 'effect')] : []),
     // Status and Named Result inspection have their own Account tuples;
     // the business Source read and Run acceptance write grant neither.
@@ -191,7 +193,7 @@ const settled = (execution: Execution) => until(async () => {
 });
 
 async function installation(t: TestContext, {faults = [], commit = 'delegate',
-  rangeCommand = false, maxValueNodes = 1}: InstallationOptions = {}) {
+  rangeCommand = false, maxValueNodes = 1, rangeRead = true}: InstallationOptions = {}) {
   const state: FixtureState = {appended: [], ...(rangeCommand ? {rangeCommand, updated: [], cleared: []} : {})};
   const observations: [name: Parameters<LocalRunObserver>[0], detail: Parameters<LocalRunObserver>[1]][] = [];
   const observe: LocalRunObserver = (name, detail) => { observations.push([name, detail]); };
@@ -213,7 +215,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     tokenEnvironment: 'ACTQL_TEST_SHEETS_TOKEN', caPath: api.caPath};
   await writeFile(siteProfilePath, JSON.stringify(site));
   const connection = `sheets:${new URL(api.origin).host}/book`;
-  const account = configuration(connection, commit, rangeCommand);
+  const account = configuration(connection, commit, rangeCommand, rangeRead);
   const base = {siteProfilePath, publicationPath: join(root, 'publication.json'),
     connectorId: 'sheet-book', accountConfigurationWire: account};
   const sourceProfilePath = join(root, 'source.json'), effectProfilePath = join(root, 'effect.json');
@@ -266,7 +268,7 @@ async function installation(t: TestContext, {faults = [], commit = 'delegate',
     assert(declared, 'adopt the declaration returned by the original Source publication');
     return adoptedSite ??= adoptPublishedSite({
       root, profile: sourceProfile, site, sourceConnection: connection, declared,
-      principal: owner, resources: rangeCommand ? ['rows', 'range_target'] : ['rows'], cancellation,
+      principal: owner, resources: rangeCommand && rangeRead ? ['rows', 'range_target'] : ['rows'], cancellation,
       ...(publishedEffect === undefined ? {} : {effect: publishedEffect}),
     });
   };
@@ -536,6 +538,11 @@ test('Sheets range Command refuses foreign Command, Result, target and input sel
   const {client} = await setup.openEffect(true);
   const original = rangeProgram(command.commandRef, [row, {...row, text: 'second'}]);
   const before = setup.api.seen().length;
+  const check = (document: string) => client.check(JSON.parse(document), {kind: 'program', scope: 'bound_input'});
+  const valid = await check(original);
+  assert.equal(valid.outcome, 'completed');
+  assert.equal(valid.report.verdict, 'verified', JSON.stringify(valid.report));
+  assert.equal(setup.api.seen().length, before);
   for (const [label, selected, foreign] of [
     ['command', command.commandRef, 'command:sheet-book.sheets.clear_range.v1'],
     ['result', '"from":{"result":"r"}', '"from":{"result":"answer"}'],
@@ -544,6 +551,11 @@ test('Sheets range Command refuses foreign Command, Result, target and input sel
   ] as const) {
     const document = original.replace(selected, foreign);
     assert.notEqual(document, original);
+    const checked = await check(document);
+    assert.equal(checked.outcome, 'completed', label);
+    if (label === 'command') assert.notEqual(checked.report.verdict, 'verified');
+    else assert.equal(checked.report.verdict, 'invalid', JSON.stringify(checked.report));
+    assert.equal(setup.api.seen().length, before, label);
     const submissionRef = client.newSubmission({nonce: 'foreign-' + label});
     await assert.rejects(client.startSource(document, {format: 'json', submissionRef}),
       {code: 'SubmissionNotAccepted'});
@@ -553,7 +565,38 @@ test('Sheets range Command refuses foreign Command, Result, target and input sel
     assert.deepEqual(setup.state.updated, [], label);
   }
   assert.deepEqual((await client.checkpoints()).items, []);
+  await client.close();
   setup.state.acceptanceComplete = true;
+
+  // Keep the published Command and its typed inputs while removing the
+  // observer's access to that resource in a separate adopted Account.
+  const hidden = await installation(t, {rangeCommand: true, rangeRead: false});
+  const [privateCommand] = (await hidden.publish(true)).commands!;
+  assert.equal(privateCommand.commandRef, command.commandRef);
+  const reader = (await hidden.openEffect(true)).client;
+  const initial = hidden.api.seen().length;
+  for (const document of [original, original.replace('"rows":{"field":"rows"}', '"rows":{"field":"target"}')]) {
+    const outcome = await reader.check(JSON.parse(document), {kind: 'program', scope: 'bound_input'});
+    assert.equal(outcome.outcome, 'completed');
+    assert.notEqual(outcome.report.verdict, 'verified');
+    const wire = JSON.stringify(outcome.report);
+    assert.match(wire, /unresolved_protected/u);
+    assert(!wire.includes(privateCommand.commandRef));
+    assert.doesNotMatch(wire, /command_id|contract_cid|expected_type|resource_kind|input_contract|query_invalid/u);
+    if (document !== original) {
+      const submissionRef = reader.newSubmission({nonce: 'protected-input'});
+      await assert.rejects(reader.startSource(document, {format: 'json', submissionRef}), {code: 'SubmissionNotAccepted'});
+      const refused = await reader.lookupSubmission(submissionRef);
+      assert.equal(refused.kind, 'not_accepted');
+      assert(!JSON.stringify(refused).includes(privateCommand.commandRef));
+      assert.doesNotMatch(JSON.stringify(refused), /contract_cid|expected_type|input_contract/u);
+    }
+    assert.equal(hidden.api.seen().length, initial);
+  }
+  assert.deepEqual((await reader.checkpoints()).items, []);
+  await reader.close();
+  assert.deepEqual(hidden.state.updated, []);
+  hidden.state.acceptanceComplete = true;
 });
 
 test('Sheets range Command uses the real Local and HTTPS approval owners and original saved request', async t => {

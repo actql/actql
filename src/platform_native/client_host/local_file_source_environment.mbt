@@ -87,6 +87,7 @@ pub fn native_local_file_check_environment(
   registered~ : Array[(@rows.RowDeclaration, Array[@rows.RowMapping])] = [],
   linked~ : Array[(@rows.RowDeclaration, Array[String])] = [],
   observe_linked_mapping~ : ((Int32, String, String) -> Unit)? = None,
+  observe_registered_command~ : ((String, String) -> Bool)? = None,
 ) -> Result[@checked.CheckEnvironment, NativeLocalFilePreparationIssue] {
   try {
     let writer = @encode.writer(4000000, 400000, 64)
@@ -141,11 +142,25 @@ pub fn native_local_file_check_environment(
     )
     let append_declaration = fn(
       declaration : @rows.RowDeclaration,
+      registered_effect : Bool,
       prepare_capability : (Json) -> Json raise LocalFilePreparationStop,
     ) raise {
       let catalog = native_local_file_environment_json(declaration.catalog)
       catalogs.push(catalog)
-      commands.append(native_local_file_environment_array(catalog, "commands"))
+      let selected = native_local_file_environment_array(catalog, "commands")
+      if registered_effect && observe_registered_command is Some(observe) {
+        for command in selected {
+          guard command is Object(fields) &&
+            fields.get("command_id") is Some(String(reference)) &&
+            fields.get("contract_cid") is Some(String(cid)) else {
+            raise FilePreparationStop(Environment)
+          }
+          guard observe(reference, cid) else {
+            raise FilePreparationStop(Funding)
+          }
+        }
+      }
+      commands.append(selected)
       for wire in declaration.contracts {
         contracts.push(native_local_file_environment_json(wire))
       }
@@ -168,7 +183,7 @@ pub fn native_local_file_check_environment(
       )
     }
     for source in sources {
-      append_declaration(source._retained_declaration, fn(
+      append_declaration(source._retained_declaration, false, fn(
         capability,
       ) -> Json raise LocalFilePreparationStop {
         guard capability is Object(fields) else {
@@ -200,13 +215,13 @@ pub fn native_local_file_check_environment(
       }
     }
     for (declaration, writes) in registered {
-      append_declaration(declaration, value => value)
+      append_declaration(declaration, true, value => value)
       for mapping in writes {
         mappings.push(native_local_file_environment_json(mapping.body))
       }
     }
     for index, (declaration, writes) in linked {
-      append_declaration(declaration, value => value)
+      append_declaration(declaration, true, value => value)
       for wire in writes {
         let mapping = native_local_file_environment_json(wire)
         if observe_linked_mapping is Some(observe) {

@@ -194,6 +194,7 @@ pub struct LocalSubmittedPreparation {
 pub(all) struct RegisteredEffectCheckMappings {
   creates : Array[String]
   mutations : Array[String]
+  commands : Map[String, String]
 }
 pub fn RegisteredEffectCheckMappings::empty() -> Self
 

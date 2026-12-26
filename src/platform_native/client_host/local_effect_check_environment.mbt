@@ -472,8 +472,9 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
           is Some(arrays) &&
           @execution.preparation_representation_cost({
             ..arrays,
-            record_headers: arrays.record_headers + 1L,
-            reference_slots: arrays.reference_slots + 2L,
+            // The two Mapping arrays and the visible Command map.
+            record_headers: arrays.record_headers + 3L,
+            reference_slots: arrays.reference_slots + 6L,
           })
           is Some(bytes) &&
           fund(bytes, bytes) else {
@@ -485,7 +486,11 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
             creates.push(mapping.mapping_cid)
           }
         }
-        { creates, mutations: Array(capacity=mutation_count.to_int()), }
+        {
+          creates,
+          mutations: Array(capacity=mutation_count.to_int()),
+          commands: Map([]),
+        }
       } else {
         @local_input.RegisteredEffectCheckMappings::empty()
       }
@@ -495,6 +500,28 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         None,
         registered=declarations,
         linked=mutation_declarations,
+        observe_registered_command=if observing {
+          Some((reference, cid) => {
+            // Retain the selected command strings with the map entry while
+            // building this Check. Never scan or reparse the Catalog here.
+            guard @execution.preparation_representation_cost({
+                record_headers: 3L,
+                reference_slots: 6L,
+                scalar_words: 4L,
+                owned_utf16_units: reference.length().to_int64() +
+                cid.length().to_int64(),
+                owned_wire_bytes: 0L,
+              })
+              is Some(bytes) &&
+              fund(bytes, bytes) else {
+              return false
+            }
+            registered_mappings.commands[reference] = cid
+            true
+          })
+        } else {
+          None
+        },
         observe_linked_mapping=if observing || !linked_targets.is_empty() {
           Some((index, cid, target) => {
             if observing {
@@ -514,7 +541,12 @@ pub fn NativeLocalJournalCapture::registered_effect_check_in_original_read(
         registered_mappings,
         linked: linked_targets,
       })
-      .map_err(_ => CustodyLost)
+      .map_err(issue => {
+        match issue {
+          Funding => ConfigurationLimit
+          _ => CustodyLost
+        }
+      })
     })
   })
 }

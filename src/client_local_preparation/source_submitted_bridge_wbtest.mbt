@@ -243,9 +243,9 @@ test "bound Check discloses UPDATE through the adopted Mapping CID" {
     @environment.mapping_shape_at(mappings, 0).unwrap(),
   )
   let projections : Array[RegisteredEffectCheckMappings] = [
-    { creates: [cid], mutations: [], },
-    { creates: [], mutations: ["sha256:" + "f".repeat(64)], },
-    { creates: [], mutations: [cid], },
+    { creates: [cid], mutations: [], commands: Map([]), },
+    { creates: [], mutations: ["sha256:" + "f".repeat(64)], commands: Map([]), },
+    { creates: [], mutations: [cid], commands: Map([]), },
   ]
   for registered_mappings in projections {
     let report = client_program_project_original_static_effect_check(

@@ -711,15 +711,17 @@ fn check_program_public_text(
 }
 
 ///|
-/// Mapping identities disclosed by the same adopted Read as the Check.
+/// The same adopted Read discloses Mapping CIDs and exact Command contracts.
+/// Only the selected, visible declaration contributes these identities.
 pub(all) struct RegisteredEffectCheckMappings {
   creates : Array[String]
   mutations : Array[String]
+  commands : Map[String, String]
 }
 
 ///|
 pub fn RegisteredEffectCheckMappings::empty() -> Self {
-  { creates: [], mutations: [], }
+  { creates: [], mutations: [], commands: Map([]), }
 }
 
 ///|
@@ -793,10 +795,99 @@ pub fn client_program_project_original_static_effect_check(
     )
   }
   let headers = @checked.effect_computation_headers(candidate)
+  let location = match result {
+    Err(Static(MappingLiterals(issue))) =>
+      Some(
+        (
+          @effect_results.effect_mapping_literal_issue_stage(issue),
+          @effect_results.effect_mapping_literal_issue_effect(issue),
+        ),
+      )
+    Err(Static(MappingRules(issue))) =>
+      Some(
+        (
+          @effect_results.effect_mapping_rule_issue_stage(issue),
+          @effect_results.effect_mapping_rule_issue_effect(issue),
+        ),
+      )
+    Err(Static(Results(issue))) =>
+      Some(
+        (
+          @effect_results.effect_result_binding_issue_stage(issue),
+          @effect_results.effect_result_binding_issue_effect(issue),
+        ),
+      )
+    Err(Static(CommandTargets(issue))) =>
+      Some(
+        (
+          @effect_results.effect_command_target_issue_stage(issue),
+          @effect_results.effect_command_target_issue_effect(issue),
+        ),
+      )
+    Err(Static(CommandInputs(issue))) =>
+      Some(
+        (
+          @effect_results.effect_command_input_issue_stage(issue),
+          @effect_results.effect_command_input_issue_effect(issue),
+        ),
+      )
+    _ => None
+  }
+  // A completed Command profile contains exactly one input per authored
+  // header in original order. Use the submission audit once for the set.
+  let command_inputs = match result {
+    Ok(complete) if matched &&
+      !registered_mappings.commands.is_empty() &&
+      @checked.effect_program_registered_command_normalization_inventory(
+        complete,
+      )
+      is Ok(_) =>
+      Some(
+        @effect_results.effect_static_candidate_command_inputs(
+          @checked.effect_program_static_effects(complete),
+        ),
+      )
+    _ => None
+  }
   let mut issue_visible = false
   for index in 0..<@syntax.effect_header_count(headers) {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     let kind = @syntax.effect_header_kind(header)
+    let original_issue = location ==
+      Some(
+        (@syntax.effect_header_stage(header), @syntax.effect_header_id(header)),
+      )
+    if kind == "command" {
+      let reference = @syntax.effect_header_contract_ref(header)
+      guard matched && registered_mappings.commands.get(reference) is Some(cid) else {
+        findings.push(Unresolved("source_resolution"))
+        continue
+      }
+      if result is Err(_) {
+        if original_issue {
+          issue_visible = true
+        }
+        continue
+      }
+      guard command_inputs is Some(inputs) &&
+        @effect_results.effect_command_input_at(inputs, index) is Some(input) else {
+        findings.push(Limit("implementation_limit"))
+        continue
+      }
+      let target = @effect_results.effect_command_input_target(input)
+      let binding = @effect_results.effect_command_target_effect(target)
+      let selected = @effect_results.effect_command_target_contract(target)
+      if !physical_equal(
+          @effect_results.effect_result_binding_header(binding),
+          header,
+        ) ||
+        @effect_results.effect_result_binding_result(binding) is None ||
+        @environment.command_target_id(selected) != reference ||
+        @environment.command_target_cid(selected) != cid {
+        findings.push(Unresolved("source_resolution"))
+      }
+      continue
+    }
     let mapping = match result {
       Ok(complete) if kind == "delete" || kind == "create" || kind == "update" => {
         // Use the completed rule for this exact retained Effect header.
@@ -897,27 +988,7 @@ pub fn client_program_project_original_static_effect_check(
     }
     // A private sibling cannot erase an independently visible typed failure,
     // but a hidden Mapping cannot disclose its expected fields or types.
-    let location = match result {
-      Err(Static(MappingLiterals(issue))) =>
-        Some(
-          (
-            @effect_results.effect_mapping_literal_issue_stage(issue),
-            @effect_results.effect_mapping_literal_issue_effect(issue),
-          ),
-        )
-      Err(Static(MappingRules(issue))) =>
-        Some(
-          (
-            @effect_results.effect_mapping_rule_issue_stage(issue),
-            @effect_results.effect_mapping_rule_issue_effect(issue),
-          ),
-        )
-      _ => None
-    }
-    if location ==
-      Some(
-        (@syntax.effect_header_stage(header), @syntax.effect_header_id(header)),
-      ) {
+    if original_issue {
       issue_visible = true
     }
   }

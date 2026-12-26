@@ -403,7 +403,7 @@ pub fn native_local_effect_unit_result(Int32) -> NativeLocalEffectUnitResult
 
 pub fn native_local_effect_write_value_refusal(String, String, String) -> NativeLocalFileEffectTargetIssue
 
-pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit, registered? : Array[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])], linked? : Array[(@client_row_source_host.RowDeclaration, Array[String])], observe_linked_mapping? : ((Int32, String, String) -> Unit)?) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
+pub fn native_local_file_check_environment(@program_check.CheckEnvironment, Array[LocalProjectMockSourceDeclaration], @json.Json?, before_admit? : () -> Unit, registered? : Array[(@client_row_source_host.RowDeclaration, Array[@client_row_source_host.RowMapping])], linked? : Array[(@client_row_source_host.RowDeclaration, Array[String])], observe_linked_mapping? : ((Int32, String, String) -> Unit)?, observe_registered_command? : ((String, String) -> Bool)?) -> Result[@program_check.CheckEnvironment, NativeLocalFilePreparationIssue]
 
 pub fn native_local_file_effect_model_occurrences(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, Bool, file_keyed? : Bool) -> Result[Array[@run_publication_host.ClientInferOccurrence], NativeLocalFileEffectModelPlanIssue]
 
