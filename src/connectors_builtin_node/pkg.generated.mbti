@@ -895,8 +895,6 @@ pub fn client_node_run_request_flights_open() -> ClientNodeRunRequestFlights
 
 pub fn client_node_run_values_result_delivery(ExplorerHostValue, ExplorerHostValue, (ExplorerHostValue) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue) -> Unit, Int32, (ExplorerHostValue, () -> Int32, ((Int32) -> Int32) -> Int32, (() -> Int32) -> Bool) -> @js_async.Promise[ExplorerHostValue], (ExplorerHostValue, @journal.HostError) -> Unit) -> @js_async.Promise[ExplorerHostValue]
 
-pub fn client_node_saved_effect_observation_sources(@run_publication_host.ClientLocalSavedRunOriginal, Int32, NodeSavedEffectObservationAuthorize, Bool) -> FixedArray[NodeSavedEffectObservationSource]
-
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
 
 pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
@@ -10947,12 +10945,6 @@ pub type NodeRunRequestValue
 pub type NodeRunSampleData
 
 type NodeSavedDeliveryReply
-
-#external
-pub type NodeSavedEffectObservationAuthorize
-
-#external
-pub type NodeSavedEffectObservationSource
 
 #external
 pub type NodeSavedResultIO
