@@ -7,27 +7,6 @@ priv struct NativeEffectMutationPreparedRow {
 }
 
 ///|
-priv enum NativeMutationRecoveryRequests {
-  Encoded(@decode.Cursor)
-  Prior(Map[String, String])
-}
-
-///|
-fn NativeMutationRecoveryRequests::saved_row(
-  self : Self,
-  row : NativeRegisteredEffectRecoveryRow,
-) -> (String, String?)? {
-  match self {
-    Encoded(requests) =>
-      @decode.element_at(requests, row.source_index).bind(
-        installed_mutation_recovery_row,
-      )
-    Prior(requests) =>
-      requests.get(row.dispatch_key_cid).map(wire => (wire, None))
-  }
-}
-
-///|
 fn NativeRegisteredMutationOriginal::prepare_saved_rows(
   self : Self,
   journal : NativeLocalJournalCapture,
@@ -46,7 +25,10 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
     guard (input.checked_preview)() is Some(preview) else {
       return Err(CustodyLost)
     }
-    let requests = match self.saved_request_rows(input, fund) {
+    let requests = match
+      registered_mutation_saved_requests(
+        self.codec.recovery, self.selection.resource, input, fund,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -64,7 +46,10 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
           preview, 0, ordinal,
         )
         is Some(selector_wire) &&
-        requests.saved_row(row) is Some((saved_wire, target_recovery_wire)) else {
+        @decode.element_at(requests, row.source_index).bind(
+          installed_mutation_recovery_row,
+        )
+        is Some((saved_wire, target_recovery_wire)) else {
         return Err(CustodyLost)
       }
       let value = @publication.effect_preview_ordered_row_intended_value_wire(
@@ -132,26 +117,19 @@ fn NativeRegisteredMutationOriginal::prepare_saved_rows(
 }
 
 ///|
-fn NativeRegisteredMutationOriginal::saved_request_rows(
-  self : Self,
+fn registered_mutation_saved_requests(
+  recovery : @installed_effect.InstalledEffectMutationRecovery,
+  resource : String,
   input : NativeRegisteredEffectRecoveryRead,
   fund : (Int64, Int64) -> Bool,
-) -> Result[NativeMutationRecoveryRequests, NativeLocalAdoptionIssue] {
+) -> Result[@decode.Cursor, NativeLocalAdoptionIssue] {
+  guard input.recovery.kind == recovery.kind else { return Err(CustodyLost) }
   let envelope = registered_effect_recovery_cursor(
     input.recovery.wire,
     input.wire_limits,
     fund,
   )
   envelope.bind(envelope => {
-    if input.recovery.kind != self.codec.recovery.kind {
-      guard self.prior_recovery is Some(previous) &&
-        input.recovery.kind == previous.kind else {
-        return Err(CustodyLost)
-      }
-      return (previous.read)(envelope, input, fund).map(requests => {
-        Prior(requests)
-      })
-    }
     let selected = input.selected_effect
     guard @sha.text_hex(input.recovery.wire).map(hash => "sha256:" + hash) ==
       Ok(input.recovery.observation_cid) &&
@@ -160,7 +138,7 @@ fn NativeRegisteredMutationOriginal::saved_request_rows(
       ])
       is Ok(fields) &&
       epoch_text(fields, "version") ==
-      Some(self.codec.recovery.envelope_version) &&
+      Some(recovery.envelope_version) &&
       @decode.required(fields, "binding").bind(@decode.open_object)
       is Ok(binding) &&
       epoch_text(binding, "siteBindingCid") == Some(selected.binding_cid) &&
@@ -176,14 +154,14 @@ fn NativeRegisteredMutationOriginal::saved_request_rows(
         @decode.safe_integer(value).to_option()
       })
       is Some(0L) &&
-      epoch_text(descriptor, "resource") == Some(self.selection.resource) &&
+      epoch_text(descriptor, "resource") == Some(resource) &&
       epoch_text(descriptor, "mappingRef") == Some(selected.mapping) &&
       epoch_text(descriptor, "mappingCid") == Some(selected.mapping_cid) &&
       @decode.lookup(fields, "requests") is Some(requests) &&
       @decode.array_length(requests) == Some(input.rows.length()) else {
       return Err(CustodyLost)
     }
-    Ok(Encoded(requests))
+    Ok(requests)
   })
 }
 

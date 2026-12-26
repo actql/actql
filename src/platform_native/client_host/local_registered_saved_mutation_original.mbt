@@ -114,7 +114,6 @@ fn registered_saved_mutation_material(
         connector_id,
         binding_units: binding_units.to_int64(),
         publication_cid: Some(publication.content_cid),
-        prior_recovery: None,
         codec,
         authentication: @connector_io.rest_bearer_auth(),
         selection,

@@ -4,30 +4,10 @@ priv struct NativeRegisteredMutationOriginal {
   connector_id : String
   binding_units : Int64
   publication_cid : String?
-  prior_recovery : NativeRegisteredMutationPriorRecovery?
   site : NativeRegisteredCreateSite
   authentication : @connector_io.RestAuth
   codec : @installed_effect.InstalledEffectMutationCodec
   selection : @installed_effect.InstalledEffectMappingSelection
-}
-
-///|
-priv struct NativeRegisteredMutationPriorRecovery {
-  kind : String
-  read : (
-    @decode.Cursor,
-    NativeRegisteredEffectRecoveryRead,
-    (Int64, Int64) -> Bool,
-  ) -> Result[Map[String, String], NativeLocalAdoptionIssue]
-}
-
-///|
-fn NativeRegisteredMutationOriginal::accepts_recovery(
-  self : Self,
-  kind : String,
-) -> Bool {
-  kind == self.codec.recovery.kind ||
-  self.prior_recovery.map(previous => previous.kind == kind).unwrap_or(false)
 }
 
 ///|
@@ -363,7 +343,6 @@ fn registered_linked_effect_material(
               connector_id: linked.connector_id,
               binding_units: binding_units.to_int64(),
               publication_cid: None,
-              prior_recovery: None,
               selection,
               codec,
               site: {
@@ -462,20 +441,6 @@ fn registered_published_effect_material(
           connector_id,
           binding_units: binding_units.to_int64(),
           publication_cid: Some(publication_cid),
-          prior_recovery: Some({
-            kind: registration.prior_recovery_kind,
-            read: (cursor, saved, reserve) => {
-              (registration.recover_requests)(original.input, environment, {
-                original: cursor,
-                observation_cid: saved.recovery.observation_cid,
-                invocation_cid: saved.selected_effect.invocation_cid,
-                kind,
-                selection,
-                row_count: saved.rows.length(),
-                fund: reserve,
-              }).map_err(local_effect_declaration_issue)
-            },
-          }),
           codec,
           authentication: @connector_io.rest_bearer_auth(),
           selection,

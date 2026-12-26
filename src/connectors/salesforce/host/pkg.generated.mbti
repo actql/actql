@@ -104,13 +104,9 @@ pub fn restore_installed_salesforce_declaration(InstalledSalesforceSite, @catalo
 
 pub fn restore_installed_salesforce_resource_catalog(InstalledSalesforceSite, @catalog.CatalogObservation, String, String, @catalog.DeclarationLimits) -> Result[(InstalledSalesforceDeclaration, InstalledSalesforceResourceCatalog), InstalledSalesforceIssue]
 
-pub fn restore_salesforce_effect_requests(@installed_effect.InstalledHttpEffectPublishedOriginalInput, @check_environment.WireEnvironment, @installed_effect.InstalledHttpEffectPublishedRecoveryInput) -> Result[Map[String, String], @installed_effect.InstalledHttpEffectDeclarationIssue]
-
 pub fn restore_selected_salesforce_source_publication(InstalledSalesforceSite, @decode_core.Cursor, String, Array[String], @catalog.DeclarationLimits, (@execution_relation.ExecutionCapacity) -> Bool) -> (InstalledSalesforceDeclaration, @client_local_host.InstalledDiscoveryCatalog, @catalog.DescribeLimits) raise SalesforceEffectPublicationIssue
 
 pub fn salesforce_catalog_effect_writes(@decode_core.Cursor) -> Bool
-
-pub let salesforce_prior_recovery_kind : String
 
 pub fn salesforce_query_command_credential(InstalledSalesforceSite, String, String) -> @client_local_host.InstalledHttpSourceCommandCredential?
 

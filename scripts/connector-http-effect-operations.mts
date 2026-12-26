@@ -6,7 +6,7 @@ import type {ConnectorManifestEntry} from './connector-manifest-selection.mjs';
 const handlerFields = {
   Create: ['site_version', 'originals', 'target', 'admit', 'declaration', 'publish_mappings'],
   SavedMutation: ['profile_fields', 'admit', 'declaration', 'delivery'],
-  PublishedMutation: ['admits_writes', 'declaration', 'delivery', 'credential_command', 'prior_recovery_kind', 'recover_requests', 'admit_target', 'catalog_connection', 'project_catalog'],
+  PublishedMutation: ['admits_writes', 'declaration', 'delivery', 'credential_command', 'admit_target', 'catalog_connection', 'project_catalog'],
   LinkedMutation: ['select_source', 'site_reference', 'check_publication'],
 } as const;
 

@@ -322,15 +322,3 @@ pub(all) struct InstalledHttpEffectPublishedTargetInput {
   members_match : ((String, String, String) -> Bool) -> Bool
   fund : (Int64, Int64) -> Bool
 }
-
-///|
-/// Retained provider evidence previously sealed with a published mutation.
-pub(all) struct InstalledHttpEffectPublishedRecoveryInput {
-  original : @decode.Cursor
-  observation_cid : String
-  invocation_cid : String
-  kind : String
-  selection : InstalledEffectMappingSelection
-  row_count : Int32
-  fund : (Int64, Int64) -> Bool
-}
