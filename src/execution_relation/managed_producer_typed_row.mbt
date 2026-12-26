@@ -197,11 +197,16 @@ pub fn[T] share_managed_producer_typed_rows(
   // the same depth bound without another walk or another stored measure.
   let measure = match table.projection_measure {
     Some(value) => value
-    None => {
-      usage,
-      depth: if width == 0 { 1 } else { 2 },
-      funding: ProjectionUnfunded,
-    }
+    None =>
+      {
+        usage,
+        depth: if width == 0 {
+          1
+        } else {
+          2
+        },
+        funding: ProjectionUnfunded,
+      }
   }
   guard physical_equal(schema, receipt.schema) &&
     physical_equal(schema, completed_output_relation_schema(original)) &&
