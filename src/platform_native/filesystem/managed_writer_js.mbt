@@ -6,6 +6,7 @@ struct Writer {
   max_bytes : Int64
   mut original : NativeFileOwnership?
   mut written : Int64
+  mut append_failed : Bool
   mut final_name : String?
   mut staging_present : Bool
   mut final_present : Bool
@@ -198,6 +199,7 @@ fn Root::create_managed_writer_with_custody(
     max_bytes,
     original: None,
     written: 0L,
+    append_failed: false,
     final_name: None,
     staging_present: true,
     final_present: false,
@@ -235,7 +237,21 @@ pub fn Writer::is_sealed(self : Writer) -> Bool {
 ///|
 pub fn Writer::cleanup_pending(self : Writer) -> Bool {
   self.close_failure is Some(_) ||
-  (self.closed && !self.cancelled && !self.seal_complete)
+  (
+    (self.closed || self.append_failed) &&
+    !self.cancelled &&
+    !self.seal_complete
+  )
+}
+
+///|
+fn Writer::open_staging(self : Writer) -> Bool {
+  !self.closed &&
+  !self.append_failed &&
+  self.close_failure is None &&
+  self.final_name is None &&
+  self.original is Some(_) &&
+  self.staging_present
 }
 
 ///|
@@ -255,12 +271,7 @@ pub fn Writer::append(
   chunk : Bytes,
   length? : Int32,
 ) -> Result[Unit, NativeFilesystemIssue] {
-  guard !self.closed &&
-    self.close_failure is None &&
-    self.final_name is None &&
-    self.original is Some(_) else {
-    return Err(WriterClosed)
-  }
+  guard self.open_staging() else { return Err(WriterClosed) }
   let count = length.unwrap_or(chunk.length())
   guard count >= 0 && count <= chunk.length() else { return Err(InvalidLimit) }
   guard count.to_int64() <= self.max_bytes - self.written else {
@@ -289,7 +300,10 @@ pub fn Writer::append(
         Ok(())
       }
       Err((prefix, issue)) => {
+        // A failed write may have changed more bytes than the caller can
+        // confirm. Only cleanup of the acknowledged generation remains legal.
         self.written += prefix.to_int64()
+        self.append_failed = true
         match issue {
           NoProgress => Err(Write("staging write made no progress"))
           System(issue) => Err(issue)
@@ -370,6 +384,7 @@ fn Writer::seal_managed_file(
   name : String,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
   guard !self.cancelled &&
+    !self.append_failed &&
     !self.retaining_files &&
     self.close_failure is None &&
     self.original is Some(_) &&
@@ -430,13 +445,7 @@ pub fn Writer::link_staging_retaining_name(
   name : String,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
   guard valid_file_component(name) else { return Err(InvalidName) }
-  guard !self.closed &&
-    !self.cancelled &&
-    !self.retaining_files &&
-    self.close_failure is None &&
-    self.original is Some(_) &&
-    self.final_name is None &&
-    self.staging_present else {
+  guard self.open_staging() && !self.cancelled && !self.retaining_files else {
     return Err(WriterClosed)
   }
   let origin = self.root
@@ -474,13 +483,7 @@ pub fn Writer::adopt_name(
   target : Root,
   name : String,
 ) -> Result[Unit, NativeFilesystemIssue] {
-  guard !self.closed &&
-    self.close_failure is None &&
-    self.original is Some(_) &&
-    self.final_name is None &&
-    self.staging_present else {
-    return Err(WriterClosed)
-  }
+  guard self.open_staging() else { return Err(WriterClosed) }
   let origin = self.root
   guard physical_equal(origin.primitives, target.primitives) else {
     return Err(GenerationMismatch)
@@ -545,14 +548,7 @@ pub fn Writer::replace_observed_file(
   original : NativeFileObservation,
   lock : Lock,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
-  guard !self.closed &&
-    !self.cancelled &&
-    self.staging_present &&
-    self.close_failure is None &&
-    self.original is Some(_) &&
-    self.final_name is None else {
-    return Err(WriterClosed)
-  }
+  guard self.open_staging() && !self.cancelled else { return Err(WriterClosed) }
   let root = self.root
   let owner = root.primitives.effective_user
   guard physical_equal(root, original.root) &&

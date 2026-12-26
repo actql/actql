@@ -1,11 +1,20 @@
 ///|
+fn NativeClientRunRecord::initial_compute_claimed(self : Self) -> Bool {
+  self.dispatch_reserved &&
+  self.physical_start_claimed &&
+  self.checkpoint is None &&
+  self.effect_material_originals is None
+}
+
+///|
 /// Checkpoints, Effects and saved task materials have their own recovery
 /// proofs. An ordinary started Run has no observation until its first outcome.
+/// A cancellation request does not resolve an interrupted physical write.
 fn NativeClientRunRecord::unobserved_compute_start(
   self : Self,
   submission : NativeClientSubmittedIntentRecord,
 ) -> Bool {
-  self.initial_compute_started() &&
+  self.initial_compute_claimed() &&
   self.debug_park is None &&
   self.task_materials_cid is None &&
   self.publication_binding is Some(_) &&

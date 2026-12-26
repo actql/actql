@@ -43,11 +43,7 @@ fn NativeModelRecoveryInventory::is_complete(self : Self) -> Bool {
 
 ///|
 fn NativeClientRunRecord::initial_compute_started(self : Self) -> Bool {
-  self.dispatch_reserved &&
-  self.physical_start_claimed &&
-  !self.cancellation_requested() &&
-  self.checkpoint is None &&
-  self.effect_material_originals is None
+  self.initial_compute_claimed() && !self.cancellation_requested()
 }
 
 ///|

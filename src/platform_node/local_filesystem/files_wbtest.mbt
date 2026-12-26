@@ -38,6 +38,79 @@ test "Node bootstrap accepts a user-owned Project directory and keeps managed ch
 }
 
 ///|
+test "only the acknowledged append prefix may be reclaimed after a write failure" {
+  for lost_reply in [false, true] {
+    check_failed_result_append(lost_reply)
+  }
+}
+
+///|
+fn check_failed_result_append(lost_reply : Bool) -> Unit raise {
+  let path = new_root()
+  defer remove_root(path)
+  let port = node_local_filesystem()
+  let writes = Ref(0)
+  let removals = Ref(0)
+  let root = @filesystem.open_root_in_current_read_context_with_custody(
+    path,
+    128,
+    private_root=true,
+    primitives={
+      ..port,
+      write_at: (fd, position, bytes, offset, count) => {
+        writes.val += 1
+        if writes.val == 1 {
+          return (port.write_at)(fd, position, bytes, offset, 1)
+        }
+        if !lost_reply {
+          return Err(Write("second write refused"))
+        }
+        (port.write_at)(fd, position, bytes, offset, count).bind(_ => {
+          Err(Write("acknowledgement lost"))
+        })
+      },
+      unlink: name => {
+        removals.val += 1
+        (port.unlink)(name)
+      },
+    },
+  ).unwrap()
+  defer root.close().unwrap()
+  let writer = root.create_writer("result-stage", 6L).unwrap()
+  assert_true(writer.append(b"abc") is Err(Write(_)))
+  assert_eq(writer.written(), 1L)
+  let original = root.inspect_generation("result-stage").unwrap().unwrap()
+  assert_true(writer.cleanup_pending())
+  assert_true(writer.append(b"xyz") is Err(WriterClosed))
+  assert_true(writer.seal("answer") is Err(WriterClosed))
+  assert_true(writer.adopt_name(root, "answer") is Err(WriterClosed))
+  assert_true(
+    writer.link_staging_retaining_name(root, "answer") is Err(WriterClosed),
+  )
+  assert_eq(writes.val, 2)
+  if !lost_reply {
+    assert_eq(original.size, 1L)
+    writer.cancel().unwrap()
+    writer.cancel().unwrap()
+    assert_false(writer.cleanup_pending())
+    assert_true(root.inspect_generation("result-stage") is Ok(None))
+    assert_eq(removals.val, 1)
+    return
+  }
+  assert_eq(original.size, 3L)
+  for _ in 0..<2 {
+    assert_true(writer.cancel() is Err(GenerationMismatch))
+    assert_true(writer.cleanup_pending())
+    assert_eq(root.inspect_generation("result-stage").unwrap(), Some(original))
+    assert_true(root.inspect_generation("answer") is Ok(None))
+    assert_eq(removals.val, 0)
+  }
+  let reader = root.open_reader("result-stage", original).unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"abc")
+  reader.finish().unwrap()
+}
+
+///|
 test "Local filesystem preserves owner identity, seal and cold read through Node primitives" {
   let path = new_root()
   defer remove_root(path)

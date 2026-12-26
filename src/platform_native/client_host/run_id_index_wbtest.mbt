@@ -401,6 +401,42 @@ test "reconciliation reports an unobserved physical start without changing the R
     .unwrap()
   assert_eq(after_submission.revision, before_submission.revision)
   assert_eq(after_submission.body, before_submission.body)
+  // A durable cancellation asks the original worker to stop. It cannot
+  // resolve an interrupted writer or establish that the worker is live.
+  let cancelled = journal
+    .cancel_operation(
+      request,
+      namespace_id,
+      "cancel-after-lost-write",
+      run.revision.to_int(),
+      () => true,
+      {
+        binding: run.publication_binding,
+        reference: None,
+        observe: (_, _) => Ok(false),
+      },
+    )
+    .unwrap()
+  assert_eq(cancelled.action, @host.AcceptCancellation)
+  let requested = observe(false)
+  let (submission, run) = original.val.unwrap()
+  assert_true(run.cancellation_requested())
+  assert_false(run.initial_compute_started())
+  assert_true(run.unobserved_compute_start(submission))
+  assert_true(requested.wire().contains("\"status\":\"running\""))
+  let interrupted = observe(true)
+  let wire = interrupted.wire()
+  assert_true(wire.contains("\"status\":\"needs_reconciliation\""))
+  assert_true(wire.contains("\"reason\":\"execution_unknown\""))
+  assert_true(wire.contains("\"physical_stop\":\"unknown\""))
+  assert_true(wire.contains("\"cancellation_requested\":true"))
+  assert_true(wire.contains("\"result_available\":false"))
+  assert_eq(interrupted.control_revision(), run.revision)
+  assert_eq(
+    database.read("client_runs", run_key).unwrap().revision,
+    run.revision,
+  )
+  assert_eq(observe(true).wire(), wire)
   database.close_checked().unwrap()
   authority.crypto.close_checked().unwrap()
 }
