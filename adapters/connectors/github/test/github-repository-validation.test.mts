@@ -74,8 +74,8 @@ test('GitHub actual scalar repository rule gates Effect and publication before c
   const options = {root, principalId: 'fixture', moon, providerMoon: provider,
     installation: githubRegistration, runtimeBundleCid: 'unused', resolveSecret: unreachable};
   for (const caller of [
-    () => publishEffect(effectProfile, options),
-    () => publishHttpSourceDeclaration(sourceProfile, options),
+    async () => publishEffect(effectProfile, options),
+    async () => publishHttpSourceDeclaration(sourceProfile, options),
   ]) {
     await writeFile(path, JSON.stringify({...site, repo: '..', caPath: join(root, 'MUST-NOT-READ-ca')}));
     const before = nativeCalls;
