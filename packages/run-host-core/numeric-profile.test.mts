@@ -4,7 +4,7 @@ import test from 'node:test';
 import {admitEnvironment, admitProfileSelection, prepare, compileValues,
   prepareEffect, compileEffect, issueAllowedEffectRun,
   issueEffectRunDefinition, issueEffectRunMaterials, admitEffectRunMaterials,
-  privateEffectCompilationWires, type ProfileSelection} from './index.mjs';
+  privateEffectCompilationWires, privateRunDefinition, type ProfileSelection} from './index.mjs';
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const environmentWire = read('packages/sdk/fixtures/values.environment.json').trimEnd();
