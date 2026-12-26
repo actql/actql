@@ -2736,6 +2736,7 @@ jobs:
         run: >-
           node --max-old-space-size=6144 --test --test-concurrency=1
           adapters/connectors/salesforce/test/adopted-salesforce-effect-approval.test.mjs
+          adapters/connectors/salesforce/test/adopted-salesforce-query-model.test.mjs
           adapters/connectors/salesforce/test/adopted-update-configuration.test.mjs
           adapters/connectors/salesforce/test/adopted-salesforce-effect-authorization.test.mjs
           adapters/host-node/adopted-host-fenced-close.test.mjs

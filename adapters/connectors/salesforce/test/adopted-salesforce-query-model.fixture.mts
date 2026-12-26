@@ -14,17 +14,20 @@ import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 
 const selector = 'packed-acquired-risk-model';
+type SalesforceQueryEnvironment = Awaited<ReturnType<typeof inspectNativeLocalSourceFixture>>['environment'] &
+  FixtureEnvironment;
+type SalesforceQueryModelSource = ReturnType<typeof configureAcquiredInferSource<SalesforceQueryEnvironment>>;
 
-export async function salesforceQueryModelEnvironment() {
+export async function salesforceQueryModelEnvironment(): Promise<SalesforceQueryModelSource> {
   const {environment} = await inspectNativeLocalSourceFixture();
   // This fixture owns its public DuckDB rows and uses the existing acquired
   // Model declaration and effective policy for that exact View.
-  const original = JSON.parse(JSON.stringify(environment)) as typeof environment & FixtureEnvironment;
+  const original = JSON.parse(JSON.stringify(environment)) as SalesforceQueryEnvironment;
   return configureAcquiredInferSource(original, original.host_policy_profile);
 }
 
 export async function prepareSalesforceQueryModel(t: TestContext, root: string, source: string,
-  acquired: Awaited<ReturnType<typeof salesforceQueryModelEnvironment>>,
+  acquired: SalesforceQueryModelSource,
   runtimeSha256: string, principal: string, connection: string) {
   const tlsRoot = join(root, 'model-tls');
   await mkdir(tlsRoot, {mode: 0o700});
